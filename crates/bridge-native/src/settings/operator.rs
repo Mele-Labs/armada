@@ -614,6 +614,10 @@ impl SettingsOverlay {
             }
             "fold" => {
                 self.operator.prompt_open = !self.operator.prompt_open;
+                // The prompt is the page's last row: its box opens below the fold unless the page follows it.
+                if self.operator.prompt_open {
+                    self.scope.page_scroll.scroll_to_bottom();
+                }
                 cx.notify();
             }
             other => {
@@ -934,7 +938,7 @@ impl SettingsOverlay {
             hands_on: true,
             reset: self.operator_reset(look, now, "role", "Role", window, cx),
             controls: vec![
-                labelled(track, Role::RadioGroup, "Role").into_any_element(),
+                div().flex().child(labelled(track, Role::RadioGroup, "Role")).into_any_element(),
                 div()
                     .flex()
                     .flex_col()
@@ -986,7 +990,7 @@ impl SettingsOverlay {
             OperatorDecisions::Cards => mini_card(look, hue).into_any_element(),
             OperatorDecisions::Chat => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(reply_head(look, hue, &live.name, project)).child(reply_line(look, "Start one Job to merge both paging.rs changes?")).into_any_element(),
         };
-        lines.push(Line { id: "decisions", title: "Decisions", field: "decisions", hands_on: false, reset: self.operator_reset(look, now, "decisions", "Decisions", window, cx), controls: vec![labelled(track, Role::RadioGroup, "Decisions").into_any_element()], preview: Some(asks) });
+        lines.push(Line { id: "decisions", title: "Decisions", field: "decisions", hands_on: false, reset: self.operator_reset(look, now, "decisions", "Decisions", window, cx), controls: vec![div().flex().child(labelled(track, Role::RadioGroup, "Decisions")).into_any_element()], preview: Some(asks) });
 
         // Output style, with what the style's file says of it
         let style = list.and_then(|list| list.styles.iter().find(|one| one.name == now.settings.output_style));
@@ -1214,7 +1218,7 @@ impl SettingsOverlay {
                 let hue = hue_of(look, one.settings.accent.as_deref().and_then(colour_of));
                 let (opens, toggles) = (format!("every:{}", one.project), format!("every-on:{}", one.project));
                 let name = div()
-                    .flex_none()
+                    .flex_shrink(1.)
                     .w(px(FIELD_W))
                     .min_w_0()
                     .truncate()
@@ -1223,7 +1227,7 @@ impl SettingsOverlay {
                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                     .text_color(look.color(token::FG_DEFAULT))
                     .child(SharedString::from(one.project_name.clone()));
-                let chip = div().flex_none().w(px(SELECT_W)).flex().child(name_chip(look, hue, &one.settings.name, &one.project));
+                let chip = div().flex_shrink(1.).w(px(SELECT_W)).min_w_0().flex().child(name_chip(look, hue, &one.settings.name, &one.project));
                 let role = sentence(one.settings.role.as_wire());
                 let role = labelled(
                     div()
@@ -1302,7 +1306,7 @@ fn preview_cell(look: &Look, id: SharedString, preview: Option<AnyElement>, stac
         .flex_none()
         .when(stacked, |cell| cell.w_full())
         .when(!stacked, |cell| cell.w(SettingsOverlay::preview_w(look)))
-        .when(preview.is_some(), |cell| cell.p(look.length(token::SPACE_3)).rounded(look.length(token::RADIUS_LG)).bg(look.color(token::BG_SUNKEN)))
+        .when(preview.is_some(), |cell| cell.flex().flex_col().justify_center().p(look.length(token::SPACE_3)).rounded(look.length(token::RADIUS_LG)).bg(look.color(token::BG_SUNKEN)))
         .children(preview);
     labelled(cell, Role::Image, "Preview").into_any_element()
 }
@@ -1477,7 +1481,7 @@ fn prompt_top(look: &Look, his: &str, role: &str) -> Option<AnyElement> {
     let start = if his.is_empty() { 0 } else { his.len() + 1 };
     let muted = HighlightStyle { color: Some(look.color(token::FG_MUTED)), ..Default::default() };
     let spans: Vec<_> = (!role.is_empty()).then_some((start..text.len(), muted)).into_iter().collect();
-    let words = div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).line_clamp(3).child(StyledText::new(SharedString::from(text)).with_highlights(spans));
+    let words = div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).line_clamp(3).text_ellipsis().child(StyledText::new(SharedString::from(text)).with_highlights(spans));
     Some(
         div()
             .flex()

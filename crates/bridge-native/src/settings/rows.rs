@@ -381,9 +381,12 @@ pub(super) fn band(look: &Look, entry: &Entry, purpose: SharedString, ids: &str,
         .rounded(look.length(token::RADIUS_LG))
         .bg(hue.opacity(0.28))
         .child(svg().path(icon_path(entry.icon)).size(look.length(token::SPACE_4) + edge).text_color(hue));
+    // The name grows from a floor, so on a narrow page it stays beside the glyph and what sits at the right wraps first.
     let name = div()
         .flex()
         .flex_col()
+        .flex_grow(1.)
+        .flex_basis(look.length(token::SPACE_12) * 4.)
         .min_w_0()
         .child(labelled(
             div().id(SharedString::from(format!("{ids}-title"))).text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(entry.label),
