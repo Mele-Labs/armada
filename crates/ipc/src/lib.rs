@@ -51,6 +51,8 @@ mod bug_reports;
 mod job_asks;
 /// A project's feature library: areas, features, their sections and links.
 mod features;
+/// A note on a screen sent to its features' live Jobs, and the Job that claims it.
+mod note_claims;
 /// Areas made, renamed, split and merged, his rejects, and the rules his reasons became.
 mod catalog_rules;
 mod librarian;
@@ -190,6 +192,8 @@ pub mod time_format;
 pub mod graph;
 /// A Job's live graphs: the acts that show, feed and withdraw one, and `list_graphs` and `graphs.changed`.
 mod graphs;
+/// How fast Bridge moves: the seconds one turn of the busy ring takes. `crates/ipc/src/motion.rs`.
+pub mod motion;
 /// The Cockpit home's layout, a grid of blocks kept per user. `docs/practices/protocol/projects.md`, *The Cockpit home's layout*.
 pub mod home_layout;
 /// The folders every session may reach past its slots, and the ones it may not. `docs/concepts/session.md`.
@@ -413,6 +417,7 @@ mod tests;
 pub use annotations::{
     AnnotationMarked, MarkAnnotationDone,
 };
+pub use note_claims::{ClaimNote, NoteClaimed, NotesRouted, SendNotesToFeatures};
 pub use disputes::{DisputeFleet, DisputeSpotted, FleetDisputed};
 pub use bug_reports::{BugFixed, BugReport, BugReportDropped, BugReported, BugReports, ReportBug};
 pub use operator_settings::{OperatorDecisions, OperatorRole, OperatorSettings, OperatorSettingsList, OperatorSettingsSet, OperatorStyle, OperatorTag, OperatorTools, OperatorToolsSet, ProjectOperatorSettings, SetOperatorSettings};

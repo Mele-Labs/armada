@@ -17,6 +17,7 @@ import { Tooltip } from "../../primitives/Tooltip/Tooltip";
 import { useNowWhile } from "../../clock";
 import { elapsedWords } from "../SessionRetroRow/SessionRetroRow";
 import { useTeachMenu } from "../TeachPanel/TeachMenu";
+import { MediaFrame, type ShownMedia } from "../MediaRow/MediaRow";
 import { SessionStop } from "./SessionStop";
 import { callLine, callsLine, kindOf, workingOn, type CallKind } from "./calls-line";
 import type { SessionThreadRow, TeachPick } from "./SessionThread";
@@ -213,6 +214,7 @@ export function CallsCard({
   tails,
   onStop,
   onTeach,
+  onReadPicture,
 }: {
   rows: readonly RunRow[];
   /** The run the agent is in now. */
@@ -226,6 +228,8 @@ export function CallsCard({
   }[];
   onStop?: () => void;
   onTeach?: (pick: TeachPick) => void;
+  /** Reads a picture a `Read` looked at. Absent, the card draws none. */
+  onReadPicture?: (path: string) => Promise<ShownMedia>;
 }) {
   const [open, setOpen] = useState(false);
   const calls = rows.filter((row): row is ToolRow => row.kind === "tool");
@@ -360,6 +364,21 @@ export function CallsCard({
           ))}
         </div>
       )}
+      {/* The pictures the run's `Read`s looked at, on the card's face so they show while it is closed (owner, 28 Nov). */}
+      {onReadPicture === undefined
+        ? null
+        : calls.flatMap((row) =>
+            row.image === undefined
+              ? []
+              : [
+                  <MediaFrame
+                    key={row.id}
+                    path={row.image}
+                    name={row.image.slice(row.image.lastIndexOf("/") + 1)}
+                    onRead={onReadPicture}
+                  />,
+                ],
+          )}
       {open ? (
         <ol className="armada-calls-card__open">
           {rows.map((row) =>

@@ -342,4 +342,10 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // A note sent to a feature's Jobs, and the one that holds it now.
+    Route {
+        operation: "note.claimed",
+        method: "GET",
+        path: "/events",
+    },
 ];

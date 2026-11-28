@@ -262,6 +262,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::LAYOUT,
         s::KEY_BINDINGS,
         s::TIME_FORMAT,
+        s::MOTION,
         s::HOME_LAYOUT,
         s::ROW_VIEW,
         s::THREAD_LOOK,
@@ -279,7 +280,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 29 + 12 + 17 + 30 + 4 + 22 + s::prompt_keys().count();
+    let handles = 29 + 12 + 17 + 30 + 4 + 23 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,
