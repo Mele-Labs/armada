@@ -1656,7 +1656,9 @@ impl OperatorPageView {
             }
             // The window shows one project, or All again, as the title bar's scope would.
             "in-storefront" | "in-armada" | "on-all" => {
-                self.walk_scope = Some(name.strip_prefix("in-").map(str::to_string));
+                let project = name.strip_prefix("in-").map(str::to_string);
+                crate::titlebar::scenes::scope_to_project(project.as_deref(), cx);
+                self.walk_scope = Some(project);
                 cx.notify();
             }
             other => return Err(format!("no Operator scene named {other}")),
