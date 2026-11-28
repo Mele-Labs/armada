@@ -342,16 +342,23 @@ where
 
     /// Every open native walk of the Job whose build is not of the commit its slot stands on now is
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
-    /// no Job has to ask for a walk to be built again after it commits.
+    /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
+    /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
     pub(crate) async fn walk_builds_moved(&self, session: &str) {
         let Ok(rows) = self.rows_of(session).await else { return };
-        let open: Vec<String> = rows
-            .iter()
-            .filter_map(|row| match row {
-                SessionRow::Window { url, ended_at: None, build: Some(build), .. } if !build.commit.is_empty() => Some(url.clone()),
-                _ => None,
-            })
-            .collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut open: Vec<String> = Vec::new();
+        for row in rows.iter().rev() {
+            let SessionRow::Window { url, ended_at, build, .. } = row else { continue };
+            if !seen.insert(url.as_str()) {
+                continue;
+            }
+            if let (None, Some(build)) = (ended_at, build) {
+                if !build.commit.is_empty() {
+                    open.push(url.clone());
+                }
+            }
+        }
         if open.is_empty() {
             return;
         }
