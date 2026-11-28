@@ -156,7 +156,7 @@ where
                     }
                     return Ok(NotesRouted { features, offered: jobs, started: None });
                 }
-                Err(why) => eprintln!("job {}: notes on {} were not sent, so a Job is started for them: {}", only.session_id.as_str(), features.join(", "), why.error().message),
+                Err(why) => self.session_warned(only.session_id.as_str(), &format!("notes on {} were not sent, so a Job is started for them", features.join(", ")), &why.error().message),
             }
         }
         if jobs.len() < 2 {
@@ -182,7 +182,7 @@ where
             }
             // One Job refusing its notes, ended since it was read, is no reason to keep them from the others.
             if let Err(why) = Arc::clone(self).notes_sent(SendSessionNotes { session_id: job.session_id.clone(), notes }).await {
-                eprintln!("job {}: notes on {} were not sent: {}", job.session_id.as_str(), features.join(", "), why.error().message);
+                self.session_warned(job.session_id.as_str(), &format!("notes on {} were not sent", features.join(", ")), &why.error().message);
             }
         }
         Ok(NotesRouted { features, offered: jobs, started: None })
@@ -337,7 +337,7 @@ where
             let started = match self.started_for_notes(ManifestId::carried(&first.manifest_id), &first.project, &first.words, notes).await {
                 Ok(started) => started,
                 Err(why) => {
-                    eprintln!("notes {}: their Jobs have ended and no Job was started for them: {}", group.iter().map(|kept| kept.note_id.as_str()).collect::<Vec<_>>().join(", "), why.error().message);
+                    self.session_warned(&first.offered.join(", "), &format!("notes {}: their Jobs have ended and no Job was started for them", group.iter().map(|kept| kept.note_id.as_str()).collect::<Vec<_>>().join(", ")), &why.error().message);
                     continue;
                 }
             };
