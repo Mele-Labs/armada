@@ -821,7 +821,9 @@ export function ReadyToTryAll({
 }) {
   const macs = entries
     .map(({ mac }) => mac)
-    .filter((mac, at, all) => all.findIndex((one) => one.machine.origin === mac.machine.origin) === at);
+    .filter(
+      (mac, at, all) => all.findIndex((one) => one.machine.origin === mac.machine.origin) === at,
+    );
   const offers = useOffers(macs.map((mac) => mac.machine));
   const builtFor = ({ mac, item }: Entry) =>
     builtOf(offers[mac.machine.origin], branchOf(item), false)?.built;

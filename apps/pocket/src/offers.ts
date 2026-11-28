@@ -63,7 +63,12 @@ export function builtOf(
   offers: PreviewOffers | undefined,
   branch: string,
   inBuild: boolean,
-): { built: Built; why?: string } | undefined {
+):
+  | {
+      built: Built;
+      why?: string;
+    }
+  | undefined {
   if (inBuild)
     return {
       built: "in",

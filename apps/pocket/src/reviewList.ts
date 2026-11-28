@@ -109,7 +109,8 @@ const watching = (watch: () => void) => {
 let gone: ReadonlySet<string> = new Set();
 const goneKey = (origin: string, job: string, item: string) => `${origin} ${job} ${item}`;
 const isGone = (origin: string, item: ToReviewItem) =>
-  gone.has(goneKey(origin, item.job.id, item.row.id)) || gone.has(goneKey(origin, item.job.id, "*"));
+  gone.has(goneKey(origin, item.job.id, item.row.id)) ||
+  gone.has(goneKey(origin, item.job.id, "*"));
 /** Takes item `item` of Job `job` off Mac `origin`'s list, or `*` for every item of the Job, until a read drops it. */
 export const settle = (origin: string, job: string, item: string) => {
   gone = new Set(gone).add(goneKey(origin, job, item));
@@ -125,7 +126,9 @@ const set = (origin: string, read: Read) => {
   if (list !== undefined) {
     const listed = list.groups.flatMap((group) => group.items);
     gone = new Set(
-      [...gone].filter((key) => {
+      [
+        ...gone,
+      ].filter((key) => {
         if (!key.startsWith(`${origin} `)) return true;
         return listed.some(
           (item) =>
@@ -240,16 +243,14 @@ export function answersOn(machine: Machine) {
     void loadLists(machine.origin);
   };
   // Each answer takes its item off at once, and the Job's every item where the Job ended.
-  const send =
-    (path: string) =>
-    async (body: { session_id: string; item_id?: string }) => {
-      await call(machine, path, {
-        method: "POST",
-        body,
-      });
-      settle(machine.origin, body.session_id, body.item_id ?? "*");
-      after();
-    };
+  const send = (path: string) => async (body: { session_id: string; item_id?: string }) => {
+    await call(machine, path, {
+      method: "POST",
+      body,
+    });
+    settle(machine.origin, body.session_id, body.item_id ?? "*");
+    after();
+  };
   return {
     /** Approve, or send back with a note. Fleet answers 200 whatever became of the item, so a refusal is thrown here. */
     answerItems: async (body: AnswerItems) => {
