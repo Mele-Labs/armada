@@ -203,6 +203,7 @@ pub(super) fn kind_look(kind: PartKind) -> (&'static str, &'static str) {
         PartKind::Buttons => ("zap", "Buttons"),
         PartKind::Page => ("scroll-text", "Page"),
         PartKind::Prototype => ("app-window", "Prototype"),
+        PartKind::Table => ("table", "Table"),
     }
 }
 
@@ -1068,6 +1069,8 @@ impl JobView {
             PartContent::Buttons { actions } => self.buttons_body(c, &key, part, actions, cx),
             PartContent::Page { path } => self.page_body(c, &key, part, path, cx),
             PartContent::Prototype(prototype) => self.prototype_line(c, &key, prototype),
+            // A table's drawing is owed; until then the part shows its caption alone.
+            PartContent::Table { .. } => gpui::div().into_any_element(),
         };
         // Takes draw their own pick row, since it is the vote's. The other parts that ask end in Approve or his answer; in the
         // sheet the bar at its foot answers every part at once, so a part draws no Approve of its own (24 Nov: two Approves).

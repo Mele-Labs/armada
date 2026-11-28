@@ -39,6 +39,10 @@ pub struct OperatorCard {
     /// press. Since 14 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub returned: Option<OperatorCardReturned>,
+    /// The card's body: the part of the artifact `raise_card` or `revise_card` named, as it read then. Absent where
+    /// it named none. Since 28 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub form: Option<crate::ItemForm>,
 }
 
 /// His press on a card. Since 14 Nov 2026.
@@ -88,6 +92,9 @@ pub struct RaiseCard {
     /// A card id this one carries on from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub talk_of: Option<String>,
+    /// The id or title of an artifact the Operator's own session holds, drawn as the card's body. Since 28 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<String>,
 }
 
 /// What `raise_card` did.
@@ -105,6 +112,10 @@ pub struct ReviseCard {
     pub read: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub options: Option<Vec<CardOption>>,
+    /// An artifact the Operator's own session holds, by its id or title, drawn as the card's body in place of the
+    /// one it drew. Absent keeps it. Since 28 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact: Option<String>,
 }
 
 /// What `revise_card` did.
