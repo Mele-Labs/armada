@@ -21,6 +21,7 @@ use super::view::{bone, bounds_of, ringed, switch_track, tip};
 use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, Look};
+use crate::operator::hue::Hue;
 
 /// What the glyph on a row that hands the live Operator on says.
 const HANDS_ON: &str = "A change here hands the live Operator on to a fresh one.";
@@ -234,26 +235,25 @@ fn draft_key(project: &str, field: &str) -> String {
     format!("operator:{project}:{field}")
 }
 
-/// The hue an Operator is drawn in: its accent's, else Bridge's own, with the tints the Operator tokens mix.
-#[derive(Clone, Copy)]
-struct Hue {
-    ink: Hsla,
-    muted: Hsla,
-    edge: Hsla,
-}
-
-fn hue_of(look: &Look, accent: Option<Hsla>) -> Hue {
-    match accent {
-        Some(ink) => Hue { ink, muted: ink.opacity(look.color(token::OPERATOR_MUTED).a), edge: ink.opacity(look.color(token::OPERATOR_EDGE).a) },
-        None => Hue { ink: look.color(token::OPERATOR), muted: look.color(token::OPERATOR_MUTED), edge: look.color(token::OPERATOR_EDGE) },
-    }
-}
-
 /// What the previews draw: the saved values, with what is typed in Name, the accent and Its job over them.
 pub(super) struct Live {
     pub name: String,
-    pub accent: Option<Hsla>,
+    /// The accent as `#rrggbb`, as typed or saved; none where it is Bridge's own.
+    pub accent: Option<String>,
     pub words: String,
+}
+
+impl Live {
+    /// The swatch whose colour the accent is, however its letters were typed.
+    fn ringed_swatch(&self) -> Option<usize> {
+        let shown = self.accent.as_deref()?;
+        swatches().iter().position(|hex| hex.eq_ignore_ascii_case(shown))
+    }
+
+    /// Whether Bridge's own is the pick: no accent is set.
+    fn own(&self) -> bool {
+        self.accent.is_none()
+    }
 }
 
 /// One row of the card: its words and controls at the left, its preview at the right.
@@ -370,7 +370,7 @@ impl SettingsOverlay {
         let typed = self.operator_text("accent", cx);
         let accent = match typed.trim() {
             "" => None,
-            typed => colour_of(typed).or_else(|| now.settings.accent.as_deref().and_then(colour_of)),
+            typed => Some(typed.to_string()).filter(|typed| is_hex(typed)).or_else(|| now.settings.accent.clone().filter(|saved| is_hex(saved))),
         };
         Some(Live { name, accent, words: self.operator_text("words", cx) })
     }
@@ -868,7 +868,7 @@ impl SettingsOverlay {
     fn operator_card(&self, now: &ProjectOperatorSettings, project: &str, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
         let stacked = self.spread(look, window, cx).stacked;
         let live = self.operator_live(cx).unwrap_or(Live { name: now.settings.name.clone(), accent: None, words: String::new() });
-        let hue = hue_of(look, live.accent);
+        let hue = Hue::of(look, live.accent.as_deref());
         let off = self.operator.out.is_some();
         let list = self.operator.read.as_ref().and_then(|read| read.as_ref().ok());
         let mut lines: Vec<Line> = Vec::new();
@@ -885,16 +885,31 @@ impl SettingsOverlay {
         });
 
         // Accent: the swatches, the colour typed, and Bridge's own, which gives it back
-        let shown_hex = live.accent.map(hex_of);
+        let ringed_at = live.ringed_swatch();
         let mut swatches_row = div().id("operator-swatches").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
         for (at, hex) in swatches().iter().enumerate() {
-            swatches_row = swatches_row.children(self.swatch(look, at, hex, shown_hex.as_deref() == Some(hex.as_str()), off, window, cx));
+            swatches_row = swatches_row.children(self.swatch(look, at, hex, ringed_at == Some(at), off, window, cx));
         }
-        let own = live.accent.is_none();
+        let own = live.own();
         let own_press = self.operator_key_of("bridge-own").map(|focus| {
-            let press = ringed(look, segment(look, "operator-bridge-own", "Bridge's own".into(), if own { Pick::Set } else { Pick::No }, off).track_focus(&focus), &focus, window)
-                .aria_toggled(if own { Toggled::True } else { Toggled::False })
-                .when(!off, |press| press.on_click(cx.listener(|this, _, window, cx| this.press_operator("bridge-own", window, cx))));
+            let edge = look.length(token::BORDER_WIDTH);
+            let chip = div()
+                .id("operator-bridge-own")
+                .track_focus(&focus)
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(look.length(token::H_CONTROL))
+                .px(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(if own { edge * 2. } else { edge })
+                .border_color(if own { look.color(token::FG_DEFAULT) } else { look.color(token::BORDER_DEFAULT) })
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .text_color(if off { look.color(token::FG_SUBTLE) } else if own { look.color(token::FG_DEFAULT) } else { look.color(token::FG_MUTED) })
+                .when(!off, |chip| chip.cursor_pointer().on_click(cx.listener(|this, _, window, cx| this.press_operator("bridge-own", window, cx))))
+                .child("Bridge's own");
+            let press = ringed(look, chip, &focus, window).aria_toggled(if own { Toggled::True } else { Toggled::False });
             labelled(press, Role::RadioButton, "Bridge's own").into_any_element()
         });
         let accent_line = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_3)).child(div().w(px(FIELD_W)).child(line_box(look, "operator-accent", "Accent colour", &self.operator.accent, window, cx))).children(own_press);
@@ -1215,7 +1230,7 @@ impl SettingsOverlay {
             .filter_map(|(at, one)| {
                 let focus = self.operator_key_of(&format!("every:{}", one.project))?;
                 let switch_focus = self.operator_key_of(&format!("every-on:{}", one.project))?;
-                let hue = hue_of(look, one.settings.accent.as_deref().and_then(colour_of));
+                let hue = Hue::of(look, one.settings.accent.as_deref());
                 let (opens, toggles) = (format!("every:{}", one.project), format!("every-on:{}", one.project));
                 let name = div()
                     .flex_shrink(1.)
@@ -1719,10 +1734,10 @@ mod tests {
         assert!(on_page(Role::Label, "Scout", cx), "in the reply's head too");
         type_into(&overlay, "accent", "#33AA77", cx);
         let live = overlay.read_with(cx, |this, cx| this.operator_live(cx).and_then(|live| live.accent));
-        assert_eq!(live, colour_of("#33AA77"), "the accent typed");
+        assert_eq!(live.as_deref(), Some("#33AA77"), "the accent typed");
         type_into(&overlay, "accent", "#33A", cx);
         let live = overlay.read_with(cx, |this, cx| this.operator_live(cx).and_then(|live| live.accent));
-        assert_eq!(live, colour_of("#E0A458"), "half a colour keeps the saved one");
+        assert_eq!(live.as_deref(), Some("#E0A458"), "half a colour keeps the saved one");
         assert!(calls(&overlay, cx).is_empty(), "nothing is sent while typing");
     }
 
@@ -1735,6 +1750,28 @@ mod tests {
         assert_eq!(overlay.read_with(cx, |this, _| this.operator.refused.get("accent").cloned()).as_deref(), Some(said));
         assert!(on_page(Role::Alert, said, cx), "drawn under the accent");
         assert!(set_of(&overlay, cx).accent.is_none(), "nothing is kept");
+    }
+
+    #[gpui::test]
+    fn a_typed_accent_that_is_a_swatch_rings_it_and_no_accent_selects_bridges_own(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("armada", "Armada"));
+        let live = |overlay: &Entity<SettingsOverlay>, cx: &mut VisualTestContext| overlay.read_with(cx, |this, cx| this.operator_live(cx)).expect("a live look");
+        for at in 0..swatches().len() {
+            for typed in [swatches()[at].to_uppercase(), swatches()[at].to_lowercase()] {
+                type_into(&overlay, "accent", &typed, cx);
+                let now = live(&overlay, cx);
+                assert_eq!(now.ringed_swatch(), Some(at), "{typed} rings swatch {at}");
+                assert!(!now.own(), "{typed} is not Bridge's own");
+            }
+        }
+        type_into(&overlay, "accent", "#010203", cx);
+        let now = live(&overlay, cx);
+        assert_eq!(now.ringed_swatch(), None, "a colour that is no swatch rings none");
+        assert!(!now.own());
+        type_into(&overlay, "accent", "", cx);
+        let now = live(&overlay, cx);
+        assert!(now.own(), "no accent selects Bridge's own");
+        assert_eq!(now.ringed_swatch(), None, "and rings no swatch");
     }
 
     #[test]
