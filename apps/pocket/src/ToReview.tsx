@@ -63,10 +63,14 @@ export function ToReview() {
   const trying = read.flatMap((group) =>
     group.entries.filter(({ item }) => item.kind === "ready_to_try"),
   );
+  // A Job that says it is done asks nothing but an end, so Done stands last, after everything that asks him.
+  const done = read.flatMap((group) => group.entries.filter(({ item }) => item.kind === "done"));
   const groups = read
     .map((group) => ({
       ...group,
-      entries: group.entries.filter(({ item }) => item.kind !== "ready_to_try"),
+      entries: group.entries.filter(
+        ({ item }) => item.kind !== "ready_to_try" && item.kind !== "done",
+      ),
     }))
     .filter((group) => group.entries.length > 0);
   const down = fleet.macs.filter((mac) => !mac.paired);
@@ -123,6 +127,23 @@ export function ToReview() {
               </ul>
             </section>
           ))
+        )}
+        {done.length === 0 ? null : (
+          <section className="pk-rv-group" aria-label="Done">
+            <h2 className="pk-rv-group__head" data-kind="done">
+              Done
+            </h2>
+            <ul className="pk-rv-list">
+              {done.map(({ mac, item }) => (
+                <ReviewItem
+                  key={`${mac.machine.origin} ${item.job.id} ${item.row.id}`}
+                  mac={mac}
+                  item={item}
+                  several={several}
+                />
+              ))}
+            </ul>
+          </section>
         )}
       </div>
     </section>
