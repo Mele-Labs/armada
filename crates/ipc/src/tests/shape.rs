@@ -15,7 +15,7 @@ fn a_body_reads_every_field_and_marks_the_ones_it_may_leave_out() {
 fn a_nested_list_an_optional_object_and_an_enum_read_whole() {
     assert_eq!(
         shape::of::<SetWaitingFor>(),
-        "{items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message, target: string, on?: string}, \
+        "{items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck, target: string, on?: string}, \
          options?: [{label: string, description?: string, picture?: {image: string, width: number, height: number, \
          parts?: [object]}}], approves?: boolean, steps?: [string], artifact?: string}], session_id?: string}"
     );
@@ -43,6 +43,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("call_test_flaky", shape::of::<crate::CallTestFlaky>()),
         ("change_waiting", shape::of::<crate::ChangeWaiting>()),
         ("claim_issue", shape::of::<crate::ClaimIssue>()),
+        ("claim_note", shape::of::<crate::ClaimNote>()),
         ("claim_pull_request", shape::of::<crate::ClaimPullRequest>()),
         ("command_started_sessions", shape::of::<crate::StartedCommands>()),
         ("dispute_fleet", shape::of::<crate::DisputeFleet>()),
