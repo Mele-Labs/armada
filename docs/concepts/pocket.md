@@ -185,6 +185,7 @@ The phone asks once more for an address when one lapses, and the video keeps its
 | A video | A video the Job showed, played in the thread, with its place kept | `GET /api/sessions/shown/address?session_id=&path=`, signed, then `GET /shown/<ticket>`, unsigned |
 | A document | A revision the Job kept of its page, as text | `GET /api/sessions/shown?session_id=&path=`, `path` one its record's `revisions` names |
 | This Mac | The name its dot's tooltip and the menu give it: the first label of its address, or its host name | `GET /api/machine` |
+| A project's features | What `@` in a Job's message box offers after the other Jobs: the features of the Job's project, each with its area. A project the phone does not share is asked as one that does not exist | `GET /api/features?project=` |
 
 > **Rule (12 Nov, changed 15 Nov).** The phone sees Jobs in a project he shares, Jobs in no project, and Jobs held from another Mac, which only a shared project sends.
 > A Job in an unshared project is answered on every route as a Job that does not exist, and is in no list, stream or push.

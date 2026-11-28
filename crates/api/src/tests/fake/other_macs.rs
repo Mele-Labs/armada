@@ -55,6 +55,10 @@ impl OtherMacs for FakeDaemon {
         projects
     }
 
+    async fn project_for_phone(&self, _project: &str) -> bool {
+        true
+    }
+
     async fn manifests_for_phone(&self, manifests: Vec<ipc::ManifestSummary>) -> Vec<ipc::ManifestSummary> {
         manifests
     }
