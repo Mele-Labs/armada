@@ -182,14 +182,16 @@ mod tests {
     const JOB: &str = "mock-01";
     const ROOT: &str = "/Users/user/Development/armada";
 
-    /// A stand-in Fleet that answers every request 200 and sends each one's method, path and body down `seen`.
+    /// A stand-in Fleet that answers every request 200, the routes the open Job reads in their shape, and sends each one's method, path and body down `seen`.
     fn stand_in_fleet(seen: Sender<(String, String, String)>) -> u16 {
         use std::io::{BufRead, BufReader, Read, Write};
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
+        let unknown: std::sync::Arc<std::sync::Mutex<std::collections::HashMap<String, usize>>> = Default::default();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
                 let seen = seen.clone();
+                let unknown = unknown.clone();
                 std::thread::spawn(move || {
                     let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
                     let mut first = String::new();
@@ -208,11 +210,23 @@ mod tests {
                     let _ = reader.read_exact(&mut sent);
                     let mut words = first.split_whitespace();
                     let (method, path) = (words.next().unwrap_or_default().to_string(), words.next().unwrap_or_default().to_string());
-                    // What the open Job reads on the way, answered in shape so it does not read again at once.
-                    let answer = match path.as_str() {
-                        path if path.starts_with("/watches") => r#"{"session_id":"mock-01","watches":[]}"#,
-                        "/settings" => r#"{"path":"/tmp/settings.json","refused":null,"settings":[]}"#,
-                        _ => "{}",
+                    // What the open Job reads on the way, answered in shape: a read that fails is asked again at once.
+                    let route = path.split('?').next().unwrap_or_default();
+                    let session = path.split("session_id=").nth(1).and_then(|rest| rest.split('&').next()).unwrap_or(JOB);
+                    let answer = match route {
+                        "/watches" => format!(r#"{{"session_id":"{session}","watches":[]}}"#),
+                        "/sessions/graphs" => format!(r#"{{"session_id":"{session}","graphs":[],"feeds":[]}}"#),
+                        "/settings" => r#"{"path":"/tmp/settings.json","refused":null,"settings":[]}"#.to_string(),
+                        _ => {
+                            // A route with no shape here answers `{}`, which the Job may read as a failure and ask again in a
+                            // tight loop that parks nothing. Stop there and name the route, rather than hang the test.
+                            let asked = unknown.lock().expect("the count").entry(route.to_string()).and_modify(|times| *times += 1).or_insert(1).to_owned();
+                            if asked > 300 && method == "GET" {
+                                eprintln!("the stand-in Fleet was asked {route} {asked} times and has no answer in shape for it: add one");
+                                std::process::abort();
+                            }
+                            "{}".to_string()
+                        }
                     };
                     let _ = seen.send((method, path, String::from_utf8_lossy(&sent).into()));
                     let mut stream = stream;
