@@ -21,6 +21,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod operator;
+pub mod operator_settings;
 pub mod project_filter;
 pub mod stage;
 pub mod stand_in;
@@ -3750,6 +3751,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "jobs-many",
         steps: crate::settings::walk::STEPS,
+    },
+    Walk {
+        name: operator_settings::NAME,
+        title: "Settings › Operator: every project's, then one project's own",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: operator_settings::STEPS,
     },
     Walk {
         name: crate::settings::walk::NO_FUNNEL,
