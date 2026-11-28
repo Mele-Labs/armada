@@ -147,6 +147,12 @@ Fleet keeps the record per Job, holder and feature, so it holds across turns and
 A subagent has a context of its own, so it is handed a feature's page whether or not its Job was, and then once itself: its own reads and searches are mapped the same way.
 A Fleet that is out or slow hands nothing and the read goes on.
 
+## A feature tagged in a message
+
+A feature can be tagged with `@` in any composer that tags a Job or a file.
+Fleet adds a line ahead of the message, which the thread never shows: it names the feature and says to read its page with `get_feature_brief`, by project and slug.
+A tag whose id is not `<project>/<slug>` adds no line, and the person's words still say what they meant.
+
 ## Docs and tickets a Job read
 
 A page shows the docs and tickets that shaped a feature's work, as two lists of links beside the Jobs and pull requests.
