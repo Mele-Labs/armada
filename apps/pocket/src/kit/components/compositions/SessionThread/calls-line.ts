@@ -161,7 +161,10 @@ function shellDoing(line: string):
   const family: Family | undefined =
     name === "grep" || name === "rg" || name === "find"
       ? "search"
-      : name === "cat" || name === "head" || name === "tail" || (name === "sed" && words[1] === "-n")
+      : name === "cat" ||
+          name === "head" ||
+          name === "tail" ||
+          (name === "sed" && words[1] === "-n")
         ? "read"
         : undefined;
   if (family === undefined) return undefined;

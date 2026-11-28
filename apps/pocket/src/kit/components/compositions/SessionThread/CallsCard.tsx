@@ -4,7 +4,15 @@
 // anywhere on the head opens the thoughts and calls in order; a tile is no target of its own, since a phone has no hover.
 
 import { useState, type ReactNode } from "react";
-import { ChevronDown, ChevronRight, Globe, LoaderCircle, Send, Smartphone, Wrench } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Globe,
+  LoaderCircle,
+  Send,
+  Smartphone,
+  Wrench,
+} from "lucide-react";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
 import { useNowWhile } from "../../clock";
 import { elapsedWords } from "../SessionRetroRow/SessionRetroRow";
@@ -85,7 +93,15 @@ function Glyph({ kind }: { kind: CallKind }): ReactNode {
       return (
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M3 6h18M3 12h18M3 18h12" strokeWidth={1.6} opacity={0.35} />
-          <rect x="8" y="10" width="7" height="4" rx="1" className="armada-calls-card__fill" opacity={0.45} />
+          <rect
+            x="8"
+            y="10"
+            width="7"
+            height="4"
+            rx="1"
+            className="armada-calls-card__fill"
+            opacity={0.45}
+          />
           <circle cx="11.5" cy="12" r="3.6" />
           <path d="M14.1 14.6l2.8 2.8" />
         </svg>
@@ -119,7 +135,11 @@ function Tile({ kind, running, said }: { kind: CallKind; running: boolean; said:
       role="listitem"
       aria-label={said}
     >
-      {running ? <LoaderCircle aria-hidden className="armada-calls-card__spin" /> : <Glyph kind={kind} />}
+      {running ? (
+        <LoaderCircle aria-hidden className="armada-calls-card__spin" />
+      ) : (
+        <Glyph kind={kind} />
+      )}
     </span>
   );
 }
@@ -170,7 +190,15 @@ function CallRow({ one, onTeach }: { one: Seen; onTeach?: (pick: TeachPick) => v
             </span>
           </Tooltip>
         ) : null}
-        <Timer from={one.row.at} {...(one.end === undefined ? {} : { end: one.end })} running={one.running} />
+        <Timer
+          from={one.row.at}
+          {...(one.end === undefined
+            ? {}
+            : {
+                end: one.end,
+              })}
+          running={one.running}
+        />
       </span>
       {one.note === undefined ? null : <span className="armada-calls-card__note">{one.note}</span>}
       {menu}
@@ -265,9 +293,10 @@ export function CallsCard({
   const last = calls[calls.length - 1];
   const headline =
     latest?.text.split("\n", 1)[0] ??
-    (running ?? last ? seen.get((running ?? last)!.id)!.phrase : "");
+    ((running ?? last) ? seen.get((running ?? last)!.id)!.phrase : "");
   const now = running === undefined ? undefined : seen.get(running.id)!;
-  const written = running === undefined ? [] : (tails?.find((one) => one.call === running.id)?.lines ?? []);
+  const written =
+    running === undefined ? [] : (tails?.find((one) => one.call === running.id)?.lines ?? []);
   return (
     <li
       className="armada-calls-card"
@@ -312,9 +341,15 @@ export function CallsCard({
         </span>
       ) : null}
       {now === undefined ? null : (
-        <div className="armada-calls-card__running" role="status" aria-label={workingOn(now.row.text) ?? now.phrase}>
+        <div
+          className="armada-calls-card__running"
+          role="status"
+          aria-label={workingOn(now.row.text) ?? now.phrase}
+        >
           <span className="armada-calls-card__doing">
-            <span className="armada-calls-card__command">{workingOn(now.row.text) ?? now.phrase}</span>
+            <span className="armada-calls-card__command">
+              {workingOn(now.row.text) ?? now.phrase}
+            </span>
             <Timer from={now.row.at} running />
             {onStop === undefined ? null : <SessionStop onStop={onStop} />}
           </span>

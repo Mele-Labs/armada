@@ -935,7 +935,13 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     : {
                         tails: session.activity.tails,
                       })}
-                  onStop={() => void run(() => acts.stop({ session_id: id }))}
+                  onStop={() =>
+                    void run(() =>
+                      acts.stop({
+                        session_id: id,
+                      }),
+                    )
+                  }
                   onAnswer={onAnswer}
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}

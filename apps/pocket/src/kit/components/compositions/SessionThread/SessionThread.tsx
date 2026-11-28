@@ -1148,7 +1148,9 @@ type RunRow = Extract<
 function thinksOn(rest: readonly SessionThreadRow[]): boolean {
   for (const row of rest) {
     if (row.kind === "reasoning") continue;
-    return row.kind === "tool" && row.subagent === undefined && !row.text.startsWith("AskUserQuestion");
+    return (
+      row.kind === "tool" && row.subagent === undefined && !row.text.startsWith("AskUserQuestion")
+    );
   }
   return true;
 }

@@ -3477,7 +3477,9 @@ describe("a run of tool calls as the native card", {
     );
   const live = async () => {
     await open(`/jobs/${encodeURIComponent(STUDIO)}/p1`);
-    await vi.waitFor(() => expect(host.querySelector(".armada-calls-card[data-live]")).not.toBeNull());
+    await vi.waitFor(() =>
+      expect(host.querySelector(".armada-calls-card[data-live]")).not.toBeNull(),
+    );
     return host.querySelector<HTMLElement>(".armada-calls-card[data-live]")!;
   };
 
@@ -3498,7 +3500,9 @@ describe("a run of tool calls as the native card", {
       "$ cd apps/pocket && npx vitest run src/acceptance.test.tsx -t Draft",
     );
     expect(
-      Array.from(box.querySelectorAll(".armada-calls-card__output")).map((line) => line.textContent),
+      Array.from(box.querySelectorAll(".armada-calls-card__output")).map(
+        (line) => line.textContent,
+      ),
     ).toEqual([
       " ✓ src/acceptance.test.tsx > Draft > keeps the brief in the box",
       " ✓ src/acceptance.test.tsx > Draft > sends the brief on Send",
@@ -3552,8 +3556,8 @@ describe("a run of tool calls as the native card", {
       "run",
     ]);
     expect(one.querySelector(".armada-calls-card__sum")!.textContent).toBe("Ran preview");
-    expect(one.querySelector(".armada-calls-card__head .armada-calls-card__time")!.textContent).toBe(
-      "5m 00s",
-    );
+    expect(
+      one.querySelector(".armada-calls-card__head .armada-calls-card__time")!.textContent,
+    ).toBe("5m 00s");
   });
 });
