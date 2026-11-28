@@ -222,7 +222,10 @@ mod tests {
                             // tight loop that parks nothing. Stop there and name the route, rather than hang the test.
                             let asked = unknown.lock().expect("the count").entry(route.to_string()).and_modify(|times| *times += 1).or_insert(1).to_owned();
                             if asked > 300 && method == "GET" {
-                                eprintln!("the stand-in Fleet was asked {route} {asked} times and has no answer in shape for it: add one");
+                                crate::log::Note::error("the stand-in Fleet has no answer in shape for a route the Job keeps asking: add one")
+                                    .field("route", route)
+                                    .field("asked", asked)
+                                    .emit();
                                 std::process::abort();
                             }
                             "{}".to_string()
