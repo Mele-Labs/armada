@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
-use ipc::annotations::{is_note_id, marked_done, note_read, unsent, NoteRead, NotMarked};
+use ipc::annotations::{is_note_id, marked_done, note_read, resent_to, unsent, NoteRead, NotMarked};
 use ipc::{AnnotationMarked, MarkAnnotationDone, SessionNote};
 use store::{AttachmentState, Holder, KeptAttachment};
 
@@ -215,9 +215,12 @@ where
         let done = self.store().lock().await.done_since(id).ok().flatten().is_some();
         let at = self.now().as_str().to_string();
         let (session, stamp) = (id.to_string(), at.clone());
-        let settled = tokio::task::spawn_blocking(move || settled_under(&root, &session, done, &stamp))
+        let (settled, unwritten) = tokio::task::spawn_blocking(move || settled_under(&root, &session, done, &stamp))
             .await
             .unwrap_or_default();
+        for (path, why) in unwritten {
+            self.session_warned(id, &format!("note {} was not rewritten on close", path.display()), why);
+        }
         let settled: Vec<_> = settled.into_iter().map(|(read, path)| (Some(read.clone()), read.id, path)).collect();
         if self.notes_moved(id, &settled, if done { DONE } else { RETURNED }, &at).await {
             let _ = self.published_hosted(id).await;
@@ -266,6 +269,34 @@ where
         changed
     }
 
+    /// The note `note_id` is `job`'s now, called `title`: its file names the Job in `sent`, so the Job may mark it done,
+    /// and the other Jobs it was sent to give their artifact of it back. Nothing here refuses the claim it follows.
+    pub(crate) async fn note_moved_to(&self, note_id: &str, job: &str, title: &str, others: &[String]) {
+        let at = self.now().as_str().to_string();
+        let file = self.notes_root(job).await.and_then(|root| note_file(&root, note_id));
+        if let Some(path) = file {
+            let moved = std::fs::read(&path).ok().and_then(|bytes| resent_to(&bytes, job, title, &at).ok());
+            if let Some(Err(why)) = moved.map(|bytes| written(&path, &bytes)) {
+                self.session_warned(job, &format!("note {} was not rewritten as its own", path.display()), why);
+            }
+        }
+        let target = format!("{TARGET_PREFIX}{note_id}");
+        let mut moved = Vec::new();
+        {
+            let mut store = self.store().lock().await;
+            for other in others {
+                let Ok(held) = store.attachments_of(&Holder::session(other)) else { continue };
+                let Some(row) = held.iter().find(|one| one.kind == ARTIFACT && one.target == target && one.state == AttachmentState::Standing) else { continue };
+                if store.follow(row, AttachmentState::GivenBack, &row.detail, &at).unwrap_or(false) {
+                    moved.push(other.clone());
+                }
+            }
+        }
+        for other in moved {
+            let _ = self.published_hosted(&other).await;
+        }
+    }
+
     /// The root of the repository `id` is in, under which its notes are looked for.
     async fn notes_root(&self, id: &str) -> Option<PathBuf> {
         let manifest = self.store().lock().await.session(id).ok().flatten()?.manifest_id?;
@@ -299,9 +330,10 @@ fn note_file(root: &Path, id: &str) -> Option<PathBuf> {
     adapters::annotation_places(root).into_iter().map(|dir| dir.join(&file)).find(|path| path.is_file())
 }
 
-/// Each open note under `root` sent to `session`, rewritten: done where `done`, let go where not.
-fn settled_under(root: &Path, session: &str, done: bool, at: &str) -> Vec<(NoteRead, PathBuf)> {
-    let mut settled = Vec::new();
+/// Each open note under `root` sent to `session`, rewritten: done where `done`, let go where not; and each
+/// one whose file could not be written, with why.
+fn settled_under(root: &Path, session: &str, done: bool, at: &str) -> (Vec<(NoteRead, PathBuf)>, Vec<(PathBuf, String)>) {
+    let (mut settled, mut unwritten) = (Vec::new(), Vec::new());
     for dir in adapters::annotation_places(root) {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
@@ -326,12 +358,12 @@ fn settled_under(root: &Path, session: &str, done: bool, at: &str) -> Vec<(NoteR
             let rewritten = if done { marked_done(&bytes, session, at) } else { unsent(&bytes, session, at) };
             match rewritten.map(|bytes| written(&path, &bytes)) {
                 Ok(Ok(())) => settled.push((read, path)),
-                Ok(Err(why)) => eprintln!("job {session}: note {} was not rewritten on close: {why}", path.display()),
+                Ok(Err(why)) => unwritten.push((path, why.to_string())),
                 Err(_) => {}
             }
         }
     }
-    settled
+    (settled, unwritten)
 }
 
 /// `bytes` to `path` through a partial beside it, so Bridge never reads half a note. The partial
