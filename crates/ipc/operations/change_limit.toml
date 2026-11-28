@@ -5,7 +5,7 @@ transport = "HTTP"
 agent_access = "Yes"
 description = "Change one limit the Vitals page draws, such as limits.compilerCoresKeptBack or limits.loadLimit, live, or undo a logged change by its id; logged with who, when, from and to"
 notes = """
-`POST /limits/change`, body `ChangeLimit`: `key` and `value`, or `undo`, the id of a logged change, which puts its key back to what it changed from. Answered with `LimitChanged`: the `change` logged, a `LimitChange` with `at_ms`, `key`, `from`, `to`, `by` and `undoes`, and `limits`, as `get_vitals` lists them. Publishes `settings.changed` and `vitals.changed`, the second carrying the log.
+`POST /limits/change`, body `ChangeLimit`: `key` and `value`, or `undo`, the id of a logged change, which puts its key back to what it changed from: where settings.json held no value for the key before that change, the key is dropped, so the shipped value is in force again and follows a later default, and otherwise the saved value is written back. Answered with `LimitChanged`: the `change` logged, a `LimitChange` with `at_ms`, `key`, `from`, `to`, `by` and `undoes`, and `limits`, as `get_vitals` lists them. Publishes `settings.changed` and `vitals.changed`, the second carrying the log.
 
 **Written into settings.json as `save_settings` writes it**, checked whole against the table, so a value out of range is a 422 `fleet.unacceptable_settings` naming the key and nothing is written or logged. 422 `fleet.not_a_limit` for a key the Vitals page does not draw, `fleet.limit_change_unknown` for an `undo` the log does not hold, `fleet.limit_change_undone` for one already undone, and `fleet.limit_change_asked` for a body with neither or both.
 

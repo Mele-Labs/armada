@@ -124,6 +124,24 @@ async fn a_change_is_written_and_logged_with_who_from_and_to_and_undo_puts_it_ba
 }
 
 #[tokio::test]
+async fn an_undo_of_a_change_over_what_ships_drops_the_key_and_one_over_a_saved_value_writes_it_back() {
+    let home = TempDir::new();
+    let fleet = fleet(&home);
+    let saved = |list: ipc::SettingsList, key: &str| list.settings.into_iter().find(|one| one.key == key).and_then(|one| one.saved);
+    let set = |key: &str, to| ChangeLimit { key: Some(key.into()), value: Some(SettingValue::Integer(to)), undo: None };
+
+    let over_shipped = fleet.change_limit(None, set("limits.loadLimit", 24)).await.expect("changed").change;
+    fleet.change_limit(None, ChangeLimit { undo: Some(over_shipped.id), ..ChangeLimit::default() }).await.expect("undone");
+    assert_eq!(saved(fleet.get_settings().await.expect("read"), "limits.loadLimit"), None, "the shipped value is in force again, and follows it");
+
+    let save = SaveSettings { changes: BTreeMap::from([("limits.checksWhileShort".to_string(), Some(SettingValue::Integer(3)))]) };
+    fleet.save_settings(save).await.expect("saved");
+    let over_saved = fleet.change_limit(None, set("limits.checksWhileShort", 5)).await.expect("changed").change;
+    fleet.change_limit(None, ChangeLimit { undo: Some(over_saved.id), ..ChangeLimit::default() }).await.expect("undone");
+    assert_eq!(saved(fleet.get_settings().await.expect("read"), "limits.checksWhileShort"), Some(SettingValue::Integer(3)));
+}
+
+#[tokio::test]
 async fn an_agents_change_is_put_to_the_job_whose_process_called() {
     let rig = rig(None);
     let (_, id) = a_job(&rig).await;

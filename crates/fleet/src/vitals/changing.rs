@@ -53,14 +53,16 @@ where
 
     /// `change_limit`.
     pub(crate) async fn limit_changed(&self, caller: Option<api::Caller>, change: ChangeLimit) -> Result<LimitChanged, Refusal> {
-        let (key, to, undoes) = match change {
+        // `restore` is what the save writes: the value, or `None` to drop a key that held no value before the change undone.
+        let (key, to, restore, undoes) = match change {
             ChangeLimit { key: None, value: None, undo: Some(id) } => {
                 let logged = self.store().lock().await.limit_change(id).map_err(|why| self.ledger_fault(why))?;
                 let logged = logged.ok_or_else(|| self.limit_refusal(CHANGE_UNKNOWN, format!("the log holds no change {id}")))?;
                 if let Some(by) = logged.undone_by {
                     return Err(self.limit_refusal(CHANGE_UNDONE, format!("change {id} was already undone, by change {by}")));
                 }
-                (logged.key, logged.from, Some(id))
+                let restore = logged.from_saved.then_some(SettingValue::Integer(logged.from));
+                (logged.key, logged.from, restore, Some(id))
             }
             ChangeLimit { key: Some(key), value: Some(value), undo: None } => {
                 if !KEYS.contains(&key.as_str()) {
@@ -69,17 +71,20 @@ where
                 let SettingValue::Integer(to) = value else {
                     return Err(self.limit_refusal(NOT_A_LIMIT, format!("`{key}` takes a whole number")));
                 };
-                (key, to, None)
+                (key, to, Some(SettingValue::Integer(to)), None)
             }
             _ => return Err(self.limit_refusal(CHANGE_ASKED, "give `key` and `value`, or `undo` with a change's id".into())),
         };
         let from = self.limit_in_force(&key).ok_or_else(|| self.limit_refusal(NOT_A_LIMIT, format!("`{key}` holds no whole number")))?;
+        let from_saved = self.machine_settings().now().saved().get(&key).is_some();
         let by = self.changer(caller).await;
         // Written first, so a value the table refuses is neither in force nor logged.
-        self.save_settings_now(SaveSettings { changes: BTreeMap::from([(key.clone(), Some(SettingValue::Integer(to)))]) }).await?;
+        self.save_settings_now(SaveSettings { changes: BTreeMap::from([(key.clone(), restore)]) }).await?;
+        // A dropped key is whatever ships now, which may have moved since the change undone.
+        let to = self.limit_in_force(&key).unwrap_or(to);
         let (logged, changes, newest) = {
             let mut store = self.store().lock().await;
-            let logged = store.log_limit_change(now_ms(), &key, from, to, &by, undoes).map_err(|why| self.ledger_fault(why))?;
+            let logged = store.log_limit_change(now_ms(), &key, from, from_saved, to, &by, undoes).map_err(|why| self.ledger_fault(why))?;
             let changes = store.limit_changes(CHANGES_SHOWN).map_err(|why| self.ledger_fault(why))?;
             // The gate after the change, read against the newest reading of the last minute.
             let newest = store.vitals_readings(now_ms() - 60_000).ok().and_then(|mut readings| readings.pop());

@@ -195,8 +195,8 @@ pub struct VitalsChanged {
     pub changes: Vec<LimitChange>,
 }
 
-/// `change_limit`: set `key` to `value`, or undo the logged change `undo`, putting back what it changed from. One
-/// of the two.
+/// `change_limit`: set `key` to `value`, or undo the logged change `undo`, putting back what it changed from, or
+/// dropping the key where settings.json held no value for it before. One of the two.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChangeLimit {
     #[serde(default, skip_serializing_if = "Option::is_none")]

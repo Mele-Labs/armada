@@ -71,6 +71,7 @@ It also says why the Check gate holds Checks now, memory or load, read off the n
 ## Changing a limit
 
 `change_limit` sets one of the sixteen, or undoes a logged change by its id, putting its key back to what it changed from.
+**An Undo of a change made over what ships drops the key from settings.json**, so the shipped value is in force again and follows a later default; one made over a saved value writes that value back.
 It writes settings.json as `save_settings` does, so a value out of range is refused and nothing is written or logged.
 
 | Called | Logged as |

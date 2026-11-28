@@ -47,6 +47,8 @@ pub struct KeptLimitChange {
     pub at_ms: i64,
     pub key: String,
     pub from: i64,
+    /// Whether settings.json held a value for the key before the change. Where it held none, `from` is what shipped.
+    pub from_saved: bool,
     pub to: i64,
     pub by: KeptChanger,
     pub undoes: Option<u64>,
@@ -89,7 +91,7 @@ fn reading_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptVitals> {
     })
 }
 
-const CHANGE_COLUMNS: &str = "id, at_ms, key, from_value, to_value, by_kind, by_job, by_title, undoes, undone_by";
+const CHANGE_COLUMNS: &str = "id, at_ms, key, from_value, to_value, by_kind, by_job, by_title, undoes, undone_by, from_saved";
 
 fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptLimitChange> {
     let id = |n: Option<i64>| n.and_then(|n| u64::try_from(n).ok());
@@ -108,6 +110,7 @@ fn change_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptLimitChange> {
         by,
         undoes: id(row.get(8)?),
         undone_by: id(row.get(9)?),
+        from_saved: row.get::<_, i64>(10)? != 0,
     })
 }
 
@@ -160,7 +163,17 @@ impl Store {
     }
 
     /// Log a change to `key` and answer it with its id. Where it `undoes` another, that one is marked undone by it.
-    pub fn log_limit_change(&mut self, at_ms: i64, key: &str, from: i64, to: i64, by: &KeptChanger, undoes: Option<u64>) -> Result<KeptLimitChange, WriteError> {
+    #[allow(clippy::too_many_arguments)]
+    pub fn log_limit_change(
+        &mut self,
+        at_ms: i64,
+        key: &str,
+        from: i64,
+        from_saved: bool,
+        to: i64,
+        by: &KeptChanger,
+        undoes: Option<u64>,
+    ) -> Result<KeptLimitChange, WriteError> {
         let doing = "logging a change to a limit";
         let (kind, job, title) = match by {
             KeptChanger::Owner => ("owner", None, None),
@@ -170,8 +183,8 @@ impl Store {
         let undoes_row = undoes.map(|n| i64::try_from(n).unwrap_or(i64::MAX));
         let tx = self.conn.transaction().map_err(failed(doing))?;
         tx.execute(
-            "INSERT INTO limit_changes (at_ms, key, from_value, to_value, by_kind, by_job, by_title, undoes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![at_ms, key, from, to, kind, job, title, undoes_row],
+            "INSERT INTO limit_changes (at_ms, key, from_value, from_saved, to_value, by_kind, by_job, by_title, undoes) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+            params![at_ms, key, from, i64::from(from_saved), to, kind, job, title, undoes_row],
         )
         .map_err(failed(doing))?;
         let id = tx.last_insert_rowid();
@@ -179,7 +192,7 @@ impl Store {
             tx.execute("UPDATE limit_changes SET undone_by = ?1 WHERE id = ?2", params![id, undone]).map_err(failed(doing))?;
         }
         tx.commit().map_err(failed(doing))?;
-        Ok(KeptLimitChange { id: u64::try_from(id).unwrap_or(0), at_ms, key: key.to_string(), from, to, by: by.clone(), undoes, undone_by: None })
+        Ok(KeptLimitChange { id: u64::try_from(id).unwrap_or(0), at_ms, key: key.to_string(), from, from_saved, to, by: by.clone(), undoes, undone_by: None })
     }
 
     /// The change logged as `id`, where the log holds one.

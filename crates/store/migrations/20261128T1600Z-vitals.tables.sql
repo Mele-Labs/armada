@@ -32,13 +32,15 @@ CREATE TABLE vitals_readings (
 
 -- One row a change: the key, what was in force either side (every limit the page draws is a whole number), and who:
 -- `by_kind` `owner`, `job` with its id and title as they stood, or `agent`. `undoes` names the change an Undo put back,
--- and `undone_by` is set on that change when it is.
+-- and `undone_by` is set on that change when it is. `from_saved` is 0 where settings.json held no value for the key before the
+-- change, so an Undo drops the key and the shipped value is in force again.
 CREATE TABLE limit_changes (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     at_ms      INTEGER NOT NULL,
     key        TEXT NOT NULL,
     from_value INTEGER NOT NULL,
     to_value   INTEGER NOT NULL,
+    from_saved INTEGER NOT NULL,
     by_kind    TEXT NOT NULL,
     by_job     TEXT,
     by_title   TEXT,

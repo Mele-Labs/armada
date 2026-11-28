@@ -48,9 +48,11 @@ fn a_change_is_logged_with_who_and_an_undo_marks_the_change_it_put_back() {
     let dir = TempDir::new();
     let mut store = Store::open(&dir.db()).expect("opens");
     let job = KeptChanger::Job { id: "s-1".into(), title: "Load gate".into() };
-    let first = store.log_limit_change(1_000, "limits.loadLimit", 0, 24, &job, None).expect("logged");
-    let undo = store.log_limit_change(2_000, "limits.loadLimit", 24, 0, &KeptChanger::Owner, Some(first.id)).expect("logged");
+    let first = store.log_limit_change(1_000, "limits.loadLimit", 0, false, 24, &job, None).expect("logged");
+    let undo = store.log_limit_change(2_000, "limits.loadLimit", 24, true, 0, &KeptChanger::Owner, Some(first.id)).expect("logged");
     assert_eq!(store.limit_change(first.id).expect("read").and_then(|one| one.undone_by), Some(undo.id));
+    let saved_before = |id| store.limit_change(id).expect("read").map(|one| one.from_saved);
+    assert_eq!((saved_before(first.id), saved_before(undo.id)), (Some(false), Some(true)), "whether settings.json held the key before");
     let log = store.limit_changes(10).expect("read");
     assert_eq!(log.iter().map(|one| (one.id, one.by.clone(), one.undoes)).collect::<Vec<_>>(), vec![(undo.id, KeptChanger::Owner, Some(first.id)), (first.id, job, None)]);
     assert_eq!(store.limit_change(99).expect("read"), None);
