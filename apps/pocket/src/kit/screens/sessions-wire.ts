@@ -1097,6 +1097,11 @@ export function rowsOfThread(
             : {
                 description: row.description,
               }),
+          ...(row.image === undefined
+            ? {}
+            : {
+                image: row.image,
+              }),
           ...(row.message === undefined
             ? {}
             : {

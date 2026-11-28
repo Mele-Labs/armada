@@ -129,7 +129,8 @@ function sketchCardOf(row: Row, ledger: Ledger): SessionThreadRow | undefined {
 function fileRowOf(row: Row, ledger: Ledger): SessionThreadRow | undefined {
   const call = fileCallOf(row.text);
   if (call === undefined) return undefined;
-  const given = call.path.replace(/^\.\//, "");
+  // Fleet keeps the path resolved, so a `/tmp/…` call is held as `/private/tmp/…`: an absolute path is matched as a suffix too.
+  const given = call.path.replace(/^\.?\//, "");
   const held = ledger.find(
     (one) =>
       one.kind === "artifact" &&
