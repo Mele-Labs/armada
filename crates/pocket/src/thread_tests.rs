@@ -194,14 +194,14 @@ async fn the_routes_the_job_screens_use_are_signed_and_reach_fleet_without_api()
         // A signature on another path, or none, opens nothing.
         assert_eq!(call(&phone.rig.app, Method::POST, &format!("/api{path}"), &[], body).await.0, StatusCode::BAD_REQUEST, "{path}");
     }
-    for path in ["/plan_usage", "/models"] {
+    for path in ["/plan_usage", "/models", "/fleet/build/offers"] {
         let (status, said) = send(&phone, Method::GET, &format!("/api{path}"), "").await;
         assert_eq!((status, said.as_str()), (StatusCode::OK, r#"{"from":"fleet"}"#), "{path}");
         assert_eq!(call(&phone.rig.app, Method::GET, &format!("/api{path}"), &[], "").await.0, StatusCode::BAD_REQUEST, "{path}");
     }
     let mut want: Vec<(String, String, String)> =
         posts.iter().map(|path| ("POST".to_string(), path.to_string(), body.to_string())).collect();
-    want.extend(["/plan_usage", "/models"].map(|path| ("GET".to_string(), path.to_string(), String::new())));
+    want.extend(["/plan_usage", "/models", "/fleet/build/offers"].map(|path| ("GET".to_string(), path.to_string(), String::new())));
     assert_eq!(*heard.lock().unwrap(), want, "each reached Fleet once, on its own path, with its body as signed");
 }
 

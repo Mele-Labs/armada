@@ -47,6 +47,8 @@ export type FixtureMac = {
   artifacts?: Record<string, JobArtifact[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
+  /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
+  checks?: Record<string, "checking" | "ready" | "failed">;
   repositories: string[];
   /** What `/api/features` serves, by project id. */
   features?: Record<string, FeaturesBody>;
@@ -1355,6 +1357,12 @@ export function fixtureMacs(
   const o1: SessionThread = {
     session: record(now, "o1", closing.title!, 200, {
       waiting_for: [
+        {
+          id: `done:${ago(now, 9)}`,
+          text: "Done",
+          since: ago(now, 9),
+          source: "done",
+        },
         {
           id: "task_done:tracker",
           text: "Mark the tracker tasks done?",

@@ -263,6 +263,8 @@ type SessionThreadKinds =
       subagent?: ToolSubagent;
       /** The call's own phrase for what it does, where its input carried one: the card's line for it. */
       description?: string;
+      /** The picture a `Read` looked at, by its path: drawn on the calls card. */
+      image?: string;
       /** What a `SendMessage` call said and to whom. */
       message?: {
         to: {
@@ -824,6 +826,8 @@ export type SessionThreadProps = {
   onOpenFile?: (path: string) => void;
   /** Reads a picture or a video the agent showed, by its path, for its row to draw. Absent, its row is the plain line. */
   onReadMedia?: (path: string) => Promise<ShownMedia>;
+  /** Reads a picture the agent looked at with `Read`, by its path, for its calls card to draw. Absent, the card draws none. */
+  onReadPicture?: (path: string) => Promise<ShownMedia>;
   /** Answers a draft card, by its row's id. Absent, a draft draws with nothing to press. */
   onDraft?: (rowId: string, answer: DraftAnswer) => void;
   /** Withdraws a draft, by its row's id, with his note as the reason where he typed one. Absent, the card has no Withdraw. */
@@ -3390,6 +3394,7 @@ export function SessionThread({
   onOpenSketch,
   onOpenFile,
   onReadMedia,
+  onReadPicture,
   onDraft,
   onWithdrawDraft,
   onAnswerSketch,
@@ -3434,6 +3439,7 @@ export function SessionThread({
     onOpenSketch: useSteady(onOpenSketch),
     onOpenFile: useSteady(onOpenFile),
     onReadMedia: useSteady(onReadMedia),
+    onReadPicture: useSteady(onReadPicture),
     onDraft: useSteady(onDraft),
     onWithdrawDraft: useSteady(onWithdrawDraft),
     onAnswerSketch: useSteady(onAnswerSketch),
@@ -3911,6 +3917,11 @@ export function SessionThread({
                                   ? {}
                                   : {
                                       onTeach: steady.onTeachRow,
+                                    })}
+                                {...(steady.onReadPicture === undefined
+                                  ? {}
+                                  : {
+                                      onReadPicture: steady.onReadPicture,
                                     })}
                               />
                             ) : item.kind === "fleetTurn" ? (

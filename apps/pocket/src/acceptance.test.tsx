@@ -3351,6 +3351,7 @@ describe("To review", {
     ).toEqual([
       "Answer everything that needs me from the phone",
       "No feature",
+      "Done",
     ]);
     const first = host.querySelector(".pk-rv-group")!;
     expect(first.textContent).toContain("Does the Try step look right?");
@@ -3382,6 +3383,40 @@ describe("To review", {
         },
       },
     ]);
+  });
+
+  it("takes an answered item off the list as soon as Fleet takes the answer, before the list is read again", async () => {
+    await shown();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await gate;
+      return served(url, init as never);
+    });
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() => expect(items()).not.toContain("Does the Try step look right?"));
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    const tracker = () =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv .pk-rv__jobtitle")).filter(
+        (one) => one.textContent === "Close out the tracker mod",
+      );
+    expect(tracker().length).toBeGreaterThan(1);
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    // Ending the Job takes every item of it off.
+    await vi.waitFor(() => expect(tracker()).toHaveLength(0));
+    release();
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    expect(items()).not.toContain("Does the Try step look right?");
   });
 
   it("sends an item back with his note through answer_items", async () => {
@@ -3573,6 +3608,65 @@ describe("To review", {
     );
   });
 
+  it("says on each Ready to try row whether the preview holds it, wants a Refresh, or is still being checked", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    const theirs = parts.tries.map((card) => ({
+      ...card,
+      in_build: false,
+    }));
+    studio.tries = {
+      [PARTS_JOB]: theirs,
+      rv: [
+        ours,
+      ],
+    };
+    studio.checks = {
+      [theirs[0]!.branch]: "checking",
+    };
+    await shown();
+    const built = (title: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"))
+        .find((row) => row.querySelector(".pk-rv-try__title")?.textContent === title)
+        ?.querySelector<HTMLElement>(".pk-rv-try__built");
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("Not in preview"));
+    expect(built("Pocket To review")?.dataset["built"]).toBe("not_in");
+    await vi.waitFor(() => expect(built(parts.listed.title!)?.textContent).toBe("Checking"));
+    // Something checked and ready is not in the build, so the card offers Refresh preview.
+    // Two Macs are paired, so it names the Mac it refreshes.
+    const refresh = Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find(
+      (one) => one.textContent?.trim() === "Refresh preview on studio",
+    );
+    // The refreshed build holds it, so once Fleet takes the Refresh the row says so and the Refresh goes.
+    ours.in_build = true;
+    await press(refresh);
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("In preview"));
+    await vi.waitFor(() =>
+      expect(
+        Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find((one) =>
+          one.textContent?.trim().startsWith("Refresh"),
+        ),
+      ).toBeUndefined(),
+    );
+  });
+
   it("goes to the Jobs list and back with the switch", async () => {
     await shown();
     await press(button("Jobs"));
@@ -3580,6 +3674,48 @@ describe("To review", {
     await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
     await press(host.querySelector('[aria-label="To review or Jobs"] button'));
     await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  });
+
+  it("ends a Job that is done from its Done item, and the item leaves", async () => {
+    await shown();
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    await vi.waitFor(() => expect(done()).toBeTruthy());
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(sentTo("/api/sessions/close")).toEqual([
+        {
+          path: "/api/sessions/close",
+          body: {
+            session_id: "o1",
+          },
+        },
+      ]),
+    );
+    await vi.waitFor(() => expect(done()).toBeUndefined());
+  });
+
+  it("puts what asks him straight after Ready to try, and Done last under its own head", async () => {
+    await shown();
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll('.pk-rv[data-kind="done"]').length).toBeGreaterThan(0),
+    );
+    const kinds = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv")).map(
+      (one) => one.dataset["kind"],
+    );
+    const firstDone = kinds.indexOf("done");
+    expect(kinds.slice(firstDone).every((kind) => kind === "done")).toBe(true);
+    const heads = Array.from(host.querySelectorAll(".pk-rv-group__head")).map(
+      (one) => one.textContent,
+    );
+    expect(heads.at(-1)).toBe("Done");
+    expect(host.querySelector(".pk-rv-group")?.getAttribute("aria-label")).not.toBe("Done");
   });
 
   it("leaves a Job for the list it was opened from", async () => {

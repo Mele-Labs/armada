@@ -14,12 +14,14 @@ import {
   ChevronRight,
   CircleCheck,
   CircleHelp,
+  CircleX,
   FileText,
   Flag,
   GitMerge,
   GitPullRequest,
   Layers,
   ListChecks,
+  LoaderCircle,
   Play,
   RefreshCw,
   Rocket,
@@ -42,7 +44,7 @@ import {
 } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThread";
-import type { ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
+import type { PreviewOffers, ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
 import { WithKeptStyles } from "./keptStyles";
@@ -51,10 +53,11 @@ import { OnMac, PressCard, WaitingAsk } from "./cards";
 import type { Mac } from "./fleet";
 import { actsOn, attempt, useJob } from "./jobState";
 import { TryCard, useTryCards } from "./ReadyToTry";
+import { builtOf, builtSaid, readOffers, useOffers, type Built } from "./offers";
 import { refreshPreview } from "./refresh";
 import { artifactPath, documentPath, go, jobPath, sketchPath } from "./router";
 import { approvalOf, draftsOf, sessionOfThread, sketchOf } from "./thread";
-import { answersOn, readList, type Entry } from "./reviewList";
+import { answersOn, readList, settle, type Entry } from "./reviewList";
 import { Trouble } from "./ui";
 
 /** Each kind's glyph and the word its tooltip names it by. */
@@ -544,9 +547,11 @@ function BeginForm({ mac, item, onSaid }: FormProps) {
           onClick={() =>
             void tried(
               () =>
-                actsOn(mac.machine, () => void readList(mac.machine)).begin({
-                  session_id: session,
-                }),
+                actsOn(mac.machine, () => void readList(mac.machine))
+                  .begin({
+                    session_id: session,
+                  })
+                  .then(() => settle(mac.machine.origin, item.job.id, item.row.id)),
               mac,
               onSaid,
             )
@@ -700,10 +705,37 @@ function Form(props: FormProps) {
     case "begin_session":
       return <BeginForm {...props} />;
     case "dismiss_waiting":
-      return null;
+      return item.kind === "done" ? <EndForm {...props} /> : null;
     case "press":
       return <PressForm {...props} />;
   }
+}
+
+/** A Job that says it is done: End job closes it, as the Jobs list's End job does. */
+function EndForm({ mac, item, onSaid }: FormProps) {
+  return (
+    <div className="pk-bc__acts">
+      <Tooltip label="End the Job">
+        <button
+          type="button"
+          className="pk-bc__act"
+          data-kind="approve"
+          onClick={() =>
+            void tried(
+              () =>
+                answersOn(mac.machine).close({
+                  session_id: item.job.id,
+                }),
+              mac,
+              onSaid,
+            )
+          }
+        >
+          End job
+        </button>
+      </Tooltip>
+    </div>
+  );
 }
 
 /** The forms whose own head names what they ask, so the frame draws no title over them. */
@@ -787,18 +819,34 @@ export function ReadyToTryAll({
   entries: readonly Entry[];
   several: boolean;
 }) {
+  const macs = entries
+    .map(({ mac }) => mac)
+    .filter(
+      (mac, at, all) => all.findIndex((one) => one.machine.origin === mac.machine.origin) === at,
+    );
+  const offers = useOffers(macs.map((mac) => mac.machine));
+  const builtFor = ({ mac, item }: Entry) =>
+    builtOf(offers[mac.machine.origin], branchOf(item), false)?.built;
+  // The Macs whose preview lacks a branch that is checked and ready: Refresh preview brings each in.
+  const stale = macs.filter((mac) =>
+    entries.some((entry) => entry.mac === mac && builtFor(entry) === "not_in"),
+  );
   return (
     <section className="pk-try pk-rv-try" aria-label="Ready to try">
       <header className="pk-try__band">
         <span className="pk-try__chip">Ready to try</span>
+        {stale.map((mac) => (
+          <RefreshAct key={mac.machine.origin} mac={mac} several={several} />
+        ))}
       </header>
       <ul className="pk-rv-try__jobs">
-        {entries.map(({ mac, item }) => (
+        {entries.map((entry) => (
           <TryRow
-            key={`${mac.machine.origin} ${item.job.id} ${item.row.id}`}
-            mac={mac}
-            item={item}
+            key={`${entry.mac.machine.origin} ${entry.item.job.id} ${entry.item.row.id}`}
+            mac={entry.mac}
+            item={entry.item}
             several={several}
+            offers={offers[entry.mac.machine.origin]}
           />
         ))}
       </ul>
@@ -806,14 +854,87 @@ export function ReadyToTryAll({
   );
 }
 
-/** One Job of the Ready to try card: its title and what it holds on one row, opened to the card to answer. */
-function TryRow({ mac, item, several }: { mac: Mac; item: ToReviewItem; several: boolean }) {
+/** The branch a Ready to try item asks about: its first card's. */
+const branchOf = (item: ToReviewItem): string =>
+  item.answer.op === "answer_ready_to_try" ? (item.answer.cards[0]?.branch ?? "") : "";
+
+/** Refresh preview on one Mac, from the card's band, saying Refreshing until Fleet has taken it. */
+function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
+  const [going, setGoing] = useState(false);
+  const [says, setSays] = useState("");
+  const name = mac.machine.name || new URL(mac.machine.origin).hostname;
+  return (
+    <span className="pk-rv-try__refresh">
+      {says === "" ? null : <span className="pk-rv-try__says">{says}</span>}
+      <Tooltip label="Build the preview with every ready branch">
+        <button
+          type="button"
+          className="pk-bc__act"
+          data-kind="approve"
+          disabled={going}
+          onClick={() => {
+            setGoing(true);
+            setSays("");
+            void attempt(() => refreshPreview(mac.machine), mac.machine).then((refused) => {
+              setGoing(false);
+              if (refused !== null) setSays(refused);
+              void readOffers(mac.machine);
+            });
+          }}
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          {going ? "Refreshing" : several ? `Refresh preview on ${name}` : "Refresh preview"}
+        </button>
+      </Tooltip>
+    </span>
+  );
+}
+
+/** Each state's glyph, as native's Jobs list marks it. */
+const BUILT_GLYPH: Record<Built, LucideIcon> = {
+  in: CircleCheck,
+  not_in: RefreshCw,
+  checking: LoaderCircle,
+  off: CircleX,
+};
+
+/** The state's word on the row; the tooltip says the sentence. */
+const BUILT_WORD: Record<Built, string> = {
+  in: "In preview",
+  not_in: "Not in preview",
+  checking: "Checking",
+  off: "Off the list",
+};
+
+/** One Job of the Ready to try card: its title, what it holds, and where it stands against the preview, opened to answer. */
+function TryRow({
+  mac,
+  item,
+  several,
+  offers,
+}: {
+  mac: Mac;
+  item: ToReviewItem;
+  several: boolean;
+  offers: PreviewOffers | undefined;
+}) {
   const [open, setOpen] = useState(false);
-  const [cards, reread] = useTryCards(mac.machine, item.job.id, true);
-  const about = heldOf(item, cards ?? [])
-    .map((card) => card.about)
-    .join(" · ");
+  const [cards, rereadCards] = useTryCards(mac.machine, item.job.id, true);
+  // A card calls this once Fleet took his answer, so the row leaves at once.
+  const reread = () => {
+    rereadCards();
+    settle(mac.machine.origin, item.job.id, item.row.id);
+    void readList(mac.machine);
+  };
+  const held = heldOf(item, cards ?? []);
+  const about = held.map((card) => card.about).join(" · ");
+  const state = builtOf(
+    offers,
+    branchOf(item),
+    held.some((card) => card.in_build),
+  );
   const Chevron = open ? ChevronDown : ChevronRight;
+  const Glyph = state === undefined ? undefined : BUILT_GLYPH[state.built];
   return (
     <li className="pk-rv-try__job" data-open={open || undefined}>
       <button
@@ -827,8 +948,21 @@ function TryRow({ mac, item, several }: { mac: Mac; item: ToReviewItem; several:
         <span className="pk-rv-try__title">{item.job.title}</span>
         {open || about === "" ? null : <span className="pk-rv-try__about">{about}</span>}
       </button>
+      {state === undefined || Glyph === undefined ? null : (
+        <Tooltip label={builtSaid(state.built, state.why)}>
+          <span className="pk-rv-try__built" data-built={state.built}>
+            <Glyph size={14} aria-hidden="true" />
+            {BUILT_WORD[state.built]}
+          </span>
+        </Tooltip>
+      )}
       {open ? (
         <div className="pk-rv-try__detail">
+          {state === undefined ? null : (
+            <p className="pk-rv-try__said" data-built={state.built}>
+              {builtSaid(state.built, state.why)}
+            </p>
+          )}
           <JobBar mac={mac} item={item} several={several} />
           <TryCards mac={mac} item={item} cards={cards} reread={reread} bare />
         </div>
