@@ -173,7 +173,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   position: relative;
 }
 .armada-calls-card[data-live]::before {
-  inset: calc(var(--border-width, 1px) * -1);
+  inset: calc(var(--border-width) * -1);
 }
 /* A waiting line: a small rounded box for the ring to travel. */
 .pk-ring.pk-ring--line {
@@ -1132,7 +1132,7 @@ button.pk-send__title {
 .pk-job__guide--elbow {
   bottom: auto;
   width: calc(var(--pk-indent) - var(--space-3));
-  height: calc(var(--space-2) + var(--space-4) + 1px);
+  height: calc(var(--space-2) + var(--space-4) + var(--border-width));
   border-bottom: var(--pk-guide);
   border-bottom-left-radius: var(--radius-md);
 }
