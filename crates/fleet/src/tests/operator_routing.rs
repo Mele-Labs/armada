@@ -241,6 +241,7 @@ async fn a_card_a_feed_line_and_an_item_to_review_carry_the_name_and_accent_of_t
         sessions: Vec::new(),
         repository: None,
         talk_of: None,
+        artifact: None,
     };
     Arc::clone(&rig.fleet).card_raised(Some(caller), card).await.expect("raised");
     rig.fleet.feed_kept(Some(&a), OperatorFeedKind::Settled, "Start the pane Job?", None, Some("Started it")).await;

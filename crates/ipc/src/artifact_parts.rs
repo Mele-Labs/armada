@@ -24,6 +24,10 @@ pub const MOST_TAKES: usize = 6;
 pub const MOST_BUTTONS: usize = 12;
 /// Most characters in a part's id.
 pub const MOST_PART_ID_CHARS: usize = 40;
+/// Most columns one table part holds.
+pub const MOST_TABLE_COLUMNS: usize = 12;
+/// Most rows one table part holds.
+pub const MOST_TABLE_ROWS: usize = 100;
 /// Most characters in the question an ask puts to him.
 pub const MOST_QUESTION_CHARS: usize = 200;
 
@@ -68,6 +72,8 @@ pub enum PartKind {
     Page,
     /// A scene file the Job wrote under its `scenes/` folder, drawn by native as a live prototype.
     Prototype,
+    /// Rows under named columns, for him to read. Since 28 Nov 2026.
+    Table,
 }
 
 impl PartKind {
@@ -79,6 +85,7 @@ impl PartKind {
             PartKind::Buttons => "buttons",
             PartKind::Page => "page",
             PartKind::Prototype => "prototype",
+            PartKind::Table => "table",
         }
     }
 }
@@ -173,6 +180,8 @@ pub enum PartContent {
     Page { path: String },
     /// A scene the Job saved and its fixtures, as read at this revision.
     Prototype(PrototypePart),
+    /// Rows under named columns, each row one cell per column. **It informs and never asks.** Since 28 Nov 2026.
+    Table { columns: Vec<String>, rows: Vec<Vec<String>> },
 }
 
 /// One fixture file a scene names, read beside it.
@@ -220,6 +229,7 @@ impl PartContent {
             PartContent::Buttons { .. } => PartKind::Buttons,
             PartContent::Page { .. } => PartKind::Page,
             PartContent::Prototype(_) => PartKind::Prototype,
+            PartContent::Table { .. } => PartKind::Table,
         }
     }
 }
@@ -323,7 +333,7 @@ pub struct AddPart {
     /// The artifact's title. **The artifact of that title takes the part**, and one is made where there is none.
     pub title: String,
     pub part: NewPart,
-    /// Whether it is put to him: words and takes default to asking, buttons never ask.
+    /// Whether it is put to him: words and takes default to asking, buttons and tables never ask.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub asks: Option<bool>,
     /// Which session adds it. **Read only where the connection places no hosted session**, as `ShowSketch`'s.
@@ -377,13 +387,22 @@ pub enum NewPart {
         id: Option<String>,
         actions: Vec<PartAction>,
     },
+    /// Rows under named columns, each row one cell per column. Since 28 Nov 2026.
+    Table {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        columns: Vec<String>,
+        rows: Vec<Vec<String>>,
+    },
 }
 
 impl NewPart {
     /// The id the Job gave it, if any.
     pub fn id(&self) -> Option<&str> {
         match self {
-            NewPart::Drawing { id } | NewPart::Words { id, .. } | NewPart::Takes { id, .. } | NewPart::Buttons { id, .. } => id.as_deref(),
+            NewPart::Drawing { id } | NewPart::Words { id, .. } | NewPart::Takes { id, .. } | NewPart::Buttons { id, .. } | NewPart::Table { id, .. } => {
+                id.as_deref()
+            }
         }
     }
 }
@@ -442,6 +461,10 @@ impl AddPart {
                 content = buttons_checked(actions, &mut problems);
                 Some(PartKind::Buttons)
             }
+            NewPart::Table { columns, rows, .. } => {
+                content = table_checked(columns, rows, &mut problems);
+                Some(PartKind::Table)
+            }
         };
         let id = match self.part.id().map(str::trim) {
             Some("") => {
@@ -459,10 +482,11 @@ impl AddPart {
             Some(id) => id.to_string(),
             None => kind.map(|kind| kind.word().to_string()).unwrap_or_default(),
         };
-        // A button acts when he presses it, so it asks nothing.
-        let asks = kind != Some(PartKind::Buttons) && self.asks.unwrap_or(true);
-        if self.asks == Some(true) && kind == Some(PartKind::Buttons) {
-            problems.push(String::from("`asks` is for words and takes. A button acts when he presses it"));
+        // A button acts when he presses it and a table informs, so neither asks.
+        let informs = matches!(kind, Some(PartKind::Buttons | PartKind::Table));
+        let asks = !informs && self.asks.unwrap_or(true);
+        if self.asks == Some(true) && informs {
+            problems.push(String::from("`asks` is for words and takes. A button acts when he presses it, and a table is read"));
         }
         if let Err(why) = self.for_checked() {
             problems.push(why);
@@ -545,6 +569,32 @@ fn takes_checked(question: Option<&str>, form: Option<VoteForm>, takes: &[NewTak
         _ => {}
     }
     Some(PartContent::Takes { question: question.map(str::trim).filter(|said| !said.is_empty()).map(str::to_string), form, takes: kept, parts })
+}
+
+fn table_checked(columns: &[String], rows: &[Vec<String>], problems: &mut Vec<String>) -> Option<PartContent> {
+    let columns: Vec<String> = columns.iter().map(|one| one.trim().to_string()).collect();
+    if columns.is_empty() {
+        problems.push(String::from("a `table` part needs one or more `columns`"));
+    }
+    if columns.len() > MOST_TABLE_COLUMNS {
+        problems.push(format!("a `table` part holds at most {MOST_TABLE_COLUMNS} columns, and this has {}", columns.len()));
+    }
+    if columns.iter().any(String::is_empty) {
+        problems.push(String::from("a `table` column is blank. Name every column"));
+    }
+    if rows.is_empty() {
+        problems.push(String::from("a `table` part needs one or more `rows`"));
+    }
+    if rows.len() > MOST_TABLE_ROWS {
+        problems.push(format!("a `table` part holds at most {MOST_TABLE_ROWS} rows, and this has {}", rows.len()));
+    }
+    for (at, row) in rows.iter().enumerate() {
+        if row.len() != columns.len() {
+            problems.push(format!("rows[{at}] has {} cells and the table has {} columns. Give each row one cell per column", row.len(), columns.len()));
+        }
+    }
+    let rows = rows.iter().map(|row| row.iter().map(|cell| cell.trim().to_string()).collect()).collect();
+    Some(PartContent::Table { columns, rows })
 }
 
 fn buttons_checked(actions: &[PartAction], problems: &mut Vec<String>) -> Option<PartContent> {
