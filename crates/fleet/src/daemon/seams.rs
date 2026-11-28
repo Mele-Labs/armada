@@ -455,6 +455,16 @@ where
         self.places.limit(at_once);
     }
 
+    /// The machine's places, for the Vitals page's reading of them.
+    pub(crate) fn check_places(&self) -> &crate::places::Places {
+        &self.places
+    }
+
+    /// The Vitals page's sampler state — `crate::vitals`.
+    pub(crate) fn vitals(&self) -> &crate::vitals::Vitals {
+        &self.vitals
+    }
+
     /// How wide one Check may run on this machine right now. #1444.
     pub(crate) fn places_width(&self) -> checks_runner::CheckWidth {
         self.places.width()

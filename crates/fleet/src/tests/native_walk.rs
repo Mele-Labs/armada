@@ -402,6 +402,24 @@ async fn a_branch_that_moved_is_built_again_where_the_jobs_turn_ends_and_the_pre
     }
 }
 
+/// The one build Fleet runs at a time went for 17 minutes on 28 Nov 2026 to a walk shown twice and then
+/// withdrawn: the first showing's row was still open, so the Job's next commit built it again.
+#[tokio::test]
+async fn a_walk_shown_again_and_then_withdrawn_is_not_built_when_the_branch_moves() {
+    let (rig, id) = walking().await;
+    let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
+    shown_ready(&rig, &id, URL).await;
+    rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+
+    commit(&slot, "second");
+    rig.fleet
+        .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+        .await
+        .expect("the turn ended");
+
+    assert!(rig.fleet.walk_builds().next_for_test().is_none(), "the walk he was shown first was built again");
+}
+
 #[tokio::test]
 async fn a_walk_left_building_by_a_fleet_that_stopped_is_built_when_fleet_starts_again() {
     let (rig, id) = walking_slot().await;

@@ -105,10 +105,12 @@ mod sketch_png;
 mod syntax;
 mod terminal;
 mod titlebar;
+mod to_review_form;
 mod toasts;
 mod transport;
 mod ui_sounds;
 mod usage_page;
+mod vitals;
 mod voice;
 mod waiting_sends;
 mod web;
@@ -499,6 +501,13 @@ fn main() -> ExitCode {
                             titlebar::scenes::begin(cx);
                             let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
                             let held = cx.new(|cx| operator::OperatorScreen::mock_usage(screen, window, cx));
+                            return cx.new(|_| Shell { screen: held.into(), _fleet: None });
+                        }
+                        // So do the Vitals page's.
+                        if vitals::is_scenario(&scenario) {
+                            titlebar::scenes::begin(cx);
+                            let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
+                            let held = cx.new(|cx| operator::OperatorScreen::mock_vitals(screen, window, cx));
                             return cx.new(|_| Shell { screen: held.into(), _fleet: None });
                         }
                         let screen = cx.new(|cx| JobsScreen::new(jobs, Some(threads), window, cx)).into();

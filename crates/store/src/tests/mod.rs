@@ -140,3 +140,4 @@ mod operator_suggestions;
 mod operator_in_touch;
 mod slot_line;
 mod sleep_folded;
+mod vitals;

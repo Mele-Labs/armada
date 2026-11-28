@@ -26,7 +26,6 @@ use super::sketch_card::{act, mixed, Kind};
 use super::{Extra, JobView, Page};
 use crate::labels::labelled;
 use crate::look::{token, Look};
-use crate::scene::{Clock, Fit, Lens};
 
 /// The route `answer_part` is posted to.
 pub(super) const ANSWER_PART: &str = "/sessions/artifacts/part/answer";
@@ -156,19 +155,11 @@ pub(super) fn stand_of(parts: &[ArtifactPart], fleet: ArtifactState) -> Stand {
     }
 }
 
-/// A take's title and whether the Job marked it as its pick, in the words it wrote: `B Rail (Job's pick)`.
-pub(super) fn pick_mark(title: &str) -> (&str, bool) {
-    match title.trim_end().strip_suffix("(Job's pick)") {
-        Some(rest) => (rest.trim_end(), true),
-        None => (title, false),
-    }
-}
+/// A take's title and whether the Job marked it as its pick, as an item's form reads it too.
+pub(super) use crate::to_review_form::pick_mark;
 
 /// The take a key chooses: 1 is the first. None where the key is no digit or the part holds no such take.
-pub(super) fn take_of_key(key: &str, takes: usize) -> Option<usize> {
-    let number = key.parse::<usize>().ok()?;
-    (1..=takes.min(9)).contains(&number).then(|| number - 1)
-}
+pub(super) use crate::to_review_form::take_of_digit as take_of_key;
 
 /// The kinds that still ask, in the words the footer's line uses: `the words and the takes`.
 fn asked_of(parts: &[ArtifactPart]) -> Option<String> {
@@ -203,6 +194,7 @@ pub(super) fn kind_look(kind: PartKind) -> (&'static str, &'static str) {
         PartKind::Buttons => ("zap", "Buttons"),
         PartKind::Page => ("scroll-text", "Page"),
         PartKind::Prototype => ("app-window", "Prototype"),
+        PartKind::Table => ("table", "Table"),
     }
 }
 
@@ -1068,6 +1060,7 @@ impl JobView {
             PartContent::Buttons { actions } => self.buttons_body(c, &key, part, actions, cx),
             PartContent::Page { path } => self.page_body(c, &key, part, path, cx),
             PartContent::Prototype(prototype) => self.prototype_line(c, &key, prototype),
+            PartContent::Table { columns, rows } => crate::to_review_form::table(&key, columns, rows, look),
         };
         // Takes draw their own pick row, since it is the vote's. The other parts that ask end in Approve or his answer; in the
         // sheet the bar at its foot answers every part at once, so a part draws no Approve of its own (24 Nov: two Approves).
@@ -1444,59 +1437,25 @@ impl JobView {
             Role::Button,
             format!("See {title} larger"),
         );
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_3))
-            .py(look.length(token::SPACE_2))
-            .child(radio)
-            .child(
-                div()
-                    .id(SharedString::from(format!("take-title:{key}:{at}")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_1))
-                    .text_size(look.length(token::TEXT_XS))
-                    .line_height(look.length(token::LEADING_XS))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .tooltip(tip(SharedString::from(take.title.clone())))
-                    .child(div().min_w_0().truncate().child(SharedString::from(title.to_string())))
-                    .when(marked, |line| line.child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("(Job's pick)"))),
-            )
-            .child(expand);
         // In the sheet the picture fills its tile edge to edge; in a card it stands in the tile's own padding.
-        let thumb = self.take_flat(c, key, at, take, cx).map(|picture| if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) });
+        let thumb = self.take_flat(c, key, at, take, cx).map(|picture| (if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) }).into_any_element());
+        let mark = marked.then(|| ("(Job's pick)", look.color(token::FG_MUTED)));
+        let tile = crate::to_review_form::take_tile(
+            crate::to_review_form::Tile { key, at, title, whole: &take.title, mark, lead: radio.into_any_element(), tail: Some(expand.into_any_element()), thumb, on, open, focus: None },
+            look,
+        );
         let (press_key, key_key) = (key.to_string(), key.to_string());
-        let tile = div()
-            .id(SharedString::from(format!("take:{key}:{at}")))
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .overflow_hidden()
-            .rounded(look.length(token::RADIUS_LG))
-            .bg(look.color(token::BG_RAISED))
-            .border(look.length(token::BORDER_WIDTH) * 2.)
-            .border_color(if on { look.color(token::ACCENT) } else { look.color(token::BORDER_SUBTLE) })
-            .when(on, |tile| tile.shadow(look.shadows(token::SHADOW_CARD)))
-            .child(head)
-            .children(thumb)
-            .when(open, |tile| {
-                tile.cursor_pointer()
-                    .hover(|style| style.border_color(if on { look.color(token::ACCENT) } else { look.color(token::BORDER_STRONG) }))
-                    .tab_index(0)
-                    .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                        if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                            cx.stop_propagation();
-                            this.choose_take(&key_key, at, cx);
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_take(&press_key, at, cx)))
-            });
+        let tile = if open {
+            tile.on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                    cx.stop_propagation();
+                    this.choose_take(&key_key, at, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, _, cx| this.choose_take(&press_key, at, cx)))
+        } else {
+            tile
+        };
         labelled(tile, Role::RadioButton, name).into_any_element()
     }
 
@@ -1558,30 +1517,7 @@ impl JobView {
     /// A scene's JSON drawn to fill its width: it stands as tall as its canvas's own shape asks, up to `tall`, and is centred
     /// where that leaves room at the sides.
     fn scene_column(&self, key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool) -> Option<AnyElement> {
-        let raw: ipc::RawScene = serde_json::from_str(text).ok()?;
-        let scene = crate::scene::read(key, &raw)?;
-        // The canvas's shape is known once it has been drawn; the frame before that draws at a plain 16 to 10 and draws again.
-        let canvas = crate::scene::canvas_size(key);
-        let ratio = canvas.map_or(1.6, |(w, h)| (w / h).clamp(0.2, 8.));
-        // No wider than the drawing stands at its most (its own size, or twice it), so a chip-sized mock is not given the column.
-        let widest = canvas.map_or(f32::INFINITY, |(w, _)| w * Fit::Column.most_zoom(&scene));
-        Some(
-            div()
-                .w_full()
-                .flex()
-                .justify_center()
-                .child(
-                    div()
-                        .relative()
-                        .w_full()
-                        .max_w((tall * ratio).min(px(widest)))
-                        .aspect_ratio(ratio)
-                        .overflow_hidden()
-                        .when(!flat, |picture| picture.rounded(look.length(token::RADIUS_MD)))
-                        .child(crate::scene::view(SharedString::from(key.to_string()), scene, Fit::Column, Clock::default(), Lens::default())),
-                )
-                .into_any_element(),
-        )
+        crate::to_review_form::scene_column(key, text, tall, look, flat)
     }
 
     /// One take drawn large: the take before, this one, the take after and Back, then the picture.
@@ -1853,12 +1789,7 @@ impl JobView {
                         .hover(|style| style.bg(look.color(token::BG_HOVER)))
                         .tab_index(0)
                         .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                        .tooltip(tip(match action.act {
-                            ipc::PageAct::Message => "Sends it to the Job",
-                            ipc::PageAct::Start => "Starts a Job",
-                            ipc::PageAct::Answer => "Answers the Job's ask",
-                            ipc::PageAct::Close => "Closes the issues it lists in its tracker",
-                        }))
+                        .tooltip(tip(crate::to_review_form::act_tip(action.act)))
                         .child(SharedString::from(action.label.clone()))
                         .on_key_down(|event: &KeyDownEvent, _, cx| presses_on_enter(event, cx))
                         .on_click(cx.listener(move |this, _, window, cx| this.press_button(&artifact, &owner, &pressed, window, cx))),
