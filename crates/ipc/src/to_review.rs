@@ -78,7 +78,7 @@ pub struct ToReviewItem {
     /// The operation that answers it here, with no Job to open.
     pub answer: ToReviewAnswer,
     /// What the Operator read and the option it would pick, as the item's `WaitingItem.operator_read`. Absent otherwise,
-    /// and always on an Operator's card.
+    /// and never set on an Operator's card, whose facts are `read`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub operator_read: Option<OperatorRead>,
     /// The one part of an artifact drawn as the item's body: a drawing, takes, a table, a page or buttons. Absent
