@@ -94,6 +94,9 @@ struct Pool {
     // Held open read-write so the fifo always has a writer and a reader, and a
     // read on it returns "empty" instead of end-of-file.
     held: File,
+    // Read-only and never read: Darwin answers `FIONREAD` on a fifo only through
+    // a read-only descriptor, and with 0 through a read-write one.
+    peek: File,
 }
 
 /// A handle on the pool that resizes it and reads it, held by Fleet while the
@@ -136,7 +139,7 @@ impl CompilerPool {
     /// `None` where the fifo would not say.
     pub fn in_use(&self) -> Option<u32> {
         let pool = lock(&self.pool);
-        let waiting = waiting_in(&pool.held)?;
+        let waiting = waiting_in(&pool.peek)?;
         Some((pool.tokens + pool.owed).saturating_sub(waiting))
     }
 }
@@ -179,9 +182,10 @@ impl BuildSlots {
         let tokens = tokens_for(cores, kept_back);
         let reused = make_fifo(path)?;
         let held = open_held(path)?;
+        let peek = open_peek(path)?;
         let slots = BuildSlots {
             path: path.to_path_buf(),
-            pool: Arc::new(Mutex::new(Pool { cores, tokens, owed: 0, held })),
+            pool: Arc::new(Mutex::new(Pool { cores, tokens, owed: 0, held, peek })),
             short_looks: AtomicU32::new(0),
         };
         if !reused || !compiler_running() {
@@ -215,6 +219,7 @@ impl BuildSlots {
         if recreated {
             make_fifo(&self.path)?;
             pool.held = open_held(&self.path)?;
+            pool.peek = open_peek(&self.path)?;
         }
         let mut free = take_all(&pool.held)?;
         // What a shrink was owed comes out of what came back, before anything is counted.
@@ -420,4 +425,8 @@ fn open_held(path: &Path) -> io::Result<File> {
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
+}
+
+fn open_peek(path: &Path) -> io::Result<File> {
+    OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)
 }
