@@ -8,19 +8,23 @@ import type { Machine } from "./machines";
 import type { ComposerTag } from "./kit/components/compositions/SessionComposer/InlineTag";
 import type { SessionTag } from "./wire";
 
-/** The other Jobs that are running or waiting, each as a tag: a draft or an ended Job is none, and neither is one with no title to name it by. */
+/** The other Jobs that are running or waiting, each as a tag once: a draft or an ended Job is none, and neither is one with no title to name it by. */
 export function jobTags(live: readonly PhoneSession[], self: string): ComposerTag[] {
-  return live.flatMap((one) =>
-    one.id === self || one.held || one.ended_at !== undefined || one.title === undefined
-      ? []
-      : [
-          {
-            kind: "session",
-            id: one.id,
-            title: one.title,
-          },
-        ],
-  );
+  const seen = new Set<string>([
+    self,
+  ]);
+  return live.flatMap((one) => {
+    if (seen.has(one.id) || one.held || one.ended_at !== undefined || one.title === undefined)
+      return [];
+    seen.add(one.id);
+    return [
+      {
+        kind: "session" as const,
+        id: one.id,
+        title: one.title,
+      },
+    ];
+  });
 }
 
 /** A project's features in the library's order, each tagged `<project id>/<slug>` with its area's title. One a Job named and the catalog does not hold yet (`pending`) is left out. */
