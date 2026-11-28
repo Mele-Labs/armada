@@ -227,3 +227,32 @@ async fn his_words_reach_the_operator_of_the_project_the_talk_names_and_no_other
     assert_eq!(heard_by(&rig, &for_a, "Anyone?") + heard_by(&rig, &for_b, "Anyone?"), 0);
     assert_eq!(rig.fleet.store().lock().await.operator_held_sends().expect("read").len(), 1);
 }
+
+/// The mod's own Operator style file, as an install brings it, under a home of its own.
+fn home_with_the_mods_styles() -> super::tmp::TempDir {
+    let home = super::tmp::TempDir::new();
+    let install = home.path().join(".claude/plugins/cache/armada");
+    std::fs::create_dir_all(install.join("output-styles")).expect("the style folder");
+    std::fs::write(install.join("output-styles/operator.md"), include_str!("../../../../plugins/armada/output-styles/operator.md")).expect("its file");
+    let listed = format!(r#"{{"plugins":{{"armada@mods":[{{"version":"1","installPath":"{}"}}]}}}}"#, install.display());
+    std::fs::write(home.path().join(".claude/plugins/installed_plugins.json"), listed).expect("the install list");
+    home
+}
+
+#[tokio::test]
+async fn the_settings_list_carries_each_roles_words_in_order_and_the_operator_styles_sample() {
+    let home = home_with_the_mods_styles();
+    let root = home.path().to_string_lossy().to_string();
+    let rig = super::session_host::rig_fitted(|fittings| fittings.setup = Arc::new(adapters::ExistingSetup::over(adapters::Home::at(home.path()), &root)));
+    let listed = rig.fleet.operator_settings_listed().await.expect("listed");
+
+    let roles: Vec<OperatorRole> = listed.roles.iter().map(|one| one.role).collect();
+    assert_eq!(roles, OperatorRole::ALL.to_vec(), "partner, dispatcher, reviewer");
+    assert!(listed.roles.iter().all(|one| !one.words.trim().is_empty()), "each role has words");
+    assert!(listed.roles[0].words.starts_with("Your role is partner"), "the partner's own: {:?}", listed.roles[0].words);
+
+    let operator = listed.styles.iter().find(|one| one.name == adapters::OPERATOR_STYLE).expect("the Operator style");
+    assert!(operator.sample.as_deref().is_some_and(|sample| !sample.trim().is_empty()), "its sample: {operator:?}");
+    assert!(operator.description.is_some(), "and its description: {operator:?}");
+    assert_eq!(listed.styles.iter().filter(|one| one.name.ends_with("Operator")).count(), 1, "listed once: {:?}", listed.styles);
+}
