@@ -161,6 +161,22 @@ async fn to_review_holds_jobs_in_a_shared_project_or_in_none() {
     assert!(listed(&phone.get("/api/sessions/to_review").await, &jobs.private), "shared, it shows");
 }
 
+#[tokio::test]
+async fn preview_offers_hold_jobs_in_a_shared_project_or_in_none() {
+    let phone = Phone::paired().await;
+    let jobs = jobs(&phone).await;
+    for (job, branch) in [(&jobs.private, "armada/shop-work"), (&jobs.loose, "armada/loose-work"), (&jobs.open, "armada/garden-work")] {
+        let mut store = phone.rig.fleet.store().lock().await;
+        store.keep_preview_offered(job.as_str(), branch, "abc123", "What the branch holds", None, &[], "2026-11-28T00:00:00Z").expect("offered");
+    }
+
+    let offers = phone.get("/api/fleet/build/offers").await;
+    assert!(offers.contains("armada/garden-work") && offers.contains("armada/loose-work"), "{offers}");
+    assert!(!offers.contains("armada/shop-work") && !offers.contains(jobs.private.as_str()), "{offers}");
+    shared(&phone.rig, &jobs.shop, true).await;
+    assert!(phone.get("/api/fleet/build/offers").await.contains("armada/shop-work"), "shared, it shows");
+}
+
 /// One verdict names one Job, and the Job it does not see is answered as no Job, the others reached.
 #[tokio::test]
 async fn a_verdict_on_an_unshared_jobs_item_answers_as_for_no_job_and_a_shared_ones_reaches_it() {

@@ -122,6 +122,81 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   }
 }
 
+/* A busy ring: a bright arc with a fading tail circling an element's border, as the native Bridge draws it. */
+@property --pk-ring-turn {
+  syntax: "<angle>";
+  inherits: false;
+  initial-value: 0deg;
+}
+:root {
+  --pk-ring-seconds: 6s;
+  --pk-ring-width: calc(var(--border-width) * 2);
+}
+.pk-ring {
+  position: relative;
+  border-radius: var(--radius-md);
+  box-shadow: inset 0 0 0 var(--pk-ring-width)
+    color-mix(in srgb, var(--pk-ring-ink, var(--status-running)) 18%, transparent);
+}
+.pk-ring::before,
+.armada-calls-card[data-live]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  padding: var(--pk-ring-width);
+  border-radius: inherit;
+  pointer-events: none;
+  background: conic-gradient(
+    from var(--pk-ring-turn),
+    transparent 0deg,
+    var(--pk-ring-ink, var(--status-running)) 130deg,
+    color-mix(in srgb, var(--pk-ring-ink, var(--status-running)) 25%, white) 140deg,
+    transparent 141deg
+  );
+  -webkit-mask:
+    linear-gradient(var(--bg-base) 0 0) content-box,
+    linear-gradient(var(--bg-base) 0 0);
+  -webkit-mask-composite: xor;
+  mask:
+    linear-gradient(var(--bg-base) 0 0) content-box exclude,
+    linear-gradient(var(--bg-base) 0 0);
+  animation: pk-ring-turn var(--pk-ring-seconds) linear infinite;
+}
+@keyframes pk-ring-turn {
+  to {
+    --pk-ring-turn: 360deg;
+  }
+}
+/* The live tool-call card carries the ring over its own border, in place of its static coloured edge. */
+.armada-calls-card[data-live] {
+  position: relative;
+}
+.armada-calls-card[data-live]::before {
+  inset: calc(var(--border-width) * -1);
+}
+/* A waiting line: a small rounded box for the ring to travel. */
+.pk-ring.pk-ring--line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: fit-content;
+  padding: var(--space-2) var(--space-3);
+}
+.pk-ring--dot {
+  display: inline-block;
+  width: var(--space-4);
+  height: var(--space-4);
+  border-radius: 50%;
+  vertical-align: middle;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-ring::before,
+  .armada-calls-card[data-live]::before {
+    animation: none;
+  }
+}
+
 .pk-bar {
   display: grid;
   gap: var(--space-2);
@@ -516,6 +591,10 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-doc__page .armada-doc__sketch .armada-sketch {
   margin: 0;
   block-size: calc(var(--space-12) * 6);
+}
+.pk-doc__page img {
+  max-inline-size: 100%;
+  block-size: auto;
 }
 .pk-doc__page .pk-doc__scroll {
   margin: 0 0 var(--space-4);
@@ -1053,7 +1132,7 @@ button.pk-send__title {
 .pk-job__guide--elbow {
   bottom: auto;
   width: calc(var(--pk-indent) - var(--space-3));
-  height: calc(var(--space-2) + var(--space-4) + 1px);
+  height: calc(var(--space-2) + var(--space-4) + var(--border-width));
   border-bottom: var(--pk-guide);
   border-bottom-left-radius: var(--radius-md);
 }
@@ -2187,6 +2266,119 @@ button.pk-send__title {
 }
 .pk-rv-try__job + .pk-rv-try__job {
   border-top: var(--border-width) solid var(--border-default);
+}
+.pk-rv-try__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--space-8);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.pk-rv-try__row:hover {
+  background: var(--bg-hover);
+}
+.pk-rv-try__row:focus-visible {
+  outline: var(--border-width) solid var(--accent);
+  outline-offset: calc(var(--border-width) * -2);
+}
+.pk-rv-try__row > svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+.pk-rv-try__title {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-rv-try__about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* A row and its build state side by side; the opened card spans both. */
+.pk-rv-try__job {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.pk-rv-try__job > .pk-rv-try__detail {
+  grid-column: 1 / -1;
+}
+.pk-rv-try__built {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-end: var(--space-3);
+  padding: 2px var(--space-2);
+  border: var(--border-width) solid var(--built);
+  border-radius: var(--radius-sm);
+  background: var(--built-bg);
+  color: var(--built);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-medium);
+  white-space: nowrap;
+}
+.pk-rv-try__built > svg {
+  flex: none;
+}
+[data-built="in"] {
+  --built: var(--status-completed-success);
+  --built-bg: var(--status-completed-success-bg);
+}
+[data-built="not_in"] {
+  --built: var(--status-awaiting-approval);
+  --built-bg: var(--status-awaiting-approval-bg);
+}
+[data-built="checking"] {
+  --built: var(--status-running);
+  --built-bg: var(--status-running-bg);
+}
+[data-built="off"] {
+  --built: var(--status-completed-failed);
+  --built-bg: var(--status-completed-failed-bg);
+}
+.pk-rv-try__built[data-built="checking"] > svg {
+  animation: pk-turn 1.1s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-rv-try__built[data-built="checking"] > svg {
+    animation: none;
+  }
+}
+.pk-rv-try__said {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--built-bg);
+  color: var(--built);
+  font-size: var(--text-xs);
+}
+.pk-rv-try__refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.pk-rv-try__says {
+  color: var(--status-completed-failed);
+  font-size: var(--text-xs);
+}
+.pk-rv-try__job[data-open] > .pk-rv-try__row {
+  background: var(--bg-raised);
+  border-bottom: var(--border-width) solid var(--border-subtle);
 }
 .pk-try--bare {
   border: 0;

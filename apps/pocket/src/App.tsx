@@ -15,7 +15,7 @@ import { Job } from "./Job";
 import { Operator } from "./Operator";
 import { Pair } from "./Pair";
 import { subscribe } from "./push";
-import { go, routeOf, usePath, type Route } from "./router";
+import { go, onList, routeOf, usePath, type Route } from "./router";
 import { TryView } from "./ReadyToTry";
 import { FileView, SketchView } from "./Shown";
 
@@ -24,8 +24,10 @@ let subscribed = false;
 function Screen({ route }: { route: Route }) {
   switch (route.screen) {
     case "home":
+      onList("/");
       return <ToReview />;
     case "jobs":
+      onList("/jobs");
       return <Home />;
     case "pair":
       return (
