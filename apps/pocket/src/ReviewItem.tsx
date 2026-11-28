@@ -700,10 +700,37 @@ function Form(props: FormProps) {
     case "begin_session":
       return <BeginForm {...props} />;
     case "dismiss_waiting":
-      return null;
+      return item.kind === "done" ? <EndForm {...props} /> : null;
     case "press":
       return <PressForm {...props} />;
   }
+}
+
+/** A Job that says it is done: End job closes it, as the Jobs list's End job does. */
+function EndForm({ mac, item, onSaid }: FormProps) {
+  return (
+    <div className="pk-bc__acts">
+      <Tooltip label="End the Job">
+        <button
+          type="button"
+          className="pk-bc__act"
+          data-kind="approve"
+          onClick={() =>
+            void tried(
+              () =>
+                answersOn(mac.machine).close({
+                  session_id: item.job.id,
+                }),
+              mac,
+              onSaid,
+            )
+          }
+        >
+          End job
+        </button>
+      </Tooltip>
+    </div>
+  );
 }
 
 /** The forms whose own head names what they ask, so the frame draws no title over them. */

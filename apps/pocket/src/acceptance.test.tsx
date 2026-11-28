@@ -3244,6 +3244,7 @@ describe("To review", {
     ).toEqual([
       "Answer everything that needs me from the phone",
       "No feature",
+      "Done",
     ]);
     const first = host.querySelector(".pk-rv-group")!;
     expect(first.textContent).toContain("Does the Try step look right?");
@@ -3473,6 +3474,48 @@ describe("To review", {
     await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
     await press(host.querySelector('[aria-label="To review or Jobs"] button'));
     await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  });
+
+  it("ends a Job that is done from its Done item, and the item leaves", async () => {
+    await shown();
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    await vi.waitFor(() => expect(done()).toBeTruthy());
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(sentTo("/api/sessions/close")).toEqual([
+        {
+          path: "/api/sessions/close",
+          body: {
+            session_id: "o1",
+          },
+        },
+      ]),
+    );
+    await vi.waitFor(() => expect(done()).toBeUndefined());
+  });
+
+  it("puts what asks him straight after Ready to try, and Done last under its own head", async () => {
+    await shown();
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll('.pk-rv[data-kind="done"]').length).toBeGreaterThan(0),
+    );
+    const kinds = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv")).map(
+      (one) => one.dataset["kind"],
+    );
+    const firstDone = kinds.indexOf("done");
+    expect(kinds.slice(firstDone).every((kind) => kind === "done")).toBe(true);
+    const heads = Array.from(host.querySelectorAll(".pk-rv-group__head")).map(
+      (one) => one.textContent,
+    );
+    expect(heads.at(-1)).toBe("Done");
+    expect(host.querySelector(".pk-rv-group")?.getAttribute("aria-label")).not.toBe("Done");
   });
 
   it("leaves a Job for the list it was opened from", async () => {

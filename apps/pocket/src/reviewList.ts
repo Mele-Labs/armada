@@ -222,5 +222,7 @@ export function answersOn(machine: Machine) {
     dismissWaiting: send("/api/sessions/waiting/dismiss") as (
       body: DismissWaiting,
     ) => Promise<void>,
+    /** End a Job that is done, as the Jobs list's End job does. */
+    close: send("/api/sessions/close") as (body: { session_id: string }) => Promise<void>,
   };
 }

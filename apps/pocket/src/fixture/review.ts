@@ -197,6 +197,7 @@ function kindOf(item: WaitingItem, act: NeedsYouAct): ToReviewKind {
     case "window_ask":
       return "walk";
   }
+  if (item.source === "done") return "done";
   if (act.kind === "run" || act.kind === "steps") return "command";
   if (act.kind === "done") return "to_do";
   if (act.kind === "restart") return "restart";

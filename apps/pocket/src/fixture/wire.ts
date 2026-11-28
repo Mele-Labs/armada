@@ -1297,6 +1297,12 @@ export function fixtureMacs(
     session: record(now, "o1", closing.title!, 200, {
       waiting_for: [
         {
+          id: `done:${ago(now, 9)}`,
+          text: "Done",
+          since: ago(now, 9),
+          source: "done",
+        },
+        {
           id: "task_done:tracker",
           text: "Mark the tracker tasks done?",
           since: ago(now, 20),
