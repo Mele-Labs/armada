@@ -130,7 +130,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 }
 :root {
   --pk-ring-seconds: 6s;
-  --pk-ring-width: 2px;
+  --pk-ring-width: calc(var(--border-width) * 2);
 }
 .pk-ring {
   position: relative;
@@ -155,12 +155,12 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
     transparent 141deg
   );
   -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--bg-base) 0 0) content-box,
+    linear-gradient(var(--bg-base) 0 0);
   -webkit-mask-composite: xor;
   mask:
-    linear-gradient(#000 0 0) content-box exclude,
-    linear-gradient(#000 0 0);
+    linear-gradient(var(--bg-base) 0 0) content-box exclude,
+    linear-gradient(var(--bg-base) 0 0);
   animation: pk-ring-turn var(--pk-ring-seconds) linear infinite;
 }
 @keyframes pk-ring-turn {
