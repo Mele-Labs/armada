@@ -395,3 +395,20 @@ async fn a_second_check_in_one_checkout_waits_for_the_first_and_another_checkout
         .expect("writable");
     assert_eq!(told.get(), 1, "it says once that it waits");
 }
+
+/// The Vitals page's Checks tile reads this: every process's slots in use and asks waiting, without taking a slot.
+#[tokio::test]
+async fn a_reader_counts_the_slots_held_and_the_asks_waiting_without_taking_one() {
+    let dir = Dir::new("standing");
+    let slots = CheckSlots::at(&dir.0, 2);
+    let _held = slots.try_take(2).expect("the directory is writable").expect("nothing else holds them");
+    let asking = slots.clone();
+    let waiter = tokio::spawn(async move { asking.take(1, |_| {}).await });
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    let standing = slots.standing().expect("reads");
+    assert_eq!((standing.in_use, standing.of, standing.waiting), (2, 2, 1));
+    assert!(standing.longest.is_some());
+    waiter.abort();
+    let _ = waiter.await;
+    assert_eq!(slots.standing().expect("reads").waiting, 0, "an ask that stopped waiting is not counted");
+}
