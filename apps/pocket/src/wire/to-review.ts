@@ -71,7 +71,7 @@ export type ToReviewItem = {
   answer: ToReviewAnswer;
   /**
    * What the Operator read and the option it would pick, as the item's `WaitingItem.operator_read`. Absent otherwise,
-   * and always on an Operator's card.
+   * and never set on an Operator's card, whose facts are `read`.
    */
   operator_read?: OperatorRead;
   /**
