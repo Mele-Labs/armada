@@ -1,0 +1,1569 @@
+//! Settings › Operator: the project picked's own Operator, every setting it has, each beside a live preview (the take
+//! "B" he approved, 28 Nov 2026). Read through `GET /operator/settings` and changed through `POST /operator/settings`
+//! (`crates/ipc/operations/list_operator_settings.toml`, `set_operator_settings.toml`).
+//!
+//! **A value he has not set draws grey**: `set` holds only what he set, so a field absent from it is a default. Each
+//! value he set offers a reset that sends its name in `unset`. This Mac's own Operator model and effort stay on Models.
+
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
+use gpui::{div, prelude::*, px, svg, AnyElement, App, Context, Entity, FocusHandle, Focusable, FontWeight, HighlightStyle, Hsla, Keystroke, Rgba, Role, SharedString, StyledText, Subscription, Task, Toggled, Window};
+use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use ipc::{OperatorDecisions, OperatorRole, OperatorSettingsList, OperatorSettingsSet, OperatorToolsSet, ProjectOperatorSettings, SetOperatorSettings};
+
+use super::entries::Entry;
+use super::models::{effort_said, efforts_of, Read};
+use super::overlay::{Picking, SettingsOverlay};
+use super::rows::{rows_card, segment, segment_track, Pick, FIELD_W, SELECT_W};
+use super::store::refused_line;
+use super::view::{bone, bounds_of, ringed, switch_track, tip};
+use crate::assets::icon_path;
+use crate::labels::labelled;
+use crate::look::{token, Look};
+
+/// What the glyph on a row that hands the live Operator on says.
+const HANDS_ON: &str = "A change here hands the live Operator on to a fresh one.";
+/// What a reset's tooltip says.
+const RESET: &str = "Back to the default";
+
+/// The four tools, by the name `unset` takes, with their chip's words.
+const TOOLS: [(&str, &str); 4] = [("tools.start_jobs", "Start Jobs"), ("tools.merge", "Merge"), ("tools.end_jobs", "End Jobs"), ("tools.file_issues", "File issues")];
+
+/// Every field a reset can send, by the name `unset` takes.
+const FIELDS: [&str; 15] = ["on", "name", "accent", "role", "words", "tools.start_jobs", "tools.merge", "tools.end_jobs", "tools.file_issues", "acts", "decisions", "output_style", "model", "effort", "prompt"];
+
+/// The four boxes he types into, by their field.
+const TEXTS: [&str; 4] = ["name", "accent", "words", "prompt"];
+
+/// The hues a swatch offers, from the tokens: the sidebar's six tile hues, as the dark theme writes them, so a pick
+/// is the same colour under any theme.
+const SWATCHES: [crate::look::Token; 6] = [token::STATUS_RUNNING, token::STATUS_COMPLETED_SUCCESS, token::STATUS_AWAITING_REVIEW, token::KIND_DELIVERY, token::STATUS_ESCALATED, token::STATUS_COMPLETED_FAILED];
+
+/// A list the page opens, by the control that opens it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Choice {
+    Role,
+    Unasked,
+    Decisions,
+    Style,
+    Model,
+    Effort,
+}
+
+impl Choice {
+    fn key(self) -> &'static str {
+        match self {
+            Choice::Role => "role",
+            Choice::Unasked => "unasked",
+            Choice::Decisions => "decisions",
+            Choice::Style => "style",
+            Choice::Model => "model",
+            Choice::Effort => "effort",
+        }
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Choice::Role => "Role",
+            Choice::Unasked => "Unasked",
+            Choice::Decisions => "Decisions",
+            Choice::Style => "Output style",
+            Choice::Model => "Model",
+            Choice::Effort => "Effort",
+        }
+    }
+
+    fn of_key(key: &str) -> Option<Choice> {
+        [Choice::Role, Choice::Unasked, Choice::Decisions, Choice::Style, Choice::Model, Choice::Effort].into_iter().find(|one| one.key() == key)
+    }
+}
+
+/// The page's own state: what Fleet listed, the four boxes, the change out and what each refusal said.
+pub struct OperatorPage {
+    pub(super) read: Option<Result<OperatorSettingsList, String>>,
+    asked: bool,
+    /// The project whose values the boxes hold.
+    filled: Option<String>,
+    pub(super) name: Entity<InputState>,
+    pub(super) accent: Entity<InputState>,
+    pub(super) words: Entity<TextareaState>,
+    pub(super) prompt: Entity<TextareaState>,
+    /// The field whose change is out. One at a time.
+    pub(super) out: Option<&'static str>,
+    /// Fleet's refusal of a change, by its field.
+    pub(super) refused: BTreeMap<&'static str, String>,
+    pub(super) prompt_open: bool,
+    /// What the Operator is called where he names none, as Fleet last said it: the name box's grey placeholder.
+    pub(super) default_name: Option<String>,
+    keys: BTreeMap<String, FocusHandle>,
+    _read: Option<Task<()>>,
+    _save: Option<Task<()>>,
+    _fields: Vec<Subscription>,
+}
+
+impl OperatorPage {
+    pub fn new(window: &mut Window, cx: &mut Context<SettingsOverlay>) -> OperatorPage {
+        let name = cx.new(|cx| InputState::new(window, cx));
+        let accent = cx.new(|cx| InputState::new(window, cx));
+        let words = cx.new(|cx| TextareaState::new(window, cx).auto_grow(2, 6));
+        let prompt = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 16));
+        let fields = vec![
+            cx.subscribe_in(&name, window, |this, _, event: &InputEvent, window, cx| this.operator_typed("name", event, window, cx)),
+            cx.subscribe_in(&accent, window, |this, _, event: &InputEvent, window, cx| this.operator_typed("accent", event, window, cx)),
+            cx.subscribe_in(&words, window, |this, _, event: &InputEvent, window, cx| this.operator_typed("words", event, window, cx)),
+            cx.subscribe_in(&prompt, window, |this, _, event: &InputEvent, window, cx| this.operator_typed("prompt", event, window, cx)),
+        ];
+        OperatorPage { read: None, asked: false, filled: None, name, accent, words, prompt, out: None, refused: BTreeMap::new(), prompt_open: false, default_name: None, keys: BTreeMap::new(), _read: None, _save: None, _fields: fields }
+    }
+
+    /// Settings opened again, or the page left: the list is read again and the boxes filled again next time it is drawn.
+    pub fn reopen(&mut self) {
+        self.asked = false;
+        self.filled = None;
+    }
+}
+
+/// `#rrggbb`, as Fleet takes an accent.
+fn is_hex(word: &str) -> bool {
+    word.len() == 7 && word.starts_with('#') && word[1..].chars().all(|c| c.is_ascii_hexdigit())
+}
+
+/// A `#rrggbb` as a colour, `None` for any other word.
+pub(super) fn colour_of(word: &str) -> Option<Hsla> {
+    is_hex(word).then(|| Rgba::try_from(word).ok()).flatten().map(Hsla::from)
+}
+
+fn hex_of(colour: Hsla) -> String {
+    let rgba = Rgba::from(colour);
+    let byte = |part: f32| (part.clamp(0., 1.) * 255.).round() as u8;
+    format!("#{:02X}{:02X}{:02X}", byte(rgba.r), byte(rgba.g), byte(rgba.b))
+}
+
+/// The swatches' colours as Fleet keeps them, worked out once.
+fn swatches() -> &'static [String] {
+    static HELD: OnceLock<Vec<String>> = OnceLock::new();
+    HELD.get_or_init(|| {
+        let dark = Look::dark();
+        SWATCHES.iter().map(|hue| hex_of(dark.color(*hue))).collect()
+    })
+}
+
+/// The ink of a value: his own in full, a default grey.
+pub(super) fn value_ink(look: &Look, set: bool) -> Hsla {
+    if set {
+        look.color(token::FG_DEFAULT)
+    } else {
+        look.color(token::FG_MUTED)
+    }
+}
+
+/// A word as a sentence starts it: `partner` is `Partner`.
+fn sentence(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+fn decisions_said(one: OperatorDecisions) -> &'static str {
+    match one {
+        OperatorDecisions::Cards => "Cards",
+        OperatorDecisions::Chat => "In the talk",
+    }
+}
+
+fn tool_on(tools: &ipc::OperatorTools, name: &str) -> bool {
+    match name {
+        "tools.start_jobs" => tools.start_jobs,
+        "tools.merge" => tools.merge,
+        "tools.end_jobs" => tools.end_jobs,
+        _ => tools.file_issues,
+    }
+}
+
+fn tool_set(set: Option<OperatorToolsSet>, name: &str) -> Option<bool> {
+    let set = set?;
+    match name {
+        "tools.start_jobs" => set.start_jobs,
+        "tools.merge" => set.merge,
+        "tools.end_jobs" => set.end_jobs,
+        _ => set.file_issues,
+    }
+}
+
+fn tools_with(name: &str, on: bool) -> OperatorToolsSet {
+    let mut tools = OperatorToolsSet::default();
+    match name {
+        "tools.start_jobs" => tools.start_jobs = Some(on),
+        "tools.merge" => tools.merge = Some(on),
+        "tools.end_jobs" => tools.end_jobs = Some(on),
+        _ => tools.file_issues = Some(on),
+    }
+    tools
+}
+
+/// Whether he set a field, by the name `unset` takes.
+fn is_set(set: &OperatorSettingsSet, field: &str) -> bool {
+    match field {
+        "on" => set.on.is_some(),
+        "name" => set.name.is_some(),
+        "accent" => set.accent.is_some(),
+        "role" => set.role.is_some(),
+        "words" => set.words.is_some(),
+        "acts" => set.acts.is_some(),
+        "decisions" => set.decisions.is_some(),
+        "output_style" => set.output_style.is_some(),
+        "model" => set.model.is_some(),
+        "effort" => set.effort.is_some(),
+        "prompt" => set.prompt.is_some(),
+        tool => tool_set(set.tools, tool).is_some(),
+    }
+}
+
+/// The words a box saves as he set them.
+fn saved_text(set: &OperatorSettingsSet, field: &str) -> String {
+    match field {
+        "name" => set.name.clone(),
+        "accent" => set.accent.clone(),
+        "words" => set.words.clone(),
+        _ => set.prompt.clone(),
+    }
+    .unwrap_or_default()
+}
+
+fn draft_key(project: &str, field: &str) -> String {
+    format!("operator:{project}:{field}")
+}
+
+/// The hue an Operator is drawn in: its accent's, else Bridge's own, with the tints the Operator tokens mix.
+#[derive(Clone, Copy)]
+struct Hue {
+    ink: Hsla,
+    muted: Hsla,
+    edge: Hsla,
+}
+
+fn hue_of(look: &Look, accent: Option<Hsla>) -> Hue {
+    match accent {
+        Some(ink) => Hue { ink, muted: ink.opacity(look.color(token::OPERATOR_MUTED).a), edge: ink.opacity(look.color(token::OPERATOR_EDGE).a) },
+        None => Hue { ink: look.color(token::OPERATOR), muted: look.color(token::OPERATOR_MUTED), edge: look.color(token::OPERATOR_EDGE) },
+    }
+}
+
+/// What the previews draw: the saved values, with what is typed in Name, the accent and Its job over them.
+pub(super) struct Live {
+    pub name: String,
+    pub accent: Option<Hsla>,
+    pub words: String,
+}
+
+/// One row of the card: its words and controls at the left, its preview at the right.
+struct Line {
+    id: &'static str,
+    title: &'static str,
+    field: &'static str,
+    hands_on: bool,
+    reset: Option<AnyElement>,
+    controls: Vec<AnyElement>,
+    preview: Option<AnyElement>,
+}
+
+impl SettingsOverlay {
+    // ---- reading ----------------------------------------------------------------------------------
+
+    /// The project picked as Fleet listed its Operator.
+    pub(super) fn operator_now(&self) -> Option<&ProjectOperatorSettings> {
+        let (id, _) = self.scope.project.as_ref()?;
+        self.operator.read.as_ref()?.as_ref().ok()?.projects.iter().find(|one| one.project == *id)
+    }
+
+    /// Read the list once each time the page is drawn, and fill the boxes for the project picked, each from a kept
+    /// draft where he left one.
+    pub(super) fn read_operator(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.operator.asked {
+            self.operator.asked = true;
+            let read = self.wire.operator_settings(cx);
+            self.operator._read = Some(cx.spawn_in(window, async move |this, cx| {
+                let answer = read.await;
+                let _ = this.update_in(cx, |this, _, cx| {
+                    match answer {
+                        Ok(list) => this.operator.read = Some(Ok(list)),
+                        Err(refused) if !matches!(this.operator.read, Some(Ok(_))) => this.operator.read = Some(Err(refused.said)),
+                        Err(_) => {}
+                    }
+                    cx.notify();
+                });
+            }));
+        }
+        self.read_models(cx);
+        let Some(now) = self.operator_now().cloned() else { return };
+        if self.operator.filled.as_deref() == Some(now.project.as_str()) {
+            return;
+        }
+        self.operator.filled = Some(now.project.clone());
+        self.operator.refused.clear();
+        self.operator.prompt_open = false;
+        for field in TEXTS {
+            let words = crate::drafts::kept(&draft_key(&now.project, field), cx).unwrap_or_else(|| saved_text(&now.set, field));
+            self.operator_box_set(field, &words, window, cx);
+        }
+        self.operator_placeholder(&now, window, cx);
+    }
+
+    fn operator_box_set(&mut self, field: &str, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let words = words.to_string();
+        match field {
+            "name" => self.operator.name.update(cx, |state, cx| state.set_value(words, window, cx)),
+            "accent" => self.operator.accent.update(cx, |state, cx| state.set_value(words, window, cx)),
+            "words" => self.operator.words.update(cx, |state, cx| state.set_value(words, window, cx)),
+            _ => self.operator.prompt.update(cx, |state, cx| state.set_value(words, window, cx)),
+        }
+    }
+
+    /// The name box reads the default name, grey, where he named none.
+    fn operator_placeholder(&mut self, now: &ProjectOperatorSettings, window: &mut Window, cx: &mut Context<Self>) {
+        if now.set.name.is_none() {
+            self.operator.default_name = Some(now.settings.name.clone());
+        }
+        let shown = self.operator.default_name.clone().unwrap_or_default();
+        self.operator.name.update(cx, |state, cx| state.set_placeholder(shown, window, cx));
+    }
+
+    fn operator_text(&self, field: &str, cx: &App) -> String {
+        match field {
+            "name" => self.operator.name.read(cx).value().to_string(),
+            "accent" => self.operator.accent.read(cx).value().to_string(),
+            "words" => self.operator.words.read(cx).value().to_string(),
+            _ => self.operator.prompt.read(cx).value().to_string(),
+        }
+    }
+
+    fn operator_box_focus(&self, field: &str, cx: &App) -> FocusHandle {
+        match field {
+            "name" => self.operator.name.read(cx).focus_handle(cx),
+            "accent" => self.operator.accent.read(cx).focus_handle(cx),
+            "words" => self.operator.words.read(cx).focus_handle(cx),
+            _ => self.operator.prompt.read(cx).focus_handle(cx),
+        }
+    }
+
+    /// What the previews draw now, unsaved typing included.
+    pub(super) fn operator_live(&self, cx: &App) -> Option<Live> {
+        let now = self.operator_now()?;
+        let typed = self.operator_text("name", cx);
+        let name = match typed.trim() {
+            "" => self.operator.default_name.clone().unwrap_or_else(|| now.settings.name.clone()),
+            typed => typed.to_string(),
+        };
+        let typed = self.operator_text("accent", cx);
+        let accent = match typed.trim() {
+            "" => None,
+            typed => colour_of(typed).or_else(|| now.settings.accent.as_deref().and_then(colour_of)),
+        };
+        Some(Live { name, accent, words: self.operator_text("words", cx) })
+    }
+
+    // ---- typing -----------------------------------------------------------------------------------
+
+    /// A box changed, was left or had Enter pressed: its words are kept as a draft while they differ from what is
+    /// saved, and leaving it or Enter saves them. In Its job and the prompt, Enter is a new line and ⌘Enter saves.
+    pub(super) fn operator_typed(&mut self, field: &'static str, event: &InputEvent, window: &mut Window, cx: &mut Context<Self>) {
+        match event {
+            InputEvent::Change => {
+                let Some(now) = self.operator_now() else { return };
+                let (project, saved) = (now.project.clone(), saved_text(&now.set, field));
+                let typed = self.operator_text(field, cx);
+                if typed == saved {
+                    crate::drafts::clear(&draft_key(&project, field), cx);
+                } else {
+                    crate::drafts::keep(&draft_key(&project, field), &typed, cx);
+                }
+                cx.notify();
+            }
+            InputEvent::PressEnter { secondary, .. } if matches!(field, "name" | "accent") || *secondary => self.operator_save_text(field, window, cx),
+            InputEvent::Blur => self.operator_save_text(field, window, cx),
+            _ => {}
+        }
+    }
+
+    /// Save what a box holds where it differs from what is saved: empty is the default again.
+    pub(super) fn operator_save_text(&mut self, field: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = self.operator_now() else { return };
+        let saved = saved_text(&now.set, field);
+        let typed = self.operator_text(field, cx);
+        let typed = if matches!(field, "name" | "accent") { typed.trim().to_string() } else { typed };
+        if typed == saved {
+            return;
+        }
+        if typed.trim().is_empty() {
+            self.send_operator(field, OperatorSettingsSet::default(), vec![field.to_string()], window, cx);
+            return;
+        }
+        let mut set = OperatorSettingsSet::default();
+        match field {
+            "name" => set.name = Some(typed),
+            "accent" => set.accent = Some(typed),
+            "words" => set.words = Some(typed),
+            _ => set.prompt = Some(typed),
+        }
+        self.send_operator(field, set, Vec::new(), window, cx);
+    }
+
+    // ---- saving -----------------------------------------------------------------------------------
+
+    /// `POST /operator/settings` for the project picked, one change at a time. The answer is the whole list; a box the
+    /// change was about reads what Fleet kept, and its draft goes.
+    pub(super) fn send_operator(&mut self, field: &'static str, set: OperatorSettingsSet, unset: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.operator.out.is_some() {
+            return;
+        }
+        let Some(project) = self.operator_now().map(|now| now.project.clone()) else { return };
+        self.operator.out = Some(field);
+        self.operator.refused.remove(field);
+        let sent = self.wire.set_operator_settings(SetOperatorSettings { project: project.clone(), set, unset }, cx);
+        self.operator._save = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = sent.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.operator.out = None;
+                match answer {
+                    Ok(list) => {
+                        this.operator.read = Some(Ok(list));
+                        if TEXTS.contains(&field) {
+                            if let Some(now) = this.operator_now().cloned().filter(|now| now.project == project) {
+                                crate::drafts::clear(&draft_key(&project, field), cx);
+                                this.operator_box_set(field, &saved_text(&now.set, field), window, cx);
+                                this.operator_placeholder(&now, window, cx);
+                            }
+                        }
+                    }
+                    Err(refused) => {
+                        this.operator.refused.insert(field, refused.said);
+                    }
+                }
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+
+    fn choose_role(&mut self, role: OperatorRole, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = self.operator_now() else { return };
+        if now.set.role == Some(role) {
+            return;
+        }
+        self.send_operator("role", OperatorSettingsSet { role: Some(role), ..Default::default() }, Vec::new(), window, cx);
+    }
+
+    fn choose_decisions(&mut self, decisions: OperatorDecisions, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = self.operator_now() else { return };
+        if now.set.decisions == Some(decisions) {
+            return;
+        }
+        self.send_operator("decisions", OperatorSettingsSet { decisions: Some(decisions), ..Default::default() }, Vec::new(), window, cx);
+    }
+
+    /// The models the Models page offers, on, and the effort steps the same way.
+    fn operator_models(&self) -> Vec<super::models::Model> {
+        match self.kit_models() {
+            Read::Read(models) => models.into_iter().filter(|one| one.on).collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn operator_efforts(&self, now: &ProjectOperatorSettings) -> Vec<String> {
+        efforts_of(&self.operator_models(), [now.settings.effort.clone()])
+    }
+
+    /// The words a list offers, by its place, and which one is in force.
+    fn operator_options(&self, choice: Choice) -> Vec<(SharedString, bool)> {
+        let Some(now) = self.operator_now() else { return Vec::new() };
+        let said = |word: &str| SharedString::from(word.to_string());
+        match choice {
+            Choice::Role => OperatorRole::ALL.iter().map(|role| (said(&sentence(role.as_wire())), *role == now.settings.role)).collect(),
+            Choice::Decisions => OperatorDecisions::ALL.iter().map(|one| (said(decisions_said(*one)), *one == now.settings.decisions)).collect(),
+            Choice::Unasked => std::iter::once((said("Not said"), now.settings.acts.is_none())).chain(crate::operator::page::ACTS.iter().map(|(_, acts, label, _)| (said(label), now.settings.acts == Some(*acts)))).collect(),
+            Choice::Style => self.operator.read.as_ref().and_then(|read| read.as_ref().ok()).map(|list| list.styles.iter().map(|one| (said(&one.name), one.name == now.settings.output_style)).collect()).unwrap_or_default(),
+            Choice::Model => self.operator_models().iter().map(|one| (said(&one.display), one.name == now.settings.model)).collect(),
+            Choice::Effort => self.operator_efforts(now).iter().map(|one| (said(&effort_said(one)), *one == now.settings.effort)).collect(),
+        }
+    }
+
+    fn open_operator_choice(&mut self, choice: Choice, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let options = self.operator_options(choice);
+        if options.is_empty() || self.operator.out.is_some() {
+            return;
+        }
+        let role = if matches!(choice, Choice::Role | Choice::Decisions) { Role::RadioGroup } else { Role::ComboBox };
+        let at = bounds_of(window, cx, role, choice.label()).map(|bounds| bounds.bottom_left()).unwrap_or_default();
+        self.open_choice(Picking::Operator(choice), choice.label().into(), options, at, from_keys, window, cx);
+    }
+
+    /// A list's pick, by its place: sent where it differs from what he set.
+    pub(super) fn chose_operator(&mut self, choice: Choice, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = self.operator_now().cloned() else { return };
+        let mut set = OperatorSettingsSet::default();
+        let field = match choice {
+            Choice::Role => {
+                let Some(role) = OperatorRole::ALL.get(n) else { return };
+                return self.choose_role(*role, window, cx);
+            }
+            Choice::Decisions => {
+                let Some(one) = OperatorDecisions::ALL.get(n) else { return };
+                return self.choose_decisions(*one, window, cx);
+            }
+            Choice::Unasked => {
+                if n == 0 {
+                    if now.set.acts.is_some() {
+                        self.send_operator("acts", OperatorSettingsSet::default(), vec!["acts".into()], window, cx);
+                    }
+                    return;
+                }
+                let Some((_, acts, _, _)) = crate::operator::page::ACTS.get(n - 1) else { return };
+                if now.set.acts == Some(*acts) {
+                    return;
+                }
+                set.acts = Some(*acts);
+                "acts"
+            }
+            Choice::Style => {
+                let Some(style) = self.operator.read.as_ref().and_then(|read| read.as_ref().ok()).and_then(|list| list.styles.get(n)).map(|one| one.name.clone()) else { return };
+                if now.set.output_style.as_deref() == Some(style.as_str()) {
+                    return;
+                }
+                set.output_style = Some(style);
+                "output_style"
+            }
+            Choice::Model => {
+                let Some(model) = self.operator_models().get(n).map(|one| one.name.clone()) else { return };
+                if now.set.model.as_deref() == Some(model.as_str()) {
+                    return;
+                }
+                set.model = Some(model);
+                "model"
+            }
+            Choice::Effort => {
+                let Some(effort) = self.operator_efforts(&now).get(n).cloned() else { return };
+                if now.set.effort.as_deref() == Some(effort.as_str()) {
+                    return;
+                }
+                set.effort = Some(effort);
+                "effort"
+            }
+        };
+        self.send_operator(field, set, Vec::new(), window, cx);
+    }
+
+    /// A press, by its key's name.
+    pub(super) fn press_operator(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if name == "pick" {
+            return self.open_picker(true, window, cx);
+        }
+        let Some(now) = self.operator_now().cloned() else { return };
+        if let Some(field) = name.strip_prefix("reset:").and_then(|field| FIELDS.iter().find(|one| **one == field)) {
+            if is_set(&now.set, field) {
+                self.send_operator(field, OperatorSettingsSet::default(), vec![field.to_string()], window, cx);
+            }
+            return;
+        }
+        if let Some(at) = name.strip_prefix("swatch:").and_then(|at| at.parse::<usize>().ok()) {
+            let Some(hex) = swatches().get(at).cloned() else { return };
+            if now.set.accent.as_deref() != Some(hex.as_str()) {
+                self.send_operator("accent", OperatorSettingsSet { accent: Some(hex), ..Default::default() }, Vec::new(), window, cx);
+            }
+            return;
+        }
+        if let Some(tool) = name.strip_prefix("tool:").and_then(|tool| TOOLS.iter().find(|(one, _)| *one == tool)).map(|(one, _)| *one) {
+            let on = tool_on(&now.settings.tools, tool);
+            self.send_operator(tool, OperatorSettingsSet { tools: Some(tools_with(tool, !on)), ..Default::default() }, Vec::new(), window, cx);
+            return;
+        }
+        match name {
+            "on" => self.send_operator("on", OperatorSettingsSet { on: Some(!now.settings.on), ..Default::default() }, Vec::new(), window, cx),
+            "bridge-own" => {
+                self.operator_box_set("accent", "", window, cx);
+                if now.set.accent.is_some() {
+                    self.send_operator("accent", OperatorSettingsSet::default(), vec!["accent".into()], window, cx);
+                }
+                cx.notify();
+            }
+            "fold" => {
+                self.operator.prompt_open = !self.operator.prompt_open;
+                cx.notify();
+            }
+            other => {
+                if let Some(choice) = Choice::of_key(other) {
+                    self.open_operator_choice(choice, true, window, cx);
+                }
+            }
+        }
+    }
+
+    // ---- keys -------------------------------------------------------------------------------------
+
+    pub(super) fn operator_keys(&mut self, cx: &mut Context<Self>) {
+        let mut names: Vec<String> = ["pick", "on", "bridge-own", "role", "unasked", "decisions", "style", "model", "effort", "fold"].iter().map(|one| one.to_string()).collect();
+        names.extend(FIELDS.iter().map(|field| format!("reset:{field}")));
+        names.extend(TOOLS.iter().map(|(tool, _)| format!("tool:{tool}")));
+        names.extend((0..swatches().len()).map(|at| format!("swatch:{at}")));
+        for name in names {
+            self.operator.keys.entry(name).or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
+    }
+
+    fn operator_key_of(&self, name: &str) -> Option<FocusHandle> {
+        self.operator.keys.get(name).cloned()
+    }
+
+    /// The page's stops, in the order it draws them.
+    pub(super) fn operator_stops(&self, cx: &App) -> Vec<FocusHandle> {
+        let key = |name: &str| self.operator_key_of(name);
+        let mut stops = Vec::new();
+        if self.scope.project.is_none() {
+            stops.extend(key("pick"));
+            return stops;
+        }
+        let Some(now) = self.operator_now() else { return stops };
+        let reset = |stops: &mut Vec<FocusHandle>, field: &str| {
+            if is_set(&now.set, field) {
+                stops.extend(key(&format!("reset:{field}")));
+            }
+        };
+        reset(&mut stops, "on");
+        stops.extend(key("on"));
+        reset(&mut stops, "name");
+        stops.push(self.operator_box_focus("name", cx));
+        reset(&mut stops, "accent");
+        stops.extend((0..swatches().len()).filter_map(|at| key(&format!("swatch:{at}"))));
+        stops.push(self.operator_box_focus("accent", cx));
+        stops.extend(key("bridge-own"));
+        reset(&mut stops, "role");
+        stops.extend(key("role"));
+        reset(&mut stops, "words");
+        stops.push(self.operator_box_focus("words", cx));
+        for (tool, _) in TOOLS {
+            stops.extend(key(&format!("tool:{tool}")));
+            reset(&mut stops, tool);
+        }
+        stops.extend(key("unasked"));
+        reset(&mut stops, "acts");
+        reset(&mut stops, "decisions");
+        stops.extend(key("decisions"));
+        reset(&mut stops, "output_style");
+        stops.extend(key("style"));
+        for field in ["model", "effort"] {
+            stops.extend(key(field));
+            reset(&mut stops, field);
+        }
+        stops.extend(key("fold"));
+        reset(&mut stops, "prompt");
+        if self.operator.prompt_open {
+            stops.push(self.operator_box_focus("prompt", cx));
+        }
+        stops
+    }
+
+    /// The page's own keys: ← and → move a segment's pick, ↓ opens a list, Enter and Space press.
+    pub(super) fn operator_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mods = &key.modifiers;
+        if mods.platform || mods.control || mods.alt || self.in_text(window) {
+            return false;
+        }
+        let Some(name) = self.operator.keys.iter().find(|(_, focus)| focus.is_focused(window)).map(|(name, _)| name.clone()) else { return false };
+        let word = key.key.as_str();
+        match (word, name.as_str()) {
+            ("left" | "right", "role") => {
+                let Some(now) = self.operator_now() else { return true };
+                let at = OperatorRole::ALL.iter().position(|one| *one == now.settings.role).unwrap_or(0);
+                let to = if word == "left" { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < OperatorRole::ALL.len()) };
+                if let Some(to) = to {
+                    crate::ui_sounds::moved();
+                    self.choose_role(OperatorRole::ALL[to], window, cx);
+                }
+                true
+            }
+            ("left" | "right", "decisions") => {
+                let Some(now) = self.operator_now() else { return true };
+                let at = OperatorDecisions::ALL.iter().position(|one| *one == now.settings.decisions).unwrap_or(0);
+                let to = if word == "left" { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < OperatorDecisions::ALL.len()) };
+                if let Some(to) = to {
+                    crate::ui_sounds::moved();
+                    self.choose_decisions(OperatorDecisions::ALL[to], window, cx);
+                }
+                true
+            }
+            ("down", name) if Choice::of_key(name).is_some() => {
+                self.press_operator(name, window, cx);
+                true
+            }
+            ("enter" | "space", name) => {
+                self.press_operator(name, window, cx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    // ---- drawn ------------------------------------------------------------------------------------
+
+    pub(super) fn render_operator(&self, entry: &'static Entry, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some((_, project)) = &self.scope.project else {
+            let band = super::rows::band(look, entry, "Each project has its own Operator.".into(), "page", true, None);
+            let row = div()
+                .id("operator-every")
+                .flex()
+                .items_center()
+                .justify_end()
+                .px(look.length(token::SPACE_6))
+                .py(look.length(token::SPACE_4))
+                .child(self.operator_press(look, "pick", "Pick a project", Some("layers"), window, cx));
+            return self.operator_scroll(entry, band, vec![rows_card(look, "operator-every-card", vec![row.into_any_element()]).into_any_element()], look);
+        };
+        let purpose = SharedString::from(format!("{project}'s own Operator. Runs while This Mac's Operator switch is on."));
+        let Some(now) = self.operator_now() else {
+            let band = super::rows::band(look, entry, purpose, "page", true, None);
+            let body = match &self.operator.read {
+                Some(Err(said)) => refused_line(look, "operator-read-refused", said),
+                _ => self.operator_bones(look, window, cx),
+            };
+            return self.operator_scroll(entry, band, vec![body], look);
+        };
+        let band = super::rows::band(look, entry, purpose, "page", true, Some(self.operator_switch(now, look, window, cx)));
+        let card = self.operator_card(now, project, look, window, cx);
+        self.operator_scroll(entry, band, vec![card], look)
+    }
+
+    fn operator_scroll(&self, entry: &Entry, band: AnyElement, cards: Vec<AnyElement>, look: &Look) -> AnyElement {
+        let scroll = labelled(
+            div().id("settings-page-scroll").size_full().overflow_y_scroll().track_scroll(&self.scope.page_scroll).flex().flex_col().gap(look.length(token::SPACE_4)).child(band).children(cards),
+            Role::Region,
+            entry.label,
+        );
+        div().id("settings-page").flex_1().min_w_0().h_full().child(scroll).into_any_element()
+    }
+
+    /// How wide the preview cell is beside the controls.
+    fn preview_w(look: &Look) -> gpui::Pixels {
+        look.length(token::SPACE_12) * 7.
+    }
+
+    /// While Fleet has not answered: rows of bones, each with its preview cell.
+    fn operator_bones(&self, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let stacked = self.spread(look, window, cx).stacked;
+        let rows = (0..4).map(|n| {
+            let left = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(bone(look, px(120.), look.length(token::LEADING_SM))).child(bone(look, px(SELECT_W), look.length(token::H_CONTROL)));
+            let cell = preview_cell(look, SharedString::from(format!("operator-bone-preview-{n}")), Some(bone(look, px(200.), look.length(token::LEADING_SM)).into_any_element()), stacked);
+            labelled(line_frame(look, SharedString::from(format!("operator-bone-{n}")), n == 0, stacked, left.into_any_element(), cell), Role::Image, "Loading").into_any_element()
+        });
+        rows_card(look, "operator-bones", rows.collect()).into_any_element()
+    }
+
+    fn operator_line(&self, look: &Look, line: Line, first: bool, stacked: bool) -> AnyElement {
+        let busy = self.operator.out == Some(line.field);
+        let title = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .min_h(look.length(token::H_CONTROL_SM))
+            .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(line.title))
+            .children(line.hands_on.then(|| hands_on_mark(look, SharedString::from(format!("operator-hands-on-{}", line.id)))))
+            .children(line.reset)
+            .children(busy.then(|| saving_mark(look, line.id)));
+        let refused = self.operator.refused.get(line.field).map(|said| refused_line(look, "operator-refused", said));
+        let left = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(title).children(line.controls).children(refused);
+        let cell = preview_cell(look, SharedString::from(format!("operator-preview-{}", line.id)), line.preview, stacked);
+        labelled(line_frame(look, SharedString::from(format!("operator-row-{}", line.id)), first, stacked, left.into_any_element(), cell), Role::Group, line.title).into_any_element()
+    }
+
+    /// The header's switch: whether this project has an Operator, and its reset where he set it.
+    fn operator_switch(&self, now: &ProjectOperatorSettings, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(focus) = self.operator_key_of("on") else { return div().into_any_element() };
+        let off = self.operator.out.is_some();
+        let on = now.settings.on;
+        let switch = ringed(
+            look,
+            div()
+                .id("operator-on")
+                .track_focus(&focus)
+                .flex_none()
+                .rounded(look.length(token::RADIUS_MD))
+                .child(switch_track(look, on, off))
+                .when(!off, |switch| switch.cursor_pointer().on_click(cx.listener(|this, _, window, cx| this.press_operator("on", window, cx)))),
+            &focus,
+            window,
+        )
+        .aria_toggled(if on { Toggled::True } else { Toggled::False });
+        div()
+            .flex_none()
+            .ml_auto()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .children((self.operator.out == Some("on")).then(|| saving_mark(look, "on")))
+            .children(self.operator_reset(look, now, "on", "Operator switch", window, cx))
+            .child(labelled(switch, Role::Switch, format!("{}'s Operator", now.project_name)))
+            .children(self.operator.refused.get("on").map(|said| refused_line(look, "operator-on-refused", said)))
+            .into_any_element()
+    }
+
+    fn operator_card(&self, now: &ProjectOperatorSettings, project: &str, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let stacked = self.spread(look, window, cx).stacked;
+        let live = self.operator_live(cx).unwrap_or(Live { name: now.settings.name.clone(), accent: None, words: String::new() });
+        let hue = hue_of(look, live.accent);
+        let off = self.operator.out.is_some();
+        let list = self.operator.read.as_ref().and_then(|read| read.as_ref().ok());
+        let mut lines: Vec<Line> = Vec::new();
+
+        // Name
+        lines.push(Line {
+            id: "name",
+            title: "Name",
+            field: "name",
+            hands_on: false,
+            reset: self.operator_reset(look, now, "name", "Name", window, cx),
+            controls: vec![div().w(px(SELECT_W)).child(line_box(look, "operator-name", "Name", &self.operator.name, window, cx)).into_any_element()],
+            preview: Some(reply_head(look, hue, &live.name, project).into_any_element()),
+        });
+
+        // Accent: the swatches, the colour typed, and Bridge's own, which gives it back
+        let shown_hex = live.accent.map(hex_of);
+        let mut swatches_row = div().id("operator-swatches").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
+        for (at, hex) in swatches().iter().enumerate() {
+            swatches_row = swatches_row.children(self.swatch(look, at, hex, shown_hex.as_deref() == Some(hex.as_str()), off, window, cx));
+        }
+        let own = live.accent.is_none();
+        let own_press = self.operator_key_of("bridge-own").map(|focus| {
+            let press = ringed(look, segment(look, "operator-bridge-own", "Bridge's own".into(), if own { Pick::Set } else { Pick::No }, off).track_focus(&focus), &focus, window)
+                .aria_toggled(if own { Toggled::True } else { Toggled::False })
+                .when(!off, |press| press.on_click(cx.listener(|this, _, window, cx| this.press_operator("bridge-own", window, cx))));
+            labelled(press, Role::RadioButton, "Bridge's own").into_any_element()
+        });
+        let accent_line = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_3)).child(div().w(px(FIELD_W)).child(line_box(look, "operator-accent", "Accent colour", &self.operator.accent, window, cx))).children(own_press);
+        lines.push(Line {
+            id: "accent",
+            title: "Accent",
+            field: "accent",
+            hands_on: false,
+            reset: self.operator_reset(look, now, "accent", "Accent", window, cx),
+            controls: vec![labelled(swatches_row, Role::RadioGroup, "Accent").into_any_element(), accent_line.into_any_element()],
+            preview: Some(mini_thread(look, hue).into_any_element()),
+        });
+
+        // Role, with Its job under it
+        let mut track = segment_track(look, "operator-role");
+        for role in OperatorRole::ALL {
+            let said = sentence(role.as_wire());
+            let pick = if role != now.settings.role { Pick::No } else if now.set.role.is_some() { Pick::Set } else { Pick::Muted };
+            let segment = segment(look, SharedString::from(format!("operator-role-{}", role.as_wire())), said.clone().into(), pick, off)
+                .aria_toggled(if role == now.settings.role { Toggled::True } else { Toggled::False })
+                .when(!off, |segment| segment.on_click(cx.listener(move |this, _, window, cx| this.choose_role(role, window, cx))));
+            track = track.child(labelled(segment, Role::RadioButton, said));
+        }
+        let track = match self.operator_key_of("role") {
+            Some(focus) => ringed(look, track.track_focus(&focus), &focus, window),
+            None => track,
+        };
+        let words_head = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(caption(look, "Its job"))
+            .child(hands_on_mark(look, "operator-hands-on-words".into()))
+            .children(self.operator_reset(look, now, "words", "Its job", window, cx))
+            .children((self.operator.out == Some("words")).then(|| saving_mark(look, "words")));
+        let role_words = list.and_then(|list| list.roles.iter().find(|one| one.role == now.settings.role)).map(|one| one.words.clone()).unwrap_or_default();
+        lines.push(Line {
+            id: "role",
+            title: "Role",
+            field: "role",
+            hands_on: true,
+            reset: self.operator_reset(look, now, "role", "Role", window, cx),
+            controls: vec![
+                labelled(track, Role::RadioGroup, "Role").into_any_element(),
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_1))
+                    .child(words_head)
+                    .child(lines_box(look, "operator-words", "Its job", &self.operator.words, window, cx))
+                    .children(self.operator.refused.get("words").map(|said| refused_line(look, "operator-words-refused", said)))
+                    .into_any_element(),
+            ],
+            preview: prompt_top(look, &live.words, &role_words),
+        });
+
+        // Tools, then Unasked
+        let mut chips = div().id("operator-tools").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
+        for (tool, said) in TOOLS {
+            chips = chips.child(self.tool_chip(look, now, tool, said, off, window, cx));
+        }
+        let shown = now.settings.acts.and_then(|acts| crate::operator::page::ACTS.iter().find(|(_, one, _, _)| *one == acts)).map_or("Not said", |(_, _, label, _)| *label);
+        let unasked = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(caption(look, "Unasked"))
+            .child(self.operator_select(look, Choice::Unasked, shown.to_string(), now.set.acts.is_some(), off, window, cx))
+            .children(self.operator_reset(look, now, "acts", "Unasked", window, cx))
+            .children((self.operator.out == Some("acts")).then(|| saving_mark(look, "acts")));
+        let mut controls = vec![chips.into_any_element()];
+        controls.extend(TOOLS.iter().find_map(|(tool, _)| self.operator.refused.get(tool)).map(|said| refused_line(look, "operator-tools-refused", said)));
+        controls.push(unasked.into_any_element());
+        controls.extend(self.operator.refused.get("acts").map(|said| refused_line(look, "operator-acts-refused", said)));
+        lines.push(Line { id: "tools", title: "Tools", field: "tools", hands_on: false, reset: None, controls, preview: None });
+
+        // Decisions
+        let mut track = segment_track(look, "operator-decisions");
+        for one in OperatorDecisions::ALL {
+            let said = decisions_said(one);
+            let pick = if one != now.settings.decisions { Pick::No } else if now.set.decisions.is_some() { Pick::Set } else { Pick::Muted };
+            let segment = segment(look, SharedString::from(format!("operator-decisions-{}", one.as_wire())), said.into(), pick, off)
+                .aria_toggled(if one == now.settings.decisions { Toggled::True } else { Toggled::False })
+                .when(!off, |segment| segment.on_click(cx.listener(move |this, _, window, cx| this.choose_decisions(one, window, cx))));
+            track = track.child(labelled(segment, Role::RadioButton, said));
+        }
+        let track = match self.operator_key_of("decisions") {
+            Some(focus) => ringed(look, track.track_focus(&focus), &focus, window),
+            None => track,
+        };
+        let asks = match now.settings.decisions {
+            OperatorDecisions::Cards => mini_card(look, hue).into_any_element(),
+            OperatorDecisions::Chat => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(reply_head(look, hue, &live.name, project)).child(reply_line(look, "Start one Job to merge both paging.rs changes?")).into_any_element(),
+        };
+        lines.push(Line { id: "decisions", title: "Decisions", field: "decisions", hands_on: false, reset: self.operator_reset(look, now, "decisions", "Decisions", window, cx), controls: vec![labelled(track, Role::RadioGroup, "Decisions").into_any_element()], preview: Some(asks) });
+
+        // Output style, with what the style's file says of it
+        let style = list.and_then(|list| list.styles.iter().find(|one| one.name == now.settings.output_style));
+        let sample = style.and_then(|one| one.sample.clone()).filter(|sample| !sample.trim().is_empty());
+        let mut controls = vec![self.operator_select(look, Choice::Style, now.settings.output_style.clone(), now.set.output_style.is_some(), off, window, cx)];
+        controls.extend(style.and_then(|one| one.description.clone()).filter(|said| !said.trim().is_empty()).map(|said| div().max_w(px(SELECT_W) * 2.).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child(said).into_any_element()));
+        lines.push(Line {
+            id: "style",
+            title: "Output style",
+            field: "output_style",
+            hands_on: true,
+            reset: self.operator_reset(look, now, "output_style", "Output style", window, cx),
+            controls,
+            preview: sample.map(|sample| div().flex().flex_col().gap(look.length(token::SPACE_2)).child(reply_head(look, hue, &live.name, project)).child(reply_line(look, &sample)).into_any_element()),
+        });
+
+        // Model and effort
+        let models = self.operator_models();
+        let model_said = models.iter().find(|one| one.name == now.settings.model).map_or_else(|| now.settings.model.clone(), |one| one.display.clone());
+        let effort_shown = effort_said(&now.settings.effort);
+        let mut pair = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_3));
+        for (choice, field, said) in [(Choice::Model, "model", model_said.clone()), (Choice::Effort, "effort", effort_shown.clone())] {
+            let set = is_set(&now.set, field);
+            pair = pair.child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(self.operator_select(look, choice, said, set, off, window, cx))
+                    .children((!set).then(|| this_macs(look, field)))
+                    .children(self.operator_reset(look, now, field, choice.label(), window, cx))
+                    .children((self.operator.out == Some(field)).then(|| saving_mark(look, field))),
+            );
+        }
+        let mut controls = vec![pair.into_any_element()];
+        controls.extend(self.operator.refused.get("effort").map(|said| refused_line(look, "operator-effort-refused", said)));
+        lines.push(Line { id: "model", title: "Model and effort", field: "model", hands_on: true, reset: None, controls, preview: Some(composer_bar(look, &live.name, &model_said, &effort_shown).into_any_element()) });
+
+        // Prompt after the rules, folded
+        let open = self.operator.prompt_open;
+        let mut head: Vec<AnyElement> = Vec::new();
+        if let Some(focus) = self.operator_key_of("fold") {
+            let said = if open { "Fold the prompt" } else { "Unfold the prompt" };
+            let press = ringed(
+                look,
+                div()
+                    .id("operator-fold")
+                    .track_focus(&focus)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(look.length(token::H_CONTROL_SM))
+                    .rounded(look.length(token::RADIUS_MD))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                    .tooltip(tip(said))
+                    .on_click(cx.listener(|this, _, window, cx| this.press_operator("fold", window, cx)))
+                    .child(svg().path(icon_path(if open { "chevron-down" } else { "chevron-right" })).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED))),
+                &focus,
+                window,
+            )
+            .aria_expanded(open);
+            head.push(labelled(press, Role::Button, said).into_any_element());
+        }
+        head.extend(self.operator_reset(look, now, "prompt", "Prompt after the rules", window, cx));
+        lines.push(Line {
+            id: "prompt",
+            title: "Prompt after the rules",
+            field: "prompt",
+            hands_on: true,
+            reset: Some(div().flex().items_center().gap(look.length(token::SPACE_1)).children(head).into_any_element()),
+            controls: open.then(|| lines_box(look, "operator-prompt", "Prompt after the rules", &self.operator.prompt, window, cx)).into_iter().collect(),
+            preview: None,
+        });
+
+        let rows = lines.into_iter().enumerate().map(|(at, line)| self.operator_line(look, line, at == 0, stacked)).collect();
+        rows_card(look, "operator-rows", rows).into_any_element()
+    }
+
+    /// The ✕ that gives a field he set back to its default, where he set it.
+    fn operator_reset(&self, look: &Look, now: &ProjectOperatorSettings, field: &'static str, of: &str, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        if !is_set(&now.set, field) {
+            return None;
+        }
+        let focus = self.operator_key_of(&format!("reset:{field}"))?;
+        let off = self.operator.out.is_some();
+        let press = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-reset-{field}")))
+                .track_focus(&focus)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .tooltip(tip(RESET))
+                .when(!off, |press| press.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("reset:{field}"), window, cx))))
+                .child(svg().path(icon_path("x")).size(look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2.).text_color(if off { look.color(token::FG_SUBTLE) } else { look.color(token::FG_MUTED) })),
+            &focus,
+            window,
+        );
+        Some(labelled(press, Role::Button, format!("{RESET}: {of}")).into_any_element())
+    }
+
+    /// A select: what is in force, grey where it is a default, and the list it opens.
+    #[allow(clippy::too_many_arguments)]
+    fn operator_select(&self, look: &Look, choice: Choice, shown: String, set: bool, off: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(focus) = self.operator_key_of(choice.key()) else { return div().into_any_element() };
+        let trigger = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-{}", choice.key())))
+                .track_focus(&focus)
+                .flex_none()
+                .w(px(if matches!(choice, Choice::Effort) { FIELD_W } else { SELECT_W }))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL))
+                .px(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .text_color(if off { look.color(token::FG_SUBTLE) } else { value_ink(look, set) })
+                .child(div().min_w_0().truncate().child(SharedString::from(shown)))
+                .child(svg().path(icon_path("chevron-down")).flex_none().size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED)))
+                .when(!off, |trigger| trigger.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.open_operator_choice(choice, false, window, cx)))),
+            &focus,
+            window,
+        );
+        labelled(trigger, Role::ComboBox, choice.label()).into_any_element()
+    }
+
+    /// One swatch: its colour in a round, ringed where it is the accent.
+    #[allow(clippy::too_many_arguments)]
+    fn swatch(&self, look: &Look, at: usize, hex: &str, picked: bool, off: bool, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let focus = self.operator_key_of(&format!("swatch:{at}"))?;
+        let colour = colour_of(hex)?;
+        let edge = look.length(token::BORDER_WIDTH);
+        let press = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-swatch-{at}")))
+                .track_focus(&focus)
+                .flex_none()
+                .size(look.length(token::SPACE_4) + look.length(token::SPACE_1) / 2.)
+                .rounded_full()
+                .bg(colour)
+                .border(edge * 2.)
+                .border_color(if picked { look.color(token::FG_DEFAULT) } else { gpui::transparent_black() })
+                .tooltip(tip(hex.to_string()))
+                .when(!off, |press| press.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("swatch:{at}"), window, cx)))),
+            &focus,
+            window,
+        )
+        .aria_toggled(if picked { Toggled::True } else { Toggled::False });
+        Some(labelled(press, Role::RadioButton, hex.to_string()).into_any_element())
+    }
+
+    /// A tool's chip: lit in the success tint while on, its words heavier where he set it, with its reset after it.
+    #[allow(clippy::too_many_arguments)]
+    fn tool_chip(&self, look: &Look, now: &ProjectOperatorSettings, tool: &'static str, said: &'static str, off: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(focus) = self.operator_key_of(&format!("tool:{tool}")) else { return div().into_any_element() };
+        let on = tool_on(&now.settings.tools, tool);
+        let set = tool_set(now.set.tools, tool).is_some();
+        let (ink, wash, edge) = if on {
+            let ink = look.color(token::STATUS_COMPLETED_SUCCESS);
+            (ink, look.color(token::STATUS_COMPLETED_SUCCESS_BG), ink.opacity(look.color(token::OPERATOR_EDGE).a))
+        } else {
+            (look.color(token::FG_MUTED), look.color(token::BG_SUNKEN), look.color(token::BORDER_DEFAULT))
+        };
+        let why = match (on, set) {
+            (true, true) => "On, set here",
+            (false, true) => "Off, set here",
+            (true, false) => "On, as the role has it",
+            (false, false) => "Off, as the role has it",
+        };
+        let chip = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-{tool}")))
+                .track_focus(&focus)
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_3))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(edge)
+                .bg(wash)
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .font_weight(FontWeight(look.number(if set { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
+                .text_color(ink)
+                .tooltip(tip(why))
+                .when(!off, |chip| chip.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("tool:{tool}"), window, cx))))
+                .children(on.then(|| svg().flex_none().path(icon_path("check")).size(look.length(token::SPACE_3)).text_color(ink)))
+                .child(said),
+            &focus,
+            window,
+        )
+        .aria_toggled(if on { Toggled::True } else { Toggled::False });
+        div().flex().items_center().gap(look.length(token::SPACE_1)).child(labelled(chip, Role::CheckBox, said)).children(self.operator_reset(look, now, tool, said, window, cx)).into_any_element()
+    }
+
+    /// A plain press, as Pick a project.
+    fn operator_press(&self, look: &Look, name: &'static str, said: &'static str, glyph: Option<&'static str>, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(focus) = self.operator_key_of(name) else { return div().into_any_element() };
+        let press = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-{name}")))
+                .track_focus(&focus)
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL_LG))
+                .px(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_STRONG))
+                .bg(look.color(token::BG_OVERLAY))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                .text_color(look.color(token::FG_DEFAULT))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("\u{2318}P"))
+                .on_click(cx.listener(move |this, _, window, cx| this.press_operator(name, window, cx)))
+                .children(glyph.map(|glyph| svg().flex_none().path(icon_path(glyph)).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_DEFAULT))))
+                .child(said),
+            &focus,
+            window,
+        );
+        labelled(press, Role::Button, said).into_any_element()
+    }
+}
+
+// ---- pieces -----------------------------------------------------------------------------------------
+
+/// A row: its words and controls at the left, its preview cell at the right, or under them where the page is narrow.
+fn line_frame(look: &Look, id: SharedString, first: bool, stacked: bool, left: AnyElement, cell: AnyElement) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(id)
+        .flex()
+        .when(stacked, |line| line.flex_col())
+        .gap(if stacked { look.length(token::SPACE_3) } else { look.length(token::SPACE_6) })
+        .px(look.length(token::SPACE_6))
+        .py(look.length(token::SPACE_4))
+        .when(!first, |line| line.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+        .child(div().flex_1().min_w_0().child(left))
+        .child(cell)
+}
+
+/// The sunken cell a preview is drawn in. A row with none keeps the column's width, so the column holds down the card.
+fn preview_cell(look: &Look, id: SharedString, preview: Option<AnyElement>, stacked: bool) -> AnyElement {
+    let cell = div()
+        .id(id.clone())
+        .flex_none()
+        .when(stacked, |cell| cell.w_full())
+        .when(!stacked, |cell| cell.w(SettingsOverlay::preview_w(look)))
+        .when(preview.is_some(), |cell| cell.p(look.length(token::SPACE_3)).rounded(look.length(token::RADIUS_LG)).bg(look.color(token::BG_SUNKEN)))
+        .children(preview);
+    labelled(cell, Role::Image, "Preview").into_any_element()
+}
+
+/// The refresh glyph on a row whose change hands the live Operator on.
+fn hands_on_mark(look: &Look, id: SharedString) -> AnyElement {
+    let mark = div().id(id).flex_none().tooltip(tip(HANDS_ON)).child(svg().path(icon_path("refresh-cw")).size(look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2.).text_color(look.color(token::FG_SUBTLE)));
+    labelled(mark, Role::Image, HANDS_ON).into_any_element()
+}
+
+fn saving_mark(look: &Look, id: &str) -> AnyElement {
+    let mark = div().id(SharedString::from(format!("operator-saving-{id}"))).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child("Saving\u{2026}");
+    labelled(mark, Role::Status, "Saving\u{2026}").into_any_element()
+}
+
+/// "This Mac's", beside a model or effort that follows This Mac's own.
+fn this_macs(look: &Look, field: &str) -> AnyElement {
+    let mark = div().id(SharedString::from(format!("operator-this-macs-{field}"))).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child("This Mac's");
+    labelled(mark, Role::Status, format!("This Mac's {field}")).into_any_element()
+}
+
+fn caption(look: &Look, said: &'static str) -> gpui::Div {
+    div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_MUTED)).child(said)
+}
+
+/// A one-line box, as Settings draws its line fields.
+fn line_box(look: &Look, id: &'static str, label: &'static str, state: &Entity<InputState>, window: &Window, cx: &App) -> AnyElement {
+    let focus = state.read(cx).focus_handle(cx);
+    let field = div()
+        .id(id)
+        .key_context(crate::keymap::TEXT_BOX)
+        .w_full()
+        .flex()
+        .items_center()
+        .h(look.length(token::H_CONTROL))
+        .px(look.length(token::SPACE_1))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_DEFAULT))
+        .bg(look.color(token::BG_SUNKEN))
+        .text_size(look.length(token::TEXT_SM))
+        .child(Input::new(state).appearance(false).bordered(false));
+    labelled(ringed(look, field, &focus, window), Role::TextInput, label).into_any_element()
+}
+
+/// A box of several lines, as Settings draws its prompts.
+fn lines_box(look: &Look, id: &'static str, label: &'static str, state: &Entity<TextareaState>, window: &Window, cx: &App) -> AnyElement {
+    let focus = state.read(cx).focus_handle(cx);
+    let frame = div()
+        .id(id)
+        .key_context(crate::keymap::TEXT_BOX)
+        .w_full()
+        .px(look.length(token::SPACE_2))
+        .py(look.length(token::SPACE_1))
+        .rounded(look.length(token::RADIUS_LG))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_DEFAULT))
+        .bg(look.color(token::BG_SUNKEN))
+        .text_size(look.length(token::TEXT_SM))
+        .child(Textarea::new(state).appearance(false).bordered(false));
+    labelled(ringed(look, frame, &focus, window), Role::TextInput, label).into_any_element()
+}
+
+/// A reply's head: a round tinted mark, the name bold in the hue, then the project and a stamp, muted.
+fn reply_head(look: &Look, hue: Hue, name: &str, project: &str) -> gpui::Div {
+    let mark = div().flex_none().flex().items_center().justify_center().size(look.length(token::SPACE_6)).rounded_full().bg(hue.muted).child(svg().path(icon_path("bot")).size(look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2.).text_color(hue.ink));
+    let said = div()
+        .id("operator-preview-name")
+        .min_w_0()
+        .truncate()
+        .text_size(look.length(token::TEXT_SM))
+        .line_height(look.length(token::LEADING_SM))
+        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+        .text_color(hue.ink)
+        .child(SharedString::from(name.to_string()));
+    div()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_2))
+        .min_w_0()
+        .child(mark)
+        .child(labelled(said, Role::Label, name.to_string()))
+        .child(div().flex_none().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{project} \u{b7} 2m"))))
+}
+
+/// A reply's words, under its head.
+fn reply_line(look: &Look, said: &str) -> gpui::Div {
+    div().pl(look.length(token::SPACE_8)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(said.to_string()))
+}
+
+/// A small Operator card: a header band in the hue's tint with the question in the hue, a hairline in the hue, and two
+/// presses, the first filled with it.
+fn mini_card(look: &Look, hue: Hue) -> gpui::Div {
+    let press = |said: &'static str, filled: bool| {
+        div()
+            .flex_none()
+            .h(look.length(token::H_CONTROL_SM))
+            .flex()
+            .items_center()
+            .px(look.length(token::SPACE_3))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(if filled { hue.ink } else { look.color(token::BORDER_DEFAULT) })
+            .when(filled, |press| press.bg(hue.ink))
+            .text_size(look.length(token::TEXT_2XS))
+            .line_height(look.length(token::LEADING_2XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+            .text_color(if filled { look.color(token::TEXT_ON_ACCENT) } else { look.color(token::FG_DEFAULT) })
+            .child(said)
+    };
+    let band = div()
+        .px(look.length(token::SPACE_3))
+        .py(look.length(token::SPACE_2))
+        .bg(hue.muted)
+        .text_size(look.length(token::TEXT_XS))
+        .line_height(look.length(token::LEADING_XS))
+        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+        .text_color(hue.ink)
+        .child("Start a Job?");
+    div()
+        .w_full()
+        .flex()
+        .flex_col()
+        .overflow_hidden()
+        .rounded(look.length(token::RADIUS_LG))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(hue.edge)
+        .bg(look.color(token::BG_RAISED))
+        .child(band)
+        .child(div().flex().gap(look.length(token::SPACE_2)).px(look.length(token::SPACE_3)).py(look.length(token::SPACE_2)).child(press("Start", true)).child(press("Not now", false)))
+}
+
+/// A muted reply over a small card, as the talk shows one.
+fn mini_thread(look: &Look, hue: Hue) -> gpui::Div {
+    div()
+        .flex()
+        .flex_col()
+        .gap(look.length(token::SPACE_2))
+        .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child("Two Jobs are changing paging.rs."))
+        .child(mini_card(look, hue))
+}
+
+/// The top of its prompt: his words first, then the role's, muted, cut at three lines. Nothing where neither is held.
+fn prompt_top(look: &Look, his: &str, role: &str) -> Option<AnyElement> {
+    let (his, role) = (his.trim(), role.trim());
+    if his.is_empty() && role.is_empty() {
+        return None;
+    }
+    let text = [his, role].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" ");
+    let start = if his.is_empty() { 0 } else { his.len() + 1 };
+    let muted = HighlightStyle { color: Some(look.color(token::FG_MUTED)), ..Default::default() };
+    let spans: Vec<_> = (!role.is_empty()).then_some((start..text.len(), muted)).into_iter().collect();
+    let words = div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).line_clamp(3).child(StyledText::new(SharedString::from(text)).with_highlights(spans));
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_SUBTLE)).child("Top of its prompt"))
+            .child(words)
+            .into_any_element(),
+    )
+}
+
+/// The Operator's box as its composer draws it: who it talks to, muted, and the model and effort chip.
+fn composer_bar(look: &Look, name: &str, model: &str, effort: &str) -> gpui::Div {
+    let talk = format!("Talk to {name}");
+    let said = div().id("operator-preview-talk").min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(talk.clone()));
+    let chip = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_1))
+        .h(look.length(token::H_CONTROL))
+        .px(look.length(token::SPACE_2))
+        .rounded(look.length(token::RADIUS_MD))
+        .text_size(look.length(token::TEXT_XS))
+        .text_color(look.color(token::FG_MUTED))
+        .child(SharedString::from(format!("{model} \u{b7} {effort}")))
+        .child(svg().flex_none().path(icon_path("chevron-down")).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_SUBTLE)));
+    div()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(look.length(token::SPACE_2))
+        .h(look.length(token::H_CONTROL_LG))
+        .pl(look.length(token::SPACE_3))
+        .pr(look.length(token::SPACE_1))
+        .rounded(look.length(token::RADIUS_LG))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_DEFAULT))
+        .bg(look.color(token::BG_RAISED))
+        .child(labelled(said, Role::Label, talk))
+        .child(chip)
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{TestAppContext, VisualTestContext};
+
+    use super::super::mock::MockFleet;
+    use super::super::wire::Wire;
+    use super::*;
+
+    fn opened<'a>(cx: &'a mut TestAppContext, project: (&str, &str)) -> (Entity<SettingsOverlay>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        });
+        let (overlay, cx) = cx.add_window_view(|window, cx| SettingsOverlay::new(Wire::Mock(Box::new(MockFleet::new())), window, cx));
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.open = true;
+                this.picked = "project:operator";
+                this.scope.project = Some((project.0.to_string(), project.1.to_string()));
+                this.operator_keys(cx);
+                this.read_operator(window, cx);
+            })
+        });
+        cx.run_until_parked();
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.read_operator(window, cx)));
+        cx.run_until_parked();
+        (overlay, cx)
+    }
+
+    fn calls(overlay: &Entity<SettingsOverlay>, cx: &mut VisualTestContext) -> Vec<SetOperatorSettings> {
+        overlay.read_with(cx, |this, _| match &this.wire {
+            Wire::Mock(mock) => mock.operator.calls.clone(),
+            Wire::Live(_) => Vec::new(),
+        })
+    }
+
+    fn press(overlay: &Entity<SettingsOverlay>, name: &str, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_operator(name, window, cx)));
+        cx.run_until_parked();
+    }
+
+    fn type_into(overlay: &Entity<SettingsOverlay>, field: &str, words: &str, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.operator_box_set(field, words, window, cx)));
+        cx.run_until_parked();
+    }
+
+    fn enter(overlay: &Entity<SettingsOverlay>, field: &'static str, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.operator_typed(field, &InputEvent::PressEnter { secondary: false, shift: false }, window, cx)));
+        cx.run_until_parked();
+    }
+
+    /// Draws Settings and says whether a labelled element is on the page.
+    fn on_page(role: Role, name: &str, cx: &mut VisualTestContext) -> bool {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, cx| {
+            window.draw(cx).clear(cx);
+            cx.try_global::<crate::labels::LabelBook>().is_some_and(|book| book.find(window.window_handle().window_id(), role, name).is_some())
+        })
+    }
+
+    fn set_of(overlay: &Entity<SettingsOverlay>, cx: &mut VisualTestContext) -> OperatorSettingsSet {
+        overlay.read_with(cx, |this, _| this.operator_now().map(|now| now.set.clone()).unwrap_or_default())
+    }
+
+    #[gpui::test]
+    fn saving_a_field_sends_only_that_field_in_set(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        cx.update(|window, cx| {
+            let focus = overlay.read(cx).operator.keys.get("role").cloned().expect("a key");
+            window.focus(&focus, cx);
+        });
+        let taken = cx.update(|window, cx| overlay.update(cx, |this, cx| this.operator_key(&Keystroke::parse("right").expect("a key"), window, cx)));
+        assert!(taken, "→ on the role moves it");
+        cx.run_until_parked();
+        type_into(&overlay, "name", "Scout", cx);
+        enter(&overlay, "name", cx);
+        press(&overlay, "tool:tools.merge", cx);
+        let storefront = |set: OperatorSettingsSet| SetOperatorSettings { project: "storefront".into(), set, unset: Vec::new() };
+        assert_eq!(
+            calls(&overlay, cx),
+            [
+                storefront(OperatorSettingsSet { role: Some(OperatorRole::Dispatcher), ..Default::default() }),
+                storefront(OperatorSettingsSet { name: Some("Scout".into()), ..Default::default() }),
+                storefront(OperatorSettingsSet { tools: Some(OperatorToolsSet { merge: Some(true), ..Default::default() }), ..Default::default() }),
+            ]
+        );
+        let set = set_of(&overlay, cx);
+        assert_eq!((set.role, set.name.as_deref()), (Some(OperatorRole::Dispatcher), Some("Scout")), "the page reads what Fleet kept");
+        enter(&overlay, "name", cx);
+        assert_eq!(calls(&overlay, cx).len(), 3, "nothing is sent for a box that holds what is saved");
+    }
+
+    #[gpui::test]
+    fn a_reset_sends_the_fields_name_in_unset(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("armada", "Armada"));
+        assert!(on_page(Role::Button, "Back to the default: Name", cx), "a name he set offers its reset");
+        press(&overlay, "reset:name", cx);
+        press(&overlay, "reset:tools.merge", cx);
+        press(&overlay, "bridge-own", cx);
+        let armada = |field: &str| SetOperatorSettings { project: "armada".into(), set: OperatorSettingsSet::default(), unset: vec![field.into()] };
+        assert_eq!(calls(&overlay, cx), [armada("name"), armada("tools.merge"), armada("accent")]);
+        let set = set_of(&overlay, cx);
+        assert!(set.name.is_none() && set.accent.is_none() && set.tools.and_then(|tools| tools.merge).is_none(), "Fleet kept none of them");
+        overlay.read_with(cx, |this, cx| {
+            assert!(this.operator.name.read(cx).value().is_empty(), "the box is empty");
+            assert_eq!(this.operator.default_name.as_deref(), Some("Operator"), "and reads the default, grey");
+        });
+        press(&overlay, "reset:name", cx);
+        assert_eq!(calls(&overlay, cx).len(), 3, "a default has no reset to send");
+    }
+
+    #[gpui::test]
+    fn a_default_draws_grey_and_says_this_macs(cx: &mut TestAppContext) {
+        let look = Look::dark();
+        assert_eq!(value_ink(&look, false), look.color(token::FG_MUTED), "a default is grey");
+        assert_eq!(value_ink(&look, true), look.color(token::FG_DEFAULT), "his own value is not");
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        assert!(on_page(Role::Status, "This Mac's model", cx), "a model left alone follows This Mac's");
+        assert!(on_page(Role::Status, "This Mac's effort", cx));
+        assert!(!on_page(Role::Button, "Back to the default: Name", cx), "nothing he did not set offers a reset");
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.scope.project = Some(("armada".into(), "Armada".into()));
+                this.read_operator(window, cx);
+            })
+        });
+        // The book keeps earlier frames' labels in tests, so a missing label is read from the state.
+        let armada = set_of(&overlay, cx);
+        assert!(armada.model.is_some() && armada.effort.is_some(), "Armada sets both, so neither says This Mac's");
+    }
+
+    #[gpui::test]
+    fn the_previews_follow_unsaved_typing(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("armada", "Armada"));
+        assert!(on_page(Role::Label, "Talk to Ops", cx), "the saved name first");
+        type_into(&overlay, "name", "Scout", cx);
+        assert!(on_page(Role::Label, "Talk to Scout", cx), "what is typed, before it is saved");
+        assert!(on_page(Role::Label, "Scout", cx), "in the reply's head too");
+        type_into(&overlay, "accent", "#33AA77", cx);
+        let live = overlay.read_with(cx, |this, cx| this.operator_live(cx).and_then(|live| live.accent));
+        assert_eq!(live, colour_of("#33AA77"), "the accent typed");
+        type_into(&overlay, "accent", "#33A", cx);
+        let live = overlay.read_with(cx, |this, cx| this.operator_live(cx).and_then(|live| live.accent));
+        assert_eq!(live, colour_of("#E0A458"), "half a colour keeps the saved one");
+        assert!(calls(&overlay, cx).is_empty(), "nothing is sent while typing");
+    }
+
+    #[gpui::test]
+    fn a_bad_accent_shows_fleets_refusal_under_the_field(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        type_into(&overlay, "accent", "red", cx);
+        enter(&overlay, "accent", cx);
+        let said = "the accent red is not a colour written #rrggbb";
+        assert_eq!(overlay.read_with(cx, |this, _| this.operator.refused.get("accent").cloned()).as_deref(), Some(said));
+        assert!(on_page(Role::Alert, said, cx), "drawn under the accent");
+        assert!(set_of(&overlay, cx).accent.is_none(), "nothing is kept");
+    }
+
+    #[test]
+    fn the_swatches_are_colours_fleet_takes() {
+        for hex in swatches() {
+            assert!(is_hex(hex) && colour_of(hex).is_some(), "{hex}");
+        }
+    }
+}

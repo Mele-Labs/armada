@@ -287,8 +287,6 @@ impl SettingsOverlay {
     /// file. Limits draws it flush across its card's top; every other page draws it as a card of its own (`boxed`).
     #[allow(clippy::too_many_arguments)]
     pub(super) fn page_band(&self, entry: &Entry, purpose: SharedString, ids: &str, boxed: bool, in_file: bool, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let hue = look.color(entry.hue);
-        let edge = look.length(token::BORDER_WIDTH);
         let off = self.list.is_none();
         let path = self.list.as_ref().map_or_else(|| "settings.json".to_string(), |list| list.path.clone());
         let open = ringed(
@@ -315,25 +313,6 @@ impl SettingsOverlay {
             &self.file_stop,
             window,
         );
-        let glyph = div()
-            .flex_none()
-            .size(look.length(token::SPACE_8) + edge * 2.)
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(look.length(token::RADIUS_LG))
-            .bg(hue.opacity(0.28))
-            .child(svg().path(icon_path(entry.icon)).size(look.length(token::SPACE_4) + edge).text_color(hue));
-        let name = div()
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .child(labelled(
-                div().id(SharedString::from(format!("{ids}-title"))).text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(entry.label),
-                Role::Heading,
-                entry.label,
-            ))
-            .children((!purpose.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(purpose.clone())));
         let kept = in_file.then(|| {
             div()
                 .flex_none()
@@ -351,23 +330,9 @@ impl SettingsOverlay {
                         .child("Kept in this Mac's settings.json"),
                 )
                 .child(labelled(open, Role::Button, "Open settings.json"))
+                .into_any_element()
         });
-        div()
-            .id(SharedString::from(format!("{ids}-band")))
-            .flex_none()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap_x(look.length(token::SPACE_3) + edge * 2.)
-            .gap_y(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_6))
-            .py(look.length(token::SPACE_4))
-            .when(boxed, |band| band.rounded(look.length(token::RADIUS_LG)).border(edge).border_color(hue.opacity(0.35)).bg(look.color(token::BG_RAISED).blend(hue.opacity(0.1))))
-            .when(!boxed, |band| band.border_b(edge).border_color(hue.opacity(0.35)).bg(look.color(token::SURFACE_CARD).blend(hue.opacity(0.12))))
-            .child(glyph)
-            .child(name)
-            .children(kept)
-            .into_any_element()
+        band(look, entry, purpose, ids, boxed, kept)
     }
 
     /// A page of rows: its band, what Fleet said about the file, then each card, scrolling as one.
@@ -401,6 +366,47 @@ impl SettingsOverlay {
         });
         rows_card(look, "settings-bones", rows.collect()).into_any_element()
     }
+}
+
+/// A page's head band: its glyph and name, what it is for, and what sits at its right.
+pub(super) fn band(look: &Look, entry: &Entry, purpose: SharedString, ids: &str, boxed: bool, right: Option<AnyElement>) -> AnyElement {
+    let hue = look.color(entry.hue);
+    let edge = look.length(token::BORDER_WIDTH);
+    let glyph = div()
+        .flex_none()
+        .size(look.length(token::SPACE_8) + edge * 2.)
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(look.length(token::RADIUS_LG))
+        .bg(hue.opacity(0.28))
+        .child(svg().path(icon_path(entry.icon)).size(look.length(token::SPACE_4) + edge).text_color(hue));
+    let name = div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .child(labelled(
+            div().id(SharedString::from(format!("{ids}-title"))).text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(entry.label),
+            Role::Heading,
+            entry.label,
+        ))
+        .children((!purpose.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(purpose.clone())));
+    div()
+        .id(SharedString::from(format!("{ids}-band")))
+        .flex_none()
+        .flex()
+        .flex_wrap()
+        .items_center()
+        .gap_x(look.length(token::SPACE_3) + edge * 2.)
+        .gap_y(look.length(token::SPACE_2))
+        .px(look.length(token::SPACE_6))
+        .py(look.length(token::SPACE_4))
+        .when(boxed, |band| band.rounded(look.length(token::RADIUS_LG)).border(edge).border_color(hue.opacity(0.35)).bg(look.color(token::BG_RAISED).blend(hue.opacity(0.1))))
+        .when(!boxed, |band| band.border_b(edge).border_color(hue.opacity(0.35)).bg(look.color(token::SURFACE_CARD).blend(hue.opacity(0.12))))
+        .child(glyph)
+        .child(name)
+        .children(right)
+        .into_any_element()
 }
 
 #[cfg(test)]

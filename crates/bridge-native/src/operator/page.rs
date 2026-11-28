@@ -1559,7 +1559,7 @@ fn interned(text: String) -> &'static str {
 }
 
 /// What the Operator may do unasked, as the menu words it: its wire word, its value, its label and what it means.
-pub(super) const ACTS: [(&str, OperatorActs, &str, &str); 3] = [
+pub(crate) const ACTS: [(&str, OperatorActs, &str, &str); 3] = [
     ("act_then_tell", OperatorActs::ActThenTell, "Act then tell", "It acts on what it sees, then tells you"),
     ("ask_before_starting", OperatorActs::AskBeforeStarting, "Ask before starting", "It asks before it starts a Job"),
     ("only_when_told", OperatorActs::OnlyWhenTold, "Only when told", "It does nothing until you say"),
