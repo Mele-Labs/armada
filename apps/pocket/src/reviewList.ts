@@ -101,11 +101,43 @@ const watching = (watch: () => void) => {
   watchers.add(watch);
   return () => watchers.delete(watch);
 };
+/**
+ * Items Fleet took an answer for, kept off the list until a read no longer lists them, so a press takes its item off at
+ * once and a read that was already on its way does not put it back. `<origin> <job> <item>`, or `<origin> <job> *` for
+ * every item of a Job that ended.
+ */
+let gone: ReadonlySet<string> = new Set();
+const goneKey = (origin: string, job: string, item: string) => `${origin} ${job} ${item}`;
+const isGone = (origin: string, item: ToReviewItem) =>
+  gone.has(goneKey(origin, item.job.id, item.row.id)) ||
+  gone.has(goneKey(origin, item.job.id, "*"));
+/** Takes item `item` of Job `job` off Mac `origin`'s list, or `*` for every item of the Job, until a read drops it. */
+export const settle = (origin: string, job: string, item: string) => {
+  gone = new Set(gone).add(goneKey(origin, job, item));
+  watchers.forEach((watch) => watch());
+};
+
 const set = (origin: string, read: Read) => {
   reads = {
     ...reads,
     [origin]: read,
   };
+  const list = read.list;
+  if (list !== undefined) {
+    const listed = list.groups.flatMap((group) => group.items);
+    gone = new Set(
+      [
+        ...gone,
+      ].filter((key) => {
+        if (!key.startsWith(`${origin} `)) return true;
+        return listed.some(
+          (item) =>
+            key === goneKey(origin, item.job.id, item.row.id) ||
+            key === goneKey(origin, item.job.id, "*"),
+        );
+      }),
+    );
+  }
   watchers.forEach((watch) => watch());
 };
 
@@ -141,6 +173,7 @@ export type ToReviewRead = {
 export function useToReview(): ToReviewRead {
   const fleet = useFleet();
   const seen = useSyncExternalStore(watching, () => reads);
+  const hidden = useSyncExternalStore(watching, () => gone);
   const paired = fleet.macs.filter((mac) => mac.paired);
   const origins = paired.map((mac) => mac.machine.origin).join(" ");
   useEffect(() => {
@@ -164,12 +197,24 @@ export function useToReview(): ToReviewRead {
   ]);
   const listed = paired.flatMap((mac) => {
     const list = seen[mac.machine.origin]?.list;
+    const origin = mac.machine.origin;
     return list === undefined
       ? []
       : [
           {
             mac,
-            list,
+            list:
+              hidden.size === 0
+                ? list
+                : {
+                    ...list,
+                    groups: list.groups
+                      .map((group) => ({
+                        ...group,
+                        items: group.items.filter((item) => !isGone(origin, item)),
+                      }))
+                      .filter((group) => group.items.length > 0),
+                  },
           },
         ];
   });
@@ -197,11 +242,13 @@ export function answersOn(machine: Machine) {
     void readList(machine);
     void loadLists(machine.origin);
   };
-  const send = (path: string) => async (body: unknown) => {
+  // Each answer takes its item off at once, and the Job's every item where the Job ended.
+  const send = (path: string) => async (body: { session_id: string; item_id?: string }) => {
     await call(machine, path, {
       method: "POST",
       body,
     });
+    settle(machine.origin, body.session_id, body.item_id ?? "*");
     after();
   };
   return {
@@ -213,8 +260,10 @@ export function answersOn(machine: Machine) {
           body,
         })
       ).json()) as ItemsSettled;
-      after();
       const refused = settled.outcomes.find((one) => one.outcome.kind === "refused")?.outcome;
+      if (refused?.kind !== "refused")
+        body.items.forEach((one) => settle(machine.origin, one.session_id, one.item));
+      after();
       if (refused?.kind === "refused") throw new Refused(409, refused.message);
     },
     answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
@@ -222,5 +271,7 @@ export function answersOn(machine: Machine) {
     dismissWaiting: send("/api/sessions/waiting/dismiss") as (
       body: DismissWaiting,
     ) => Promise<void>,
+    /** End a Job that is done, as the Jobs list's End job does. */
+    close: send("/api/sessions/close") as (body: { session_id: string }) => Promise<void>,
   };
 }

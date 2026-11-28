@@ -19,7 +19,7 @@ import type {
 import type { OperatorBody, PhoneSession, QueuedAct } from "../gateway";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
 import { decide } from "./operator";
-import { toReviewOf } from "./review";
+import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";
 
 export type Answered = {
@@ -169,6 +169,8 @@ export function answer(
       }
       case "/api/sessions/to_review":
         return json(toReviewOf(mac));
+      case "/api/fleet/build/offers":
+        return json(offersOf(mac));
       case "/api/sessions/artifacts":
         return mac.threads[id] === undefined
           ? said(404, "No Job has that id on this Mac.")
