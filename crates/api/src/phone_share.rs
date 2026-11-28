@@ -11,7 +11,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerItems, DispatchOn, JobDispatched, ManifestSummary, Projects, SessionList, StartSession, ToReview};
+use ipc::{AnswerItems, DispatchOn, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -43,6 +43,8 @@ enum Ruling {
     Jobs,
     /// Every Job's asks, cut to the Jobs it sees.
     ToReview,
+    /// The branches offered for the preview, cut to the Jobs it sees, and the Refresh row to what is left.
+    Offers,
     /// Verdicts on items of several Jobs, each item's Job its `session_id`.
     ItemsInBody,
     Manifests,
@@ -102,6 +104,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/judge_types/:repository" if get => Some(Ruling::Passes),
         "/sessions" if get => Some(Ruling::Jobs),
         "/sessions/to_review" if get => Some(Ruling::ToReview),
+        "/fleet/build/offers" if get => Some(Ruling::Offers),
         "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
@@ -238,6 +241,27 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                     group.items = items;
                 }
                 list.groups.retain(|group| !group.items.is_empty());
+                answer(StatusCode::OK, &list, served.run_id())
+            }
+            Some(Err(as_said)) => as_said,
+            None => StatusCode::BAD_GATEWAY.into_response(),
+        },
+        Ruling::Offers => match read::<PreviewOffers>(next.run(request).await).await {
+            Some(Ok(mut list)) => {
+                let mut offers = Vec::with_capacity(list.offers.len());
+                // Another Mac's offer is what that Mac shared, so it stays.
+                for offer in std::mem::take(&mut list.offers) {
+                    if offer.mac.is_some() || served.daemon().job_for_phone(offer.session_id.as_str()).await {
+                        offers.push(offer);
+                    }
+                }
+                let seen = |branch: &str| offers.iter().any(|offer| offer.branch == branch);
+                list.refresh = list.refresh.take().and_then(|mut refresh| {
+                    refresh.branches.retain(|branch| seen(branch));
+                    refresh.keeps.retain(|kept| seen(&kept.branch));
+                    (!refresh.branches.is_empty()).then_some(refresh)
+                });
+                list.offers = offers;
                 answer(StatusCode::OK, &list, served.run_id())
             }
             Some(Err(as_said)) => as_said,
@@ -385,6 +409,7 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/terminal/list"), Some(Ruling::JobInQuery));
         assert_eq!(ruling(&Method::POST, "/sessions/run/write"), Some(Ruling::RunInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
+        assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");
