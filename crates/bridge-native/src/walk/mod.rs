@@ -4274,5 +4274,3 @@ mod tests {
         }
     }
 }
-
-// A walk rebuild timing probe; the next commit takes it out.
