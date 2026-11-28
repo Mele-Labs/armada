@@ -57,6 +57,7 @@ const KIND: Record<ArtifactPart["kind"], string> = {
   buttons: "Buttons",
   page: "Page",
   prototype: "Prototype",
+  table: "Table",
 };
 
 /** How a part he answered stands, as `ApprovalAnswers` draws it. */

@@ -275,7 +275,7 @@ fn an_operators_card_stands_under_the_first_listed_job_it_is_about_else_neither_
         operator: SessionId::carried("operator"),
         name: "Kit".into(),
         project: Some("shop".into()),
-        sessions: sessions.iter().map(|one| SessionId::carried(one)).collect(),
+        sessions: sessions.iter().map(|one| SessionId::carried(*one)).collect(),
         form: None,
     };
     let list = to_review_of(Some("shop".into()), jobs, vec![card(1, &["gone", "bee"]), card(2, &["gone"])], &[]);

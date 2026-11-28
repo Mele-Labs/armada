@@ -138,7 +138,7 @@ pub enum ToReviewKind {
     Done,
 }
 
-/// The operation that answers an item, tagged by `op`. Each is an existing operation; the list adds none.
+/// The operation that answers an item, tagged by `op`. Each is an existing one; the list adds none.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
 pub enum ToReviewAnswer {
