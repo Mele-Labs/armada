@@ -85,6 +85,10 @@ pub struct ToReviewItem {
     /// where the item names no artifact, or its artifact holds only words or a prototype. Since 28 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<ItemForm>,
+    /// An Operator's card's own read: the facts he needs to decide, drawn under its form. Absent on a Job's item, whose
+    /// Operator's view is `operator_read`. Since 28 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
 }
 
 /// An item's body: one part of one of the Job's artifacts, as `get_job_artifacts` reads it. **The Job's own artifact

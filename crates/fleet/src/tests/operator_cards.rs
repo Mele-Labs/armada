@@ -485,6 +485,7 @@ async fn a_card_draws_an_artifact_its_session_holds_and_stands_in_to_review_unti
     assert_eq!((item.kind, item.row.id.as_str(), item.job.id.as_str(), item.job.title.as_str()), (ipc::ToReviewKind::Question, raised.as_str(), operator.as_str(), "Operator"));
     assert_eq!(item.form, Some(form), "the card's body");
     assert_eq!(item.operator_read, None, "never on a card");
+    assert_eq!(item.read.as_deref(), Some("Nothing else touches the pane."), "the card's own read");
     assert_eq!(item.operator.map(|tag| tag.name), Some("Operator".into()));
 
     rig.fleet.card_settled(the_operator(), SettleCard { card: raised.clone(), said: "Took Left.".into() }).await.expect("settled");

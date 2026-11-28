@@ -79,6 +79,11 @@ export type ToReviewItem = {
    * where the item names no artifact, or its artifact holds only words or a prototype. Since 28 Nov 2026.
    */
   form?: ItemForm;
+  /**
+   * An Operator's card's own read: the facts he needs to decide, drawn under its form. Absent on a Job's item, whose
+   * Operator's view is `operator_read`. Since 28 Nov 2026.
+   */
+  read?: string;
 };
 
 /**

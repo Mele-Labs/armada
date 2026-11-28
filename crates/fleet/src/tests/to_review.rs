@@ -277,6 +277,7 @@ fn an_operators_card_stands_under_the_first_listed_job_it_is_about_else_neither_
         project: Some("shop".into()),
         sessions: sessions.iter().map(|one| SessionId::carried(*one)).collect(),
         form: None,
+        read: Some("Nothing else waits on it.".into()),
     };
     let list = to_review_of(Some("shop".into()), jobs, vec![card(1, &["gone", "bee"]), card(2, &["gone"])], &[]);
     let at = |head: &str, job: &str, id: &str| (head.to_string(), job.to_string(), id.to_string());
@@ -284,6 +285,8 @@ fn an_operators_card_stands_under_the_first_listed_job_it_is_about_else_neither_
     let carded = &list.groups[0].items[1];
     assert_eq!((carded.kind, &carded.answer, carded.job.title.as_str()), (Kind::Question, &Answer::OperatorAnswer { id: "turn:1".into() }, "Kit"));
     assert!(matches!(&carded.row.act, ipc::NeedsYouAct::Answer { options, .. } if options.len() == 2), "{:?}", carded.row.act);
+    assert_eq!(carded.read.as_deref(), Some("Nothing else waits on it."), "a card carries its read");
+    assert_eq!(list.groups[0].items[0].read, None, "a Job's item has none");
 }
 
 fn drawn(id: &SessionId, title: &str) -> ipc::ShowSketch {

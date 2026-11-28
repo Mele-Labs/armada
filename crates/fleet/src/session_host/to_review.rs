@@ -48,6 +48,8 @@ pub(crate) struct CardWaiting {
     /// `OperatorCard.sessions`: the Jobs it is about.
     pub sessions: Vec<SessionId>,
     pub form: Option<ItemForm>,
+    /// The card's read, as the page keeps it.
+    pub read: Option<String>,
 }
 
 /// Whether a part may be an item's body. **Words and a prototype never are**: the row's own text and the Job's
@@ -217,6 +219,7 @@ pub(crate) fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards
                     features: one.features.clone(),
                     operator_read: item.operator_read.clone(),
                     form: artifact_of(item, &one.artifacts).and_then(body_of),
+                    read: None,
                     row,
                 };
                 placed.push((place.clone(), head.clone(), item));
@@ -246,6 +249,7 @@ pub(crate) fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards
                 // A card is the Operator's own ask, so it never carries the read it gives a Job's item.
                 operator_read: None,
                 form: card.form.clone(),
+                read: card.read.clone(),
             };
             placed.push((place.clone(), head.clone(), item));
         }
@@ -351,6 +355,7 @@ where
                 project: Some(filed),
                 sessions: card.sessions,
                 form: card.form,
+                read: row.read_text.clone().filter(|read| !read.trim().is_empty()),
             });
         }
         Ok(cards)
