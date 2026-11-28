@@ -44,7 +44,15 @@ import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
-import { actsOn, attempt, attemptPage, readShownMedia, useJob, type Acts } from "./jobState";
+import {
+  actsOn,
+  attempt,
+  attemptPage,
+  readShownMedia,
+  readViewedPicture,
+  useJob,
+  type Acts,
+} from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { ArtifactCard } from "./Artifact";
@@ -57,6 +65,7 @@ import { TryLine, useTryCards } from "./ReadyToTry";
 import {
   artifactPath,
   artifactsPath,
+  backToList,
   judgePath,
   documentPath,
   draftPath,
@@ -503,7 +512,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
-  const home = () => go("/");
+  const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
   useEffect(() => {
@@ -930,10 +939,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                         approval,
                       })}
                   working={session.turn.state === "working"}
+                  {...(session.activity?.tails === undefined
+                    ? {}
+                    : {
+                        tails: session.activity.tails,
+                      })}
+                  onStop={() =>
+                    void run(() =>
+                      acts.stop({
+                        session_id: id,
+                      }),
+                    )
+                  }
                   onAnswer={onAnswer}
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}
                   onReadMedia={(path) => readShownMedia(machine, id, path)}
+                  onReadPicture={(path) => readViewedPicture(machine, id, path)}
                   onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
                   onAnswerSketch={(sketch, answer) =>
                     void run(
@@ -1047,7 +1069,7 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
         : "";
     return (
       <section className="pk-screen" aria-label="Job">
-        <Band title="" onBack={() => go("/")} back="Home" />
+        <Band title="" onBack={backToList} back="Home" />
         <div className="pk-body">
           <Trouble says={says} />
         </div>
