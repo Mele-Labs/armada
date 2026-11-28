@@ -96,8 +96,9 @@ With the machine's switch off the words are refused with `fleet.operator_session
 
 **One card is in front at a time.**
 A card is one decision: a title, its read, two to four options with the Operator's pick first, and a cost on each option.
-The Operator picks each decision's form: a table for one between Jobs or features, a mock for one about a screen, takes for options that look different, a page for a long read.
-It draws that in its thread and the card's read names it.
+The Operator picks each decision's form from how he takes things in: takes drawn as mocks for options that look different, a table for rows, a picture over plain options for a screen, a page for more than a screen of reading, and plain options alone where a sentence holds it.
+It draws the form first, then raises the card naming it with `artifact`, and the card carries it as its body (`OperatorCard.form`).
+The same card is an item on his To review list, with that body ([Waiting on the person](session/waiting-on-the-person.md), *To review, across Jobs*).
 Keys 1 to 4 pick an option.
 A card never holds a count or a status report.
 

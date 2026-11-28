@@ -419,6 +419,17 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 | `answer_items` | `walk` | `walk` |
 | none: the row's act is the press | `command`, `pull_request`, `restart` | by act |
 | `dismiss_waiting` | `done` | `done` |
+| `operator_answer` with the card's `turn:<n>` and the option he chose | `question` | an Operator's open card |
+
+**An item's body is one part of its artifact** (`form`, since 28 Nov 2026).
+The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
+The part is the first that asks and is open, else the first drawing, page, table or buttons part.
+Words and a prototype are never a body, so an item about only those has none.
+
+**An Operator's open card is an item too** (since 28 Nov 2026), so he decides it where he decides a Job's.
+It is the Operator's, titled with the Operator's name, and carries the card's body but never the Operator's read of a Job's item.
+It stands in the group of the first Job it is about that has an item there, else under neither.
+A card he picked and the Operator is working on, one put Later, and one settled are not listed.
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).

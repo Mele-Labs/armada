@@ -71,7 +71,13 @@ export type PartContent =
   /** A scene the Job saved and its fixtures, as read at this revision. */
   | {
       kind: "prototype";
-    } & PrototypePart;
+    } & PrototypePart
+  /** Rows under named columns, each row one cell per column. **It informs and never asks.** Since 28 Nov 2026. */
+  | {
+      kind: "table";
+      columns: string[];
+      rows: string[][];
+    };
 
 /** One fixture file a scene names, read beside it. */
 export type SceneFixture = {

@@ -21,6 +21,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
+mod standing;
+pub use standing::Standing;
+
 /// Set on everything a slot-holding Check starts. A Check started inside one —
 /// a suite running `armada check` on a fixture — runs under its parent's slots,
 /// or a machine whose every slot a suite holds deadlocks on its children.
@@ -382,10 +385,17 @@ impl CheckSlots {
             true => Some(self.wait_ahead().await?),
             false => None,
         };
+        // Held while this waits, so a reader of [`CheckSlots::standing`] counts it.
+        let mut marked = None;
         loop {
             match self.try_take(wants)? {
                 Ok(held) => return Ok(held),
-                Err(in_use) => waiting(in_use),
+                Err(in_use) => {
+                    if marked.is_none() {
+                        marked = self.waiting_marked();
+                    }
+                    waiting(in_use)
+                }
             }
             tokio::time::sleep(LOOK_AGAIN).await;
         }

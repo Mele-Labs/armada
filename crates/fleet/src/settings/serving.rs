@@ -187,6 +187,15 @@ where
         self.save_limits_now(save).await
     }
 
+    async fn get_vitals(&self, span: Option<String>) -> Result<ipc::Vitals, Refusal> {
+        self.vitals_now(span).await
+    }
+
+    /// **Not `budgeted`**, `save_limits`' reason.
+    async fn change_limit(&self, caller: Option<api::Caller>, change: ipc::ChangeLimit) -> Result<ipc::LimitChanged, Refusal> {
+        self.limit_changed(caller, change).await
+    }
+
     async fn get_preferences(&self) -> Result<Preferences, Refusal> {
         Ok(self.preferences_in_force())
     }

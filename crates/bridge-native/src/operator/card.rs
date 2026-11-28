@@ -215,6 +215,9 @@ pub(crate) struct Card<V> {
     pub read: Option<SharedString>,
     /// A card that did not settle: what he picked and why it came back, over My read, and a red edge.
     pub returned: Option<SharedString>,
+    /// The card's body, an item's form, between what it asks and its options. Where its takes are the options, there are
+    /// no offers.
+    pub form: Option<AnyElement>,
     pub offers: Vec<Offer<V>>,
     /// The number keys press its options: their caps show.
     pub keyed: bool,
@@ -235,11 +238,13 @@ pub(crate) struct Card<V> {
 impl<V: 'static> Card<V> {
     /// The card whole.
     pub(crate) fn draw(self, look: &Look, cx: &Context<V>) -> AnyElement {
-        let Card { id, kind, title, names, stepper, asks, read, returned, offers, keyed, focus, lifted, pending, refused, foot, inset } = self;
+        let Card { id, kind, title, names, stepper, asks, read, returned, form, offers, keyed, focus, lifted, pending, refused, foot, inset } = self;
         let danger = look.color(token::STATUS_COMPLETED_FAILED);
         let back = returned.is_some();
         let head = card_head(kind, title.clone(), look).when(back, |head| head.border_color(danger)).children(names).children(stepper);
         let (asks, read) = (asks.map(|asks| asks_line(asks, look)), read_section(&id, returned, read, look));
+        // A form whose takes are the options stands in their place.
+        let offered = form.is_none() || !offers.is_empty();
         let rows = offers.into_iter().enumerate().map(|(at, offer)| {
             let row = option_row(&id, at, &offer.label, offer.cost.as_ref(), offer.pick, keyed, focus.get(at), lifted == Some(at), look);
             let row = if pending {
@@ -250,7 +255,7 @@ impl<V: 'static> Card<V> {
             };
             labelled(row, Role::Button, option_name(&offer.label, offer.cost.as_ref()))
         });
-        let options = option_group(&id, rows, look);
+        let options = offered.then(|| option_group(&id, rows, look));
         let refused = refused.map(|why| refused_line(why, look));
         let foot = div()
             .flex()
@@ -265,7 +270,7 @@ impl<V: 'static> Card<V> {
             .bg(look.color(token::BG_OVERLAY))
             .children(foot);
         // The card is drawn whole wherever it stands: nothing inside it scrolls, and the talk under it gives up its room.
-        let body = div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4)).py(look.length(token::SPACE_4)).children(asks).children(read).child(options).children(refused);
+        let body = div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4)).py(look.length(token::SPACE_4)).children(asks).children(read).children(form).children(options).children(refused);
         let card = card_frame(&id, inset, look).when(back, |card| card.border_color(danger)).child(head).child(body).child(foot);
         labelled(card, Role::Article, title).into_any_element()
     }
@@ -355,9 +360,14 @@ impl OperatorPageView {
             return div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.ready_body(look)).children(self.refused_line(turn, look)).into_any_element();
         }
         let target = self.target().is_some_and(|target| target.id == turn.id);
-        let offers = self.offers(turn);
-        let focus: Vec<FocusHandle> = (0..offers.len()).map(|at| self.option_handle(&format!("{}-{at}", turn.id), cx)).collect();
+        // Takes in the card's form are its options: the tiles take their place and their keys.
+        let takes = face::takes_of(turn);
+        let offers = if takes.is_some() { Vec::new() } else { self.offers(turn) };
+        let count = takes.map_or(offers.len(), <[_]>::len);
+        let focus: Vec<FocusHandle> = (0..count).map(|at| self.option_handle(&format!("{}-{at}", turn.id), cx)).collect();
         let lifted = focus.iter().position(|handle| handle.is_focused(window));
+        let read = turn.read.as_ref().map(|read| read.read.clone());
+        let form = face::form_of(turn).map(|form| crate::to_review_form::item_form(&turn.id, form, read.as_deref(), &focus, look, self.form_press(&turn.id, cx)));
         Card {
             id: turn.id.clone(),
             kind: face::kind_of(turn),
@@ -365,8 +375,10 @@ impl OperatorPageView {
             names: self.names(turn, true, look, cx),
             stepper: None,
             asks: face::asks_of(turn),
-            read: turn.read.as_ref().map(|read| SharedString::from(read.read.clone())),
+            // With a form the read stands under it.
+            read: read.filter(|_| form.is_none()).map(SharedString::from),
             returned: face::returned_lead(turn),
+            form,
             offers,
             keyed: target,
             focus,
@@ -496,6 +508,14 @@ impl OperatorPageView {
         let handle = self.option_handle(&format!("{card}-{at}"), cx);
         let lifted = handle.is_focused(window);
         option_row(card, at, label, cost, pick, keyed, Some(&handle), lifted, look)
+    }
+
+    /// What a press on a card's form does: a take answers the card, a page opens, a button is pressed.
+    fn form_press(&self, id: &str, cx: &Context<Self>) -> crate::to_review_form::OnForm {
+        let (page, id) = (cx.entity().downgrade(), id.to_string());
+        Rc::new(move |act, window, cx| {
+            let _ = page.update(cx, |page, cx| page.form_act(&id, act, window, cx));
+        })
     }
 
     /// The focus handle of an option row, made once and kept: the row reads whether it has the keys.

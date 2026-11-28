@@ -135,6 +135,8 @@ struct Waiter {
     /// How many places this ask wants, already clamped to the limit it joined
     /// the line under. #1102.
     wants: usize,
+    /// When it joined the line, for the Vitals page's longest wait.
+    since: std::time::Instant,
 }
 
 impl State {
@@ -229,6 +231,17 @@ impl Places {
         self.state().held
     }
 
+    /// How many asks wait in the line for a place, and how long the first of them has.
+    pub fn waiting(&self) -> (usize, Option<std::time::Duration>) {
+        let state = self.state();
+        (state.waiting.len(), state.waiting.iter().map(|one| one.since.elapsed()).max())
+    }
+
+    /// The machine's Check slots every place also takes, where this Fleet holds them.
+    pub(crate) fn slots(&self) -> Option<&CheckSlots> {
+        self.0.slots.as_ref()
+    }
+
     /// Join the line asking for `wants` places, clamped to what the limit in
     /// force allows right now — so a Check wider than the limit still gets a
     /// turn instead of waiting for room that will never be free. #1102.
@@ -242,6 +255,7 @@ impl Places {
             rank: asking.rank(),
             overtaken: 0,
             wants,
+            since: std::time::Instant::now(),
         });
         Ask {
             places: self.clone(),
