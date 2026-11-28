@@ -5,8 +5,9 @@
 //! Fleet serves it under: the native Bridge is one declaration of it, and another repository's app
 //! is built, listed, opened and pictured the same way.
 //!
-//! **One warm tree per repository**, a detached `git worktree` under Fleet's support folder
-//! checked out at each commit in turn, and the folder `walks.seed` names first cloned from the preview
+//! **One warm tree per Job**, a detached `git worktree` under Fleet's support folder checked out
+//! at each of that Job's commits in turn, so a build compiles only what the Job changed since its
+//! last. The folder `walks.seed` names is first cloned from the preview
 //! checkout's so the first build compiles the Job's crates and not the world's. **One build at a time across
 //! Fleet**, in a queue that keeps one ask for each Job and address: a newer commit replaces a queued
 //! older one. The compilers carry the Job's `ARMADA_SESSION`, so a loaded machine holds them in the
@@ -30,10 +31,10 @@ use ipc::{SessionRow, WalkBuild, WalkBuildState};
 use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
 
-/// Under Fleet's support folder: `<repository key>/tree` and `<repository key>/bins/<commit>`.
+/// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub(crate) const DIR: &str = "walk-builds";
 
-/// How many builds of a repository are kept.
+/// How many builds of a repository are kept, and how many Jobs' trees.
 const KEPT: usize = 3;
 
 /// What a repository with no `walks:` is told: one sentence, naming the field.
@@ -189,17 +190,25 @@ pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
     git(slot, &["rev-parse", "HEAD"])
 }
 
-/// The repository's tree at `commit`, made as a worktree the first time. **A new tree's `walks.seed`
-/// folder is an APFS clone of the preview checkout's**, where it has one: a clone costs no copying,
-/// and what it holds of the dependencies is not built again.
-fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    let tree = root.join("tree");
+/// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
+/// [`KEPT`] used last: one tree shared by every Job compiled the whole difference between two Jobs'
+/// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
+/// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
+/// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
+fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    let trees = root.join("trees");
+    let tree = trees.join(key_of(job));
     if tree.join(".git").exists() {
         git(&tree, &["checkout", "--detach", "--force", "--quiet", commit])?;
+        // Its age is when it was used last, which is what pruning reads.
+        let _ = std::fs::File::open(&tree).and_then(|dir| dir.set_modified(std::time::SystemTime::now()));
         return Ok(tree);
     }
-    std::fs::create_dir_all(root).map_err(|why| format!("{} could not be made: {why}", root.display()))?;
+    std::fs::create_dir_all(&trees).map_err(|why| format!("{} could not be made: {why}", trees.display()))?;
     let _ = std::fs::remove_dir_all(&tree);
+    // The tree every Job shared, before each had its own.
+    let _ = std::fs::remove_dir_all(root.join("tree"));
+    pruned(&trees, &key_of(job));
     let held = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
     git(&place.slot, &["worktree", "add", "--detach", "--force", &held, commit])?;
@@ -218,8 +227,8 @@ fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> 
 
 /// [`tree_at`] for a test of it.
 #[cfg(test)]
-pub(crate) fn tree_at_for_test(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    tree_at(root, place, commit)
+pub(crate) fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    tree_at(root, place, job, commit)
 }
 
 /// [`pruned`] for a test of it.
@@ -228,7 +237,7 @@ pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
     pruned(bins, just);
 }
 
-/// Keep the newest [`KEPT`] builds of a repository, and `just` whatever its age.
+/// Keep the newest [`KEPT`] builds or trees of a repository, and `just` whatever its age.
 fn pruned(bins: &Path, just: &str) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
@@ -469,10 +478,10 @@ where
             return Ok(binary);
         }
         let root = root_of(&home, &ask.place.key);
-        let (place, commit) = (ask.place.clone(), ask.commit.clone());
+        let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();
-            move || tree_at(&root, &place, &commit)
+            move || tree_at(&root, &place, &job, &commit)
         })
         .await
         .map_err(|why| why.to_string())??;
