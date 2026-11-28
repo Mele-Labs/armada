@@ -3429,21 +3429,30 @@ describe("To review", {
       ],
     };
     await shown();
-    await vi.waitFor(() =>
-      expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(2),
-    );
+    await vi.waitFor(() => expect(host.querySelectorAll(".pk-rv-try__job")).toHaveLength(2));
     expect(host.querySelectorAll(".pk-rv-try")).toHaveLength(1);
     expect(host.querySelector('.pk-rv[data-kind="ready_to_try"]')).toBeNull();
     const rows = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"));
-    expect(rows.map((row) => row.querySelector(".pk-rv__jobtitle")?.textContent).sort()).toEqual(
+    const title = (row: HTMLElement) => row.querySelector(".pk-rv-try__title")?.textContent;
+    expect(rows.map(title).sort()).toEqual(
       [
         parts.listed.title,
         "Pocket To review",
       ].sort(),
     );
-    const ours = rows.find(
-      (row) => row.querySelector(".pk-rv__jobtitle")?.textContent === "Pocket To review",
-    )!;
+    // Each Job is one row, its title and what it holds, until he opens it.
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(0);
+    const ours = rows.find((row) => title(row) === "Pocket To review")!;
+    const row = ours.querySelector<HTMLElement>("button.pk-rv-try__row")!;
+    await vi.waitFor(() =>
+      expect(row.querySelector(".pk-rv-try__about")?.textContent).toBe(second.card.about),
+    );
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    await press(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(ours.querySelectorAll(".pk-try")).toHaveLength(1));
+    expect(ours.querySelector(".pk-rv__jobbar")).not.toBeNull();
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(1);
     await press(
       Array.from(ours.querySelectorAll("button")).find(
         (one) => one.textContent?.trim() === "Looks good",
@@ -3464,6 +3473,24 @@ describe("To review", {
     await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
     await press(host.querySelector('[aria-label="To review or Jobs"] button'));
     await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  });
+
+  it("leaves a Job for the list it was opened from", async () => {
+    await shown();
+    await press(button("Jobs"));
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await press(jobs()[0]);
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+    await press(host.querySelector('[aria-label="To review or Jobs"] button'));
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    await press(item("Run the Pocket checks")!.querySelector(".pk-rv__jobbar"));
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
   });
 });
 
