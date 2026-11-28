@@ -138,7 +138,8 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   box-shadow: inset 0 0 0 var(--pk-ring-width)
     color-mix(in srgb, var(--pk-ring-ink, var(--status-running)) 18%, transparent);
 }
-.pk-ring::before {
+.pk-ring::before,
+.armada-calls-card[data-live]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -167,6 +168,13 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
     --pk-ring-turn: 360deg;
   }
 }
+/* The live tool-call card carries the ring over its own border, in place of its static coloured edge. */
+.armada-calls-card[data-live] {
+  position: relative;
+}
+.armada-calls-card[data-live]::before {
+  inset: calc(var(--border-width, 1px) * -1);
+}
 /* A waiting line: a small rounded box for the ring to travel. */
 .pk-ring.pk-ring--line {
   display: flex;
@@ -183,7 +191,8 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   vertical-align: middle;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pk-ring::before {
+  .pk-ring::before,
+  .armada-calls-card[data-live]::before {
     animation: none;
   }
 }

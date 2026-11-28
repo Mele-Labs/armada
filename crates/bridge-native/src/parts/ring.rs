@@ -143,8 +143,20 @@ pub fn ring_overlay_in(look: &Look, id: impl Into<ElementId>, radius: Pixels, in
     div().absolute().inset_0().with_animation(
         id,
         Animation::new(std::time::Duration::from_secs(u64::from(seconds))).repeat().with_max_fps(RING_FPS),
-        move |layer, phase| layer.child(sweep(phase, radius, width, reach, ink)),
+        // The animation only asks for frames. A list row's redraw resets an animation's own start, which held the
+        // arc still, so where the arc is comes from the wall clock, and every ring on the screen turns in step.
+        move |layer, _| layer.child(sweep(phase_at(wall_millis(), seconds), radius, width, reach, ink)),
     )
+}
+
+/// Where in its turn a ring is, 0 to 1, at `millis` since the epoch.
+fn phase_at(millis: u128, seconds: u32) -> f32 {
+    let turn = u128::from(seconds.max(1)) * 1000;
+    (millis % turn) as f32 / turn as f32
+}
+
+fn wall_millis() -> u128 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_millis())
 }
 
 #[cfg(test)]
@@ -157,6 +169,15 @@ mod tests {
         assert_eq!(tail.len(), SEGMENTS);
         assert!(tail.windows(2).all(|pair| pair[0].alpha > pair[1].alpha));
         assert!(tail[0].alpha > 0.9 && tail[SEGMENTS - 1].alpha > 0. && tail[SEGMENTS - 1].alpha < 0.1);
+    }
+
+    #[test]
+    fn the_phase_follows_the_clock_and_wraps_each_turn() {
+        assert_eq!(phase_at(0, 6), 0.);
+        assert_eq!(phase_at(1500, 6), 0.25);
+        assert_eq!(phase_at(6000, 6), 0.);
+        assert_eq!(phase_at(7500, 6), 0.25);
+        assert!(phase_at(5999, 6) > 0.99);
     }
 
     #[test]
