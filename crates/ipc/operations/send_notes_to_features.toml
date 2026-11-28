@@ -12,7 +12,7 @@ notes = """
 
 **No live job on the features: Fleet starts one at once**, not held, with `words` as its request and the notes as its first turn, and it holds the notes from the start.
 
-**Refusals.** Features and paths that name no feature are a 422 `fleet.notes_no_feature`, and Bridge offers its Job picker instead. An empty `notes` is a 422 `fleet.session_notes_empty`. A note with no `note_id` is a 422 `fleet.notes_unnamed`.
+**Refusals.** Features and paths that name no feature are a 422 `fleet.notes_no_feature`, and Bridge offers its Job picker instead. An empty `notes` is a 422 `fleet.notes_empty`. A note with no `note_id` is a 422 `fleet.notes_unnamed`.
 
 `docs/concepts/feature-catalog.md`, *A note on a screen*.
 """

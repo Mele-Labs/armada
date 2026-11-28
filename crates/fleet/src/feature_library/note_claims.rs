@@ -27,7 +27,8 @@ pub(crate) const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
 const NO_FEATURE: &str = "fleet.notes_no_feature";
 /// A note with no id cannot be claimed. A 422.
 const UNNAMED: &str = "fleet.notes_unnamed";
-const EMPTY: &str = "fleet.session_notes_empty";
+/// Notes sent with none among them. A 422.
+const EMPTY: &str = "fleet.notes_empty";
 /// A claim of a note Fleet did not send to several Jobs. A 404.
 const UNKNOWN: &str = "fleet.note_unknown";
 /// A claim from a Job the note was not sent to. A 422.
