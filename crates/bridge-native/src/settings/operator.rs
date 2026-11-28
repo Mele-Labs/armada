@@ -276,6 +276,19 @@ impl SettingsOverlay {
         self.operator.read.as_ref()?.as_ref().ok()?.projects.iter().find(|one| one.project == *id)
     }
 
+    /// Every project's Operator, as Fleet listed them.
+    fn operator_listed(&self) -> Vec<&ProjectOperatorSettings> {
+        self.operator.read.as_ref().and_then(|read| read.as_ref().ok()).map(|list| list.projects.iter().collect()).unwrap_or_default()
+    }
+
+    /// A row of the list picks its project in the picker, as the picker's own choice does, and the keys go to the
+    /// picker, since the row is gone.
+    fn open_operator_of(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(picked) = self.operator_listed().into_iter().find(|one| one.project == project).map(|one| (one.project.clone(), one.project_name.clone())) else { return };
+        self.edit(Some(picked), window, cx);
+        window.focus(&self.scope.picker, cx);
+    }
+
     /// Read the list once each time the page is drawn, and fill the boxes for the project picked, each from a kept
     /// draft where he left one.
     pub(super) fn read_operator(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -413,10 +426,15 @@ impl SettingsOverlay {
     /// `POST /operator/settings` for the project picked, one change at a time. The answer is the whole list; a box the
     /// change was about reads what Fleet kept, and its draft goes.
     pub(super) fn send_operator(&mut self, field: &'static str, set: OperatorSettingsSet, unset: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.operator_now().map(|now| now.project.clone()) else { return };
+        self.send_operator_to(project, field, set, unset, window, cx);
+    }
+
+    /// As [`Self::send_operator`], for any project: the list with no project picked switches each row's Operator.
+    fn send_operator_to(&mut self, project: String, field: &'static str, set: OperatorSettingsSet, unset: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         if self.operator.out.is_some() {
             return;
         }
-        let Some(project) = self.operator_now().map(|now| now.project.clone()) else { return };
         self.operator.out = Some(field);
         self.operator.refused.remove(field);
         let sent = self.wire.set_operator_settings(SetOperatorSettings { project: project.clone(), set, unset }, cx);
@@ -554,8 +572,13 @@ impl SettingsOverlay {
 
     /// A press, by its key's name.
     pub(super) fn press_operator(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if name == "pick" {
-            return self.open_picker(true, window, cx);
+        if let Some(project) = name.strip_prefix("every:") {
+            return self.open_operator_of(project, window, cx);
+        }
+        if let Some(project) = name.strip_prefix("every-on:") {
+            let Some(one) = self.operator_listed().into_iter().find(|one| one.project == project) else { return };
+            let (project, on) = (one.project.clone(), one.settings.on);
+            return self.send_operator_to(project, "on", OperatorSettingsSet { on: Some(!on), ..Default::default() }, Vec::new(), window, cx);
         }
         let Some(now) = self.operator_now().cloned() else { return };
         if let Some(field) = name.strip_prefix("reset:").and_then(|field| FIELDS.iter().find(|one| **one == field)) {
@@ -600,10 +623,12 @@ impl SettingsOverlay {
     // ---- keys -------------------------------------------------------------------------------------
 
     pub(super) fn operator_keys(&mut self, cx: &mut Context<Self>) {
-        let mut names: Vec<String> = ["pick", "on", "bridge-own", "role", "unasked", "decisions", "style", "model", "effort", "fold"].iter().map(|one| one.to_string()).collect();
+        let every: Vec<String> = self.operator_listed().iter().flat_map(|one| [format!("every:{}", one.project), format!("every-on:{}", one.project)]).collect();
+        let mut names: Vec<String> = ["on", "bridge-own", "role", "unasked", "decisions", "style", "model", "effort", "fold"].iter().map(|one| one.to_string()).collect();
         names.extend(FIELDS.iter().map(|field| format!("reset:{field}")));
         names.extend(TOOLS.iter().map(|(tool, _)| format!("tool:{tool}")));
         names.extend((0..swatches().len()).map(|at| format!("swatch:{at}")));
+        names.extend(every);
         for name in names {
             self.operator.keys.entry(name).or_insert_with(|| cx.focus_handle().tab_stop(true));
         }
@@ -618,7 +643,10 @@ impl SettingsOverlay {
         let key = |name: &str| self.operator_key_of(name);
         let mut stops = Vec::new();
         if self.scope.project.is_none() {
-            stops.extend(key("pick"));
+            for one in self.operator_listed() {
+                stops.extend(key(&format!("every:{}", one.project)));
+                stops.extend(key(&format!("every-on:{}", one.project)));
+            }
             return stops;
         }
         let Some(now) = self.operator_now() else { return stops };
@@ -669,6 +697,20 @@ impl SettingsOverlay {
         }
         let Some(name) = self.operator.keys.iter().find(|(_, focus)| focus.is_focused(window)).map(|(name, _)| name.clone()) else { return false };
         let word = key.key.as_str();
+        // The list with no project picked: ↑ and ↓ move between its rows, from a row or its switch.
+        if let Some(project) = name.strip_prefix("every:").or_else(|| name.strip_prefix("every-on:")) {
+            if matches!(word, "up" | "down") {
+                let listed: Vec<String> = self.operator_listed().iter().map(|one| one.project.clone()).collect();
+                let at = listed.iter().position(|one| one == project).unwrap_or(0);
+                let to = if word == "up" { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < listed.len()) };
+                if let Some(focus) = to.and_then(|to| self.operator_key_of(&format!("every:{}", listed[to]))) {
+                    crate::ui_sounds::moved();
+                    window.focus(&focus, cx);
+                    cx.notify();
+                }
+                return true;
+            }
+        }
         match (word, name.as_str()) {
             ("left" | "right", "role") => {
                 let Some(now) = self.operator_now() else { return true };
@@ -707,15 +749,12 @@ impl SettingsOverlay {
     pub(super) fn render_operator(&self, entry: &'static Entry, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
         let Some((_, project)) = &self.scope.project else {
             let band = super::rows::band(look, entry, "Each project has its own Operator.".into(), "page", true, None);
-            let row = div()
-                .id("operator-every")
-                .flex()
-                .items_center()
-                .justify_end()
-                .px(look.length(token::SPACE_6))
-                .py(look.length(token::SPACE_4))
-                .child(self.operator_press(look, "pick", "Pick a project", Some("layers"), window, cx));
-            return self.operator_scroll(entry, band, vec![rows_card(look, "operator-every-card", vec![row.into_any_element()]).into_any_element()], look);
+            let body = match &self.operator.read {
+                Some(Ok(list)) => self.operator_every(list, look, window, cx),
+                Some(Err(said)) => refused_line(look, "operator-read-refused", said),
+                None => self.operator_bones(look, window, cx),
+            };
+            return self.operator_scroll(entry, band, vec![body], look);
         };
         let purpose = SharedString::from(format!("{project}'s own Operator. Runs while This Mac's Operator switch is on."));
         let Some(now) = self.operator_now() else {
@@ -1144,38 +1183,82 @@ impl SettingsOverlay {
         div().flex().items_center().gap(look.length(token::SPACE_1)).child(labelled(chip, Role::CheckBox, said)).children(self.operator_reset(look, now, tool, said, window, cx)).into_any_element()
     }
 
-    /// A plain press, as Pick a project.
-    fn operator_press(&self, look: &Look, name: &'static str, said: &'static str, glyph: Option<&'static str>, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let Some(focus) = self.operator_key_of(name) else { return div().into_any_element() };
-        let press = ringed(
-            look,
-            div()
-                .id(SharedString::from(format!("operator-{name}")))
-                .track_focus(&focus)
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .h(look.length(token::H_CONTROL_LG))
-                .px(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_STRONG))
-                .bg(look.color(token::BG_OVERLAY))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                .text_color(look.color(token::FG_DEFAULT))
-                .cursor_pointer()
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .tooltip(tip("\u{2318}P"))
-                .on_click(cx.listener(move |this, _, window, cx| this.press_operator(name, window, cx)))
-                .children(glyph.map(|glyph| svg().flex_none().path(icon_path(glyph)).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_DEFAULT))))
-                .child(said),
-            &focus,
-            window,
-        );
-        labelled(press, Role::Button, said).into_any_element()
+    /// With no project picked: every project's Operator, a row each, in fixed columns. A press or Enter on a row
+    /// picks its project; its switch turns that project's Operator on or off where it stands.
+    fn operator_every(&self, list: &OperatorSettingsList, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let off = self.operator.out.is_some();
+        let rows = list
+            .projects
+            .iter()
+            .enumerate()
+            .filter_map(|(at, one)| {
+                let focus = self.operator_key_of(&format!("every:{}", one.project))?;
+                let switch_focus = self.operator_key_of(&format!("every-on:{}", one.project))?;
+                let hue = hue_of(look, one.settings.accent.as_deref().and_then(colour_of));
+                let (opens, toggles) = (format!("every:{}", one.project), format!("every-on:{}", one.project));
+                let name = div()
+                    .flex_none()
+                    .w(px(FIELD_W))
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .child(SharedString::from(one.project_name.clone()));
+                let chip = div().flex_none().w(px(SELECT_W)).flex().child(name_chip(look, hue, &one.settings.name, &one.project));
+                let role = sentence(one.settings.role.as_wire());
+                let role = labelled(
+                    div()
+                        .id(SharedString::from(format!("operator-every-role-{}", one.project)))
+                        .flex_none()
+                        .w(look.length(token::SPACE_12) * 2.)
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::FG_MUTED))
+                        .child(SharedString::from(role.clone())),
+                    Role::Label,
+                    role,
+                );
+                let on = one.settings.on;
+                let switch = ringed(
+                    look,
+                    div()
+                        .id(SharedString::from(format!("operator-every-on-{}", one.project)))
+                        .track_focus(&switch_focus)
+                        .flex_none()
+                        .rounded(look.length(token::RADIUS_MD))
+                        .child(switch_track(look, on, off))
+                        .when(!off, |switch| {
+                            switch.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
+                                cx.stop_propagation();
+                                this.press_operator(&toggles, window, cx);
+                            }))
+                        }),
+                    &switch_focus,
+                    window,
+                )
+                .aria_toggled(if on { Toggled::True } else { Toggled::False });
+                let row = div()
+                    .id(SharedString::from(format!("operator-every-{}", one.project)))
+                    .track_focus(&focus)
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_4))
+                    .px(look.length(token::SPACE_6))
+                    .py(look.length(token::SPACE_3))
+                    .when(at > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+                    .cursor_pointer()
+                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.press_operator(&opens, window, cx)))
+                    .child(name)
+                    .child(chip)
+                    .child(role)
+                    .child(div().ml_auto().flex_none().child(labelled(switch, Role::Switch, format!("{}'s Operator", one.project_name))));
+                Some(labelled(ringed(look, row, &focus, window), Role::Row, one.project_name.clone()).into_any_element())
+            })
+            .collect();
+        labelled(rows_card(look, "operator-every", rows), Role::List, "Operators").into_any_element()
     }
 }
 
@@ -1286,6 +1369,28 @@ fn reply_head(look: &Look, hue: Hue, name: &str, project: &str) -> gpui::Div {
         .child(mark)
         .child(labelled(said, Role::Label, name.to_string()))
         .child(div().flex_none().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{project} \u{b7} 2m"))))
+}
+
+/// An Operator's name as its replies head it, in a chip: the bot glyph and the name in its hue, on its tint.
+fn name_chip(look: &Look, hue: Hue, name: &str, project: &str) -> AnyElement {
+    let said = div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(hue.ink).child(SharedString::from(name.to_string()));
+    let chip = div()
+        .id(SharedString::from(format!("operator-every-name-{project}")))
+        .flex_none()
+        .max_w_full()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_1))
+        .h(look.length(token::H_CONTROL_SM))
+        .pl(look.length(token::SPACE_2))
+        .pr(look.length(token::SPACE_3))
+        .rounded_full()
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(hue.edge)
+        .bg(hue.muted)
+        .child(svg().flex_none().path(icon_path("bot")).size(look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2.).text_color(hue.ink))
+        .child(said);
+    labelled(chip, Role::Label, name.to_string()).into_any_element()
 }
 
 /// A reply's words, under its head.
@@ -1409,6 +1514,10 @@ mod tests {
     use super::*;
 
     fn opened<'a>(cx: &'a mut TestAppContext, project: (&str, &str)) -> (Entity<SettingsOverlay>, &'a mut VisualTestContext) {
+        opened_on(cx, Some(project))
+    }
+
+    fn opened_on<'a>(cx: &'a mut TestAppContext, project: Option<(&str, &str)>) -> (Entity<SettingsOverlay>, &'a mut VisualTestContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
@@ -1419,15 +1528,62 @@ mod tests {
             overlay.update(cx, |this, cx| {
                 this.open = true;
                 this.picked = "project:operator";
-                this.scope.project = Some((project.0.to_string(), project.1.to_string()));
+                this.scope.project = project.map(|(id, name)| (id.to_string(), name.to_string()));
                 this.operator_keys(cx);
                 this.read_operator(window, cx);
             })
         });
         cx.run_until_parked();
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.read_operator(window, cx)));
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.read_operator(window, cx);
+                this.operator_keys(cx);
+            })
+        });
         cx.run_until_parked();
         (overlay, cx)
+    }
+
+    fn focus_key(overlay: &Entity<SettingsOverlay>, name: &str, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| {
+            let focus = overlay.read(cx).operator.keys.get(name).cloned().unwrap_or_else(|| panic!("a key {name}"));
+            window.focus(&focus, cx);
+        });
+    }
+
+    fn key(overlay: &Entity<SettingsOverlay>, word: &'static str, cx: &mut VisualTestContext) -> bool {
+        let stroke = Keystroke::parse(word).expect("a key");
+        let taken = cx.update(|window, cx| overlay.update(cx, |this, cx| this.operator_key(&stroke, window, cx)));
+        cx.run_until_parked();
+        taken
+    }
+
+    #[gpui::test]
+    fn with_no_project_picked_every_projects_operator_is_listed(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened_on(cx, None);
+        for name in ["Armada", "Storefront", "Ledger"] {
+            assert!(on_page(Role::Row, name, cx), "{name} has its row");
+            assert!(on_page(Role::Switch, &format!("{name}'s Operator"), cx), "and its switch");
+        }
+        assert!(on_page(Role::Label, "Ops", cx), "Armada's reads its own name");
+        assert!(on_page(Role::Label, "Dispatcher", cx), "and its role");
+        assert!(!on_page(Role::Button, "Pick a project", cx), "no press asks for a project first");
+        assert!(overlay.read_with(cx, |this, _| this.scope.project.is_none()));
+    }
+
+    #[gpui::test]
+    fn enter_on_a_projects_row_picks_that_project(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened_on(cx, None);
+        focus_key(&overlay, "every:armada", cx);
+        assert!(key(&overlay, "down", cx), "↓ moves to the next row");
+        let focused = cx.update(|window, cx| overlay.read(cx).operator.keys.get("every:storefront").is_some_and(|focus| focus.is_focused(window)));
+        assert!(focused, "Storefront's row has the keys");
+        assert!(key(&overlay, "up", cx) && key(&overlay, "down", cx), "↑ moves back");
+        assert!(key(&overlay, "enter", cx), "Enter opens it");
+        let picked = overlay.read_with(cx, |this, _| this.scope.project.clone());
+        assert_eq!(picked, Some(("storefront".into(), "Storefront".into())), "the picker reads Storefront");
+        assert!(on_page(Role::Heading, "Operator", cx) && on_page(Role::TextInput, "Name", cx), "the page is Storefront's own");
+        assert!(calls(&overlay, cx).is_empty(), "opening one sends nothing");
     }
 
     fn calls(overlay: &Entity<SettingsOverlay>, cx: &mut VisualTestContext) -> Vec<SetOperatorSettings> {
