@@ -6,6 +6,8 @@ import type {
   NeedsYouAct,
   NeedsYouDismiss,
   NeedsYouGlyphKind,
+  PreviewOfferRow,
+  PreviewOffers,
   SessionThread,
   ToReview,
   ToReviewAnswer,
@@ -363,5 +365,44 @@ export function toReviewOf(mac: FixtureMac): ToReview {
     head.kind === "sub_project" ? 0 : head.kind === "feature" ? 1 : 2;
   return {
     groups: groups.sort((a, b) => rank(a.head) - rank(b.head)),
+  };
+}
+
+/** What `GET /api/fleet/build/offers` answers for this fixture Mac: each open Ready to try card's branch, checked as `checks` says. */
+export function offersOf(mac: FixtureMac): PreviewOffers {
+  const offers: PreviewOfferRow[] = Object.entries(mac.tries ?? {}).flatMap(([job, cards]) =>
+    cards
+      .filter((card) => card.state === "open")
+      .map((card) => {
+        const state = mac.checks?.[card.branch] ?? "ready";
+        return {
+          branch: card.branch,
+          tip: card.tip,
+          session_id: job,
+          title: mac.live.find((one) => one.id === job)?.title ?? job,
+          about: card.about,
+          offered_at: card.offered_at,
+          state,
+          ...(state === "failed"
+            ? {
+                why: "error[E0425]: cannot find value `slot` in this scope",
+              }
+            : {}),
+          in_build: card.in_build,
+        };
+      }),
+  );
+  const fresh = offers.filter((one) => one.state === "ready" && !one.in_build);
+  return {
+    offers,
+    ...(fresh.length === 0
+      ? {}
+      : {
+          refresh: {
+            id: "fixture",
+            branches: fresh.map((one) => one.branch),
+            keeps: [],
+          },
+        }),
   };
 }

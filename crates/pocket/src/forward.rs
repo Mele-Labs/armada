@@ -64,6 +64,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/plan_usage"),
     // Refresh preview: Fleet's own refusals and its both-Macs refresh, as they are.
     (Method::POST, "/api/fleet/build/change"),
+    // What each offered branch's check found and whether the running build holds it, cut to the Jobs it sees.
+    (Method::GET, "/api/fleet/build/offers"),
     // Bridge's model list reads Fleet's `/models` too, so the path maps as it is.
     (Method::GET, "/api/models"),
 ];

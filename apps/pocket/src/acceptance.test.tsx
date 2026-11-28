@@ -3501,6 +3501,65 @@ describe("To review", {
     );
   });
 
+  it("says on each Ready to try row whether the preview holds it, wants a Refresh, or is still being checked", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    const theirs = parts.tries.map((card) => ({
+      ...card,
+      in_build: false,
+    }));
+    studio.tries = {
+      [PARTS_JOB]: theirs,
+      rv: [
+        ours,
+      ],
+    };
+    studio.checks = {
+      [theirs[0]!.branch]: "checking",
+    };
+    await shown();
+    const built = (title: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"))
+        .find((row) => row.querySelector(".pk-rv-try__title")?.textContent === title)
+        ?.querySelector<HTMLElement>(".pk-rv-try__built");
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("Not in preview"));
+    expect(built("Pocket To review")?.dataset["built"]).toBe("not_in");
+    await vi.waitFor(() => expect(built(parts.listed.title!)?.textContent).toBe("Checking"));
+    // Something checked and ready is not in the build, so the card offers Refresh preview.
+    // Two Macs are paired, so it names the Mac it refreshes.
+    const refresh = Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find(
+      (one) => one.textContent?.trim() === "Refresh preview on studio",
+    );
+    // The refreshed build holds it, so once Fleet takes the Refresh the row says so and the Refresh goes.
+    ours.in_build = true;
+    await press(refresh);
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("In preview"));
+    await vi.waitFor(() =>
+      expect(
+        Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find((one) =>
+          one.textContent?.trim().startsWith("Refresh"),
+        ),
+      ).toBeUndefined(),
+    );
+  });
+
   it("goes to the Jobs list and back with the switch", async () => {
     await shown();
     await press(button("Jobs"));
