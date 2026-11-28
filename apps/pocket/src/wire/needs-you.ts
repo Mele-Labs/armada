@@ -121,6 +121,14 @@ export type NeedsYouAct =
   | {
       kind: "message";
     }
+  /**
+   * The merge queue of the repository at `root` is stuck: the row offers main's merge card's acts for it, read off
+   * that repository's merge line.
+   */
+  | {
+      kind: "queue_stuck";
+      root: string;
+    }
   /** Switch the build, as the Fleet panel's key does. `label` is the key's words (`Refresh preview`). */
   | {
       kind: "restart";
