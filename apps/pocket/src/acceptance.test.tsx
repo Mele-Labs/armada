@@ -3278,6 +3278,40 @@ describe("To review", {
     ]);
   });
 
+  it("takes an answered item off the list as soon as Fleet takes the answer, before the list is read again", async () => {
+    await shown();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await gate;
+      return served(url, init as never);
+    });
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() => expect(items()).not.toContain("Does the Try step look right?"));
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    const tracker = () =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv .pk-rv__jobtitle")).filter(
+        (one) => one.textContent === "Close out the tracker mod",
+      );
+    expect(tracker().length).toBeGreaterThan(1);
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    // Ending the Job takes every item of it off.
+    await vi.waitFor(() => expect(tracker()).toHaveLength(0));
+    release();
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    expect(items()).not.toContain("Does the Try step look right?");
+  });
+
   it("sends an item back with his note through answer_items", async () => {
     await shown();
     await press(inItem("Does the Try step look right?", "Ask for changes"));

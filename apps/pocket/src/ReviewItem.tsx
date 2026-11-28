@@ -54,7 +54,7 @@ import { TryCard, useTryCards } from "./ReadyToTry";
 import { refreshPreview } from "./refresh";
 import { artifactPath, documentPath, go, jobPath, sketchPath } from "./router";
 import { approvalOf, draftsOf, sessionOfThread, sketchOf } from "./thread";
-import { answersOn, readList, type Entry } from "./reviewList";
+import { answersOn, readList, settle, type Entry } from "./reviewList";
 import { Trouble } from "./ui";
 
 /** Each kind's glyph and the word its tooltip names it by. */
@@ -544,9 +544,11 @@ function BeginForm({ mac, item, onSaid }: FormProps) {
           onClick={() =>
             void tried(
               () =>
-                actsOn(mac.machine, () => void readList(mac.machine)).begin({
-                  session_id: session,
-                }),
+                actsOn(mac.machine, () => void readList(mac.machine))
+                  .begin({
+                    session_id: session,
+                  })
+                  .then(() => settle(mac.machine.origin, item.job.id, item.row.id)),
               mac,
               onSaid,
             )
@@ -836,7 +838,13 @@ export function ReadyToTryAll({
 /** One Job of the Ready to try card: its title and what it holds on one row, opened to the card to answer. */
 function TryRow({ mac, item, several }: { mac: Mac; item: ToReviewItem; several: boolean }) {
   const [open, setOpen] = useState(false);
-  const [cards, reread] = useTryCards(mac.machine, item.job.id, true);
+  const [cards, rereadCards] = useTryCards(mac.machine, item.job.id, true);
+  // A card calls this once Fleet took his answer, so the row leaves at once.
+  const reread = () => {
+    rereadCards();
+    settle(mac.machine.origin, item.job.id, item.row.id);
+    void readList(mac.machine);
+  };
   const about = heldOf(item, cards ?? [])
     .map((card) => card.about)
     .join(" · ");
