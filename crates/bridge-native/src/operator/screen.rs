@@ -690,6 +690,22 @@ impl OperatorScreen {
     }
 }
 
+/// The Job he has open in the window, which his words to the Operator name to Fleet: the list's, unless the page lent it to a
+/// card of its own, and none in the Cockpit with no Job open over the page.
+pub(crate) fn looking_at(cx: &App) -> Option<ipc::SessionId> {
+    let screen = cx.try_global::<Here>()?.0.upgrade()?;
+    let screen = screen.read(cx);
+    let list = screen.jobs.read(cx).list.read(cx);
+    if screen.cockpit && list.at_home() {
+        return None;
+    }
+    let opened = list.opened_id()?;
+    if screen.lent.as_ref().is_some_and(|(lent, _)| *lent == opened) {
+        return None;
+    }
+    Some(ipc::SessionId::carried(opened.as_ref()))
+}
+
 /// A banner's press on a ready review: [`OperatorScreen::open_review_findings`] from outside the screen.
 pub fn open_findings(asked: ipc::ReviewAsked, cx: &mut App) {
     let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };
@@ -1160,6 +1176,22 @@ mod tests {
         assert!(sent.is_empty(), "Needs rework with no words asks for them first");
         assert_eq!(noting, ["try:native/strip@5c1e9a2"], "the build's box for his words is open");
         assert!(cx.update(|window, cx| page.read(cx).focus.contains_focused(window, cx)), "the box is on the page");
+    }
+
+    #[gpui::test]
+    fn a_talk_names_the_project_the_window_shows_and_the_job_he_has_open(cx: &mut TestAppContext) {
+        let (screen, cx) = page_screen(cx);
+        let page = screen.read_with(cx, |screen, _| screen.page.clone());
+        page.update(cx, |page, cx| page.scene("in-storefront", cx).expect("the window shows storefront"));
+        redraw(cx);
+        cx.update(|window, cx| crate::job_view::operator_focus(window, cx));
+        redraw(cx);
+        cx.simulate_input("Is the coupon fix landed?");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        let talk = page.update(cx, |page, _| page.mock_fleet().expect("the walk's Fleet").talks.last().cloned()).expect("the words went to the Operator");
+        assert_eq!(talk.project.as_deref(), Some("storefront"), "the project the window shows");
+        assert_eq!(talk.looking_at.as_ref().map(|id| id.as_str()), Some("mock-04"), "the Job he has open");
     }
 
     #[gpui::test]
