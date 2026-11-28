@@ -94,6 +94,27 @@ fn said_value(value: &SettingValue, kind: &ipc::SettingKind) -> String {
     }
 }
 
+/// A read Fleet refused or could not make, with nothing held for the span: under the band, which keeps its switch so another span
+/// can be asked, Fleet's reason, as the Usage page says it.
+fn render_failed(why: &str, look: &Look) -> AnyElement {
+    labelled(
+        div()
+            .id("vitals-not-read")
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .p(look.length(token::SPACE_4))
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .text_color(look.color(token::FG_MUTED))
+            .child(div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child("Not read"))
+            .child(SharedString::from(why.to_string())),
+        Role::Alert,
+        "Not read",
+    )
+    .into_any_element()
+}
+
 impl VitalsScreen {
     /// The band over the tiles: the page's glyph and name, what the gate does now, and the span switch.
     fn render_head(&self, look: &Look, cx: &mut gpui::Context<Self>) -> AnyElement {
@@ -103,11 +124,12 @@ impl VitalsScreen {
             .gap(look.length(token::SPACE_3))
             .child(glyph("laptop", look.length(token::SPACE_4) + look.length(token::SPACE_1), look.color(token::FG_MUTED)))
             .child(labelled(div().id("vitals-title").text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child("Vitals"), Role::Heading, "Vitals"));
-        let chip = match &self.reading {
+        let chip = match &self.vitals {
+            None if self.failed.is_some() => div().into_any_element(),
             None => bone(look, look.length(token::SPACE_12) * 3., look.length(token::LEADING_XS)).into_any_element(),
-            Some(_) => {
-                let (said, glyph_name, hue, wash) = match &self.short {
-                    Some(short) => (short.said(), "pause", token::STATUS_COMPLETED_FAILED, token::STATUS_COMPLETED_FAILED_BG),
+            Some(vitals) => {
+                let (said, glyph_name, hue, wash) = match &vitals.gate.short {
+                    Some(short) => (super::model::short_said(short), "pause", token::STATUS_COMPLETED_FAILED, token::STATUS_COMPLETED_FAILED_BG),
                     None => ("Clear".to_string(), "check", token::STATUS_COMPLETED_SUCCESS, token::STATUS_COMPLETED_SUCCESS_BG),
                 };
                 let ink = look.color(hue);
@@ -141,7 +163,7 @@ impl VitalsScreen {
             let one = segment(look, SharedString::from(format!("vitals-span-{}", span.label())), span.label().into(), if on { Pick::Set } else { Pick::No }, false)
                 .aria_toggled(if on { gpui::Toggled::True } else { gpui::Toggled::False })
                 .tooltip(tip(span.said()))
-                .on_click(cx.listener(move |this, _, _, cx| this.pick(span, cx)));
+                .on_click(cx.listener(move |this, _, window, cx| this.pick(span, window, cx)));
             track = track.child(labelled(one, Role::RadioButton, span.said()));
         }
         let band = div()
@@ -223,7 +245,7 @@ impl VitalsScreen {
     fn render_graph(&self, graph: &Graph, look: &Look) -> Div {
         let mut inks = Inks::of(look);
         inks.rule = if graph.unsaved { look.color(token::ACCENT) } else { look.color(token::FG_DEFAULT) };
-        let plot = GraphPlot::new(SharedString::from(format!("vitals-plot-{}", graph.id)), Rc::clone(&graph.chart), inks.clone());
+        let plot = GraphPlot::new(SharedString::from(format!("vitals-plot-{}", graph.id)), Rc::clone(&graph.chart), inks.clone()).x_every(self.span.tick_every());
         let drawing = labelled(div().id(SharedString::from(format!("vitals-chart-{}", graph.id))).w_full().h(look.length(token::SPACE_12) * graph.tall).child(plot), Role::Image, format!("Chart: {}", graph.name));
         let keys = graph.legend.iter().map(|mark| match mark {
             Mark::Series { name, slot, note } => div()
@@ -371,7 +393,7 @@ impl VitalsScreen {
 
     /// The change log: who changed which limit, when, from what to what, and Undo, in fixed columns.
     fn render_changes(&self, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> Div {
-        let last = self.reading.as_ref().and_then(|reading| reading.samples.last()).map_or(0, |one| one.at);
+        let last = self.vitals.as_ref().and_then(|vitals| vitals.readings.last()).map_or(0, |one| one.at_ms);
         let store = self.limits.read(cx);
         let head = |name: &'static str, cell: Div| labelled(cell.id(SharedString::from(format!("vitals-change-column-{name}"))).text_color(look.color(token::FG_SUBTLE)).child(name), Role::ColumnHeader, name);
         let heads = div()
@@ -469,7 +491,7 @@ impl VitalsScreen {
         let tile = Tile::ALL[at];
         let stop = &self.tiles[at];
         let edge = look.length(token::BORDER_WIDTH);
-        let parts: Vec<AnyElement> = match self.faces.get(at).filter(|_| self.reading.is_some()) {
+        let parts: Vec<AnyElement> = match self.faces.get(at).filter(|_| self.vitals.is_some()) {
             None => vec![labelled(div().id(SharedString::from(format!("vitals-loading-{}", tile.id()))).flex_1().flex().flex_col().children(self.render_bones(tile, look)), Role::Image, "Loading").into_any_element()],
             Some(face) => {
                 let mut parts = vec![self.render_header(face, look).into_any_element()];
@@ -509,14 +531,17 @@ impl VitalsScreen {
 impl Render for VitalsScreen {
     fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
-        let mut controls = if self.reading.is_some() { self.controls(window, cx) } else { BTreeMap::new() };
+        let mut controls = if self.vitals.is_some() { self.controls(window, cx) } else { BTreeMap::new() };
         let gap = look.length(token::GAP_PANEL);
         let mut rows: Vec<AnyElement> = Vec::new();
         for pair in (0..Tile::ALL.len()).collect::<Vec<_>>().chunks(2) {
             let tiles: Vec<AnyElement> = pair.iter().map(|at| self.render_tile(*at, &mut controls, &look, window, cx)).collect();
             rows.push(div().flex().gap(gap).children(tiles).into_any_element());
         }
-        let tiles = div().id("vitals-scroll").flex_1().min_h_0().flex().flex_col().gap(gap).overflow_y_scroll().track_scroll(&self.scroll).children(rows);
+        let tiles = match (&self.vitals, &self.failed) {
+            (None, Some(why)) => panel(&look).id("vitals-failed").flex_none().child(render_failed(why, &look)).into_any_element(),
+            _ => div().id("vitals-scroll").flex_1().min_h_0().flex().flex_col().gap(gap).overflow_y_scroll().track_scroll(&self.scroll).children(rows).into_any_element(),
+        };
         labelled(
             div()
                 .id("vitals")

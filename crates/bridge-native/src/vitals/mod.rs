@@ -1,30 +1,36 @@
 //! The Vitals page: this Mac's load, memory, Checks, compiler, Drones and disk over the last day, each tile with its graph against
 //! the settings that limit it, and those settings in the tile's foot. A setting changed there moves its dashed line at once, in the
-//! accent while it is only typed, and is saved as Settings › Limits saves it: the foot's controls are that page's own, drawn by a
-//! Settings overlay this page holds as its store. Every change lands in the Limit changes tile with an Undo.
+//! accent while it is only typed, and is sent to Fleet's `change_limit`: the foot's controls are Settings › Limits' own, drawn by a
+//! Settings overlay this page holds as its store, whose saves go to that route here. Every change lands in the Limit changes tile
+//! with an Undo.
 //!
-//! Fleet has no route for the readings yet. `wire.rs` is the one seam: the live page reads the fixture through it and keeps its
-//! settings in memory, as the mock does. Like Usage it is a place of the Operator's screen (`operator/screen.rs`), reached by name
-//! from the palette or by `open_vitals`.
+//! It reads `get_vitals` for the span the switch names (`wire.rs`) when it is entered and when the span changes, and adds each
+//! `vitals.changed` reading the connection folds; a gap in the stream reads it again. The mock scenarios answer the same calls from
+//! the fixtures (`mock.rs`), so mock and live share one path. Like Usage it is a place of the Operator's screen
+//! (`operator/screen.rs`), reached by name from the palette or by `open_vitals`.
 
 mod mock;
 pub mod model;
+#[cfg(test)]
+mod tests;
 mod view;
 pub mod walk;
 mod wire;
 
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use gpui::{prelude::*, App, Context, Entity, FocusHandle, Global, KeyDownEvent, ScrollHandle, Subscription, Task, Window};
 use gpui_component::input::InputEvent;
-use ipc::{SettingKind, SettingValue, SettingsList};
+use ipc::{ChangeLimit, LimitChange, LimitChanged, SettingKind, SettingValue, SettingsList, Vitals};
 
-use crate::fleet::FleetConnection;
+use crate::fleet::{FleetConnection, VitalsMoved};
 use crate::keymap::Act;
 use crate::settings::mock::MockFleet;
-use crate::settings::overlay::{typed_value, SettingsOverlay, Typed};
-use crate::settings::wire::Wire;
-use model::{Change, Control, Face, Limit, Limits, Reading, Short, Span, Tile, WINDOWS, YOU};
+use crate::settings::overlay::{typed_value, SaveTo, SettingsOverlay, Typed};
+use crate::settings::wire::{Refused, Wire};
+use model::{Change, Control, Face, Limit, Limits, Span, Tile, WINDOWS};
 
 /// Set once a Vitals page exists in the app, so the palette offers the row that brings it up.
 pub struct Mounted;
@@ -32,10 +38,54 @@ pub struct Mounted;
 impl Global for Mounted {}
 
 /// Where the reading comes from.
+#[derive(Clone)]
 enum Source {
     Live(Entity<FleetConnection>),
-    /// The mock scenario the reading is made from.
-    Mock(&'static str),
+    /// The mock scenario, and the fixtures' Fleet that answers it.
+    Mock(&'static str, Rc<RefCell<mock::MockVitals>>),
+}
+
+/// `change_limit`, to Fleet or to the fixtures' stand-in for it.
+fn send(source: &Source, ask: &ChangeLimit, cx: &App) -> Task<Result<LimitChanged, Refused>> {
+    match source {
+        Source::Live(fleet) => match fleet.read(cx).held().port() {
+            Some(port) => wire::change(port, ask, cx),
+            None => crate::settings::wire::unreachable(),
+        },
+        Source::Mock(_, fleet) => Task::ready(fleet.borrow_mut().change(ask)),
+    }
+}
+
+/// The limits' saves sent as `change_limit`: a Reset is a change to what ships. While one is out, the value it sends is held in
+/// `pending`, so the line moves before Fleet answers; the change Fleet logged is left in `logged` for the page's log.
+fn save_to(source: Source, pending: Rc<RefCell<BTreeMap<String, SettingValue>>>, logged: Rc<RefCell<Vec<LimitChange>>>) -> SaveTo {
+    Rc::new(move |list: Option<&SettingsList>, changes: BTreeMap<String, Option<SettingValue>>, cx: &App| {
+        let Some((key, value)) = changes.into_iter().next() else { return Task::ready(Err(Refused::said("Nothing was changed"))) };
+        let shipped = list.and_then(|list| list.settings.iter().find(|one| one.key == key)).map(|one| one.default.clone());
+        let Some(value) = value.or(shipped) else { return Task::ready(Err(Refused::said(format!("`{key}` is not a limit the Vitals page draws")))) };
+        let path = list.map(|list| list.path.clone()).unwrap_or_default();
+        pending.borrow_mut().insert(key.clone(), value.clone());
+        let sent = send(&source, &ChangeLimit { key: Some(key.clone()), value: Some(value), undo: None }, cx);
+        let (pending, logged) = (pending.clone(), logged.clone());
+        cx.foreground_executor().spawn(async move {
+            let answer = sent.await;
+            pending.borrow_mut().remove(&key);
+            answer.map(|changed| {
+                logged.borrow_mut().push(changed.change);
+                SettingsList { path, refused: None, settings: changed.limits }
+            })
+        })
+    })
+}
+
+/// A change Fleet logged put in the log held, newest first, and the change it undid marked so.
+fn merge(log: &mut Vec<LimitChange>, change: LimitChange) {
+    if let Some(undone) = change.undoes.and_then(|undone| log.iter_mut().find(|one| one.id == undone)) {
+        undone.undone_by = Some(change.id);
+    }
+    if !log.iter().any(|one| one.id == change.id) {
+        log.insert(0, change);
+    }
 }
 
 pub struct VitalsScreen {
@@ -46,159 +96,225 @@ pub struct VitalsScreen {
     undo_stops: BTreeMap<u64, FocusHandle>,
     source: Source,
     span: Span,
-    reading: Option<Reading>,
-    /// The change log, newest first: the reading's, then what was changed here.
+    /// Fleet's answer for a span, with each reading `vitals.changed` has added since.
+    vitals: Option<Vitals>,
+    /// The read Fleet refused or could not make, where nothing is held for the span shown.
+    failed: Option<String>,
+    /// The change log's rows, newest first.
     changes: Vec<Change>,
     faces: Vec<Face>,
-    short: Option<Short>,
-    /// The settings and their controls: Settings › Limits' own, on an in-memory store until the wire lands.
+    /// The settings and their controls: Settings › Limits' own, saving through `change_limit`.
     limits: Entity<SettingsOverlay>,
-    /// What each setting held when last looked at, so a change adds its row to the log.
-    held: BTreeMap<String, SettingValue>,
-    /// The settings an Undo is putting back, and the row it takes out once it has.
-    undoing: BTreeMap<String, u64>,
-    next_id: u64,
+    /// The value each change on its way to Fleet sends, by key.
+    pending: Rc<RefCell<BTreeMap<String, SettingValue>>>,
+    /// The changes Fleet answered a save with, for the log.
+    logged: Rc<RefCell<Vec<LimitChange>>>,
+    /// The typed figures whose Enter saves them.
+    entering: BTreeSet<String>,
     /// The tile the keys were last on.
     at: usize,
     scroll: ScrollHandle,
     entered: bool,
+    /// The port the last read was made on, so a Fleet that came back is read again.
+    read_port: Option<u16>,
+    /// A gap in the stream may have lost a reading: the page reads again when it is next entered.
+    lost: bool,
     work: Option<Task<()>>,
+    undoing: Option<Task<()>>,
     _subs: Vec<Subscription>,
 }
 
 impl VitalsScreen {
-    /// On Fleet: the reading goes through `wire.rs`, which reads the fixture for now.
+    /// On Fleet: `get_vitals` when entered, and `vitals.changed` as the connection folds it.
     pub fn live(fleet: &Entity<FleetConnection>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let list = wire::settings(fleet, cx);
-        Self::new(Source::Live(fleet.clone()), list, window, cx)
+        let mut this = Self::new(Source::Live(fleet.clone()), window, cx);
+        this._subs.push(cx.subscribe_in(fleet, window, |this, _, moved: &VitalsMoved, window, cx| this.moved(moved, window, cx)));
+        this._subs.push(cx.observe_in(fleet, window, |this, fleet, window, cx| {
+            if this.entered && fleet.read(cx).held().port() != this.read_port {
+                this.read(window, cx);
+            }
+        }));
+        this
     }
 
     /// On the mock reading of the scenario last named, tonight's stall unless it names another.
     pub fn mock(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let scenario = if crate::mock::scenario_is(mock::LOADING) { mock::LOADING } else { mock::STALL };
-        let mut this = Self::new(Source::Mock(scenario), mock::settings(), window, cx);
-        this.read(cx);
+        let mut this = Self::new(Source::Mock(scenario, Rc::new(RefCell::new(mock::MockVitals::new()))), window, cx);
+        this.read(window, cx);
         this
     }
 
-    fn new(source: Source, list: SettingsList, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(source: Source, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.set_global(Mounted);
-        let mut store = MockFleet::new();
-        store.list = list.clone();
+        let pending: Rc<RefCell<BTreeMap<String, SettingValue>>> = Rc::default();
+        let logged: Rc<RefCell<Vec<LimitChange>>> = Rc::default();
+        let to = save_to(source.clone(), pending.clone(), logged.clone());
         let limits = cx.new(|cx| {
-            let mut limits = SettingsOverlay::new(Wire::Mock(Box::new(store)), window, cx);
-            limits.set_list(list, window, cx);
+            let mut limits = SettingsOverlay::new(Wire::Mock(Box::new(MockFleet::new())), window, cx);
+            limits.save_to = Some(to);
+            limits.drafts_under = "vitals";
             limits.live = true;
             limits
         });
-        let mut subs = vec![cx.observe(&limits, |this, _, cx| this.limits_moved(cx))];
-        // Enter in a typed figure saves it, as Save beside it does.
-        let lines: Vec<(String, Entity<gpui_component::input::InputState>)> = limits.read(cx).typed.iter().filter_map(|(key, typed)| if let Typed::Line(state) = typed { Some((key.clone(), state.clone())) } else { None }).collect();
-        for (key, state) in lines {
-            subs.push(cx.subscribe_in(&state, window, move |this, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.limits.update(cx, |limits, cx| limits.save_typed(&key, window, cx));
-                }
-            }));
-        }
-        let mut this = VitalsScreen {
+        let subs = vec![cx.observe(&limits, |this, _, cx| this.limits_moved(cx))];
+        VitalsScreen {
             within: cx.focus_handle(),
             tiles: Tile::ALL.iter().map(|_| cx.focus_handle().tab_stop(true)).collect(),
             undo_stops: BTreeMap::new(),
             source,
             span: Span::Hour,
-            reading: None,
+            vitals: None,
+            failed: None,
             changes: Vec::new(),
             faces: Vec::new(),
-            short: None,
             limits,
-            held: BTreeMap::new(),
-            undoing: BTreeMap::new(),
-            next_id: 100,
+            pending,
+            logged,
+            entering: BTreeSet::new(),
             at: 0,
             scroll: ScrollHandle::new(),
             entered: false,
+            read_port: None,
+            lost: false,
             work: None,
+            undoing: None,
             _subs: subs,
-        };
-        this.held = this.values(cx);
-        this
+        }
     }
 
     // ---- reading -----------------------------------------------------------------------------
 
-    fn read(&mut self, cx: &mut Context<Self>) {
+    /// Ask for the span the switch names. What is drawn stays until the answer comes.
+    fn read(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let span = self.span;
+        self.lost = false;
         match &self.source {
-            Source::Mock(mock::LOADING) => {}
-            Source::Mock(_) => self.arrived(mock::reading(), cx),
+            Source::Mock(mock::LOADING, _) => {}
+            Source::Mock(_, fleet) => {
+                let answer = fleet.borrow().vitals(span);
+                self.arrived(span, Ok(answer), window, cx);
+            }
             Source::Live(fleet) => {
-                let ask = wire::reading(fleet, cx);
-                self.work = Some(cx.spawn(async move |this, cx| {
-                    if let Ok(reading) = ask.await {
-                        let _ = this.update(cx, |this, cx| this.arrived(reading, cx));
-                    }
+                let Some(port) = fleet.read(cx).held().port() else {
+                    self.read_port = None;
+                    self.work = None;
+                    self.arrived(span, Err("Fleet is not connected".into()), window, cx);
+                    return;
+                };
+                self.read_port = Some(port);
+                let ask = wire::vitals(port, span, cx);
+                self.work = Some(cx.spawn_in(window, async move |this, cx| {
+                    let answer = ask.await.map_err(|why| why.said);
+                    let _ = this.update_in(cx, |this, window, cx| this.arrived(span, answer, window, cx));
                 }));
             }
         }
     }
 
-    fn arrived(&mut self, reading: Reading, cx: &mut Context<Self>) {
-        // The log keeps what was changed here over a read again.
-        let here: Vec<Change> = self.changes.iter().filter(|change| change.id >= 100).cloned().collect();
-        self.changes = here.into_iter().chain(reading.changes.iter().cloned()).collect();
-        self.reading = Some(reading);
+    /// Fleet's answer for `span`. An answer for a span the switch has left is dropped; a failed read keeps what is drawn for the
+    /// span shown, and says why where nothing is.
+    fn arrived(&mut self, span: Span, answer: Result<Vitals, String>, window: &mut Window, cx: &mut Context<Self>) {
+        if span != self.span {
+            return;
+        }
+        match answer {
+            Ok(vitals) => {
+                self.failed = None;
+                let path = self.limits.read(cx).list.as_ref().map(|list| list.path.clone()).unwrap_or_default();
+                let list = SettingsList { path, refused: None, settings: vitals.limits.clone() };
+                self.limits.update(cx, |limits, cx| limits.set_list(list, window, cx));
+                self.vitals = Some(vitals);
+                self.watch_typed(window, cx);
+            }
+            Err(why) => {
+                if self.vitals.as_ref().map(|held| held.span) != Some(span.wire()) {
+                    self.failed = Some(why);
+                }
+            }
+        }
         self.settle(cx);
     }
 
-    /// What each setting holds now, saved or shipped.
-    fn values(&self, cx: &App) -> BTreeMap<String, SettingValue> {
-        self.limits.read(cx).list.as_ref().map(|list| list.settings.iter().map(|one| (one.key.clone(), crate::settings::limits::current(one).clone())).collect()).unwrap_or_default()
+    /// Enter in a typed figure saves it, as Save beside it does. A field is made the first time its setting is listed.
+    fn watch_typed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let lines: Vec<(String, Entity<gpui_component::input::InputState>)> =
+            self.limits.read(cx).typed.iter().filter(|(key, _)| !self.entering.contains(*key)).filter_map(|(key, typed)| if let Typed::Line(state) = typed { Some((key.clone(), state.clone())) } else { None }).collect();
+        for (key, state) in lines {
+            self.entering.insert(key.clone());
+            self._subs.push(cx.subscribe_in(&state, window, move |this, _, event: &InputEvent, window, cx| {
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    this.limits.update(cx, |limits, cx| limits.save_typed(&key, window, cx));
+                }
+            }));
+        }
     }
 
-    /// The limits as the page stands on them: a figure typed and not saved counts, marked as such.
+    /// `vitals.changed`, a batch at a time: each reading is added to the span held and the gate follows the last; a change to a
+    /// limit brings the log whole. A gap in the stream reads the page again.
+    fn moved(&mut self, moved: &VitalsMoved, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(vitals) = self.vitals.as_mut() {
+            let span = Span::of(vitals.span);
+            for changed in &moved.changed {
+                if let Some(reading) = &changed.reading {
+                    model::append(&mut vitals.readings, reading.clone(), span);
+                }
+                vitals.gate = changed.gate;
+                if !changed.changes.is_empty() {
+                    vitals.changes = changed.changes.clone();
+                }
+            }
+        }
+        if moved.lost {
+            self.lost = true;
+        }
+        if !self.entered {
+            return;
+        }
+        if self.lost {
+            self.read(window, cx);
+        }
+        self.settle(cx);
+    }
+
+    /// The limits as the page stands on them: a change on its way to Fleet counts at the value it sends, and a figure typed and
+    /// not saved counts, marked as such.
     fn limits_now(&self, cx: &App) -> Limits {
         let store = self.limits.read(cx);
         let Some(list) = store.list.as_ref() else { return Limits::new() };
+        let pending = self.pending.borrow();
         list.settings
             .iter()
             .filter_map(|one| {
-                let held = match crate::settings::limits::current(one) {
+                let held = match pending.get(&one.key).unwrap_or(crate::settings::limits::current(one)) {
                     SettingValue::Integer(n) => *n as f64,
                     _ => return None,
                 };
                 let typed = store.dirty(&one.key, cx).then(|| store.typed.get(&one.key).map(|typed| typed.text(cx))).flatten().and_then(|text| typed_value(&one.kind, &text));
                 Some((one.key.clone(), match typed {
-                    Some(SettingValue::Integer(n)) => Limit { at: n as f64, unsaved: true },
+                    Some(SettingValue::Integer(n)) if !pending.contains_key(&one.key) => Limit { at: n as f64, unsaved: true },
                     _ => Limit { at: held, unsaved: false },
                 }))
             })
             .collect()
     }
 
-    /// The store moved: what was typed, or a save answered. A value that changed adds its row to the log, but where an Undo put it back.
+    /// The store moved: what was typed, a save sent, or a save answered, whose change joins the log.
     fn limits_moved(&mut self, cx: &mut Context<Self>) {
-        let now = self.values(cx);
-        for (key, value) in &now {
-            let Some(was) = self.held.get(key) else { continue };
-            if was == value {
-                continue;
+        let logged: Vec<LimitChange> = self.logged.borrow_mut().drain(..).collect();
+        if let Some(vitals) = self.vitals.as_mut() {
+            for change in logged {
+                merge(&mut vitals.changes, change);
             }
-            if let Some(id) = self.undoing.remove(key) {
-                self.changes.retain(|change| change.id != id);
-                continue;
-            }
-            self.changes.insert(0, Change { id: self.next_id, who: YOU.into(), key: key.clone(), at: chrono::Utc::now().timestamp_millis(), from: was.clone(), to: value.clone() });
-            self.next_id += 1;
         }
-        self.held = now;
         self.settle(cx);
     }
 
     fn settle(&mut self, cx: &mut Context<Self>) {
         let limits = self.limits_now(cx);
-        if let Some(reading) = &self.reading {
-            self.faces = model::faces(reading, self.span, &limits);
-            self.short = model::short(reading, &limits);
+        if let Some(vitals) = &self.vitals {
+            self.faces = model::faces(vitals, &limits);
+            self.changes = model::log(&vitals.changes);
         }
         for change in &self.changes {
             if !self.undo_stops.contains_key(&change.id) {
@@ -274,33 +390,61 @@ impl VitalsScreen {
     /// r: the setting back to what ships.
     fn reset(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(key) = self.key_now(window, cx) else { return };
-        if self.limits.read(cx).setting(&key).is_some_and(|one| one.saved.is_some()) {
+        if self.limits.read(cx).setting(&key).is_some_and(|one| *crate::settings::limits::current(one) != one.default) {
             self.save(&key, None, window, cx);
         }
     }
 
-    /// u, or Undo on a row: the limit goes back to what it was before that change, and the row leaves the log once it has.
+    /// u, or Undo on a row: `change_limit` puts the limit back to what it was before that change, and the row leaves the log once
+    /// Fleet has. The line moves at once.
     pub(crate) fn undo(&mut self, id: Option<u64>, window: &mut Window, cx: &mut Context<Self>) {
         let id = id.or_else(|| self.undo_stops.iter().find(|(_, stop)| stop.is_focused(window)).map(|(id, _)| *id)).or_else(|| {
             let on_log = self.tiles.get(Tile::ALL.iter().position(|tile| *tile == Tile::Changes).unwrap_or(0)).is_some_and(|stop| stop.is_focused(window));
             on_log.then(|| self.changes.first().map(|change| change.id)).flatten()
         });
         let Some(change) = id.and_then(|id| self.changes.iter().find(|change| change.id == id)).cloned() else { return };
-        let Some(one) = self.limits.read(cx).setting(&change.key).cloned() else { return };
-        if *crate::settings::limits::current(&one) == change.from {
-            self.changes.retain(|row| row.id != change.id);
-            self.settle(cx);
+        if self.undoing.is_some() || self.limits.read(cx).saving.is_some() {
             return;
         }
-        self.undoing.insert(change.key.clone(), change.id);
-        let value = (change.from != one.default).then(|| change.from.clone());
-        self.save(&change.key, value, window, cx);
+        let key = change.key.clone();
+        self.pending.borrow_mut().insert(key.clone(), change.from.clone());
+        let sent = send(&self.source, &ChangeLimit { undo: Some(change.id), ..ChangeLimit::default() }, cx);
+        self.undoing = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = sent.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.pending.borrow_mut().remove(&key);
+                this.undoing = None;
+                match answer {
+                    Ok(changed) => {
+                        if let Some(vitals) = this.vitals.as_mut() {
+                            merge(&mut vitals.changes, changed.change);
+                        }
+                        let path = this.limits.read(cx).list.as_ref().map(|list| list.path.clone()).unwrap_or_default();
+                        let list = SettingsList { path, refused: None, settings: changed.limits };
+                        this.limits.update(cx, |limits, cx| limits.set_list(list, window, cx));
+                    }
+                    Err(refused) => {
+                        let said = refused.said.clone();
+                        this.limits.update(cx, |limits, cx| {
+                            limits.refused.insert(key.clone(), refused.said);
+                            cx.notify();
+                        });
+                        cx.defer(move |cx| crate::toasts::tell(said, cx));
+                    }
+                }
+                this.settle(cx);
+            });
+        }));
+        self.settle(cx);
     }
 
-    /// A span picked: the graphs draw it.
-    pub(crate) fn pick(&mut self, span: Span, cx: &mut Context<Self>) {
-        if span != self.span {
+    /// A span picked: the switch moves now, the graphs stay until Fleet answers for it. A press on the span shown after a failed
+    /// read asks again.
+    pub(crate) fn pick(&mut self, span: Span, window: &mut Window, cx: &mut Context<Self>) {
+        if span != self.span || self.failed.is_some() {
             self.span = span;
+            self.failed = None;
+            self.read(window, cx);
             self.settle(cx);
         }
     }
@@ -337,7 +481,7 @@ impl VitalsScreen {
             "vitals_reset" => self.reset(window, cx),
             "vitals_undo" => self.undo(None, window, cx),
             "vitals_span" => match Span::at(act.slot) {
-                Some(span) => self.pick(span, cx),
+                Some(span) => self.pick(span, window, cx),
                 None => cx.propagate(),
             },
             _ => cx.propagate(),
@@ -346,12 +490,14 @@ impl VitalsScreen {
 
     // ---- entering ----------------------------------------------------------------------------
 
-    /// Brought to the front: the keys go to the tile they were last on, and the reading is taken where none is held.
+    /// Brought to the front: the keys go to the tile they were last on, and Fleet is read where nothing is held for the span or a
+    /// gap in the stream may have lost a reading. What was added while the page was behind is drawn.
     pub fn enter(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.entered = true;
-        if self.reading.is_none() {
-            self.read(cx);
+        if self.vitals.as_ref().map(|held| held.span) != Some(self.span.wire()) || self.lost {
+            self.read(window, cx);
         }
+        self.settle(cx);
         let at = self.at;
         self.focus_tile(at, window, cx);
     }

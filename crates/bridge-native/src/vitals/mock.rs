@@ -1,11 +1,67 @@
-//! The Vitals page on fixtures: the day up to tonight's stall, 28 Nov 2026 04:00 to 04:45Z, the settings that limit it, and the
-//! changes made to them. The stall is a reading every 10 s, its last three minutes the load gate Job's own samples; the day before it
-//! is a reading a minute. Replaced by Fleet's reading when the route lands (`wire.rs`).
+//! The Vitals page on fixtures, as Fleet would answer `get_vitals` and `change_limit`: the day up to tonight's stall, 28 Nov 2026
+//! 04:00 to 04:45Z, the settings that limit it, and the changes made to them. The stall is a reading every 10 s, its last three
+//! minutes the load gate Job's own samples; the day before it is a reading a minute. The page draws these through the same path
+//! as Fleet's answers (`mod.rs`).
 
 use chrono::NaiveDate;
-use ipc::{Setting, SettingApplies, SettingKind, SettingValue, SettingsList};
+use ipc::{ChangeLimit, CompileCores, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
 
-use super::model::{Change, Reading, Sample};
+use super::model::Span;
+use crate::settings::wire::Refused;
+
+/// One reading as the fixtures work it out, before it is put as Fleet sends it.
+#[derive(Clone, Debug, Default)]
+struct Sample {
+    at: i64,
+    load1: f64,
+    load5: f64,
+    load15: f64,
+    busy: f64,
+    used: f64,
+    swap: f64,
+    compressed: f64,
+    pressure: f64,
+    running: f64,
+    waiting: f64,
+    /// In minutes.
+    longest: f64,
+    tokens: f64,
+    drones: f64,
+    disk: f64,
+    fleet: f64,
+    by_who: [f64; 4],
+}
+
+impl Sample {
+    fn wire(&self) -> VitalsReading {
+        let count = |value: f64| value.round().max(0.) as u32;
+        VitalsReading {
+            at_ms: self.at,
+            load1: Some(self.load1),
+            load5: Some(self.load5),
+            load15: Some(self.load15),
+            busy_cores: Some(self.busy),
+            pressure: Some(count(self.pressure)),
+            memory_used_gb: Some(self.used),
+            compressed_gb: Some(self.compressed),
+            swap_used_gb: Some(self.swap),
+            swap_total_gb: Some(SWAP_GB),
+            disk_free_gib: Some(self.disk),
+            fleet_cpu_percent: Some(self.fleet),
+            check_slots_in_use: count(self.running),
+            check_slots: CHECK_SLOTS,
+            checks_waiting: count(self.waiting),
+            longest_wait_seconds: (self.longest > 0.).then(|| (self.longest * 60.).round() as u64),
+            compiler_tokens_in_use: Some(count(self.tokens)),
+            compiler_pool: Some(CORES as u32 - 4),
+            drones_working: count(self.drones),
+            compile_cores: Some(CompileCores { armada_check: self.by_who[0], fleet_build: self.by_who[1], rust_analyzer: self.by_who[2], bare_cargo: self.by_who[3] }),
+        }
+    }
+}
+
+/// The machine's Check slots.
+const CHECK_SLOTS: u32 = 8;
 
 /// The scenarios that open on this page.
 pub const STALL: &str = "vitals-stall";
@@ -157,20 +213,94 @@ fn stall() -> Vec<Sample> {
     out
 }
 
-/// Tonight's reading: the day, then the stall, and the changes made to the limits.
-pub fn reading() -> Reading {
+/// Tonight's readings over `span`, as Fleet sends them: those inside it, thinned so a long span sends about as many as an hour.
+fn readings(span: VitalsSpan) -> Vec<VitalsReading> {
     let mut samples = day();
     samples.extend(stall());
-    Reading { samples, cores: CORES, memory_gb: MEMORY_GB, swap_gb: SWAP_GB, changes: changes() }
+    let end = samples.last().map_or(0, |last| last.at);
+    let from = end - span.reach_ms();
+    let mut kept: Vec<VitalsReading> = Vec::new();
+    for one in samples.iter().filter(|one| one.at >= from) {
+        if kept.last().is_none_or(|last| one.at - last.at_ms >= span.every_ms()) {
+            kept.push(one.wire());
+        }
+    }
+    kept
+}
+
+/// The gate at the stall: short for memory, pressure 2 at the level 2 it holds at, one Check at a time.
+fn gate() -> VitalsGate {
+    VitalsGate { short: Some(VitalsShort::Memory { level: 2, at: 2 }), while_short: 1 }
 }
 
 /// Three changes, newest first: the load gate Job's, then two of his.
-fn changes() -> Vec<Change> {
+fn changes() -> Vec<LimitChange> {
+    let change = |id: u64, by: LimitChangedBy, key: &str, at_ms: i64, from: i64, to: i64| LimitChange { id, at_ms, key: key.into(), from: SettingValue::Integer(from), to: SettingValue::Integer(to), by, undoes: None, undone_by: None };
+    let job = LimitChangedBy::Job { session_id: "6f2c4d1a-load-gate".into(), title: "Load gate".into() };
     vec![
-        Change { id: 3, who: "Load gate".into(), key: "limits.loadLimit".into(), at: tonight(3, 58, 0), from: SettingValue::Integer(0), to: SettingValue::Integer(24) },
-        Change { id: 2, who: super::model::YOU.into(), key: "limits.memorySparePercent".into(), at: tonight(1, 20, 0), from: SettingValue::Integer(10), to: SettingValue::Integer(15) },
-        Change { id: 1, who: super::model::YOU.into(), key: "limits.dronesAtOnce".into(), at: tonight(1, 20, 0) - 4 * 3_600_000 - 5 * 60_000, from: SettingValue::Integer(2), to: SettingValue::Integer(3) },
+        change(3, job, "limits.loadLimit", tonight(3, 58, 0), 0, 24),
+        change(2, LimitChangedBy::Owner, "limits.memorySparePercent", tonight(1, 20, 0), 10, 15),
+        change(1, LimitChangedBy::Owner, "limits.dronesAtOnce", tonight(1, 20, 0) - 4 * 3_600_000 - 5 * 60_000, 2, 3),
     ]
+}
+
+/// A Fleet that answers `get_vitals` and `change_limit` from the fixtures, keeping what was changed on it.
+pub struct MockVitals {
+    limits: Vec<Setting>,
+    changes: Vec<LimitChange>,
+    /// What settings.json held for a key before each change, by the change's id, so an Undo puts back the same.
+    held_before: std::collections::BTreeMap<u64, Option<SettingValue>>,
+    /// Every change it was asked for, oldest first.
+    pub asked: Vec<ChangeLimit>,
+}
+
+impl MockVitals {
+    pub fn new() -> MockVitals {
+        let limits = settings().settings;
+        let held_before = [(3, None), (2, Some(SettingValue::Integer(10))), (1, None)].into_iter().collect();
+        MockVitals { limits, changes: changes(), held_before, asked: Vec::new() }
+    }
+
+    /// `get_vitals` for `span`.
+    pub fn vitals(&self, span: Span) -> Vitals {
+        Vitals { span: span.wire(), readings: readings(span.wire()), cores: CORES as u32, memory_gb: Some(MEMORY_GB), limits: self.limits.clone(), gate: gate(), changes: self.changes.clone() }
+    }
+
+    /// `change_limit`, as Fleet checks and logs it, by the owner.
+    pub fn change(&mut self, ask: &ChangeLimit) -> Result<LimitChanged, Refused> {
+        self.asked.push(ask.clone());
+        let refused = |code: &str, said: String| Refused { key: ask.key.clone(), said, code: Some(code.into()) };
+        let (key, to, undoes) = match (ask, ask.undo) {
+            (ChangeLimit { key: Some(key), value: Some(value), undo: None }, _) => (key.clone(), Some(value.clone()), None),
+            (ChangeLimit { key: None, value: None, .. }, Some(id)) => {
+                let Some(undone) = self.changes.iter().find(|change| change.id == id) else { return Err(refused("fleet.limit_change_unknown", format!("No change {id} is logged"))) };
+                if undone.undone_by.is_some() {
+                    return Err(refused("fleet.limit_change_undone", format!("Change {id} was undone already")));
+                }
+                (undone.key.clone(), self.held_before.get(&id).cloned().flatten(), Some(id))
+            }
+            _ => return Err(refused("fleet.limit_change_asked", "Ask for a key and a value, or an undo".into())),
+        };
+        let Some(one) = self.limits.iter_mut().find(|one| one.key == key) else { return Err(refused("fleet.not_a_limit", format!("`{key}` is not a limit the Vitals page draws"))) };
+        if let (Some(SettingValue::Integer(n)), SettingKind::Integer { min, max, .. } | SettingKind::Seconds { min, max }) = (&to, &one.kind) {
+            if !(min..=max).contains(&n) {
+                return Err(refused("fleet.unacceptable_settings", format!("`{key}` takes {min} to {max}")));
+            }
+        }
+        let from = one.value.clone();
+        let was = one.saved.clone();
+        let value = to.clone().unwrap_or_else(|| one.default.clone());
+        one.value = value.clone();
+        one.saved = to;
+        let id = self.changes.iter().map(|change| change.id).max().unwrap_or(0) + 1;
+        let change = LimitChange { id, at_ms: chrono::Utc::now().timestamp_millis(), key, from, to: value, by: LimitChangedBy::Owner, undoes, undone_by: None };
+        if let Some(undone) = undoes.and_then(|undone| self.changes.iter_mut().find(|change| change.id == undone)) {
+            undone.undone_by = Some(id);
+        }
+        self.held_before.insert(id, was);
+        self.changes.insert(0, change.clone());
+        Ok(LimitChanged { change, limits: self.limits.clone() })
+    }
 }
 
 #[allow(clippy::too_many_arguments)]

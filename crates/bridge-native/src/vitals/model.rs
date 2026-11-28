@@ -1,12 +1,12 @@
-//! What the Vitals page draws, worked out from a reading and the limits as they stand on the page: each tile's state, its readings
-//! and its graph, and what the gate is doing now. Nothing here touches the screen. Once the wire lands Fleet works these out as a
-//! view, and this keeps only the drawing's part.
+//! What the Vitals page draws, worked out from Fleet's `get_vitals` and the limits as they stand on the page: each tile's state, its
+//! readings and its graph. What the gate is doing is Fleet's (`VitalsGate`), said here as the chip says it. Nothing here touches
+//! the screen.
 
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ipc::graph::Row;
-use ipc::SettingValue;
+use ipc::{LimitChange, LimitChangedBy, SettingValue, Vitals, VitalsReading, VitalsShort, VitalsSpan};
 use serde_json::{json, Value};
 
 use crate::graph::compile::{self, Chart};
@@ -46,59 +46,41 @@ impl Span {
         }
     }
 
-    fn reach(self) -> i64 {
-        match self {
-            Span::Quarter => 15 * 60_000,
-            Span::Hour => 60 * 60_000,
-            Span::Six => 6 * 60 * 60_000,
-            Span::Day => 24 * 60 * 60_000,
+    /// The span Fleet answered for.
+    pub fn of(span: VitalsSpan) -> Span {
+        match span {
+            VitalsSpan::Quarter => Span::Quarter,
+            VitalsSpan::Hour => Span::Hour,
+            VitalsSpan::Six => Span::Six,
+            VitalsSpan::Day => Span::Day,
         }
     }
 
-    /// The least time between two readings drawn, so a long span draws as many points as a short one.
-    fn every(self) -> i64 {
+    /// The span as `get_vitals` names it.
+    pub fn wire(self) -> VitalsSpan {
         match self {
-            Span::Quarter | Span::Hour => 0,
-            Span::Six => 60_000,
-            Span::Day => 5 * 60_000,
+            Span::Quarter => VitalsSpan::Quarter,
+            Span::Hour => VitalsSpan::Hour,
+            Span::Six => VitalsSpan::Six,
+            Span::Day => VitalsSpan::Day,
         }
+    }
+
+    /// The time between two ticks of every graph's time axis, in milliseconds, so the tiles tick alike whatever their y labels.
+    pub fn tick_every(self) -> f64 {
+        let minutes = match self {
+            Span::Quarter => 2.,
+            Span::Hour => 10.,
+            Span::Six => 60.,
+            Span::Day => 180.,
+        };
+        minutes * 60_000.
     }
 
     /// The span `vitals_span`'s slot is on.
     pub fn at(slot: u8) -> Option<Span> {
         Span::ALL.get(usize::from(slot)).copied()
     }
-}
-
-/// One reading of the machine.
-#[derive(Clone, Debug, Default)]
-pub struct Sample {
-    /// Milliseconds since the epoch.
-    pub at: i64,
-    pub load1: f64,
-    pub load5: f64,
-    pub load15: f64,
-    /// Cores busy, of the machine's.
-    pub busy: f64,
-    /// Memory in use and swap used, in GB.
-    pub used: f64,
-    pub swap: f64,
-    pub compressed: f64,
-    /// The macOS memory pressure level: 1 normal, 2 warning, 4 critical.
-    pub pressure: f64,
-    /// Checks running and waiting, and the longest wait in minutes.
-    pub running: f64,
-    pub waiting: f64,
-    pub longest: f64,
-    /// The compiler's tokens in use.
-    pub tokens: f64,
-    pub drones: f64,
-    /// GiB free on the slots' volume.
-    pub disk: f64,
-    /// Fleet's own process, in percent of a core.
-    pub fleet: f64,
-    /// Cores busy compiling, by who started it, in `WHO`'s order.
-    pub by_who: [f64; 4],
 }
 
 /// Who started a compile.
@@ -115,14 +97,40 @@ pub struct Change {
     pub to: SettingValue,
 }
 
-/// What the page reads: the machine over the last day, and the changes made to its limits.
-#[derive(Clone, Debug)]
-pub struct Reading {
-    pub samples: Vec<Sample>,
-    pub cores: f64,
-    pub memory_gb: f64,
-    pub swap_gb: f64,
-    pub changes: Vec<Change>,
+impl Change {
+    /// A row of Fleet's log, with who made it as the log column says it.
+    pub fn of(change: &LimitChange) -> Change {
+        let who = match &change.by {
+            LimitChangedBy::Owner => YOU.to_string(),
+            LimitChangedBy::Job { title, .. } => title.clone(),
+            LimitChangedBy::Agent => AGENT.to_string(),
+        };
+        Change { id: change.id, who, key: change.key.clone(), at: change.at_ms, from: change.from.clone(), to: change.to.clone() }
+    }
+}
+
+/// Who a change in the log is by, where an agent's door made it that Fleet could not place against a Job.
+pub const AGENT: &str = "An agent";
+
+/// The rows the change log draws, newest first: a change undone leaves it, and so does the Undo that put it back.
+pub fn log(changes: &[LimitChange]) -> Vec<Change> {
+    changes.iter().filter(|change| change.undone_by.is_none() && change.undoes.is_none()).map(Change::of).collect()
+}
+
+/// A reading of `vitals.changed` added to those held for `span`: those older than the span from it are dropped, and a long span is
+/// kept as thin as Fleet sends it, the newest standing in for the one before it until a step has passed.
+pub fn append(readings: &mut Vec<VitalsReading>, reading: VitalsReading, span: Span) {
+    if readings.last().is_some_and(|last| last.at_ms >= reading.at_ms) {
+        return;
+    }
+    let every = span.wire().every_ms();
+    let thin = readings.len() >= 2 && readings[readings.len() - 1].at_ms - readings[readings.len() - 2].at_ms < every;
+    if thin {
+        readings.pop();
+    }
+    let from = reading.at_ms - span.wire().reach_ms();
+    readings.push(reading);
+    readings.retain(|one| one.at_ms >= from);
 }
 
 /// The tiles, in the order they stand, two across.
@@ -324,54 +332,20 @@ pub struct Face {
     pub graphs: Vec<Graph>,
 }
 
-/// Why the gate holds Checks now.
-#[derive(Clone, Debug, PartialEq)]
-pub enum Short {
-    Memory { level: i64 },
-    Load { load: f64, limit: f64, window: i64 },
-}
-
-impl Short {
-    pub fn said(&self) -> String {
-        match self {
-            Short::Memory { level } => format!("Checks held: memory pressure {level}"),
-            Short::Load { load, limit, window } => format!("Checks held: load {} over {} ({window} min)", load.round(), limit.round()),
-        }
+/// What the chip says the gate does with the next Check: why it holds them, as Fleet read the newest reading.
+pub fn short_said(short: &VitalsShort) -> String {
+    match short {
+        VitalsShort::Memory { level, .. } => format!("Checks held: memory pressure {level}"),
+        VitalsShort::Load { load, limit, window_minutes } => format!("Checks held: load {load} over {limit} ({window_minutes} min)"),
     }
 }
 
-fn load_of(sample: &Sample, window: i64) -> f64 {
+fn load_of(reading: &VitalsReading, window: i64) -> Option<f64> {
     match window {
-        1 => sample.load1,
-        5 => sample.load5,
-        _ => sample.load15,
+        1 => reading.load1,
+        5 => reading.load5,
+        _ => reading.load15,
     }
-}
-
-/// What the gate reads now: short for memory first, then for load. None where it starts Checks.
-pub fn short(reading: &Reading, limits: &Limits) -> Option<Short> {
-    let last = reading.samples.last()?;
-    let level = limit(limits, "limits.memoryPressureLevel").at;
-    if level > 0. && last.pressure >= level {
-        return Some(Short::Memory { level: last.pressure as i64 });
-    }
-    let most = limit(limits, "limits.loadLimit").at;
-    let window = limit(limits, "limits.loadWindow").at as i64;
-    let load = load_of(last, window);
-    (most > 0. && load > most).then_some(Short::Load { load, limit: most, window })
-}
-
-/// The readings a span draws: those inside it, thinned so a long span draws about as many as an hour.
-fn within(samples: &[Sample], span: Span) -> Vec<&Sample> {
-    let Some(end) = samples.last().map(|last| last.at) else { return Vec::new() };
-    let from = end - span.reach();
-    let mut kept: Vec<&Sample> = Vec::new();
-    for one in samples.iter().filter(|one| one.at >= from) {
-        if kept.last().is_none_or(|last| one.at - last.at >= span.every()) {
-            kept.push(one);
-        }
-    }
-    kept
 }
 
 fn row(value: Value) -> Row {
@@ -409,18 +383,21 @@ fn chart_of(layers: Vec<Value>, rows: &[Row]) -> Option<Rc<Chart>> {
     compile::compile(&spec, rows, &BTreeMap::<String, Vec<Row>>::new()).ok().map(Rc::new)
 }
 
-/// The rows of each named series over the span.
-fn rows_of(samples: &[&Sample], series: &[(&str, fn(&Sample) -> f64)]) -> Vec<Row> {
-    samples.iter().flat_map(|one| series.iter().map(move |(name, read)| row(json!({"at": one.at, "v": read(one), "s": name})))).collect()
+/// What one series reads off a reading: nothing where the machine did not give that figure.
+type Read = fn(&VitalsReading) -> Option<f64>;
+
+/// The rows of each named series over the span, leaving out a figure not read.
+fn rows_of(readings: &[VitalsReading], series: &[(&str, Read)]) -> Vec<Row> {
+    readings.iter().flat_map(|one| series.iter().filter_map(move |(name, read)| read(one).map(|v| row(json!({"at": one.at_ms, "v": v, "s": name}))))).collect()
 }
 
 /// A graph of `series`, with a dashed rule at each limit given, and its keys.
 #[allow(clippy::too_many_arguments)]
-fn graph(id: &'static str, name: &str, measure: &str, samples: &[&Sample], series: &[(&str, fn(&Sample) -> f64)], fill: bool, step: bool, rules: &[(String, Limit)], tall: f32, note: Option<(usize, &'static str)>) -> Option<Graph> {
+fn graph(id: &'static str, name: &str, measure: &str, readings: &[VitalsReading], series: &[(&str, Read)], fill: bool, step: bool, rules: &[(String, Limit)], tall: f32, note: Option<(usize, &'static str)>) -> Option<Graph> {
     let names: Vec<&str> = series.iter().map(|(name, _)| *name).collect();
     let mut layers = vec![series_layer(fill, step, &names, measure)];
     layers.extend(rules.iter().map(|(_, limit)| rule_layer(limit.at)));
-    let chart = chart_of(layers, &rows_of(samples, series))?;
+    let chart = chart_of(layers, &rows_of(readings, series))?;
     let mut legend: Vec<Mark> = chart
         .series
         .iter()
@@ -431,157 +408,175 @@ fn graph(id: &'static str, name: &str, measure: &str, samples: &[&Sample], serie
     Some(Graph { id, chart, legend, unsaved: rules.iter().any(|(_, limit)| limit.unsaved), tall, name: name.to_string() })
 }
 
-// What each series reads off a sample.
-fn load1(one: &Sample) -> f64 {
+// What each series reads off a reading.
+fn load1(one: &VitalsReading) -> Option<f64> {
     one.load1
 }
-fn load5(one: &Sample) -> f64 {
+fn load5(one: &VitalsReading) -> Option<f64> {
     one.load5
 }
-fn load15(one: &Sample) -> f64 {
+fn load15(one: &VitalsReading) -> Option<f64> {
     one.load15
 }
-fn busy(one: &Sample) -> f64 {
-    one.busy
+fn busy(one: &VitalsReading) -> Option<f64> {
+    one.busy_cores
 }
-fn used(one: &Sample) -> f64 {
-    one.used
+fn used(one: &VitalsReading) -> Option<f64> {
+    one.memory_used_gb
 }
-fn swap(one: &Sample) -> f64 {
-    one.swap
+fn swap(one: &VitalsReading) -> Option<f64> {
+    one.swap_used_gb
 }
-fn pressure(one: &Sample) -> f64 {
-    one.pressure
+fn pressure(one: &VitalsReading) -> Option<f64> {
+    one.pressure.map(f64::from)
 }
-fn running(one: &Sample) -> f64 {
-    one.running
+fn running(one: &VitalsReading) -> Option<f64> {
+    Some(f64::from(one.check_slots_in_use))
 }
-fn waiting(one: &Sample) -> f64 {
-    one.waiting
+fn waiting(one: &VitalsReading) -> Option<f64> {
+    Some(f64::from(one.checks_waiting))
 }
-fn tokens(one: &Sample) -> f64 {
-    one.tokens
+fn tokens(one: &VitalsReading) -> Option<f64> {
+    one.compiler_tokens_in_use.map(f64::from)
 }
-fn drones(one: &Sample) -> f64 {
-    one.drones
+fn drones(one: &VitalsReading) -> Option<f64> {
+    Some(f64::from(one.drones_working))
 }
-fn disk(one: &Sample) -> f64 {
-    one.disk
+fn disk(one: &VitalsReading) -> Option<f64> {
+    one.disk_free_gib
 }
-fn fleet(one: &Sample) -> f64 {
-    one.fleet
+fn fleet(one: &VitalsReading) -> Option<f64> {
+    one.fleet_cpu_percent
 }
-fn who0(one: &Sample) -> f64 {
-    one.by_who[0]
+fn who0(one: &VitalsReading) -> Option<f64> {
+    one.compile_cores.map(|by| by.armada_check)
 }
-fn who1(one: &Sample) -> f64 {
-    one.by_who[1]
+fn who1(one: &VitalsReading) -> Option<f64> {
+    one.compile_cores.map(|by| by.fleet_build)
 }
-fn who2(one: &Sample) -> f64 {
-    one.by_who[2]
+fn who2(one: &VitalsReading) -> Option<f64> {
+    one.compile_cores.map(|by| by.rust_analyzer)
 }
-fn who3(one: &Sample) -> f64 {
-    one.by_who[3]
-}
-
-/// Every tile's face, for the span shown and the limits as the page stands on them.
-pub fn faces(reading: &Reading, span: Span, limits: &Limits) -> Vec<Face> {
-    let shown = within(&reading.samples, span);
-    let last = reading.samples.last().cloned().unwrap_or_default();
-    let cores = reading.cores;
-    Tile::ALL.iter().map(|tile| face(*tile, reading, &shown, &last, cores, limits)).collect()
+fn who3(one: &VitalsReading) -> Option<f64> {
+    one.compile_cores.map(|by| by.bare_cargo)
 }
 
-fn face(tile: Tile, reading: &Reading, shown: &[&Sample], last: &Sample, cores: f64, limits: &Limits) -> Face {
+/// The figures read off the newest reading, joined as a tile's sub-reading writes them; a figure not read leaves its part out.
+fn joined(parts: &[Option<String>]) -> String {
+    parts.iter().flatten().cloned().collect::<Vec<_>>().join(", ")
+}
+
+/// Every tile's face, for the readings Fleet sent for the span shown and the limits as the page stands on them.
+pub fn faces(vitals: &Vitals, limits: &Limits) -> Vec<Face> {
+    let last = vitals.readings.last().cloned().unwrap_or_default();
+    Tile::ALL.iter().map(|tile| face(*tile, vitals, &last, limits)).collect()
+}
+
+fn face(tile: Tile, vitals: &Vitals, last: &VitalsReading, limits: &Limits) -> Face {
+    let shown = vitals.readings.as_slice();
+    let cores = f64::from(vitals.cores);
     let none = |big: String, sub: String| Face { tile, state: None, big, sub, graphs: Vec::new() };
     match tile {
         Tile::Load => {
             let most = limit(limits, "limits.loadLimit");
             let window = limit(limits, "limits.loadWindow").at as i64;
             let read = load_of(last, window);
-            let mut series: Vec<(&str, fn(&Sample) -> f64)> = vec![("1 min", load1 as fn(&Sample) -> f64)];
+            let mut series: Vec<(&str, Read)> = vec![("1 min", load1 as Read)];
             if window == 5 {
                 series.push(("5 min", load5));
             }
             series.push(("15 min", load15));
             let read_at = series.iter().position(|(name, _)| *name == format!("{window} min"));
             let rules = if most.at > 0. { vec![(format!("Limit {}", figure(most.at)), most)] } else { Vec::new() };
-            let busy = graph("busy", "Busy cores", "Cores", shown, &[("Busy cores", busy as fn(&Sample) -> f64)], true, false, &[], 2., None);
+            let busy = graph("busy", "Busy cores", "Cores", shown, &[("Busy cores", busy as Read)], true, false, &[], 2., None);
             let graphs = graph("load", "Load", "Load", shown, &series, false, false, &rules, 3.5, read_at.map(|at| (at, "Gate reads"))).into_iter().chain(busy).collect();
+            let busy_said = last.busy_cores.map(|busy| format!("{busy:.1} of {} cores busy", figure(cores)));
             Face {
                 tile,
-                state: (most.at > 0.).then(|| State::of(read, most.at)),
-                big: format!("{read:.1}"),
-                sub: format!("{window} min load, {:.1} of {} cores busy", last.busy, figure(cores)),
+                state: read.filter(|_| most.at > 0.).map(|read| State::of(read, most.at)),
+                big: read.map(|read| format!("{read:.1}")).unwrap_or_default(),
+                sub: joined(&[Some(format!("{window} min load")), busy_said]),
                 graphs,
             }
         }
         Tile::Memory => {
             let spare = limit(limits, "limits.memorySparePercent");
             let level = limit(limits, "limits.memoryPressureLevel");
-            let most = Limit { at: reading.memory_gb * (1. - spare.at / 100.), unsaved: spare.unsaved };
-            let free = (reading.memory_gb - last.used) / reading.memory_gb * 100.;
-            let short = (level.at > 0. && last.pressure >= level.at) || free < spare.at;
-            let state = if short {
-                State::Over
-            } else if free < spare.at + 5. {
-                State::Near
-            } else {
-                State::Under
+            let most = vitals.memory_gb.map(|memory| Limit { at: memory * (1. - spare.at / 100.), unsaved: spare.unsaved });
+            let free = vitals.memory_gb.zip(last.memory_used_gb).map(|(memory, used)| (memory - used) / memory * 100.);
+            let pressed = last.pressure.map(|now| level.at > 0. && f64::from(now) >= level.at);
+            let state = match (pressed, free) {
+                (None, None) => None,
+                _ if pressed == Some(true) || free.is_some_and(|free| free < spare.at) => Some(State::Over),
+                _ if free.is_some_and(|free| free < spare.at + 5.) => Some(State::Near),
+                _ => Some(State::Under),
             };
-            let series: [(&str, fn(&Sample) -> f64); 2] = [("In use", used), ("Swap", swap)];
-            let used = graph("memory", "Memory in use and swap", "GB", shown, &series, false, false, &[(format!("In use limit {} GB", figure(most.at)), most)], 3.5, None);
+            let series: [(&str, Read); 2] = [("In use", used), ("Swap", swap)];
+            let rules: Vec<(String, Limit)> = most.map(|most| (format!("In use limit {} GB", figure(most.at)), most)).into_iter().collect();
+            let used = graph("memory", "Memory in use and swap", "GB", shown, &series, false, false, &rules, 3.5, None);
             let pressure_rules = if level.at > 0. { vec![(format!("Level {}", figure(level.at)), level)] } else { Vec::new() };
-            let pressure = graph("pressure", "Memory pressure", "Level", shown, &[("Pressure", pressure as fn(&Sample) -> f64)], false, true, &pressure_rules, 2., None);
+            let pressure = graph("pressure", "Memory pressure", "Level", shown, &[("Pressure", pressure as Read)], false, true, &pressure_rules, 2., None);
+            let in_use = last.memory_used_gb.map(|used| match vitals.memory_gb {
+                Some(memory) => format!("{} of {} GB", figure(used), figure(memory)),
+                None => format!("{} GB", figure(used)),
+            });
+            let swapped = last.swap_used_gb.map(|swap| match last.swap_total_gb {
+                Some(total) => format!("swap {} of {} GB", figure(swap), figure(total)),
+                None => format!("swap {} GB", figure(swap)),
+            });
             Face {
                 tile,
-                state: Some(state),
-                big: format!("Pressure {}", figure(last.pressure)),
-                sub: format!("{} of {} GB, {} GB compressed, swap {} of {} GB", figure(last.used), figure(reading.memory_gb), figure(last.compressed), figure(last.swap), figure(reading.swap_gb)),
+                state,
+                big: last.pressure.map(|now| format!("Pressure {now}")).unwrap_or_default(),
+                sub: joined(&[in_use, last.compressed_gb.map(|compressed| format!("{} GB compressed", figure(compressed))), swapped]),
                 graphs: used.into_iter().chain(pressure).collect(),
             }
         }
         Tile::Checks => {
             let at_once = limit(limits, "limits.checksAtOnce");
             let while_short = limit(limits, "limits.checksWhileShort");
-            let series: [(&str, fn(&Sample) -> f64); 2] = [("Running", running), ("Waiting", waiting)];
+            let series: [(&str, Read); 2] = [("Running", running), ("Waiting", waiting)];
             let rules = [(format!("At once {}", figure(at_once.at)), at_once), (format!("While short {}", figure(while_short.at)), while_short)];
-            let state = if last.running > at_once.at {
+            let (now, waits) = (f64::from(last.check_slots_in_use), f64::from(last.checks_waiting));
+            let state = if now > at_once.at {
                 State::Over
-            } else if last.waiting > 0. {
+            } else if waits > 0. {
                 State::Near
             } else {
                 State::Under
             };
-            let sub = if last.waiting > 0. { format!("{} waiting, longest {} min", figure(last.waiting), last.longest.round() as i64) } else { "None waiting".into() };
-            Face { tile, state: Some(state), big: format!("{} running", figure(last.running)), sub, graphs: graph("checks", "Checks running and waiting", "Checks", shown, &series, false, true, &rules, 3.5, None).into_iter().collect() }
+            let longest = last.longest_wait_seconds.map(|seconds| format!("longest {} min", (seconds as f64 / 60.).round() as i64));
+            let sub = if waits > 0. { joined(&[Some(format!("{} waiting", figure(waits))), longest]) } else { "None waiting".into() };
+            Face { tile, state: Some(state), big: format!("{} running", figure(now)), sub, graphs: graph("checks", "Checks running and waiting", "Checks", shown, &series, false, true, &rules, 3.5, None).into_iter().collect() }
         }
         Tile::Compiler => {
             let kept = limit(limits, "limits.compilerCoresKeptBack");
             let pool = Limit { at: (cores - kept.at).max(0.), unsaved: kept.unsaved };
-            let series: [(&str, fn(&Sample) -> f64); 1] = [("Tokens in use", tokens)];
+            let series: [(&str, Read); 1] = [("Tokens in use", tokens)];
+            let held = last.compiler_tokens_in_use.map(f64::from);
             Face {
                 tile,
-                state: Some(State::of(last.tokens, pool.at)),
-                big: format!("{} of {}", figure(last.tokens), figure(pool.at)),
+                state: held.map(|held| State::of(held, pool.at)),
+                big: held.map(|held| format!("{} of {}", figure(held), figure(pool.at))).unwrap_or_default(),
                 sub: format!("Pool: {} cores less {} kept back", figure(cores), figure(kept.at)),
                 graphs: graph("compiler", "Compiler tokens in use", "Tokens", shown, &series, true, true, &[(format!("Pool {}", figure(pool.at)), pool)], 3.5, None).into_iter().collect(),
             }
         }
         Tile::Drones => {
             let most = limit(limits, "limits.dronesAtOnce");
-            let state = if last.drones > most.at {
+            let now = f64::from(last.drones_working);
+            let state = if now > most.at {
                 State::Over
-            } else if last.drones >= most.at {
+            } else if now >= most.at {
                 State::Near
             } else {
                 State::Under
             };
-            let series: [(&str, fn(&Sample) -> f64); 1] = [("Running", drones)];
+            let series: [(&str, Read); 1] = [("Running", drones)];
             Face {
                 tile,
                 state: Some(state),
-                big: format!("{} of {}", figure(last.drones), figure(most.at)),
+                big: format!("{} of {}", figure(now), figure(most.at)),
                 sub: "Drones running".into(),
                 graphs: graph("drones", "Drones running", "Drones", shown, &series, false, true, &[(format!("At once {}", figure(most.at)), most)], 3.5, None).into_iter().collect(),
             }
@@ -589,26 +584,29 @@ fn face(tile: Tile, reading: &Reading, shown: &[&Sample], last: &Sample, cores: 
         Tile::Disk => {
             let floor = limit(limits, "limits.diskFloorGib");
             let reclaim = limit(limits, "limits.diskReclaimFloorGib");
-            let state = if last.disk < floor.at {
-                State::Over
-            } else if last.disk < reclaim.at {
-                State::Near
-            } else {
-                State::Under
-            };
-            let series: [(&str, fn(&Sample) -> f64); 1] = [("Free", disk)];
+            let state = last.disk_free_gib.map(|free| {
+                if free < floor.at {
+                    State::Over
+                } else if free < reclaim.at {
+                    State::Near
+                } else {
+                    State::Under
+                }
+            });
+            let series: [(&str, Read); 1] = [("Free", disk)];
             let rules = [(format!("Keep free {} GiB", figure(floor.at)), floor), (format!("Reclaim under {} GiB", figure(reclaim.at)), reclaim)];
-            Face { tile, state: Some(state), big: format!("{} GiB", figure(last.disk)), sub: "Free on the slots' volume".into(), graphs: graph("disk", "Disk free", "GiB", shown, &series, true, false, &rules, 3.5, None).into_iter().collect() }
+            Face { tile, state, big: last.disk_free_gib.map(|free| format!("{} GiB", figure(free))).unwrap_or_default(), sub: "Free on the slots' volume".into(), graphs: graph("disk", "Disk free", "GiB", shown, &series, true, false, &rules, 3.5, None).into_iter().collect() }
         }
         Tile::FleetCpu => {
-            let series: [(&str, fn(&Sample) -> f64); 1] = [("Fleet", fleet)];
-            Face { tile, state: None, big: format!("{}%", last.fleet.round() as i64), sub: "Fleet's own process".into(), graphs: graph("fleet-cpu", "Fleet CPU", "Percent of a core", shown, &series, true, false, &[], 3.5, None).into_iter().collect() }
+            let series: [(&str, Read); 1] = [("Fleet", fleet)];
+            Face { tile, state: None, big: last.fleet_cpu_percent.map(|cpu| format!("{}%", cpu.round() as i64)).unwrap_or_default(), sub: "Fleet's own process".into(), graphs: graph("fleet-cpu", "Fleet CPU", "Percent of a core", shown, &series, true, false, &[], 3.5, None).into_iter().collect() }
         }
         Tile::CompileCpu => {
-            let series: [(&str, fn(&Sample) -> f64); 4] = [(WHO[0], who0), (WHO[1], who1), (WHO[2], who2), (WHO[3], who3)];
-            let total: f64 = last.by_who.iter().sum();
-            let most = last.by_who.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(at, cores)| format!("Most: {} {:.1}", WHO[at], cores)).unwrap_or_default();
-            Face { tile, state: None, big: format!("{total:.1} cores"), sub: most, graphs: graph("compile-cpu", "Compile CPU by who started it", "Cores", shown, &series, true, false, &[], 3.5, None).into_iter().collect() }
+            let series: [(&str, Read); 4] = [(WHO[0], who0), (WHO[1], who1), (WHO[2], who2), (WHO[3], who3)];
+            let by_who = last.compile_cores.map(|by| [by.armada_check, by.fleet_build, by.rust_analyzer, by.bare_cargo]);
+            let total = by_who.map(|by| by.iter().sum::<f64>());
+            let most = by_who.and_then(|by| by.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(at, cores)| format!("Most: {} {:.1}", WHO[at], cores))).unwrap_or_default();
+            Face { tile, state: None, big: total.map(|total| format!("{total:.1} cores")).unwrap_or_default(), sub: most, graphs: graph("compile-cpu", "Compile CPU by who started it", "Cores", shown, &series, true, false, &[], 3.5, None).into_iter().collect() }
         }
         Tile::Changes | Tile::Unread => none(String::new(), String::new()),
     }
