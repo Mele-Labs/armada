@@ -85,7 +85,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
     let post = *method == Method::POST;
     match path {
         // `/events` is cut to what the phone sees by `crate::sockets`, which knows the door it was asked through.
-        "/alerts" | "/events" | "/models" | "/plan_usage" | "/queued" | "/sessions/kept_styles" if get => Some(Ruling::Passes),
+        "/alerts" | "/events" | "/features" | "/models" | "/plan_usage" | "/queued" | "/sessions/kept_styles" if get => Some(Ruling::Passes),
         // Only acts waiting for another Mac, which holds nothing but what it shared.
         "/queued/take_back" if post => Some(Ruling::Passes),
         "/sessions" if get => Some(Ruling::Jobs),
@@ -310,6 +310,7 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/terminal/list"), Some(Ruling::JobInQuery));
         assert_eq!(ruling(&Method::POST, "/sessions/run/write"), Some(Ruling::RunInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
+        assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::Passes));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");
         assert_eq!(ruling(&Method::POST, "/sessions"), None);
     }

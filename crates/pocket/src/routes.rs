@@ -183,6 +183,8 @@ pub fn router(gateway: Gateway) -> Router {
         .route("/api/fleet/build/change", post(forward::forward))
         // Bridge's model list reads Fleet's `/models` too, so the path maps as it is.
         .route("/api/models", get(forward::forward))
+        // A project's features, which a Job's message box offers on `@`: Fleet's `/features?project=`, as it is.
+        .route("/api/features", get(forward::forward))
         // A long Job's thread is mostly repeated JSON: gzip takes its newest rows from 768 KB to 96 KB.
         .layer(CompressionLayer::new().gzip(true))
         .merge(plain)
