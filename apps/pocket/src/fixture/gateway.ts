@@ -236,6 +236,8 @@ export function answer(
     if (path === "/api/sessions/dispatch") return dispatched(mac, sent as unknown as OperatorBody);
     if (path === "/api/sessions/items/answer")
       return itemsAnswered(mac, sent as unknown as AnswerItems);
+    if (path === "/api/operator/page/answer")
+      return operatorAnswered(mac, String(sent?.["id"] ?? ""));
     if (path === "/api/queued/take_back") return tookBack(mac, String(sent?.["id"] ?? ""));
     if (path === "/api/sessions")
       return json(
@@ -367,6 +369,25 @@ const drop = (record: SessionRecord, item: string) =>
 const push = (thread: SessionThread, row: SessionRow) => thread.rows.push(row);
 
 /** `answer_items`: each item taken off its Job's list, or refused as Fleet refuses one it no longer waits on. */
+/** `operator_answer`: the card is settled and leaves the list. */
+function operatorAnswered(mac: FixtureMac, id: string): Answered {
+  const left = (mac.cards ?? []).filter(
+    (one) => one.answer.op !== "operator_answer" || one.answer.id !== id,
+  );
+  if (left.length === (mac.cards ?? []).length)
+    return json(
+      {
+        code: "fleet.operator_not_found",
+        message: "No open item has that id.",
+      },
+      404,
+    );
+  mac.cards = left;
+  return json({
+    page: {},
+  });
+}
+
 function itemsAnswered(mac: FixtureMac, sent: AnswerItems): Answered {
   return json({
     outcomes: sent.items.map((one) => {

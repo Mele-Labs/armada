@@ -17,7 +17,7 @@ use api::Refusal;
 use ipc::operator_page::item_kept;
 use ipc::operator_page::OperatorFeedKind;
 use ipc::operator_talk::{OperatorSaid, OperatorTalk, OperatorTalkLine, TalkToOperator};
-use ipc::{SessionTag, SessionUpload, CardOption, CardRaised, CardRevised, OperatorCardSettled, Instant, OperatorCard, RaiseCard, ReportCard, ReviseCard, SettleCard, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
+use ipc::{SessionTag, SessionUpload, CardOption, CardRaised, CardRevised, ItemForm, OperatorCardSettled, Instant, OperatorCard, RaiseCard, ReportCard, ReviseCard, SettleCard, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 use store::KeptTurn;
 
 use super::fleet_cards::FleetCardKind;
@@ -81,6 +81,19 @@ where
         Ok(())
     }
 
+    /// The body of a card: the artifact `named` that the Operator's session `raiser` holds, by its id or its title, as
+    /// `waiting_for` resolves one, and the part of it drawn as To review draws an item's. Refused naming the artifacts
+    /// it holds, and where the artifact holds only words or a prototype.
+    async fn card_form(&self, raiser: &str, named: &str) -> Result<ItemForm, Refusal> {
+        let id = self.artifact_named(raiser, named).await?;
+        let artifact = self.artifact_held(raiser, &id).await?;
+        crate::session_host::to_review::body_of(&artifact).ok_or_else(|| {
+            self.card_refused(&format!(
+                "`{named}` holds only words or a prototype, which no card draws. Draw it with show_sketch, or add takes, a table or buttons with add_part"
+            ))
+        })
+    }
+
     /// The repository named, as its manifest's id: its folder's name, or the id itself.
     pub(super) fn repository_id_of(&self, name: &str) -> Option<String> {
         self.repositories().hosted().into_iter().find_map(|one| {
@@ -139,6 +152,10 @@ where
                 return Err(self.card_refused(&format!("{} is no Job Fleet knows", session.as_str())));
             }
         }
+        let form = match card.artifact.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
+            Some(named) => Some(self.card_form(&raiser, named).await?),
+            None => None,
+        };
         let at = self.now();
         let id = format!("{CARD}{}", crate::session_host::new_id());
         let item = WaitingItem {
@@ -161,7 +178,7 @@ where
             artifact: None,
             goal_met: None,
         };
-        let shown = OperatorCard { kind: card.kind, talk_of: card.talk_of.clone(), sessions: card.sessions.clone(), picked: None, steps: Vec::new(), returned: None };
+        let shown = OperatorCard { kind: card.kind, talk_of: card.talk_of.clone(), sessions: card.sessions.clone(), picked: None, steps: Vec::new(), returned: None, form };
         let row = KeptTurn {
             item: id,
             manifest_id,
@@ -190,7 +207,7 @@ where
 
     /// `revise_card`.
     pub(crate) async fn card_revised(self: &Arc<Self>, caller: Option<api::Caller>, revise: ReviseCard) -> Result<CardRevised, Refusal> {
-        self.operator_called(caller)?;
+        let raiser = self.operator_called(caller)?;
         let row = self.card_open(&revise.card).await?;
         let mut item = ipc::operator_page::item_read(&row.body).ok_or_else(|| self.ledger_unnamed("a card that reads"))?;
         let read = match revise.read.as_deref().map(str::trim) {
@@ -204,9 +221,19 @@ where
             item.options = options_of(options);
             pick = options.first().map(|one| one.label.trim().to_string());
         }
+        let form = match revise.artifact.as_deref().map(str::trim).filter(|named| !named.is_empty()) {
+            Some(named) => Some(self.card_form(&raiser, named).await?),
+            None => None,
+        };
         let kept = self.store().lock().await.revise_operator_turn(row.n, &item_kept(&item), read.as_deref(), pick.as_deref()).map_err(|why| self.ledger_fault(why))?;
         if !kept {
             return Err(self.card_open(&revise.card).await.err().unwrap_or_else(|| self.card_refused("the card was settled first")));
+        }
+        if let Some(form) = form {
+            let card = row.card.as_deref().and_then(|text| ipc::decode::<OperatorCard>("a card", text.as_bytes()).ok());
+            if let Some(card) = card.and_then(|card| ipc::encode(&OperatorCard { form: Some(form), ..card }).ok()) {
+                self.store().lock().await.revise_operator_card(row.n, &card).map_err(|why| self.ledger_fault(why))?;
+            }
         }
         self.operator_page_changed();
         Ok(CardRevised { card: revise.card })

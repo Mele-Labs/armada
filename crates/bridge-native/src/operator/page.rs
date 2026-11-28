@@ -734,6 +734,13 @@ impl OperatorPageView {
         }
         let Some(turn) = self.target().cloned() else { return };
         let Some(at) = digit.checked_sub(1) else { return };
+        // Takes in its form are the card's options: the digit picks the take in that place.
+        if let Some(takes) = face::takes_of(&turn) {
+            if let Some(option) = takes.get(at).and_then(|take| face::option_of_take(&turn, &take.id)) {
+                self.settle_option(&turn.id, &option, cx);
+            }
+            return;
+        }
         if face::chooses(&turn) {
             if let Some(option) = turn.item.options.get(at) {
                 self.settle_option(&turn.id, &option.label.clone(), cx);
@@ -752,6 +759,43 @@ impl OperatorPageView {
         let Some(session_id) = turn.session_id.clone() else { return };
         let read = turn.read.as_ref().map(|read| (SharedString::from(read.read.clone()), Some(read.pick.trim()).filter(|pick| !pick.is_empty()).map(|pick| SharedString::from(pick.to_string()))));
         cx.emit(Opened::Review(ipc::ItemRef { session_id, item: turn.item.id.clone() }, read));
+    }
+
+    /// A press on card `id`'s form: a take settles the card with its option, the page opens in the Review panel over the
+    /// page as a Job's page part opens, and a button is pressed as a Job's buttons part presses it.
+    pub fn form_act(&mut self, id: &str, act: crate::to_review_form::FormAct, _window: &mut Window, cx: &mut Context<Self>) {
+        use crate::to_review_form::FormAct;
+        let Some(turn) = self.items().iter().find(|turn| turn.id == id).cloned() else { return };
+        let Some(form) = face::form_of(&turn).cloned() else { return };
+        match act {
+            FormAct::Pick { take } => {
+                if let Some(option) = face::option_of_take(&turn, &take) {
+                    self.settle_option(id, &option, cx);
+                }
+            }
+            FormAct::OpenPage { .. } => {
+                if let Some(session_id) = self.session_id() {
+                    cx.emit(Opened::Review(ipc::ItemRef { session_id, item: form.artifact }, None));
+                }
+            }
+            FormAct::Press { action } => {
+                let Some(session_id) = self.session_id() else { return };
+                let press = ipc::PressPageAction { session_id, artifact: form.artifact, revision: form.part.revision, action, words: None };
+                self.refused = None;
+                let task = self.wire.press(press, cx);
+                let id = id.to_string();
+                let task = cx.spawn(async move |this, cx| {
+                    let pressed = task.await;
+                    let _ = this.update(cx, |this, cx| {
+                        if let Err(why) = pressed {
+                            this.refused = Some((id, why.into()));
+                            cx.notify();
+                        }
+                    });
+                });
+                self.track(task);
+            }
+        }
     }
 
     /// The card settles at once on the option named.
@@ -1446,7 +1490,7 @@ impl OperatorPageView {
 
     /// Move the mock Fleet to a named scene: the Operator answers the talk and raises a card in it (`said`), says more in
     /// it (`replies`), a new card joins the queue (`arrives`) or comes where nothing was in front (`front-arrives`), three join at once (`raised`), the next answer is refused (`refuse`) or its
-    /// reply lost (`lose`), the next change of what it does unasked is refused (`acts-refused`), or it is switched off
+    /// reply lost (`lose`), four cards come with each kind of form (`forms`), the next change of what it does unasked is refused (`acts-refused`), or it is switched off
     /// (`off`). One scene only scrolls the page: `top`, back to the card.
     pub fn scene(&mut self, name: &str, cx: &mut Context<Self>) -> Result<(), String> {
         match name {
@@ -1517,6 +1561,20 @@ impl OperatorPageView {
                 mock.returns().ok_or("no card is being worked on")?;
                 let page = mock.page.clone();
                 self.set_page(page, cx);
+            }
+            // Four cards come in front, one in each way a card's body is drawn, the picture first.
+            "forms" => {
+                let ids = mock.forms();
+                let page = mock.page.clone();
+                if let Some(seen) = self.seen.as_mut() {
+                    seen.extend(ids.iter().cloned());
+                }
+                self.set_page(page, cx);
+                if let Some(first) = ids.first() {
+                    self.bring(first, cx);
+                }
+                self.fresh.clear();
+                self.unfolded = true;
             }
             "raised" => {
                 mock.raised();
@@ -2362,6 +2420,78 @@ mod tests {
         cx.run_until_parked();
         assert!(drawn(cx, gpui::Role::Alert, "Not restarted: Settings are locked"));
         assert!(drawn(cx, gpui::Role::Button, "Restart the Operator"));
+    }
+
+    /// The walk's four cards with a form in front, picture first, with the takes card's options put in the other order, so a
+    /// take's place names another option than its title does.
+    fn forms_in_front(page: &Entity<OperatorPageView>, cx: &mut VisualTestContext) {
+        page.update(cx, |page, cx| {
+            page.scene("forms", cx).expect("a scene");
+            let mock = page.mock_fleet().expect("the walk's Fleet");
+            let takes = mock.page.turn.iter_mut().find(|turn| turn.id == "turn:61").expect("the takes card");
+            takes.item.options.reverse();
+            let reordered = mock.page.clone();
+            page.set_page(reordered, cx);
+        });
+        redraw(cx);
+    }
+
+    #[gpui::test]
+    fn a_card_whose_form_is_takes_draws_tiles_for_its_options_and_a_pick_answers_with_the_option_of_its_title(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        page.update(cx, |page, cx| page.bring("turn:61", cx));
+        redraw(cx);
+        let buttons = names(cx, gpui::Role::Button);
+        assert!(["Pick Header, My pick", "Pick Tab bar", "Pick Both"].iter().all(|tile| buttons.iter().any(|one| one == tile)), "{buttons:?}");
+        assert!(!buttons.iter().any(|one| one.starts_with("Header, ") || one.starts_with("Both, ")), "the tiles stand in the option rows' place: {buttons:?}");
+        press_on(cx, gpui::Role::Button, "Pick Both");
+        page.update(cx, |page, _| {
+            let pressed = page.mock_fleet().expect("the walk's Fleet").pressed.clone();
+            assert_eq!((pressed[0].id.as_str(), pressed[0].option.as_deref()), ("turn:61", Some("Both")), "Both is the first option now, and the third take");
+        });
+    }
+
+    #[gpui::test]
+    fn a_digit_on_a_card_whose_form_is_takes_picks_the_take_in_that_place(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        page.update(cx, |page, cx| {
+            page.bring("turn:61", cx);
+            page.digit(1, cx);
+        });
+        cx.run_until_parked();
+        page.update(cx, |page, _| {
+            let pressed = page.mock_fleet().expect("the walk's Fleet").pressed.clone();
+            assert_eq!(pressed[0].option.as_deref(), Some("Header"), "1 is the first take, Header, wherever its option stands");
+        });
+    }
+
+    #[gpui::test]
+    fn a_card_whose_form_is_a_picture_draws_it_over_its_read_and_keeps_its_options(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        assert_eq!(front(&page, cx), "turn:60");
+        assert!(drawn(cx, gpui::Role::Image, "Picture"));
+        assert!(drawn(cx, gpui::Role::Paragraph, "To review sits in the header beside the Jobs list. One press opens it from any screen."));
+        assert!(drawn(cx, gpui::Role::Button, "Ship it, Lands today"));
+    }
+
+    #[gpui::test]
+    fn a_card_without_a_form_draws_its_read_and_option_rows_as_before(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        redraw(cx);
+        let turn = page.read_with(cx, |page, _| page.open_item().cloned().expect("a card in front"));
+        assert!(face::form_of(&turn).is_none());
+        let buttons = names(cx, gpui::Role::Button);
+        for option in &turn.item.options {
+            let cost = option.description.clone().filter(|said| !said.is_empty()).map(SharedString::from);
+            let name = super::super::card::option_name(&option.label.clone().into(), cost.as_ref());
+            assert!(buttons.contains(&name), "{name} is an option row: {buttons:?}");
+        }
+        assert!(!buttons.iter().any(|one| one.starts_with("Pick ")), "no tiles: {buttons:?}");
+        assert!(names(cx, gpui::Role::Paragraph).is_empty(), "My read stands where it stood, not under a form");
+        assert!(!drawn(cx, gpui::Role::Image, "Picture") && !drawn(cx, gpui::Role::Table, "Table"));
     }
 
     /// A press on a labelled element, found where it was drawn.

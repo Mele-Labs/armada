@@ -195,6 +195,14 @@ impl Store {
             .map_err(failed("revising a card of the person's Your turn"))
     }
 
+    /// What open card `n` carries, `ipc::OperatorCard` as JSON. `false` where it is settled or not there.
+    pub fn revise_operator_card(&mut self, n: i64, card: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute("UPDATE operator_turn SET card = ?2 WHERE n = ?1 AND settled_at IS NULL", params![n, card])
+            .map(|changed| changed > 0)
+            .map_err(failed("revising a card of the person's Your turn"))
+    }
+
     /// Open card `n` picked with `option` at `at`: what came back before is cleared and so are the steps.
     /// `false` where it is settled, not there, or picked and not come back.
     pub fn pick_operator_turn(&mut self, n: i64, option: &str, at: &str) -> Result<bool, WriteError> {
