@@ -4021,6 +4021,8 @@ pub struct JobsScreen {
     home: Option<Entity<crate::operator::page::OperatorPageView>>,
     /// The home that stands in the page's place while the Operator is off, and the redraw it asks for when that changes.
     home_blocks: Option<(Entity<crate::home::HomeScreen>, Subscription)>,
+    /// To review, where a walk puts it in the page's place: drawn there while no Job is open, ahead of the page and the home.
+    to_review: Option<Entity<crate::to_review::ToReviewList>>,
     _drawn_with: Subscription,
 }
 
@@ -4159,7 +4161,7 @@ impl JobsScreen {
             view,
             left,
             handle: cx.focus_handle(),
-            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, home_blocks: None, _drawn_with: drawn_with }
+            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, home_blocks: None, to_review: None, _drawn_with: drawn_with }
     }
 
     pub fn within(&self) -> &FocusHandle {
@@ -4194,12 +4196,21 @@ impl JobsScreen {
         cx.notify();
     }
 
+    /// To review stands in the page's place while no Job is open. Only the walk `to-review` sets it until he approves the look.
+    pub(crate) fn set_to_review(&mut self, list: Entity<crate::to_review::ToReviewList>, cx: &mut Context<Self>) {
+        self.to_review = Some(list);
+        cx.notify();
+    }
+
     /// Leave the open Job for the Operator's page, with the keys on the page. False where no Job is open or there is no page to go to.
     pub(crate) fn leave_job(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.list.update(cx, |list, cx| list.close_job(cx)) {
             return false;
         }
-        if let Some(home) = &self.home {
+        if let Some(list) = &self.to_review {
+            let keys = list.read(cx).focus.clone();
+            window.focus(&keys, cx);
+        } else if let Some(home) = &self.home {
             let keys = home.read(cx).focus.clone();
             window.focus(&keys, cx);
         }
@@ -4238,9 +4249,10 @@ impl JobsScreen {
             .flex()
             .flex_col()
             .children(hosts.then(|| div().absolute().size_full().invisible().child(self.view.clone())))
-            .child(match self.home_blocks.as_ref().filter(|(blocks, _)| blocks.read(cx).is_up(cx)) {
-                Some((blocks, _)) => div().flex_1().min_h_0().child(blocks.clone()),
-                None => div().flex_1().min_h_0().child(page),
+            .child(match (&self.to_review, self.home_blocks.as_ref().filter(|(blocks, _)| blocks.read(cx).is_up(cx))) {
+                (Some(list), _) => div().flex_1().min_h_0().child(list.clone()),
+                (None, Some((blocks, _))) => div().flex_1().min_h_0().child(blocks.clone()),
+                (None, None) => div().flex_1().min_h_0().child(page),
             })
             .into_any_element()
     }

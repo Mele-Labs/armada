@@ -28,6 +28,7 @@ pub mod strip_marks;
 pub mod run_commands;
 pub mod terminal;
 pub mod title_bar;
+pub mod to_review;
 pub mod toasts;
 pub mod window;
 
@@ -246,6 +247,8 @@ pub enum Screen {
     Reviews,
     /// The Cockpit as the app opens it: the Jobs list with the Operator's page at its right until a Job is opened.
     Cockpit,
+    /// The Cockpit with To review in the page's place, on `to_review/mock.rs`.
+    ToReview,
 }
 
 /// The Operator's precedent walk: the follows line on the first card, Ruled's first row, and its Undo.
@@ -2584,6 +2587,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Cockpit,
         scenario: "jobs-many",
         steps: cockpit::HOME_STEPS,
+    },
+    Walk {
+        name: "to-review",
+        title: "To review: what waits on you across the Jobs, answered in place",
+        screen: Screen::ToReview,
+        scenario: "jobs-many",
+        steps: to_review::STEPS,
     },
     Walk {
         name: "operator-page",

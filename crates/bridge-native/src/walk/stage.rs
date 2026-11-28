@@ -122,6 +122,25 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
             }
+            Screen::ToReview => {
+                super::strip_marks::leave(cx);
+                crate::titlebar::scenes::begin(cx);
+                let records = crate::mock::jobs(walk.scenario)?;
+                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
+                let back = list.read(cx).focus_handle().clone();
+                let threads = crate::mock::threads(walk.scenario)?;
+                let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
+                let review = cx.new(|cx| {
+                    let mut review = crate::to_review::ToReviewList::mock(cx);
+                    review.leave_to(back);
+                    review
+                });
+                jobs.update(cx, |jobs, cx| jobs.set_to_review(review.clone(), cx));
+                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_cockpit(jobs, window, cx));
+                let focus = Focus { keys: review.read(cx).focus.clone(), within: held.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: held.into(), focus })
+            }
             Screen::App => {
                 super::strip_marks::leave(cx);
                 if walk.scenario == "project-filter" {
