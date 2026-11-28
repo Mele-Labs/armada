@@ -1,0 +1,11 @@
+apps/pocket/src/wire/session-activity.ts
+crates/adapter-traits/src/event.rs
+crates/adapters/src/tests/background_task.rs
+crates/adapters/src/transcript.rs
+crates/fleet/src/session_host/activity.rs
+crates/fleet/src/session_host/backgrounding.rs
+crates/fleet/src/session_host/mod.rs
+crates/fleet/src/session_host/tailing.rs
+crates/ipc/src/lib.rs
+crates/ipc/src/session_activity.rs
+crates/ipc/src/tests/session_activity.rs

@@ -25,6 +25,8 @@ rows = []
 for (st, tree, rep, step), atts in sorted(groups.items()):
     wall = user = sys_ = queue = total_real = 0.0
     compiled = compiled_ws = tests_run = tests_failed = killed = 0
+    seen_idx = planned = 0; failed_names = set()
+    summary_seen = False
     load1 = load15 = sha = exit_ = ""
     for att, f in sorted(atts):
         t_start = t_run = t_end = None
@@ -53,21 +55,28 @@ for (st, tree, rep, step), atts in sorted(groups.items()):
                     killed += 1
                 m = nextest_re.search(ln)
                 if m:
-                    tests_run += int(m[1]); tests_failed += int(m[3] or 0)
+                    tests_run += int(m[1]); tests_failed += int(m[3] or 0); summary_seen = True
+                m = re.match(r"^\s+(PASS|FAIL|TIMEOUT|SIGABRT|SIGSEGV)\s+\[[^\]]*\]\s+\(\s*(\d+)/(\d+)\)\s+(.*)", ln)
+                if m:
+                    planned = max(planned, int(m[3]))
+                    seen_idx = max(seen_idx, int(m[2]))  # armada check keeps only the last ~500 lines, so count by index
+                    if m[1] != "PASS": failed_names.add(m[4].strip())
         if t_end is not None and t_run is not None:
             wall += t_end - t_run
             queue += max(0.0, t_run - t_start)
         elif t_end is not None:
             wall += t_end - t_start  # run start not seen: queue wait is inside this
+    if not summary_seen and seen_idx:
+        tests_run, tests_failed = seen_idx, len(failed_names)  # a killed run printed no summary
     rows.append(dict(set=st, tree=tree, rep=rep, step=step, wall_s=round(wall, 1), user_s=round(user, 2),
                      sys_s=round(sys_, 2), crates_compiled=compiled, tests_run=tests_run,
                      tests_failed=tests_failed, load1=load1, load15=load15, sha=sha,
                      queue_wait_s=round(queue, 1), attempts=len(atts), budget_kills=killed,
-                     exit=exit_, workspace_crates_compiled=compiled_ws, total_real_s=round(total_real, 1)))
+                     exit=exit_, workspace_crates_compiled=compiled_ws, tests_planned=planned, total_real_s=round(total_real, 1)))
 
 cols = ["set", "tree", "rep", "step", "wall_s", "user_s", "sys_s", "crates_compiled", "tests_run",
         "tests_failed", "load1", "load15", "sha", "queue_wait_s", "attempts", "budget_kills", "exit",
-        "workspace_crates_compiled", "total_real_s"]
+        "workspace_crates_compiled", "total_real_s", "tests_planned"]
 with open("runs.csv", "w", newline="") as fh:
     w = csv.DictWriter(fh, fieldnames=cols)
     w.writeheader()

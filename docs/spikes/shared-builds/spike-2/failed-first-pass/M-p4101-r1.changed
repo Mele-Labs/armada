@@ -1,0 +1,8 @@
+crates/bridge-native/src/job_view/beside.rs
+crates/bridge-native/src/operator/page.rs
+crates/bridge-native/src/settings/mock.rs
+crates/bridge-native/src/settings/models.rs
+crates/config/src/settings/models.rs
+crates/config/src/tests/settings.rs
+crates/fleet/src/operator/session.rs
+crates/fleet/src/tests/operator_session.rs

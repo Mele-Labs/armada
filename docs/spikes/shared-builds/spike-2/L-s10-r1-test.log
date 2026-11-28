@@ -1,0 +1,262 @@
+# load_before  27.03 31.00 35.77 
+# start 1795891898.717 tree=704ec5a95ea555064320971f7cec2dd54af6a2e8 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795891985.217
+# ended 1795892532.060
+# exit 0
+# load_after  51.72 41.85 37.83 
+waiting for a Check slot: a Check started in the last 60 seconds, and one starts at a time so each shows before the next
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:job_claims::pass::tests|job_claims::words::tests|sessioning::wire::link_place_tests|tests::door_receipts|tests::door_sessions|tests::door_without_manifest|tests::fake::sessions|tests::job_asks|tests::job_claims|tests::needs_you|tests::session_activity|tests::session_summaries|tests::session_wire|tests::shape)(::|$)/) -p api -p fleet -p ipc
+  touched job_claims::pass::tests job_claims::words::tests sessioning::wire::link_place_tests tests::door_receipts tests::door_sessions tests::door_without_manifest tests::fake::sessions tests::job_asks tests::job_claims tests::needs_you tests::session_activity tests::session_summaries tests::session_wire tests::shape in -p api -p fleet -p ipc
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+warning: function `a_session` is never used
+  --> crates/ipc/src/tests/thought.rs:10:4
+   |
+10 | fn a_session() -> ThoughtTarget {
+   |    ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ipc` (lib test) generated 1 warning
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `send_hosted_ahead` is never used
+   --> crates/fleet/src/session_host/serving/sending.rs:194:25
+    |
+ 18 | / impl<H, V, W> Fleet<H, V, W>
+ 19 | | where
+ 20 | |     H: AgentHarness + Send + Sync + 'static,
+ 21 | |     H::Error: std::error::Error + Send + Sync + 'static,
+...   |
+ 25 | |     W: WorkProduct + Send + Sync + 'static,
+ 26 | |     W::Error: std::error::Error + Send + Sync + 'static,
+    | |________________________________________________________- method in this implementation
+...
+194 |       pub(super) async fn send_hosted_ahead(
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `fleet` (lib test) generated 8 warnings (run `cargo fix --lib -p fleet --tests` to apply 6 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 8m 55s
+────────────
+ Nextest run ID 53227bfc-db8c-4788-9577-98291c5c8489 with nextest profile: default
+    Starting 150 tests across 3 binaries (5510 tests skipped)
+        PASS [   0.049s] (  1/150) api tests::door_receipts::all_done_answers_that_it_is_done
+        PASS [   0.049s] (  2/150) api tests::door_receipts::ask_in_window_answers_the_id_of_the_question
+        PASS [   0.052s] (  3/150) api tests::door_receipts::a_body_the_door_refuses_names_its_whole_shape
+        PASS [   0.067s] (  4/150) api tests::door_receipts::off_the_door_each_act_answers_the_whole_row_as_it_did
+        PASS [   0.093s] (  5/150) api tests::door_receipts::handoff_brief_answers_the_id_of_the_card_it_raised
+        PASS [   0.143s] (  6/150) api tests::door_receipts::all_done_says_which_gate_held_it
+        PASS [   0.094s] (  7/150) api tests::door_receipts::change_session_steps_answers_the_ids_and_a_line_for_each_change_and_never_the_text_of_a_piece
+        PASS [   0.038s] (  8/150) api tests::door_receipts::propose_draft_answers_the_id_of_the_draft
+        PASS [   0.033s] (  9/150) api tests::door_receipts::record_plan_answers_the_version_and_each_id_fleet_gave
+        PASS [   0.033s] ( 10/150) api tests::door_receipts::record_plan_hands_the_daemon_each_groups_seen_mark_in_the_plans_order
+        PASS [   0.048s] ( 11/150) api tests::door_receipts::record_plan_hands_the_daemon_whether_the_agent_said_the_person_would_see_it
+        PASS [   0.040s] ( 12/150) api tests::door_receipts::record_plan_names_each_window_that_holds_it_and_what_settles_it
+        PASS [   0.055s] ( 13/150) api tests::door_receipts::record_plan_says_so_when_the_plan_is_not_put_to_the_owner_yet
+        PASS [   0.062s] ( 14/150) api tests::door_receipts::record_plan_says_so_when_the_plan_stands_with_no_card
+        PASS [   0.070s] ( 15/150) api tests::door_receipts::set_session_workflow_answers_the_workflow_through_the_door_and_the_row_off_it
+        PASS [   0.056s] ( 16/150) api tests::door_receipts::show_window_answers_the_address_it_showed
+        PASS [   0.060s] ( 17/150) api tests::door_receipts::waiting_for_answers_each_item_as_it_was_kept_with_its_act_steps_and_options
+        PASS [   0.134s] ( 18/150) api tests::door_receipts::show_file_answers_the_path_it_opened
+        PASS [   0.099s] ( 19/150) api tests::door_receipts::show_sketch_answers_the_title_it_kept
+        PASS [   0.047s] ( 20/150) api tests::door_receipts::waiting_for_lists_fleets_items_apart_from_the_agents_own
+        PASS [   0.050s] ( 21/150) api tests::door_receipts::withdraw_document_answers_the_page_it_took_back
+        PASS [   0.044s] ( 22/150) api tests::door_receipts::withdraw_sketch_answers_the_title_it_took_back
+        PASS [   0.050s] ( 23/150) api tests::door_receipts::withdraw_draft_answers_the_draft_it_took_back
+        PASS [   0.053s] ( 24/150) api tests::door_sessions::an_agent_can_ask_for_the_ended_ones_and_cannot_ask_for_the_wide_row
+        PASS [   0.087s] ( 25/150) api tests::door_receipts::withdraw_window_answers_the_address_it_took_back
+        PASS [   0.057s] ( 26/150) api tests::door_sessions::bridges_list_is_the_whole_record_as_it_was
+        PASS [   0.091s] ( 27/150) api tests::door_sessions::a_list_still_cut_says_how_to_ask_for_less
+        PASS [   0.045s] ( 28/150) api tests::door_without_manifest::a_caller_that_is_no_hosted_session_is_offered_nothing
+        PASS [   0.061s] ( 29/150) api tests::door_without_manifest::a_hosted_session_with_no_manifest_is_offered_its_permission_tool_and_its_own_acts
+        PASS [   0.062s] ( 30/150) api tests::door_without_manifest::a_hosted_session_with_no_manifest_is_offered_its_terminals
+        PASS [   0.014s] ( 31/150) api tests::door_without_manifest::every_act_the_rules_name_is_offered_with_no_manifest
+        PASS [   0.066s] ( 32/150) api tests::door_without_manifest::a_mod_is_made_and_checked_through_it
+        PASS [   0.049s] ( 33/150) api tests::door_without_manifest::a_tool_that_needs_a_manifest_is_refused_saying_why
+        PASS [   0.058s] ( 34/150) api tests::door_without_manifest::its_permission_prompt_is_answered
+        PASS [   0.072s] ( 35/150) api tests::door_without_manifest::the_operator_is_offered_no_job_only_act_and_a_call_to_one_is_refused
+        PASS [   0.070s] ( 36/150) api tests::door_without_manifest::the_operator_is_offered_the_issue_reads_and_another_session_is_not
+        PASS [   0.046s] ( 37/150) api tests::door_without_manifest::the_operators_reach_refuses_a_jobs_own_acts_by_name
+        PASS [   0.065s] ( 38/150) api tests::job_asks::a_conflict_is_raised_over_the_router_and_its_id_comes_back
+        PASS [   0.072s] ( 39/150) api tests::job_asks::a_conflict_without_what_breaks_is_undecodable_and_names_its_shape
+        PASS [   0.270s] ( 40/150) api tests::door_sessions::fifty_live_sessions_with_long_ledgers_reach_an_agent_whole
+        PASS [   0.063s] ( 41/150) api tests::job_asks::a_landing_question_is_asked_over_the_router_and_its_id_comes_back
+        PASS [   0.057s] ( 42/150) api tests::job_asks::a_landing_question_is_taken_back_over_the_router_and_its_id_comes_back
+        PASS [   0.050s] ( 43/150) api tests::job_asks::a_landing_question_with_a_pull_that_is_no_number_is_undecodable
+        PASS [   0.050s] ( 44/150) fleet job_claims::pass::tests::a_held_file_is_told_and_waits_on_nothing
+        PASS [   0.057s] ( 45/150) fleet job_claims::pass::tests::a_file_held_by_the_jobs_own_parent_or_child_is_told_to_nobody
+        PASS [   0.038s] ( 46/150) fleet job_claims::pass::tests::a_held_item_starts_a_wait_once_and_ends_it_when_the_claim_is_won
+        PASS [   0.039s] ( 47/150) fleet job_claims::pass::tests::a_job_that_started_others_claims_what_it_writes_and_not_its_plans_paths
+        PASS [   0.030s] ( 48/150) fleet job_claims::pass::tests::a_merged_pull_request_ends_the_files_claimed_before_it
+        PASS [   0.031s] ( 49/150) fleet job_claims::pass::tests::a_store_that_did_not_answer_leaves_the_claims_unsent_and_asks_again
+        PASS [   0.036s] ( 50/150) fleet job_claims::pass::tests::files_one_job_took_in_different_passes_are_told_as_one_word
+        PASS [   0.033s] ( 51/150) fleet job_claims::words::tests::a_holder_is_named_by_job_person_and_mac
+        PASS [   0.035s] ( 52/150) fleet sessioning::wire::link_place_tests::a_link_is_served_saying_what_it_points_at
+        PASS [   0.174s] ( 53/150) fleet tests::job_asks::a_conflict_missing_what_either_work_does_or_what_breaks_is_refused_naming_the_part
+        PASS [   0.226s] ( 54/150) fleet tests::job_asks::a_branch_is_asked_about_and_land_it_tells_the_asker
+        PASS [   0.219s] ( 55/150) fleet tests::job_asks::a_conflict_asked_again_after_it_was_answered_is_a_new_one
+        PASS [   0.234s] ( 56/150) fleet tests::job_asks::a_conflict_naming_files_asks_him_which_lands_first_and_his_choice_settles_it_for_both
+        PASS [   0.112s] ( 57/150) fleet tests::job_asks::a_conflict_naming_the_sender_is_refused
+        PASS [   0.093s] ( 58/150) fleet tests::job_asks::a_conflict_with_no_files_and_no_wire_is_refused
+        PASS [   0.195s] ( 59/150) fleet tests::job_asks::a_landing_question_about_a_pull_request_or_a_branch_the_repository_lacks_is_refused
+        PASS [   0.174s] ( 60/150) fleet tests::job_asks::a_landing_question_naming_neither_or_both_is_refused
+        PASS [   0.184s] ( 61/150) fleet tests::job_asks::a_landing_question_offers_dismiss_and_his_dismissal_settles_it_with_no_answer_and_tells_the_asker
+        PASS [   0.190s] ( 62/150) fleet tests::job_asks::a_landing_question_reads_the_pull_requests_title_and_the_job_that_asked_and_a_branch_by_its_name
+        PASS [   0.196s] ( 63/150) fleet tests::job_asks::a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_nothing_is_kept
+        PASS [   0.227s] ( 64/150) fleet tests::job_asks::a_merge_the_timeline_kept_is_told_with_its_time
+        PASS [   0.202s] ( 65/150) fleet tests::job_asks::a_second_conflict_between_the_same_two_jobs_folds_into_the_open_one_whoever_raises_it
+        PASS [   0.157s] ( 66/150) fleet tests::job_asks::telling_the_other_job_to_change_tells_it_from_its_own_side
+        PASS [   0.161s] ( 67/150) fleet tests::job_asks::holding_both_tells_both_jobs_to_hold_landing
+        PASS [   0.212s] ( 68/150) fleet tests::job_asks::telling_the_sender_to_change_tells_it_the_conflict_and_the_other_job_nothing
+        PASS [   0.254s] ( 69/150) fleet tests::job_asks::while_the_operator_is_off_a_conflict_stands_in_the_senders_needs_you_with_three_buttons
+        PASS [   0.256s] ( 70/150) fleet tests::job_asks::the_job_that_asked_takes_a_landing_question_back_and_a_second_withdrawal_is_refused
+        PASS [   0.153s] ( 71/150) fleet tests::job_asks::while_the_operator_is_off_a_landing_question_stands_in_the_askers_needs_you_and_its_answer_reaches_the_asker
+        PASS [   0.212s] ( 72/150) fleet tests::job_asks::with_the_operator_on_and_its_session_not_running_a_conflict_goes_to_the_senders_needs_you
+        PASS [   0.119s] ( 73/150) fleet tests::job_asks::words_alone_and_a_dismissal_do_not_answer_a_conflict
+        PASS [   0.242s] ( 74/150) fleet tests::job_asks::with_the_operator_off_a_conflict_naming_files_is_one_item_on_the_senders_needs_you
+        PASS [   0.224s] ( 75/150) fleet tests::job_claims::a_renewal_is_one_call_a_job_every_five_minutes_and_lapsed_claims_are_taken_again
+        PASS [   0.257s] ( 76/150) fleet tests::job_claims::a_job_keeps_working_with_the_store_down_and_its_claims_go_out_when_it_answers
+        PASS [   0.376s] ( 77/150) fleet tests::job_claims::a_job_that_started_the_writer_is_told_nothing_and_the_writers_are_told_of_each_other
+        PASS [   0.219s] ( 78/150) fleet tests::job_claims::a_wait_on_a_job_of_this_mac_says_so_and_names_the_job
+        PASS [   0.419s] ( 79/150) fleet tests::job_claims::a_restart_tells_a_job_nothing_it_was_told_before
+        PASS [   0.435s] ( 80/150) fleet tests::job_claims::a_second_job_on_a_held_item_waits_naming_the_first_and_carries_on_once_it_closes
+        PASS [   0.208s] ( 81/150) fleet tests::job_claims::an_item_assigned_to_a_person_in_beads_is_not_taken
+        PASS [   0.036s] ( 82/150) fleet tests::needs_you::every_source_that_holds_a_turn_is_needs_you
+        PASS [   0.037s] ( 83/150) fleet tests::needs_you::needs_you_acts_read_as_the_bridges_read_them
+        PASS [   0.352s] ( 84/150) fleet tests::job_claims::two_jobs_that_settle_a_shared_file_are_not_told_of_it_again_and_both_rows_carry_it
+        PASS [   2.148s] ( 85/150) fleet tests::job_asks::a_conflict_with_an_ended_or_an_unknown_job_is_refused
+        PASS [   0.391s] ( 86/150) fleet tests::job_claims::two_jobs_writing_one_file_are_both_told_and_both_carry_on
+        PASS [   0.153s] ( 87/150) fleet tests::needs_you::needs_you_done_closes_the_item_like_a_dismissed_one_and_sends_the_job_one_turn_with_his_note
+        PASS [   0.162s] ( 88/150) fleet tests::needs_you::needs_you_done_on_a_gone_item_is_settled_already
+        PASS [   0.147s] ( 89/150) fleet tests::needs_you::needs_you_done_with_no_note_sends_the_line_alone
+        PASS [   0.032s] ( 90/150) fleet tests::needs_you::needs_you_fold_is_false_with_only_pages_owed_a_restart_or_a_done
+        PASS [   0.087s] ( 91/150) fleet tests::needs_you::needs_you_for_a_job_nobody_placed_or_fleet_does_not_hold_is_refused
+        PASS [   0.041s] ( 92/150) fleet tests::needs_you::needs_you_offers_no_dismissal_where_fleet_refuses_it
+        PASS [   0.025s] ( 93/150) fleet tests::needs_you::needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away
+        PASS [   0.317s] ( 94/150) fleet tests::needs_you::needs_you_fleet_call_row_says_plain_and_dismissing_it_clears_it
+        PASS [   0.021s] ( 95/150) fleet tests::needs_you::needs_you_puts_a_ready_to_try_card_in_the_band_alone_or_not
+        PASS [   0.022s] ( 96/150) fleet tests::needs_you::needs_you_review_is_in_the_band_for_one_document_alone_but_not_one_plan
+        PASS [   0.032s] ( 97/150) fleet tests::needs_you::needs_you_table_in_the_doc_says_what_the_code_does_for_each_source
+        PASS [   0.028s] ( 98/150) fleet tests::needs_you::needs_you_to_do_is_an_agent_item_that_asks_nothing_and_runs_nothing
+        PASS [   0.034s] ( 99/150) fleet tests::needs_you::owed_kind_names_every_source_needs_you_or_ready_for_you_as_the_table_says
+        PASS [   0.036s] (100/150) fleet tests::needs_you::owed_kind_reads_an_agents_act_a_pages_reading_and_a_replys_pull_request
+        PASS [   0.039s] (101/150) fleet tests::needs_you::owed_kind_table_in_the_doc_says_what_the_code_does_for_each_source
+        PASS [   0.768s] (102/150) fleet tests::needs_you::needs_you_document_row_says_plain_and_dismissing_it_clears_it_until_a_new_revision
+        PASS [   1.099s] (103/150) fleet tests::needs_you::needs_you_done_on_what_the_agent_did_not_state_is_refused
+        PASS [   0.755s] (104/150) fleet tests::needs_you::withdraw_document_refuses_a_document_of_another_job
+        PASS [   0.023s] (105/150) fleet tests::session_activity::a_file_tool_is_editing_or_reading_the_file_by_its_name
+        PASS [   0.785s] (106/150) fleet tests::needs_you::withdraw_document_refuses_a_page_the_job_does_not_hold_a_name_that_fits_two_and_no_job
+        PASS [   0.027s] (107/150) fleet tests::session_activity::a_shell_line_is_its_first_one_or_two_words_after_the_scene_is_set
+        PASS [   0.258s] (108/150) fleet tests::session_activity::a_subagents_call_sets_its_own_now_and_leaves_the_sessions
+        PASS [   0.103s] (109/150) fleet tests::session_activity::a_task_with_no_text_is_dropped_and_a_long_one_is_cut
+        PASS [   0.423s] (110/150) fleet tests::session_activity::a_shell_call_and_an_edit_set_now
+        PASS [   0.664s] (111/150) fleet tests::needs_you::withdraw_document_takes_it_out_of_needs_you_leaves_the_file_and_tells_nobody_until_it_is_revised
+        PASS [   0.030s] (112/150) fleet tests::session_activity::a_tool_fleet_does_not_name_changes_nothing
+        PASS [   0.140s] (113/150) fleet tests::session_activity::a_terminal_jobs_task_report_does_not_set_activity
+        PASS [   0.176s] (114/150) fleet tests::session_activity::a_todo_write_replaces_the_list_and_leaves_now_alone
+        PASS [   0.785s] (115/150) fleet tests::session_activity::a_turns_text_sets_said_to_its_first_line_and_the_next_turn_clears_it
+        PASS [   1.769s] (116/150) fleet tests::session_activity::a_turn_starting_clears_now_and_keeps_the_list_and_publishes
+        PASS [   3.149s] (117/150) fleet tests::needs_you::withdraw_document_reads_a_name_as_a_path_a_file_name_or_a_title
+        PASS [   0.122s] (118/150) fleet tests::session_activity::telling_the_same_list_again_is_no_change
+        PASS [   0.033s] (119/150) fleet tests::session_activity::the_other_named_tools_are_one_word_or_phrase
+        PASS [   0.026s] (120/150) ipc tests::session_activity::a_running_commands_lines_travel_by_their_call_and_are_left_out_when_none
+        PASS [   0.027s] (121/150) ipc tests::session_activity::activity_round_trips_under_the_names_the_wire_gives_it
+        PASS [   0.026s] (122/150) ipc tests::session_activity::an_account_and_a_live_page_travel_as_the_wire_names_them
+        PASS [   0.028s] (123/150) ipc tests::session_activity::what_is_absent_is_left_out_and_reads_back_absent
+        PASS [   0.026s] (124/150) ipc tests::session_summaries::a_hosted_sessions_turn_is_working_or_idle
+        PASS [   0.029s] (125/150) ipc tests::session_summaries::a_line_carries_what_is_running_past_the_turn_and_leaves_it_out_when_nothing_is
+        PASS [   0.033s] (126/150) ipc tests::session_summaries::a_line_held_from_another_mac_carries_its_mac_and_this_macs_own_carries_none
+        PASS [   0.021s] (127/150) ipc tests::session_summaries::a_line_says_which_mod_reported_and_what_the_agent_came_up_without
+        PASS [   0.019s] (128/150) ipc tests::session_summaries::a_summary_holds_what_is_standing_and_none_of_the_history
+        PASS [   0.245s] (129/150) fleet tests::session_activity::the_task_list_a_hosted_jobs_mod_reports_is_its_activity_list
+        PASS [   2.023s] (130/150) fleet tests::session_activity::an_ended_session_has_no_activity_and_a_late_call_records_none
+        PASS [   0.019s] (131/150) ipc tests::session_summaries::a_summary_round_trips_and_leaves_an_empty_field_out
+        PASS [   0.022s] (132/150) ipc tests::session_summaries::a_title_the_length_of_a_prompt_is_cut_and_a_short_one_is_not
+        PASS [   0.023s] (133/150) ipc tests::session_summaries::a_view_that_is_not_named_is_the_whole_record
+        PASS [   0.026s] (134/150) ipc tests::session_wire::a_delivery_row_carries_what_fleet_said_to_the_person_and_leaves_it_off_where_it_said_nothing
+        PASS [   0.025s] (135/150) ipc tests::session_wire::a_mod_of_a_bay_is_said_on_the_record_and_left_off_every_other
+        PASS [   0.024s] (136/150) ipc tests::session_wire::a_question_option_keeps_its_preview
+        PASS [   0.026s] (137/150) ipc tests::session_wire::a_start_says_it_is_on_your_words_only_when_it_is_and_an_older_start_still_decodes
+        PASS [   0.027s] (138/150) ipc tests::session_wire::a_repair_under_way_is_said_on_the_record_and_left_off_every_other
+        PASS [   0.021s] (139/150) ipc tests::session_wire::the_on_your_words_mark_is_left_off_every_record_that_is_not_on_your_words
+        PASS [   0.023s] (140/150) ipc tests::session_wire::allowing_calls_like_this_round_trips_with_its_kind
+        PASS [   0.020s] (141/150) ipc tests::session_wire::the_sent_row_round_trips_and_leaves_empty_lists_out
+        PASS [   0.022s] (142/150) ipc tests::shape::a_body_reads_every_field_and_marks_the_ones_it_may_leave_out
+        PASS [   0.021s] (143/150) ipc tests::shape::a_refused_body_names_its_shape_after_serdes_own_words
+        PASS [   0.019s] (144/150) ipc tests::shape::a_struct_inside_itself_ends_and_one_met_again_is_named_by_its_first_field
+        PASS [   0.126s] (145/150) ipc tests::session_wire::a_reach_cards_kind_is_sent_when_set_and_left_out_when_not
+        PASS [   0.046s] (146/150) ipc tests::shape::a_nested_list_an_optional_object_and_an_enum_read_whole
+        PASS [   0.018s] (147/150) ipc tests::shape::an_internally_tagged_enum_names_its_tag_and_each_value
+        PASS [   0.016s] (148/150) ipc tests::shape::report_bug_asks_for_a_title_and_what_and_leaves_the_lines_and_the_job_out
+        PASS [   0.020s] (149/150) ipc tests::shape::every_agent_body_reads_as_an_object_of_named_fields
+        PASS [   2.297s] (150/150) fleet tests::session_activity::quick_changes_publish_the_first_and_one_trailing_and_a_repeat_publishes_nothing
+────────────
+     Summary [   8.170s] 150 tests run: 150 passed, 5510 skipped
+test passed
+      633.28 real       816.03 user        42.83 sys
+          9516023808  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             4782411  page reclaims
+              107477  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                1791  messages sent
+                1808  messages received
+                 189  signals received
+               20965  voluntary context switches
+              933963  involuntary context switches
+          2544306516  instructions retired
+          1259422927  cycles elapsed
+            16204472  peak memory footprint

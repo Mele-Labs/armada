@@ -1,1 +1,25 @@
 pause_start 2026-11-28T04:35:56Z epoch=1795840556 loadavg={ 21.66 22.21 25.44 } reason: owner asked to hold every timed build; resume when 15-min load < 20 and check-slots has <=1 holder
+gate_open_for M-start 2026-11-28T11:10:20Z load15=19.78 holders=0 waited=15960s
+pause_end 2026-11-28T11:10:20Z epoch=1795864220 loadavg={ 13.87 18.08 19.77 }
+gate_open_for L-base-build 2026-11-28T12:04:06Z load15=19.71 holders=1 waited=1800s
+gate_open_for L-base-test 2026-11-28T12:04:35Z load15=19.59 holders=1 waited=0s
+gate_open_for L-s7 2026-11-28T12:05:35Z load15=19.35 holders=1 waited=0s
+gate_open_for L-s8 2026-11-28T12:13:46Z load15=19.47 holders=1 waited=360s
+gate_open_for L-s10 2026-11-28T12:16:38Z load15=19.44 holders=1 waited=60s
+gate_open_for L-comb6 2026-11-28T12:18:37Z load15=19.45 holders=1 waited=0s
+gate_open_for L-s11 2026-11-28T12:20:38Z load15=19.09 holders=1 waited=0s
+gate_open_for L-s12 2026-11-28T12:51:00Z load15=18.97 holders=0 waited=1680s
+gate_open_for L-s14 2026-11-28T12:52:36Z load15=17.52 holders=0 waited=0s
+gate_open_for L-s22 2026-11-28T12:54:36Z load15=16.22 holders=0 waited=0s
+rule_change 2026-11-28T16:37:05Z: owner dropped the load<20 gate. Remaining runs go strictly one at a time at nice -n 10 whatever the load, compared on CPU seconds. Spike 3 waits for this spike. The run in progress at this time (M p4106 r3) was started without nice.
+gate_dropped_for L-base-build 2026-11-28T16:53:54Z load15=24.15
+gate_dropped_for L-base-test 2026-11-28T17:07:40Z load15=17.26
+gate_dropped_for L-base-test 2026-11-28T17:23:29Z load15=12.16
+gate_dropped_for L-s7 2026-11-28T17:38:50Z load15=26.07
+gate_dropped_for L-s8 2026-11-28T18:02:41Z load15=43.53
+gate_dropped_for L-s10 2026-11-28T18:43:41Z load15=40.21
+gate_dropped_for L-comb6 2026-11-28T19:02:15Z load15=37.90
+gate_dropped_for L-s11 2026-11-28T19:37:28Z load15=44.60
+gate_dropped_for L-s12 2026-11-28T20:06:34Z load15=32.38
+gate_dropped_for L-s14 2026-11-28T20:35:37Z load15=47.09
+gate_dropped_for L-s22 2026-11-28T20:56:36Z load15=33.45
