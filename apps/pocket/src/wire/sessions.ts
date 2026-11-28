@@ -124,7 +124,12 @@ export type WaitingActKind =
   /** Show a command; `target` is the command. */
   | "run"
   /** Send the Session a message: go to its box. `target` is the Session's id. Since 23.80. */
-  | "message";
+  | "message"
+  /**
+   * Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
+   * merge card offers for it. `waiting_for` refuses it from an agent.
+   */
+  | "queue_stuck";
 
 export type WaitingAct = {
   kind: WaitingActKind;
@@ -624,6 +629,17 @@ export type DismissWaiting = {
    * asks nothing. Refused on an item of any other source. Absent where false.
    */
   misread?: boolean;
+};
+
+/**
+ * `done_waiting`: the person did what an agent's item asked of him. The item closes as a dismissed one does,
+ * and the Job is sent one turn, `Done: <item text>` and the note on the next line.
+ */
+export type DoneWaiting = {
+  session_id: SessionId;
+  item_id: string;
+  /** What he found or did, such as `2 remain`. Left out or blank, the turn is the line alone. */
+  note?: string;
 };
 
 /** An item the person closed, as the Job's record lists it. Fleet kept the item whole when it was closed. */

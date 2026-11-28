@@ -5,14 +5,12 @@
 
 import { useEffect, useState } from "react";
 import {
-  AppWindow,
   Check,
   CirclePause,
   CornerDownRight,
   Files,
   GitFork,
   Link as Linked,
-  LoaderCircle,
   Play,
   PowerOff,
   RefreshCw,
@@ -22,7 +20,6 @@ import {
 } from "lucide-react";
 import { AskCards, SessionThread } from "./kit/components/compositions/SessionThread/SessionThread";
 import { Button } from "./kit/components/primitives/Button/Button";
-import { Card, CardFooter, CardHeader, CardTitle } from "./kit/components/primitives/Card/Card";
 import { Select } from "./kit/components/primitives/Select/Select";
 import { SessionComposer } from "./kit/components/compositions/SessionComposer/SessionComposer";
 import { SessionFrame } from "./kit/components/compositions/SessionFrame/SessionFrame";
@@ -30,7 +27,7 @@ import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import type { DropdownMenuEntry } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { tokensSaid } from "./kit/components/compositions/SessionFrame/ContextFigure";
-import type { CallAnswer, QuestionAnswer, StartCondition, WaitingItem } from "./wire";
+import type { CallAnswer, QuestionAnswer, StartCondition } from "./wire";
 import type { Session, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
 import {
   START_WHEN,
@@ -47,10 +44,19 @@ import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
-import { actsOn, attempt, attemptPage, readShownMedia, useJob, type Acts } from "./jobState";
+import {
+  actsOn,
+  attempt,
+  attemptPage,
+  readShownMedia,
+  readViewedPicture,
+  useJob,
+  type Acts,
+} from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { ArtifactCard } from "./Artifact";
+import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { PageScreen } from "./PageBody";
@@ -59,6 +65,7 @@ import { TryLine, useTryCards } from "./ReadyToTry";
 import {
   artifactPath,
   artifactsPath,
+  backToList,
   judgePath,
   documentPath,
   draftPath,
@@ -78,7 +85,6 @@ import {
   linksOf,
   onMacOf,
   pressesOf,
-  OPEN_ON_MAC,
   rowsOf,
   runsOf,
   sessionOfThread,
@@ -113,83 +119,6 @@ function useReply(machine: Machine): [
   ];
 }
 
-/** Something the owner is asked: its choices, and their own words where Fleet takes words. */
-function WaitingAsk({
-  item,
-  keep,
-  answer,
-}: {
-  item: WaitingItem;
-  keep: string;
-  answer: (given: { choice?: number; text?: string }) => Promise<boolean>;
-}) {
-  const [words, setWords] = useState("");
-  const choices = choicesOf(item);
-  return (
-    <div className="pk-ask" role="group" aria-label={item.text}>
-      <p className="pk-question">
-        {item.text}
-        {item.creating_since === undefined ? null : (
-          <>
-            {" "}
-            <Tooltip label="Making a slot">
-              <span role="img" aria-label="Making a slot">
-                <LoaderCircle className="pk-spin" size={14} aria-hidden="true" />
-              </span>
-            </Tooltip>
-          </>
-        )}
-      </p>
-      <Trouble says={item.create_refused ?? ""} />
-      {choices.length === 0 ? null : (
-        <div className="pk-choices" role="group" aria-label="Options">
-          {choices.map(({ label, description, choice }) => (
-            <Button
-              key={label}
-              variant="secondary"
-              onClick={() =>
-                void answer({
-                  choice,
-                })
-              }
-            >
-              <span className="pk-choice__words">
-                {label}
-                {description === undefined ? null : (
-                  <span className="pk-choice__says">{description}</span>
-                )}
-              </span>
-            </Button>
-          ))}
-        </div>
-      )}
-      {takesWords(item) ? (
-        <>
-          <Textarea
-            keep={keep}
-            rows={2}
-            aria-label="Answer"
-            placeholder="Answer"
-            value={words}
-            onChange={(event) => setWords(event.target.value)}
-          />
-          <Button
-            variant="primary"
-            disabled={words.trim() === ""}
-            onClick={() =>
-              void answer({
-                text: words.trim(),
-              }).then((went) => went && setWords(""))
-            }
-          >
-            Answer
-          </Button>
-        </>
-      ) : null}
-    </div>
-  );
-}
-
 function PlanChanges({ keep, send }: { keep: string; send: (text: string) => Promise<boolean> }) {
   const [words, setWords] = useState("");
   return (
@@ -210,99 +139,6 @@ function PlanChanges({ keep, send }: { keep: string; send: (text: string) => Pro
         Send changes
       </Button>
     </div>
-  );
-}
-
-/**
- * A command the agent asked the owner to run on the Mac: run there from here, and its exit and tail come back as a `ran` row.
- * Once a run has ended the card says so, with its exit code, until the agent clears the item.
- */
-function RunCard({
-  item,
-  command,
-  ran,
-  run,
-}: {
-  item: WaitingItem;
-  command: string;
-  ran?: {
-    code?: number;
-  };
-  run: () => Promise<boolean>;
-}) {
-  const [going, setGoing] = useState(false);
-  return (
-    <Card className="pk-card" role="group" aria-label={item.text}>
-      <CardHeader>
-        <CardTitle>{item.text}</CardTitle>
-      </CardHeader>
-      <code className="pk-card__command">{command}</code>
-      <CardFooter className="pk-card__acts">
-        {ran !== undefined ? (
-          <span className="pk-card__ran">
-            {ran.code === undefined ? null : (
-              <Figure name="Exit code" loose>{`exit ${ran.code}`}</Figure>
-            )}
-            <Tooltip label="Ran">
-              <span role="img" aria-label="Ran">
-                <Check size={16} strokeWidth={2} aria-hidden="true" />
-              </span>
-            </Tooltip>
-          </span>
-        ) : (
-          <Button
-            variant="primary"
-            pending={going}
-            onClick={() => {
-              setGoing(true);
-              void run().finally(() => setGoing(false));
-            }}
-          >
-            Run
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
-  );
-}
-
-/** Something Fleet lists that is pressed and not answered: a Job to open, a call to dismiss. */
-function PressCard({
-  item,
-  open,
-  dismiss,
-}: {
-  item: WaitingItem;
-  open?: () => void;
-  dismiss?: () => Promise<boolean>;
-}) {
-  return (
-    <div className="pk-ask" role="group" aria-label={item.text}>
-      <p className="pk-question">{item.text}</p>
-      <div className="pk-choices" role="group" aria-label="Options">
-        {open === undefined ? null : (
-          <Button variant="secondary" onClick={open}>
-            Open
-          </Button>
-        )}
-        {dismiss === undefined ? null : (
-          <Button variant="secondary" onClick={() => void dismiss()}>
-            Dismiss
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** A walk, or a question asked in one, points at a page that is only on the Mac: the Job says so, and takes no answer here. */
-function OnMac({ item }: { item: WaitingItem }) {
-  return (
-    <p className="pk-onmac" role="group" aria-label={item.text}>
-      <AppWindow size={14} aria-hidden="true" />
-      <span className="pk-onmac__says">{item.text}</span>
-      <span className="pk-onmac__where">{OPEN_ON_MAC}</span>
-    </p>
   );
 }
 
@@ -676,7 +512,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
-  const home = () => go("/");
+  const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
   useEffect(() => {
@@ -854,7 +690,11 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
       {asksOf(session).map((item) => (
         <WaitingAsk
           key={item.id}
-          item={item}
+          text={item.text}
+          choices={choicesOf(item)}
+          words={takesWords(item)}
+          making={item.creating_since !== undefined}
+          refused={item.create_refused ?? ""}
           keep={keep(`waiting:${item.id}`)}
           answer={(given) =>
             run(() =>
@@ -870,7 +710,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
       {runs.map(({ item, command, ran }) => (
         <RunCard
           key={item.id}
-          item={item}
+          text={item.text}
           command={command}
           {...(ran === undefined
             ? {}
@@ -890,7 +730,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
       {presses.map(({ item, opens, dismissible }) => (
         <PressCard
           key={item.id}
-          item={item}
+          text={item.text}
           {...(opens === undefined || opens === id
             ? {}
             : {
@@ -984,7 +824,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
         </div>
       )}
       {onMac.map((item) => (
-        <OnMac key={item.id} item={item} />
+        <OnMac key={item.id} text={item.text} />
       ))}
       <Trouble says={says} />
     </div>
@@ -1099,10 +939,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                         approval,
                       })}
                   working={session.turn.state === "working"}
+                  {...(session.activity?.tails === undefined
+                    ? {}
+                    : {
+                        tails: session.activity.tails,
+                      })}
+                  onStop={() =>
+                    void run(() =>
+                      acts.stop({
+                        session_id: id,
+                      }),
+                    )
+                  }
                   onAnswer={onAnswer}
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}
                   onReadMedia={(path) => readShownMedia(machine, id, path)}
+                  onReadPicture={(path) => readViewedPicture(machine, id, path)}
                   onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
                   onAnswerSketch={(sketch, answer) =>
                     void run(
@@ -1216,7 +1069,7 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
         : "";
     return (
       <section className="pk-screen" aria-label="Job">
-        <Band title="" onBack={() => go("/")} back="Home" />
+        <Band title="" onBack={backToList} back="Home" />
         <div className="pk-body">
           <Trouble says={says} />
         </div>

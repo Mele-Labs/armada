@@ -369,6 +369,38 @@ export async function readShown(machine: Machine, id: string, path: string): Pro
   }
 }
 
+/** A picture the agent looked at with `Read`, from `/api/sessions/repository_file`, which serves what the Job viewed. */
+export async function readViewedPicture(
+  machine: Machine,
+  id: string,
+  path: string,
+): Promise<ShownMedia> {
+  try {
+    const file = await getJson<{
+      kind: string;
+      bytes?: string;
+      type?: string;
+    }>(
+      machine,
+      `/api/sessions/repository_file?session_id=${encodeURIComponent(id)}&path=${encodeURIComponent(path)}`,
+    );
+    return file.kind === "picture" && file.bytes !== undefined
+      ? {
+          kind: "picture",
+          url: `data:${file.type ?? "image/png"};base64,${file.bytes}`,
+        }
+      : {
+          kind: "refused",
+          says: "This picture cannot be drawn here.",
+        };
+  } catch (why) {
+    return {
+      kind: "refused",
+      says: refusal(why, machine),
+    };
+  }
+}
+
 /** A picture or a video the Job showed, for its row in the thread. A video plays from an address, since a video element cannot sign. */
 export async function readShownMedia(
   machine: Machine,
