@@ -3312,6 +3312,58 @@ describe("To review", {
     expect(items()).not.toContain("Does the Try step look right?");
   });
 
+  it("takes an artifact off the list once his pick settles it, though Fleet no longer names its item", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    // Every other part is answered already, so the pick is the last thing it asks.
+    const bar = parts.artifacts.find((one) => one.id === STEP_BAR)!;
+    for (const one of bar.parts ?? []) {
+      if (one.asks && one.kind !== "takes") one.state = "approved";
+    }
+    await shown();
+    const label = parts.thread.session.waiting_for?.find((one) => one.id === STEP_BAR)?.text ?? "";
+    await vi.waitFor(() => expect(items()).toContain(label));
+    // The list is not read again, so the row leaves on Fleet's answer alone.
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await new Promise<void>(() => undefined);
+      return served(url, init as never);
+    });
+    await vi.waitFor(() => expect(item(label)?.querySelector(".pk-art__take button")).toBeTruthy());
+    await press(
+      Array.from(item(label)!.querySelectorAll<HTMLElement>(".pk-art__take button")).find(
+        (one) => one.textContent?.trim() === "Pick",
+      ),
+    );
+    await press(inItem(label, "Send pick"));
+    await vi.waitFor(() => expect(sentTo("/api/sessions/artifacts/part/answer")).toHaveLength(1));
+    await vi.waitFor(() => expect(items()).not.toContain(label));
+  });
+
+  it("says Refreshing on a Job's restart item from the press on, once Fleet takes it", async () => {
+    await shown();
+    const label = "Restart Fleet onto the preview";
+    await vi.waitFor(() => expect(inItem(label, "Refresh preview")).toBeTruthy());
+    await press(inItem(label, "Refresh preview"));
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    // Fleet answered at once, and the build takes minutes: the key keeps saying so.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const going = inItem(label, "Refreshing") as HTMLButtonElement | undefined;
+    expect(going).toBeTruthy();
+    expect(going!.disabled).toBe(true);
+    expect(inItem(label, "Refresh preview")).toBeUndefined();
+  });
+
   it("sends an item back with his note through answer_items", async () => {
     await shown();
     await press(inItem("Does the Try step look right?", "Ask for changes"));
