@@ -585,6 +585,10 @@ impl SettingsOverlay {
             if is_set(&now.set, field) {
                 self.send_operator(field, OperatorSettingsSet::default(), vec![field.to_string()], window, cx);
             }
+            // The reset is gone once its field is a default, so the keys go to the field's own control.
+            if let Some(focus) = self.operator_field_focus(field, cx) {
+                window.focus(&focus, cx);
+            }
             return;
         }
         if let Some(at) = name.strip_prefix("swatch:").and_then(|at| at.parse::<usize>().ok()) {
@@ -631,6 +635,19 @@ impl SettingsOverlay {
         names.extend(every);
         for name in names {
             self.operator.keys.entry(name).or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
+    }
+
+    /// The control a field is set with, by the name `unset` takes.
+    fn operator_field_focus(&self, field: &str, cx: &App) -> Option<FocusHandle> {
+        match field {
+            "name" | "accent" | "words" => Some(self.operator_box_focus(field, cx)),
+            "prompt" if self.operator.prompt_open => Some(self.operator_box_focus(field, cx)),
+            "prompt" => self.operator_key_of("fold"),
+            "acts" => self.operator_key_of("unasked"),
+            "output_style" => self.operator_key_of("style"),
+            tool if tool.starts_with("tools.") => self.operator_key_of(&format!("tool:{tool}")),
+            other => self.operator_key_of(other),
         }
     }
 
