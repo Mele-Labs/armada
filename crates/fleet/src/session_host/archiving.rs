@@ -101,7 +101,7 @@ where
     }
 
     /// The id of the artifact the Job holds as `named`, its id or its title, refused naming the ids it does hold.
-    pub(super) async fn artifact_named(&self, id: &str, named: &str) -> Result<String, Refusal> {
+    pub(crate) async fn artifact_named(&self, id: &str, named: &str) -> Result<String, Refusal> {
         match self.artifact_held(id, named).await {
             Ok(artifact) => Ok(artifact.id),
             Err(refused) => {
@@ -112,7 +112,7 @@ where
     }
 
     /// The artifact the Job holds as `named`, refused naming the ids it does hold.
-    pub(super) async fn artifact_held(&self, id: &str, named: &str) -> Result<JobArtifact, Refusal> {
+    pub(crate) async fn artifact_held(&self, id: &str, named: &str) -> Result<JobArtifact, Refusal> {
         let named = named.trim();
         // A page is named as the Job wrote it, at its slot: its id is Fleet's copy of it.
         let home = super::documents::is_page_path(named).then(|| self.page_home(id, named));

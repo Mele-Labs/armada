@@ -113,7 +113,7 @@ async fn ask_before_starting_refuses_a_start_until_he_presses_a_card_and_only_fo
 
     // His press on one of this Operator's cards is a say.
     let card = Arc::clone(&two.rig.fleet)
-        .card_raised(Some(two.caller_a), RaiseCard { kind: OperatorCardKind::Raise, title: "Start the fix?".into(), read: "A bug.".into(), options: vec![CardOption { label: "Start it".into(), cost: "A Job".into() }, CardOption { label: "Leave it".into(), cost: "A bug stays".into() }], sessions: Vec::new(), repository: None, talk_of: None })
+        .card_raised(Some(two.caller_a), RaiseCard { kind: OperatorCardKind::Raise, title: "Start the fix?".into(), read: "A bug.".into(), options: vec![CardOption { label: "Start it".into(), cost: "A Job".into() }, CardOption { label: "Leave it".into(), cost: "A bug stays".into() }], sessions: Vec::new(), repository: None, talk_of: None, artifact: None })
         .await
         .expect("raised")
         .card;
@@ -174,7 +174,7 @@ async fn the_gate_refuses_a_merge_and_a_new_issue_by_the_switch_and_allows_them_
 #[tokio::test]
 async fn a_project_that_asks_in_the_talk_is_refused_raise_card_and_one_that_asks_on_cards_is_not() {
     let two = two().await;
-    let card = || RaiseCard { kind: OperatorCardKind::Deal, title: "Which fix?".into(), read: "Two ways.".into(), options: vec![CardOption { label: "A".into(), cost: "slow".into() }, CardOption { label: "B".into(), cost: "risky".into() }], sessions: Vec::new(), repository: None, talk_of: None };
+    let card = || RaiseCard { kind: OperatorCardKind::Deal, title: "Which fix?".into(), read: "Two ways.".into(), options: vec![CardOption { label: "A".into(), cost: "slow".into() }, CardOption { label: "B".into(), cost: "risky".into() }], sessions: Vec::new(), repository: None, talk_of: None, artifact: None };
     set_for(&two.rig, &two.a, OperatorSettingsSet { decisions: Some(OperatorDecisions::Chat), ..Default::default() }).await;
     let refused = Arc::clone(&two.rig.fleet).card_raised(Some(two.caller_a), card()).await.expect_err("chat mode");
     assert_eq!(refused_code(refused), CHAT_MODE);

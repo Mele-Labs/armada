@@ -98,7 +98,7 @@ fn option(label: &str, cost: &str) -> CardOption {
 }
 
 fn card(options: Vec<CardOption>) -> RaiseCard {
-    RaiseCard { kind: OperatorCardKind::Deal, title: "Start the pane Job?".into(), read: "Nothing else touches the pane.".into(), options, sessions: Vec::new(), repository: None, talk_of: None }
+    RaiseCard { kind: OperatorCardKind::Deal, title: "Start the pane Job?".into(), read: "Nothing else touches the pane.".into(), options, sessions: Vec::new(), repository: None, talk_of: None, artifact: None }
 }
 
 fn two() -> Vec<CardOption> {
@@ -134,7 +134,7 @@ async fn only_the_operators_own_session_raises_revises_and_settles_a_card_and_ea
     assert_eq!(shown.item.options.iter().map(|one| (one.label.as_str(), one.description.as_deref())).collect::<Vec<_>>(), [("Start it", Some("Takes a slot for about an hour")), ("Wait", Some("The pane waits until you say"))]);
     assert_eq!(shown.read.as_ref().map(|one| (one.read.as_str(), one.pick.as_str())), Some(("Nothing else touches the pane.", "Start it")), "the first is the pick");
 
-    let revise = ReviseCard { card: raised.clone(), read: Some("A Job touches it too.".into()), options: Some(vec![option("Wait", "Nothing runs"), option("Start it", "Clashes")]) };
+    let revise = ReviseCard { card: raised.clone(), read: Some("A Job touches it too.".into()), options: Some(vec![option("Wait", "Nothing runs"), option("Start it", "Clashes")]), artifact: None };
     let refused = rig.fleet.card_revised(a_job(), revise.clone()).await.expect_err("not the Operator");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
     rig.fleet.card_revised(the_operator(), revise).await.expect("revised");
@@ -448,4 +448,46 @@ async fn a_card_left_open_when_the_operator_went_off_is_cleared_when_it_comes_on
     let after = page(&rig).await;
     assert!(after.on);
     assert!(after.turn.is_empty() && after.working.is_empty(), "starts fresh: {:?}", after.turn);
+}
+
+/// Takes on an artifact of the Operator's own session, titled `title`.
+fn takes_shown(title: &str) -> ipc::AddPart {
+    const TAKE: &str = r#"{"nodes":[{"id":"m","kind":"box","x":0,"y":0,"title":"Left"}],"edges":[]}"#;
+    let body = format!(
+        r#"{{"title":"{title}","part":{{"id":"layout","kind":"takes","question":"Which layout?","takes":[{{"id":"a","title":"Left","scene":{TAKE}}},{{"id":"b","title":"Right","scene":{TAKE}}}]}}}}"#
+    );
+    ipc::decode("a part", body.as_bytes()).unwrap()
+}
+
+/// The To review item that answers card `id`, where one stands.
+async fn to_review_of_card(rig: &Rig, id: &str) -> Option<ipc::ToReviewItem> {
+    let list = rig.fleet.list_to_review(None).await.expect("listed");
+    let answer = ipc::ToReviewAnswer::OperatorAnswer { id: id.into() };
+    list.groups.into_iter().flat_map(|group| group.items).find(|item| item.answer == answer)
+}
+
+#[tokio::test]
+async fn a_card_draws_an_artifact_its_session_holds_and_stands_in_to_review_until_it_is_settled() {
+    let rig = rig();
+    let operator = started(&rig).await;
+    rig.fleet.part_added(the_operator(), takes_shown("Pick a layout")).await.expect("the Operator shows takes");
+
+    let refused = rig.fleet.card_raised(the_operator(), RaiseCard { artifact: Some("Storage".into()), ..card(two()) }).await.expect_err("no such artifact");
+    let said = format!("{refused:?}");
+    assert!(said.contains("fleet.artifact_not_held") && said.contains("sketch:Pick a layout"), "names the ones it holds: {said}");
+    assert!(page(&rig).await.turn.is_empty(), "nothing was kept");
+
+    let raised = rig.fleet.card_raised(the_operator(), RaiseCard { artifact: Some("Pick a layout".into()), ..card(two()) }).await.expect("raised").card;
+    let form = page(&rig).await.turn.remove(0).card.and_then(|card| card.form).expect("the card carries its body");
+    assert_eq!((form.artifact.as_str(), form.part.id.as_str(), form.part.content.kind()), ("sketch:Pick a layout", "layout", ipc::PartKind::Takes));
+
+    let item = to_review_of_card(&rig, &raised).await.expect("the open card is an item to review");
+    assert_eq!((item.kind, item.row.id.as_str(), item.job.id.as_str(), item.job.title.as_str()), (ipc::ToReviewKind::Question, raised.as_str(), operator.as_str(), "Operator"));
+    assert_eq!(item.form, Some(form), "the card's body");
+    assert_eq!(item.operator_read, None, "never on a card");
+    assert_eq!(item.read.as_deref(), Some("Nothing else touches the pane."), "the card's own read");
+    assert_eq!(item.operator.map(|tag| tag.name), Some("Operator".into()));
+
+    rig.fleet.card_settled(the_operator(), SettleCard { card: raised.clone(), said: "Took Left.".into() }).await.expect("settled");
+    assert_eq!(to_review_of_card(&rig, &raised).await, None, "a settled card is gone");
 }
