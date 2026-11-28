@@ -57,6 +57,7 @@ import { TryLine, useTryCards } from "./ReadyToTry";
 import {
   artifactPath,
   artifactsPath,
+  backToList,
   judgePath,
   documentPath,
   draftPath,
@@ -503,7 +504,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
-  const home = () => go("/");
+  const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
   useEffect(() => {
@@ -1047,7 +1048,7 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
         : "";
     return (
       <section className="pk-screen" aria-label="Job">
-        <Band title="" onBack={() => go("/")} back="Home" />
+        <Band title="" onBack={backToList} back="Home" />
         <div className="pk-body">
           <Trouble says={says} />
         </div>

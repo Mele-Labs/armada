@@ -10,6 +10,7 @@ import { useState } from "react";
 import {
   AppWindow,
   Box,
+  ChevronDown,
   ChevronRight,
   CircleCheck,
   CircleHelp,
@@ -41,7 +42,7 @@ import {
 } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThread";
-import type { ToReviewItem, ToReviewKind } from "./wire";
+import type { ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
 import { WithKeptStyles } from "./keptStyles";
@@ -394,14 +395,34 @@ function TryForm({
   bare?: boolean;
 }) {
   const [cards, reread] = useTryCards(mac.machine, item.job.id, true);
+  return <TryCards mac={mac} item={item} cards={cards} reread={reread} bare={bare} />;
+}
+
+/** The Job's open cards this item asks about, matched on branch and tip. */
+function heldOf(item: ToReviewItem, cards: readonly ThreadReadyToTry[]): ThreadReadyToTry[] {
   const wanted = item.answer.op === "answer_ready_to_try" ? item.answer.cards : [];
-  const held = (cards ?? []).filter((card) =>
+  return cards.filter((card) =>
     wanted.some((one) => one.branch === card.branch && one.tip === card.tip),
   );
+}
+
+function TryCards({
+  mac,
+  item,
+  cards,
+  reread,
+  bare,
+}: {
+  mac: Mac;
+  item: ToReviewItem;
+  cards: readonly ThreadReadyToTry[] | undefined;
+  reread: () => void;
+  bare: boolean;
+}) {
   if (cards === undefined) return <div className="pk-rv__wait pk-skeleton" aria-hidden="true" />;
   return (
     <>
-      {held.map((card) => (
+      {heldOf(item, cards).map((card) => (
         <TryCard
           key={card.id}
           machine={mac.machine}
@@ -773,16 +794,46 @@ export function ReadyToTryAll({
       </header>
       <ul className="pk-rv-try__jobs">
         {entries.map(({ mac, item }) => (
-          <li
+          <TryRow
             key={`${mac.machine.origin} ${item.job.id} ${item.row.id}`}
-            className="pk-rv-try__job"
-          >
-            <JobBar mac={mac} item={item} several={several} />
-            <TryForm mac={mac} item={item} keep="" onSaid={() => undefined} bare />
-          </li>
+            mac={mac}
+            item={item}
+            several={several}
+          />
         ))}
       </ul>
     </section>
+  );
+}
+
+/** One Job of the Ready to try card: its title and what it holds on one row, opened to the card to answer. */
+function TryRow({ mac, item, several }: { mac: Mac; item: ToReviewItem; several: boolean }) {
+  const [open, setOpen] = useState(false);
+  const [cards, reread] = useTryCards(mac.machine, item.job.id, true);
+  const about = heldOf(item, cards ?? [])
+    .map((card) => card.about)
+    .join(" · ");
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <li className="pk-rv-try__job" data-open={open || undefined}>
+      <button
+        type="button"
+        className="pk-rv-try__row"
+        aria-expanded={open}
+        aria-label={item.job.title}
+        onClick={() => setOpen(!open)}
+      >
+        <Chevron size={14} aria-hidden="true" />
+        <span className="pk-rv-try__title">{item.job.title}</span>
+        {open || about === "" ? null : <span className="pk-rv-try__about">{about}</span>}
+      </button>
+      {open ? (
+        <div className="pk-rv-try__detail">
+          <JobBar mac={mac} item={item} several={several} />
+          <TryCards mac={mac} item={item} cards={cards} reread={reread} bare />
+        </div>
+      ) : null}
+    </li>
   );
 }
 
