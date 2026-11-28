@@ -46,20 +46,54 @@ fn a_new_tree_is_a_worktree_at_the_commit_with_its_target_cloned_from_the_previe
     let place = Place { key: "armada".into(), slot: slot.clone(), preview, walks: walks() };
     let root = scratch.path().join("walk-builds/armada");
 
-    let tree = tree_at_for_test(&root, &place, &first).expect("made");
+    let tree = tree_at_for_test(&root, &place, "job-1", &first).expect("made");
 
     assert_eq!(head_of(&tree).expect("a head"), first);
     assert_eq!(std::fs::read_to_string(tree.join("crates/bridge-native/target/release/seed")).ok().as_deref(), Some("built"), "seeded");
-    assert!(git(&slot, &["worktree", "list"]).contains("walk-builds/armada/tree"), "a worktree of the Job's repository");
+    assert!(git(&slot, &["worktree", "list"]).contains("walk-builds/armada/trees/job-1"), "a worktree of the Job's repository");
 
-    std::fs::write(slot.join("two.txt"), "two").expect("a file");
-    git(&slot, &["add", "."]);
-    git(&slot, &["commit", "--quiet", "-m", "two"]);
-    let second = git(&slot, &["rev-parse", "HEAD"]);
-    let again = tree_at_for_test(&root, &place, &second).expect("moved");
+    let second = committed(&slot, "two");
+    let again = tree_at_for_test(&root, &place, "job-1", &second).expect("moved");
 
     assert_eq!((again, head_of(&tree).expect("a head")), (tree.clone(), second));
     assert!(tree.join("crates/bridge-native/target/release/seed").is_file(), "the warm target stays");
+}
+
+fn committed(slot: &Path, name: &str) -> String {
+    std::fs::write(slot.join(format!("{name}.txt")), name).expect("a file");
+    git(slot, &["add", "."]);
+    git(slot, &["commit", "--quiet", "-m", name]);
+    git(slot, &["rev-parse", "HEAD"])
+}
+
+/// One tree shared by every Job moved between their branches, and each build compiled the whole
+/// difference: 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
+/// seconds to 6 minutes.
+#[test]
+fn each_job_builds_in_a_tree_of_its_own_and_the_three_used_last_are_kept() {
+    let scratch = crate::tests::tmp::TempDir::new();
+    let slot = scratch.path().join("slot");
+    let first = repository(&slot);
+    let place = Place { key: "armada".into(), slot: slot.clone(), preview: scratch.path().join("no-preview"), walks: walks() };
+    let root = scratch.path().join("walk-builds/armada");
+    std::fs::create_dir_all(root.join("tree")).expect("the tree every Job shared");
+
+    let one = tree_at_for_test(&root, &place, "job-1", &first).expect("made");
+    let second = committed(&slot, "two");
+    let two = tree_at_for_test(&root, &place, "job-2", &second).expect("made");
+
+    assert_ne!(one, two);
+    assert_eq!(head_of(&one).expect("a head"), first, "another Job's commit never moves this Job's tree");
+    assert!(!root.join("tree").exists(), "the tree every Job shared is gone");
+
+    tree_at_for_test(&root, &place, "job-3", &second).expect("made");
+    tree_at_for_test(&root, &place, "job-1", &second).expect("moved");
+    tree_at_for_test(&root, &place, "job-4", &second).expect("made");
+
+    let mut kept: Vec<String> = std::fs::read_dir(root.join("trees")).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    kept.sort();
+    assert_eq!(kept, ["job-1", "job-3", "job-4"], "job-2's was used longest ago");
+    assert!(!git(&slot, &["worktree", "list"]).contains("trees/job-2"), "its worktree is gone from the repository");
 }
 
 #[test]
@@ -69,7 +103,7 @@ fn a_repository_with_no_preview_to_seed_from_builds_from_a_cold_target() {
     let first = repository(&slot);
     let place = Place { key: "armada".into(), slot, preview: scratch.path().join("no-preview"), walks: walks() };
 
-    let tree = tree_at_for_test(&scratch.path().join("walk-builds/armada"), &place, &first).expect("made");
+    let tree = tree_at_for_test(&scratch.path().join("walk-builds/armada"), &place, "job-1", &first).expect("made");
 
     assert!(!tree.join("crates/bridge-native/target").exists());
 }
