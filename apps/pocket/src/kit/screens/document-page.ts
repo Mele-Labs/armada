@@ -1,6 +1,6 @@
 // A Job's document, read: the HTML the Job wrote, made safe to draw inside Bridge's own page. **Sealed by construction.** The text is
 // parsed by `DOMParser`, which runs no script and loads nothing, and the page is rebuilt element by element from an allow list, so no
-// script, handler, frame, form, image or `style` attribute survives. An inline `svg` is rebuilt the same way, from shapes and text with presentation attributes, so a chart
+// script, handler, frame, form or `style` attribute survives, and an image only where its bytes are in the page (`data:image/…`). An inline `svg` is rebuilt the same way, from shapes and text with presentation attributes, so a chart
 // can be drawn and nothing in it can load or run. Its CSS is read rule by rule, kept only where it holds no address,
 // and every selector is put under the page's own root with its classes and ids renamed, so it styles the page and nothing of Bridge's
 // and Bridge's classes style nothing in it. Bridge's CSP refuses inline script and handlers besides. The kit is the one link kept.
@@ -72,7 +72,7 @@ const ALLOWED = new Set(
 );
 /** Dropped with everything inside them. Any other tag that is not allowed is dropped and what it held is kept. */
 const DROPPED = new Set(
-  "script style link meta title head iframe frame frameset object embed applet form input button textarea select option math img picture source audio video canvas template noscript base".split(
+  "script style link meta title head iframe frame frameset object embed applet form input button textarea select option math picture source audio video canvas template noscript base".split(
     " ",
   ),
 );
@@ -252,6 +252,34 @@ function svgFill(from: Node, into: Node): void {
   }
 }
 
+/** A picture whose bytes the page holds, which loads nothing. */
+const INLINE_PICTURE = /^data:image\/(?:png|jpeg|jpg|gif|webp);base64,[a-z0-9+/=\s]*$/i;
+
+/** An `img` kept only with its bytes inline, and with its words and size; one that names an address is dropped. */
+function pictureOf(from: Element): HTMLImageElement | undefined {
+  const src = from.getAttribute("src") ?? "";
+  if (!INLINE_PICTURE.test(src)) return undefined;
+  const one = document.createElement("img");
+  one.src = src;
+  one.alt = from.getAttribute("alt") ?? "";
+  for (const kept of [
+    "width",
+    "height",
+    "title",
+  ]) {
+    const value = from.getAttribute(kept);
+    if (value !== null) one.setAttribute(kept, value);
+  }
+  const named = from.getAttribute("class");
+  if (named !== null)
+    one.className = named
+      .split(/\s+/)
+      .filter((x) => x !== "")
+      .map((x) => `d-${x}`)
+      .join(" ");
+  return one;
+}
+
 function fill(from: Node, into: Node, gathered: Gathered): void {
   for (const child of Array.from(from.childNodes)) {
     if (child.nodeType === Node.TEXT_NODE) {
@@ -262,7 +290,10 @@ function fill(from: Node, into: Node, gathered: Gathered): void {
     const name = child.tagName.toLowerCase();
     if (name === "armada-sketch") into.appendChild(sketchOf(child, gathered));
     else if (name === "svg" && child.namespaceURI === SVG_NS) into.appendChild(svgCopy(child));
-    else if (DROPPED.has(name)) continue;
+    else if (name === "img") {
+      const picture = pictureOf(child);
+      if (picture !== undefined) into.appendChild(picture);
+    } else if (DROPPED.has(name)) continue;
     else if (ALLOWED.has(name)) into.appendChild(copy(child, gathered));
     else fill(child, into, gathered);
   }

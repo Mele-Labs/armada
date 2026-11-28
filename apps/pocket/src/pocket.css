@@ -517,6 +517,10 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   margin: 0;
   block-size: calc(var(--space-12) * 6);
 }
+.pk-doc__page img {
+  max-inline-size: 100%;
+  block-size: auto;
+}
 .pk-doc__page .pk-doc__scroll {
   margin: 0 0 var(--space-4);
   overflow-x: auto;

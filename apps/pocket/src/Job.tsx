@@ -44,7 +44,15 @@ import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
-import { actsOn, attempt, attemptPage, readShownMedia, useJob, type Acts } from "./jobState";
+import {
+  actsOn,
+  attempt,
+  attemptPage,
+  readShownMedia,
+  readViewedPicture,
+  useJob,
+  type Acts,
+} from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { ArtifactCard } from "./Artifact";
@@ -947,6 +955,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}
                   onReadMedia={(path) => readShownMedia(machine, id, path)}
+                  onReadPicture={(path) => readViewedPicture(machine, id, path)}
                   onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
                   onAnswerSketch={(sketch, answer) =>
                     void run(
