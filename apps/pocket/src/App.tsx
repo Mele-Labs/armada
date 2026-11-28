@@ -1,6 +1,6 @@
 // The phone app: one route at a time, over every paired Mac. A phone with no Mac paired goes to Pair.
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 
 import { ArtifactView } from "./Artifact";
 import { ArtifactsView } from "./ArtifactsList";
@@ -20,6 +20,20 @@ import { TryView } from "./ReadyToTry";
 import { FileView, SketchView } from "./Shown";
 
 let subscribed = false;
+
+/**
+ * Pair at launch is an address iOS kept, such as the pairing link the Home Screen app was added from, not a press.
+ * It stands only for a Mac this phone does not hold: the one `?origin=` names, or the one serving a link's code.
+ */
+const keptPair = (
+  route: Route & {
+    screen: "pair";
+  },
+  held: readonly string[],
+) => {
+  const named = route.origin ?? (route.code === "" ? undefined : window.location.origin);
+  return held.length > 0 && (named === undefined || held.includes(named));
+};
 
 function Screen({ route }: { route: Route }) {
   switch (route.screen) {
@@ -68,10 +82,22 @@ function Screen({ route }: { route: Route }) {
 export function App({ path }: { path: string }) {
   const fleet = useFleet();
   const route = routeOf(path);
+  // Until the kept Macs are read, a launch on Pair draws To review loading, so Pair never shows first.
+  const [launching, setLaunching] = useState(true);
   useEffect(() => void start(), []);
   useEffect(() => {
     if (!fleet.loaded) return;
-    if (fleet.macs.length === 0 && route.screen !== "pair") go("/pair", true);
+    setLaunching(false);
+    if (
+      launching &&
+      route.screen === "pair" &&
+      keptPair(
+        route,
+        fleet.macs.map((mac) => mac.machine.origin),
+      )
+    )
+      go("/", true);
+    else if (fleet.macs.length === 0 && route.screen !== "pair") go("/pair", true);
     else if (fleet.macs.length > 0 && !subscribed) {
       subscribed = true;
       void subscribe(fleet.macs.map((mac) => mac.machine)).catch(() => undefined);
@@ -83,7 +109,15 @@ export function App({ path }: { path: string }) {
   ]);
   return (
     <main className="pk-app" aria-label="Armada">
-      <Screen route={route} />
+      <Screen
+        route={
+          launching && route.screen === "pair"
+            ? {
+                screen: "home",
+              }
+            : route
+        }
+      />
     </main>
   );
 }

@@ -78,3 +78,12 @@ export const Trouble = ({ says }: { says: string }) =>
       {says}
     </p>
   );
+
+/** A list still loading: three row-shaped cards, each with the busy ring circling it a beat after the one above. */
+export const Loading = () => (
+  <ul className="pk-loading" role="status" aria-label="Loading">
+    <li className="pk-loading__row pk-ring" />
+    <li className="pk-loading__row pk-ring" />
+    <li className="pk-loading__row pk-ring" />
+  </ul>
+);

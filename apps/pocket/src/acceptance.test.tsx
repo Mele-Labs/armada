@@ -112,6 +112,7 @@ async function world() {
     machines: async () => held,
     keepMachine: async () => undefined,
     forgetMachine: async () => undefined,
+    storeSignIn: async () => undefined,
   }));
   vi.stubGlobal(
     "fetch",
@@ -513,6 +514,26 @@ describe("Pocket v2 with two Macs", {
     expect(post.origin).toBe(STUDIO);
     expect(post.device).toBe("phone-on-studio");
     expect(await verifies(post, STUDIO)).toBe(true);
+  });
+
+  it("opens on To review when the app launches on Pair for Macs it already holds, so Pair never stands first", async () => {
+    // iOS reopens a Home Screen app at the address it kept, such as the pairing link it was added from.
+    for (const kept of [
+      "/pair",
+      `/pair?origin=${encodeURIComponent(STUDIO)}`,
+    ]) {
+      await open(kept);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      expect(host.querySelector('section[aria-label="To review"]')).toBeTruthy();
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("stays on Pair at launch for a Mac it does not hold", async () => {
+    await open(`/pair?origin=${encodeURIComponent("https://desk.tail0.ts.net")}`);
+    await vi.waitFor(() => expect(host.querySelector('section[aria-label="Pair"]')).toBeTruthy());
+    expect(window.location.pathname).toBe("/pair");
   });
 
   it("opens the Job a push was about when it is tapped, never home", async () => {

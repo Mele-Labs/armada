@@ -190,6 +190,25 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   border-radius: 50%;
   vertical-align: middle;
 }
+/* A list still loading: row-shaped cards in the sunken ground, each ring a beat behind the one above. */
+.pk-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-loading__row {
+  height: var(--space-12);
+  background: var(--bg-sunken);
+}
+.pk-loading__row:nth-child(2)::before {
+  animation-delay: calc(var(--pk-ring-seconds) / -3);
+}
+.pk-loading__row:nth-child(3)::before {
+  animation-delay: calc(var(--pk-ring-seconds) / -1.5);
+}
 @media (prefers-reduced-motion: reduce) {
   .pk-ring::before,
   .armada-calls-card[data-live]::before {
