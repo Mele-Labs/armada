@@ -1,0 +1,15 @@
+[operations.get_vitals]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "The machine over the last 15 minutes, hour, 6 hours or day: load, memory, swap, disk, Fleet's CPU, the Check slots, the compiler pool, Drones and compile CPU by who started it, with the limits in force, what ships, why the gate holds Checks and every change to a limit"
+notes = """
+`GET /vitals?span=`, `span` one of `15m`, `1h`, `6h` and `24h`, `1h` where absent. Answered with `Vitals`: `readings` oldest first, each a `VitalsReading` taken every `timeouts.resourcePollSeconds` (read live), thinned for a long span to one a minute over six hours and one in five minutes over a day; `cores` and `memory_gb`, the machine's size; `limits`, each setting the Vitals page draws as `get_settings` lists it, so `default` is what ships and `saved` what settings.json holds; `gate`, a `VitalsGate` whose `short` says why the Check gate holds Checks now (`memory` or `load`, as `checks_runner::GateLimits::short` reads the newest reading) or is absent; and `changes`, the log of `change_limit`, newest first, at most 200. 422 `fleet.vitals_span` for any other `span`.
+
+**Kept 24 hours, in the store.** Each reading is a row of `vitals_readings`, and a row older than a day is dropped as the next is written, so a restart keeps the graphs. A figure the machine would not give is left out, and no optional field is sent as `null`.
+
+**Checks are every process's**: `check_slots_in_use` counts the machine's slot files some process holds locked (every `armada check` and Fleet's own places), and `checks_waiting` counts the asks holding a `waiting-` file in that directory and the asks in Fleet's own line. `compiler_tokens_in_use` is the pool's size less the tokens waiting in its fifo, read without taking one. `compile_cores` is each compile's CPU since the reading before, put to who started it nearest first up its ancestry (`adapters::machine_vitals`): an `armada check`, Fleet itself, rust-analyzer, or anything else.
+
+`agent_access` is `Yes`: any Job may change a limit (`change_limit`), so any Job reads what it would change first.
+"""

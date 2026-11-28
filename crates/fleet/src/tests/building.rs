@@ -44,7 +44,7 @@ fn git(root: &Path, args: &[&str]) -> String {
 async fn a_fleet_nobody_restarted_runs_main_with_no_commit() {
     let (checkout, support) = rig();
     let report = Building::default()
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("a build");
     assert_eq!(report.on, BuildSource::Main);
@@ -59,14 +59,14 @@ async fn the_source_file_says_preview_for_the_preview_tree_and_nothing_else() {
     let building = Building::default();
     fs::write(support.path().join("restart-source"), "/Users/user/armada/.armada/preview\n").unwrap();
     let report = building
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("the preview");
     assert_eq!(report.on, BuildSource::Preview);
 
     fs::write(support.path().join("restart-source"), "/Users/user/elsewhere\n").unwrap();
     let refused = building
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await;
     assert_eq!(refused, Err(NotOffered::OtherTree(String::from("/Users/user/elsewhere"))));
 }
@@ -76,7 +76,7 @@ async fn no_checkout_with_the_wrapper_is_no_build() {
     let support = TempDir::new();
     let bare = TempDir::new();
     assert_eq!(checkout_of([bare.path().to_str().unwrap()]), None);
-    let refused = Building::default().report(None, support.path(), SystemTime::now()).await;
+    let refused = Building::default().report(None, support.path(), SystemTime::now(), no_gate()).await;
     assert_eq!(refused, Err(NotOffered::NoWrapper));
 }
 
@@ -92,7 +92,7 @@ async fn the_position_is_counted_against_origin_main_for_the_recorded_commit() {
     fs::write(support.path().join("restart-commit"), format!("{built}\n")).unwrap();
 
     let report = Building::default()
-        .report(Some(root), support.path(), SystemTime::now())
+        .report(Some(root), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("a build");
     assert_eq!(report.commit.as_deref(), Some(built.as_str()));
@@ -104,7 +104,7 @@ async fn a_recorded_commit_that_is_not_an_object_name_is_ignored() {
     let (checkout, support) = rig();
     fs::write(support.path().join("restart-commit"), "not a commit\n").unwrap();
     let report = Building::default()
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("a build");
     assert_eq!(report.commit, None);
@@ -117,11 +117,11 @@ async fn a_restart_under_way_is_reported_until_it_is_old_enough_to_be_a_dead_wra
     fs::write(&status, "running\npreview\n").unwrap();
     let building = Building::default();
     let now = SystemTime::now();
-    let report = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert_eq!(report.restarting, Some(BuildSource::Preview));
 
     let later = now + Duration::from_secs(21 * 60);
-    let report = building.report(Some(checkout.path()), support.path(), later).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), later, no_gate()).await.unwrap();
     assert_eq!(report.restarting, None, "twenty minutes on, nothing is working");
 }
 
@@ -130,7 +130,7 @@ async fn restarting_on(text: &str) -> (Option<BuildSource>, Option<BuildStage>) 
     let (checkout, support) = rig();
     fs::write(support.path().join("restart-build.status"), text).unwrap();
     let report = Building::default()
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("a build");
     (report.restarting, report.stage)
@@ -171,11 +171,11 @@ async fn a_failed_status_and_a_dead_wrapper_report_no_stage() {
     let status = support.path().join("restart-build.status");
     let building = Building::default();
     fs::write(&status, format!("failed\nmain\n{SHA}\nwhy\n")).unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(report.stage, None);
     fs::write(&status, "running\nmain\nbuilding_fleet\n").unwrap();
     let later = SystemTime::now() + Duration::from_secs(21 * 60);
-    let report = building.report(Some(checkout.path()), support.path(), later).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), later, no_gate()).await.unwrap();
     assert_eq!((report.restarting, report.stage), (None, None));
 }
 
@@ -187,11 +187,11 @@ async fn a_failure_is_reported_only_for_the_build_it_failed_on() {
     fs::write(&status, format!("failed\nmain\n{SHA}\nrefusing, drone-3's Drone is working\n")).unwrap();
 
     fs::write(support.path().join("restart-commit"), format!("{SHA}\n")).unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(report.failed.as_deref(), Some("refusing, drone-3's Drone is working"));
 
     fs::write(support.path().join("restart-commit"), "f".repeat(40)).unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(report.failed, None, "the build moved on, so the failure is history");
 }
 
@@ -283,7 +283,7 @@ exit 1
     let extra = [String::from("--push-as"), String::from("mac-1")];
     building.change(Some(checkout.path()), support.path(), &asked, &extra, SystemTime::now()).await.expect("started");
     for _ in 0..100 {
-        let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.expect("a build");
+        let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.expect("a build");
         if report.failed.is_some() {
             assert_eq!(report.restarting, None);
             assert_eq!(report.failed.as_deref(), Some("usage: restart-build main|preview [--adopt]"));
@@ -378,7 +378,7 @@ async fn the_report_carries_the_branches_the_preview_left_out_sorted_with_why() 
     let (checkout, support) = rig();
     a_preview_that_left_branches_out(support.path());
     let report = Building::default()
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("the preview");
     let left: Vec<(&str, &str)> = report.left_out.iter().map(|l| (l.branch.as_str(), l.why.as_str())).collect();
@@ -399,18 +399,18 @@ async fn the_report_names_nothing_left_out_on_main_or_without_a_file_or_for_anot
 
     a_preview_that_left_branches_out(support.path());
     fs::write(support.path().join("restart-commit"), format!("{}\n", "f".repeat(40))).unwrap();
-    let other = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let other = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert!(other.left_out.is_empty(), "written for another build");
 
     a_preview_that_left_branches_out(support.path());
     fs::write(support.path().join("restart-source"), "").unwrap();
-    let main = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let main = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert_eq!(main.on, BuildSource::Main);
     assert!(main.left_out.is_empty(), "main left nothing out, whatever the file says");
 
     fs::remove_file(support.path().join("preview-left-out")).unwrap();
     fs::write(support.path().join("restart-source"), "/Users/user/armada/.armada/preview\n").unwrap();
-    let none = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let none = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert!(none.left_out.is_empty(), "no file");
 }
 
@@ -434,12 +434,12 @@ async fn the_report_marks_a_left_out_branch_whose_local_tip_moved() {
         report.left_out.into_iter().map(|one| (one.branch, one.moved)).collect()
     };
 
-    let still = building.report(Some(root), support.path(), SystemTime::now()).await.unwrap();
+    let still = building.report(Some(root), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(moved(still), [("armada/a".to_string(), false), ("armada/gone".to_string(), false)]);
 
     git(root, &["checkout", "-q", "armada/a"]);
     git(root, &["commit", "-q", "--allow-empty", "-m", "moved on"]);
-    let after = building.report(Some(root), support.path(), SystemTime::now()).await.unwrap();
+    let after = building.report(Some(root), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(
         moved(after),
         [("armada/a".to_string(), true), ("armada/gone".to_string(), false)],
@@ -498,7 +498,7 @@ async fn the_report_carries_the_running_build_and_the_one_before_with_what_a_rev
     kept_in(support.path(), &fleet_label(), &["armada/a", "armada/both"], &["armada/both", "armada/c"]);
 
     let report = Building::default()
-        .report(Some(checkout.path()), support.path(), SystemTime::now())
+        .report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate())
         .await
         .expect("a build");
 
@@ -515,18 +515,18 @@ async fn the_report_carries_the_running_build_and_the_one_before_with_what_a_rev
 #[tokio::test]
 async fn no_previous_build_is_offered_where_none_is_kept_or_launchd_runs_another_fleet() {
     let (checkout, support) = rig();
-    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!((report.running, report.previous), (None, None), "nothing kept");
 
     kept_in(support.path(), &fleet_label(), &[], &[]);
     fs::write(support.path().join(format!("{}.plist", fleet_label())), "<string>/Users/user/.cargo/bin/armada</string>").unwrap();
-    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert!(report.running.is_some(), "the build current names is still the one running");
     assert_eq!(report.previous, None, "a revert would change nothing Fleet runs");
 
     fs::remove_file(support.path().join(BUILDS).join(PREVIOUS)).unwrap();
     fs::write(support.path().join(format!("{}.plist", fleet_label())), "").unwrap();
-    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = Building::default().report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(report.previous, None, "no previous build");
 }
 
@@ -536,19 +536,19 @@ async fn a_revert_under_way_is_reported_until_it_is_two_minutes_old_and_a_failed
     let building = Building::default();
     let now = SystemTime::now();
     fs::write(support.path().join(STATUS), "running\n").unwrap();
-    assert!(building.report(Some(checkout.path()), support.path(), now).await.unwrap().reverting);
+    assert!(building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap().reverting);
     let later = now + Duration::from_secs(3 * 60);
-    assert!(!building.report(Some(checkout.path()), support.path(), later).await.unwrap().reverting);
+    assert!(!building.report(Some(checkout.path()), support.path(), later, no_gate()).await.unwrap().reverting);
 
     kept_in(support.path(), &fleet_label(), &[], &[]);
     fs::write(support.path().join(STATUS), "failed\nnew\nlaunchd would not load /x/y.plist\n").unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert_eq!((report.reverting, report.failed.as_deref()), (false, Some("launchd would not load /x/y.plist")));
 
     // A restart that failed on this build has its own line, which the panel already follows.
     fs::write(support.path().join("restart-commit"), format!("{SHA}\n")).unwrap();
     fs::write(support.path().join("restart-build.status"), format!("failed\nmain\n{SHA}\nmain cannot fast-forward\n")).unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert_eq!(report.failed.as_deref(), Some("main cannot fast-forward"));
 }
 
@@ -639,7 +639,7 @@ async fn the_report_reads_each_snapshot_state_from_the_files() {
     let read = |at: SystemTime| {
         let (checkout, support) = (checkout.path().to_path_buf(), support.path().to_path_buf());
         let building = building.clone();
-        async move { building.report(Some(&checkout), &support, at).await.unwrap() }
+        async move { building.report(Some(&checkout), &support, at, no_gate()).await.unwrap() }
     };
     assert_eq!(read(now).await.snapshot, None, "nothing kept to swap onto");
 
@@ -675,12 +675,12 @@ async fn a_swap_under_way_is_reported_and_a_failed_one_gives_its_line_where_noth
     let building = Building::default();
     let now = SystemTime::now();
     fs::write(support.path().join(SWAP_STATUS), "running\n").unwrap();
-    assert!(building.report(Some(checkout.path()), support.path(), now).await.unwrap().swapping);
+    assert!(building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap().swapping);
     let later = now + Duration::from_secs(3 * 60);
-    assert!(!building.report(Some(checkout.path()), support.path(), later).await.unwrap().swapping, "a swap that died is not under way");
+    assert!(!building.report(Some(checkout.path()), support.path(), later, no_gate()).await.unwrap().swapping, "a swap that died is not under way");
 
     fs::write(support.path().join(SWAP_STATUS), "failed\nnew\nSwapped back, since the new Fleet did not answer\n").unwrap();
-    let report = building.report(Some(checkout.path()), support.path(), now).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), now, no_gate()).await.unwrap();
     assert_eq!((report.swapping, report.failed.as_deref()), (false, Some("Swapped back, since the new Fleet did not answer")));
 }
 
@@ -688,7 +688,7 @@ async fn a_swap_under_way_is_reported_and_a_failed_one_gives_its_line_where_noth
 async fn picked_defaults_to_the_running_builds_jobs_until_the_person_picks() {
     let (checkout, support) = rig();
     let building = Building::default();
-    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now());
+    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate());
     assert!(read().await.unwrap().picked.is_empty(), "no build and no picks");
 
     kept_in(support.path(), &fleet_label(), &["armada/a", "armada/b"], &[]);
@@ -707,12 +707,12 @@ async fn trying_is_the_running_builds_jobs_until_keep_empties_it() {
     let (checkout, support) = rig();
     kept_in(support.path(), &fleet_label(), &["armada/a", "armada/b"], &[]);
     let building = Building::default();
-    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert_eq!(report.trying, ["armada/a", "armada/b"]);
 
     assert_eq!(crate::kept_builds::kept_tried(support.path()).unwrap(), ["armada/a", "armada/b"]);
     assert_eq!(fs::read_to_string(support.path().join(KEPT_TRIED)).unwrap(), "new\n");
-    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now()).await.unwrap();
+    let report = building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     assert!(report.trying.is_empty());
     assert!(crate::kept_builds::kept_tried(support.path()).unwrap().is_empty(), "a second Keep tells nobody");
 }
@@ -869,7 +869,7 @@ async fn origin_lists_the_branches_on_origin_main_lacks_less_the_picked() {
         git(root, &["update-ref", &format!("refs/remotes/origin/{branch}"), "HEAD"]);
     }
     let building = Building::default();
-    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now());
+    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate());
     let mut listed: Vec<_> = read().await.unwrap().origin.into_iter().map(|one| one.branch).collect();
     assert_eq!(listed.remove(0), "native/refresh-set", "the set is first");
     listed.sort();
@@ -891,7 +891,7 @@ async fn origin_never_offers_the_merge_queues_beads_or_a_macs_preview_refs() {
     for branch in ["gh-readonly-queue/main/pr-3650-dc2e1b0", "__dolt_remote_info__", "preview/mac-1", "fleet/real"] {
         git(root, &["update-ref", &format!("refs/remotes/origin/{branch}"), "HEAD"]);
     }
-    let report = Building::default().report(Some(root), support.path(), SystemTime::now()).await.unwrap();
+    let report = Building::default().report(Some(root), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     let listed: Vec<_> = report.origin.into_iter().map(|one| one.branch).collect();
     assert_eq!(listed, ["fleet/real"]);
     for each in ["gh-readonly-queue/main/pr-1-abc", "__dolt_remote_info__", "preview/mac-1"] {
@@ -905,7 +905,7 @@ async fn holds_is_the_running_builds_branches_and_stays_after_keep() {
     let (checkout, support) = rig();
     kept_in(support.path(), &fleet_label(), &["armada/a", "armada/b"], &[]);
     let building = Building::default();
-    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now());
+    let read = || building.report(Some(checkout.path()), support.path(), SystemTime::now(), no_gate());
     let held = |report: ipc::FleetBuildReport| report.holds.into_iter().map(|one| one.branch).collect::<Vec<_>>();
     assert_eq!(held(read().await.unwrap()), ["armada/a", "armada/b"]);
 
@@ -939,8 +939,40 @@ async fn a_held_branch_is_landed_where_the_tip_the_build_took_is_on_origin_main(
     text.push_str(&format!("\n[[job]]\nbranch = \"native/landed\"\ntip = \"{landed}\"\n\n[[job]]\nbranch = \"native/open\"\ntip = \"{open}\"\n"));
     fs::write(&record, text).unwrap();
 
-    let report = Building::default().report(Some(root), support.path(), SystemTime::now()).await.unwrap();
+    let report = Building::default().report(Some(root), support.path(), SystemTime::now(), no_gate()).await.unwrap();
     let holds: Vec<_> = report.holds.iter().map(|one| (one.branch.as_str(), one.landed)).collect();
     assert_eq!(holds, [("native/landed", true), ("native/open", false)], "the landed branch is gone locally and still landed");
     assert!(report.holds.iter().all(|one| one.title.is_none()), "Fleet::fleet_build names them");
+}
+
+/// The whole of origin is fetched only under the gate's own load limit, read in its window, and always where the
+/// limit is off: it waited on the fifteen-minute load at 24 after the owner turned the gate's load off (28 Nov 2026).
+#[test]
+fn the_whole_of_origin_waits_on_the_gates_load_limit_and_never_where_it_is_off() {
+    use checks_runner::{GateLimits, LoadWindow, Reading};
+    let gate = |load_limit, minutes| GateLimits {
+        pressure_level: 2,
+        load_limit,
+        load_window: LoadWindow::of_minutes(minutes),
+        while_short: 1,
+        spacing: Duration::ZERO,
+    };
+    let reading = |load| Reading { load: Some(load), pressure: Some(1) };
+    assert!(!crate::building::origin_fetch_waits(&gate(0, 15), &reading([40., 40., 40.])));
+    assert!(crate::building::origin_fetch_waits(&gate(24, 1), &reading([30., 10., 10.])));
+    assert!(!crate::building::origin_fetch_waits(&gate(24, 15), &reading([30., 10., 10.])));
+    // Memory pressure holds Checks, not the fetch.
+    let pressed = Reading { load: Some([10., 10., 10.]), pressure: Some(4) };
+    assert!(!crate::building::origin_fetch_waits(&gate(24, 1), &pressed));
+}
+
+/// The gate with its load limit off, so a report here fetches the whole of origin whatever the machine reads.
+pub(crate) fn no_gate() -> checks_runner::GateLimits {
+    checks_runner::GateLimits {
+        pressure_level: 0,
+        load_limit: 0,
+        load_window: checks_runner::LoadWindow::One,
+        while_short: 1,
+        spacing: Duration::ZERO,
+    }
 }

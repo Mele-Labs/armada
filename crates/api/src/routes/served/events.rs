@@ -76,6 +76,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // A reading of the machine, or the limit change log after a change, with the gate after it.
+    Route {
+        operation: "vitals.changed",
+        method: "GET",
+        path: "/events",
+    },
     // A session after any fact about it, whole.
     Route {
         operation: "session.changed",

@@ -34,6 +34,18 @@ pub trait Settings: Send + Sync + 'static {
     /// Nothing out of range reaches this: `ipc::SaveLimits` cannot hold one.
     fn save_limits(&self, save: SaveLimits) -> impl Future<Output = Result<FleetLimits, Refusal>> + Send;
 
+    /// `get_vitals` — the machine's readings over `span` (`15m`, `1h`, `6h` or `24h`, `1h` where absent), the limits the
+    /// Vitals page draws, the gate and the change log. [`Refusal::Unacceptable`] for any other span.
+    fn get_vitals(&self, span: Option<String>) -> impl Future<Output = Result<ipc::Vitals, Refusal>> + Send;
+
+    /// `change_limit` — one limit the Vitals page draws, or an undo of a logged change, written as `save_settings`
+    /// writes and logged with who called: `caller` is the door's connection, `None` for a call through no door.
+    fn change_limit(
+        &self,
+        caller: Option<crate::Caller>,
+        change: ipc::ChangeLimit,
+    ) -> impl Future<Output = Result<ipc::LimitChanged, Refusal>> + Send;
+
     /// `get_preferences` — every Bridge preference in force. The only
     /// `Refusal` is a fault.
     fn get_preferences(&self) -> impl Future<Output = Result<Preferences, Refusal>> + Send;
