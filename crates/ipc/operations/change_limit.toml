@@ -1,0 +1,15 @@
+[operations.change_limit]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Change one limit the Vitals page draws, such as limits.compilerCoresKeptBack or limits.loadLimit, live, or undo a logged change by its id; logged with who, when, from and to"
+notes = """
+`POST /limits/change`, body `ChangeLimit`: `key` and `value`, or `undo`, the id of a logged change, which puts its key back to what it changed from. Answered with `LimitChanged`: the `change` logged, a `LimitChange` with `at_ms`, `key`, `from`, `to`, `by` and `undoes`, and `limits`, as `get_vitals` lists them. Publishes `settings.changed` and `vitals.changed`, the second carrying the log.
+
+**Written into settings.json as `save_settings` writes it**, checked whole against the table, so a value out of range is a 422 `fleet.unacceptable_settings` naming the key and nothing is written or logged. 422 `fleet.not_a_limit` for a key the Vitals page does not draw, `fleet.limit_change_unknown` for an `undo` the log does not hold, `fleet.limit_change_undone` for one already undone, and `fleet.limit_change_asked` for a body with neither or both.
+
+**Who is logged**: a call through an agent's door is the Job whose process holds the connection, with its title, and an unplaced door call is `agent`; a call through no door is the owner, from Bridge.
+
+`agent_access` is `Yes`: the owner decided on 28 Nov 2026 that any Job may change a limit, live, since every change is logged with who, when, from and to, and he can Undo it on the Vitals page. The keys are the machine's load knobs only, none of which names a program Fleet starts, which is why `save_settings` stays a Job on your words'.
+"""

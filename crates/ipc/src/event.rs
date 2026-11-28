@@ -200,6 +200,9 @@ pub enum Event {
     // read. `docs/practices/protocol/a-job-shows-a-live-graph.md`.
     #[serde(rename = "graphs.changed")]
     GraphsChanged(crate::GraphsChanged),
+    // A new reading of the machine, or a change to a limit, with the gate after it. `docs/concepts/vitals.md`.
+    #[serde(rename = "vitals.changed")]
+    VitalsChanged(crate::VitalsChanged),
     // One row of a hosted session's thread, appended or replaced by its id. Since 23.49.
     #[serde(rename = "session.row")]
     SessionRow(SessionRowChanged),

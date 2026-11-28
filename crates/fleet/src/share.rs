@@ -134,6 +134,7 @@ where
             | Event::CallsChanged(_)
             | Event::ModsChanged(_)
             | Event::SettingsChanged(_)
+            | Event::VitalsChanged(_)
             | Event::StudioChanged(_)
             | Event::StudioDeleted(_)
             | Event::StudioJobActed(_)

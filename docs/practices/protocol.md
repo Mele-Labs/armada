@@ -2068,7 +2068,7 @@ Electron reads none of it. The native Bridge draws each as a row of the build sw
 | `OriginBranch` | Fleet writes | `{ branch, committed_at }`, the tip's commit time |
 
 **So a Mac with no Job on a branch can still try it.** Fleet fetches the whole of origin after `origin main`, in the background, at most every ten minutes, and lists the refs as last fetched.
-That fetch is skipped while a restart or a snapshot is building, and while the fifteen-minute load is 24 or more.
+That fetch is skipped while a restart or a snapshot is building, and while the load is at or over the Check gate's `limits.loadLimit` in its `limits.loadWindow`, never where that limit is off, as it ships (since 28 Nov 2026; it read the fifteen-minute load at 24 before).
 `native/refresh-set` is first whenever origin has it.
 A pick names the branch, and `scripts/preview --picked` takes a branch no slot here holds at its tip on origin.
 
@@ -2250,3 +2250,21 @@ Fleet already files each written file under the features that own it, so the row
 **When it goes out.** Fleet publishes `session.changed` for a Job whose features moved when it files the Job's writes, and files every Job's writes again after `upsert_features`.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older row carries no `features`, which reads as none.
+
+## The Vitals page: `get_vitals`, `change_limit`, `vitals.changed`
+
+Since 28 Nov 2026. `crates/ipc/src/vitals.rs`, `crates/fleet/src/vitals.rs`, `docs/concepts/vitals.md`.
+**Additive only**: two operations, one route each, one event kind and the types they carry; nothing existing changes shape.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `get_vitals` (`GET /vitals?span=`) | Fleet writes, Bridge reads | `Vitals`: `readings`, each a `VitalsReading`, over `15m`, `1h`, `6h` or `24h`; `cores`, `memory_gb`; `limits`, the page's sixteen `Setting`s; `gate`, a `VitalsGate`; `changes`, each a `LimitChange`, newest first |
+| `change_limit` (`POST /limits/change`) | Bridge or any Job writes, Fleet reads | `ChangeLimit` `{ key, value }` or `{ undo }`, answered with `LimitChanged` `{ change, limits }` |
+| `vitals.changed` | Fleet writes, Bridge reads | `VitalsChanged` `{ reading, gate, changes? }`, after each reading and each change |
+
+**A figure the machine would not give is `null`.**
+`LimitChange.by` is a `LimitChangedBy`, tagged `by`: `owner`, `job` with `session_id` and `title`, or `agent`.
+`VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
+**Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

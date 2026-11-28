@@ -1,0 +1,84 @@
+# Vitals
+
+**What it is:** The machine as Fleet reads it every few seconds, kept for a day, beside every limit that holds it back.
+Any Job or the owner may change a limit, live, and every change is logged with who, when, from and to, with Undo.
+
+---
+
+**Kind:** Concept.
+
+**Built:** the reading, the store, the wire and `change_limit`.
+The native page is drawn on fixtures in `crates/bridge-native/src/vitals/`, and its seam to Fleet is `wire.rs` there.
+The wire is `docs/practices/protocol.md`, *The Vitals page*.
+
+## Why it exists
+
+On 28 Nov 2026 Checks stalled for an hour behind a load limit, then seven started at once into a machine already short of memory.
+Nothing showed which limit held them, what the machine read against it, or who had last changed it.
+The owner's words: every load knob is a setting he or an agent can tweak, live; the graphs keep 24 hours, in the store; any Job may change a limit, and every change is logged with Undo.
+
+## A reading
+
+`fleet::vitals` takes one every `timeouts.resourcePollSeconds`, five seconds as shipped, read again after each one.
+It is taken off the async workers, and each figure the machine would not give is `null`, never a zero.
+
+| Figure | Read from |
+|---|---|
+| Load over 1, 5 and 15 minutes, memory pressure | `checks_runner::machine_reading`, the reading the Check gate takes |
+| Cores busy | The `%cpu` column of one `ps`, summed |
+| Memory in use, compressed, swap used and total | `adapters::machine_vitals::memory`: `hw.memsize`, `vm.swapusage` and `vm_stat` |
+| Disk free | The volume of the first repository Fleet serves, where its slots are |
+| Fleet's own CPU | Fleet's row of the same `ps`, its CPU time since the reading before |
+| Check slots in use | The machine's slot files some process holds locked, `checks_runner::CheckSlots::standing` |
+| Checks waiting, longest wait | Each waiting ask's `waiting-` file in the same directory, and the asks in Fleet's own line |
+| Compiler tokens in use, pool | The pool's size less the tokens waiting in its fifo, read without taking one |
+| Drones working | Agents with a turn running |
+| Compile CPU by who started it | Every compiler's CPU time since the reading before, put to who started it |
+
+**Memory in use is what Activity Monitor calls used**: apps' own pages, wired pages and what the compressor occupies.
+
+**Compile CPU is put to the nearest starter up a compile's ancestry**: an `armada check`, Fleet itself, rust-analyzer, or anything else.
+A compile under an agent's keeper stops at the keeper, so an agent's own `cargo` is counted as bare cargo and not as Fleet's, though Fleet started the agent.
+A compile that started and ended between two readings is not seen, and one that `sccache`'s server runs is counted as bare cargo.
+
+## Kept a day
+
+Each reading is one row of the store's `vitals_readings`, and a row a day older than the newest is dropped as it is written.
+`get_vitals` answers a span of 15 minutes, an hour, 6 hours or a day, thinned on a long span to one reading a minute or one in five, so a day weighs about what an hour does.
+Each reading is also told as `vitals.changed`.
+
+## The limits
+
+The page draws sixteen settings, each a whole number, each live:
+
+| Tile | Settings |
+|---|---|
+| Load | `limits.loadLimit`, `limits.loadWindow` |
+| Memory | `limits.memorySparePercent`, `limits.memoryPressureLevel` |
+| Checks | `limits.checksAtOnce`, `limits.checksWhileShort`, `limits.checkStartSpacingSeconds` |
+| Compiler | `limits.compilerCoresKeptBack` |
+| Drones | `limits.dronesAtOnce` |
+| Disk | `limits.diskFloorGib`, `limits.diskReclaimFloorGib` |
+| The rest | `limits.queueRequeuesPerCommit`, `limits.slotBuildTrimAfterDays`, `limits.slotBuildCeilingGib`, `timeouts.buildSweepSeconds`, `timeouts.resourcePollSeconds` |
+
+`get_vitals` lists each as `get_settings` does, so `default` is what ships and `saved` what settings.json holds.
+It also says why the Check gate holds Checks now, memory or load, read off the newest reading against the limits in force.
+
+**Three were read only at start until the page made them live**: the sweep reads the trim age, the build output ceiling and its own interval at each minute's look.
+**The cores kept from the compiler were a constant**, `HEADROOM`; a save now resizes the pool at once, and a smaller pool takes back what is free and the rest as builds return it.
+**Fleet's fetch of the whole of origin reads the gate's load limit**, in its window, and never waits where the limit is off, as it is shipped.
+
+## Changing a limit
+
+`change_limit` sets one of the sixteen, or undoes a logged change by its id, putting its key back to what it changed from.
+It writes settings.json as `save_settings` does, so a value out of range is refused and nothing is written or logged.
+
+| Called | Logged as |
+|---|---|
+| Through a Job's door | That Job, with its title as it stood |
+| Through a door Fleet cannot place | An agent |
+| Through no door | The owner, from Bridge |
+
+**Any Job may call it**: the owner's decision of 28 Nov 2026, since every change is logged and he can undo it.
+The keys are the machine's load knobs only, and none names a program Fleet starts, which is why `save_settings` stays a Job on your words'.
+An Undo is itself a change in the log, and marks the change it undid.
