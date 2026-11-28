@@ -9,16 +9,16 @@ const FLEET: u32 = 500;
 /// check, and an agent's own `cargo build` under its keeper, which Fleet also started.
 const LISTING: &str = "\
     1     0 142:26.76   0.6 launchd          /sbin/launchd
-  500     1  12:00.00  85.0 armada           /Users/me/Library/Application Support/Armada/fleet/Armada Fleet.app/Contents/MacOS/armada serve
-  600   500   0:01.00   0.0 armada           /Users/me/.local/bin/armada session-keep --session s1
+  500     1  12:00.00  85.0 armada           /Users/user/Library/Application Support/Armada/fleet/Armada Fleet.app/Contents/MacOS/armada serve
+  600   500   0:01.00   0.0 armada           /Users/user/.local/bin/armada session-keep --session s1
   601   600   3:00.00   9.0 node             node agent
   602   601   0:00.10   0.0 zsh              /bin/zsh -c armada check test --changed
   603   602   0:00.50   0.1 armada           armada check test --changed
-  604   603   0:00.20   0.1 cargo            /Users/me/.cargo/bin/cargo nextest run
-  605   604   1:30.00 300.0 rustc            /Users/me/.rustup/toolchains/stable/bin/rustc --crate-name ipc
+  604   603   0:00.20   0.1 cargo            /Users/user/.cargo/bin/cargo nextest run
+  605   604   1:30.00 300.0 rustc            /Users/user/.rustup/toolchains/stable/bin/rustc --crate-name ipc
   700   500   0:00.30   0.0 cargo            cargo test -p fleet
   701   700   0:40.00 200.0 rustc            rustc --crate-name fleet
-  800     1   5:00.00   1.0 rust-analyzer    /Users/me/.cargo/bin/rust-analyzer
+  800     1   5:00.00   1.0 rust-analyzer    /Users/user/.cargo/bin/rust-analyzer
   801   800   0:00.10   0.0 cargo            cargo check --workspace
   802   801   0:20.00 100.0 rustc            rustc --crate-name store
   900   601   0:00.10   0.0 cargo            cargo build

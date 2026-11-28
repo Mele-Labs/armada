@@ -2261,9 +2261,9 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 | --- | --- | --- |
 | `get_vitals` (`GET /vitals?span=`) | Fleet writes, Bridge reads | `Vitals`: `readings`, each a `VitalsReading`, over `15m`, `1h`, `6h` or `24h`; `cores`, `memory_gb`; `limits`, the page's sixteen `Setting`s; `gate`, a `VitalsGate`; `changes`, each a `LimitChange`, newest first |
 | `change_limit` (`POST /limits/change`) | Bridge or any Job writes, Fleet reads | `ChangeLimit` `{ key, value }` or `{ undo }`, answered with `LimitChanged` `{ change, limits }` |
-| `vitals.changed` | Fleet writes, Bridge reads | `VitalsChanged` `{ reading, gate, changes? }`, after each reading and each change |
+| `vitals.changed` | Fleet writes, Bridge reads | `VitalsChanged` `{ reading?, gate, changes? }`, after each reading and each change |
 
-**A figure the machine would not give is `null`.**
+**A figure the machine would not give is left out**, never sent as `null` or a zero, and so is every other optional field.
 `LimitChange.by` is a `LimitChangedBy`, tagged `by`: `owner`, `job` with `session_id` and `title`, or `agent`.
 `VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.

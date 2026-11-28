@@ -20,7 +20,7 @@ The owner's words: every load knob is a setting he or an agent can tweak, live; 
 ## A reading
 
 `fleet::vitals` takes one every `timeouts.resourcePollSeconds`, five seconds as shipped, read again after each one.
-It is taken off the async workers, and each figure the machine would not give is `null`, never a zero.
+It is taken off the async workers, and each figure the machine would not give is left out, never a zero.
 
 | Figure | Read from |
 |---|---|

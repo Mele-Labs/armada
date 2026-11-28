@@ -1,7 +1,7 @@
 //! The Vitals page on the wire: the machine read every `timeouts.resourcePollSeconds`, the limits that hold it with
 //! what ships, what the Check gate is doing, and every change made to a limit, by whom. `docs/concepts/vitals.md`.
 //!
-//! **A figure the machine would not give is `null`**, never a zero: an unread swap is not an empty one.
+//! **A figure the machine would not give is left out**, never a zero: an unread swap is not an empty one.
 
 use serde::{Deserialize, Serialize};
 
@@ -70,35 +70,50 @@ pub struct CompileCores {
 pub struct VitalsReading {
     /// Milliseconds since the epoch.
     pub at_ms: i64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load1: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load5: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub load15: Option<f64>,
     /// Cores busy, off the process table.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub busy_cores: Option<f64>,
     /// The kernel's memory pressure level: 1 normal, 2 warn, 4 critical.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pressure: Option<u32>,
     /// Memory in use, in GB, as Activity Monitor counts it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_used_gb: Option<f64>,
     /// What the compressor occupies, in GB.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compressed_gb: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swap_used_gb: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub swap_total_gb: Option<f64>,
     /// GiB free on the volume the slots are on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk_free_gib: Option<f64>,
     /// Fleet's own process, in percent of one core, since the reading before.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fleet_cpu_percent: Option<f64>,
     /// The machine's Check slots some process holds, of `check_slots`: every `armada check` and Fleet's own.
     pub check_slots_in_use: u32,
     pub check_slots: u32,
     /// Checks waiting for a slot or for one of Fleet's places, and how long the one waiting longest has, in seconds.
     pub checks_waiting: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub longest_wait_seconds: Option<u64>,
-    /// The compiler pool's tokens builds hold, of `compiler_pool`. `null` where Fleet runs no pool.
+    /// The compiler pool's tokens builds hold, of `compiler_pool`. Absent where Fleet runs no pool.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compiler_tokens_in_use: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compiler_pool: Option<u32>,
     /// Agents with a turn running.
     pub drones_working: u32,
-    /// `null` until two readings are taken.
+    /// Absent until two readings are taken.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compile_cores: Option<CompileCores>,
 }
 
@@ -115,7 +130,8 @@ pub enum VitalsShort {
 /// What the gate is doing now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VitalsGate {
-    /// `null` while the machine is not short and Checks start as slots free.
+    /// Absent while the machine is not short and Checks start as slots free.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub short: Option<VitalsShort>,
     /// While short, another Check starts only while fewer slots than this are in use.
     pub while_short: u32,
@@ -145,8 +161,10 @@ pub struct LimitChange {
     pub to: SettingValue,
     pub by: LimitChangedBy,
     /// The change this one undid, where it was an Undo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undoes: Option<u64>,
     /// The change that undid this one, once one has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undone_by: Option<u64>,
 }
 
@@ -157,6 +175,7 @@ pub struct Vitals {
     pub span: VitalsSpan,
     pub readings: Vec<VitalsReading>,
     pub cores: u32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory_gb: Option<f64>,
     /// Each setting the page draws, with its value in force, what the file holds and what ships.
     pub limits: Vec<Setting>,
@@ -167,7 +186,8 @@ pub struct Vitals {
 /// `vitals.changed`: a new reading, or a change to a limit, with the gate after it and the newest changes.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct VitalsChanged {
-    /// `null` where a limit changed and nothing was read.
+    /// Absent where a limit changed and nothing was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reading: Option<VitalsReading>,
     pub gate: VitalsGate,
     /// The log, newest first, where a limit changed; empty after a reading alone.
@@ -179,11 +199,11 @@ pub struct VitalsChanged {
 /// of the two.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ChangeLimit {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<SettingValue>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo: Option<u64>,
 }
 
