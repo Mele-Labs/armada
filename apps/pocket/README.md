@@ -34,7 +34,7 @@ document opens at its own route as its newest revision, read by the page reader
 Bridge uses (`src/kit/screens/document-page.ts`), with a wide table
 scrolling inside its own box. The header's ⋯ menu holds Stop,
 Pause or Resume, Fork, model, effort and End job. In its message box and in
-Dispatch, Enter breaks the line and only the button sends.
+Dispatch, Enter breaks the line and only the button sends. In a Job's message box `@` offers the Mac's other live Jobs, then the Job's project's features with each feature's area beside it (read from `/api/features?project=`), and a picked one is sent as a tag in the message's `mentions` (`src/taggable.ts`).
 
 `src/kit/` holds the components and screen modules the app draws, copied from Bridge's packages and trimmed to what Pocket calls, with their stylesheets.
 `src/wire/` is generated from `crates/ipc`: edit nothing there (`docs/practices/protocol/pockets-wire-types-are-generated.md`).

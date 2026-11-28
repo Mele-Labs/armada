@@ -110,6 +110,12 @@ export function answer(
         return json(mac.usage);
       case "/api/models":
         return json(mac.models);
+      case "/api/features": {
+        const library = mac.features?.[url.searchParams.get("project") ?? ""];
+        return library === undefined
+          ? said(404, "No project has that id on this Mac.")
+          : json(library);
+      }
       case "/api/sessions/one": {
         const thread = mac.threads[id];
         if (thread === undefined) return said(404, "No Job has that id on this Mac.");

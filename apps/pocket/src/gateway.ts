@@ -175,6 +175,24 @@ export type AnswerBody = {
 /** GET /api/plan_usage: Fleet's `PlanUsage` as it is. */
 export type { PlanUsage as PlanUsageBody } from "./wire";
 
+/**
+ * GET /api/features?project=<id>: Fleet's `FeatureLibrary`, the fields the `@` offer reads. A feature's `area` is its
+ * area's slug, and the area's own `title` is the one beside it. `pending` is named by a Job and not yet in the catalog.
+ */
+export type FeaturesBody = {
+  project: string;
+  areas: {
+    slug: string;
+    title: string;
+    features: {
+      slug: string;
+      area: string;
+      title: string;
+      state: "seeded" | "confirmed" | "pending";
+    }[];
+  }[];
+};
+
 /** GET /api/models: Fleet's `ModelChoices` as it is. */
 export type { ModelChoices as ModelsBody } from "./wire";
 

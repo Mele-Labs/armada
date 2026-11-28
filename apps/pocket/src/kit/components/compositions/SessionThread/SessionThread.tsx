@@ -960,6 +960,7 @@ const TAG_KIND = {
   issue: "Issue",
   report: "Reported bug",
   terminal: "Terminal",
+  feature: "Feature",
 } as const;
 
 /**
@@ -1743,7 +1744,10 @@ export function YourMessage({
     refs === null
       ? undefined
       : (tag: ComposerTag): void =>
-          tag.kind === "branch" || tag.kind === "report" || tag.kind === "terminal"
+          tag.kind === "branch" ||
+          tag.kind === "report" ||
+          tag.kind === "terminal" ||
+          tag.kind === "feature"
             ? undefined
             : refs.open({
                 kind: tag.kind,
@@ -2034,7 +2038,10 @@ function Row({
     refs === null
       ? undefined
       : (tag: ComposerTag): void =>
-          tag.kind === "branch" || tag.kind === "report" || tag.kind === "terminal"
+          tag.kind === "branch" ||
+          tag.kind === "report" ||
+          tag.kind === "terminal" ||
+          tag.kind === "feature"
             ? undefined
             : refs.open({
                 kind: tag.kind,
