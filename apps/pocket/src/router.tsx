@@ -24,6 +24,13 @@ export function go(path: string, replace = false): void {
   listeners.forEach((listener) => listener());
 }
 
+/** The list he last stood on, To review or Jobs, which a Job's Home goes back to. */
+let lastList: "/" | "/jobs" = "/";
+export const onList = (list: "/" | "/jobs"): void => {
+  lastList = list;
+};
+export const backToList = (): void => go(lastList);
+
 /** Hidden this long, the app comes back on the list. */
 const AWAY_MS = 5 * 60_000;
 
@@ -60,6 +67,9 @@ export function homeWhenBack(): void {
 export type Route =
   | {
       screen: "home";
+    }
+  | {
+      screen: "jobs";
     }
   | {
       screen: "pair";
@@ -157,6 +167,10 @@ export function routeOf(whole: string): Route {
           }),
     };
   }
+  if (url.pathname === "/jobs")
+    return {
+      screen: "jobs",
+    };
   if (url.pathname === "/dispatch")
     return {
       screen: "dispatch",
