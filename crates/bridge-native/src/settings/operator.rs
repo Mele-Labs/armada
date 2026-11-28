@@ -28,8 +28,23 @@ const HANDS_ON: &str = "A change here hands the live Operator on to a fresh one.
 /// What a reset's tooltip says.
 const RESET: &str = "Back to the default";
 
-/// The four tools, by the name `unset` takes, with their chip's words.
-const TOOLS: [(&str, &str); 4] = [("tools.start_jobs", "Start Jobs"), ("tools.merge", "Merge"), ("tools.end_jobs", "End Jobs"), ("tools.file_issues", "File issues")];
+/// The four tools: the name `unset` takes, its words, its registry glyph and the line under it.
+const TOOLS: [(&str, &str, &str, &str); 4] = [
+    ("tools.start_jobs", "Start Jobs", "play", "Starts a Job for work it finds or you ask for"),
+    ("tools.merge", "Merge pull requests", "git-merge", "Lands a Job's pull request on main"),
+    ("tools.end_jobs", "End Jobs", "circle-x", "Ends a Job that is done or stuck"),
+    ("tools.file_issues", "File issues", "ticket", "Files an issue for work nobody does now"),
+];
+
+/// What "Before it acts" offers, by the word its focus key and Fleet take: the part's words.
+const ACTS: [(&str, ipc::OperatorActs, &str); 3] = [
+    ("act_then_tell", ipc::OperatorActs::ActThenTell, "Acts, then tells you"),
+    ("ask_before_starting", ipc::OperatorActs::AskBeforeStarting, "Asks before starting a Job"),
+    ("only_when_told", ipc::OperatorActs::OnlyWhenTold, "Waits until you say"),
+];
+
+/// What "How it asks you" offers: the value, its words and the line under them.
+const ASKS: [(OperatorDecisions, &str, &str); 2] = [(OperatorDecisions::Cards, "On a card", "In front of you, with buttons to answer"), (OperatorDecisions::Chat, "In the talk", "As a question in its replies")];
 
 /// Every field a reset can send, by the name `unset` takes.
 const FIELDS: [&str; 15] = ["on", "name", "accent", "role", "words", "tools.start_jobs", "tools.merge", "tools.end_jobs", "tools.file_issues", "acts", "decisions", "output_style", "model", "effort", "prompt"];
@@ -45,8 +60,6 @@ const SWATCHES: [crate::look::Token; 6] = [token::STATUS_RUNNING, token::STATUS_
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Choice {
     Role,
-    Unasked,
-    Decisions,
     Style,
     Model,
     Effort,
@@ -56,8 +69,6 @@ impl Choice {
     fn key(self) -> &'static str {
         match self {
             Choice::Role => "role",
-            Choice::Unasked => "unasked",
-            Choice::Decisions => "decisions",
             Choice::Style => "style",
             Choice::Model => "model",
             Choice::Effort => "effort",
@@ -67,8 +78,6 @@ impl Choice {
     fn label(self) -> &'static str {
         match self {
             Choice::Role => "Role",
-            Choice::Unasked => "Unasked",
-            Choice::Decisions => "Decisions",
             Choice::Style => "Output style",
             Choice::Model => "Model",
             Choice::Effort => "Effort",
@@ -76,7 +85,7 @@ impl Choice {
     }
 
     fn of_key(key: &str) -> Option<Choice> {
-        [Choice::Role, Choice::Unasked, Choice::Decisions, Choice::Style, Choice::Model, Choice::Effort].into_iter().find(|one| one.key() == key)
+        [Choice::Role, Choice::Style, Choice::Model, Choice::Effort].into_iter().find(|one| one.key() == key)
     }
 }
 
@@ -163,13 +172,6 @@ pub(super) fn value_ink(look: &Look, set: bool) -> Hsla {
 fn sentence(word: &str) -> String {
     let mut letters = word.chars();
     letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
-}
-
-fn decisions_said(one: OperatorDecisions) -> &'static str {
-    match one {
-        OperatorDecisions::Cards => "Cards",
-        OperatorDecisions::Chat => "In the talk",
-    }
 }
 
 fn tool_on(tools: &ipc::OperatorTools, name: &str) -> bool {
@@ -479,6 +481,14 @@ impl SettingsOverlay {
         self.send_operator("decisions", OperatorSettingsSet { decisions: Some(decisions), ..Default::default() }, Vec::new(), window, cx);
     }
 
+    fn choose_acts(&mut self, acts: ipc::OperatorActs, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(now) = self.operator_now() else { return };
+        if now.set.acts == Some(acts) {
+            return;
+        }
+        self.send_operator("acts", OperatorSettingsSet { acts: Some(acts), ..Default::default() }, Vec::new(), window, cx);
+    }
+
     /// The models the Models page offers, on, and the effort steps the same way.
     fn operator_models(&self) -> Vec<super::models::Model> {
         match self.kit_models() {
@@ -497,8 +507,6 @@ impl SettingsOverlay {
         let said = |word: &str| SharedString::from(word.to_string());
         match choice {
             Choice::Role => OperatorRole::ALL.iter().map(|role| (said(&sentence(role.as_wire())), *role == now.settings.role)).collect(),
-            Choice::Decisions => OperatorDecisions::ALL.iter().map(|one| (said(decisions_said(*one)), *one == now.settings.decisions)).collect(),
-            Choice::Unasked => std::iter::once((said("Not said"), now.settings.acts.is_none())).chain(crate::operator::page::ACTS.iter().map(|(_, acts, label, _)| (said(label), now.settings.acts == Some(*acts)))).collect(),
             Choice::Style => self.operator.read.as_ref().and_then(|read| read.as_ref().ok()).map(|list| list.styles.iter().map(|one| (said(&one.name), one.name == now.settings.output_style)).collect()).unwrap_or_default(),
             Choice::Model => self.operator_models().iter().map(|one| (said(&one.display), one.name == now.settings.model)).collect(),
             Choice::Effort => self.operator_efforts(now).iter().map(|one| (said(&effort_said(one)), *one == now.settings.effort)).collect(),
@@ -510,7 +518,7 @@ impl SettingsOverlay {
         if options.is_empty() || self.operator.out.is_some() {
             return;
         }
-        let role = if matches!(choice, Choice::Role | Choice::Decisions) { Role::RadioGroup } else { Role::ComboBox };
+        let role = if matches!(choice, Choice::Role) { Role::RadioGroup } else { Role::ComboBox };
         let at = bounds_of(window, cx, role, choice.label()).map(|bounds| bounds.bottom_left()).unwrap_or_default();
         self.open_choice(Picking::Operator(choice), choice.label().into(), options, at, from_keys, window, cx);
     }
@@ -523,24 +531,6 @@ impl SettingsOverlay {
             Choice::Role => {
                 let Some(role) = OperatorRole::ALL.get(n) else { return };
                 return self.choose_role(*role, window, cx);
-            }
-            Choice::Decisions => {
-                let Some(one) = OperatorDecisions::ALL.get(n) else { return };
-                return self.choose_decisions(*one, window, cx);
-            }
-            Choice::Unasked => {
-                if n == 0 {
-                    if now.set.acts.is_some() {
-                        self.send_operator("acts", OperatorSettingsSet::default(), vec!["acts".into()], window, cx);
-                    }
-                    return;
-                }
-                let Some((_, acts, _, _)) = crate::operator::page::ACTS.get(n - 1) else { return };
-                if now.set.acts == Some(*acts) {
-                    return;
-                }
-                set.acts = Some(*acts);
-                "acts"
             }
             Choice::Style => {
                 let Some(style) = self.operator.read.as_ref().and_then(|read| read.as_ref().ok()).and_then(|list| list.styles.get(n)).map(|one| one.name.clone()) else { return };
@@ -598,7 +588,19 @@ impl SettingsOverlay {
             }
             return;
         }
-        if let Some(tool) = name.strip_prefix("tool:").and_then(|tool| TOOLS.iter().find(|(one, _)| *one == tool)).map(|(one, _)| *one) {
+        if let Some(word) = name.strip_prefix("acts:") {
+            if let Some((_, acts, _)) = ACTS.iter().find(|(one, _, _)| *one == word) {
+                self.choose_acts(*acts, window, cx);
+            }
+            return;
+        }
+        if let Some(word) = name.strip_prefix("decide:") {
+            if let Some((one, _, _)) = ASKS.iter().find(|(one, _, _)| one.as_wire() == word) {
+                self.choose_decisions(*one, window, cx);
+            }
+            return;
+        }
+        if let Some(tool) = name.strip_prefix("tool:").and_then(|tool| TOOLS.iter().find(|(one, ..)| *one == tool)).map(|(one, ..)| *one) {
             let on = tool_on(&now.settings.tools, tool);
             self.send_operator(tool, OperatorSettingsSet { tools: Some(tools_with(tool, !on)), ..Default::default() }, Vec::new(), window, cx);
             return;
@@ -632,9 +634,11 @@ impl SettingsOverlay {
 
     pub(super) fn operator_keys(&mut self, cx: &mut Context<Self>) {
         let every: Vec<String> = self.operator_listed().iter().flat_map(|one| [format!("every:{}", one.project), format!("every-on:{}", one.project)]).collect();
-        let mut names: Vec<String> = ["on", "bridge-own", "role", "unasked", "decisions", "style", "model", "effort", "fold"].iter().map(|one| one.to_string()).collect();
+        let mut names: Vec<String> = ["on", "bridge-own", "role", "style", "model", "effort", "fold"].iter().map(|one| one.to_string()).collect();
         names.extend(FIELDS.iter().map(|field| format!("reset:{field}")));
-        names.extend(TOOLS.iter().map(|(tool, _)| format!("tool:{tool}")));
+        names.extend(TOOLS.iter().map(|(tool, ..)| format!("tool:{tool}")));
+        names.extend(ACTS.iter().map(|(word, ..)| format!("acts:{word}")));
+        names.extend(ASKS.iter().map(|(one, ..)| format!("decide:{}", one.as_wire())));
         names.extend((0..swatches().len()).map(|at| format!("swatch:{at}")));
         names.extend(every);
         for name in names {
@@ -648,7 +652,8 @@ impl SettingsOverlay {
             "name" | "accent" | "words" => Some(self.operator_box_focus(field, cx)),
             "prompt" if self.operator.prompt_open => Some(self.operator_box_focus(field, cx)),
             "prompt" => self.operator_key_of("fold"),
-            "acts" => self.operator_key_of("unasked"),
+            "acts" => self.operator_key_of(&format!("acts:{}", ACTS[0].0)),
+            "decisions" => self.operator_key_of(&format!("decide:{}", OperatorDecisions::default().as_wire())),
             "output_style" => self.operator_key_of("style"),
             tool if tool.starts_with("tools.") => self.operator_key_of(&format!("tool:{tool}")),
             other => self.operator_key_of(other),
@@ -688,14 +693,18 @@ impl SettingsOverlay {
         stops.extend(key("role"));
         reset(&mut stops, "words");
         stops.push(self.operator_box_focus("words", cx));
-        for (tool, _) in TOOLS {
-            stops.extend(key(&format!("tool:{tool}")));
+        for (tool, ..) in TOOLS {
             reset(&mut stops, tool);
+            stops.extend(key(&format!("tool:{tool}")));
         }
-        stops.extend(key("unasked"));
+        for (word, ..) in ACTS {
+            stops.extend(key(&format!("acts:{word}")));
+        }
         reset(&mut stops, "acts");
         reset(&mut stops, "decisions");
-        stops.extend(key("decisions"));
+        for (one, ..) in ASKS {
+            stops.extend(key(&format!("decide:{}", one.as_wire())));
+        }
         reset(&mut stops, "output_style");
         stops.extend(key("style"));
         for field in ["model", "effort"] {
@@ -743,13 +752,15 @@ impl SettingsOverlay {
                 }
                 true
             }
-            ("left" | "right", "decisions") => {
-                let Some(now) = self.operator_now() else { return true };
-                let at = OperatorDecisions::ALL.iter().position(|one| *one == now.settings.decisions).unwrap_or(0);
-                let to = if word == "left" { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < OperatorDecisions::ALL.len()) };
+            ("left" | "right", name) if name.starts_with("acts:") => {
+                let at = ACTS.iter().position(|(one, ..)| *one == &name["acts:".len()..]).unwrap_or(0);
+                let to = if word == "left" { at.checked_sub(1) } else { Some(at + 1).filter(|to| *to < ACTS.len()) };
                 if let Some(to) = to {
                     crate::ui_sounds::moved();
-                    self.choose_decisions(OperatorDecisions::ALL[to], window, cx);
+                    if let Some(focus) = self.operator_key_of(&format!("acts:{}", ACTS[to].0)) {
+                        window.focus(&focus, cx);
+                    }
+                    self.choose_acts(ACTS[to].1, window, cx);
                 }
                 true
             }
@@ -787,8 +798,8 @@ impl SettingsOverlay {
             return self.operator_scroll(entry, band, vec![body], look);
         };
         let band = super::rows::band(look, entry, purpose, "page", true, Some(self.operator_switch(now, look, window, cx)));
-        let card = self.operator_card(now, project, look, window, cx);
-        self.operator_scroll(entry, band, vec![card], look)
+        let cards = self.operator_card(now, project, look, window, cx);
+        self.operator_scroll(entry, band, cards, look)
     }
 
     fn operator_scroll(&self, entry: &Entry, band: AnyElement, cards: Vec<AnyElement>, look: &Look) -> AnyElement {
@@ -865,7 +876,7 @@ impl SettingsOverlay {
             .into_any_element()
     }
 
-    fn operator_card(&self, now: &ProjectOperatorSettings, project: &str, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+    fn operator_card(&self, now: &ProjectOperatorSettings, project: &str, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
         let stacked = self.spread(look, window, cx).stacked;
         let live = self.operator_live(cx).unwrap_or(Live { name: now.settings.name.clone(), accent: None, words: String::new() });
         let hue = Hue::of(look, live.accent.as_deref());
@@ -966,46 +977,9 @@ impl SettingsOverlay {
             preview: prompt_top(look, &live.words, &role_words),
         });
 
-        // Tools, then Unasked
-        let mut chips = div().id("operator-tools").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
-        for (tool, said) in TOOLS {
-            chips = chips.child(self.tool_chip(look, now, tool, said, off, window, cx));
-        }
-        let shown = now.settings.acts.and_then(|acts| crate::operator::page::ACTS.iter().find(|(_, one, _, _)| *one == acts)).map_or("Not said", |(_, _, label, _)| *label);
-        let unasked = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(caption(look, "Unasked"))
-            .child(self.operator_select(look, Choice::Unasked, shown.to_string(), now.set.acts.is_some(), off, window, cx))
-            .children(self.operator_reset(look, now, "acts", "Unasked", window, cx))
-            .children((self.operator.out == Some("acts")).then(|| saving_mark(look, "acts")));
-        let mut controls = vec![chips.into_any_element()];
-        controls.extend(TOOLS.iter().find_map(|(tool, _)| self.operator.refused.get(tool)).map(|said| refused_line(look, "operator-tools-refused", said)));
-        controls.push(unasked.into_any_element());
-        controls.extend(self.operator.refused.get("acts").map(|said| refused_line(look, "operator-acts-refused", said)));
-        lines.push(Line { id: "tools", title: "Tools", field: "tools", hands_on: false, reset: None, controls, preview: None });
-
-        // Decisions
-        let mut track = segment_track(look, "operator-decisions");
-        for one in OperatorDecisions::ALL {
-            let said = decisions_said(one);
-            let pick = if one != now.settings.decisions { Pick::No } else if now.set.decisions.is_some() { Pick::Set } else { Pick::Muted };
-            let segment = segment(look, SharedString::from(format!("operator-decisions-{}", one.as_wire())), said.into(), pick, off)
-                .aria_toggled(if one == now.settings.decisions { Toggled::True } else { Toggled::False })
-                .when(!off, |segment| segment.on_click(cx.listener(move |this, _, window, cx| this.choose_decisions(one, window, cx))));
-            track = track.child(labelled(segment, Role::RadioButton, said));
-        }
-        let track = match self.operator_key_of("decisions") {
-            Some(focus) => ringed(look, track.track_focus(&focus), &focus, window),
-            None => track,
-        };
-        let asks = match now.settings.decisions {
-            OperatorDecisions::Cards => mini_card(look, hue).into_any_element(),
-            OperatorDecisions::Chat => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(reply_head(look, hue, &live.name, project)).child(reply_line(look, "Start one Job to merge both paging.rs changes?")).into_any_element(),
-        };
-        lines.push(Line { id: "decisions", title: "Decisions", field: "decisions", hands_on: false, reset: self.operator_reset(look, now, "decisions", "Decisions", window, cx), controls: vec![div().flex().child(labelled(track, Role::RadioGroup, "Decisions")).into_any_element()], preview: Some(asks) });
+        // What it may do, when it acts and how it asks: three cards of their own between Role and Output style
+        let first: Vec<Line> = std::mem::take(&mut lines);
+        let middle = [self.tools_card(now, look, window, cx), self.acts_card(now, stacked, look, window, cx), self.asks_card(now, project, &live, hue, stacked, look, window, cx)];
 
         // Output style, with what the style's file says of it
         let style = list.and_then(|list| list.styles.iter().find(|one| one.name == now.settings.output_style));
@@ -1082,12 +1056,21 @@ impl SettingsOverlay {
             preview: None,
         });
 
-        let rows = lines.into_iter().enumerate().map(|(at, line)| self.operator_line(look, line, at == 0, stacked)).collect();
-        rows_card(look, "operator-rows", rows).into_any_element()
+        let rows = |id: &'static str, lines: Vec<Line>| rows_card(look, id, lines.into_iter().enumerate().map(|(at, line)| self.operator_line(look, line, at == 0, stacked)).collect()).into_any_element();
+        let mut cards = vec![rows("operator-rows", first)];
+        cards.extend(middle);
+        cards.push(rows("operator-rows-more", lines));
+        cards
     }
 
     /// The ✕ that gives a field he set back to its default, where he set it.
     fn operator_reset(&self, look: &Look, now: &ProjectOperatorSettings, field: &'static str, of: &str, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        self.operator_reset_said(look, now, field, of, RESET, look.length(token::RADIUS_MD), window, cx)
+    }
+
+    /// As [`Self::operator_reset`], with its own words for the tooltip and the corners its hover fill takes.
+    #[allow(clippy::too_many_arguments)]
+    fn operator_reset_said(&self, look: &Look, now: &ProjectOperatorSettings, field: &'static str, of: &str, said: &str, corner: gpui::Pixels, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         if !is_set(&now.set, field) {
             return None;
         }
@@ -1103,14 +1086,226 @@ impl SettingsOverlay {
                 .items_center()
                 .justify_center()
                 .size(look.length(token::H_CONTROL_SM))
-                .rounded(look.length(token::RADIUS_MD))
-                .tooltip(tip(RESET))
+                .rounded(corner)
+                .tooltip(tip(said.to_string()))
                 .when(!off, |press| press.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("reset:{field}"), window, cx))))
                 .child(svg().path(icon_path("x")).size(look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2.).text_color(if off { look.color(token::FG_SUBTLE) } else { look.color(token::FG_MUTED) })),
             &focus,
             window,
         );
-        Some(labelled(press, Role::Button, format!("{RESET}: {of}")).into_any_element())
+        Some(labelled(press, Role::Button, format!("{said}: {of}")).into_any_element())
+    }
+
+    /// A card of its own: its title and the muted line beside it, anything after them, then its body.
+    fn take_card(&self, look: &Look, id: &'static str, title: SharedString, aside: Option<String>, tail: Vec<AnyElement>, field: &'static str, body: Vec<AnyElement>) -> AnyElement {
+        let said = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(title.clone());
+        let head = div()
+            .id(SharedString::from(format!("{id}-head")))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(look.length(token::SPACE_3))
+            .gap_y(look.length(token::SPACE_1))
+            .px(look.length(token::SPACE_6))
+            .pt(look.length(token::SPACE_4))
+            .pb(look.length(token::SPACE_2))
+            .child(said)
+            .children(aside.map(|aside| div().min_w_0().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(aside))))
+            .children(tail)
+            .children((self.operator.out == Some(field)).then(|| saving_mark(look, field)));
+        let refused = self.operator.refused.get(field).map(|said| div().px(look.length(token::SPACE_6)).pb(look.length(token::SPACE_3)).child(refused_line(look, if field == "acts" { "operator-acts-refused" } else { "operator-decisions-refused" }, said)).into_any_element());
+        let mut rows = vec![head.into_any_element()];
+        rows.extend(body);
+        rows.extend(refused);
+        labelled(rows_card(look, id, rows), Role::Group, title).into_any_element()
+    }
+
+    /// "What <name> may do": a row a tool, each with its glyph, words, tag and switch in fixed columns.
+    fn tools_card(&self, now: &ProjectOperatorSettings, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let off = self.operator.out.is_some();
+        let role = sentence(now.settings.role.as_wire());
+        let name = self.operator_live(cx).map_or_else(|| now.settings.name.clone(), |live| live.name);
+        let mut rows: Vec<AnyElement> = TOOLS.iter().map(|(tool, said, glyph, line)| self.tool_row(look, now, &role, tool, said, glyph, line, off, window, cx)).collect();
+        rows.extend(TOOLS.iter().find_map(|(tool, ..)| self.operator.refused.get(*tool)).map(|said| div().px(look.length(token::SPACE_6)).py(look.length(token::SPACE_3)).child(refused_line(look, "operator-tools-refused", said)).into_any_element()));
+        self.take_card(look, "operator-tools", format!("What {name} may do").into(), Some(format!("{role} sets these. A switch you change is marked Set here.")), self.operator.out.filter(|out| out.starts_with("tools.")).map(|out| saving_mark(look, out)).into_iter().collect(), "tools", rows)
+    }
+
+    /// One tool: a round glyph lit while it is on, its words and line, a tag saying whose value it is, and its switch.
+    #[allow(clippy::too_many_arguments)]
+    fn tool_row(&self, look: &Look, now: &ProjectOperatorSettings, role: &str, tool: &'static str, said: &'static str, glyph: &'static str, line: &'static str, off: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(focus) = self.operator_key_of(&format!("tool:{tool}")) else { return div().into_any_element() };
+        let on = tool_on(&now.settings.tools, tool);
+        let set = tool_set(now.set.tools, tool).is_some();
+        let why = match (on, set) {
+            (true, true) => "On, set here".to_string(),
+            (false, true) => "Off, set here".to_string(),
+            (true, false) => format!("On, as {role} has it"),
+            (false, false) => format!("Off, as {role} has it"),
+        };
+        let mark = div()
+            .id(SharedString::from(format!("operator-glyph-{tool}")))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(look.length(token::SPACE_8))
+            .rounded_full()
+            .bg(look.color(if on { token::STATUS_COMPLETED_SUCCESS_BG } else { token::BG_SUNKEN }))
+            .tooltip(tip(why.clone()))
+            .child(svg().path(icon_path(glyph)).size(look.length(token::SPACE_4)).text_color(look.color(if on { token::STATUS_COMPLETED_SUCCESS } else { token::FG_MUTED })));
+        let words = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(said))
+            .child(labelled(div().id(SharedString::from(format!("operator-line-{tool}"))).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(line), Role::Label, line));
+        let back = format!("Back to {role}'s");
+        let tag = if set {
+            let word = labelled(div().id(SharedString::from(format!("operator-tag-said-{tool}"))).child("Set here"), Role::Label, "Set here");
+            div()
+                .id(SharedString::from(format!("operator-tag-{tool}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1) / 2.)
+                .h(look.length(token::H_CONTROL_SM))
+                .pl(look.length(token::SPACE_3))
+                .rounded_full()
+                .bg(look.color(token::ACCENT_FAINT))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                .text_color(look.color(token::ACCENT))
+                .child(word)
+                .children(self.operator_reset_said(look, now, tool, said, &back, look.length(token::H_CONTROL_SM), window, cx))
+        } else {
+            let word = labelled(
+                div()
+                    .id(SharedString::from(format!("operator-tag-said-{tool}")))
+                    .flex()
+                    .items_center()
+                    .h(look.length(token::H_CONTROL_SM))
+                    .px(look.length(token::SPACE_3))
+                    .rounded_full()
+                    .bg(look.color(token::BG_SUNKEN))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(role.to_string())),
+                Role::Label,
+                role.to_string(),
+            );
+            div().id(SharedString::from(format!("operator-tag-{tool}"))).flex_none().child(word)
+        };
+        let tag = div().id(SharedString::from(format!("operator-tag-cell-{tool}"))).flex_none().w(look.length(token::SPACE_12) * 3.).flex().justify_end().child(tag);
+        let switch = ringed(
+            look,
+            div()
+                .id(SharedString::from(format!("operator-{tool}")))
+                .track_focus(&focus)
+                .flex_none()
+                .rounded(look.length(token::RADIUS_MD))
+                .child(switch_track(look, on, off))
+                .when(!off, |switch| switch.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("tool:{tool}"), window, cx)))),
+            &focus,
+            window,
+        )
+        .aria_toggled(if on { Toggled::True } else { Toggled::False });
+        div()
+            .id(SharedString::from(format!("operator-tool-row-{tool}")))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_4))
+            .px(look.length(token::SPACE_6))
+            .py(look.length(token::SPACE_3))
+            .border_t(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .child(labelled(mark, Role::Image, format!("{said}: {why}")))
+            .child(words)
+            .child(tag)
+            .child(labelled(switch, Role::Switch, said))
+            .into_any_element()
+    }
+
+    /// "Before it acts": three parts, none picked while he has said nothing, and a ✕ beside them once he has.
+    fn acts_card(&self, now: &ProjectOperatorSettings, stacked: bool, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let off = self.operator.out.is_some();
+        let mut track = segment_track(look, "operator-acts");
+        for (word, acts, said) in ACTS {
+            let Some(focus) = self.operator_key_of(&format!("acts:{word}")) else { continue };
+            let picked = now.set.acts == Some(acts);
+            let part = segment(look, SharedString::from(format!("operator-acts-{word}")), said.into(), if picked { Pick::Set } else { Pick::No }, off)
+                .track_focus(&focus)
+                .aria_toggled(if picked { Toggled::True } else { Toggled::False })
+                .when(!off, |part| part.on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("acts:{word}"), window, cx))));
+            track = track.child(labelled(ringed(look, part, &focus, window), Role::RadioButton, said));
+        }
+        // Where the page is narrow the three parts stack, and the ✕ goes beside the title.
+        let back = self.operator_reset_said(look, now, "acts", "Before it acts", "Back to not said", look.length(token::RADIUS_MD), window, cx);
+        let track = if stacked { track.flex_col().items_stretch() } else { track };
+        let (beside, tail) = if stacked { (None, back.into_iter().collect()) } else { (back, Vec::new()) };
+        let row = div().id("operator-acts-row").flex().items_center().gap(look.length(token::SPACE_2)).px(look.length(token::SPACE_6)).pb(look.length(token::SPACE_4)).child(labelled(track, Role::RadioGroup, "Before it acts")).children(beside);
+        self.take_card(look, "operator-acts-card", "Before it acts".into(), None, tail, "acts", vec![row.into_any_element()])
+    }
+
+    /// "How it asks you": two option rows, and the preview of the one in force at the right.
+    #[allow(clippy::too_many_arguments)]
+    fn asks_card(&self, now: &ProjectOperatorSettings, project: &str, live: &Live, hue: Hue, stacked: bool, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let off = self.operator.out.is_some();
+        let edge = look.length(token::BORDER_WIDTH);
+        let mut options = div().id("operator-asks").flex().flex_col().gap(look.length(token::SPACE_2));
+        for (one, said, line) in ASKS {
+            let Some(focus) = self.operator_key_of(&format!("decide:{}", one.as_wire())) else { continue };
+            let picked = one == now.settings.decisions;
+            let set = now.set.decisions.is_some();
+            let (edge_ink, wash, dot_ink) = match (picked, set) {
+                (true, true) => (look.color(token::ACCENT), look.color(token::ACCENT_FAINT), look.color(token::ACCENT)),
+                (true, false) => (look.color(token::BORDER_DEFAULT), look.color(token::BG_OVERLAY), look.color(token::FG_MUTED)),
+                (false, _) => (look.color(token::BORDER_DEFAULT), gpui::transparent_black(), look.color(token::FG_SUBTLE)),
+            };
+            let dot = div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::SPACE_4))
+                .rounded_full()
+                .border(edge * 2.)
+                .border_color(dot_ink)
+                .children(picked.then(|| div().size(look.length(token::SPACE_2)).rounded_full().bg(dot_ink)));
+            let words = div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(said))
+                .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(line));
+            let row = div()
+                .id(SharedString::from(format!("operator-asks-{}", one.as_wire())))
+                .track_focus(&focus)
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_LG))
+                .border(edge)
+                .border_color(edge_ink)
+                .bg(wash)
+                .when(!off, |row| row.cursor_pointer().when(!picked, |row| row.hover(|style| style.bg(look.color(token::BG_HOVER)))).on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("decide:{}", one.as_wire()), window, cx))))
+                .child(dot)
+                .child(words);
+            options = options.child(labelled(ringed(look, row, &focus, window).aria_toggled(if picked { Toggled::True } else { Toggled::False }), Role::RadioButton, said));
+        }
+        let asks = match now.settings.decisions {
+            OperatorDecisions::Cards => mini_card(look, hue).into_any_element(),
+            OperatorDecisions::Chat => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(reply_head(look, hue, &live.name, project)).child(reply_line(look, "Start one Job to merge both paging.rs changes?")).into_any_element(),
+        };
+        let cell = preview_cell(look, "operator-preview-decisions".into(), Some(asks), stacked);
+        let body = line_frame(look, "operator-row-decisions".into(), false, stacked, labelled(options, Role::RadioGroup, "How it asks you").into_any_element(), cell);
+        let reset = self.operator_reset(look, now, "decisions", "How it asks you", window, cx);
+        self.take_card(look, "operator-asks-card", "How it asks you".into(), None, reset.into_iter().collect(), "decisions", vec![body.into_any_element()])
     }
 
     /// A select: what is in force, grey where it is a default, and the list it opens.
@@ -1169,54 +1364,6 @@ impl SettingsOverlay {
         )
         .aria_toggled(if picked { Toggled::True } else { Toggled::False });
         Some(labelled(press, Role::RadioButton, hex.to_string()).into_any_element())
-    }
-
-    /// A tool's chip: lit in the success tint while on, its words heavier where he set it, with its reset after it.
-    #[allow(clippy::too_many_arguments)]
-    fn tool_chip(&self, look: &Look, now: &ProjectOperatorSettings, tool: &'static str, said: &'static str, off: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let Some(focus) = self.operator_key_of(&format!("tool:{tool}")) else { return div().into_any_element() };
-        let on = tool_on(&now.settings.tools, tool);
-        let set = tool_set(now.set.tools, tool).is_some();
-        let (ink, wash, edge) = if on {
-            let ink = look.color(token::STATUS_COMPLETED_SUCCESS);
-            (ink, look.color(token::STATUS_COMPLETED_SUCCESS_BG), ink.opacity(look.color(token::OPERATOR_EDGE).a))
-        } else {
-            (look.color(token::FG_MUTED), look.color(token::BG_SUNKEN), look.color(token::BORDER_DEFAULT))
-        };
-        let why = match (on, set) {
-            (true, true) => "On, set here",
-            (false, true) => "Off, set here",
-            (true, false) => "On, as the role has it",
-            (false, false) => "Off, as the role has it",
-        };
-        let chip = ringed(
-            look,
-            div()
-                .id(SharedString::from(format!("operator-{tool}")))
-                .track_focus(&focus)
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_1))
-                .h(look.length(token::H_CONTROL_SM))
-                .px(look.length(token::SPACE_3))
-                .rounded_full()
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(edge)
-                .bg(wash)
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .font_weight(FontWeight(look.number(if set { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
-                .text_color(ink)
-                .tooltip(tip(why))
-                .when(!off, |chip| chip.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| this.press_operator(&format!("tool:{tool}"), window, cx))))
-                .children(on.then(|| svg().flex_none().path(icon_path("check")).size(look.length(token::SPACE_3)).text_color(ink)))
-                .child(said),
-            &focus,
-            window,
-        )
-        .aria_toggled(if on { Toggled::True } else { Toggled::False });
-        div().flex().items_center().gap(look.length(token::SPACE_1)).child(labelled(chip, Role::CheckBox, said)).children(self.operator_reset(look, now, tool, said, window, cx)).into_any_element()
     }
 
     /// With no project picked: every project's Operator, a row each, in fixed columns. A press or Enter on a row
@@ -1772,6 +1919,82 @@ mod tests {
         let now = live(&overlay, cx);
         assert!(now.own(), "no accent selects Bridge's own");
         assert_eq!(now.ringed_swatch(), None, "and rings no swatch");
+    }
+
+    #[gpui::test]
+    fn a_tools_switch_sends_its_tool_in_set(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        for (tool, said) in [("Start Jobs", "Starts a Job for work it finds or you ask for"), ("Merge pull requests", "Lands a Job's pull request on main"), ("End Jobs", "Ends a Job that is done or stuck"), ("File issues", "Files an issue for work nobody does now")] {
+            assert!(on_page(Role::Switch, tool, cx), "{tool} has its switch");
+            assert!(on_page(Role::Label, said, cx), "and its line");
+        }
+        assert!(on_page(Role::Label, "Partner", cx), "a value that follows the role says the role");
+        focus_key(&overlay, "tool:tools.merge", cx);
+        assert!(key(&overlay, "space", cx), "Space on a switch toggles it");
+        let storefront = |set: OperatorSettingsSet| SetOperatorSettings { project: "storefront".into(), set, unset: Vec::new() };
+        assert_eq!(calls(&overlay, cx), [storefront(OperatorSettingsSet { tools: Some(OperatorToolsSet { merge: Some(false), ..Default::default() }), ..Default::default() })]);
+        assert!(on_page(Role::Label, "Set here", cx), "what he set says so");
+    }
+
+    #[gpui::test]
+    fn a_role_change_moves_the_tools_card_and_every_unset_switch_with_it(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("armada", "Armada"));
+        assert!(on_page(Role::Image, "Start Jobs: On, as Dispatcher has it", cx), "Dispatcher has Start Jobs on");
+        focus_key(&overlay, "role", cx);
+        assert!(key(&overlay, "right", cx), "→ on the role picks Reviewer");
+        assert_eq!(set_of(&overlay, cx).role, Some(OperatorRole::Reviewer));
+        for tool in ["Start Jobs", "End Jobs"] {
+            assert!(on_page(Role::Image, &format!("{tool}: Off, as Reviewer has it"), cx), "{tool} was never set, so it reads Reviewer and off");
+        }
+        assert!(on_page(Role::Label, "Reviewer", cx), "the tag follows the role");
+        assert!(on_page(Role::Image, "Merge pull requests: On, set here", cx), "a switch he set keeps what he set");
+        let now = overlay.read_with(cx, |this, _| this.operator_now().cloned()).expect("a project");
+        assert!(!now.settings.tools.start_jobs && !now.settings.tools.end_jobs, "the page reads Reviewer's defaults for the unset ones");
+    }
+
+    #[gpui::test]
+    fn a_tools_cross_sends_the_unset_and_goes_back_to_the_role(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("armada", "Armada"));
+        assert!(on_page(Role::Button, "Back to Dispatcher's: Merge pull requests", cx), "a tool he set offers its way back, naming the role");
+        focus_key(&overlay, "reset:tools.merge", cx);
+        assert!(key(&overlay, "enter", cx), "Enter on the cross sends it");
+        let armada = SetOperatorSettings { project: "armada".into(), set: OperatorSettingsSet::default(), unset: vec!["tools.merge".into()] };
+        assert_eq!(calls(&overlay, cx), [armada]);
+        assert!(set_of(&overlay, cx).tools.and_then(|tools| tools.merge).is_none(), "Fleet kept none of it");
+    }
+
+    #[gpui::test]
+    fn before_it_acts_sends_acts_and_its_cross_unsets_it(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        assert!(on_page(Role::RadioGroup, "Before it acts", cx));
+        for said in ["Acts, then tells you", "Asks before starting a Job", "Waits until you say"] {
+            assert!(on_page(Role::RadioButton, said, cx), "{said} is a part");
+        }
+        assert!(set_of(&overlay, cx).acts.is_none() && !on_page(Role::Button, "Back to not said: Before it acts", cx), "unsaid: none picked and no cross");
+        focus_key(&overlay, "acts:only_when_told", cx);
+        assert!(key(&overlay, "enter", cx));
+        assert!(key(&overlay, "left", cx), "← moves to the part before");
+        assert_eq!(set_of(&overlay, cx).acts, Some(ipc::OperatorActs::AskBeforeStarting));
+        let storefront = |set: OperatorSettingsSet, unset: &[&str]| SetOperatorSettings { project: "storefront".into(), set, unset: unset.iter().map(|one| one.to_string()).collect() };
+        let acts = |acts| OperatorSettingsSet { acts: Some(acts), ..Default::default() };
+        assert_eq!(calls(&overlay, cx), [storefront(acts(ipc::OperatorActs::OnlyWhenTold), &[]), storefront(acts(ipc::OperatorActs::AskBeforeStarting), &[])]);
+        assert!(on_page(Role::Button, "Back to not said: Before it acts", cx), "once set it has its cross");
+        press(&overlay, "reset:acts", cx);
+        assert_eq!(calls(&overlay, cx).last(), Some(&storefront(OperatorSettingsSet::default(), &["acts"])));
+    }
+
+    #[gpui::test]
+    fn an_option_row_sends_decisions(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx, ("storefront", "Storefront"));
+        assert!(on_page(Role::RadioGroup, "How it asks you", cx));
+        for said in ["On a card", "In the talk"] {
+            assert!(on_page(Role::RadioButton, said, cx), "{said} is a row");
+        }
+        focus_key(&overlay, "decide:chat", cx);
+        assert!(key(&overlay, "space", cx), "Space picks the row");
+        let storefront = SetOperatorSettings { project: "storefront".into(), set: OperatorSettingsSet { decisions: Some(OperatorDecisions::Chat), ..Default::default() }, unset: Vec::new() };
+        assert_eq!(calls(&overlay, cx), [storefront]);
+        assert!(on_page(Role::Button, "Back to the default: How it asks you", cx), "its cross stays");
     }
 
     #[test]
