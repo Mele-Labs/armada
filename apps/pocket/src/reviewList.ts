@@ -276,9 +276,15 @@ export function answersOn(machine: Machine) {
       after();
       if (refused?.kind === "refused") throw new Refused(409, refused.message);
     },
-    operatorAnswer: send("/api/operator/page/answer") as (
-      body: OperatorAnswerPress,
-    ) => Promise<void>,
+    /** A card names no Job in its body, so the Operator's session, which lists it, is passed beside it. */
+    operatorAnswer: async (body: OperatorAnswerPress, operator: string) => {
+      await call(machine, "/api/operator/page/answer", {
+        method: "POST",
+        body,
+      });
+      settle(machine.origin, operator, body.id);
+      after();
+    },
     answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
     doneWaiting: send("/api/sessions/waiting/done") as (body: DoneWaiting) => Promise<void>,
     dismissWaiting: send("/api/sessions/waiting/dismiss") as (

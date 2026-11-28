@@ -67,11 +67,14 @@ export function ItemForm({
           if (option === undefined) return "That take has no option.";
           const refused = await attempt(
             () =>
-              answersOn(mac.machine).operatorAnswer({
-                id: card.id,
-                answer: "yes",
-                option: option.label,
-              }),
+              answersOn(mac.machine).operatorAnswer(
+                {
+                  id: card.id,
+                  answer: "yes",
+                  option: option.label,
+                },
+                item.job.id,
+              ),
             mac.machine,
           );
           onSaid(refused ?? "");
