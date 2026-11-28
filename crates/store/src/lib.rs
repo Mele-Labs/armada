@@ -411,6 +411,9 @@ mod feature_doc_checks;
 pub use feature_doc_checks::KeptDocCheck;
 mod feature_pictures;
 pub use feature_pictures::{picture_by, KeptPicture};
+/// The Vitals page's readings, kept a day, and the log of changes to limits.
+mod vitals;
+pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};
 pub use open_pull_files::KeptOpenPull;
 
 /// What a Job read before it changed a feature's files.
