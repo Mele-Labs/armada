@@ -3536,21 +3536,30 @@ describe("To review", {
       ],
     };
     await shown();
-    await vi.waitFor(() =>
-      expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(2),
-    );
+    await vi.waitFor(() => expect(host.querySelectorAll(".pk-rv-try__job")).toHaveLength(2));
     expect(host.querySelectorAll(".pk-rv-try")).toHaveLength(1);
     expect(host.querySelector('.pk-rv[data-kind="ready_to_try"]')).toBeNull();
     const rows = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"));
-    expect(rows.map((row) => row.querySelector(".pk-rv__jobtitle")?.textContent).sort()).toEqual(
+    const title = (row: HTMLElement) => row.querySelector(".pk-rv-try__title")?.textContent;
+    expect(rows.map(title).sort()).toEqual(
       [
         parts.listed.title,
         "Pocket To review",
       ].sort(),
     );
-    const ours = rows.find(
-      (row) => row.querySelector(".pk-rv__jobtitle")?.textContent === "Pocket To review",
-    )!;
+    // Each Job is one row, its title and what it holds, until he opens it.
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(0);
+    const ours = rows.find((row) => title(row) === "Pocket To review")!;
+    const row = ours.querySelector<HTMLElement>("button.pk-rv-try__row")!;
+    await vi.waitFor(() =>
+      expect(row.querySelector(".pk-rv-try__about")?.textContent).toBe(second.card.about),
+    );
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    await press(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(ours.querySelectorAll(".pk-try")).toHaveLength(1));
+    expect(ours.querySelector(".pk-rv__jobbar")).not.toBeNull();
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(1);
     await press(
       Array.from(ours.querySelectorAll("button")).find(
         (one) => one.textContent?.trim() === "Looks good",
@@ -3571,5 +3580,118 @@ describe("To review", {
     await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
     await press(host.querySelector('[aria-label="To review or Jobs"] button'));
     await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  });
+
+  it("leaves a Job for the list it was opened from", async () => {
+    await shown();
+    await press(button("Jobs"));
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await press(jobs()[0]);
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+    await press(host.querySelector('[aria-label="To review or Jobs"] button'));
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    await press(item("Run the Pocket checks")!.querySelector(".pk-rv__jobbar"));
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+});
+
+describe("a run of tool calls as the native card", {
+  timeout: 30_000,
+}, () => {
+  const card = () => host.querySelector<HTMLElement>(".armada-calls-card");
+  const tiles = (within: Element) =>
+    Array.from(within.querySelectorAll<HTMLElement>(".armada-calls-card__tile")).map((one) =>
+      one.dataset["running"] === undefined ? one.dataset["kind"] : "running",
+    );
+  const live = async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/p1`);
+    await vi.waitFor(() =>
+      expect(host.querySelector(".armada-calls-card[data-live]")).not.toBeNull(),
+    );
+    return host.querySelector<HTMLElement>(".armada-calls-card[data-live]")!;
+  };
+
+  it("draws a live run with the newest thought as its headline, a tile per call, and the running call's box with the lines it wrote", async () => {
+    const one = await live();
+    expect(one.querySelector(".armada-calls-card__headline")!.textContent).toBe(
+      "Run the Draft screen's tests before the next screen.",
+    );
+    expect(tiles(one.querySelector(".armada-calls-card__strip")!)).toEqual([
+      "read",
+      "search",
+      "read",
+      "edit",
+      "running",
+    ]);
+    const box = one.querySelector<HTMLElement>(".armada-calls-card__running")!;
+    expect(box.querySelector(".armada-calls-card__command")!.textContent).toBe(
+      "$ cd apps/pocket && npx vitest run src/acceptance.test.tsx -t Draft",
+    );
+    expect(
+      Array.from(box.querySelectorAll(".armada-calls-card__output")).map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([
+      " ✓ src/acceptance.test.tsx > Draft > keeps the brief in the box",
+      " ✓ src/acceptance.test.tsx > Draft > sends the brief on Send",
+    ]);
+  });
+
+  it("keeps each thought between calls in the run, and a tap opens the thoughts above the calls that followed them", async () => {
+    const one = await live();
+    // The thoughts are the card's, not rows of their own.
+    expect(host.querySelector(".armada-session-fold--reasoning")).toBeNull();
+    await press(one.querySelector(".armada-calls-card__head"));
+    expect(
+      Array.from(one.querySelectorAll(".armada-calls-card__open > li")).map((row) =>
+        row.classList.contains("armada-calls-card__thought")
+          ? `thought: ${row.textContent}`
+          : row.querySelector(".armada-calls-card__phrase")!.textContent,
+      ),
+    ).toEqual([
+      "Read Home.tsx",
+      "Searched itemsOf apps/pocket/src",
+      "Read Job.tsx",
+      "thought: The Draft screen reads the brief from the Job's record, so the box starts from it.",
+      "Edited Draft.tsx",
+      "thought: Run the Draft screen's tests before the next screen.",
+      "Run the Draft screen's tests",
+    ]);
+  });
+
+  it("stops the turn from the running call's box", async () => {
+    const one = await live();
+    await press(one.querySelector('.armada-calls-card__running button[aria-label="Stop"]'));
+    await vi.waitFor(() =>
+      expect(posted[STUDIO]).toEqual([
+        {
+          path: "/api/sessions/stop",
+          body: {
+            session_id: "p1",
+          },
+        },
+      ]),
+    );
+  });
+
+  it("folds a finished run to its tiles, what it did and its time", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/r1`);
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    const one = card()!;
+    expect(one.dataset["live"]).toBeUndefined();
+    expect(one.querySelector(".armada-calls-card__running")).toBeNull();
+    expect(tiles(one)).toEqual([
+      "run",
+    ]);
+    expect(one.querySelector(".armada-calls-card__sum")!.textContent).toBe("Ran preview");
+    expect(
+      one.querySelector(".armada-calls-card__head .armada-calls-card__time")!.textContent,
+    ).toBe("5m 00s");
   });
 });

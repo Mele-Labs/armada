@@ -58,6 +58,7 @@ import { TryLine, useTryCards } from "./ReadyToTry";
 import {
   artifactPath,
   artifactsPath,
+  backToList,
   judgePath,
   documentPath,
   draftPath,
@@ -506,7 +507,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const models = useModels(machine);
   const fleet = useFleet();
   const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
-  const home = () => go("/");
+  const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
   useEffect(() => {
@@ -933,6 +934,18 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                         approval,
                       })}
                   working={session.turn.state === "working"}
+                  {...(session.activity?.tails === undefined
+                    ? {}
+                    : {
+                        tails: session.activity.tails,
+                      })}
+                  onStop={() =>
+                    void run(() =>
+                      acts.stop({
+                        session_id: id,
+                      }),
+                    )
+                  }
                   onAnswer={onAnswer}
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}
@@ -1062,7 +1075,7 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
         : "";
     return (
       <section className="pk-screen" aria-label="Job">
-        <Band title="" onBack={() => go("/")} back="Home" />
+        <Band title="" onBack={backToList} back="Home" />
         <div className="pk-body">
           <Trouble says={says} />
         </div>

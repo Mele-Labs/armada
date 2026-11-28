@@ -2188,6 +2188,52 @@ button.pk-send__title {
 .pk-rv-try__job + .pk-rv-try__job {
   border-top: var(--border-width) solid var(--border-default);
 }
+.pk-rv-try__row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--space-8);
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--text-sm);
+  text-align: left;
+  cursor: pointer;
+}
+.pk-rv-try__row:hover {
+  background: var(--bg-hover);
+}
+.pk-rv-try__row:focus-visible {
+  outline: var(--border-width) solid var(--accent);
+  outline-offset: calc(var(--border-width) * -2);
+}
+.pk-rv-try__row > svg {
+  flex: none;
+  color: var(--fg-muted);
+}
+.pk-rv-try__title {
+  flex: none;
+  max-width: 50%;
+  overflow: hidden;
+  font-weight: var(--weight-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-rv-try__about {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-rv-try__job[data-open] > .pk-rv-try__row {
+  background: var(--bg-raised);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
 .pk-try--bare {
   border: 0;
   border-radius: 0;
