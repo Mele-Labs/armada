@@ -141,6 +141,11 @@ function pressedOf(item: WaitingItem, job: string): NeedsYouAct {
             kind: "open_job",
             id: item.act.target,
           };
+    case "queue_stuck":
+      return {
+        kind: "queue_stuck",
+        root: item.act.target,
+      };
   }
 }
 
