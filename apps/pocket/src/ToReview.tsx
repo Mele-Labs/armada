@@ -10,7 +10,7 @@ import { Notch } from "./Notch";
 import { ReadyToTryAll, ReviewItem } from "./ReviewItem";
 import { go, pairPath } from "./router";
 import { useToReview, type Group } from "./reviewList";
-import { Trouble } from "./ui";
+import { Loading, Trouble } from "./ui";
 
 /** To review and Jobs, the two places the switch goes between. */
 export function Places({ here }: { here: "review" | "jobs" }) {
@@ -98,7 +98,7 @@ export function ToReview() {
         ))}
         {trying.length === 0 ? null : <ReadyToTryAll entries={trying} several={several} />}
         {!loaded && read.length === 0 ? (
-          <div className="pk-rv__wait pk-skeleton" aria-hidden="true" />
+          <Loading />
         ) : read.length === 0 ? (
           <p className="pk-fact">Nothing waits on you.</p>
         ) : (
