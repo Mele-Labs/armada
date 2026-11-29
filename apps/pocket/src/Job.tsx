@@ -243,10 +243,11 @@ const EFFORTS: readonly string[] = [
 ];
 
 /** The models this Mac's Fleet offers, read once per Job opened. */
-function useModels(machine: Machine): ModelsBody | undefined {
+export function useModels(machine: Machine | undefined): ModelsBody | undefined {
   const [models, setModels] = useState<ModelsBody | undefined>(undefined);
   useEffect(() => {
     let gone = false;
+    if (machine === undefined) return;
     getJson<ModelsBody>(machine, "/api/models").then(
       (read) => !gone && setModels(read),
       () => undefined,
@@ -255,7 +256,7 @@ function useModels(machine: Machine): ModelsBody | undefined {
       gone = true;
     };
   }, [
-    machine.origin,
+    machine?.origin,
   ]);
   return models;
 }
@@ -284,7 +285,10 @@ const ARTIFACTS_ENTRY = {
 } as const;
 
 /** The efforts the Job's model takes, or every effort where the Mac has not said. */
-function effortsOf(session: Session, models: ModelsBody | undefined): readonly string[] {
+export function effortsOf(
+  session: Pick<Session, "model">,
+  models: ModelsBody | undefined,
+): readonly string[] {
   const model = session.model ?? models?.session;
   return models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
 }
