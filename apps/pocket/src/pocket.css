@@ -122,8 +122,8 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   box-shadow: none;
 }
 .pk-dock .armada-session-composer__bar .armada-button[type="submit"] svg {
-  width: 18px;
-  height: 18px;
+  width: var(--space-6);
+  height: var(--space-6);
 }
 /* What waits to go with the words: a picture as a thumbnail, a file as a tile with its name, each with its own Remove. */
 .armada-tray {
