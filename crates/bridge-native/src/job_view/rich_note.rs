@@ -452,6 +452,25 @@ mod tests {
     }
 
     #[gpui::test]
+    fn an_at_pick_of_a_feature_is_sent_as_a_feature_mention(cx: &mut TestAppContext) {
+        let feature = Featured { project: "p1".into(), slug: "feature-catalog".into(), title: "Feature catalog".into(), area: "Library".into(), area_slug: "library".into(), named: None };
+        let (note, cx) = open(cx, Scope { features: vec![feature], ..Scope::default() });
+        note.update_in(cx, |note, window, cx| {
+            note.input.update(cx, |input, cx| {
+                input.set_value("see @Catalog", window, cx);
+                let end = input.value().len();
+                input.set_selected_range(end..end, cx);
+            });
+            note.refresh_offer(window, cx);
+            let offer = note.offer.as_ref().expect("a list opens under @");
+            assert!(matches!(offer.rows.first().map(|row| &row.pick), Some(Pick::Tag { kind: ipc::TagKind::Feature, id, .. }) if id == "p1/feature-catalog"), "the feature whose title holds the word is offered");
+            note.choose(0, window, cx);
+        });
+        let mentions = note.read_with(cx, |note, cx| note.extras(cx).mentions);
+        assert_eq!(mentions, [ipc::SessionTag { kind: ipc::TagKind::Feature, id: "p1/feature-catalog".into(), title: "Feature catalog".into(), url: None }]);
+    }
+
+    #[gpui::test]
     fn a_formatted_word_reaches_the_sent_words(cx: &mut TestAppContext) {
         let (note, cx) = open(cx, Scope::default());
         note.update_in(cx, |note, window, cx| {
