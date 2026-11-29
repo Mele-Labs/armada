@@ -785,6 +785,11 @@ export type SessionActivity = {
   }[];
   /** The last sentence the agent wrote this turn, for a surface that draws what it said beside what it does. */
   said?: string;
+  /** The newest lines each running background command wrote, by the id of the call that started it. */
+  tails?: readonly {
+    call: string;
+    lines: readonly string[];
+  }[];
 };
 
 /** A control pressed on a Session whose answer is still coming: Pause or Resume, Auto land, and Approve on the plan. */
@@ -1124,7 +1129,7 @@ export type Session = {
  * is meant: another Session, a pull request, a branch or an issue.
  */
 export type SessionTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal";
+  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
   id: string;
   title: string;
   /** The forge's address of an issue or a pull request. */

@@ -5,8 +5,9 @@
 //! Fleet serves it under: the native Bridge is one declaration of it, and another repository's app
 //! is built, listed, opened and pictured the same way.
 //!
-//! **One warm tree per repository**, a detached `git worktree` under Fleet's support folder
-//! checked out at each commit in turn, and the folder `walks.seed` names first cloned from the preview
+//! **One warm tree per Job**, a detached `git worktree` under Fleet's support folder checked out
+//! at each of that Job's commits in turn, so a build compiles only what the Job changed since its
+//! last. The folder `walks.seed` names is first cloned from the preview
 //! checkout's so the first build compiles the Job's crates and not the world's. **One build at a time across
 //! Fleet**, in a queue that keeps one ask for each Job and address: a newer commit replaces a queued
 //! older one. The compilers carry the Job's `ARMADA_SESSION`, so a loaded machine holds them in the
@@ -29,12 +30,11 @@ use ipc::{SessionRow, WalkBuild, WalkBuildState};
 
 use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
-use crate::repositories::Served;
 
-/// Under Fleet's support folder: `<repository key>/tree` and `<repository key>/bins/<commit>`.
+/// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub(crate) const DIR: &str = "walk-builds";
 
-/// How many builds of a repository are kept.
+/// How many builds of a repository are kept, and how many Jobs' trees.
 const KEPT: usize = 3;
 
 /// What a repository with no `walks:` is told: one sentence, naming the field.
@@ -46,13 +46,6 @@ const BUDGET: Duration = Duration::from_secs(90 * 60);
 /// Where one repository's walk builds are kept.
 fn root_of(home: &str, key: &str) -> PathBuf {
     crate::runtime::support_dir(home).join(DIR).join(key)
-}
-
-/// What a repository's `walks:` says, or the native Bridge's where it declares none and holds the native Bridge.
-/// Goes once armada.yml declares `walks:` itself.
-fn walks_of(served: &Served) -> Option<Walks> {
-    let holds = || Path::new(served.root()).join("crates/bridge-native/Cargo.toml").is_file();
-    served.manifest().walks().cloned().or_else(|| holds().then(Walks::native_bridge))
 }
 
 /// The file name a build's program is kept under: the one `walks.binary` ends in.
@@ -197,17 +190,25 @@ pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
     git(slot, &["rev-parse", "HEAD"])
 }
 
-/// The repository's tree at `commit`, made as a worktree the first time. **A new tree's `walks.seed`
-/// folder is an APFS clone of the preview checkout's**, where it has one: a clone costs no copying,
-/// and what it holds of the dependencies is not built again.
-fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    let tree = root.join("tree");
+/// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
+/// [`KEPT`] used last: one tree shared by every Job compiled the whole difference between two Jobs'
+/// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
+/// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
+/// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
+fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    let trees = root.join("trees");
+    let tree = trees.join(key_of(job));
     if tree.join(".git").exists() {
         git(&tree, &["checkout", "--detach", "--force", "--quiet", commit])?;
+        // Its age is when it was used last, which is what pruning reads.
+        let _ = std::fs::File::open(&tree).and_then(|dir| dir.set_modified(std::time::SystemTime::now()));
         return Ok(tree);
     }
-    std::fs::create_dir_all(root).map_err(|why| format!("{} could not be made: {why}", root.display()))?;
+    std::fs::create_dir_all(&trees).map_err(|why| format!("{} could not be made: {why}", trees.display()))?;
     let _ = std::fs::remove_dir_all(&tree);
+    // The tree every Job shared, before each had its own.
+    let _ = std::fs::remove_dir_all(root.join("tree"));
+    pruned(&trees, &key_of(job));
     let held = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
     git(&place.slot, &["worktree", "add", "--detach", "--force", &held, commit])?;
@@ -226,8 +227,8 @@ fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> 
 
 /// [`tree_at`] for a test of it.
 #[cfg(test)]
-pub(crate) fn tree_at_for_test(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    tree_at(root, place, commit)
+pub(crate) fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    tree_at(root, place, job, commit)
 }
 
 /// [`pruned`] for a test of it.
@@ -236,7 +237,7 @@ pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
     pruned(bins, just);
 }
 
-/// Keep the newest [`KEPT`] builds of a repository, and `just` whatever its age.
+/// Keep the newest [`KEPT`] builds or trees of a repository, and `just` whatever its age.
 fn pruned(bins: &Path, just: &str) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
@@ -271,7 +272,7 @@ where
             .repositories()
             .serving(&hosting.manifest_id)
             .ok_or_else(|| "this Job's repository is not served, so there is nothing to build it from".to_string())?;
-        let walks = walks_of(&served).ok_or_else(|| NO_WALKS.to_string())?;
+        let walks = served.manifest().walks().cloned().ok_or_else(|| NO_WALKS.to_string())?;
         let slot = PathBuf::from(Self::directory_of(&served, &hosting));
         let commit = tokio::task::spawn_blocking({
             let slot = slot.clone();
@@ -285,7 +286,7 @@ where
 
     /// The `walks:` the repository a Job belongs to declares, or `None` where it is not served or declares none.
     pub(crate) fn walks_declared(&self, manifest_id: &str) -> Option<Walks> {
-        walks_of(&self.repositories().serving(manifest_id)?)
+        self.repositories().serving(manifest_id)?.manifest().walks().cloned()
     }
 
     /// Why a native walk cannot be shown for this Job's repository, or `None`: it is served and
@@ -293,7 +294,7 @@ where
     /// repository is not served is left to the build's own answer**, which says why on the row.
     pub(crate) async fn walks_refused(&self, session: &str, takes: bool) -> Option<&'static str> {
         let (_, hosting) = self.session_and_hosting(session).await.ok()?;
-        match walks_of(&self.repositories().serving(&hosting.manifest_id)?) {
+        match self.repositories().serving(&hosting.manifest_id)?.manifest().walks() {
             None => Some(NO_WALKS),
             Some(walks) if takes && walks.take().is_none() => Some("this repository's armada.yml declares no `walks.take`, so its native walks have no takes"),
             Some(_) => None,
@@ -374,16 +375,23 @@ where
 
     /// Every open native walk of the Job whose build is not of the commit its slot stands on now is
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
-    /// no Job has to ask for a walk to be built again after it commits.
+    /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
+    /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
     pub(crate) async fn walk_builds_moved(&self, session: &str) {
         let Ok(rows) = self.rows_of(session).await else { return };
-        let open: Vec<String> = rows
-            .iter()
-            .filter_map(|row| match row {
-                SessionRow::Window { url, ended_at: None, build: Some(build), .. } if !build.commit.is_empty() => Some(url.clone()),
-                _ => None,
-            })
-            .collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut open: Vec<String> = Vec::new();
+        for row in rows.iter().rev() {
+            let SessionRow::Window { url, ended_at, build, .. } = row else { continue };
+            if !seen.insert(url.as_str()) {
+                continue;
+            }
+            if let (None, Some(build)) = (ended_at, build) {
+                if !build.commit.is_empty() {
+                    open.push(url.clone());
+                }
+            }
+        }
         if open.is_empty() {
             return;
         }
@@ -494,10 +502,10 @@ where
             return Ok(binary);
         }
         let root = root_of(&home, &ask.place.key);
-        let (place, commit) = (ask.place.clone(), ask.commit.clone());
+        let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();
-            move || tree_at(&root, &place, &commit)
+            move || tree_at(&root, &place, &job, &commit)
         })
         .await
         .map_err(|why| why.to_string())??;

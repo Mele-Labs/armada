@@ -12,7 +12,9 @@ import { homeOf, useFleet, type Item, type Line } from "./fleet";
 import { JobRow, MacRow } from "./JobList";
 import { readyOf } from "./rowState";
 import { Notch } from "./Notch";
+import { Places } from "./ToReview";
 import { draftPath, go, jobPath, pairPath } from "./router";
+import { Loading } from "./ui";
 
 /** Which Jobs the list holds, as native's scope does; the phone has no ended Jobs to show. */
 const SCOPES = {
@@ -173,6 +175,7 @@ export function Home() {
           onDrafts: () => setScope("drafts"),
         }}
       />
+      <Places here="jobs" />
       <div className="pk-tools">
         <label className="pk-search">
           <Search size={14} aria-hidden="true" />
@@ -229,6 +232,11 @@ export function Home() {
             ))}
           </ul>
         )}
+        {lifted.length === 0 &&
+        groups.length === 0 &&
+        (!fleet.loaded || fleet.macs.some((mac) => mac.paired && mac.listed === undefined)) ? (
+          <Loading />
+        ) : null}
         {[
           ...lifted,
           ...groups.map((group) => ({

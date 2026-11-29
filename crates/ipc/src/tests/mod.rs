@@ -12,6 +12,7 @@ mod absent;
 mod page_messages;
 mod margin_wire;
 mod prototype_part;
+mod item_forms;
 mod bug_reports;
 mod debug_report;
 mod features;
@@ -61,6 +62,7 @@ mod layout;
 mod key_bindings;
 mod kit_pieces;
 mod time_format;
+mod motion;
 mod home_layout;
 /// Where Jobs' time went: a figure nobody produced is an absent key.
 mod time_summary;
@@ -105,6 +107,8 @@ mod session_summaries;
 mod studio;
 mod studio_sketch;
 mod studio_zones;
+/// A system map with a feature lit, and one from before `lit`.
+mod system_map;
 /// The Board row, and the redaction it exists for.
 mod timeline;
 mod bay_history;
@@ -137,3 +141,4 @@ mod operator_picks;
 mod workflows_off;
 mod autopilot_boxes;
 mod review_calls;
+mod vitals;

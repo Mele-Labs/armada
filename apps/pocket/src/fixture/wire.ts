@@ -10,12 +10,14 @@ import type {
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
+  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
 import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -43,11 +45,19 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
+  /** The Operator's cards To review lists, which `operator_answer` takes off. */
+  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
+  /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
+  checks?: Record<string, "checking" | "ready" | "failed">;
+  /** A restart is under way: no offer is in the build until it ends. `/api/fleet/build/offers`. */
+  restarting?: boolean;
   repositories: string[];
+  /** What `/api/features` serves, by project id. */
+  features?: Record<string, FeaturesBody>;
   /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
   asleep?: string[];
   /** A dispatch naming another Mac is refused as in no shared project (409). */
@@ -56,6 +66,55 @@ export type FixtureMac = {
   queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
+};
+
+/** The Armada project's catalog, as `list_features` answers it: areas in their order, each with its features. */
+const ARMADA_FEATURES: FeaturesBody = {
+  project: "armada",
+  areas: [
+    {
+      slug: "pocket",
+      title: "Pocket",
+      features: [
+        {
+          slug: "phone-home",
+          area: "pocket",
+          title: "Phone home",
+          state: "confirmed",
+        },
+        {
+          slug: "job-message-box",
+          area: "pocket",
+          title: "Job message box",
+          state: "seeded",
+        },
+      ],
+    },
+    {
+      slug: "fleet",
+      title: "Fleet",
+      features: [
+        {
+          slug: "slot-pool",
+          area: "fleet",
+          title: "Slot pool",
+          state: "confirmed",
+        },
+        {
+          slug: "restart-preview",
+          area: "fleet",
+          title: "Restart preview",
+          state: "seeded",
+        },
+        {
+          slug: "held-idea",
+          area: "fleet",
+          title: "Held idea",
+          state: "pending",
+        },
+      ],
+    },
+  ],
 };
 
 const MODELS: ModelChoices = {
@@ -197,7 +256,7 @@ function record(
   started: number,
   extra: Partial<SessionRecord> = {},
 ): SessionRecord {
-  return {
+  const made: SessionRecord = {
     id,
     harness: "claude",
     origin: "bridge",
@@ -217,6 +276,14 @@ function record(
       running: true,
     },
     ...extra,
+  };
+  // The project a Job is in is its repository's here, which is what its message box offers features of.
+  return {
+    ...made,
+    hosted: {
+      project: made.manifest_id ?? "armada",
+      ...made.hosted!,
+    },
   };
 }
 
@@ -872,6 +939,7 @@ export function fixtureMacs(
   const closing = phone({
     id: "o1",
     title: "Close out the tracker mod",
+    now: "Ticked every task in the plan; its pull request merged.",
     repository: "armada",
     kind: "hosted",
     waiting: true,
@@ -1079,6 +1147,45 @@ export function fixtureMacs(
         replaces: "c0",
       },
       tool("p1-4", ago(now, 2), "Read apps/pocket/src/Home.tsx"),
+      // A run of calls with the agent's thoughts between them, the last still running: the live card.
+      {
+        kind: "tool",
+        id: "p1-6",
+        at: ago(now, 1.9),
+        text: "Grep itemsOf apps/pocket/src",
+      },
+      tool("p1-7", ago(now, 1.8), "Read apps/pocket/src/Job.tsx"),
+      {
+        kind: "reasoning",
+        id: "p1-8",
+        at: ago(now, 1.6),
+        text: "The Draft screen reads the brief from the Job's record, so the box starts from it.",
+      },
+      tool("p1-9", ago(now, 1.4), "Edit apps/pocket/src/Draft.tsx"),
+      {
+        kind: "reasoning",
+        id: "p1-10",
+        at: ago(now, 1),
+        text: "Run the Draft screen's tests before the next screen.",
+      },
+      {
+        kind: "tool",
+        id: "p1-11",
+        at: ago(now, 0.4),
+        text: "Bash cd apps/pocket && npx vitest run src/acceptance.test.tsx -t Draft",
+        description: "Run the Draft screen's tests",
+      },
+    ],
+  };
+  p1.session.activity = {
+    tails: [
+      {
+        call: "p1-11",
+        lines: [
+          " ✓ src/acceptance.test.tsx > Draft > keeps the brief in the box",
+          " ✓ src/acceptance.test.tsx > Draft > sends the brief on Send",
+        ],
+      },
     ],
   };
   p1.session.attachments = [
@@ -1257,6 +1364,12 @@ export function fixtureMacs(
     session: record(now, "o1", closing.title!, 200, {
       waiting_for: [
         {
+          id: `done:${ago(now, 9)}`,
+          text: "Done",
+          since: ago(now, 9),
+          source: "done",
+        },
+        {
           id: "task_done:tracker",
           text: "Mark the tracker tasks done?",
           since: ago(now, 20),
@@ -1273,6 +1386,10 @@ export function fixtureMacs(
               label: "Keep open",
             },
           ],
+          operator_read: {
+            read: "Every task in the tracker mod's plan is ticked, and its pull request merged.",
+            pick: "Mark done",
+          },
         },
         {
           id: "rule_act:41",
@@ -2008,11 +2125,79 @@ ${Array.from(
     ],
   };
 
+  // A Job of the phone sub project that asks the rest of To review's forms: a thing to do, a command to run, and its own
+  // item asking for his approval.
+  const toReview = phone({
+    id: "rv",
+    title: "Pocket To review",
+    now: "Built the To review screen and its fixture; the tests pass.",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 40),
+    waiting_since: ago(now, 5),
+  });
+  const rv: SessionThread = {
+    session: record(now, "rv", toReview.title!, 40, {
+      waiting_for: [
+        {
+          id: "approve-try",
+          text: "Does the Try step look right?",
+          since: ago(now, 5),
+          source: "agent",
+          approves: true,
+          options: [
+            {
+              label: "Approve",
+            },
+            {
+              label: "Ask for changes",
+            },
+          ],
+          why: "The build waits on this.",
+        },
+        {
+          id: "pair-phone",
+          text: "Pair the phone with the laptop",
+          since: ago(now, 4),
+          source: "agent",
+          steps: [
+            "Open Pocket on the phone",
+            "Menu, then Pair a Mac",
+            "Scan the code the laptop shows",
+          ],
+        },
+        {
+          id: "run-check",
+          text: "Run the Pocket checks",
+          since: ago(now, 3),
+          source: "agent",
+          act: {
+            kind: "run",
+            target: "pnpm -C apps/pocket test",
+          },
+        },
+        {
+          id: RV_SKETCH,
+          text: RV_SKETCH_TEXT,
+          since: ago(now, 2),
+          source: "sketch",
+        },
+      ],
+    }),
+    rows: [
+      message("rv-1", ago(now, 40), "you", "Build the To review screen for the phone."),
+      message("rv-2", ago(now, 5), "agent", "The Try step is built. Three things need you."),
+    ],
+  };
+
   return {
     [origins.studio]: {
       name: "studio",
       needs: [
         review,
+        toReview,
         draft,
         sibling,
         restart,
@@ -2023,6 +2208,7 @@ ${Array.from(
       ],
       live: [
         review,
+        toReview,
         draft,
         asked,
         restart,
@@ -2040,6 +2226,7 @@ ${Array.from(
       ],
       threads: {
         w1,
+        rv,
         a1,
         a2,
         d1,
@@ -2057,6 +2244,10 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
+      cards: operatorCards(),
+      artifacts: {
+        rv: rvArtifacts(),
+      },
       kept: {
         [KEPT_HASH]: KEPT_STYLES,
       },
@@ -2086,6 +2277,9 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      features: {
+        armada: ARMADA_FEATURES,
+      },
     },
     [origins.laptop]: {
       name: "laptop",

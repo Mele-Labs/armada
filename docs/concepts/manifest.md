@@ -472,6 +472,7 @@ What was measured, on a 16-crate workspace with a `RUSTC_WRAPPER` that counts co
 Rules that follow:
 
 - **A build is one job of its own plus what it takes from the fifo, so the fifo holds four fewer than the cores.** Decided by the owner on 16 Oct 2026, after a fifo of `cores - 1` let five builds peak at 16 on 12 cores, more than the old widths' 15. `k` builds peak at `cores - 4 + k`: five at 13 on this machine, and a lone build gets 9, three times its old width.
+  The four is `limits.compilerCoresKeptBack` since 28 Nov 2026, live: a save resizes the pool at once, a larger pool gets its tokens straight away, and a smaller one takes back what is free and the rest as builds return it. `docs/concepts/vitals.md`.
   The pool bounds the work Fleet hands out and cannot take each build's own job away, so the headroom is what keeps several builds near the cores.
 - **`-j`, `--jobs`, `--build-jobs` and `CARGO_BUILD_JOBS` are not ceilings.** Cargo ignores all four once it inherits a jobserver.
   `CARGO_BUILD_JOBS` is set only where there is no pool: a Fleet whose pool could not be made, `armada check` in a terminal outside a Fleet, and CI, where `${width}` is every core.
@@ -927,7 +928,7 @@ walks:
 - **`seed`** is optional: a folder under the tree that a first build starts from, cloned from the same folder of the repository's preview checkout.
 - **A command that names a `${...}` it is not given, or leaves out one it needs, is refused at load**, naming the key.
   Every key but `take` and `seed` is required, and an unknown key is refused as anywhere else.
-- **No `walks:` is a repository that cannot show a native walk**, except that a repository holding `crates/bridge-native/Cargo.toml` is read as declaring the native Bridge's own walks until its `armada.yml` says so.
+- **No `walks:` is a repository that cannot show a native walk.**
   `show_window` on `armada://walk/<name>` is refused, naming `walks:` in the repository's `armada.yml`.
 - **The root's to say.** A workspace's file that names `walks` is refused, because the tree Fleet builds is the repository's.
 - **Read when Fleet starts**, as `commands` is.

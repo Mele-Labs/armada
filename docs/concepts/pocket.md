@@ -180,11 +180,13 @@ The phone asks once more for an address when one lapses, and the video keeps its
 | Jobs | Every live Job, drawn as native's Jobs list: a heading per project, and in it Needs you first, then working, held and done. Each row has its lamp, state glyph, last turn and, with more than one Mac, its Mac's dot. A Job another started folds under its starter, which carries a glyph per state while folded. A project dropdown narrows the list to one project, and All lists a Job in no project too, under its repository's heading. A scope narrows the list to Needs you, Active, Paused, Drafts or All, and a search to titles | `GET /api/sessions` |
 | A row's second line | A waiting Job says what holds it, since a phone has no hover. A done Job says its summary and has an End button. Any other says its pull request, issue, workflow step and what it is doing now. Only Needs you rows pulse | `GET /api/sessions` |
 | A row's state | Fleet's `mark` where the Gateway sends one, else what the phone reads off the row's fields. Without a mark a reply reads as idle, since the phone keeps no record of what the owner read | `GET /api/sessions` |
+| To review | Every Job's asks and each Operator's open cards, grouped by sub project goal, then feature, each answered in place; an item with a form draws it above its options, and a card's takes are its options; each Job ready to try says whether the preview holds it, wants a Refresh, is being checked or failed its check | `GET /api/sessions/to_review`, `POST /api/sessions/items/answer`, `POST /api/sessions/waiting/done`, `POST /api/operator/page/answer`, `GET /api/fleet/build/offers` (cut to the Jobs the phone sees) |
 | A Job | Its whole thread, as Bridge reads it | `GET /api/sessions/one?session_id=` |
 | A file | A file the Job showed: its text, or a picture, drawn in the thread | `GET /api/sessions/shown?session_id=&path=` |
 | A video | A video the Job showed, played in the thread, with its place kept | `GET /api/sessions/shown/address?session_id=&path=`, signed, then `GET /shown/<ticket>`, unsigned |
 | A document | A revision the Job kept of its page, as text | `GET /api/sessions/shown?session_id=&path=`, `path` one its record's `revisions` names |
 | This Mac | The name its dot's tooltip and the menu give it: the first label of its address, or its host name | `GET /api/machine` |
+| A project's features | What `@` in a Job's message box offers after the other Jobs: the features of the Job's project, each with its area. A project the phone does not share is asked as one that does not exist | `GET /api/features?project=` |
 
 > **Rule (12 Nov, changed 15 Nov).** The phone sees Jobs in a project he shares, Jobs in no project, and Jobs held from another Mac, which only a shared project sends.
 > A Job in an unshared project is answered on every route as a Job that does not exist, and is in no list, stream or push.
@@ -194,7 +196,8 @@ The phone asks once more for an address when one lapses, and the video keeps its
 
 **Fleet rules on every route the Gateway calls as the phone, by name** (`crates/api/src/phone_share.rs`, with the rulings in `crates/fleet/src/share.rs`).
 A route asked about a Job the phone does not see is asked with an id no Job has, so it answers in its own words for a missing Job.
-The Jobs list, the repositories and the projects are cut to what the phone sees, `/events` drops every other Job's change, and a route with no ruling is 404.
+The Jobs list, To review, the repositories and the projects are cut to what the phone sees, `/events` drops every other Job's change, and a route with no ruling is 404.
+A verdict on items of several Jobs asks each Job the phone does not see as an id of its own that no Job has, so each item is refused in the route's words for a missing Job.
 A Job the phone starts goes into the first shared project of this Mac holding its repository, which the Gateway names, and Fleet refuses one into any other.
 
 **Waiting follows Bridge's order.** A Job is not waiting while it is paused, failed to start, waits on another Job, sits on its start card or is held by the plan's limit, whatever it owes.

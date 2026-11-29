@@ -14,6 +14,9 @@ Native's press is the Jobs screens' work (`docs/concepts/artifact.md`).
 **`waiting_for` refuses an item with a `walk` act**, and tells the agent to call `show_window`: the window is the one record of a walk, and its item leaves at his Approve.
 On 19 Oct 2026 Jobs listed walks in their own words, one with no window behind it and one that stayed after he approved.
 Only the act says it (`walk_asks.rs`); Fleet does not read the item's words, and an item kept before the rule is left off every read.
+**It refuses an item with a `queue_stuck` act** (`fleet.session_waiting_fleet_act`): that act is Fleet's own.
+Fleet sets it on the call it raises for a stuck merge queue, its target the repository's root, and the row offers what main's merge card offers: Queue again, Tell Jobs, Repair Job and the failed job's log.
+On 28 Nov 2026 the owner found that row with only its words and a dismiss, and main's card the one place to act.
 **It refuses an item that is a merge wait** (`fleet.session_waiting_merging`): its `approve_pr` act names one of the Job's pull requests that is queued, has auto-merge on or has merged, or its words name such a pull request's number or link (`merge_waits.rs`).
 A merge wait is not a Needs you item, since Fleet follows the merge and tells the Job when it lands; the agent rewords.
 An item kept already, or written again as it was, is never taken off for it.
@@ -249,6 +252,11 @@ Only a note whose `sent.sessionId` is the calling job is marked: `status` become
 Answered with the `path` written.
 **It is a call on Fleet's door because the note may sit in a checkout the job holds no slot for**, such as the preview's, and the slot guard refuses that overwrite; the guard is not widened for it.
 
+**A note Fleet sent to every job on a feature is claimed first with `claim_note`** (`note_id`, `session_id` placed the same way).
+Until a job claims it, its `sent.sessionId` is empty and no job's `mark_annotation_done` is served.
+The first claim rewrites `sent` to name that job and gives the other jobs' artifacts of it back; a later claim is a 409 naming the job that took it.
+`../feature-catalog.md`, *A note on a screen*.
+
 **A note sent to a job is kept on it as an artifact of form `note`**, target `note:<id>`.
 Fleet keeps one when `send_session_note` or `send_session_notes` carries a `note_id`, and when a plain message names a window-scope note by its picture `annotation-<id>.png` or its line `- Note file: .armada/annotations/<id>.json`, whose file must exist.
 Its detail is `note`, `title`, `text`, `tag`, `component`, `screen`, `address`, `file` and `picture`, the last two absolute paths and the picture never inline, with `status` and `sent`.
@@ -411,6 +419,17 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 | `answer_items` | `walk` | `walk` |
 | none: the row's act is the press | `command`, `pull_request`, `restart` | by act |
 | `dismiss_waiting` | `done` | `done` |
+| `operator_answer` with the card's `turn:<n>` and the option he chose | `question` | an Operator's open card |
+
+**An item's body is one part of its artifact** (`form`, since 28 Nov 2026).
+The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
+The part is the first that asks and is open, else the first drawing, page, table or buttons part.
+Words and a prototype are never a body, so an item about only those has none.
+
+**An Operator's open card is an item too** (since 28 Nov 2026), so he decides it where he decides a Job's.
+It is the Operator's, titled with the Operator's name, and carries the card's body but never the Operator's read of a Job's item.
+It stands in the group of the first Job it is about that has an item there, else under neither.
+A card he picked and the Operator is working on, one put Later, and one settled are not listed.
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).

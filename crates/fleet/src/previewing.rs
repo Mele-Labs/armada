@@ -398,7 +398,8 @@ where
         let id = refresh_id(&ready);
         let skipped = store.preview_refresh_skipped().ok().flatten().is_some_and(|skipped| skipped == id);
         let refresh = (!new.is_empty() && !skipped).then_some(PreviewRefresh { id, branches: new, keeps });
-        PreviewOffers { offers: rows, refresh, left_out: partners.left_out.clone() }
+        let restarting = restarting_in(&crate::runtime::support_dir(&self.host().home), SystemTime::now());
+        PreviewOffers { offers: rows, refresh, left_out: partners.left_out.clone(), restarting }
     }
 
     /// `skip_preview_refresh`: keep the id skipped, so the row is hidden until the ready set changes.

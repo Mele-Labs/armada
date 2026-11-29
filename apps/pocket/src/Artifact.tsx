@@ -36,6 +36,7 @@ import {
 import { macOf, start, useFleet } from "./fleet";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
+import { PartTable } from "./PartTable";
 import { Pictures, type Picture } from "./Pictures";
 import { artifactPath, go, jobPath } from "./router";
 import { Trouble } from "./ui";
@@ -57,6 +58,7 @@ const KIND: Record<ArtifactPart["kind"], string> = {
   buttons: "Buttons",
   page: "Page",
   prototype: "Prototype",
+  table: "Table",
 };
 
 /** How a part he answered stands, as `ApprovalAnswers` draws it. */
@@ -159,6 +161,7 @@ function TakesPart({
   chosen,
   onChoose,
   onSaid,
+  bare,
 }: {
   part: Extract<
     ArtifactPart,
@@ -172,6 +175,8 @@ function TakesPart({
   chosen: string | undefined;
   onChoose: (take: string) => void;
   onSaid: (said: string) => void;
+  /** The pick is the whole answer: no note on a take, and no words with it. */
+  bare: boolean;
 }) {
   const [words, setWords] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -259,18 +264,20 @@ function TakesPart({
                     {mine ? <Check size={14} aria-hidden="true" /> : null}
                     {mine ? "Picked" : "Pick"}
                   </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    aria-expanded={noting === take.id}
-                    onClick={() => setNoting(noting === take.id ? undefined : take.id)}
-                  >
-                    <MessageSquare size={14} aria-hidden="true" />
-                    Note
-                  </Button>
+                  {bare ? null : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      aria-expanded={noting === take.id}
+                      onClick={() => setNoting(noting === take.id ? undefined : take.id)}
+                    >
+                      <MessageSquare size={14} aria-hidden="true" />
+                      Note
+                    </Button>
+                  )}
                 </div>
               )}
-              {open && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
+              {open && !bare && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
                 <Textarea
                   aria-label={`Note on ${take.title}`}
                   rows={2}
@@ -301,13 +308,15 @@ function TakesPart({
         )
       ) : (
         <>
-          <Textarea
-            aria-label="Words with your pick"
-            rows={2}
-            keep={`${keep}:words`}
-            value={words}
-            onChange={(event) => setWords(event.currentTarget.value)}
-          />
+          {bare ? null : (
+            <Textarea
+              aria-label="Words with your pick"
+              rows={2}
+              keep={`${keep}:words`}
+              value={words}
+              onChange={(event) => setWords(event.currentTarget.value)}
+            />
+          )}
           <CardFooter role="group" aria-label="Answers">
             <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
               Send pick
@@ -429,6 +438,7 @@ function PartBlock({
   onOpen,
   chosen,
   onChoose,
+  bare,
   reread,
 }: {
   machine: Machine;
@@ -440,6 +450,7 @@ function PartBlock({
   onOpen: (opened: Opened) => void;
   chosen: string | undefined;
   onChoose: (take: string) => void;
+  bare: boolean;
   reread: () => void;
 }) {
   const [says, setSays] = useState("");
@@ -505,6 +516,7 @@ function PartBlock({
           chosen={chosen}
           onChoose={onChoose}
           onSaid={setSays}
+          bare={bare}
         />
       ) : null}
       {part.kind === "buttons" ? (
@@ -540,12 +552,106 @@ function PartBlock({
       {part.kind === "page" ? (
         <PagePart machine={machine} id={id} artifact={artifact} part={part} reread={reread} />
       ) : null}
+      {part.kind === "table" ? <PartTable columns={part.columns} rows={part.rows} /> : null}
       {part.kind === "prototype" ? <Prose text="This prototype opens in the native app." /> : null}
       {part.kind === "takes" || part.kind === "buttons" ? null : (
         <Answers part={part} keep={keep} acts={acts} onSaid={setSays} />
       )}
       <Trouble says={says} />
     </section>
+  );
+}
+
+/** An artifact's parts in the order the Job added them, each answered on its own, with a picture opened full screen over them. */
+export function ArtifactParts({
+  machine,
+  id,
+  artifact,
+  keep,
+  reread,
+  onPick,
+}: {
+  machine: Machine;
+  id: string;
+  artifact: JobArtifact;
+  keep: string;
+  reread: () => void;
+  /** Where a pick of takes answers something other than the part, which says so in its sentence, or null where it went. */
+  onPick?: (take: string) => Promise<string | null>;
+}) {
+  const [opened, setOpened] = useState<Opened | undefined>(undefined);
+  const [chosen, setChosen] = useState<Record<string, string>>({});
+  const own = useMemo(
+    () => partActs(machine, id, artifact, reread),
+    [
+      machine,
+      id,
+      artifact,
+    ],
+  );
+  const acts: Acts =
+    onPick === undefined
+      ? own
+      : {
+          ...own,
+          answer: (part, how, given) =>
+            how === "picked" && given?.take !== undefined
+              ? onPick(given.take)
+              : own.answer(part, how, given),
+        };
+  return (
+    <WithKeptStyles machine={machine}>
+      {partsOf(artifact).map((part) => (
+        <PartBlock
+          key={`${part.id} ${part.drawn}`}
+          machine={machine}
+          id={id}
+          artifact={artifact}
+          part={part}
+          keep={`${keep}:${part.id}`}
+          acts={acts}
+          onOpen={setOpened}
+          chosen={chosen[part.id]}
+          onChoose={(take) =>
+            setChosen((was) => ({
+              ...was,
+              [part.id]: take,
+            }))
+          }
+          bare={onPick !== undefined}
+          reread={reread}
+        />
+      ))}
+      {opened === undefined ? null : (
+        <Pictures
+          pictures={opened.pictures}
+          at={opened.at}
+          onAt={(at) =>
+            setOpened({
+              ...opened,
+              at,
+            })
+          }
+          {...(opened.part === undefined
+            ? {}
+            : {
+                ...(chosen[opened.part] === undefined
+                  ? {}
+                  : {
+                      picked: chosen[opened.part],
+                    }),
+                onPick: (take: string) => {
+                  setChosen((was) => ({
+                    ...was,
+                    [opened.part!]: take,
+                  }));
+                  setOpened(undefined);
+                },
+              })}
+          onClose={() => setOpened(undefined)}
+        />
+      )}
+    </WithKeptStyles>
   );
 }
 
@@ -563,19 +669,6 @@ export function ArtifactView({
   const machine = macOf(origin)?.machine;
   const [read, reread] = useArtifacts(machine, id);
   const artifact = read.artifacts?.find((one) => one.id === wanted);
-  const [opened, setOpened] = useState<Opened | undefined>(undefined);
-  const [chosen, setChosen] = useState<Record<string, string>>({});
-  const acts = useMemo(
-    () =>
-      machine === undefined || artifact === undefined
-        ? undefined
-        : partActs(machine, id, artifact, reread),
-    [
-      machine,
-      id,
-      artifact,
-    ],
-  );
   const newest = artifact === undefined ? 0 : newestOf(artifact);
   useEffect(() => {
     if (machine !== undefined && artifact !== undefined) markSeen(machine, id, artifact, newest);
@@ -689,58 +782,8 @@ export function ArtifactView({
         <Trouble says="That Job holds no such artifact." />
       ) : null}
       {draft?.kind === "draft" ? <DraftText text={draft.text} /> : null}
-      {machine === undefined || artifact === undefined || acts === undefined ? null : (
-        <WithKeptStyles machine={machine}>
-          {partsOf(artifact).map((part) => (
-            <PartBlock
-              key={`${part.id} ${part.drawn}`}
-              machine={machine}
-              id={id}
-              artifact={artifact}
-              part={part}
-              keep={`${keep}:${part.id}`}
-              acts={acts}
-              onOpen={setOpened}
-              chosen={chosen[part.id]}
-              onChoose={(take) =>
-                setChosen((was) => ({
-                  ...was,
-                  [part.id]: take,
-                }))
-              }
-              reread={reread}
-            />
-          ))}
-          {opened === undefined ? null : (
-            <Pictures
-              pictures={opened.pictures}
-              at={opened.at}
-              onAt={(at) =>
-                setOpened({
-                  ...opened,
-                  at,
-                })
-              }
-              {...(opened.part === undefined
-                ? {}
-                : {
-                    ...(chosen[opened.part] === undefined
-                      ? {}
-                      : {
-                          picked: chosen[opened.part],
-                        }),
-                    onPick: (take: string) => {
-                      setChosen((was) => ({
-                        ...was,
-                        [opened.part!]: take,
-                      }));
-                      setOpened(undefined);
-                    },
-                  })}
-              onClose={() => setOpened(undefined)}
-            />
-          )}
-        </WithKeptStyles>
+      {machine === undefined || artifact === undefined ? null : (
+        <ArtifactParts machine={machine} id={id} artifact={artifact} keep={keep} reread={reread} />
       )}
     </Reader>
   );

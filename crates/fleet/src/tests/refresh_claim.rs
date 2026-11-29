@@ -30,7 +30,7 @@ fn claim(stage: Option<BuildStage>) -> RefreshClaim {
 }
 
 async fn report(building: &Building, checkout: &Path, support: &Path, now: SystemTime) -> FleetBuildReport {
-    building.report(Some(checkout), support, now).await.expect("a build")
+    building.report(Some(checkout), support, now, crate::tests::building::no_gate()).await.expect("a build")
 }
 
 fn minutes(count: u64) -> Duration {

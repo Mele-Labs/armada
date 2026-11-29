@@ -229,6 +229,9 @@ pub(super) struct Catalog {
     pub models_asked: bool,
     pub issues: HashMap<String, Vec<ipc::TrackedIssue>>,
     pub issues_asked: HashSet<String>,
+    /// Each project's features, by project id, as `@` offers them, and the projects asked for.
+    pub features: HashMap<String, Vec<super::offer::Featured>>,
+    pub features_asked: HashSet<String>,
     /// The last file search answered, and the query it answered.
     pub files: Option<(String, Vec<String>)>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
@@ -846,7 +849,7 @@ impl JobView {
             let page = self.pages.entry(id.clone()).or_insert_with(Page::new);
             page.refused = None;
             page.pending.push(Pending { key, text: text.clone(), seen, tags: mentions.clone(), body: None, failed: false, about: about.clone() });
-            let talk = TalkToOperator { words: text, about: about.map(|(card, _)| card), attachments: Vec::new(), mentions };
+            let talk = TalkToOperator { words: text, about: about.map(|(card, _)| card), attachments: Vec::new(), mentions, project: None, looking_at: None };
             cx.spawn_in(window, async move |this, cx| {
                 let attachments = cx.background_executor().spawn(async move { encoded_files(files) }).await;
                 let _ = this.update_in(cx, |this, window, cx| this.say_to_operator(key, TalkToOperator { attachments, ..talk }, window, cx));

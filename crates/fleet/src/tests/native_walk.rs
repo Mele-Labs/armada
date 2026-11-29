@@ -268,28 +268,6 @@ async fn a_repository_declaring_its_own_walk_is_built_readied_and_opened_through
 }
 
 #[tokio::test]
-async fn a_repository_with_no_walks_that_holds_the_native_bridge_builds_through_the_built_in_declaration() {
-    let (rig, id) = in_its_slot_fitted(&Placing::nothing(), |fittings| {
-        // A `cargo` that writes the native Bridge's stand-in where the real one leaves it.
-        let bin = Path::new(&fittings.host.home).join("bin");
-        std::fs::create_dir_all(&bin).expect("a folder");
-        std::fs::write(bin.join("cargo"), format!("#!/bin/sh\n{}\n", script(&["sidebar", "footer"]))).expect("a cargo");
-        std::fs::set_permissions(bin.join("cargo"), std::fs::Permissions::from_mode(0o755)).expect("executable");
-        fittings.host.path = format!("{}:/usr/bin:/bin", bin.display());
-    })
-    .await;
-    std::fs::create_dir_all(Path::new(&rig.root).join("crates/bridge-native")).expect("the crate");
-    std::fs::write(Path::new(&rig.root).join("crates/bridge-native/Cargo.toml"), "[package]\n").expect("its manifest");
-    leased(&rig, &id).await;
-
-    shown_ready(&rig, &id, URL).await;
-
-    opened(&rig, &id, URL, 1).await;
-    let started = starts(&rig).remove(0);
-    assert!(started.ends_with(&format!("--walk sidebar --job {} --url {URL} --fleet-port 12345", id.as_str())), "{started}");
-}
-
-#[tokio::test]
 async fn a_repository_whose_manifest_declares_no_walks_refuses_a_native_walk_and_names_the_field() {
     let (rig, id) = in_its_slot(&Placing::nothing()).await;
     leased(&rig, &id).await;
@@ -427,6 +405,24 @@ async fn a_branch_that_moved_is_built_again_where_the_jobs_turn_ends_and_the_pre
     for commit in [&first, &moved] {
         assert!(kept_at(&rig, commit).is_file(), "the first build stays beside the second: {commit}");
     }
+}
+
+/// The one build Fleet runs at a time went for 17 minutes on 28 Nov 2026 to a walk shown twice and then
+/// withdrawn: the first showing's row was still open, so the Job's next commit built it again.
+#[tokio::test]
+async fn a_walk_shown_again_and_then_withdrawn_is_not_built_when_the_branch_moves() {
+    let (rig, id) = walking().await;
+    let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
+    shown_ready(&rig, &id, URL).await;
+    rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+
+    commit(&slot, "second");
+    rig.fleet
+        .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+        .await
+        .expect("the turn ended");
+
+    assert!(rig.fleet.walk_builds().next_for_test().is_none(), "the walk he was shown first was built again");
 }
 
 #[tokio::test]
@@ -699,7 +695,7 @@ fn ship_it_and_approve_both_name_the_address_in_the_two_shapes_the_bar_sends() {
 }
 
 const MESSAGE: &str = "{session_id: string, text: string, attachments?: [{name: string, media_type: string, data: string}], \
-mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request, id: string, title: string, url?: string}], \
+mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request|feature, id: string, title: string, url?: string}], \
 sketches?: [{id: string, title: string}]}";
 
 /// One note, as `send_session_note` takes it beside its `session_id` and `send_session_notes` takes a list of them.

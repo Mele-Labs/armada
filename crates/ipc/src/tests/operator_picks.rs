@@ -13,6 +13,7 @@ fn a_picked_card_reads_back_as_itself() {
         picked: Some(OperatorCardPicked { option: "Start it".into(), at: Instant::carried("2026-11-14T09:00:00.000Z") }),
         steps: vec![OperatorCardStep { at: Instant::carried("2026-11-14T09:02:00.000Z"), said: "Started Build the pane".into() }],
         returned: Some(OperatorCardReturned { why: "Nothing settled in 15 min".into(), at: Instant::carried("2026-11-14T09:15:00.000Z") }),
+        form: None,
     };
     let wire = serde_json::to_value(&card).expect("encodes");
     assert_eq!(wire["picked"], serde_json::json!({ "option": "Start it", "at": "2026-11-14T09:00:00.000Z" }));

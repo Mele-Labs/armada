@@ -133,6 +133,26 @@ where
         // narrowed every Check on the machine by the same act, and a width still divided by the
         // old bound would hand out more of the machine than the new one allows. #1444.
         self.rewidened(limits.concurrency);
+        self.compilers_kept_back(settings);
+    }
+
+    /// Resize the machine's compiler pool to `limits.compilerCoresKeptBack` fewer than the cores, where this Fleet
+    /// runs one. A build keeps what it holds: `checks_runner::CompilerPool::keep_back`.
+    pub(crate) fn compilers_kept_back(&self, settings: &Resolved) {
+        let Some(pool) = self.vitals().pool() else { return };
+        let kept = u32::try_from(settings.get(keys::COMPILER_CORES_KEPT_BACK)).unwrap_or(0);
+        if let Err(why) = pool.keep_back(kept) {
+            let envelope = core_model::Envelope::new(self.now(), core_model::Level::Warn, core_model::Component::Fleet, self.run().clone(), "the compiler pool was not resized")
+                .with_field("why", core_model::FieldValue::Str(why.to_string()));
+            crate::transcript::note_aloud(&envelope);
+        }
+    }
+
+    /// Hand Fleet the machine's compiler pool, sized at once to the cores kept back in force. Once; a second is ignored.
+    pub fn pooling_compilers_with(&self, pool: checks_runner::CompilerPool) {
+        if self.vitals().pooled(pool) {
+            self.compilers_kept_back(&self.machine_settings().now());
+        }
     }
 }
 

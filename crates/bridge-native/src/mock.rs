@@ -84,7 +84,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
         "asks-answered" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs with the agents' account signed out, so the toast's Sign in stands over them (`toasts::view`).
@@ -93,6 +93,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "judge-cards" | "judge-types" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Usage page on mock waste: a week with six kinds, the reading not answered yet, and a window with no burn.
         "usage-week" | "usage-loading" | "usage-empty" | "usage-failed" | "usage-apply-failed" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with the Vitals page on tonight's stall, and on a reading that has not come.
+        "vitals-stall" | "vitals-loading" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Kit over the Mac link: rows in every mark and a clash, every row the same, and no Mac linked.
         "kit-sync" | "kit-in-step" | "kit-unlinked" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, for the thread find walk.
@@ -282,6 +284,23 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-06").filter(|_| scenario == "jobs-projects") {
             one.title = None;
+        }
+    }
+    // The composer walk's Jobs of Armada are in its project, so `@` offers the project's features.
+    if scenario == "job-view-composer" {
+        for one in sessions.iter_mut().filter(|one| one.manifest_id.as_ref().is_some_and(|id| id.as_str() == "armada")) {
+            if let Some(hosted) = one.hosted.as_mut() {
+                hosted.project = Some("armada".to_string());
+            }
+        }
+    }
+    // The first stuck pull request's Job holds the row Fleet raises for a stuck merge queue, on the repository the stuck scene draws.
+    if scenario == "queue-stuck" {
+        let root = crate::merge_strip::stuck_view().root;
+        let item = format!(r#"{{"id":"queue-stuck:{root}","text":"The merge queue is stuck: native got no runner.","since":"2026-11-09T14:20:00Z","source":"fleet_call","act":{{"kind":"queue_stuck","target":"{root}"}}}}"#);
+        let item = ipc::decode::<WaitingItem>("stuck queue item", item.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
+            one.waiting_for.push(item);
         }
     }
     if scenario == "needs-long" {
@@ -1785,6 +1804,7 @@ fn mock_act(item: &WaitingItem, job: &str) -> NeedsYouAct {
                     },
                     WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
                     WaitingActKind::Message => NeedsYouAct::Message,
+                    WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
                 },
             }
         }
@@ -1874,6 +1894,7 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         NeedsYouAct::Run { .. } => glyph(Kind::Run, "Copies the command"),
         NeedsYouAct::Message | NeedsYouAct::OpenJob { .. } => glyph(Kind::Message, "Goes to the message"),
         NeedsYouAct::Steps { .. } => glyph(Kind::Steps, "Steps"),
+        NeedsYouAct::QueueStuck { .. } => glyph(Kind::Waiting, "Merge queue stuck"),
         _ => glyph(Kind::Waiting, "Waiting on you"),
     }
 }

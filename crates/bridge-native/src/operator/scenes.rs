@@ -41,6 +41,8 @@ pub struct MockFleet {
     pub session: Option<ipc::SessionRecord>,
     /// The page was emptied by a scene, so switching on again does not bring its cards back.
     pub quiet: bool,
+    /// Every press on a button of a card's form, for a test to read.
+    pub buttons: Vec<ipc::PressPageAction>,
     /// How many dispatches it has taken, which numbers what it answers with.
     taken: u32,
 }
@@ -114,6 +116,7 @@ impl MockFleet {
             dispatched: Vec::new(),
             session: Some(session("working")),
             quiet: false,
+            buttons: Vec::new(),
             taken: 0,
         }
     }
@@ -367,6 +370,76 @@ impl MockFleet {
             return Err("No idea is kept under that id".into());
         }
         Ok(ipc::ParkedIdeas { ideas: self.parked.clone() })
+    }
+}
+
+/// A phone of Pocket's, drawn as boxes: its Jobs list, To review in the header where `head`, and in a tab bar where `tabs`.
+fn phone(head: bool, tabs: bool) -> String {
+    let mut nodes = vec![r#"{"id":"phone","kind":"box","x":0,"y":0,"w":200,"h":360,"title":"Pocket","color":"grey"}"#.to_string()];
+    nodes.push(r#"{"id":"jobs","kind":"box","x":16,"y":96,"w":168,"h":150,"title":"Jobs","color":"blue"}"#.into());
+    if head {
+        nodes.push(r#"{"id":"head","kind":"box","x":16,"y":40,"w":168,"h":40,"title":"To review","color":"amber"}"#.into());
+    }
+    if tabs {
+        nodes.push(r#"{"id":"tabs","kind":"box","x":16,"y":296,"w":168,"h":44,"title":"To review tab","color":"amber"}"#.into());
+    }
+    format!(r#"{{"nodes":[{}],"edges":[]}}"#, nodes.join(","))
+}
+
+/// The part a card's form names, as the Operator's session holds it.
+fn form(artifact: &str, id: &str, content: ipc::PartContent) -> ipc::ItemForm {
+    let part = ipc::ArtifactPart {
+        id: id.into(),
+        content,
+        asks: true,
+        state: ipc::PartState::Open,
+        revision: 1,
+        drawn: format!("{id}-1"),
+        added: ipc::Instant::carried("2026-11-11T14:30:00-05:00"),
+        answer: None,
+        question: None,
+    };
+    ipc::ItemForm { artifact: artifact.into(), part }
+}
+
+impl MockFleet {
+    /// Four cards come in front at 14:30, one in each way a card's body is drawn: a picture over its read with options under
+    /// it, takes that are its options, a table, and a card with no form. The ids, picture first.
+    pub fn forms(&mut self) -> Vec<String> {
+        let wires: [&[u8]; 4] = [
+            br#"{"id":"turn:60","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0060","text":"Ship the Pocket header as drawn?","since":"2026-11-11T14:30:00-05:00","source":"agent","act":{"kind":"answer","target":"card:0060"},"options":[{"label":"Ship it","description":"Lands today"},{"label":"Rework it","description":"About an hour"}]},"read":{"read":"To review sits in the header beside the Jobs list. One press opens it from any screen.","pick":"Ship it"},"raised_at":"2026-11-11T14:30:00-05:00","card":{"kind":"raise"}}"#,
+            br#"{"id":"turn:61","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0061","text":"Where does To review go in Pocket?","since":"2026-11-11T14:30:10-05:00","source":"agent","act":{"kind":"answer","target":"card:0061"},"options":[{"label":"Header","description":"One press from any screen"},{"label":"Tab bar","description":"A fourth tab"},{"label":"Both","description":"Two ways in"}]},"read":{"read":"The header keeps the tab bar at three. Both doubles the way in for one list.","pick":"Header"},"raised_at":"2026-11-11T14:30:10-05:00","card":{"kind":"raise"}}"#,
+            br#"{"id":"turn:62","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0062","text":"Rebase the slots behind main?","since":"2026-11-11T14:30:20-05:00","source":"agent","act":{"kind":"answer","target":"card:0062"},"options":[{"label":"Rebase them","description":"About 2 min each"},{"label":"Leave them","description":"Their Jobs rebase on landing"}]},"read":{"read":"None of them is building now.","pick":"Rebase them"},"raised_at":"2026-11-11T14:30:20-05:00","card":{"kind":"deal"}}"#,
+            br#"{"id":"turn:63","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0063","text":"Keep the Pocket Job on Opus?","since":"2026-11-11T14:30:30-05:00","source":"agent","act":{"kind":"answer","target":"card:0063"},"options":[{"label":"Keep Opus","description":"Its plan is half done"},{"label":"Move to Sonnet","description":"Cheaper, a new session"}]},"read":{"read":"It has used a third of the week's Opus. The rest of its plan is wire and tests.","pick":"Keep Opus"},"raised_at":"2026-11-11T14:30:30-05:00","card":{"kind":"deal"}}"#,
+        ];
+        let take = |id: &str, title: &str, head: bool, tabs: bool| ipc::PartTake { id: id.into(), title: title.into(), scene: Some(phone(head, tabs)) };
+        let forms = [
+            Some(form("Pocket header", "header", ipc::PartContent::Drawing { scene: phone(true, false) })),
+            Some(form("To review in Pocket", "where", ipc::PartContent::Takes { question: None, form: ipc::VoteForm::Pick, takes: vec![take("header", "Header", true, false), take("tabs", "Tab bar", false, true), take("both", "Both", true, true)], parts: Vec::new() })),
+            Some(form(
+                "Slots behind main",
+                "slots",
+                ipc::PartContent::Table {
+                    columns: vec!["Slot".into(), "Branch".into(), "Behind main".into()],
+                    rows: vec![
+                        vec!["slot-3".into(), "armada/pocket-wire".into(), "14 commits".into()],
+                        vec!["slot-7".into(), "armada/to-review-form".into(), "6 commits".into()],
+                        vec!["slot-11".into(), "armada/slot-meter".into(), "2 commits".into()],
+                    ],
+                },
+            )),
+            None,
+        ];
+        let mut ids = Vec::new();
+        for (at, (wire, form)) in wires.into_iter().zip(forms).enumerate() {
+            let Ok(mut turn) = ipc::decode::<OperatorTurnItem>("OperatorTurnItem", wire) else { continue };
+            if let Some(card) = turn.card.as_mut() {
+                card.form = form;
+            }
+            ids.push(turn.id.clone());
+            self.page.turn.insert(at, turn);
+        }
+        ids
     }
 }
 

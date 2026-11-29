@@ -97,6 +97,25 @@ notes = """
 **The value lives in settings.json under `limits.*`** (live), as each of the keys above.
 """
 
+[settings.compiler-cores-kept-back]
+name = "Cores kept from the compiler"
+scope = "Machine"
+default = "4 cores"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+**Enforced** by the machine's one pool of compiler jobs, `checks_runner::BuildSlots`: the fifo every build Fleet starts takes its tokens from holds the cores less this many, and never none. Each build brings one job of its own beside the pool, so `k` builds peak at the pool plus `k`. `docs/concepts/manifest.md`, *One pool of compiler jobs for the machine*.
+
+**Four, the owner's choice of 16 Oct 2026**, after five builds at three jobs each were 15 rustc jobs on 12 cores at a load average of 28: five builds then peak near the cores, and a lone build still gets most of them. It was the constant `HEADROOM` until 28 Nov 2026.
+
+**Changed while Fleet runs.** A save resizes the pool at once (`checks_runner::CompilerPool::keep_back`): a larger pool gets its tokens straight away, and a smaller one takes back what is free now and the rest as the builds holding it give it back. Nothing running is stopped. Any Job may change it, logged with Undo on the Vitals page, the owner's decision of 28 Nov 2026 (`change_limit`).
+
+**The value lives in settings.json under `limits.compilerCoresKeptBack`** (live).
+"""
+
 [settings.disk-headroom-floor-for-spawning]
 name = "Disk headroom floor for spawning"
 scope = "Machine"
@@ -142,55 +161,53 @@ notes = """
 name = "Build output trim age"
 scope = "Machine"
 default = "14 days"
-lifetime = "Daemon start"
+lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced**, as `adapters::leasing::TRIM_AFTER_DAYS`. A release of a pool slot, `armada clean` giving back a Job's slot, and Fleet's sweep each drop every file under a `target/` that no build has written for this long, and the incremental session directories that leave empty. Cargo never deletes a stale artifact, and on 6 Oct 2026 24 checkouts grew `target/` to 50 GB each, about 800 GB in all, until the disk filled. A slot stays warm: what a recent build wrote is kept.
+**Enforced.** Fleet's sweep reads it from settings.json at each trim (`fleet::sweeping`); a release of a pool slot and `armada clean` giving back a Job's slot use `adapters::leasing::TRIM_AFTER_DAYS`, the shipped number. Each drops every file under a `target/` that no build has written for this long, and the incremental session directories that leave empty. Cargo never deletes a stale artifact, and on 6 Oct 2026 24 checkouts grew `target/` to 50 GB each, about 800 GB in all, until the disk filled. A slot stays warm: what a recent build wrote is kept.
 
-**Not yet a value a person can change**: it is a constant, and the next step is a machine file read at start, as the pool's shape is.
-
-**The value lives in settings.json under `limits.slotBuildTrimAfterDays`** (read at start), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
+**The value lives in settings.json under `limits.slotBuildTrimAfterDays`** (live since 28 Nov 2026, when the Vitals page made every load knob his or an agent's to change: the next trim reads it), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
 [settings.slot-build-ceiling-gib]
 name = "Build output ceiling"
 scope = "Machine"
 default = "20 GiB"
-lifetime = "Daemon start"
+lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced**, as `adapters::leasing::CEILING_GIB`. When a `target/` is still larger than this after its stale files are dropped, its incremental caches go, which are most of its bytes and cost the next change a full compile of its own crates and no third-party one. Still larger, the whole directory is removed. That costs a cold rebuild, which is why it is the last step and not the first, and Fleet says so on its console each time.
+**Enforced.** Fleet's sweep reads it from settings.json at each trim; a release and `armada clean` use `adapters::leasing::CEILING_GIB`, the shipped number. When a `target/` is still larger than this after its stale files are dropped, its incremental caches go, which are most of its bytes and cost the next change a full compile of its own crates and no third-party one. Still larger, the whole directory is removed. That costs a cold rebuild, which is why it is the last step and not the first, and Fleet says so on its console each time.
 
 **A `target/` with a cargo build running in it is never touched.** Cargo holds a lock on each profile directory for the length of a build; the trim takes every one first and keeps them until it is done, so a build that starts meanwhile waits on the trim rather than losing files under it.
 
-**The value lives in settings.json under `limits.slotBuildCeilingGib`** (read at start), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
+**The value lives in settings.json under `limits.slotBuildCeilingGib`** (live since 28 Nov 2026: the next trim reads it), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
 [settings.build-sweep-interval-minutes]
 name = "Build sweep interval"
 scope = "Machine"
 default = "60 minutes"
-lifetime = "Daemon start"
+lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters"
 notes = """
-**Enforced**, as `timeouts.buildSweepSeconds` in settings.json, read at start. Every interval `fleet::sweeping::keep_sweeping` applies the same trim to every build folder (a `target` holding Cargo's `CACHEDIR.TAG`, up to three levels down, so `crates/bridge-native/target` too) of every checkout of each served repository: the main checkout, each pool slot held or free, `.armada/bases`, `.armada/land`, `.armada/preview`, `.armada/worktrees`, `.claude/worktrees`, and every worktree git lists for it, wherever it sits. It also sheds free slots' builds by age: a free slot unbuilt for two hours loses its incremental caches, and for a day the whole folder. It reaches the checkouts nothing releases or cleans. The sweep wakes every minute for `disk-reclaim-floor`, so the interval is kept to the nearest minute. The first sweep is one interval after Fleet starts.
+**Enforced**, as `timeouts.buildSweepSeconds` in settings.json, read at each minute's look, so a save moves the next trim. Every interval `fleet::sweeping::keep_sweeping` applies the same trim to every build folder (a `target` holding Cargo's `CACHEDIR.TAG`, up to three levels down, so `crates/bridge-native/target` too) of every checkout of each served repository: the main checkout, each pool slot held or free, `.armada/bases`, `.armada/land`, `.armada/preview`, `.armada/worktrees`, `.claude/worktrees`, and every worktree git lists for it, wherever it sits. It also sheds free slots' builds by age: a free slot unbuilt for two hours loses its incremental caches, and for a day the whole folder. It reaches the checkouts nothing releases or cleans. The sweep wakes every minute for `disk-reclaim-floor`, so the interval is kept to the nearest minute. The first sweep is one interval after Fleet starts.
 
-**The value lives in settings.json under `timeouts.buildSweepSeconds`** (read at start), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
+**The value lives in settings.json under `timeouts.buildSweepSeconds`** (live since 28 Nov 2026), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
 [settings.fleet-health-check-resource-poll-interval]
 name = "Fleet health-check / resource-poll interval"
 scope = "Machine"
-lifetime = "Daemon start"
+lifetime = "Live"
 merge_strategy = "n/a — single layer"
 peer_polarity = "n/a — single layer"
 owner = "Fleet"
@@ -199,6 +216,8 @@ notes = """
 **Enforced**, as a freshness bound rather than as a second timer. `fleet::headroom::Polling` carries it and `Fleet::room_for_another` refreshes the machine reading only once it is older than this — a background poll and a lazily refreshed reading are the same number and the same staleness, and the bound costs nothing while Fleet is idle.
 
 A reading is three short-lived processes and about eighty milliseconds, so taking one on every turn — four a second — would be a measurable share of a core spent on a number that does not move that fast. It ships at five seconds, which is twenty turns.
+
+**It is also the Vitals page's clock**: `fleet::vitals` takes one reading of the machine, the Check slots, the compiler pool and the Drones every interval, read again after each reading, and keeps 24 hours of them in the store. `docs/concepts/vitals.md`.
 
 Daemon-level. Distinct from Drone silence threshold (quiet_after), which is per-Drone silence rather than Fleet's own polling.
 
@@ -1071,7 +1090,7 @@ read_by = "adapters, fleet"
 notes = """
 DECIDED 4 Nov 2026 (owner), with the design page *Helm becomes the Operator*: sonnet, its own row so no other setting moves it, and it never follows the proposer's cheap tier. The replay of 4 Nov ran 120 of a week's arrivals through the call on both tiers: Fleet's rules would have refused 4 of this tier's rulings against 14 of the cheap tier's, at about 17 times the cheap tier's price a call. `docs/spikes/operator-replay.md`.
 
-The model of the Operator's own agent session, read when the session starts. The adapter states the default and a test holds it to the roster and above the Judge's. The one-shot calls this row once priced went with the Policy.
+The default model of each project's Operator session, read when a session starts. A project that sets its own model in its Operator settings starts on that instead, and a change there hands its live session on at once. The adapter states the default and a test holds it to the roster and above the Judge's. The one-shot calls this row once priced went with the Policy.
 
 **The value lives in settings.json under `models.operator`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
@@ -1088,9 +1107,11 @@ read_by = "fleet"
 notes = """
 DECIDED 4 Nov 2026 (owner): the whole Operator can be turned off, and it ships Off, "off until I turn it on". It is the design page's Evaluate row, the one switch for the whole thing.
 
-**Off is main before the Operator.** No session is started, and a running one ends; nothing is told to it; and every dispatch starts as asked, with no Job acted on or told of another.
+**Off is main before the Operator.** No project's session is started, and a running one ends; nothing is told to it; and every dispatch starts as asked, with no Job acted on or told of another.
 
-Live: read at every arrival and every act, and the session follows it on the notice loop's next tick.
+**It is the machine's master switch.** Each project's Operator has its own switch, on by default, and runs only while this one and its own are on. This one off ends every project's session.
+
+Live: read at every arrival and every act, and each project's session follows it on the notice loop's next tick.
 """
 
 [settings.plan-downshift-line]

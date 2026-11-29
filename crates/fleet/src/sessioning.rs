@@ -1162,6 +1162,14 @@ where
         self.operator_acts_set(set).await
     }
 
+    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
+        self.operator_settings_listed().await
+    }
+
+    async fn set_operator_settings(self: Arc<Self>, set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
+        self.operator_settings_set(set).await
+    }
+
     async fn ask_held(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -1220,6 +1228,10 @@ where
         mark: ipc::MarkAnnotationDone,
     ) -> Result<ipc::AnnotationMarked, Refusal> {
         self.annotation_done(caller, mark).await
+    }
+
+    async fn claim_note(self: Arc<Self>, caller: Option<api::Caller>, claim: ipc::ClaimNote) -> Result<ipc::NoteClaimed, Refusal> {
+        self.note_claimed(caller, claim).await
     }
 
     async fn resolve_pull_request_note(

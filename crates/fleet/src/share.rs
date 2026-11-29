@@ -134,6 +134,7 @@ where
             | Event::CallsChanged(_)
             | Event::ModsChanged(_)
             | Event::SettingsChanged(_)
+            | Event::VitalsChanged(_)
             | Event::StudioChanged(_)
             | Event::StudioDeleted(_)
             | Event::StudioJobActed(_)
@@ -160,6 +161,7 @@ where
             | Event::KeepDraftsChanged(_)
             | Event::TimelineAppended(_)
             | Event::LibrarianStep(_)
+            | Event::NoteClaimed(_)
             | Event::QueuedChanged(_)
             | Event::ActFailed(_) => return None,
         };

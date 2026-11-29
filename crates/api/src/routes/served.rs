@@ -752,6 +752,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/annotation_done",
     },
     Route {
+        operation: "claim_note",
+        method: "POST",
+        path: "/sessions/claim_note",
+    },
+    Route {
         operation: "resolve_pull_request_note",
         method: "POST",
         path: "/sessions/pull_request_note_resolved",
@@ -840,6 +845,16 @@ const ROUTES: &[Route] = &[
         operation: "set_operator_acts",
         method: "POST",
         path: "/operator/acts",
+    },
+    Route {
+        operation: "list_operator_settings",
+        method: "GET",
+        path: "/operator/settings",
+    },
+    Route {
+        operation: "set_operator_settings",
+        method: "POST",
+        path: "/operator/settings",
     },
     Route {
         operation: "report_bridge_error",

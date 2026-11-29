@@ -166,7 +166,9 @@ async fn fake_fleet_with(seen: Seen, start_status: u16, message_status: u16, row
                         format!(r#"{{"code":"x","message":"That Job has ended.","run_id":"r","fields":{{}},"chain":["{SECRET}"]}}"#),
                     ),
                 }
-            }),
+            })
+            // Fleet takes a message with its pictures up to 64 MB.
+            .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/sessions/ask/answer",
@@ -435,6 +437,25 @@ async fn dispatch_starts_a_session_on_the_manifest_the_label_maps_to() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert_eq!(seen[0], ("/sessions/start".to_string(), r#"{"manifest_id":"m2","request":"Fix the thing","project":"shop"}"#.to_string()));
     assert_eq!(seen[1], ("/sessions/message".to_string(), r#"{"session_id":"s9","text":"Fix the thing"}"#.to_string()));
+}
+
+#[tokio::test]
+async fn a_screenshot_past_two_megabytes_reaches_the_job_from_dispatch_and_from_its_message_box() {
+    let (app, seen) = rig().await;
+    // A phone screenshot in base64 runs past axum's 2 MB default.
+    let picture = "A".repeat(3 * 1024 * 1024);
+    let attached = format!(r#"[{{"name":"IMG_0001.png","media_type":"image/png","data":"{picture}"}}]"#);
+    let dispatch = format!(r#"{{"text":"Look at this","repository":"notes","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions", &dispatch).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let message = format!(r#"{{"session_id":"s9","text":"And this","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions/message", &message).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "the start and both messages");
+    // The dispatch's pictures go with its words as the Job's first message.
+    assert_eq!(seen[1], ("/sessions/message".to_string(), format!(r#"{{"session_id":"s9","text":"Look at this","attachments":{attached}}}"#)));
+    assert_eq!(seen[2], ("/sessions/message".to_string(), message));
 }
 
 #[tokio::test]
@@ -872,7 +893,7 @@ async fn typed(app: &App, method: Method, path: &str, body: &str) -> (StatusCode
 }
 
 #[tokio::test]
-async fn a_phone_reaches_a_jobs_artifacts_thread_and_file_through_the_gateway_as_listed() {
+async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_gateway_as_listed() {
     let calls = Seen::default();
     let recorded = calls.clone();
     // Fleet, answering by path: the page as sealed HTML, the file as a refusal, the rest as JSON.
@@ -892,7 +913,7 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_and_file_through_the_gateway_as
 
     let json = "application/json";
     let ok = r#"{"ok":true}"#;
-    let table: [(Method, &str, &str, StatusCode, &str, &str); 14] = [
+    let table: [(Method, &str, &str, StatusCode, &str, &str); 18] = [
         (Method::GET, "/api/sessions/artifacts?session_id=s1", "", StatusCode::OK, json, ok),
         (Method::GET, "/api/sessions/artifacts/page?session_id=s1&artifact=a1&revision=3", "", StatusCode::OK, "text/html; charset=utf-8", "<p>page</p>"),
         (Method::POST, "/api/sessions/artifacts/part/answer", r#"{"session_id":"s1","part":"p1"}"#, StatusCode::OK, json, ok),
@@ -907,6 +928,10 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_and_file_through_the_gateway_as
         (Method::POST, "/api/sessions/judge/dismiss", r#"{"session_id":"s1","reading":"r1","note":"n1"}"#, StatusCode::OK, json, ok),
         (Method::POST, "/api/sessions/judge/read", r#"{"session_id":"s1","reading":"r1"}"#, StatusCode::OK, json, ok),
         (Method::GET, "/api/judge_types/armada?project=p1", "", StatusCode::OK, json, ok),
+        (Method::GET, "/api/sessions/to_review?project=p1", "", StatusCode::OK, json, ok),
+        (Method::POST, "/api/sessions/items/answer", r#"{"items":[{"session_id":"s1","item":"i1","how":"approve"}]}"#, StatusCode::OK, json, ok),
+        (Method::POST, "/api/sessions/waiting/done", r#"{"session_id":"s1","item_id":"i1"}"#, StatusCode::OK, json, ok),
+        (Method::POST, "/api/operator/page/answer", r#"{"id":"turn:3","answer":"yes","option":"Both"}"#, StatusCode::OK, json, ok),
     ];
     for (method, path, body, status, kind, answer) in table {
         let before = calls.lock().unwrap().len();

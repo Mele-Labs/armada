@@ -15,6 +15,77 @@ export type PreviewStep = {
   act?: string;
 };
 
+/** Where Fleet's check of an offer stands. */
+export type PreviewState =
+  /** Waiting for the check, or in it. */
+  | "checking"
+  /** It merges with main and the offers before it, and compiles. */
+  | "ready"
+  /** It does not: `why` and `files` say how. */
+  | "failed";
+
+/** One offer, as Bridge draws its row. */
+export type PreviewOfferRow = {
+  branch: string;
+  /** Where the Job offered it, in full. */
+  tip: string;
+  session_id: SessionId;
+  /** The Job's title, or its id where it has none. */
+  title: string;
+  /** The Job's line on what the branch holds. */
+  about: string;
+  offered_at: Instant;
+  state: PreviewState;
+  /** The first compiler error or conflict that failed it. Present only on a `failed` offer. */
+  why?: string;
+  /** The files that failure names. */
+  files?: string[];
+  /** The running build is the preview, and holds this branch at this tip. */
+  in_build: boolean;
+  /** The Mac the offer lives on, by id. Absent is this Mac. Since 19 Nov 2026. */
+  mac?: string;
+};
+
+/** The one Refresh row: the ready offers and picks the running build does not hold yet, and what it keeps. */
+export type PreviewRefresh = {
+  /** A stable hash of the ready (branch, tip) set. `skip_preview_refresh` names it. */
+  id: string;
+  /** The branches Refresh would bring in, in offer order, then the picks not yet built. */
+  branches: string[];
+  /** The branches the running build holds that Refresh carries forward, in the order it merged them. Since 23 Nov 2026. */
+  keeps?: PreviewKept[];
+};
+
+/** A branch the running build holds that a refresh keeps, named as Bridge names it. */
+export type PreviewKept = {
+  branch: string;
+  /** The title of the Job that held it last, or the branch where no Job here did. */
+  title: string;
+};
+
+/** What `get_preview_offers` answers, and `preview_offers.changed` carries whole. */
+export type PreviewOffers = {
+  /** Oldest offer first. */
+  offers: PreviewOfferRow[];
+  /** Absent when every ready offer is in the build, or the row was skipped. */
+  refresh?: PreviewRefresh;
+  /** The Macs whose offers this answer leaves out, and why. Since 19 Nov 2026. */
+  left_out?: PreviewLeftOut[];
+  /**
+   * A restart is under way, so no row is known to be in the build: each says `in_build` false until it ends.
+   * Absent when false. Since 28 Nov 2026.
+   */
+  restarting?: boolean;
+};
+
+/** A paired Mac whose ready offers are not in this preview's refresh, and the sentence that says why. */
+export type PreviewLeftOut = {
+  /** The Mac's id. */
+  mac: string;
+  name: string;
+  why: string;
+};
+
 /** What the owner made of a note when he looked at it. Its Job is told. */
 export type NoteVerdict =
   /** The work is fine as it stands. */

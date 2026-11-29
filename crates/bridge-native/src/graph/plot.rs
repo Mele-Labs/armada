@@ -83,6 +83,8 @@ pub struct GraphPlot {
     inks: Inks,
     /// The y labels' widest, measured as the plot is laid out.
     gutter: f32,
+    /// The time between two ticks of a time axis, in milliseconds, where the page sets it rather than the plot's width.
+    x_every: Option<f64>,
 }
 
 /// Where the plot's area stands inside its bounds, and the sums that place a value in it.
@@ -97,12 +99,18 @@ pub(super) struct Frame {
 
 impl GraphPlot {
     pub fn new(id: impl Into<ElementId>, chart: Rc<Chart>, inks: Inks) -> Self {
-        GraphPlot { id: id.into(), chart, inks, gutter: 0. }
+        GraphPlot { id: id.into(), chart, inks, gutter: 0., x_every: None }
     }
 
     /// The plot laid out with its y labels' widest given rather than measured, as a drawing with no window is (`svg.rs`).
     pub(super) fn with_gutter(mut self, gutter: f32) -> Self {
         self.gutter = gutter;
+        self
+    }
+
+    /// A time axis ticked every `ms`, so graphs side by side tick alike whatever their y labels' width.
+    pub fn x_every(mut self, ms: f64) -> Self {
+        self.x_every = Some(ms);
         self
     }
 
@@ -280,7 +288,10 @@ impl GraphPlot {
                 kind => {
                     let count = ((across / 52.).floor() as usize).max(2);
                     let marks = match kind {
-                        XKind::Time => ticks::time_ticks(chart.x.low, chart.x.high, count),
+                        XKind::Time => match self.x_every {
+                            Some(step) => ticks::time_ticks_every(chart.x.low, chart.x.high, step),
+                            None => ticks::time_ticks(chart.x.low, chart.x.high, count),
+                        },
                         _ => ticks::value_ticks(chart.x.low, chart.x.high, count).2.into_iter().filter(|tick| *tick >= chart.x.low && *tick <= chart.x.high).collect(),
                     };
                     for tick in marks {

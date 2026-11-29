@@ -592,6 +592,9 @@ pub enum WaitingActKind {
     Run,
     /// Send the Session a message: go to its box. `target` is the Session's id. Since 23.80.
     Message,
+    /// Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
+    /// merge card offers for it. `waiting_for` refuses it from an agent.
+    QueueStuck,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -1608,7 +1611,7 @@ pub struct SessionRecord {
     /// runs nothing until the person writes. Absent on every other session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_job: bool,
-    /// The Operator's own session: one per Mac, hosted with no repository, no slot and no Manifest, which
+    /// The Operator's own session: one for each project, hosted with no repository, no slot and no Manifest, which
     /// Bridge keeps out of the Jobs list. Absent on every other session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub operator: bool,

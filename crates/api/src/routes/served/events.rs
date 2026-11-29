@@ -76,6 +76,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // A reading of the machine, or the limit change log after a change, with the gate after it.
+    Route {
+        operation: "vitals.changed",
+        method: "GET",
+        path: "/events",
+    },
     // A session after any fact about it, whole.
     Route {
         operation: "session.changed",
@@ -333,6 +339,12 @@ pub(super) const ROUTES: &[Route] = &[
     // A run after any of its servers' three facts, whole.
     Route {
         operation: "app_run.changed",
+        method: "GET",
+        path: "/events",
+    },
+    // A note sent to a feature's Jobs, and the one that holds it now.
+    Route {
+        operation: "note.claimed",
         method: "GET",
         path: "/events",
     },
