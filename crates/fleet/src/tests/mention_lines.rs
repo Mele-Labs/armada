@@ -167,3 +167,31 @@ fn a_request_follows_what_the_message_names_and_a_tool_comes_before_it() {
         Some("The person named: issue #219 \"Walk it\".\nThe person asked for Sketch: draw it with `show_sketch` as a `mock` of the screen.\nThe person tagged the saved request \"List orders\": load it with `get_requests` (collection `c1`, request `r7`) and send it with `send_request` by that id.")
     );
 }
+
+#[test]
+fn a_feature_is_said_by_its_project_and_slug_to_read_with_the_brief() {
+    let line = mention_line(&[tag(TagKind::Feature, "p1/feature-catalog", "Feature catalog", None)]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person tagged the feature \"Feature catalog\": read its page with `get_feature_brief` (project `p1`, feature `feature-catalog`).")
+    );
+}
+
+#[test]
+fn a_feature_whose_id_has_no_slash_or_an_empty_half_says_nothing() {
+    for id in ["/feature-catalog", "p1/", "/", "feature-catalog"] {
+        assert_eq!(mention_line(&[tag(TagKind::Feature, id, "Feature catalog", None)]), None, "{id}");
+    }
+}
+
+#[test]
+fn a_feature_beside_a_job_leaves_the_job_in_the_named_list_and_has_its_own_line() {
+    let line = mention_line(&[
+        tag(TagKind::Feature, "p1/feature-catalog", "Feature catalog", None),
+        tag(TagKind::Issue, "219", "#219 Walk it", None),
+    ]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person named: issue #219 \"Walk it\".\nThe person tagged the feature \"Feature catalog\": read its page with `get_feature_brief` (project `p1`, feature `feature-catalog`).")
+    );
+}

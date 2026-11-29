@@ -5,6 +5,7 @@ import {
   GitBranch,
   Ticket,
   Bug,
+  Layers,
   Terminal,
 } from "lucide-react";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
@@ -13,12 +14,15 @@ import { Tooltip } from "../../primitives/Tooltip/Tooltip";
  * What a message tags: **`@` another Session**, **`#` an issue or a pull request by its
  * number**, whose `id` is the number and whose `title` leads with it, `#2214 The title`. A branch is
  * still a kind a message can carry, though neither trigger offers one. **A reported bug** rides the Job started
- * on it: its `id` is the report's, its `title` the report's.
+ * on it: its `id` is the report's, its `title` the report's. **A feature** is `@`'s too: its `id` is
+ * `<project id>/<slug>` and its `title` the feature's, with its area's title in `area` for the row to say beside it.
  */
 export type ComposerTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal";
+  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
   id: string;
   title: string;
+  /** The title of the area a feature is in. Only the `@` row reads it; it is not sent. */
+  area?: string;
   /** The forge's address of an issue or a pull request, sent with it. */
   url?: string;
 };
@@ -42,6 +46,7 @@ export const TAG_GLYPH: Record<ComposerTag["kind"], LucideIcon> = {
   issue: Ticket,
   report: Bug,
   terminal: Terminal,
+  feature: Layers,
 };
 
 /**
@@ -106,4 +111,5 @@ const TAG_KIND_SAID: Record<ComposerTag["kind"], string> = {
   issue: "Issue",
   report: "Reported bug",
   terminal: "Terminal",
+  feature: "Feature",
 };

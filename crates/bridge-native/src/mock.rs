@@ -286,6 +286,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.title = None;
         }
     }
+    // The composer walk's Jobs of Armada are in its project, so `@` offers the project's features.
+    if scenario == "job-view-composer" {
+        for one in sessions.iter_mut().filter(|one| one.manifest_id.as_ref().is_some_and(|id| id.as_str() == "armada")) {
+            if let Some(hosted) = one.hosted.as_mut() {
+                hosted.project = Some("armada".to_string());
+            }
+        }
+    }
     // The first stuck pull request's Job holds the row Fleet raises for a stuck merge queue, on the repository the stuck scene draws.
     if scenario == "queue-stuck" {
         let root = crate::merge_strip::stuck_view().root;

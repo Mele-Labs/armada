@@ -39,6 +39,8 @@ enum Ruling {
     RunInBody,
     /// A terminal run of a Job, the path's `:run_id`.
     RunInPath,
+    /// A project's catalog, the query's `project`: one the phone does not see is asked as a project that does not exist.
+    ProjectInQuery,
     /// The Jobs list, cut to the Jobs it sees.
     Jobs,
     /// Every Job's asks, cut to the Jobs it sees.
@@ -110,6 +112,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/operator/page/answer" if post => Some(Ruling::Passes),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
+        "/features" if get => Some(Ruling::ProjectInQuery),
         "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" if get => Some(Ruling::JobInQuery),
         "/sessions/artifacts" | "/sessions/artifacts/page" if get => Some(Ruling::JobInQuery),
         "/sessions/run/write" if post => Some(Ruling::RunInBody),
@@ -125,6 +128,13 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
 #[derive(Deserialize)]
 struct NamesARun {
     run_id: String,
+}
+
+/// The field a catalog read names its project in.
+#[derive(Deserialize)]
+struct NamesAProject {
+    #[serde(default)]
+    project: Option<String>,
 }
 
 /// The fields a phone's act names its Job in.
@@ -164,6 +174,20 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 }
                 _ => next.run(request).await,
             }
+        }
+        Ruling::ProjectInQuery => {
+            let project = axum::extract::Query::<NamesAProject>::try_from_uri(request.uri()).ok().and_then(|query| query.0.project);
+            let seen = match &project {
+                Some(project) => served.daemon().project_for_phone(project).await,
+                // Without a project the route reads the caller's Job's, and the phone is no Job.
+                None => false,
+            };
+            if seen {
+                return next.run(request).await;
+            }
+            let (mut parts, body) = request.into_parts();
+            parts.uri = asking_project(&parts.uri, NO_JOB);
+            next.run(Request::from_parts(parts, body)).await
         }
         Ruling::JobInBody => {
             let (parts, body) = request.into_parts();
@@ -373,6 +397,13 @@ fn without_job(uri: &Uri) -> Uri {
     format!("{}?{}", uri.path(), asked.join("&")).parse().unwrap_or_else(|_| Uri::from_static("/"))
 }
 
+/// `uri` asking for project `project` in place of the one its query names, or with it where it names none.
+fn asking_project(uri: &Uri, project: &str) -> Uri {
+    let mut asked: Vec<String> = uri.query().unwrap_or_default().split('&').filter(|pair| !pair.is_empty() && pair.split_once('=').map_or(*pair, |(name, _)| name) != "project").map(str::to_string).collect();
+    asked.push(format!("project={project}"));
+    format!("{}?{}", uri.path(), asked.join("&")).parse().unwrap_or_else(|_| Uri::from_static("/"))
+}
+
 /// What a route answered for [`NO_JOB`], with `job` in its place.
 async fn as_no_job(answered: Response, job: &str) -> Response {
     as_stand_in(answered, NO_JOB, job).await
@@ -415,6 +446,7 @@ mod tests {
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
         assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
+        assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");
         assert_eq!(ruling(&Method::POST, "/sessions"), None);
     }
@@ -424,5 +456,13 @@ mod tests {
         let uri: Uri = "/sessions/shown?session_id=01SECRET&path=a.png".parse().unwrap();
         assert_eq!(query_job(&uri).as_deref(), Some("01SECRET"));
         assert_eq!(without_job(&uri).to_string(), format!("/sessions/shown?session_id={NO_JOB}&path=a.png"));
+    }
+
+    #[test]
+    fn a_hidden_project_is_asked_as_no_project_and_a_missing_one_is_added() {
+        let named: Uri = "/features?project=01SECRET&area=x".parse().unwrap();
+        assert_eq!(asking_project(&named, NO_JOB).to_string(), format!("/features?area=x&project={NO_JOB}"));
+        let bare: Uri = "/features".parse().unwrap();
+        assert_eq!(asking_project(&bare, NO_JOB).to_string(), format!("/features?project={NO_JOB}"));
     }
 }
