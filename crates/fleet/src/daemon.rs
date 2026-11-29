@@ -214,6 +214,8 @@ pub struct Fleet<H, V, W> {
     merge_end: Mutex<()>,
     /// What the sweep last found of the disk, for `get_health`. Never written down.
     disk: std::sync::Mutex<crate::sweeping::DiskState>,
+    /// The Vitals page's compiler pool handle and what its last reading saw — `crate::vitals`. Memory only.
+    vitals: crate::vitals::Vitals,
     /// When `origin main` was last fetched, for `get_fleet_build`. Nothing else
     /// of the build is held: the files `scripts/restart` leaves are the record.
     building: crate::building::Building,

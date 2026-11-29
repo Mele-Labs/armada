@@ -219,6 +219,7 @@ impl JobView {
             asks: None,
             read: None,
             returned: None,
+            form: None,
             offers,
             keyed: self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id),
             focus: Vec::new(),

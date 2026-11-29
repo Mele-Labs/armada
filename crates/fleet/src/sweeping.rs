@@ -100,14 +100,13 @@ pub(crate) fn look(reach: &Reach, trim_due: bool, trim: Trim, free_at: &dyn Fn(&
     Looked { lines, seen }
 }
 
-/// Look every minute, trim every `every` (to the nearest minute), and hand `looked` what each look
-/// did, whose lines say what was removed whole, since each costs a cold rebuild. **The first look is at start**, so a
-/// Fleet started on a short disk reclaims before its admission floor holds every Job a minute.
+/// Look every minute, trim every interval `tuned` says (to the nearest minute) by the rules it says, and hand
+/// `looked` what each look did, whose lines say what was removed whole, since each costs a cold rebuild. **The first
+/// look is at start**, so a Fleet started on a short disk reclaims before its admission floor holds every Job a minute.
 fn keep_sweeping<F: Future<Output = ()> + Send>(
     reach: impl Fn() -> Reach + Send + 'static,
     machine: Arc<dyn Machine>,
-    every: Duration,
-    trim: Trim,
+    tuned: impl Fn() -> (Duration, Trim) + Send + 'static,
     looked: impl Fn(Looked) -> F + Send + 'static,
 ) -> JoinHandle<()> {
     tokio::spawn(async move {
@@ -116,6 +115,7 @@ fn keep_sweeping<F: Future<Output = ()> + Send>(
         let mut trimmed = Instant::now();
         loop {
             ticker.tick().await;
+            let (every, trim) = tuned();
             let trim_due = trimmed.elapsed() >= every;
             if trim_due {
                 trimmed = Instant::now();
@@ -144,18 +144,14 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
-    /// Sweep every served repository, as the module says. **The floor is read live**, each look,
-    /// from settings.json as Fleet holds it, so a save applies within a minute.
-    pub fn keep_sweeping(
-        self: &Arc<Self>,
-        every: Duration,
-        trim: Trim,
-        said: impl Fn(&str) + Send + 'static,
-    ) -> JoinHandle<()> {
+    /// Sweep every served repository, as the module says. **The floor, the interval and the trim's age and ceiling
+    /// are read live**, each look, from settings.json as Fleet holds it, so a save applies within a minute.
+    pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + 'static) -> JoinHandle<()> {
         let fleet = Arc::clone(self);
+        let tuning = Arc::clone(self);
         let machine = Arc::clone(self.machine());
         let after = Arc::clone(self);
-        keep_sweeping(move || fleet.sweep_reach(), machine, every, trim, move |done| {
+        keep_sweeping(move || fleet.sweep_reach(), machine, move || tuning.sweep_tuned(), move |done| {
             for line in &done.lines {
                 said(line);
             }
@@ -184,6 +180,17 @@ where
     pub(crate) fn reclaim_floor(&self) -> u64 {
         let floor = self.machine_settings().now().get(config::settings::DISK_RECLAIM_FLOOR_GIB);
         Bytes::gibibytes(u64::try_from(floor).unwrap_or(0)).count()
+    }
+
+    /// How often the sweep trims, and the age and size it trims to, as settings.json holds them now.
+    pub(crate) fn sweep_tuned(&self) -> (Duration, Trim) {
+        let settings = self.machine_settings().now();
+        let whole = |n: i64| u64::try_from(n).unwrap_or(0);
+        let trim = Trim {
+            older_than: Duration::from_secs(whole(settings.get(config::settings::SLOT_BUILD_TRIM_AFTER_DAYS)) * 24 * 60 * 60),
+            ceiling_bytes: Bytes::gibibytes(whole(settings.get(config::settings::SLOT_BUILD_CEILING_GIB))).count(),
+        };
+        (settings.get(config::settings::BUILD_SWEEP_SECONDS), trim)
     }
 
     fn sweep_reach(&self) -> Reach {

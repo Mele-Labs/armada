@@ -857,6 +857,7 @@ pub use ask_answers::{AnswerHow, AnsweredAsk};
 pub use artifact_parts::{
     AddPart, AnswerPart, ArtifactPart, CheckedPart, NewPart, NewTake, PartAction, PartAnswer, PartContent, PartHow, PartKind, PartState, PartTake,
     question_checked, ARTIFACT_IN, ARTIFACT_PARTS, MOST_BUTTONS, MOST_PARTS, MOST_PART_BYTES, MOST_PART_ID_CHARS, MOST_QUESTION_CHARS, MOST_TAKES,
+    MOST_TABLE_COLUMNS, MOST_TABLE_ROWS,
 };
 pub use artifact_parts::{PrototypePart, SceneFixture};
 pub use prototype::{file_name_checked, CheckedPrototype, ShowPrototype, MOST_PROTOTYPE_BYTES, MOST_SCENE_BYTES, MOST_STATE_CHARS, SCENES_DIR};
@@ -906,7 +907,7 @@ pub use sessions::{
 pub use needs_you::{
     NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection, NeedsYouSectionKind,
 };
-pub use to_review::{ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
+pub use to_review::{ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
 pub use pre_pr::{CheckBeforePr, PrePrCheckRan, PrePrChecked};
 pub use terminals::{StartSideJob, SideJobStarted};
@@ -1036,3 +1037,6 @@ pub use feature_pages::{WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
 /// A native walk played against the pictures of the look he approved.
 mod look_checks;
 pub use look_checks::{LookReport, LookStep};
+/// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
+mod vitals;
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
