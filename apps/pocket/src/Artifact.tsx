@@ -18,7 +18,14 @@ import type {
   SketchAnswer,
   SketchSettled,
 } from "./kit/components/compositions/SessionThread/sketch-answer";
-import type { ArtifactPart, HostToPage, JobArtifact, PageMessage, PageToHost } from "./wire";
+import type {
+  ArtifactPart,
+  HostToPage,
+  JobArtifact,
+  PageMessage,
+  PageToHost,
+  PrototypeStatePicture,
+} from "./wire";
 
 import {
   aspectOf,
@@ -39,7 +46,7 @@ import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { PartTable } from "./PartTable";
 import { Pictures, type Picture } from "./Pictures";
-import { usePrototypePictures, type PrototypeState } from "./prototypePictures";
+import { usePrototypePictures } from "./prototypePictures";
 import { artifactPath, go, jobPath } from "./router";
 import { Trouble } from "./ui";
 import {
@@ -126,7 +133,7 @@ const prototypeAt = (id: string, artifact: JobArtifact, part: PrototypeHeld) => 
 });
 
 /** The shape a state's picture will take, while the Mac draws it. */
-const Waiting = ({ state }: { state?: PrototypeState | undefined }) => (
+const Waiting = ({ state }: { state?: PrototypeStatePicture | undefined }) => (
   <Skeleton
     className="pk-art__wait"
     {...(state === undefined

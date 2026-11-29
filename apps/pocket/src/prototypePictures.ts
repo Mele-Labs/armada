@@ -5,23 +5,7 @@ import { useEffect, useState } from "react";
 
 import { call, getJson, refusal } from "./client";
 import type { Machine } from "./machines";
-
-// TODO(wire): these come from `./wire` once `cargo xtask verify-wire --write` carries Fleet's prototype routes.
-/** One state of a prototype, drawn as a picture of `width` by `height`. */
-export type PrototypeState = {
-  id: string;
-  title: string;
-  says?: string;
-  width: number;
-  height: number;
-};
-
-/** `GET /api/sessions/artifacts/prototype`: how the drawing of a prototype's states stands. */
-export type PrototypePictures = {
-  drawn: "drawing" | "drawn" | "trouble";
-  states: PrototypeState[];
-  trouble?: string;
-};
+import type { PrototypePictures, PrototypeStatePicture } from "./wire";
 
 /** Which prototype part, at which revision. */
 export type PrototypeAt = {
@@ -51,7 +35,7 @@ export type PrototypeRead =
     }
   | {
       drawn: "drawn";
-      states: readonly PrototypeState[];
+      states: readonly PrototypeStatePicture[];
       pictures: Readonly<Record<string, StatePicture>>;
     }
   | {
@@ -77,7 +61,7 @@ export function usePrototypePictures(machine: Machine | undefined, at: Prototype
     let gone = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const made: string[] = [];
-    const picture = async (state: PrototypeState): Promise<StatePicture> => {
+    const picture = async (state: PrototypeStatePicture): Promise<StatePicture> => {
       try {
         const response = await call(
           machine,

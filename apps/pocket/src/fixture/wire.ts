@@ -6,6 +6,7 @@ import type {
   KeptStyles,
   ModelChoices,
   PlanUsage,
+  PrototypePictures,
   SessionRecord,
   SessionRow,
   SessionThread,
@@ -28,7 +29,6 @@ import {
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
-import type { PrototypePictures } from "../prototypePictures";
 
 export type FixtureMedia = {
   file: string;

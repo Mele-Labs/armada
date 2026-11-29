@@ -4,8 +4,13 @@
 // with the kit's own script, so its vote posts to the phone as it does on a Mac.
 
 import { readFileSync } from "node:fs";
-import type { Attachment, JobArtifact, ThreadReadyToTry, WaitingItem } from "../wire";
-import type { PrototypePictures } from "../prototypePictures";
+import type {
+  Attachment,
+  JobArtifact,
+  PrototypePictures,
+  ThreadReadyToTry,
+  WaitingItem,
+} from "../wire";
 
 export const PARTS_JOB = "f2";
 export const STEP_BAR = "sketch:Step bar";
