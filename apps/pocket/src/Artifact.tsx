@@ -10,6 +10,7 @@ import { ApprovalAnswers } from "./kit/components/compositions/SessionThread/Ske
 import { Button } from "./kit/components/primitives/Button/Button";
 import { CardFooter } from "./kit/components/primitives/Card/Card";
 import { Prose } from "./kit/components/primitives/Prose/Prose";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { SketchScene } from "./kit/components/compositions/SketchScene/SketchScene";
 import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
@@ -38,6 +39,7 @@ import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { PartTable } from "./PartTable";
 import { Pictures, type Picture } from "./Pictures";
+import { usePrototypePictures, type PrototypeState } from "./prototypePictures";
 import { artifactPath, go, jobPath } from "./router";
 import { Trouble } from "./ui";
 import {
@@ -106,6 +108,122 @@ export function PictureBox({
         <img className="pk-art__shot" src={picture.src} alt={picture.title} />
       )}
     </button>
+  );
+}
+
+export type PrototypeHeld = Extract<
+  ArtifactPart,
+  {
+    kind: "prototype";
+  }
+>;
+
+const prototypeAt = (id: string, artifact: JobArtifact, part: PrototypeHeld) => ({
+  session: id,
+  artifact: artifact.id,
+  part: part.id,
+  revision: part.revision,
+});
+
+/** The shape a state's picture will take, while the Mac draws it. */
+const Waiting = ({ state }: { state?: PrototypeState | undefined }) => (
+  <Skeleton
+    className="pk-art__wait"
+    {...(state === undefined
+      ? {}
+      : {
+          style: {
+            aspectRatio: `${String(state.width)} / ${String(state.height)}`,
+          },
+        })}
+  />
+);
+
+/** A prototype's states, each drawn on the Mac as a picture with its title and what it says under it, opened full screen on a tap. */
+export function PrototypeStates({
+  machine,
+  id,
+  artifact,
+  part,
+}: {
+  machine: Machine | undefined;
+  id: string;
+  artifact: JobArtifact;
+  part: PrototypeHeld;
+}) {
+  const read = usePrototypePictures(machine, prototypeAt(id, artifact, part));
+  const [at, setAt] = useState<number | undefined>(undefined);
+  if (read.drawn === "trouble") return <Trouble says={read.says} />;
+  if (read.drawn === "drawing") return <Waiting />;
+  const pictures: Picture[] = read.states.flatMap((state) => {
+    const one = read.pictures[state.id];
+    return one?.kind === "drawn"
+      ? [
+          {
+            id: state.id,
+            title: state.title,
+            src: one.url,
+          },
+        ]
+      : [];
+  });
+  return (
+    <>
+      <ol className="pk-art__takes" aria-label="States">
+        {read.states.map((state) => {
+          const one = read.pictures[state.id];
+          const n = pictures.findIndex((picture) => picture.id === state.id);
+          return (
+            <li key={state.id} className="pk-art__take">
+              {one?.kind === "refused" ? (
+                <Trouble says={one.says} />
+              ) : n < 0 ? (
+                <Waiting state={state} />
+              ) : (
+                <PictureBox picture={pictures[n]!} onOpen={() => setAt(n)} />
+              )}
+              <span className="pk-art__take-title">{state.title}</span>
+              {state.says === undefined ? null : <p className="pk-art__for">{state.says}</p>}
+            </li>
+          );
+        })}
+      </ol>
+      {at === undefined ? null : (
+        <Pictures pictures={pictures} at={at} onAt={setAt} onClose={() => setAt(undefined)} />
+      )}
+    </>
+  );
+}
+
+/** A prototype's first state in a card's well, as wide as the card. */
+function PrototypeWell({
+  machine,
+  id,
+  artifact,
+  part,
+}: {
+  machine: Machine;
+  id: string;
+  artifact: JobArtifact;
+  part: PrototypeHeld;
+}) {
+  const read = usePrototypePictures(machine, prototypeAt(id, artifact, part));
+  if (read.drawn === "trouble") return <Trouble says={read.says} />;
+  const first = read.drawn === "drawn" ? read.states[0] : undefined;
+  const one = first === undefined || read.drawn !== "drawn" ? undefined : read.pictures[first.id];
+  if (read.drawn === "drawn" && first === undefined) return null;
+  return (
+    <Well cut={false} sketch>
+      <div className="pk-bc__sketch">
+        {one?.kind === "refused" ? (
+          <Trouble says={one.says} />
+        ) : one?.kind === "drawn" ? (
+          <img className="pk-art__shot" src={one.url} alt={first!.title} />
+        ) : (
+          <Waiting state={first} />
+        )}
+      </div>
+    </Well>
   );
 }
 
@@ -553,7 +671,9 @@ function PartBlock({
         <PagePart machine={machine} id={id} artifact={artifact} part={part} reread={reread} />
       ) : null}
       {part.kind === "table" ? <PartTable columns={part.columns} rows={part.rows} /> : null}
-      {part.kind === "prototype" ? <Prose text="This prototype opens in the native app." /> : null}
+      {part.kind === "prototype" ? (
+        <PrototypeStates machine={machine} id={id} artifact={artifact} part={part} />
+      ) : null}
       {part.kind === "takes" || part.kind === "buttons" ? null : (
         <Answers part={part} keep={keep} acts={acts} onSaid={setSays} />
       )}
@@ -789,9 +909,22 @@ export function ArtifactView({
   );
 }
 
-/** The first picture an artifact holds: its drawing, or its first take's. */
-export function firstPicture(artifact: JobArtifact): Picture | undefined {
+/** The first picture an artifact holds: its drawing, its first take's, or a prototype, whose pictures the Mac draws. */
+export function firstPicture(artifact: JobArtifact):
+  | Picture
+  | {
+      id: string;
+      title: string;
+      prototype: PrototypeHeld;
+    }
+  | undefined {
   for (const part of partsOf(artifact)) {
+    if (part.kind === "prototype")
+      return {
+        id: part.id,
+        title: artifact.title,
+        prototype: part,
+      };
     if (part.kind === "drawing") {
       const scene = sceneOfPart(part.scene);
       if (scene !== undefined)
@@ -854,22 +987,33 @@ export function ArtifactCard({
       as="div"
       facts={facts}
       keep={`pocket:${machine.origin}:${id}:artifact:${artifact.id}:card`}
-      {...(picture === undefined || !("scene" in picture)
-        ? {}
-        : {
+      {...(picture !== undefined && "prototype" in picture
+        ? {
             well: (
-              <Well cut={false} sketch>
-                <div
-                  className="pk-bc__sketch"
-                  style={{
-                    aspectRatio: String(aspectOf(picture.scene)),
-                  }}
-                >
-                  <SketchScene scene={picture.scene} title={picture.title} preview />
-                </div>
-              </Well>
+              <PrototypeWell
+                machine={machine}
+                id={id}
+                artifact={artifact}
+                part={picture.prototype}
+              />
             ),
-          })}
+          }
+        : picture === undefined || !("scene" in picture)
+          ? {}
+          : {
+              well: (
+                <Well cut={false} sketch>
+                  <div
+                    className="pk-bc__sketch"
+                    style={{
+                      aspectRatio: String(aspectOf(picture.scene)),
+                    }}
+                  >
+                    <SketchScene scene={picture.scene} title={picture.title} preview />
+                  </div>
+                </Well>
+              ),
+            })}
       acts={{
         open,
       }}
