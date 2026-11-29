@@ -102,6 +102,10 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-dock .armada-button[type="submit"] {
   height: var(--h-title-bar);
 }
+/* A menu is as wide as the value it shows, not its longest option, so mode, model and effort fit one row beside Send. */
+.pk-dock .armada-session-composer__bar .armada-select {
+  field-sizing: content;
+}
 .pk-body {
   flex: 1;
   min-height: 0;

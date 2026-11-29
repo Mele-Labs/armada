@@ -28,7 +28,7 @@ import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import type { DropdownMenuEntry } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { tokensSaid } from "./kit/components/compositions/SessionFrame/ContextFigure";
 import type { CallAnswer, QuestionAnswer, StartCondition } from "./wire";
-import type { Session, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
+import type { Session, SessionMode, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
 import {
   START_WHEN,
   conditionOfWhen,
@@ -281,6 +281,12 @@ const ARTIFACTS_ENTRY = {
   icon: Files,
 } as const;
 
+/** The efforts the Job's model takes, or every effort where the Mac has not said. */
+function effortsOf(session: Session, models: ModelsBody | undefined): readonly string[] {
+  const model = session.model ?? models?.session;
+  return models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+}
+
 /** The header's ⋯ menu: Stop while a turn runs, Pause or Resume, Fork, Judge…, Artifacts where the Job showed any, the model and effort, and End. An ended Job keeps Fork, Judge… and Artifacts, and a waiting one, which runs nothing, End and Artifacts. */
 function menuOf(
   session: Session,
@@ -320,7 +326,7 @@ function menuOf(
       REFRESH_ENTRY,
     ];
   const model = session.model ?? models?.session;
-  const efforts = models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+  const efforts = effortsOf(session, models);
   return [
     ...(session.turn.state === "working"
       ? [
@@ -617,6 +623,27 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const onMac = onMacOf(session);
   const links = linksOf(read.thread);
   const openJob = (other: string) => go(jobPath(machine.origin, other));
+  /** The menu and the composer's pickers both tune the next turn: what is not named stays as the Job has it. */
+  const tune = (next: { model?: string; effort?: string; mode?: SessionMode }) => {
+    const model = "model" in next ? next.model : session.model;
+    const effort = "effort" in next ? next.effort : session.effort;
+    void run(() =>
+      acts.tune({
+        session_id: id,
+        ...(model === undefined
+          ? {}
+          : {
+              model,
+            }),
+        ...(effort === undefined
+          ? {}
+          : {
+              effort,
+            }),
+        mode: next.mode ?? session.mode ?? "auto",
+      }),
+    );
+  };
   const onMenu = (entry: string) => {
     const job = {
       session_id: id,
@@ -629,26 +656,14 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
     else if (entry === "artifacts") go(artifactsPath(machine.origin, id));
     else if (entry === "judge") go(judgePath(machine.origin, id));
     else if (entry === "refresh") void run(() => refreshPreview(machine));
-    else if (entry.startsWith("model:") || entry.startsWith("effort:")) {
-      const model = entry.startsWith("model:") ? entry.slice("model:".length) : session.model;
-      const effort = entry.startsWith("effort:") ? entry.slice("effort:".length) : session.effort;
-      void run(() =>
-        acts.tune({
-          session_id: id,
-          ...(model === undefined
-            ? {}
-            : {
-                model,
-              }),
-          ...(effort === undefined
-            ? {}
-            : {
-                effort,
-              }),
-          mode: session.mode ?? "auto",
-        }),
-      );
-    }
+    else if (entry.startsWith("model:"))
+      tune({
+        model: entry.slice("model:".length),
+      });
+    else if (entry.startsWith("effort:"))
+      tune({
+        effort: entry.slice("effort:".length),
+      });
   };
   const doneSince =
     read.thread.session.state === "live" ? read.thread.session.done_since : undefined;
@@ -1004,14 +1019,32 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
               {session.dead !== undefined ? null : (
                 <div className="pk-dock">
                   <SessionComposer
-                    bare
+                    compact
+                    slim
+                    sketchless
                     enterBreaks
                     working={session.turn.state === "working"}
-                    model={null}
-                    effort={null}
-                    models={NONE}
-                    efforts={NONE}
-                    onTune={NOBODY}
+                    mode={session.mode ?? "auto"}
+                    onMode={(mode) =>
+                      tune({
+                        mode,
+                      })
+                    }
+                    model={session.model ?? null}
+                    effort={session.effort ?? null}
+                    {...(models === undefined
+                      ? {}
+                      : {
+                          defaultModel: models.session,
+                        })}
+                    models={models?.models ?? NONE}
+                    efforts={effortsOf(session, models)}
+                    onTune={(next) =>
+                      tune({
+                        model: next.model ?? models?.session,
+                        effort: next.effort ?? undefined,
+                      })
+                    }
                     commands={NONE}
                     taggable={NONE}
                     tags={NONE}

@@ -264,6 +264,8 @@ export type SessionComposerProps = {
   textOnly?: boolean;
   /** Files and tags, but no model, effort or sketch: words that start something other than this box's own turn, with what goes alongside. */
   attachOnly?: boolean;
+  /** No sketch button: a phone has no pad to draw on. */
+  sketchless?: boolean;
   /**
    * The `draftKey` whose box takes focus, with the caret after what it holds, when it shows: a fork opens on its quote.
    * **A key alone asks once**; `{ key, at }` asks again each time `at` changes, for a box already in view.
@@ -497,6 +499,7 @@ export function SessionComposer({
   enterBreaks = false,
   textOnly: textOnlyAsked = false,
   attachOnly = false,
+  sketchless = false,
   draftKey,
   focusFor,
   quick,
@@ -1363,7 +1366,7 @@ export function SessionComposer({
                 <Paperclip size={16} strokeWidth={2} aria-hidden />
               </Button>
             </Tooltip>
-            {attachOnly ? null : (
+            {attachOnly || sketchless ? null : (
               <Tooltip label="Draw a sketch to send with the message">
                 <Button
                   type="button"
