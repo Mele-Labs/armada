@@ -3735,6 +3735,251 @@ describe("To review", {
     await press(button("Home"));
     await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
   });
+
+  describe("an item with a form", () => {
+    const PLACEMENT = "Where does To review go in Pocket?";
+    const TAKES = "Which place suits To review in Pocket?";
+    const TABLE = "Which place costs the least in Pocket?";
+    const PLAIN = "Should To review stay the first screen?";
+    const SKETCH = "Does the review list read right?";
+    const operatorSent = () => sentTo("/api/operator/page/answer");
+
+    it("draws a card's picture with its read under it, its options under that, and the Operator's pick marked on the first", async () => {
+      await shown();
+      const card = item(PLACEMENT)!;
+      await vi.waitFor(() => expect(card.querySelector(".pk-art__picture")).not.toBeNull());
+      const read = card.querySelector(".pk-rv__read")!;
+      expect(read.textContent).toContain("Pocket opens on To review, so a header is seen first.");
+      expect(
+        card.querySelector(".pk-art__picture")!.compareDocumentPosition(read) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        Array.from(card.querySelectorAll(".pk-choices button")).map((one) =>
+          one.textContent?.trim(),
+        ),
+      ).toEqual([
+        "Header",
+        "Tab bar",
+        "Both",
+      ]);
+      expect(
+        inItem(PLACEMENT, "Header")!.querySelector('[aria-label="Operator\'s pick"]'),
+      ).not.toBeNull();
+      expect(
+        inItem(PLACEMENT, "Tab bar")!.querySelector('[aria-label="Operator\'s pick"]'),
+      ).toBeNull();
+    });
+
+    it("answers a card through operator_answer with the option he pressed", async () => {
+      await shown();
+      await press(inItem(PLACEMENT, "Tab bar"));
+      await vi.waitFor(() => expect(items()).not.toContain(PLACEMENT));
+      expect(operatorSent()).toEqual([
+        {
+          path: "/api/operator/page/answer",
+          body: {
+            id: "turn:41",
+            answer: "yes",
+            option: "Tab bar",
+          },
+        },
+      ]);
+    });
+
+    it("draws a card's takes as its options, with no option buttons, and a pick sends the option of the same label", async () => {
+      await shown();
+      const card = item(TAKES)!;
+      await vi.waitFor(() => expect(card.querySelectorAll(".pk-art__take")).toHaveLength(3));
+      expect(card.querySelector(".pk-choices")).toBeNull();
+      expect(card.querySelector("textarea")).toBeNull();
+      const take = card.querySelectorAll<HTMLElement>(".pk-art__take")[1]!;
+      await press(
+        Array.from(take.querySelectorAll("button")).find((one) => one.textContent === "Pick"),
+      );
+      await press(inItem(TAKES, "Send pick"));
+      await vi.waitFor(() => expect(items()).not.toContain(TAKES));
+      expect(operatorSent()).toEqual([
+        {
+          path: "/api/operator/page/answer",
+          body: {
+            id: "turn:42",
+            answer: "yes",
+            option: "Tab bar",
+          },
+        },
+      ]);
+      expect(sentTo("/api/sessions/artifacts/part/answer")).toEqual([]);
+    });
+
+    it("draws a table as a header band over hairline rows in fixed columns, and keeps the card's options", async () => {
+      await shown();
+      const card = item(TABLE)!;
+      const table = card.querySelector<HTMLTableElement>("table.pk-table__grid")!;
+      expect(Array.from(table.querySelectorAll("thead th")).map((one) => one.textContent)).toEqual([
+        "Place",
+        "Taps to reach",
+        "Room on a small screen",
+      ]);
+      expect(
+        Array.from(table.querySelectorAll("tbody tr")).map((row) =>
+          Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent),
+        ),
+      ).toEqual([
+        [
+          "Header",
+          "1",
+          "Full",
+        ],
+        [
+          "Tab bar",
+          "1",
+          "Less",
+        ],
+        [
+          "Both",
+          "1",
+          "Least",
+        ],
+      ]);
+      expect(table.parentElement!.classList.contains("pk-table")).toBe(true);
+      expect(card.querySelector(".pk-art__tag")?.textContent).toBe("To read");
+      await press(inItem(TABLE, "Both"));
+      await vi.waitFor(() => expect(operatorSent()).toHaveLength(1));
+      expect(operatorSent()[0]!.body).toEqual({
+        id: "turn:43",
+        answer: "yes",
+        option: "Both",
+      });
+    });
+
+    it("draws a table part of a Job's artifact through the same table", async () => {
+      const studio = macs[STUDIO]!;
+      studio.artifacts = {
+        rv: [
+          {
+            id: "table:Placements",
+            title: "Placements",
+            form: "sketch",
+            revisions: [
+              {
+                number: 1,
+                at: new Date(NOW).toISOString(),
+                by: "agent",
+                form: "sketch",
+              },
+            ],
+            state: "reading",
+            parts: [
+              {
+                id: "t",
+                asks: false,
+                state: "open",
+                revision: 1,
+                drawn: "t-1",
+                added: new Date(NOW).toISOString(),
+                kind: "table",
+                columns: [
+                  "Place",
+                ],
+                rows: [
+                  [
+                    "Header",
+                  ],
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      await open(
+        `/jobs/${encodeURIComponent(STUDIO)}/rv/artifact?id=${encodeURIComponent("table:Placements")}`,
+      );
+      await vi.waitFor(() => expect(host.querySelector("table.pk-table__grid")).not.toBeNull());
+      expect(host.querySelector("table.pk-table__grid tbody td")?.textContent).toBe("Header");
+    });
+
+    it("opens a page part through the document route", async () => {
+      const cards = macs[STUDIO]!.cards!;
+      const plain = cards.find((one) => one.row.text === PLAIN)!;
+      cards.push({
+        ...plain,
+        row: {
+          ...plain.row,
+          id: "card:45",
+          text: "Read the placement page first",
+        },
+        answer: {
+          op: "operator_answer",
+          id: "turn:45",
+        },
+        form: {
+          artifact: "card:45",
+          part: {
+            id: "page",
+            asks: false,
+            state: "open",
+            revision: 1,
+            drawn: "page-1",
+            added: new Date(NOW).toISOString(),
+            kind: "page",
+            path: ".armada/documents/placement.html",
+          },
+        },
+      });
+      await shown();
+      const row = item("Read the placement page first")!.querySelector<HTMLButtonElement>(
+        ".pk-rv__page",
+      )!;
+      expect(row.textContent).toContain("placement.html");
+      await press(row);
+      expect(window.location.pathname).toMatch(/^\/jobs\/.+\/operator\/document$/);
+      expect(decodeURIComponent(window.location.search)).toContain(
+        "page=.armada/documents/placement.html",
+      );
+    });
+
+    it("draws a plain card's read and options as they are, with no picture", async () => {
+      await shown();
+      const card = item(PLAIN)!;
+      expect(card.querySelector(".pk-art__part")).toBeNull();
+      expect(card.querySelector(".pk-rv__read")?.textContent).toBe("Pocket opens on it now.");
+      await press(inItem(PLAIN, "No"));
+      await vi.waitFor(() => expect(operatorSent()).toHaveLength(1));
+      expect(operatorSent()[0]!.body).toEqual({
+        id: "turn:44",
+        answer: "yes",
+        option: "No",
+      });
+    });
+
+    it("draws a Job item's sketch as its form and answers it as the Job's part, with no second Approve", async () => {
+      await shown();
+      const card = item(SKETCH)!;
+      await vi.waitFor(() => expect(card.querySelector(".pk-art__picture")).not.toBeNull());
+      expect(
+        Array.from(card.querySelectorAll("button")).filter((one) => one.textContent === "Approve"),
+      ).toHaveLength(1);
+      await press(inItem(SKETCH, "Approve"));
+      await vi.waitFor(() => expect(items()).not.toContain(SKETCH));
+      expect(sentTo("/api/sessions/artifacts/part/answer")[0]!.body).toMatchObject({
+        session_id: "rv",
+        artifact: "sketch:Review list layout",
+        part: "sketch:Review list layout",
+        how: "approved",
+      });
+      expect(sentTo("/api/sessions/items/answer")).toEqual([]);
+    });
+
+    it("draws an item with no form as before", async () => {
+      await shown();
+      const card = item("Does the Try step look right?")!;
+      expect(card.querySelector(".pk-art__part")).toBeNull();
+      expect(card.querySelector(".pk-rv__read")).toBeNull();
+      expect(inItem("Does the Try step look right?", "Approve")).toBeTruthy();
+      expect(inItem("Does the Try step look right?", "Ask for changes")).toBeTruthy();
+    });
+  });
 });
 
 describe("a run of tool calls as the native card", {

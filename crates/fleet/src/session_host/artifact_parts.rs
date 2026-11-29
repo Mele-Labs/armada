@@ -319,7 +319,7 @@ fn form_of_first(part: &ArtifactPart) -> ArtifactForm {
     match part.content.kind() {
         PartKind::Drawing | PartKind::Takes | PartKind::Prototype => ArtifactForm::Sketch,
         PartKind::Words => ArtifactForm::Draft,
-        PartKind::Buttons | PartKind::Page => ArtifactForm::Page,
+        PartKind::Buttons | PartKind::Page | PartKind::Table => ArtifactForm::Page,
     }
 }
 
@@ -687,6 +687,9 @@ where
             }
             (PartContent::Buttons { .. }, _) => {
                 return Err(not_open(format!("`{}` holds buttons, which act when he presses them", part.id)));
+            }
+            (PartContent::Table { .. }, _) => {
+                return Err(not_open(format!("`{}` is a table, which he reads", part.id)));
             }
         }
         // A drawing and a page keep his answer where they settle; words and takes are kept here.

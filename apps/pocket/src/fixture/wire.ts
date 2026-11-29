@@ -10,10 +10,12 @@ import type {
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
+  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
 import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
 
@@ -43,6 +45,8 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
+  /** The Operator's cards To review lists, which `operator_answer` takes off. */
+  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
@@ -2172,6 +2176,12 @@ ${Array.from(
             target: "pnpm -C apps/pocket test",
           },
         },
+        {
+          id: RV_SKETCH,
+          text: RV_SKETCH_TEXT,
+          since: ago(now, 2),
+          source: "sketch",
+        },
       ],
     }),
     rows: [
@@ -2232,6 +2242,10 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
+      cards: operatorCards(),
+      artifacts: {
+        rv: rvArtifacts(),
+      },
       kept: {
         [KEPT_HASH]: KEPT_STYLES,
       },

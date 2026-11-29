@@ -108,6 +108,8 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/sessions/to_review" if get => Some(Ruling::ToReview),
         "/fleet/build/offers" if get => Some(Ruling::Offers),
         "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
+        // An Operator's card names no Job of its own: the To review list is already cut to the Jobs the phone sees.
+        "/operator/page/answer" if post => Some(Ruling::Passes),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
         "/features" if get => Some(Ruling::ProjectInQuery),
@@ -442,6 +444,7 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
         assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
+        assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");

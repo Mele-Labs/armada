@@ -173,17 +173,6 @@ pub fn fetch_origin(root: &str, within: Duration) -> Result<(), String> {
     fetch_within(root, &["fetch", "--quiet", "--prune", "origin"], within)
 }
 
-/// Whether the machine's fifteen-minute load is under `at_most`, as `sysctl -n vm.loadavg` says it:
-/// `{ 7.22 5.98 4.54 }`. **False where it would not say**, so a fetch that waits on it waits.
-pub fn load_under(at_most: f64) -> bool {
-    let Ok(run) = crate::background::command("sysctl").args(["-n", "vm.loadavg"]).stdin(Stdio::null()).output() else {
-        return false;
-    };
-    let said = String::from_utf8_lossy(&run.stdout);
-    let fifteen = said.trim().trim_matches(|c| c == '{' || c == '}').split_whitespace().nth(2);
-    fifteen.and_then(|one| one.parse::<f64>().ok()).is_some_and(|load| load < at_most)
-}
-
 /// The branches on origin that `origin/main` does not hold, with a tip committed at or after `since`
 /// (unix seconds), newest first, each with that commit's time in UTC, `2026-11-13T13:34:24Z`. Read
 /// off the refs as last fetched; empty where git would not say.
