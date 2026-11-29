@@ -14,9 +14,6 @@ const STYLE: &str = "armada:Operator";
 /// What an Operator is called where he named none (`DEFAULT_NAME`).
 const NAME: &str = "Operator";
 
-/// Fleet's code for a value that is none of the project's to keep.
-const INVALID: &str = "fleet.operator_setting_invalid";
-
 pub struct MockOperator {
     /// Each project and what he set for it.
     pub sets: Vec<(String, String, OperatorSettingsSet)>,
@@ -91,7 +88,7 @@ impl MockOperator {
     pub fn set(&mut self, change: SetOperatorSettings) -> Result<OperatorSettingsList, Refused> {
         self.calls.push(change.clone());
         if let Some(accent) = change.set.accent.as_deref().filter(|accent| !accent.is_empty() && !is_hex(accent)) {
-            return Err(Refused { key: None, said: format!("the accent {accent} is not a colour written #rrggbb"), code: Some(INVALID.into()) });
+            return Err(Refused { key: None, said: format!("the accent {accent} is not a colour written #rrggbb"), code: Some("fleet.operator_setting_invalid".into()) });
         }
         let Some((_, _, kept)) = self.sets.iter_mut().find(|(project, _, _)| *project == change.project) else {
             return Err(Refused { key: None, said: format!("there is no project {}", change.project), code: Some("fleet.no_such_project".into()) });
@@ -115,7 +112,7 @@ impl MockOperator {
                 "tools.merge" => tools.merge = None,
                 "tools.end_jobs" => tools.end_jobs = None,
                 "tools.file_issues" => tools.file_issues = None,
-                other => return Err(Refused { key: None, said: format!("`{other}` is no setting of an Operator that can be unset"), code: Some(INVALID.into()) }),
+                other => return Err(Refused { key: None, said: format!("`{other}` is no setting of an Operator that can be unset"), code: Some("fleet.operator_setting_invalid".into()) }),
             }
         }
         let word = |into: &mut Option<String>, from: &Option<String>| {
