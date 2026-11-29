@@ -8,8 +8,9 @@
 //!
 //! **A build is one implicit job plus what it takes from the fifo**, and each
 //! build brings its own, so `k` builds peak at `pool + k`. The fifo holds
-//! [`HEADROOM`] fewer than the cores, the owner's choice of 16 Oct 2026: five
-//! builds then peak near the cores, and a lone build still gets most of them.
+//! `limits.compilerCoresKeptBack` fewer than the cores, shipped at 4, the owner's
+//! choice of 16 Oct 2026: five builds then peak near the cores, and a lone build
+//! still gets most of them. [`CompilerPool::keep_back`] resizes it while builds run.
 //!
 //! **A killed build loses its tokens for good**, which is measured: `kill -9`
 //! on a cargo holding all four of four left an empty fifo. Tokens are anonymous
@@ -19,10 +20,11 @@
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, FileTypeExt, MetadataExt, OpenOptionsExt};
+use std::os::fd::AsRawFd;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::OnceLock;
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use crate::Priority;
 
@@ -34,10 +36,6 @@ const COMPILERS: [&str; 3] = ["cargo", "rustc", "rustdoc"];
 /// shortfall is called lost. One look would write tokens back in the gap
 /// between a build's `cargo` exiting and its tokens landing in the fifo.
 const LOOKS_BEFORE_LOST: u32 = 2;
-
-/// How many fewer tokens than cores the fifo holds: room for the implicit job
-/// of each of several builds at once.
-pub const HEADROOM: u32 = 4;
 
 static OFFERED: OnceLock<String> = OnceLock::new();
 
@@ -82,15 +80,86 @@ pub struct Settled {
 
 pub struct BuildSlots {
     path: PathBuf,
-    tokens: u32,
-    // Held open read-write so the fifo always has a writer and a reader, and a
-    // read on it returns "empty" instead of end-of-file.
-    held: File,
+    pool: Arc<Mutex<Pool>>,
     short_looks: AtomicU32,
 }
 
+/// The fifo and what it should hold, shared with every [`CompilerPool`] handle.
+struct Pool {
+    cores: u32,
+    tokens: u32,
+    /// Tokens a shrink could not take back because builds held them: each is
+    /// taken out of the fifo when it comes back, before anything else.
+    owed: u32,
+    // Held open read-write so the fifo always has a writer and a reader, and a
+    // read on it returns "empty" instead of end-of-file.
+    held: File,
+    // Read-only and never read: Darwin answers `FIONREAD` on a fifo only through
+    // a read-only descriptor, and with 0 through a read-write one.
+    peek: File,
+}
+
+/// A handle on the pool that resizes it and reads it, held by Fleet while the
+/// pool itself is owned by [`keep`]'s task.
+#[derive(Clone)]
+pub struct CompilerPool {
+    pool: Arc<Mutex<Pool>>,
+}
+
+/// The tokens a pool of `cores` holds with `kept_back` left for everything else. Never none.
+fn tokens_for(cores: u32, kept_back: u32) -> u32 {
+    cores.saturating_sub(kept_back).max(1)
+}
+
+impl CompilerPool {
+    /// Leave `kept_back` cores out of the pool, from now. **A build keeps what it holds**: a
+    /// shrink takes back what the fifo has free, and the rest as builds return it.
+    pub fn keep_back(&self, kept_back: u32) -> io::Result<u32> {
+        let mut pool = lock(&self.pool);
+        let size = tokens_for(pool.cores, kept_back);
+        if size > pool.tokens {
+            let grown = size - pool.tokens;
+            let cancelled = grown.min(pool.owed);
+            pool.owed -= cancelled;
+            put(&pool.held, grown - cancelled)?;
+        } else if size < pool.tokens {
+            let shrunk = pool.tokens - size;
+            let taken = take_up_to(&pool.held, shrunk)?;
+            pool.owed += shrunk - taken;
+        }
+        pool.tokens = size;
+        Ok(size)
+    }
+
+    pub fn size(&self) -> u32 {
+        lock(&self.pool).tokens
+    }
+
+    /// Tokens builds hold now, read off the bytes waiting in the fifo without taking one.
+    /// `None` where the fifo would not say.
+    pub fn in_use(&self) -> Option<u32> {
+        let pool = lock(&self.pool);
+        let waiting = waiting_in(&pool.peek)?;
+        Some((pool.tokens + pool.owed).saturating_sub(waiting))
+    }
+}
+
+/// Never held across a read that blocks: the fifo is opened without blocking.
+fn lock(pool: &Mutex<Pool>) -> MutexGuard<'_, Pool> {
+    pool.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The bytes a read of `file` would return now, as `FIONREAD` says.
+#[allow(unsafe_code)]
+fn waiting_in(file: &File) -> Option<u32> {
+    let mut waiting: libc::c_int = 0;
+    // SAFETY: `FIONREAD` writes one `c_int` through the pointer, which outlives the call.
+    let said = unsafe { libc::ioctl(file.as_raw_fd(), libc::FIONREAD, &mut waiting) };
+    (said == 0).then(|| u32::try_from(waiting).unwrap_or(0))
+}
+
 impl BuildSlots {
-    /// The pool at `path`, [`HEADROOM`] fewer than `cores`, and never empty.
+    /// The pool at `path`, `kept_back` fewer than `cores`, and never empty.
     ///
     /// **A fifo already there is kept**, with what builds still running hold
     /// of it: a Fleet that crashed leaves its Drones building, and a fresh pool
@@ -99,30 +168,37 @@ impl BuildSlots {
     /// **A fifo nobody has open loses what it held**, so a Fleet that died with
     /// no build running leaves an empty one. Where no compiler runs, nothing
     /// holds a token and the pool is filled whatever it found.
-    pub fn open(path: &Path, cores: u32) -> io::Result<BuildSlots> {
-        BuildSlots::open_asking(path, cores, compiler_running)
+    pub fn open(path: &Path, cores: u32, kept_back: u32) -> io::Result<BuildSlots> {
+        BuildSlots::open_asking(path, cores, kept_back, compiler_running)
     }
 
     pub(crate) fn open_asking(
         path: &Path,
         cores: u32,
+        kept_back: u32,
         compiler_running: impl FnOnce() -> bool,
     ) -> io::Result<BuildSlots> {
         let path = &without_a_space(path)?;
-        let tokens = cores.saturating_sub(HEADROOM).max(1);
+        let tokens = tokens_for(cores, kept_back);
         let reused = make_fifo(path)?;
         let held = open_held(path)?;
+        let peek = open_peek(path)?;
         let slots = BuildSlots {
             path: path.to_path_buf(),
-            tokens,
-            held,
+            pool: Arc::new(Mutex::new(Pool { cores, tokens, owed: 0, held, peek })),
             short_looks: AtomicU32::new(0),
         };
         if !reused || !compiler_running() {
-            slots.take_all()?;
-            slots.put(tokens)?;
+            let pool = lock(&slots.pool);
+            take_all(&pool.held)?;
+            put(&pool.held, tokens)?;
         }
         Ok(slots)
+    }
+
+    /// The handle Fleet resizes the pool through once [`keep`] owns it.
+    pub fn sizing(&self) -> CompilerPool {
+        CompilerPool { pool: Arc::clone(&self.pool) }
     }
 
     /// The value for `MAKEFLAGS`.
@@ -131,23 +207,30 @@ impl BuildSlots {
     }
 
     pub fn size(&self) -> u32 {
-        self.tokens
+        lock(&self.pool).tokens
     }
 
     /// Look at the pool and repair it. `compiler_running` is asked only when
     /// the pool is short, and a shortfall is only called lost after
     /// [`LOOKS_BEFORE_LOST`] looks in a row that found no compiler.
     pub fn settle(&mut self, compiler_running: impl FnOnce() -> bool) -> io::Result<Settled> {
+        let mut pool = lock(&self.pool);
         let recreated = !is_fifo(&self.path);
         if recreated {
             make_fifo(&self.path)?;
-            self.held = open_held(&self.path)?;
+            pool.held = open_held(&self.path)?;
+            pool.peek = open_peek(&self.path)?;
         }
-        let free = self.take_all()?;
-        let (keep, restored, trimmed) = if free > self.tokens {
+        let mut free = take_all(&pool.held)?;
+        // What a shrink was owed comes out of what came back, before anything is counted.
+        let paid = free.min(pool.owed);
+        pool.owed -= paid;
+        free -= paid;
+        let tokens = pool.tokens;
+        let (keep, restored, trimmed) = if free > tokens {
             self.short_looks.store(0, Ordering::Relaxed);
-            (self.tokens, 0, free - self.tokens)
-        } else if free < self.tokens {
+            (tokens, 0, free - tokens)
+        } else if free < tokens {
             let idle = !compiler_running();
             let looks = if idle {
                 self.short_looks.fetch_add(1, Ordering::Relaxed) + 1
@@ -157,7 +240,9 @@ impl BuildSlots {
             };
             if recreated || looks >= LOOKS_BEFORE_LOST {
                 self.short_looks.store(0, Ordering::Relaxed);
-                (self.tokens, self.tokens - free, 0)
+                // Nothing is out, so nothing owed is coming back.
+                pool.owed = 0;
+                (tokens, tokens - free, 0)
             } else {
                 (free, 0, 0)
             }
@@ -165,7 +250,7 @@ impl BuildSlots {
             self.short_looks.store(0, Ordering::Relaxed);
             (free, 0, 0)
         };
-        self.put(keep)?;
+        put(&pool.held, keep)?;
         Ok(Settled {
             free,
             restored,
@@ -174,25 +259,33 @@ impl BuildSlots {
         })
     }
 
-    /// Read every token that is there. A build waiting on the fifo waits the
-    /// microseconds until [`BuildSlots::put`] returns them.
-    fn take_all(&self) -> io::Result<u32> {
-        let mut taken = 0;
-        let mut buffer = [0u8; 64];
-        loop {
-            match (&self.held).read(&mut buffer) {
-                Ok(0) => return Ok(taken),
-                Ok(n) => taken += n as u32,
-                Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(taken),
-                Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
-                Err(error) => return Err(error),
-            }
+}
+
+/// Read every token that is there. A build waiting on the fifo waits the
+/// microseconds until [`put`] returns them.
+fn take_all(held: &File) -> io::Result<u32> {
+    take_up_to(held, u32::MAX)
+}
+
+/// Read at most `most` tokens, as many as are there.
+fn take_up_to(mut held: &File, most: u32) -> io::Result<u32> {
+    let mut taken = 0;
+    let mut buffer = [0u8; 64];
+    while taken < most {
+        let room = usize::try_from(most - taken).unwrap_or(buffer.len()).min(buffer.len());
+        match held.read(&mut buffer[..room]) {
+            Ok(0) => return Ok(taken),
+            Ok(n) => taken += n as u32,
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(taken),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => {}
+            Err(error) => return Err(error),
         }
     }
+    Ok(taken)
+}
 
-    fn put(&self, count: u32) -> io::Result<()> {
-        (&self.held).write_all(&vec![b'+'; count as usize])
-    }
+fn put(mut held: &File, count: u32) -> io::Result<()> {
+    held.write_all(&vec![b'+'; count as usize])
 }
 
 /// Settle `slots` every `every` until the runtime ends, telling `said` what a
@@ -332,4 +425,8 @@ fn open_held(path: &Path) -> io::Result<File> {
         .write(true)
         .custom_flags(libc::O_NONBLOCK)
         .open(path)
+}
+
+fn open_peek(path: &Path) -> io::Result<File> {
+    OpenOptions::new().read(true).custom_flags(libc::O_NONBLOCK).open(path)
 }

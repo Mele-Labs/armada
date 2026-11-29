@@ -5,7 +5,7 @@
 //! own, beside `/capacity` and for its reason: nothing about them is a Job's.
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use ipc::SaveLimits;
@@ -36,6 +36,32 @@ pub(crate) async fn save_limits<D: Settings>(
     };
     match served.daemon().save_limits(save).await {
         Ok(limits) => answer(StatusCode::OK, &limits, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// `?span=` on `get_vitals`.
+#[derive(serde::Deserialize)]
+pub(crate) struct OfSpan {
+    span: Option<String>,
+}
+
+/// The machine over the span, the limits that hold it and the change log.
+pub(crate) async fn get_vitals<D: Settings>(State(served): State<Served<D>>, Query(asked): Query<OfSpan>) -> Response {
+    match served.daemon().get_vitals(asked.span).await {
+        Ok(vitals) => answer(StatusCode::OK, &vitals, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Change one limit, or undo a logged change, as the caller.
+pub(crate) async fn change_limit<D: Settings>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let change: ipc::ChangeLimit = match ipc::decode_body("a limit to change", &body) {
+        Ok(change) => change,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().change_limit(crate::acting::asking(), change).await {
+        Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

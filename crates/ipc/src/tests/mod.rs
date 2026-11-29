@@ -141,3 +141,4 @@ mod operator_picks;
 mod workflows_off;
 mod autopilot_boxes;
 mod review_calls;
+mod vitals;

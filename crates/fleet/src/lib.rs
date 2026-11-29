@@ -471,6 +471,7 @@ pub use worktrees_kept::keep_worktrees_warm;
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
 pub mod sweeping;
+pub mod vitals;
 /// What each served repository holds and where each agent has changed it, for the deck's map.
 mod territory;
 /// A repository's open issues, read from its tracker. #91.
