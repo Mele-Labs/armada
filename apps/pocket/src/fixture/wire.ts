@@ -18,6 +18,7 @@ import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } 
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
+import type { PrototypePictures } from "../prototypePictures";
 
 export type FixtureMedia = {
   file: string;
@@ -49,6 +50,11 @@ export type FixtureMac = {
   cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
+  /**
+   * How the drawing of a prototype's states stands, by `<session> <artifact> <part>`: each read takes the next answer,
+   * and the last one stands. `/api/sessions/artifacts/prototype`.
+   */
+  prototypes?: Record<string, PrototypePictures[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */

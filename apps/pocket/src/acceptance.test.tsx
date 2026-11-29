@@ -10,7 +10,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { answer, type Posted } from "./fixture/gateway";
-import { PARTS_JOB, STEP_BAR, toReviewTry, TRY_CARD } from "./fixture/artifacts";
+import {
+  PARTS_JOB,
+  STEP_BAR,
+  toReviewTry,
+  TRY_CARD,
+  UAT_DRAWN,
+  UAT_ROUND,
+  UAT_SCENE,
+  uatRound,
+} from "./fixture/artifacts";
 import {
   ARTIFACTS_JOB,
   artifactsJob,
@@ -2951,6 +2960,151 @@ describe("a Job's artifacts on the phone", {
       await open(`${G7}/document?page=${encodeURIComponent(AUDIT)}`);
       await vi.waitFor(() => expect(text()).toContain("Eight slot colours are in use"));
       expect(button("Contents")).toBeUndefined();
+    });
+  });
+
+  describe("a prototype, drawn on the Mac", () => {
+    const SKETCH = `${G7}/sketch?id=${encodeURIComponent(UAT_ROUND)}`;
+    const KEY = `${ARTIFACTS_JOB} ${UAT_ROUND} ${UAT_SCENE}`;
+    const states = () =>
+      Array.from(host.querySelectorAll('ol[aria-label="States"] > li')).map((one) => ({
+        title: one.querySelector(".pk-art__take-title")?.textContent,
+        says: one.querySelector(".pk-art__for")?.textContent ?? null,
+        picture: one.querySelector("img")?.getAttribute("alt") ?? null,
+      }));
+    const reads = (route: string) =>
+      sent.filter((one) => one.origin === STUDIO && one.target.startsWith(`${route}?`));
+    const DRAWN = [
+      {
+        title: "First case",
+        says: "The round opens on its first case, nothing marked yet.",
+        picture: "First case",
+      },
+      {
+        title: "Case marked",
+        says: "A failed case carries the tester's note.",
+        picture: "Case marked",
+      },
+      {
+        title: "Round summary",
+        says: null,
+        picture: "Round summary",
+      },
+    ];
+    beforeEach(() => {
+      const uat = uatRound(NOW);
+      studio().threads[ARTIFACTS_JOB]!.session.attachments.push(uat.attachment);
+      studio().artifacts![ARTIFACTS_JOB]!.unshift(uat.artifact);
+    });
+
+    it("draws each state's picture on its sketch page, with its title and words under it, and no empty canvas", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN));
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      expect(
+        reads("/api/sessions/artifacts/prototype/picture").map((one) =>
+          new URL(one.target, STUDIO).searchParams.get("state"),
+        ),
+      ).toEqual([
+        "first-case",
+        "marked",
+        "summary",
+      ]);
+      expect(new URL(reads("/api/sessions/artifacts/prototype")[0]!.target, STUDIO).search).toBe(
+        `?session_id=${ARTIFACTS_JOB}&artifact=${encodeURIComponent(UAT_ROUND)}&part=${UAT_SCENE}&revision=1`,
+      );
+      // It still asks as a sketch does.
+      expect(inBand("Approve")).toBeTruthy();
+      await press(host.querySelector('button[aria-label="Open Case marked full screen"]'));
+      const shown = document.body.querySelector('[role="dialog"][aria-label="Case marked"]');
+      expect(shown?.querySelector("img")?.getAttribute("alt")).toBe("Case marked");
+    });
+
+    it("draws the picture's shape with no words while the Mac draws, and asks again until it has", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          {
+            drawn: "drawing",
+            states: [],
+          },
+          UAT_DRAWN,
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() => expect(reads("/api/sessions/artifacts/prototype")).toHaveLength(1));
+      await vi.waitFor(() => expect(host.querySelector(".pk-art__wait")).toBeTruthy());
+      expect(states()).toEqual([]);
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      expect(host.querySelector(".pk-art__wait")!.textContent).toBe("");
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN), {
+        timeout: 4_000,
+      });
+      expect(reads("/api/sessions/artifacts/prototype")).toHaveLength(2);
+    });
+
+    it("says what the Mac could not draw, in Fleet's words", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          {
+            drawn: "trouble",
+            states: [],
+            trouble: "The scene names cases.json, which is not beside it.",
+          },
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() =>
+        expect(text()).toContain("The scene names cases.json, which is not beside it."),
+      );
+      expect(states()).toEqual([]);
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+    });
+
+    it("draws the states in the artifact's prototype part, in place of a line sending him to the Mac", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(`${G7}/artifact?id=${encodeURIComponent(UAT_ROUND)}`);
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN));
+      expect(
+        host.querySelector('section.pk-art__part[data-kind="prototype"] ol[aria-label="States"]'),
+      ).toBeTruthy();
+      expect(text()).not.toContain("native app");
+    });
+
+    it("draws the first state in the well of the thread's card", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      // With words beside it, it is answered by its parts, from the artifact's card.
+      studio().artifacts![ARTIFACTS_JOB]![0]!.parts!.unshift({
+        kind: "words",
+        text: "One round, three cases.",
+        id: "intro",
+        asks: false,
+        state: "open",
+        revision: 1,
+        drawn: "intro-1",
+        added: new Date(NOW).toISOString(),
+      });
+      await open(G7);
+      await seeAll();
+      await vi.waitFor(() =>
+        expect(
+          card("Sketch: UAT round in Bridge")
+            ?.querySelector(".pk-bc__well img")
+            ?.getAttribute("alt"),
+        ).toBe("First case"),
+      );
     });
   });
 });
