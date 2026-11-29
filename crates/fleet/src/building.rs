@@ -87,8 +87,6 @@ const FETCH_EVERY: Duration = Duration::from_secs(10 * 60);
 const FETCH_WITHIN: Duration = Duration::from_secs(60);
 /// The whole of origin is larger than `main`, so its fetch, which follows main's, is given longer.
 const FETCH_ORIGIN_WITHIN: Duration = Duration::from_secs(5 * 60);
-/// The whole of origin is fetched only while the machine's fifteen-minute load is under this.
-const FETCH_ORIGIN_LOAD: f64 = 24.0;
 /// The set the native rebuild collects its work on, which a Mac with no Job on it picks to try
 /// that work: listed first whenever origin has it.
 const ORIGIN_FIRST: &str = "native/refresh-set";
@@ -97,6 +95,14 @@ const ORIGIN_RECENT: Duration = Duration::from_secs(14 * 24 * 60 * 60);
 /// Refs on origin that hold no one's work: the merge queue's, beads' sync ref, and the preview
 /// each Mac pushes for another to build.
 const PLUMBING: [&str; 3] = ["gh-readonly-queue/", "__dolt_remote_info__", "preview/"];
+
+/// Whether the whole of origin waits for a quieter machine: **the gate's own load limit, in its window**, so a fetch
+/// and a Check never wait on different rules, and never where that limit is off. Memory pressure holds Checks and
+/// not a fetch, and a load that was not read holds nothing, as at the gate.
+pub(crate) fn origin_fetch_waits(gate: &checks_runner::GateLimits, reading: &checks_runner::Reading) -> bool {
+    let load_only = checks_runner::GateLimits { pressure_level: 0, ..*gate };
+    load_only.short(reading).is_some()
+}
 
 /// Whether `branch` on origin is plumbing, which a snapshot is never offered.
 pub(crate) fn plumbing(branch: &str) -> bool {
@@ -458,6 +464,7 @@ impl Building {
         checkout: Option<&Path>,
         support: &Path,
         now: SystemTime,
+        gate: checks_runner::GateLimits,
     ) -> Result<FleetBuildReport, NotOffered> {
         let Some(checkout) = checkout else {
             return Err(NotOffered::NoWrapper);
@@ -474,8 +481,8 @@ impl Building {
                 // A fetch that fails leaves the counts as they were.
                 let _ = adapters::fetch_main(&root, FETCH_WITHIN);
                 // Then every branch, so one no Job here holds can be picked for a snapshot. Skipped until the
-                // next fetch is due where a build runs or the machine is loaded.
-                if !building && adapters::load_under(FETCH_ORIGIN_LOAD) {
+                // next fetch is due where a build runs or the machine is over the gate's load limit.
+                if !building && !origin_fetch_waits(&gate, &checks_runner::machine_reading()) {
                     let _ = adapters::fetch_origin(&root, FETCH_ORIGIN_WITHIN);
                 }
             }));
@@ -817,7 +824,7 @@ where
         self.refresh_forget_rebuilt().await;
         let mut report = self
             .building()
-            .report(checkout.as_deref(), &support, SystemTime::now())
+            .report(checkout.as_deref(), &support, SystemTime::now(), crate::limits::gate_limits(&self.machine_settings().now()))
             .await
             .map_err(|why| self.build_refusal(why))?;
         let titles = self.titles_of_held(checkout.as_deref()).await;

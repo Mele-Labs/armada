@@ -193,7 +193,15 @@ pub struct SettingsOverlay {
     _typing: Vec<Subscription>,
     _read: Option<Task<()>>,
     pub(super) _save: Option<Task<()>>,
+    /// Where a save goes in place of `POST /settings/save`, for a page that holds this as its store: Vitals sends each to
+    /// `change_limit`. Given the list held and the changes; answered with the list as it then stands.
+    pub save_to: Option<SaveTo>,
+    /// What a typed setting's draft is kept under, `settings` unless the page holding this names its own.
+    pub drafts_under: &'static str,
 }
+
+/// A save sent somewhere other than `POST /settings/save` (`SettingsOverlay::save_to`).
+pub type SaveTo = Rc<dyn Fn(Option<&SettingsList>, BTreeMap<String, Option<SettingValue>>, &App) -> Task<Result<SettingsList, Refused>>>;
 
 /// The ids a choice's entries carry in the dropdown: its place among the options.
 pub const AT: [&str; 24] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"];
@@ -226,9 +234,9 @@ pub fn typed_value(kind: &SettingKind, text: &str) -> Option<SettingValue> {
 /// The first page a project sets, which Settings opens on from the project switcher.
 pub const FIRST_VALUES: &str = "values:pull-requests";
 
-/// The draft a typed setting keeps across a close and a restart (`drafts.rs`).
-fn keep_key(key: &str) -> String {
-    format!("settings:{key}")
+/// The draft a typed setting keeps across a close and a restart (`drafts.rs`), under the page that holds it.
+fn keep_key(under: &str, key: &str) -> String {
+    format!("{under}:{key}")
 }
 
 impl SettingsOverlay {
@@ -311,6 +319,8 @@ impl SettingsOverlay {
             _typing: typing,
             _read: None,
             _save: None,
+            save_to: None,
+            drafts_under: "settings",
         }
     }
 
@@ -421,7 +431,7 @@ impl SettingsOverlay {
                 } else {
                     Typed::Line(cx.new(|cx| InputState::new(window, cx)))
                 };
-                let draft = crate::drafts::kept(&keep_key(&one.key), cx);
+                let draft = crate::drafts::kept(&keep_key(self.drafts_under, &one.key), cx);
                 typed.set(draft.as_deref().unwrap_or(&held), window, cx);
                 let key = one.key.clone();
                 let sub = match &typed {
@@ -438,7 +448,7 @@ impl SettingsOverlay {
                 if let Some(typed) = self.typed.get(&one.key) {
                     typed.set(&held, window, cx);
                 }
-                crate::drafts::clear(&keep_key(&one.key), cx);
+                crate::drafts::clear(&keep_key(self.drafts_under, &one.key), cx);
             }
         }
         let reach = list.settings.iter().find(|one| one.key == super::view::REACH_FOLDERS).map(|one| super::view::reach_folders(Some(&one.value)));
@@ -484,9 +494,9 @@ impl SettingsOverlay {
         let Some(text) = self.typed.get(key).map(|typed| typed.text(cx)) else { return };
         let held = self.setting(key).map(|one| held_text(super::limits::current(one)));
         if held.as_deref() == Some(text.as_str()) {
-            crate::drafts::clear(&keep_key(key), cx);
+            crate::drafts::clear(&keep_key(self.drafts_under, key), cx);
         } else {
-            crate::drafts::keep(&keep_key(key), &text, cx);
+            crate::drafts::keep(&keep_key(self.drafts_under, key), &text, cx);
         }
         cx.notify();
     }
@@ -566,7 +576,10 @@ impl SettingsOverlay {
         }
         self.saving = Some(key.clone());
         self.refused.remove(&key);
-        let sent = self.wire.save(changes, cx);
+        let sent = match &self.save_to {
+            Some(to) => to(self.list.as_ref(), changes, cx),
+            None => self.wire.save(changes, cx),
+        };
         self._save = Some(cx.spawn_in(window, async move |this, cx| {
             let answer = sent.await;
             let _ = this.update_in(cx, |this, window, cx| {

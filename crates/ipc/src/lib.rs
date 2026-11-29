@@ -1037,3 +1037,6 @@ pub use feature_pages::{WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
 /// A native walk played against the pictures of the look he approved.
 mod look_checks;
 pub use look_checks::{LookReport, LookStep};
+/// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
+mod vitals;
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};

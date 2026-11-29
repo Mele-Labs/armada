@@ -430,6 +430,7 @@ where
             graphs_running: Default::default(),
             merge_end: Mutex::new(()),
             disk: Default::default(),
+            vitals: Default::default(),
             building: crate::building::Building::default(),
             previewing: Default::default(),
             mods: crate::mods::Told::default(),

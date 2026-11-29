@@ -1,0 +1,10 @@
+[operations."vitals.changed"]
+kind = "event"
+transport = "WebSocket"
+agent_access = "Bridge only"
+description = "A new reading of the machine, or a change to a limit, with what the Check gate is doing after it"
+notes = """
+Carries `VitalsChanged` `{ reading?, gate, changes? }`: after each reading, the `VitalsReading` and the `gate`; after a `change_limit`, `reading` is absent and `changes` is the log, newest first. **Appended, not whole**: a client holding `get_vitals` adds the reading to its own, and reads `get_vitals` again on a reconnect.
+
+One event every `timeouts.resourcePollSeconds`, five seconds as shipped: one small event added to the stream `docs/practices/protocol/the-unmeasured-risk-the-websocket-sink-has-no-back-pressure.md` names.
+"""
