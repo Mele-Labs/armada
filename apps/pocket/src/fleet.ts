@@ -22,6 +22,8 @@ export type Mac = {
   error?: string;
   needs: PhoneSession[];
   live: PhoneSession[];
+  /** Its lists were read once, or the read was refused: the Jobs list stops loading for it. */
+  listed?: true;
 };
 
 type Fleet = {
@@ -90,11 +92,13 @@ export async function loadLists(origin: string): Promise<void> {
       error: undefined,
       needs: live.filter((session) => session.waiting),
       live,
+      listed: true,
     }));
   } catch (why) {
     if (!(why instanceof Refused && why.status === 401))
       setMac(origin, () => ({
         error: refusal(why, machine),
+        listed: true,
       }));
   }
 }
