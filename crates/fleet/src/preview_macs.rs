@@ -306,7 +306,7 @@ where
                 row
             })
             .collect();
-        PreviewOffers { offers: rows, refresh: None, left_out: Vec::new() }
+        PreviewOffers { offers: rows, refresh: None, left_out: Vec::new(), restarting: false }
     }
 
     /// Whether another Mac is paired, which is what makes an offer worth pushing.
