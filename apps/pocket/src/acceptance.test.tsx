@@ -1013,6 +1013,78 @@ describe("a draft Job, and the acts on a Job", {
     expect(field("Job")!.value).toBe("");
   });
 
+  describe("pictures attached on the phone", () => {
+    const PIXEL =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const screenshot = () =>
+      new File(
+        [
+          Uint8Array.from(atob(PIXEL), (one) => one.charCodeAt(0)),
+        ],
+        "IMG_0001.png",
+        {
+          type: "image/png",
+        },
+      );
+    const attach = async (input: Element | null) => {
+      expect(input).toBeTruthy();
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: [
+          screenshot(),
+        ],
+      });
+      await act(async () => {
+        input!.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    };
+    const sent = {
+      name: "IMG_0001.png",
+      media_type: "image/png",
+      data: PIXEL,
+    };
+
+    it("sends a screenshot attached on Dispatch with the words that start the Job", async () => {
+      await open("/dispatch");
+      await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+      await typeInto(field("Job"), "The takes overflow");
+      await attach(host.querySelector('input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(host.querySelector('img[alt="IMG_0001.png"]')).toBeTruthy());
+      await press(button("Dispatch"));
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      const dispatched = Object.values(posted)
+        .flat()
+        .filter((one) => one.path === "/api/sessions");
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0]!.body).toMatchObject({
+        text: "The takes overflow",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+
+    it("sends a screenshot attached in a Job's box with its message", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector(".pk-dock")).toBeTruthy());
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
+      const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+  });
+
   it("breaks the line on Enter in a Job's box, and only Send sends", async () => {
     localStorage.setItem(
       `armada:kept:session:pocket:${STUDIO}:a2:message`,

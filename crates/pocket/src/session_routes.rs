@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use ipc::{
     AnswerSessionAsk, ForkFrom, CallAnswer, DispatchJob, DispatchKind, DispatchMessage, DispatchOn, DispatchThen, JobDispatched,
     ManifestId, ManifestSummary, QuestionAnswer, Queued, SendSessionMessage, SessionList, SessionOrigin, SessionRecord,
-    SessionRow, SessionState, SessionThread, SessionVoice, StartSession, WireError,
+    SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -209,6 +209,9 @@ fn one_manifest<'a>(list: &'a [ManifestSummary], repository: &str) -> Result<&'a
 struct Dispatching {
     text: String,
     repository: String,
+    /// The pictures and files sent with the words, which go with them as the Job's first message.
+    #[serde(default)]
+    attachments: Vec<SessionUpload>,
 }
 
 pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
@@ -241,7 +244,7 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     let message = SendSessionMessage {
         session_id: record.id.clone(),
         text: dispatching.text,
-        attachments: Vec::new(),
+        attachments: dispatching.attachments,
         mentions: Vec::new(),
         sketches: Vec::new(),
     };
