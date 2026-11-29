@@ -258,6 +258,7 @@ If your change touches `crates/ipc`, the route table in
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
+| [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`

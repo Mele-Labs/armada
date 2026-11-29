@@ -608,6 +608,14 @@ where
         self.artifact_page(id.as_str(), &artifact, revision).await
     }
 
+    async fn get_prototype_pictures(&self, id: SessionId, artifact: String, part: String, revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        self.prototype_pictures(id.as_str(), &artifact, &part, revision).await
+    }
+
+    async fn get_prototype_picture(&self, id: SessionId, artifact: String, part: String, revision: u32, state: String) -> Result<Vec<u8>, Refusal> {
+        self.prototype_picture(id.as_str(), &artifact, &part, revision, &state).await
+    }
+
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {
         let act = super::mcp_servers::McpAct::from(asked.act);
         let acted = self.session_mcp_acted(asked.session_id.as_str(), &asked.server, act).await?;

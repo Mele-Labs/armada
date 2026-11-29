@@ -767,7 +767,11 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route(
             "/sessions/artifacts/prototype",
-            post(crate::hosted_sessions::show_prototype::<D>),
+            post(crate::hosted_sessions::show_prototype::<D>).get(crate::hosted_sessions::get_prototype_pictures::<D>),
+        )
+        .route(
+            "/sessions/artifacts/prototype/picture",
+            get(crate::hosted_sessions::get_prototype_picture::<D>),
         )
         .route(
             "/sessions/artifacts/part/answer",

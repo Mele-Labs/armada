@@ -336,6 +336,8 @@ mod sketch_scene;
 mod sketch_screen;
 /// A scene a Job wrote, shown as a live prototype. `show_prototype`.
 mod prototype;
+/// A prototype part drawn as a picture a state, for the phone. `get_prototype_pictures`.
+mod prototype_pictures;
 mod style_sources;
 /// What a Job draws a `mock` with, read once. `get_design_catalogue`.
 mod design_catalogue;
@@ -860,6 +862,7 @@ pub use artifact_parts::{
     MOST_TABLE_COLUMNS, MOST_TABLE_ROWS,
 };
 pub use artifact_parts::{PrototypePart, SceneFixture};
+pub use prototype_pictures::{PrototypeDrawing, PrototypePictures, PrototypeStateFile, PrototypeStatePicture};
 pub use prototype::{file_name_checked, CheckedPrototype, ShowPrototype, MOST_PROTOTYPE_BYTES, MOST_SCENE_BYTES, MOST_STATE_CHARS, SCENES_DIR};
 pub use sketch::{
     page_mocks, page_scene_problems, AnswerSketch, MockNode, RawScene, ShowSketch, Sketch, SketchHow, MOCK_GLYPHS, SKETCH_ASKED, SKETCH_DRAWN,

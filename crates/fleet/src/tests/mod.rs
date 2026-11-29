@@ -79,6 +79,7 @@ mod answer_attachments;
 mod sketch_asks;
 mod sketch_styles;
 mod prototypes;
+mod prototype_pictures;
 mod sketch_takes;
 mod design_catalogue;
 mod page_replies;

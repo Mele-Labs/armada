@@ -39,6 +39,7 @@ pub(crate) mod draft_page;
 mod artifact_for;
 pub(crate) mod artifact_parts;
 mod prototyping;
+pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
 mod answering_items;
