@@ -442,3 +442,34 @@ impl Face {
         self.reading = Reading::Picked;
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::dispatch::story::{FeatureChoice, Kind as Choice};
+
+    fn choice(title: &str, area: &str, slug: &str, kind: Choice) -> FeatureChoice {
+        FeatureChoice { title: title.to_string().into(), area: area.to_string().into(), summary: SharedString::default(), slug: slug.to_string().into(), kind }
+    }
+
+    #[test]
+    fn a_bare_at_lists_features_after_jobs() {
+        let mentions = Mentions {
+            jobs: vec![Offered { id: "job-1".into(), title: "Catalog the library".into() }],
+            files: vec!["docs/feature-catalog.md".into()],
+            tickets: Vec::new(),
+        };
+        let features = [choice("Feature catalog", "Library", "feature-catalog", Choice::Feature), choice("Library", "", "library", Choice::Area)];
+        let rows = mentions.rows(Trigger::At, "", &features);
+        let listed: Vec<(Glyph, &str, Option<&str>)> = rows.iter().map(|row| (row.glyph, row.name.as_ref(), row.feature.as_deref())).collect();
+        assert_eq!(listed, [(Glyph::Job, "Catalog the library", None), (Glyph::Feature, "Feature catalog", Some("feature-catalog"))], "Jobs, then the features, and no area or file");
+        assert_eq!(rows[1].insert.as_ref(), "@Feature catalog ");
+        assert_eq!(rows[1].says.as_deref(), Some("Library"), "the feature names its area");
+    }
+
+    #[test]
+    fn the_at_menu_is_labelled_for_jobs_and_features_until_something_is_typed() {
+        assert_eq!(Mentions::label(Trigger::At, ""), "Jobs and features");
+        assert_eq!(Mentions::label(Trigger::At, "fe"), "Tag a Job, a feature or a file");
+    }
+}

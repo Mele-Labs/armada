@@ -661,7 +661,7 @@ fn ship_it_and_approve_both_name_the_address_in_the_two_shapes_the_bar_sends() {
 }
 
 const MESSAGE: &str = "{session_id: string, text: string, attachments?: [{name: string, media_type: string, data: string}], \
-mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request, id: string, title: string, url?: string}], \
+mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request|feature, id: string, title: string, url?: string}], \
 sketches?: [{id: string, title: string}]}";
 
 /// One note, as `send_session_note` takes it beside its `session_id` and `send_session_notes` takes a list of them.

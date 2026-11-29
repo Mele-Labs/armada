@@ -889,4 +889,59 @@ mod tests {
         assert_eq!(new.label().as_ref(), "API Client · New request");
         assert_eq!(mention_of(new.id(), new.label()).map(|tag| (tag.id, tag.title)), Some(("new".to_string(), "New request".to_string())));
     }
+
+    #[test]
+    fn a_feature_chip_reads_back_as_the_feature_it_stands_for() {
+        let chip = chip_of(TagKind::Feature, "p1/feature-catalog", "Feature catalog", None);
+        assert_eq!(chip.text().as_ref(), "@Feature catalog", "the words it stands for are @ and the title");
+        let tag = mention_of(chip.id(), chip.label()).expect("a mention");
+        assert_eq!(tag, ipc::SessionTag { kind: TagKind::Feature, id: "p1/feature-catalog".into(), title: "Feature catalog".into(), url: None });
+    }
+
+    fn featured(slug: &str, title: &str, area: &str, area_slug: &str) -> Featured {
+        Featured { project: "p1".into(), slug: slug.into(), title: title.into(), area: area.into(), area_slug: area_slug.into(), named: None }
+    }
+
+    #[test]
+    fn at_offers_jobs_then_features_then_files() {
+        let jobs = [("job-1".to_string(), "Catalog the library".to_string())];
+        let features = [featured("feature-catalog", "Feature catalog", "Library", "library")];
+        let rows = at_rows(&jobs, &features, vec!["docs/feature-catalog.md".to_string()], "");
+        let groups: Vec<(Option<&str>, &str)> = rows.iter().map(|row| (row.group, row.name.as_str())).collect();
+        assert_eq!(groups, [(Some("Jobs"), "Catalog the library"), (Some("Features"), "Feature catalog"), (Some("Files"), "feature-catalog.md")]);
+        assert!(matches!(&rows[1].pick, Pick::Tag { kind: TagKind::Feature, id, title, url } if id == "p1/feature-catalog" && title == "Feature catalog" && url.is_none()));
+    }
+
+    #[test]
+    fn a_query_matches_a_feature_by_title_area_area_slug_or_slug_in_any_case_and_offers_five_at_most() {
+        let features = [
+            featured("s-one", "Zebra stripes", "Alpha", "a-one"),
+            featured("s-two", "Two", "Beta Quokka", "a-two"),
+            featured("s-three", "Three", "Gamma", "a-wombat-three"),
+            featured("lemur-four", "Four", "Delta", "a-four"),
+        ];
+        let names = |query: &str| at_rows(&[], &features, Vec::new(), query).into_iter().map(|row| row.name).collect::<Vec<_>>();
+        assert_eq!(names("ZEBRA"), ["Zebra stripes"], "its title");
+        assert_eq!(names("quokka"), ["Two"], "its area's title");
+        assert_eq!(names("Wombat"), ["Three"], "its area's slug");
+        assert_eq!(names("LEMUR"), ["Four"], "its slug");
+        assert!(names("narwhal").is_empty(), "a word none holds offers none");
+
+        let many: Vec<Featured> = (1..=8).map(|n| featured(&format!("same-{n}"), &format!("Same {n}"), "Area", "area")).collect();
+        let rows = at_rows(&[], &many, Vec::new(), "same");
+        assert_eq!(rows.len(), 5, "at most five features");
+        assert_eq!(rows[0].name, "Same 1", "the first five, in the catalog's order");
+    }
+
+    #[test]
+    fn a_pending_feature_is_none_of_the_features_at_offers() {
+        let library = crate::features::mock::library();
+        let held: Vec<&str> = library.areas.iter().flat_map(|area| &area.features).map(|row| row.slug.as_str()).collect();
+        assert!(held.contains(&"agent-notes-on-a-diff"), "the library holds a pending feature");
+        let offered = featured_of("armada", &library);
+        let slugs: Vec<&str> = offered.iter().map(|one| one.slug.as_str()).collect();
+        assert!(!slugs.contains(&"agent-notes-on-a-diff"), "{slugs:?}");
+        assert_eq!(offered.len(), held.len() - 1, "every other feature is offered");
+        assert_eq!(offered[0], Featured { project: "armada".into(), slug: "start-a-job".into(), title: "Start a Job".into(), area: "Running a Job".into(), area_slug: "running-a-job".into(), named: None });
+    }
 }
