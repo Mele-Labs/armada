@@ -231,11 +231,12 @@ async fn his_words_reach_the_operator_of_the_project_the_talk_names_and_no_other
 /// The mod's own Operator style file, as an install brings it, under a home of its own.
 fn home_with_the_mods_styles() -> super::tmp::TempDir {
     let home = super::tmp::TempDir::new();
-    let install = home.path().join(".claude/plugins/cache/armada");
+    let plugins = adapters::kit_pieces::skills_folder(home.path()).with_file_name("plugins");
+    let install = plugins.join("cache").join("armada");
     std::fs::create_dir_all(install.join("output-styles")).expect("the style folder");
     std::fs::write(install.join("output-styles/operator.md"), include_str!("../../../../plugins/armada/output-styles/operator.md")).expect("its file");
     let listed = format!(r#"{{"plugins":{{"armada@mods":[{{"version":"1","installPath":"{}"}}]}}}}"#, install.display());
-    std::fs::write(home.path().join(".claude/plugins/installed_plugins.json"), listed).expect("the install list");
+    std::fs::write(plugins.join("installed_plugins.json"), listed).expect("the install list");
     home
 }
 
