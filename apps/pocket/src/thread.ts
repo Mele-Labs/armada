@@ -125,6 +125,37 @@ function sketchCardOf(row: Row, ledger: Ledger): SessionThreadRow | undefined {
   };
 }
 
+/** The name `show_prototype` is called by, however the harness prefixes a tool of a server. */
+const PROTOTYPE_CALL = /^(?:\S*__)?show_prototype\s+(\{[\s\S]*\})\s*$/;
+
+/** A `show_prototype` call the ledger holds a sketch for, as its card: the ledger's scene is empty, so the host fills its well. */
+function prototypeCardOf(row: Row, ledger: Ledger): SessionThreadRow | undefined {
+  const found = PROTOTYPE_CALL.exec(row.text);
+  if (found === null) return undefined;
+  let title: unknown;
+  try {
+    title = (
+      JSON.parse(found[1]!) as {
+        title?: unknown;
+      }
+    ).title;
+  } catch {
+    return undefined;
+  }
+  if (typeof title !== "string" || title.trim() === "") return undefined;
+  const sketch = `sketch:${title.trim()}`;
+  const held = ledger.find((one) => one.kind === "sketch" && one.id === sketch);
+  if (held === undefined || held.kind !== "sketch") return undefined;
+  return {
+    id: row.id,
+    at: row.at,
+    kind: "sketch",
+    sketch,
+    title: title.trim(),
+    drawing: sceneOfSketch(held.drawing),
+  };
+}
+
 /** A `show_file` call whose file the ledger holds, opened by the ledger's own path. */
 function fileRowOf(row: Row, ledger: Ledger): SessionThreadRow | undefined {
   const call = fileCallOf(row.text);
@@ -232,7 +263,10 @@ export function rowsOf(session: Session): SessionThreadRow[] {
           ],
     )
     .map((row): SessionThreadRow => {
-      if (row.kind === "tool") return sketchCardOf(row, ledger) ?? fileRowOf(row, ledger) ?? row;
+      if (row.kind === "tool")
+        return (
+          sketchCardOf(row, ledger) ?? prototypeCardOf(row, ledger) ?? fileRowOf(row, ledger) ?? row
+        );
       // A walk is the Mac's: the phone says where it is and nothing more.
       if (row.kind === "window")
         return {

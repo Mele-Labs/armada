@@ -27,6 +27,8 @@ import {
   fixtureMacs,
   markedJobs,
   partsJob,
+  UAT_JOB,
+  uatJob,
   type FixtureMac,
 } from "./fixture/wire";
 import { signedMessage } from "./signing";
@@ -3077,6 +3079,42 @@ describe("a Job's artifacts on the phone", {
         host.querySelector('section.pk-art__part[data-kind="prototype"] ol[aria-label="States"]'),
       ).toBeTruthy();
       expect(text()).not.toContain("native app");
+    });
+
+    it("draws the first state in the well of a prototype-only sketch's card in the thread, which still answers", async () => {
+      const uat = uatJob(NOW);
+      studio().live.push(uat.listed);
+      studio().needs.push(uat.listed);
+      studio().threads[UAT_JOB] = uat.thread;
+      studio().artifacts = {
+        ...studio().artifacts,
+        [UAT_JOB]: uat.artifacts,
+      };
+      studio().prototypes = {
+        [`${UAT_JOB} ${UAT_ROUND} ${UAT_SCENE}`]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/${UAT_JOB}`);
+      await vi.waitFor(() =>
+        expect(
+          card("Sketch: UAT round in Bridge")
+            ?.querySelector(".pk-bc__well img")
+            ?.getAttribute("alt"),
+        ).toBe("First case"),
+      );
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      await press(inCard("Sketch: UAT round in Bridge", "Approve"));
+      await vi.waitFor(() =>
+        expect(to("/api/sessions/sketch/answer")).toEqual([
+          {
+            session_id: UAT_JOB,
+            sketch: UAT_ROUND,
+            drawn: "uat-round-1",
+            how: "approved",
+          },
+        ]),
+      );
     });
 
     it("draws the first state in the well of the thread's card", async () => {

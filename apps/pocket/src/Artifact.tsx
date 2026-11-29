@@ -4,7 +4,7 @@
 // opened full screen on a tap; buttons act when pressed. A page is the sealed page Fleet serves, so its own votes and
 // actions work here too. `ArtifactCard` is the card at the foot of the thread while it asks.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, Check, MessageSquare, Reply } from "lucide-react";
 import { ApprovalAnswers } from "./kit/components/compositions/SessionThread/SketchRow";
 import { Button } from "./kit/components/primitives/Button/Button";
@@ -946,6 +946,20 @@ export function firstPicture(artifact: JobArtifact):
       }
   }
   return undefined;
+}
+
+/** The well a sketch's card in the thread draws for an artifact whose first picture is a prototype's, or `undefined`. */
+export function prototypeWellOf(
+  machine: Machine,
+  id: string,
+  artifact: JobArtifact | undefined,
+): ReactNode {
+  const picture = artifact === undefined ? undefined : firstPicture(artifact);
+  return picture === undefined ||
+    !("prototype" in picture) ||
+    artifact === undefined ? undefined : (
+    <PrototypeWell machine={machine} id={id} artifact={artifact} part={picture.prototype} />
+  );
 }
 
 /** The card of an artifact that asks, at the foot of the thread, as the Band card draws it: its title and what it is for in the band, its first picture in the well, and Open, which its parts are answered from. */

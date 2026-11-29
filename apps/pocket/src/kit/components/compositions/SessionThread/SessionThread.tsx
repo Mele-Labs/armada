@@ -491,6 +491,8 @@ type SessionThreadKinds =
       revisions?: readonly Scene[];
       /** **Pocket's**: what the artifact list says of it, for the card's band. */
       facts?: RowFacts;
+      /** **Pocket's**: the well it draws in place of the scene, as a prototype's pictures. */
+      well?: ReactNode;
     }
   /**
    * A page the Job wrote under `.armada/documents/`, as its newest revision, at the time Fleet kept it. `page` is the ledger's id
@@ -2078,6 +2080,11 @@ function Row({
           ? {}
           : {
               onWithdraw: onWithdrawSketch,
+            })}
+        {...(row.well === undefined
+          ? {}
+          : {
+              well: row.well,
             })}
       />
     );

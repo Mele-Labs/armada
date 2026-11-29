@@ -66,7 +66,7 @@ import {
 } from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
-import { ArtifactCard } from "./Artifact";
+import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
@@ -1101,7 +1101,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     withEarlier(rowsOf(session), earlier.thread),
                     artifacts.artifacts,
                     openArtifact,
-                  )}
+                  ).map((row) => {
+                    // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
+                    const well =
+                      row.kind === "sketch"
+                        ? prototypeWellOf(
+                            machine,
+                            id,
+                            artifacts.artifacts?.find((one) => one.id === row.sketch),
+                          )
+                        : undefined;
+                    return well === undefined
+                      ? row
+                      : {
+                          ...row,
+                          well,
+                        };
+                  })}
                   {...((read.onOlder ?? earlier.onOlder) === undefined
                     ? {}
                     : {

@@ -14,7 +14,17 @@ import type {
   WaitingSource,
 } from "../wire";
 
-import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import {
+  PARTS_JOB,
+  partsArtifacts,
+  STEP_BAR,
+  SLOT_COLOURS,
+  TRY_CARD,
+  tryCard,
+  UAT_ROUND,
+  UAT_SCENE,
+  uatRound,
+} from "./artifacts";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
@@ -3041,6 +3051,68 @@ export function artifactsJob(now: number): {
           at: ago(now, 60),
         },
       },
+    ],
+  };
+}
+
+export const UAT_JOB = "u1";
+
+/**
+ * A Job whose only artifact is a prototype it showed with `show_prototype`, waiting on his answer. Added by the tests that
+ * read it, so the list the other tests count is unchanged.
+ */
+export function uatJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+  artifacts: JobArtifact[];
+} {
+  const uat = uatRound(now);
+  const listed = phone({
+    id: UAT_JOB,
+    title: "UAT Test Case Tool",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 30),
+    waiting_since: ago(now, 5),
+    context_tokens: 40_000,
+    context_window: WINDOW,
+  });
+  return {
+    listed,
+    thread: {
+      session: record(now, UAT_JOB, listed.title!, 30, {
+        attachments: [
+          uat.attachment,
+        ],
+        waiting_for: [
+          {
+            id: UAT_ROUND,
+            text: "UAT round in Bridge",
+            since: ago(now, 5),
+            source: "sketch",
+            act: {
+              kind: "message" as const,
+              target: UAT_JOB,
+            },
+          },
+        ],
+      }),
+      rows: [
+        message(`${UAT_JOB}-1`, ago(now, 30), "you", "Build a tool for running a UAT round."),
+        tool(
+          `${UAT_JOB}-2`,
+          ago(now, 5),
+          `mcp__armada-fleet__show_prototype ${JSON.stringify({
+            title: "UAT round in Bridge",
+            scene: UAT_SCENE,
+          })}`,
+        ),
+      ],
+    },
+    artifacts: [
+      uat.artifact,
     ],
   };
 }
