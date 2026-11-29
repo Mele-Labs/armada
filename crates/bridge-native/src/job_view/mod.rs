@@ -169,7 +169,7 @@ pub use on_page::{ready_key_on_page, ready_on_page};
 pub use beside::{DrawRaised, Leave, OperatorPane, Say, UNSTARTED};
 pub use on_page::{operator_answered, operator_focus, operator_has_keys, operator_list, operator_tag, operator_thread_on_page, operator_to_last_reply, operator_untag, operator_words};
 #[cfg(test)]
-pub use on_page::{operator_drawn_for, operator_tagged, operator_unechoed, posted_to_mock, sent_to_job};
+pub use on_page::{operator_drawn_for, operator_who, operator_tagged, operator_unechoed, posted_to_mock, sent_to_job};
 #[cfg(test)]
 pub use on_page::ready_sent_on_page;
 pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};

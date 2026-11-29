@@ -164,6 +164,12 @@ pub fn posted_to_mock(cx: &App) -> Vec<(String, String)> {
     view(cx).map(|view| view.read(cx).mock_posted.clone()).unwrap_or_default()
 }
 
+/// The Operator whose name and accent head the replies in the thread on the page, for tests.
+#[cfg(test)]
+pub fn operator_who(cx: &App) -> Option<crate::operator::hue::Who> {
+    view(cx)?.read(cx).beside.as_ref()?.who.clone()
+}
+
 /// The session the Operator's thread and box on the page are drawn for, for tests.
 #[cfg(test)]
 pub fn operator_drawn_for(cx: &App) -> Option<SharedString> {

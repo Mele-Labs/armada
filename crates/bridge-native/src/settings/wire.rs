@@ -796,6 +796,24 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "StoreDeployed", cx))
     }
 
+    /// `GET /operator/settings`: every project's Operator, the output styles he may pick and what each role puts at the
+    /// top of the prompt.
+    pub fn operator_settings(&mut self, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(if mock.connected { Ok(mock.operator.list()) } else { Err(Refused::said("Fleet is not connected")) });
+        }
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get("/operator/settings".into()), "OperatorSettingsList", cx))
+    }
+
+    /// `POST /operator/settings`: what he sets for one project's Operator, and the values he gives back to their defaults.
+    pub fn set_operator_settings(&mut self, change: ipc::SetOperatorSettings, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.operator.set(change));
+        }
+        let said = body(&change);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/operator/settings".into(), said), "OperatorSettingsList", cx))
+    }
+
     /// `POST /accounts/sign_in_app`, no body: the page that carries the app's manifest to GitHub, which Bridge opens.
     pub fn register_sign_in_app(&mut self, cx: &App) -> Task<Result<ipc::SignInAppRegistration, Refused>> {
         if let Wire::Mock(mock) = self {

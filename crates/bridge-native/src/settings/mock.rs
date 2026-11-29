@@ -60,6 +60,8 @@ pub struct MockFleet {
     pub review_tools: Vec<crate::reviews::model::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
+    /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
+    pub operator: super::mock_operator::MockOperator,
 }
 
 /// What Fleet runs on All, as Classic's Workflows page is walked on (`mock/workflows-managed.ts`): Armada's four,
@@ -157,6 +159,7 @@ impl MockFleet {
             job_projects: vec![("mock-02", "armada")],
             lanes_from_text: false,
             stores: super::mock_store::MockStores::new(),
+            operator: super::mock_operator::MockOperator::new(),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
             mods: crate::mock::mods(),
