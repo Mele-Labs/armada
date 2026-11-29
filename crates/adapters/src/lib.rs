@@ -106,6 +106,7 @@ mod landing;
 pub mod language_model;
 /// The pool of warm worktrees a repository leases out, shared by agents.
 pub mod leasing;
+pub mod machine_vitals;
 mod main_ci;
 mod manifest_edit;
 mod mcp;
@@ -200,7 +201,7 @@ mod tests;
 
 pub use annotations::annotation_places;
 pub use build_standing::{
-    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, load_under, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
+    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
 };
 pub use main_blocked::{delete_files, main_blocked, pull_main, stash_files, MainBlocked};
 pub use ci_workflows::ActionsWorkflows;

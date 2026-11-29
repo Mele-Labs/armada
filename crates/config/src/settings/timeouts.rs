@@ -156,7 +156,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
         description: "How often Fleet trims every checkout's build output.",
         kind: Kind::Seconds { min: 60, max: 86_400 },
         shipped: Shipped::Seconds(3_600),
-        applies: Applies::AtRestart,
+        applies: Applies::Live,
         row: Some("build-sweep-interval-minutes"),
         env: None,
         tip: None,

@@ -13,7 +13,7 @@ use store::KeptSubProject;
 use super::agent_starts::{rig, Rig};
 use super::feature_library::{a_project, an_agent_for, held_slot, seeded, wrote, VOTING};
 use crate::session_host::needs_you::needs_you_of;
-use crate::session_host::to_review::{to_review_of, JobWaiting};
+use crate::session_host::to_review::{to_review_of, CardWaiting, JobWaiting};
 
 fn item(id: &str, source: Source, act: Option<(Act, &str)>, choices: &[&str], order: u32, since: &str) -> WaitingItem {
     WaitingItem {
@@ -51,7 +51,7 @@ fn feature(slug: &str, area_place: u32, place: u32) -> SessionFeature {
 }
 
 fn job(id: &str, features: Vec<SessionFeature>, waiting: Vec<WaitingItem>) -> JobWaiting {
-    JobWaiting { id: SessionId::carried(id), title: Some(format!("Job {id}")), features, waiting, projects: vec!["shop".into()], cards: Vec::new() }
+    JobWaiting { id: SessionId::carried(id), title: Some(format!("Job {id}")), features, waiting, projects: vec!["shop".into()], cards: Vec::new(), artifacts: Vec::new() }
 }
 
 fn sub(id: &str, jobs: &[&str], features: &[&str]) -> KeptSubProject {
@@ -115,7 +115,7 @@ fn every_item_of_a_job_is_one_item_whose_row_is_its_needs_you_row_with_its_kind_
     let cards = vec![ToReviewCard { branch: "armada/x".into(), tip: "abc".into(), about: "The pane".into() }];
     let mut one = job("job-a", Vec::new(), waiting.clone());
     one.cards = cards.clone();
-    let list = to_review_of(Some("shop".into()), vec![one], &[]);
+    let list = to_review_of(Some("shop".into()), vec![one], Vec::new(), &[]);
 
     let items: Vec<_> = list.groups.iter().flat_map(|group| group.items.iter()).collect();
     assert_eq!(items.len(), waiting.len(), "nothing dropped, nothing twice");
@@ -171,7 +171,7 @@ fn groups_stand_sub_project_then_feature_then_neither_and_items_by_the_jobs_orde
     let mut second = sub("s2", &[], &["c"]);
     second.orchestrator = Some("orchestrates".into());
     let subs = [sub("s1", &["partner", "picked"], &[]), second];
-    let list = to_review_of(None, jobs, &subs);
+    let list = to_review_of(None, jobs, Vec::new(), &subs);
 
     let at = |head: &str, job: &str, id: &str| (head.to_string(), job.to_string(), id.to_string());
     assert_eq!(
@@ -263,4 +263,64 @@ async fn an_item_carries_the_name_and_accent_of_its_projects_operator() {
     let operator_of = |job: &SessionId| every.groups.iter().flat_map(|group| &group.items).find(|item| &item.job.id == job).map(|item| item.operator.clone());
     assert_eq!(operator_of(&in_shop), Some(Some(ipc::OperatorTag { project: shop, name: "Kit".into(), accent: Some("#aabbcc".into()) })));
     assert_eq!(operator_of(&in_garden), Some(Some(ipc::OperatorTag { project: garden, name: "Operator".into(), accent: None })), "the default name, and no accent");
+}
+
+#[test]
+fn an_operators_card_stands_under_the_first_listed_job_it_is_about_else_neither_and_answers_by_operator_answer() {
+    const AT: &str = "2026-11-20T10:00:00Z";
+    let jobs = vec![job("bee", vec![feature("b", 0, 1)], vec![item("b1", Source::Agent, None, &["Yes", "No"], 1, AT)])];
+    let card = |n: u32, sessions: &[&str]| CardWaiting {
+        id: format!("turn:{n}"),
+        item: item(&format!("card:{n}"), Source::Agent, Some((Act::Answer, "card")), &["Start it", "Wait"], 0, AT),
+        operator: SessionId::carried("operator"),
+        name: "Kit".into(),
+        project: Some("shop".into()),
+        sessions: sessions.iter().map(|one| SessionId::carried(*one)).collect(),
+        form: None,
+        read: Some("Nothing else waits on it.".into()),
+    };
+    let list = to_review_of(Some("shop".into()), jobs, vec![card(1, &["gone", "bee"]), card(2, &["gone"])], &[]);
+    let at = |head: &str, job: &str, id: &str| (head.to_string(), job.to_string(), id.to_string());
+    assert_eq!(read(&list), [at("feature:b", "bee", "b1"), at("feature:b", "operator", "turn:1"), at("neither", "operator", "turn:2")]);
+    let carded = &list.groups[0].items[1];
+    assert_eq!((carded.kind, &carded.answer, carded.job.title.as_str()), (Kind::Question, &Answer::OperatorAnswer { id: "turn:1".into() }, "Kit"));
+    assert!(matches!(&carded.row.act, ipc::NeedsYouAct::Answer { options, .. } if options.len() == 2), "{:?}", carded.row.act);
+    assert_eq!(carded.read.as_deref(), Some("Nothing else waits on it."), "a card carries its read");
+    assert_eq!(list.groups[0].items[0].read, None, "a Job's item has none");
+}
+
+fn drawn(id: &SessionId, title: &str) -> ipc::ShowSketch {
+    const SCENE: &str = r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0,"title":"Bay"}],"edges":[]}"#;
+    ipc::decode("a sketch", format!(r#"{{"title":"{title}","question":"Does this read right?","session_id":"{}","scene":{SCENE}}}"#, id.as_str()).as_bytes()).unwrap()
+}
+
+fn takes(id: &SessionId, title: &str) -> ipc::AddPart {
+    const TAKE: &str = r#"{"nodes":[{"id":"m","kind":"box","x":0,"y":0,"title":"Left"}],"edges":[]}"#;
+    let body = format!(
+        r#"{{"session_id":"{}","title":"{title}","part":{{"id":"layout","kind":"takes","question":"Which layout?","takes":[{{"id":"a","title":"Left","scene":{TAKE}}},{{"id":"b","title":"Right","scene":{TAKE}}}]}}}}"#,
+        id.as_str()
+    );
+    ipc::decode("a part", body.as_bytes()).unwrap()
+}
+
+#[tokio::test]
+async fn an_item_about_an_artifact_carries_its_open_takes_or_its_drawing_as_its_form_and_an_item_about_none_carries_none() {
+    let rig = super::session_host::rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.show_sketch(None, drawn(&id, "Request flow")).await.expect("drawn");
+    rig.fleet.part_added(None, takes(&id, "Pick a layout")).await.expect("takes");
+    let input = |item: &str, artifact: Option<&str>| WaitingInput { approves: false, id: item.into(), text: format!("Which {item}?"), act: None, options: Vec::new(), steps: Vec::new(), artifact: artifact.map(str::to_string) };
+    let items = vec![input("pick", Some("Pick a layout")), input("plain", None)];
+    rig.fleet.set_waiting(None, SetWaitingFor { items, session_id: Some(id.clone()) }).await.expect("asked");
+
+    let list = rig.fleet.list_to_review(None).await.expect("listed");
+    let form_of = |row: &str| {
+        let item = list.groups.iter().flat_map(|group| &group.items).find(|item| item.job.id == id && item.row.id == row).unwrap_or_else(|| panic!("{row} is listed"));
+        item.form.as_ref().map(|form| (form.artifact.clone(), form.part.id.clone(), form.part.content.kind()))
+    };
+    let layout = Some(("sketch:Pick a layout".to_string(), "layout".to_string(), ipc::PartKind::Takes));
+    assert_eq!(form_of("pick"), layout, "the Job's item names the artifact, and its open takes are its body");
+    assert_eq!(form_of("sketch:Pick a layout"), layout, "Fleet's own item for the takes");
+    assert_eq!(form_of("sketch:Request flow"), Some(("sketch:Request flow".into(), "sketch:Request flow".into(), ipc::PartKind::Drawing)), "a sketch's drawing");
+    assert_eq!(form_of("plain"), None, "no artifact, no form");
 }

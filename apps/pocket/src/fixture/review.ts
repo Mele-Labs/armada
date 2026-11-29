@@ -3,6 +3,9 @@
 // The rows are a short reading of `needs_you_of`: enough act and dismiss for the phone to pick each item's form.
 
 import type {
+  ArtifactPart,
+  ItemForm,
+  JobArtifact,
   NeedsYouAct,
   NeedsYouDismiss,
   NeedsYouGlyphKind,
@@ -143,6 +146,11 @@ function pressedOf(item: WaitingItem, job: string): NeedsYouAct {
             kind: "open_job",
             id: item.act.target,
           };
+    case "queue_stuck":
+      return {
+        kind: "queue_stuck",
+        root: item.act.target,
+      };
   }
 }
 
@@ -276,6 +284,228 @@ function answerOf(
 const dismissOf = (item: WaitingItem): NeedsYouDismiss =>
   item.source === "plan" || item.source === "first_message" ? "none" : "plain";
 
+const scene = (titles: string[], color: string) =>
+  JSON.stringify({
+    nodes: titles.map((title, n) => ({
+      id: `n${String(n)}`,
+      kind: "box",
+      x: n * 180,
+      y: 0,
+      w: 140,
+      h: 48,
+      title,
+      color,
+    })),
+    edges: [],
+  });
+
+/** A part as an Operator's card or a Job's item holds it: open, and asking. */
+const part = (id: string, content: object, asks = true) =>
+  ({
+    id,
+    asks,
+    state: "open",
+    revision: 1,
+    drawn: `${id}-1`,
+    added: "2026-11-28T09:00:00Z",
+    ...content,
+  }) as ArtifactPart;
+
+/** The three places the Operator's card asks about, in the order of its options. */
+const PLACES = [
+  "Header",
+  "Tab bar",
+  "Both",
+];
+
+const PLACEMENT = "Where does To review go in Pocket?";
+
+/** The artifact the `rv` Job's own sketch item is about: one drawing, which asks. */
+export const RV_SKETCH = "sketch:Review list layout";
+export const RV_SKETCH_TEXT = "Does the review list read right?";
+
+/** `rv`'s artifact, as `/api/sessions/artifacts` serves it: the drawing the item above draws as its form. */
+export function rvArtifacts(): JobArtifact[] {
+  return [
+    {
+      id: RV_SKETCH,
+      title: "Review list layout",
+      form: "sketch",
+      revisions: [
+        {
+          number: 1,
+          at: "2026-11-28T09:00:00Z",
+          by: "agent",
+          form: "sketch",
+        },
+      ],
+      state: "asking",
+      item: RV_SKETCH,
+      parts: [
+        part(RV_SKETCH, {
+          kind: "drawing",
+          scene: scene(
+            [
+              "Sub project",
+              "Item",
+              "Answer",
+            ],
+            "blue",
+          ),
+        }),
+      ],
+    },
+  ];
+}
+
+const formOf = (artifact: JobArtifact): ItemForm => ({
+  artifact: artifact.id,
+  part: artifact.parts![0]!,
+});
+
+/** An Operator's card in To review: its own row, answered by `operator_answer`, with the Operator's pick first. */
+function card(
+  n: number,
+  text: string,
+  options: string[],
+  extra: {
+    form?: ItemForm;
+    read?: string;
+  },
+): ToReviewItem {
+  return {
+    kind: "question",
+    row: {
+      id: `card:${String(n)}`,
+      source: "agent",
+      text,
+      since: "2026-11-28T09:00:00Z",
+      glyph: {
+        kind: "question",
+        said: text,
+      },
+      act: {
+        kind: "answer",
+        options: options.map((label) => ({
+          label,
+        })),
+        other: false,
+      },
+      dismiss: "none",
+    },
+    order: 0,
+    job: {
+      id: "operator",
+      title: "Operator",
+    },
+    project: "armada",
+    answer: {
+      op: "operator_answer",
+      id: `turn:${String(n)}`,
+    },
+    ...(extra.form === undefined
+      ? {}
+      : {
+          form: extra.form,
+        }),
+    ...(extra.read === undefined
+      ? {}
+      : {
+          read: extra.read,
+        }),
+  };
+}
+
+/** The Operator's cards the fixture's To review lists, one in each form a card takes. */
+export function operatorCards(): ToReviewItem[] {
+  const READ =
+    "Pocket opens on To review, so a header is seen first. A tab bar costs a tap on a small screen.";
+  return [
+    card(41, PLACEMENT, PLACES, {
+      read: READ,
+      form: {
+        artifact: "card:41",
+        part: part("place", {
+          kind: "drawing",
+          scene: scene(PLACES, "teal"),
+        }),
+      },
+    }),
+    card(42, "Which place suits To review in Pocket?", PLACES, {
+      read: READ,
+      form: {
+        artifact: "card:42",
+        part: part("place-takes", {
+          kind: "takes",
+          question: "Which place suits To review?",
+          form: "pick",
+          takes: PLACES.map((title, n) => ({
+            id: `take-${String(n)}`,
+            title,
+            scene: scene(
+              [
+                title,
+              ],
+              "teal",
+            ),
+          })),
+        }),
+      },
+    }),
+    card(43, "Which place costs the least in Pocket?", PLACES, {
+      read: READ,
+      form: {
+        artifact: "card:43",
+        part: part(
+          "place-table",
+          {
+            kind: "table",
+            columns: [
+              "Place",
+              "Taps to reach",
+              "Room on a small screen",
+            ],
+            rows: [
+              [
+                "Header",
+                "1",
+                "Full",
+              ],
+              [
+                "Tab bar",
+                "1",
+                "Less",
+              ],
+              [
+                "Both",
+                "1",
+                "Least",
+              ],
+            ],
+          },
+          false,
+        ),
+      },
+    }),
+    card(
+      44,
+      "Should To review stay the first screen?",
+      [
+        "Yes",
+        "No",
+      ],
+      {
+        read: "Pocket opens on it now.",
+      },
+    ),
+  ];
+}
+
+/** What each Job item's form is, by the item's id. */
+const FORMS: Record<string, ItemForm> = {
+  [RV_SKETCH]: formOf(rvArtifacts()[0]!),
+};
+
 /** The list `GET /api/sessions/to_review` answers for this fixture Mac. */
 export function toReviewOf(mac: FixtureMac): ToReview {
   const groups: ToReviewGroup[] = [];
@@ -337,6 +567,11 @@ export function toReviewOf(mac: FixtureMac): ToReview {
             }
           : {}),
         answer: answerOf(one, act, thread, mac),
+        ...(FORMS[one.id] === undefined
+          ? {}
+          : {
+              form: FORMS[one.id]!,
+            }),
         ...(one.operator_read === undefined
           ? {}
           : {
@@ -361,6 +596,13 @@ export function toReviewOf(mac: FixtureMac): ToReview {
       );
     });
   }
+  for (const one of mac.cards ?? [])
+    into(
+      {
+        kind: "neither",
+      },
+      one,
+    );
   const rank = (head: ToReviewHead) =>
     head.kind === "sub_project" ? 0 : head.kind === "feature" ? 1 : 2;
   return {

@@ -55,6 +55,11 @@ pub fn time_ticks(from: f64, to: f64, count: usize) -> Vec<f64> {
     let span = (to - from).max(1.);
     let steps = [1., 2., 5., 10., 15., 30., 60., 120., 180., 360., 720., 1440.].map(|minutes| minutes * MINUTE);
     let step = steps.into_iter().find(|step| span / step <= count as f64).unwrap_or(1440. * MINUTE);
+    time_ticks_every(from, to, step)
+}
+
+/// The ticks of a time axis from `from` to `to`, `step` milliseconds apart on this Mac's clock.
+pub fn time_ticks_every(from: f64, to: f64, step: f64) -> Vec<f64> {
     // A step is laid on the local clock: an hour's ticks fall at :00 whatever the zone's offset.
     let offset = local(from).map_or(0., |at| at.offset().local_minus_utc() as f64 * 1000.);
     let first = ((from + offset) / step).ceil() * step - offset;
