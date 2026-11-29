@@ -106,6 +106,25 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-dock .armada-session-composer__bar .armada-select {
   field-sizing: content;
 }
+/* The composer's Send is an accent square the height of the row, its arrow large enough to find with a thumb. Empty, it
+   keeps the accent and dims, so the row reads the same before the first word. */
+.pk-dock .armada-session-composer__bar .armada-button[type="submit"] {
+  width: var(--h-control-lg);
+  height: var(--h-control-lg);
+  padding: 0;
+  border-radius: var(--radius-md);
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--fg-inverse);
+}
+.pk-dock .armada-session-composer__bar .armada-button[type="submit"]:disabled {
+  opacity: 0.45;
+  box-shadow: none;
+}
+.pk-dock .armada-session-composer__bar .armada-button[type="submit"] svg {
+  width: 18px;
+  height: 18px;
+}
 /* What waits to go with the words: a picture as a thumbnail, a file as a tile with its name, each with its own Remove. */
 .armada-tray {
   display: flex;
