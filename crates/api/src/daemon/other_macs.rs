@@ -71,6 +71,9 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// The projects the phone is named: this Mac's shared ones, and the copies held from another Mac.
     fn projects_for_phone(&self, projects: Projects) -> impl Future<Output = Projects> + Send;
 
+    /// Whether the phone sees project `project`: one of this Mac's shared ones.
+    fn project_for_phone(&self, project: &str) -> impl Future<Output = bool> + Send;
+
     /// The repositories the phone is named: those in a project it sees.
     fn manifests_for_phone(&self, manifests: Vec<ManifestSummary>) -> impl Future<Output = Vec<ManifestSummary>> + Send;
 

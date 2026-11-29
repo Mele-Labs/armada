@@ -1117,6 +1117,113 @@ describe("a draft Job, and the acts on a Job", {
     });
   });
 
+  describe("@ in a Job's message box", () => {
+    /** Types `words` into the box with the caret after them, as a keyboard would. */
+    const typeAt = async (words: string) => {
+      const box = host.querySelector<HTMLElement>('.pk-dock [role="textbox"]')!;
+      await act(async () => {
+        box.focus();
+        box.textContent = words;
+        box.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+          }),
+        );
+      });
+      // The caret ends after what was typed, and a browser says it moved: the typeahead follows it.
+      await act(async () => {
+        const range = document.createRange();
+        range.setStart(box.firstChild!, words.length);
+        range.collapse(true);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+    };
+    const offered = () =>
+      Array.from(host.querySelectorAll('[role="listbox"] [role="group"]')).map((group) => ({
+        group: group.getAttribute("aria-label"),
+        rows: Array.from(group.querySelectorAll('[role="option"]')).map(
+          (row) => row.textContent ?? "",
+        ),
+      }));
+    const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+
+    it("lists the other live Jobs, then the project's features with each area beside it, and leaves a pending feature out", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@");
+      await vi.waitFor(() =>
+        expect(offered().map((one) => one.group)).toEqual([
+          "Jobs",
+          "Features",
+        ]),
+      );
+      const [jobsOffered, featuresOffered] = offered();
+      expect(jobsOffered!.rows).toHaveLength(5);
+      expect(jobsOffered!.rows.join("|")).not.toContain("Redraw the Needs you band");
+      expect(featuresOffered!.rows).toEqual([
+        "Phone homePocket",
+        "Job message boxPocket",
+        "Slot poolFleet",
+        "Restart previewFleet",
+      ]);
+    });
+
+    it("matches a typed word against a feature's title, area or slug, ignoring case", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@FLEET");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+          "Restart previewFleet",
+        ]),
+      );
+      await typeAt("@message-box");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Job message boxPocket",
+        ]),
+      );
+    });
+
+    it("sends a picked feature as a feature mention on the project and slug", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@slot");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+        ]),
+      );
+      const row = Array.from(host.querySelectorAll('[role="option"]')).find((one) =>
+        one.textContent?.startsWith("Slot pool"),
+      )!;
+      await act(async () => {
+        row.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await press(button("Send"));
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        text: "@Slot pool",
+        mentions: [
+          {
+            kind: "feature",
+            id: "armada/slot-pool",
+            title: "Slot pool",
+          },
+        ],
+      });
+    });
+  });
+
   describe("what Fleet itself asks", () => {
     const ask = (name: string) => host.querySelector(`[role="group"][aria-label="${name}"]`);
     const option = (name: string, label: string) =>

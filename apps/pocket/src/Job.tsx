@@ -42,6 +42,7 @@ import { documentAnswerOf, sketchAnswerOf } from "./kit/screens/thread-cards";
 
 import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
+import { jobTags, mentionsOf, useFeatureTags } from "./taggable";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
 import {
@@ -513,6 +514,8 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
+  const fleet = useFleet();
+  const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
   const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
@@ -1015,7 +1018,14 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     efforts={NONE}
                     onTune={NOBODY}
                     commands={NONE}
-                    taggable={NONE}
+                    taggable={[
+                      ...jobTags(
+                        fleet.macs.find((mac) => mac.machine.origin === machine.origin)?.live ??
+                          NONE,
+                        id,
+                      ),
+                      ...features,
+                    ]}
                     tags={NONE}
                     onTags={NOBODY}
                     drawn={NONE}
@@ -1032,6 +1042,11 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                             ? {}
                             : {
                                 attachments,
+                              }),
+                          ...(sent.tags.length === 0
+                            ? {}
+                            : {
+                                mentions: mentionsOf(sent.tags),
                               }),
                         });
                       })
