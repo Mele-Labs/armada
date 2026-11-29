@@ -1153,6 +1153,9 @@ describe("the headers and the thread's width", () => {
       /min-height:\s*calc\(var\(--h-title-bar\) \+ env\(safe-area-inset-top\)\)/,
     );
   });
+  it("keeps a picture opened full screen within the screen, so a long take's title cannot push its close off it", () => {
+    expect(rule(".pk-pictures")).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
   it("stops every column of the thread's end at the screen, so a long line cannot pan it", () => {
     for (const one of [
       ".pk-trailing",

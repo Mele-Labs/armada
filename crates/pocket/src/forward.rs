@@ -6,7 +6,7 @@
 //! not take, so a field Fleet adds reaches the phone without a change here.
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -77,7 +77,9 @@ pub const FORWARDED: &[(Method, &str)] = &[
 /// [`FORWARDED`], each to [`forward`].
 pub(crate) fn routes() -> Router<Gateway> {
     FORWARDED.iter().fold(Router::new(), |router, (method, path)| {
-        let handler = if *method == Method::GET { get(forward) } else { post(forward) };
+        // A message and an answer carry the pictures attached to them, past axum's 2 MB default, as far as the signing reads.
+        let handler = (if *method == Method::GET { get(forward) } else { post(forward) })
+            .layer(DefaultBodyLimit::max(crate::signing::BODY_LIMIT));
         router.route(path, handler)
     })
 }
