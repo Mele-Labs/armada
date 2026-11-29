@@ -23,3 +23,8 @@ gate_dropped_for L-s11 2026-11-28T19:37:28Z load15=44.60
 gate_dropped_for L-s12 2026-11-28T20:06:34Z load15=32.38
 gate_dropped_for L-s14 2026-11-28T20:35:37Z load15=47.09
 gate_dropped_for L-s22 2026-11-28T20:56:36Z load15=33.45
+bypass 2026-11-28T22:37:51Z: coordinator asked for one Set M combined test with no 900 s budget, direct nextest at nice 10 (tools/nobudget.sh); nothing else runs alongside
+bypass 2026-11-28T22:51:03Z: coordinator asked for one Set L comb6 test with no 900 s budget, direct nextest at nice 10, ARMADA_SPAWNED_BY unset (tools/nobudgetL.sh); nothing else runs alongside
+bisect 2026-11-28T23:03:46Z: comb6full red from branches (build_slots, page_sealed, ipc shape); halves bisA=s7+s8+s10 (544cd9edb0), bisB=s11+s12+s22 (f6c69018a5), one at a time, nice 10 (tools/bisectL.sh)
+bisect 2026-11-28T23:26:54Z: halves: bisA (s7+s8+s10) red on build_slots, page_sealed, shape; bisB (s11+s12+s22) red on build_slots only; next base (2408337a02), s7 alone (d90c823032), bisC=s8+s10 (88023f371c), one at a time
+bisect 2026-11-29T00:02:14Z: base red on build_slots, session_auto, scouting (flaky); s7only clean of branch failures; bisC (s8+s10) red on page_sealed and shape; next s8only (73cd5ca526), s10only (704ec5a95e)

@@ -57,3 +57,44 @@
 2026-11-28T20:56:36Z L s22 r1 start load15=33.45
 2026-11-28T21:18:08Z L s22 r1 end: L-s22-r1 build attempt=1 exit=0 L-s22-r1 test attempt=1 exit=1 
 DONE
+2026-11-28T22:37:52Z combfull start load15=3.63
+2026-11-28T22:39:31Z combfull build attempt=1 exit=0
+2026-11-28T22:39:31Z combfull test start load15=3.60
+2026-11-28T22:49:05Z combfull test end exit=100
+DONE
+2026-11-28T22:51:03Z comb6full start load15=3.16
+2026-11-28T22:52:58Z comb6full build attempt=1 exit=0
+2026-11-28T22:52:58Z comb6full test start load15=3.27
+2026-11-28T23:02:16Z comb6full test end exit=100
+DONE
+2026-11-28T23:03:47Z bisA start load15=3.43
+2026-11-28T23:05:40Z bisA build attempt=1 exit=0
+2026-11-28T23:05:40Z bisA test start load15=3.46
+2026-11-28T23:15:07Z bisA test end exit=100
+2026-11-28T23:15:07Z bisB start load15=3.48
+2026-11-28T23:17:03Z bisB build attempt=1 exit=0
+2026-11-28T23:17:04Z bisB test start load15=3.61
+2026-11-28T23:26:35Z bisB test end exit=100
+DONE
+2026-11-28T23:26:54Z base start load15=3.57
+2026-11-28T23:28:46Z base build attempt=1 exit=0
+2026-11-28T23:28:46Z base test start load15=3.66
+2026-11-28T23:38:20Z base test end exit=100
+2026-11-28T23:38:20Z s7only start load15=4.21
+2026-11-28T23:40:23Z s7only build attempt=1 exit=0
+2026-11-28T23:40:23Z s7only test start load15=4.22
+2026-11-28T23:50:00Z s7only test end exit=100
+2026-11-28T23:50:00Z bisC start load15=4.02
+2026-11-28T23:51:58Z bisC build attempt=1 exit=0
+2026-11-28T23:51:58Z bisC test start load15=3.98
+2026-11-29T00:02:01Z bisC test end exit=100
+DONE
+2026-11-29T00:02:14Z s8only start load15=3.73
+2026-11-29T00:04:13Z s8only build attempt=1 exit=0
+2026-11-29T00:04:13Z s8only test start load15=3.89
+2026-11-29T00:14:15Z s8only test end exit=100
+2026-11-29T00:14:15Z s10only start load15=4.05
+2026-11-29T00:17:01Z s10only build attempt=1 exit=0
+2026-11-29T00:17:01Z s10only test start load15=4.92
+2026-11-29T00:35:31Z s10only test end exit=100
+DONE
