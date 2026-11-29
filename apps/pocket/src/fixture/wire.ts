@@ -53,6 +53,8 @@ export type FixtureMac = {
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
   checks?: Record<string, "checking" | "ready" | "failed">;
+  /** A restart is under way: no offer is in the build until it ends. `/api/fleet/build/offers`. */
+  restarting?: boolean;
   repositories: string[];
   /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
   asleep?: string[];

@@ -941,8 +941,12 @@ export function ReadyToTryAll({
   const stale = macs.filter((mac) =>
     entries.some((entry) => entry.mac === mac && builtFor(entry) === "not_in"),
   );
+  // A Mac restarting says so on the band, whoever pressed Refresh.
+  const restarting = macs.filter((mac) => offers[mac.machine.origin]?.restarting === true);
   // A Mac whose build holds what was ready has finished its Refresh.
-  const held = macs.filter((mac) => !stale.includes(mac)).map((mac) => mac.machine.origin);
+  const held = macs
+    .filter((mac) => !stale.includes(mac) && !restarting.includes(mac))
+    .map((mac) => mac.machine.origin);
   useEffect(
     () => held.forEach(refreshEnded),
     [
@@ -953,9 +957,16 @@ export function ReadyToTryAll({
     <section className="pk-try pk-rv-try" aria-label="Ready to try">
       <header className="pk-try__band">
         <span className="pk-try__chip">Ready to try</span>
-        {stale.map((mac) => (
-          <RefreshAct key={mac.machine.origin} mac={mac} several={several} />
-        ))}
+        {macs
+          .filter((mac) => stale.includes(mac) || restarting.includes(mac))
+          .map((mac) => (
+            <RefreshAct
+              key={mac.machine.origin}
+              mac={mac}
+              several={several}
+              restarting={restarting.includes(mac)}
+            />
+          ))}
       </header>
       <ul className="pk-rv-try__jobs">
         {entries.map((entry) => (
@@ -977,8 +988,16 @@ const branchOf = (item: ToReviewItem): string =>
   item.answer.op === "answer_ready_to_try" ? (item.answer.cards[0]?.branch ?? "") : "";
 
 /** Refresh preview on one Mac, from the card's band, saying Refreshing until Fleet has taken it. */
-function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
-  const going = useRefreshing(mac.machine.origin);
+function RefreshAct({
+  mac,
+  several,
+  restarting,
+}: {
+  mac: Mac;
+  several: boolean;
+  restarting: boolean;
+}) {
+  const going = useRefreshing(mac.machine.origin) || restarting;
   const [says, setSays] = useState("");
   const name = mac.machine.name || new URL(mac.machine.origin).hostname;
   return (
@@ -1010,6 +1029,7 @@ function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
 const BUILT_GLYPH: Record<Built, LucideIcon> = {
   in: CircleCheck,
   not_in: RefreshCw,
+  building: LoaderCircle,
   checking: LoaderCircle,
   off: CircleX,
 };
@@ -1018,6 +1038,7 @@ const BUILT_GLYPH: Record<Built, LucideIcon> = {
 const BUILT_WORD: Record<Built, string> = {
   in: "In preview",
   not_in: "Not in preview",
+  building: "Building",
   checking: "Checking",
   off: "Off the list",
 };

@@ -2411,7 +2411,8 @@ button.pk-send__title {
   --built: var(--status-awaiting-approval);
   --built-bg: var(--status-awaiting-approval-bg);
 }
-[data-built="checking"] {
+[data-built="checking"],
+[data-built="building"] {
   --built: var(--status-running);
   --built-bg: var(--status-running-bg);
 }
@@ -2419,11 +2420,13 @@ button.pk-send__title {
   --built: var(--status-completed-failed);
   --built-bg: var(--status-completed-failed-bg);
 }
-.pk-rv-try__built[data-built="checking"] > svg {
+.pk-rv-try__built[data-built="checking"] > svg,
+.pk-rv-try__built[data-built="building"] > svg {
   animation: pk-turn 1.1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pk-rv-try__built[data-built="checking"] > svg {
+  .pk-rv-try__built[data-built="checking"] > svg,
+  .pk-rv-try__built[data-built="building"] > svg {
     animation: none;
   }
 }

@@ -2290,3 +2290,16 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 `VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## A restart says it is under way: `PreviewOffers.restarting`
+
+Since 28 Nov 2026. `crates/ipc/src/preview.rs`, `crates/fleet/src/previewing.rs`.
+**Additive only**: one field on an existing type; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `PreviewOffers` (`get_preview_offers`, `GET /fleet/build/offers`) | Fleet writes, Bridge and Pocket read | Gains `restarting`, absent when false: a restart is under way, so every row says `in_build` false until it ends |
+
+**Why.** No build is known while the Mac restarts, so every offer read as not in the preview the moment he pressed Refresh. Pocket now says Building on those rows.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket reads an older Fleet's answer as no restart.

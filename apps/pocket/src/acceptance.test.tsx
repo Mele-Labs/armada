@@ -3612,6 +3612,34 @@ describe("To review", {
     );
   });
 
+  it("says Building on every Ready to try row while the Mac restarts, never Not in preview", async () => {
+    const studio = macs[STUDIO]!;
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    studio.tries = {
+      rv: [
+        ours,
+      ],
+    };
+    await shown();
+    const built = () =>
+      host.querySelector<HTMLElement>(".pk-rv-try__job .pk-rv-try__built") ?? undefined;
+    const band = () =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>(".pk-rv-try .pk-try__band button"))[0];
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Not in preview"));
+    // Fleet takes the Refresh and restarts: no build is known to hold anything until it ends.
+    studio.restarting = true;
+    await press(band());
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Building"));
+    expect(built()?.dataset["built"]).toBe("building");
+    expect(band()?.textContent?.trim()).toBe("Refreshing");
+    expect(band()?.disabled).toBe(true);
+  });
+
   it("goes to the Jobs list and back with the switch", async () => {
     await shown();
     await press(button("Jobs"));
