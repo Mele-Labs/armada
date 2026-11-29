@@ -1045,6 +1045,43 @@ describe("a draft Job, and the acts on a Job", {
     });
   });
 
+  it("tunes the next turn from the mode, model and effort menus under a Job's box, as the Mac's bar does", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(menu("Permission mode")).toBeTruthy();
+    expect(menu("Effort")).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    const tunes = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/tune");
+    await pick("Model", "sonnet");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(1));
+    expect(tunes()[0]!.body).toMatchObject({
+      session_id: "a2",
+      model: "sonnet",
+    });
+    await pick("Permission mode", "plan");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(2));
+    expect(tunes()[1]!.body).toMatchObject({
+      session_id: "a2",
+      mode: "plan",
+    });
+  });
+
   it("breaks the line on Enter in a Job's box, and only Send sends", async () => {
     localStorage.setItem(
       `armada:kept:session:pocket:${STUDIO}:a2:message`,
