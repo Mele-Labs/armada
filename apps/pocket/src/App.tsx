@@ -15,7 +15,7 @@ import { Job } from "./Job";
 import { Operator } from "./Operator";
 import { Pair } from "./Pair";
 import { subscribe } from "./push";
-import { go, onList, routeOf, usePath, type Route } from "./router";
+import { go, launchList, onList, routeOf, usePath, type Route } from "./router";
 import { TryView } from "./ReadyToTry";
 import { FileView, SketchView } from "./Shown";
 
@@ -82,9 +82,13 @@ function Screen({ route }: { route: Route }) {
 export function App({ path }: { path: string }) {
   const fleet = useFleet();
   const route = routeOf(path);
-  // Until the kept Macs are read, a launch on Pair draws To review loading, so Pair never shows first.
+  // Until the kept Macs are read, a launch on Pair draws the list loading, so Pair never shows first.
   const [launching, setLaunching] = useState(true);
-  useEffect(() => void start(), []);
+  useEffect(() => {
+    void start();
+    // The app opens on the list he last stood on; `/` is where iOS launches it.
+    if (route.screen === "home" && launchList === "/jobs") go("/jobs", true);
+  }, []);
   useEffect(() => {
     if (!fleet.loaded) return;
     setLaunching(false);
@@ -96,7 +100,7 @@ export function App({ path }: { path: string }) {
         fleet.macs.map((mac) => mac.machine.origin),
       )
     )
-      go("/", true);
+      go(launchList, true);
     else if (fleet.macs.length === 0 && route.screen !== "pair") go("/pair", true);
     else if (fleet.macs.length > 0 && !subscribed) {
       subscribed = true;
@@ -113,7 +117,7 @@ export function App({ path }: { path: string }) {
         route={
           launching && route.screen === "pair"
             ? {
-                screen: "home",
+                screen: launchList === "/jobs" ? "jobs" : "home",
               }
             : route
         }

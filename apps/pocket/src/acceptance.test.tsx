@@ -281,6 +281,8 @@ beforeEach(async () => {
       IS_REACT_ACT_ENVIRONMENT?: boolean;
     }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  // Each test opens on the address it names, not on the list an earlier test stood on.
+  localStorage.removeItem("pocket.list");
   await world();
 });
 
@@ -526,6 +528,23 @@ describe("Pocket v2 with two Macs", {
       expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
       await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
       expect(host.querySelector('section[aria-label="To review"]')).toBeTruthy();
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("opens on the list he last stood on, Jobs, when launched at / or kept on Pair", async () => {
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await act(async () => root?.unmount());
+    for (const launched of [
+      "/",
+      "/pair",
+    ]) {
+      await world();
+      await open(launched);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+      await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
       await act(async () => root?.unmount());
     }
   });
