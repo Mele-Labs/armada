@@ -1,23 +1,29 @@
 # Spike: Can a slot reuse one warm build of `main` across worktree paths, and what does it save?
 
-**Answer: yes, once two build scripts are fixed, and then a one-line `fleet` edit rebuilds 2 crates for 294 CPU seconds instead of 824 cold; against a slot's own stale target it saves nothing measurable.**
+**Answer: yes, once two build scripts are fixed, and then a one-line `fleet` edit rebuilds 2 crates at 205 CPU seconds on average (140 to 294 over 3 runs) against 262 (255 to 271) for a slot's own target that is 30 commits stale.**
+That is 22% less than the slot's own target on the mean, and 39% less on the two runs made at load 5 or under (161 against 262), but the three patched runs overlap the slot's three, so the saving against a slot's own target is suggestive and not settled.
 Today, with `crates/ipc/build.rs` and `crates/store/build.rs` as they are, a target warmed at one worktree path rebuilds nine workspace crates at any other path, because both scripts print `rerun-if-changed` with absolute paths.
 With those two scripts patched in a scratch worktree, a clone of the warm base built at a second path compiled 0 of 295 units in 0.7 s, and building back at the first path compiled 0 again, so there was no ping-pong.
 Cargo's metadata hashes never contained the worktree path, so nothing else stood in the way in these runs.
+**CPU seconds move with load: the same 2-crate rebuild cost 294 at load 12.2, 181 at 4.8 and 140 at 1.9.**
+So the 824 for a cold build, measured at load 19.7 and not repeated, overstates the saving against cold, and every CPU figure from before the pause is inflated by an unknown amount.
 
-| One-line edit in `fleet` | Crates compiled | CPU s (user+sys) | Wall s | Load1 |
-|---|---|---|---|---|
-| Clone of the warm base, scripts patched | 2 (`fleet`, `armada`) | 294 | 188 | 12.2 |
-| Clone of the warm base, scripts as they are | 9 | 485 | 331 | 9.9 |
-| Slot's own target, warm at `main~30`, moved to `main` | 12 | 261 | 271 | 5.4 |
-| Empty target (cold build of `main`, no edit) | 295 | 824 | 1612 | 19.7 |
-| Empty target (cold build at `main~30`, no edit) | 295 | 714 | 398 | 19.0 |
+| One-line edit in `fleet`, 3 runs each | Crates compiled | CPU s (user+sys), by run | Mean | Spread (sample sd) | Load1, by run |
+|---|---|---|---|---|---|
+| Clone of the warm base, scripts patched | 2 (`fleet`, `armada`) | 294, 140, 181 | 205 | 80 | 12.2, 1.9, 4.8 |
+| Slot's own target, warm at `main~30`, moved to `main` | 12 | 261, 255, 271 | 262 | 8 | 5.4, 3.0, 4.6 |
+| Clone of the warm base, scripts as they are (1 run) | 9 | 485 | | | 9.9 |
+| Empty target, cold build of `main`, no edit (1 run) | 295 | 824 | | | 19.7 |
+| Empty target, cold build at `main~30`, no edit (1 run) | 295 | 714 | | | 19.0 |
+| Control, `CARGO_INCREMENTAL=0`, patched base (1 run) | 15 | 253 | | | 4.4 |
+| Control, `CARGO_INCREMENTAL=0`, slot's own target (1 run) | 15 | 254 | | | 4.5 |
 
-- **Against cold**, the patched base saves 530 CPU seconds, 64% of a cold build of `main`.
-- **Against the unpatched base**, patching saves 191 CPU seconds, 39%.
-- **Against a slot's own target**, the patched base cost 33 CPU seconds more (13%) in one run, which is inside the run-to-run spread measured below, so this spike found no saving there.
-- **Wall time** is not comparable across these rows: the load ran from 5 to 27 and each row ran once.
-- **The slot's target was 30 commits stale and rebuilt 12 crates for less CPU than the unpatched base needed for 9.** The logs do not say why; see *The stale slot*.
+- **Against cold**, the patched base's mean of 205 is 25% of the cold build's 824, but the cold build ran at load 19.7 and was not repeated, so the saving is not measured at equal load.
+- **Against the unpatched base**, patching saved 191 CPU seconds (485 against 294) in the one pair that ran at similar load, 9.9 and 12.2.
+That pair was not repeated.
+- **Against a slot's own target**, the mean saving is 57 CPU seconds, with 80 seconds of spread on the patched side.
+- **Wall time**, at low load: 76 and 84 s for the patched base against 106 and 109 s for the stale slot, in the two runs at load 5 or under.
+- **The stale slot's rebuild was not incremental reuse.** See *The stale slot*.
 
 Measured on 27 and 28 Nov 2026 on an 18-core Mac with 48 GiB (`hw.memsize` 51539607552) shared with about 20 live Jobs, from `bc6018a03f` (`origin/main`), with `main~30` being `3a4f8b8aad`.
 Everything is `cargo build --workspace --locked -v` under `nice -n 10`, with `RUSTC_WRAPPER=` set empty (no `sccache`) except E3.
@@ -25,19 +31,19 @@ Everything is `cargo build --workspace --locked -v` under `nice -n 10`, with `RU
 
 ## Method, and what departs from the brief
 
-- **Every run was one run.** The brief asked for three on timed comparisons; each took 3 to 27 minutes and the owner held new builds for a night.
-No number here has a spread of its own.
+- **Most runs were single runs.** The E5(a) patched and E5(c) rows have three runs each; every other figure is one run.
+Each took 2 to 27 minutes, and the owner held new builds for a night.
+- **The last six runs went one at a time under the owner's rule, with no load gate.** Runs 2 and 3 of each E5 row and the two controls ran on 28 Nov from 20:05 EST, at load 2 to 5, with nothing else of mine running.
 - **`nice -n 10 cargo build` replaced `armada check build`.** `armada check build` honoured `CARGO_TARGET_DIR`, but it queued 26 minutes for a Check slot at a 15-minute load of 24 to 25 with 8 of 8 slots held, and its 30-minute background limit stopped it before it compiled (`E0-armada-check-queue-aborted.log`).
 That is a wait, not a refusal, and it would have cost 26 minutes or more before every run.
 - **The `sccache` wrapper is in `~/.cargo/config.toml`, not the repository's `.cargo/config.toml`.** `RUSTC_WRAPPER=` overrides it, and the `-v` logs name no wrapper.
-- **CPU, not wall, is the figure to compare.** `/usr/bin/time -l` counts the waited-for descendants of cargo, and with `sccache` off that includes rustc.
-The same 9-crate rebuild took 649 s at load 9.5 and 2248 s at load 26.8.
+- **CPU is a better figure than wall, and it is still not load-free.** `/usr/bin/time -l` counts the waited-for descendants of cargo, and with `sccache` off that includes rustc.
+The same 9-crate rebuild took 649 s of wall time at load 9.5 and 2248 s at load 26.8, and the same 2-crate rebuild took 294 CPU seconds at load 12.2 and 140 at load 1.9.
 - **The pause.** The owner held every new timed build from 23:37 EST on 27 Nov (04:37Z on 28 Nov).
 The gate (15-minute load under 20, at most one holder of check-slots) opened at 11:10Z on 28 Nov.
 E0, E1 and E2 ran before the pause on a Mac at load 10 to 60.
-E3, E5 and E6 ran from 13:46Z to 15:09Z at load 5 to 19, and the driver waited 49 minutes at 14:04Z for the gate to reopen before the slot run of E5(c).
-So the two groups ran on differently loaded Macs.
-- **The second repetitions were skipped.** The gate was closed at 15:09Z (15-minute load 8.7 but two holders), so the driver logged a SKIP for each.
+E3, E5 run 1 and E6 ran from 13:46Z to 15:09Z at load 5 to 19, and the driver waited 49 minutes at 14:04Z for the gate to reopen before the slot run of E5(c).
+So the groups ran on differently loaded Macs.
 - **E4 was skipped on the coordinator's word.** `-Z trim-paths` is nightly only and was not measured either.
 
 ## Why a warm base does not carry across paths today
@@ -89,21 +95,25 @@ A stale `include_str!` path at B was not tested.
 ## The stale slot
 
 The slot's own target was built at `main~30` in worktree `O`, then `O` was moved to `main` with the `fleet` edit and built into the same target.
-It compiled 12 crates for 261 CPU seconds, where the unpatched base compiled 9 for 485.
+Each of the three runs started from a fresh clone of the same `main~30` target.
+It compiled 12 crates for 261, 255 and 271 CPU seconds, where the unpatched base compiled 9 for 485 in its one run at load 9.9.
+
+**The cheap rebuild was not incremental reuse.**
+The control is the same edit with `CARGO_INCREMENTAL=0`, which gives every unit a different hash, so cargo found no fingerprint and compiled all 15 workspace crates from scratch with no incremental session.
+That cost 254 CPU seconds in the slot's target and 253 in the patched base's, at load 4.5 and 4.4.
+The slot's incremental rebuild of 12 crates cost 255 to 271 at load 3 to 5.4, about the same as 15 crates from scratch, so incremental reuse showed no saving there.
+
+**The earlier gap came from load.**
+The same 2-crate patched rebuild cost 294 CPU seconds at load 12.2 and 140 at load 1.9, so a 224-second gap between the unpatched base (485 at load 9.9) and the slot (261 at load 5.4) is well inside what load alone moves.
+The slot's three runs were steady, 255 to 271, because all three ran at load 3 to 5.4.
+The unpatched base was not repeated at low load, so whether a 9-crate rebuild costs more than the slot's 12 is not measured.
 
 - **The 12 are real source changes, not paths.** The fingerprint log names `adapter-traits/src/event.rs`, `ipc/src`, `store/migrations`, `fleet/src/tests` and `xtask/src/rules_unsafe.rs` as changed, and the rest as `dependency was rebuilt`.
 `git diff --stat 3a4f8b8aad bc6018a03f` over `fleet`, `ipc`, `store` and `adapter-traits` is 102 files.
-- **Incremental compilation was on in every `fleet` compile.** All four logs show `-C incremental=<target>/debug/incremental` for `fleet`, the incremental directory is named `fleet-2adwwe5vgqq93` in every target, and each target held a prior session for it (0.9 GB in the `main~30` target, 1.9 GB in clones of the warm base).
-So each build had something to reuse.
-- **No log says whether the compiler reused it.** Per-crate timings were not recorded.
-- **The same 9 crates cost 329, 466, 485, 492 and 566 CPU seconds across five runs.** Those runs were at load 11.4, 19.9, 9.9, 9.5 and 26.8, and the cost does not follow the load.
-The gap between the stale slot and the unpatched base is 224 seconds, inside a 237-second spread for one workload.
-- **The slot's run had the lowest load of all, 5.4.**
-
-**Same-path incremental reuse is a candidate and is not measured.**
-The lowest nine-crate cost (329) was patched A built at A over a target whose last `fleet` session was A's, and the slot rebuilt at its own path.
-But the 566-second run was also A at A, so one run each cannot separate it from load and from noise.
-The control is the same edit at the same path with `CARGO_INCREMENTAL=0`, or with `debug/incremental/fleet-*` removed, three times each.
+- **Incremental compilation was on in the normal runs.** The `fleet` compile carries `-C incremental=<target>/debug/incremental` in all of them, and the incremental directory is named `fleet-2adwwe5vgqq93` in every target.
+  The `CARGO_INCREMENTAL=0` logs carry no `incremental=` flag.
+- **What the control does not isolate.** It rebuilds 15 crates and the normal run 12 (it also rebuilds `core-model`, `verification` and `acceptance`), and the patched base's 2 crates cost less than the 15 from scratch because they are fewer.
+  So it shows that incremental reuse did not make the slot's rebuild cheap, and it does not give the saving incremental reuse makes on `fleet` alone.
 
 ## E3: `sccache` across paths
 
@@ -136,11 +146,12 @@ The other 48 of the 58 are build scripts and proc-macros of third-party crates, 
 
 ## Not measured
 
-- **A second run of anything.** Every figure is one run.
-- **`CARGO_INCREMENTAL=0`, in E3 and as the control for the stale slot.**
+- **A second run of anything but the E5(a) patched and E5(c) rows.** Every other figure is one run, including the unpatched base, the cold builds and E1 to E3.
+- **`CARGO_INCREMENTAL=0` in E3,** which is whether the 14 library crates would hit across paths with incremental off.
 - **A slot's own target warm at `main` itself**, with only the edit to build.
 The slot compared here was 30 commits behind.
 - **The `fleet` test-harness build (`armada check test`).** It was not scheduled.
+- **A cold build and an unpatched base at low load.** Their CPU figures (824, 714, 485) were taken at load 10 to 20 and are inflated by an unknown amount.
 - **E4, `--remap-path-prefix`.** Skipped.
 E1 bears on it: workspace members compile with relative source paths and their `-C metadata` holds no worktree path, so a remap is not what stands between two paths and reuse.
 - **A `config` edit.** Only a `fleet` edit was measured.
