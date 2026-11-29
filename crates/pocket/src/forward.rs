@@ -70,6 +70,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/fleet/build/offers"),
     // Bridge's model list reads Fleet's `/models` too, so the path maps as it is.
     (Method::GET, "/api/models"),
+    // A project's features, which a Job's message box offers on `@`.
+    (Method::GET, "/api/features"),
 ];
 
 /// [`FORWARDED`], each to [`forward`].

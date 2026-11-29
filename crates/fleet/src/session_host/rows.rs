@@ -126,7 +126,7 @@ where
 pub(crate) fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<String> {
     let named: Vec<String> = tags
         .iter()
-        .filter(|(tag, _)| !matches!(tag.kind, TagKind::Tool | TagKind::Request))
+        .filter(|(tag, _)| !matches!(tag.kind, TagKind::Tool | TagKind::Request | TagKind::Feature))
         .map(|(tag, address)| match tag.kind {
             TagKind::Session => match address {
                 Some(address) => format!(
@@ -157,7 +157,7 @@ pub(crate) fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<Stri
                 "terminal {} \"{}\" (pass {} as `terminal` to type_in_terminal or read_terminal)",
                 tag.id, tag.title, tag.id
             ),
-            TagKind::Tool | TagKind::Request => unreachable!("tools and requests are said on lines of their own"),
+            TagKind::Tool | TagKind::Request | TagKind::Feature => unreachable!("tools, requests and features are said on lines of their own"),
         })
         .collect();
     let mut lines: Vec<String> = Vec::new();
@@ -172,6 +172,7 @@ pub(crate) fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<Stri
             .filter_map(|(tag, _)| ipc::ask_tools::ask_tool(&tag.id).map(|tool| format!("The person asked for {}: {}.", tag.title, tool.line))),
     );
     lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Request).filter_map(|(tag, _)| request_line(tag)));
+    lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Feature).filter_map(|(tag, _)| feature_line(tag)));
     (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
@@ -187,6 +188,19 @@ fn request_line(tag: &SessionTag) -> Option<String> {
     }
     Some(format!(
         "The person tagged the saved request \"{}\": load it with `get_requests` (collection `{collection}`, request `{request}`) and send it with `send_request` by that id.",
+        tag.title
+    ))
+}
+
+/// What the agent is told of a feature tag: its project and slug, as `get_feature_brief` takes them. An `id`
+/// that is not `<project>/<slug>` says nothing.
+fn feature_line(tag: &SessionTag) -> Option<String> {
+    let (project, slug) = tag.id.split_once('/')?;
+    if project.is_empty() || slug.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "The person tagged the feature \"{}\": read its page with `get_feature_brief` (project `{project}`, feature `{slug}`).",
         tag.title
     ))
 }

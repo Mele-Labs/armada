@@ -17,7 +17,7 @@ import type {
 import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -54,6 +54,8 @@ export type FixtureMac = {
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
   checks?: Record<string, "checking" | "ready" | "failed">;
   repositories: string[];
+  /** What `/api/features` serves, by project id. */
+  features?: Record<string, FeaturesBody>;
   /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
   asleep?: string[];
   /** A dispatch naming another Mac is refused as in no shared project (409). */
@@ -62,6 +64,55 @@ export type FixtureMac = {
   queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
+};
+
+/** The Armada project's catalog, as `list_features` answers it: areas in their order, each with its features. */
+const ARMADA_FEATURES: FeaturesBody = {
+  project: "armada",
+  areas: [
+    {
+      slug: "pocket",
+      title: "Pocket",
+      features: [
+        {
+          slug: "phone-home",
+          area: "pocket",
+          title: "Phone home",
+          state: "confirmed",
+        },
+        {
+          slug: "job-message-box",
+          area: "pocket",
+          title: "Job message box",
+          state: "seeded",
+        },
+      ],
+    },
+    {
+      slug: "fleet",
+      title: "Fleet",
+      features: [
+        {
+          slug: "slot-pool",
+          area: "fleet",
+          title: "Slot pool",
+          state: "confirmed",
+        },
+        {
+          slug: "restart-preview",
+          area: "fleet",
+          title: "Restart preview",
+          state: "seeded",
+        },
+        {
+          slug: "held-idea",
+          area: "fleet",
+          title: "Held idea",
+          state: "pending",
+        },
+      ],
+    },
+  ],
 };
 
 const MODELS: ModelChoices = {
@@ -203,7 +254,7 @@ function record(
   started: number,
   extra: Partial<SessionRecord> = {},
 ): SessionRecord {
-  return {
+  const made: SessionRecord = {
     id,
     harness: "claude",
     origin: "bridge",
@@ -223,6 +274,14 @@ function record(
       running: true,
     },
     ...extra,
+  };
+  // The project a Job is in is its repository's here, which is what its message box offers features of.
+  return {
+    ...made,
+    hosted: {
+      project: made.manifest_id ?? "armada",
+      ...made.hosted!,
+    },
   };
 }
 
@@ -2216,6 +2275,9 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      features: {
+        armada: ARMADA_FEATURES,
+      },
     },
     [origins.laptop]: {
       name: "laptop",
