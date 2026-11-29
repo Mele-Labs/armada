@@ -3,7 +3,7 @@
 // `SessionRecord` in `./wire`, and nothing here is generated.
 
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
-import type { SessionUpload } from "./wire";
+import type { SessionMode, SessionUpload } from "./wire";
 
 /**
  * One `data:` line of GET /api/live. `resync` means read the lists again. `operator` is what the Operator did with
@@ -218,12 +218,16 @@ export type RepositoriesBody = string[];
 
 /**
  * POST /api/sessions. 201 with the Session the text started; 400 for an unknown repository. `attachments` go with the
- * words as the Job's first message.
+ * words as the Job's first message, and `model`, `effort` and `mode` start the Job on what the phone picked.
  */
 export type DispatchBody = {
   text: string;
   repository: string;
   attachments?: SessionUpload[];
+  /** What the Job's first turn runs on; absent, the Mac's own default. */
+  model?: string;
+  effort?: string;
+  mode?: SessionMode;
 };
 export type DispatchedBody = {
   session: PhoneSession;

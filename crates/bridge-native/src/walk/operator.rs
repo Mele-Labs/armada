@@ -4,7 +4,9 @@
 //! switched on, the status card where nothing needs him: working, its session opened, watching, stopped and restarted, and
 //! a card that comes while the card is folded, waiting in the new-card strip, a Job's plan read in the Review panel over the
 //! page with the Operator's report page listed in it, a Job's build to try, and a question sent with no tag, which the
-//! Operator answers in the talk. Fleet is the mock in `operator/scenes.rs`; a
+//! Operator answers in the talk. Then each project's own Operator: a card, a feed line and the head in its name and accent, the box
+//! naming the Operator his words go to, and on All Fleet's Which project card and the answer under the Operator that gave it.
+//! Fleet is the mock in `operator/scenes.rs`; a
 //! step that names a scene is Fleet speaking first. The key map is the last step's.
 
 use super::{answer, step, Step, Verb};
@@ -33,8 +35,13 @@ const LATE: &str = "That time has passed. Pick a later one.";
 const PLAN_JOB: &str = "Fix the merge line freshness chip";
 /// His question to the Operator with no tag: a talk about no card.
 const QUESTION: &str = "Which Jobs are running now?";
+/// storefront's red main, the card Till holds.
+const RED_MAIN: &str = "storefront's main is red at 9f2c1e0";
+/// His words on All that name no project, and the card Fleet asks with.
+const WHOSE: &str = "Is the coupon fix landed?";
+const WHICH: &str = "Which project is this for?";
 
-pub static STEPS: [Step; 62] = [
+pub static STEPS: [Step; 73] = [
     step("The head: Operator, the red main as a pill, and at the right what the Operator does unasked, by project, since the window is on All", Verb::Look, "button", ACTS),
     step("Its menu has each project as a header with its three values under it: Act then tell, Ask before starting or Only when told, ticked where set", Verb::Open("button", ACTS), "menuitemcheckbox", "Ask before starting"),
     step("A press sets that project's value at once", Verb::Open("menuitemcheckbox", "Ask before starting"), "button", ACTS),
@@ -96,6 +103,17 @@ pub static STEPS: [Step; 62] = [
     step("He asks the Operator a question", Verb::Typed(QUESTION), "textbox", "Message"),
     step("Enter sends it as a talk to the Operator about no card: his words join the talk with no About row, and the card in front stays as it is", Verb::Key("enter"), "region", "Your message"),
     answer("The Operator answers in the talk. The talk now overflows its room, so the card in front folds to one line, as when the Operator says more", "said", "group", "Agent message"),
+    answer("Each project has its own Operator: armada's Pilot in blue, storefront's Till in amber. storefront's red main comes in front: its head band takes Till's amber tint, a hairline of it runs round the card, and Till's mark and name end the band", "operators", "article", RED_MAIN),
+    step("Each line of the feed says whose Operator it is: the round mark in its accent, and its name", Verb::Look, "group", "Operator Pilot"),
+    answer("The window shows storefront: the head is Till's, its mark and name in amber, and the box under the talk is outlined in amber and says Talk to Till", "in-storefront", "heading", "Till"),
+    answer("Back on All, Fleet decides whose Operator hears him: the head says Operator, and the box says Talk to an Operator in Bridge's own hue", "on-all", "heading", "Operator"),
+    step("A press puts the keys in the box", Verb::Press, "textbox", "Message"),
+    step("He asks a question that names no project", Verb::Typed(WHOSE), "textbox", "Message"),
+    step("Enter sends it. On All the words go with no project and no Job open", Verb::Key("enter"), "region", "Your message"),
+    answer("Nothing in his words said whose they were, so Fleet keeps them and asks in a card of its own, with each likely project as an option", "which-project", "article", WHICH),
+    step("Esc gives the keys to the page", Verb::Key("escape"), "article", WHICH),
+    step("2 picks storefront: the card settles, his words go to Till, and the card before it is back in front", Verb::Key("2"), "article", RED_MAIN),
+    answer("Till answers in its own thread, which the talk on All now draws, as the Operator heard from last: each reply stands under Till's mark and name in amber", "till-answers", "group", "Reply from Till"),
     step("The keys: 1 to 4 settle the card with that option, A or Enter its pick, / Discuss, S Snooze, ↓ ↑ or j k bring the next or the last queued card, Esc leaves the box, Next up, a kept idea or a picked card, ⌘Enter shows a card waiting in the strip, Tab moves through the page and Enter or Space presses what it is on", Verb::Look, "heading", "Operator"),
 ];
 

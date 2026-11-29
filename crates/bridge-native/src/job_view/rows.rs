@@ -1249,6 +1249,20 @@ impl JobView {
             .into_any_element()
     }
 
+    /// Over the first of the Operator's words after anything he said: its round mark and its name in its hue, so a reply on All
+    /// is never read as another Operator's. None in a Job's thread, and over the words that follow its own.
+    fn reply_head(&self, ix: usize, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let who = self.beside_in().then(|| self.beside.as_ref()?.who.clone()).flatten()?;
+        let items = self.shown.as_ref().and_then(|job| self.thread(job, cx)).map_or(&[][..], |held| held.items.as_slice());
+        let before = items[..ix.min(items.len())].iter().rev().find_map(|item| match item {
+            // Fleet's notices to the Operator are not drawn in its talk.
+            ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, notice: Some(_), .. } } => None,
+            ThreadItem::Row { row: SessionRow::Message { from, .. } } => Some(matches!(from, SessionVoice::Agent)),
+            _ => None,
+        });
+        (before != Some(true)).then(|| labelled(div().id(SharedString::from(format!("reply-head:{id}"))).flex().child(who.signed(&format!("reply:{id}"), look)), Role::Group, format!("Reply from {}", who.name)).into_any_element())
+    }
+
     /// The person's act: an approval or an answer, drawn as his own bubble on the right (his pick, 13 Nov): a
     /// gold band with the act's glyph and time, what it answers quoted in quiet sans, then his answer.
     fn did(&self, id: &str, act: Act<'_>, at: &ipc::Instant, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
@@ -1357,7 +1371,13 @@ impl JobView {
                 }
                 div().flex().flex_col().child(self.about_row(id, title, cx)).child(words).into_any_element()
             }
-            SessionRow::Message { id, at, from: SessionVoice::Agent, text, .. } => self.agent(id, text, at, page, look, now, window, cx),
+            SessionRow::Message { id, at, from: SessionVoice::Agent, text, .. } => {
+                let words = self.agent(id, text, at, page, look, now, window, cx);
+                match self.reply_head(ix, id, look, cx) {
+                    Some(head) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(head).child(words).into_any_element(),
+                    None => words,
+                }
+            }
             SessionRow::Message { id, at, from: SessionVoice::Session { id: sender, title, .. }, text, notice, .. } => {
                 // At a narrow width the id gives way faster than the title, so the title stays. Squeezed to
                 // fewer than a few characters it leaves the band, and comes back once the band has that much

@@ -138,6 +138,8 @@ impl OperatorPageView {
                     .flex_1()
                     .min_w_0()
                     .child(div().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child(title.clone()))
+                    // Whose Operator the line is: its round mark and its name, in its hue.
+                    .children(self.who_of(entry.operator.as_ref(), look).map(|who| div().flex().py(look.length(token::SPACE_1) / 2.).child(who.signed(&format!("feed-{at}"), look))))
                     .children(said.map(|said| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said)))),
             )
             .child(self.stamp(entry.at.as_str(), None, (token::TEXT_XS, token::FG_SUBTLE, token::WEIGHT_BODY), look, cx));
