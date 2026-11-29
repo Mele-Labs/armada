@@ -162,6 +162,14 @@ pub struct PreviewOffers {
     /// The Macs whose offers this answer leaves out, and why. Since 19 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub left_out: Vec<PreviewLeftOut>,
+    /// A restart is under way, so no row is known to be in the build: each says `in_build` false until it ends.
+    /// Absent when false. Since 28 Nov 2026.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub restarting: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 /// A paired Mac whose ready offers are not in this preview's refresh, and the sentence that says why.

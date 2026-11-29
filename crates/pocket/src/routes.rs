@@ -130,7 +130,13 @@ pub fn router(gateway: Gateway) -> Router {
         .route("/api/mac/terminal", post(mac_terminals::act))
         .route("/api/mac/forget", post(mac_pair_routes::forgotten))
         .route("/api/needs", get(reads::needs))
-        .route("/api/sessions", get(session_routes::sessions).post(session_routes::dispatch))
+        // Past axum's 2 MB default, as far as the signing reads: a dispatch carries the pictures attached to it.
+        .route(
+            "/api/sessions",
+            get(session_routes::sessions)
+                .post(session_routes::dispatch)
+                .layer(DefaultBodyLimit::max(signing::BODY_LIMIT)),
+        )
         .route("/api/sessions/dispatch", post(session_routes::operator_dispatch))
         .route("/api/repositories", get(session_routes::repository_labels))
         .route("/api/sessions/answer", post(session_routes::answer))

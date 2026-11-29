@@ -698,7 +698,8 @@ impl DispatchScreen {
         let plain = self.wait_read.as_ref().is_some_and(|read| read.reading.plain);
         let after = tagged.as_ref().filter(|_| !plain).and_then(|_| self.sheet.read(cx).wait.as_ref().map(live::after_of));
         let named = tagged.filter(|_| plain).map(|tagged| SessionTag { kind: TagKind::Session, id: tagged.id.to_string(), title: tagged.title.to_string(), url: None });
-        let mentions = first_mentions(named, self.sheet.read(cx).tools_held());
+        let held = self.sheet.read(cx);
+        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words)].concat());
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {
@@ -1351,6 +1352,39 @@ mod tests {
         });
         let message = first_message("Fix the login".into(), first_mentions(None, tools), Vec::new(), &[]);
         assert_eq!(message.mentions, [SessionTag { kind: TagKind::Tool, id: "takes".into(), title: "Takes".into(), url: None }]);
+    }
+
+    #[gpui::test]
+    fn a_picked_feature_leaves_in_the_first_message_mentions_while_its_words_are_still_there(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        });
+        let (sheet, cx) = cx.add_window_view(|window, cx| DispatchSheet::new(crate::dispatch::scenes::rest(&[]), window, cx));
+        let message = |sheet: &DispatchSheet, cx: &gpui::App| {
+            let words = sheet.words(cx);
+            first_message(words.clone(), first_mentions(None, [sheet.tools_held(), sheet.features_held(&words)].concat()), Vec::new(), &[])
+        };
+        let held = sheet.update_in(cx, |sheet, window, cx| {
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+            sheet.face.pick(&row);
+            let project = sheet.project().expect("the row's project is chosen");
+            let catalog = vec![crate::dispatch::story::FeatureChoice { title: "Feature catalog".into(), area: "Library".into(), summary: Default::default(), slug: "feature-catalog".into(), kind: crate::dispatch::story::Kind::Feature }];
+            sheet.set_features(project.clone(), catalog, cx);
+            sheet.request.update(cx, |state, cx| state.insert("@Catalog", window, cx));
+            project
+        });
+        // The sheet hears the typing once the update ends, and opens its list; the row is then chosen.
+        sheet.update_in(cx, |sheet, window, cx| sheet.choose_row(0, window, cx));
+        let (words, picked) = sheet.read_with(cx, |sheet, cx| (sheet.words(cx), message(sheet, cx)));
+        assert_eq!(words, "@Feature catalog ", "the pick wrote its words");
+        assert_eq!(picked.mentions, [SessionTag { kind: TagKind::Feature, id: format!("{held}/feature-catalog"), title: "Feature catalog".into(), url: None }]);
+
+        sheet.update_in(cx, |sheet, window, cx| sheet.request.update(cx, |state, cx| state.set_value("Fix the login", window, cx)));
+        let gone = sheet.read_with(cx, |sheet, cx| message(sheet, cx));
+        assert_eq!(gone.text, "Fix the login");
+        assert!(gone.mentions.is_empty(), "the words were taken out, so the tag is not sent: {:?}", gone.mentions);
     }
 
     #[test]

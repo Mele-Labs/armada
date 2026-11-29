@@ -102,6 +102,64 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-dock .armada-button[type="submit"] {
   height: var(--h-title-bar);
 }
+/* What waits to go with the words: a picture as a thumbnail, a file as a tile with its name, each with its own Remove. */
+.armada-tray {
+  display: flex;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) 0;
+  overflow-x: auto;
+}
+.armada-tray__tile {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 112px;
+  height: 56px;
+  padding: var(--space-1) var(--space-2);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+}
+.armada-tray__tile[data-picture] {
+  width: auto;
+  padding: 0;
+  overflow: hidden;
+}
+.armada-tray__picture {
+  display: block;
+  height: 100%;
+  max-width: 96px;
+  min-width: 40px;
+  object-fit: cover;
+}
+.armada-tray__name {
+  padding-right: var(--space-5);
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.armada-tray__kind {
+  color: var(--fg-subtle);
+  font-size: var(--text-2xs);
+}
+/* No hover on a phone, so Remove always shows. */
+.armada-tray__remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-overlay);
+  color: var(--fg-default);
+}
 .pk-body {
   flex: 1;
   min-height: 0;
@@ -190,6 +248,25 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   border-radius: 50%;
   vertical-align: middle;
 }
+/* A list still loading: row-shaped cards in the sunken ground, each ring a beat behind the one above. */
+.pk-loading {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-loading__row {
+  height: var(--space-12);
+  background: var(--bg-sunken);
+}
+.pk-loading__row:nth-child(2)::before {
+  animation-delay: calc(var(--pk-ring-seconds) / -3);
+}
+.pk-loading__row:nth-child(3)::before {
+  animation-delay: calc(var(--pk-ring-seconds) / -1.5);
+}
 @media (prefers-reduced-motion: reduce) {
   .pk-ring::before,
   .armada-calls-card[data-live]::before {
@@ -224,6 +301,18 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   font-size: var(--text-lg);
   line-height: var(--leading-lg);
   font-weight: var(--weight-medium);
+}
+/* Attach, then what is attached, under Dispatch's box. */
+.pk-attach {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  margin-top: var(--space-2);
+}
+.pk-attach .armada-tray {
+  min-width: 0;
+  padding: 0;
 }
 .pk-choices {
   display: grid;
@@ -1669,6 +1758,8 @@ button.pk-send__title {
   z-index: 50;
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
+  /* Without it the one column grows to a long take title, and the close button goes off the screen. */
+  grid-template-columns: minmax(0, 1fr);
   padding-top: env(safe-area-inset-top);
   padding-bottom: var(--pk-inset-bottom, env(safe-area-inset-bottom));
   background: var(--bg-base);
@@ -2411,7 +2502,8 @@ button.pk-send__title {
   --built: var(--status-awaiting-approval);
   --built-bg: var(--status-awaiting-approval-bg);
 }
-[data-built="checking"] {
+[data-built="checking"],
+[data-built="building"] {
   --built: var(--status-running);
   --built-bg: var(--status-running-bg);
 }
@@ -2419,11 +2511,13 @@ button.pk-send__title {
   --built: var(--status-completed-failed);
   --built-bg: var(--status-completed-failed-bg);
 }
-.pk-rv-try__built[data-built="checking"] > svg {
+.pk-rv-try__built[data-built="checking"] > svg,
+.pk-rv-try__built[data-built="building"] > svg {
   animation: pk-turn 1.1s linear infinite;
 }
 @media (prefers-reduced-motion: reduce) {
-  .pk-rv-try__built[data-built="checking"] > svg {
+  .pk-rv-try__built[data-built="checking"] > svg,
+  .pk-rv-try__built[data-built="building"] > svg {
     animation: none;
   }
 }
