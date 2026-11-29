@@ -68,7 +68,7 @@ async fn ran(checkout: &Path) -> String {
 async fn the_report_names_the_untracked_files_origin_main_tracks_and_how_far_behind_main_is() {
     let (_dir, _origin, checkout) = blocked_rig();
     let support = TempDir::new();
-    let report = Building::default().report(Some(&checkout), support.path(), SystemTime::now()).await.expect("a build");
+    let report = Building::default().report(Some(&checkout), support.path(), SystemTime::now(), crate::tests::building::no_gate()).await.expect("a build");
     assert_eq!(report.blocked, Some(CheckoutBlocked { behind: 1, files: vec![IN_THE_WAY.to_string()] }));
 }
 
@@ -79,7 +79,7 @@ async fn a_checkout_level_with_origin_main_is_not_blocked() {
     git(&checkout, &["pull", "--quiet", "--ff-only", "origin", "main"]);
     fs::write(checkout.join("notes.txt"), "mine\n").unwrap();
     let support = TempDir::new();
-    let report = Building::default().report(Some(&checkout), support.path(), SystemTime::now()).await.expect("a build");
+    let report = Building::default().report(Some(&checkout), support.path(), SystemTime::now(), crate::tests::building::no_gate()).await.expect("a build");
     assert_eq!(report.blocked, None);
 }
 

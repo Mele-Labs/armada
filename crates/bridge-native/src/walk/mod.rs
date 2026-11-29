@@ -424,6 +424,13 @@ pub static WALKS: &[Walk] = &[
         steps: &crate::usage_page::walk::STEPS,
     },
     Walk {
+        name: "vitals",
+        title: "Vitals: this Mac against its limits, tile by tile",
+        screen: Screen::Reviews,
+        scenario: "vitals-stall",
+        steps: &crate::vitals::walk::STEPS,
+    },
+    Walk {
         name: "kit",
         title: "Kit: the setup you work with, kind by kind",
         screen: Screen::Reviews,
@@ -2612,6 +2619,22 @@ pub static WALKS: &[Walk] = &[
             answer("Decline forgets the ask here and on Work", "pairing-refused", "button", "Decline"),
             step("The Gateway refused it, and its sentence stands on the card. Confirm and Decline press again", Verb::Open("button", "Decline"), "alert", "Work's ask ran out. Ask again from Work's Settings."),
             step("Confirm pairs the two Macs, and the card leaves the page", Verb::Gone, "button", "Confirm"),
+        ],
+    },
+    Walk {
+        name: "operator-forms",
+        title: "Operator cards with a body: a picture, takes, a table, and none",
+        screen: Screen::Operator,
+        scenario: "jobs-many",
+        steps: &[
+            answer("Four cards come in front, one for each body a card carries. The first is a picture: the drawing in a well under the title, the Operator's read under it, then the options", "forms", "img", "Picture"),
+            step("Its options are rows as on any card, My pick on the first", Verb::Look, "button", "Ship it, Lands today"),
+            step("1 settles it. The next card's takes are its options: a tile each with its picture and the key that picks it, and My pick on the Operator's pick", Verb::Key("1"), "button", "Pick Header, My pick"),
+            step("A hover lifts a tile's frame", Verb::Hover, "button", "Pick Tab bar"),
+            step("2 picks Tab bar and settles the card with the option of that name. The next card holds a table: its columns in a header band, a hairline over each row, each cell in its column", Verb::Key("2"), "table", "Table"),
+            step("A cell cut short has its whole text in its tooltip", Verb::Look, "row", "slot-7"),
+            step("1 settles it. A card with no body draws as it always has: My read, then its options", Verb::Key("1"), "article", "Keep the Pocket Job on Opus?"),
+            step("The keys: on takes, 1 to 3 pick a take, the arrows move between tiles, and Return or Space picks the one with the keys. On any other card 1 to 4 settle its option", Verb::Look, "button", "Keep Opus, Its plan is half done"),
         ],
     },
     Walk {

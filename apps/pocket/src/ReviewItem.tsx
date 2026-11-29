@@ -47,6 +47,7 @@ import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThr
 import type { PreviewOffers, ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
+import { answersItself, ItemForm, Read } from "./ItemForm";
 import { WithKeptStyles } from "./keptStyles";
 import { useArtifacts, partsOf } from "./artifacts";
 import { OnMac, PressCard, WaitingAsk } from "./cards";
@@ -156,6 +157,8 @@ type FormProps = {
   item: ToReviewItem;
   keep: string;
   onSaid: Said;
+  /** The item's form holds takes, which are its options: the plain options are not drawn. */
+  takes?: boolean;
 };
 
 /** Runs an answer, says its refusal, and answers whether it went. */
@@ -440,10 +443,10 @@ function TryCards({
 }
 
 /** A choice, his words, or both, through `answer_waiting`. */
-function AskForm({ mac, item, keep, onSaid }: FormProps) {
+function AskForm({ mac, item, keep, onSaid, takes }: FormProps) {
   const act = item.row.act;
   const choices =
-    act.kind === "answer"
+    act.kind === "answer" && takes !== true
       ? act.options.map((option, choice) => ({
           label: option.label,
           ...(option.description === undefined
@@ -674,10 +677,70 @@ function PressForm({ mac, item, onSaid }: FormProps) {
   }
 }
 
+/** An Operator's card: its options, the first the Operator's pick, each answering it with `operator_answer`. */
+function OperatorForm({ mac, item, onSaid, takes }: FormProps) {
+  const act = item.row.act;
+  const options = act.kind === "answer" ? act.options : [];
+  const id = item.answer.op === "operator_answer" ? item.answer.id : "";
+  return (
+    <>
+      {item.form === undefined && item.read !== undefined ? <Read text={item.read} /> : null}
+      {takes === true || options.length === 0 ? null : (
+        <div className="pk-choices" role="group" aria-label="Options">
+          {options.map((option, at) => {
+            const button = (
+              <Button
+                key={option.label}
+                variant="secondary"
+                onClick={() =>
+                  void tried(
+                    () =>
+                      answersOn(mac.machine).operatorAnswer(
+                        {
+                          id,
+                          answer: "yes",
+                          option: option.label,
+                        },
+                        item.job.id,
+                      ),
+                    mac,
+                    onSaid,
+                  )
+                }
+              >
+                <span className="pk-choice__words">
+                  {at === 0 ? (
+                    <span className="pk-rv__pick" role="img" aria-label="Operator's pick">
+                      <Sparkles size={14} aria-hidden="true" />
+                    </span>
+                  ) : null}
+                  {option.label}
+                  {option.description === undefined ? null : (
+                    <span className="pk-choice__says">{option.description}</span>
+                  )}
+                </span>
+              </Button>
+            );
+            return at === 0 ? (
+              <Tooltip key={option.label} label="The Operator's pick">
+                {button}
+              </Tooltip>
+            ) : (
+              button
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The form an item asks in, by its kind and the operation that answers it. */
-function Form(props: FormProps) {
+function PlainForm(props: FormProps) {
   const { item } = props;
   switch (item.answer.op) {
+    case "operator_answer":
+      return <OperatorForm {...props} />;
     case "answer_items":
       switch (item.kind) {
         case "plan":
@@ -685,7 +748,7 @@ function Form(props: FormProps) {
         case "sketch":
         case "document":
         case "draft":
-          return <ArtifactForm {...props} />;
+          return item.form === undefined ? <ArtifactForm {...props} /> : <Verdict {...props} />;
         case "walk":
           return (
             <>
@@ -709,6 +772,24 @@ function Form(props: FormProps) {
     case "press":
       return <PressForm {...props} />;
   }
+}
+
+/**
+ * The item's form first where it has one, then the plain form under it, so the options keep working. Takes are the
+ * options, so the plain ones are not drawn; a part that answers on its own is the answer to an item the Job answers
+ * with a verdict, so no second Approve is drawn under it.
+ */
+function Form(props: FormProps) {
+  const { item } = props;
+  const form = item.form;
+  if (form === undefined) return <PlainForm {...props} />;
+  const alone = item.answer.op === "answer_items" && answersItself(form.part);
+  return (
+    <>
+      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} onSaid={props.onSaid} />
+      {alone ? null : <PlainForm {...props} takes={form.part.kind === "takes"} />}
+    </>
+  );
 }
 
 /** A Job that says it is done: End job closes it, as the Jobs list's End job does. */
@@ -740,6 +821,7 @@ function EndForm({ mac, item, onSaid }: FormProps) {
 
 /** The forms whose own head names what they ask, so the frame draws no title over them. */
 const HEADED = (item: ToReviewItem) =>
+  item.form === undefined &&
   item.answer.op === "answer_items" &&
   (item.kind === "sketch" || item.kind === "document" || item.kind === "draft");
 

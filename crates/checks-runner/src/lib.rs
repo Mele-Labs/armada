@@ -70,7 +70,7 @@ mod width;
 #[cfg(test)]
 mod tests;
 
-pub use build_slots::{build_cap, compiler_running, keep, offer, offered, BuildSlots, Settled};
+pub use build_slots::{build_cap, compiler_running, keep, offer, offered, BuildSlots, CompilerPool, Settled};
 pub use failing::{failing_tests, failing_tests_in};
 pub use matched::{one_test_count, one_test_ran, OneTestRan};
 pub use named::{one_test_in, tests_in, touched_run, touched_run_with, OneTestRefused, TouchedRun};
@@ -86,7 +86,7 @@ pub use run::{
 };
 pub use serving::Served;
 pub use slots::{
-    already_held, machine_reading, CheckSlots, GateLimits, Held, InUse, LoadWindow, Reading, Short, Waits, AHEAD_ENV,
+    already_held, machine_reading, CheckSlots, GateLimits, Held, InUse, LoadWindow, Reading, Short, Standing, Waits, AHEAD_ENV,
     HELD_ENV,
 };
 pub use touched::{touched, Touched};
