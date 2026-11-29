@@ -166,7 +166,9 @@ async fn fake_fleet_with(seen: Seen, start_status: u16, message_status: u16, row
                         format!(r#"{{"code":"x","message":"That Job has ended.","run_id":"r","fields":{{}},"chain":["{SECRET}"]}}"#),
                     ),
                 }
-            }),
+            })
+            // Fleet takes a message with its pictures up to 64 MB.
+            .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/sessions/ask/answer",
@@ -435,6 +437,25 @@ async fn dispatch_starts_a_session_on_the_manifest_the_label_maps_to() {
     assert_eq!(seen.len(), 2, "{seen:?}");
     assert_eq!(seen[0], ("/sessions/start".to_string(), r#"{"manifest_id":"m2","request":"Fix the thing","project":"shop"}"#.to_string()));
     assert_eq!(seen[1], ("/sessions/message".to_string(), r#"{"session_id":"s9","text":"Fix the thing"}"#.to_string()));
+}
+
+#[tokio::test]
+async fn a_screenshot_past_two_megabytes_reaches_the_job_from_dispatch_and_from_its_message_box() {
+    let (app, seen) = rig().await;
+    // A phone screenshot in base64 runs past axum's 2 MB default.
+    let picture = "A".repeat(3 * 1024 * 1024);
+    let attached = format!(r#"[{{"name":"IMG_0001.png","media_type":"image/png","data":"{picture}"}}]"#);
+    let dispatch = format!(r#"{{"text":"Look at this","repository":"notes","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions", &dispatch).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let message = format!(r#"{{"session_id":"s9","text":"And this","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions/message", &message).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "the start and both messages");
+    // The dispatch's pictures go with its words as the Job's first message.
+    assert_eq!(seen[1], ("/sessions/message".to_string(), format!(r#"{{"session_id":"s9","text":"Look at this","attachments":{attached}}}"#)));
+    assert_eq!(seen[2], ("/sessions/message".to_string(), message));
 }
 
 #[tokio::test]

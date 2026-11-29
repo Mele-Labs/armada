@@ -527,8 +527,8 @@ export function SessionComposer({
     },
   );
   const { text, files } = draft;
-  // A bare box is a text-only one, drawn on a single row.
-  const textOnly = textOnlyAsked || bare;
+  // A bare box is a text-only one, drawn on a single row, unless it takes files too: a phone's message box.
+  const textOnly = textOnlyAsked || (bare && !attachOnly);
   const setFiles = (next: (was: ComposerFile[]) => ComposerFile[]) =>
     setDraft((was) => ({
       ...was,
@@ -1211,7 +1211,7 @@ export function SessionComposer({
         />
       )}
       <div className="armada-session-composer__field">
-        {spacious && held && !bare ? (
+        {held && (bare ? attachOnly : spacious) ? (
           <AttachmentTray
             files={files}
             drawn={drawn}

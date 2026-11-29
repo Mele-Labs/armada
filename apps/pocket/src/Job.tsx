@@ -95,6 +95,7 @@ import {
   type OpenDraft,
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
+import { uploadsOf } from "./uploads";
 
 const NONE: readonly never[] = [];
 const NOBODY = () => undefined;
@@ -1054,12 +1055,18 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     onRemoveDrawn={NOBODY}
                     draftKey={keep("message")}
                     onSend={(sent) =>
-                      run(() =>
-                        acts.message({
+                      run(async () => {
+                        const attachments = await uploadsOf(sent.files);
+                        await acts.message({
                           session_id: id,
                           text: sent.text.trim(),
-                        }),
-                      )
+                          ...(attachments.length === 0
+                            ? {}
+                            : {
+                                attachments,
+                              }),
+                        });
+                      })
                     }
                   />
                 </div>
