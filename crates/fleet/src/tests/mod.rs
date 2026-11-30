@@ -356,6 +356,7 @@ mod thread_view;
 mod merge_line_view;
 mod walk_question;
 mod walk_steps;
+mod window_port;
 mod worktrees_kept;
 mod studio_pictures;
 mod studio_runs;
