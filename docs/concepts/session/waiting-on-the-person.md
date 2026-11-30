@@ -36,6 +36,7 @@ The reply to a timed-out question says so, and tells the agent not to ask it aga
 So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
 On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
 `answer_waiting` sends the Job `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends, and that line clears the question it names and no other.
+His answer to an item titled with the question, `Re: <question>`, clears it too: on 30 Nov a Job listed its timed-out questions again, he answered those, and the originals came back once Fleet listed them.
 **Where he answers by buttons it refuses a question with no options, or more than four** (`fleet.session_waiting_options`), naming the item and telling the agent to ask it with two to four options, its pick first and a cost on each.
 A question is an item with no `approves`, no `steps` and no act but `answer`; a run, a pull request, a message and a procedure need no options (`ways_checking.rs`).
 **It refuses an item that asks and is not worded as a question** (`fleet.session_waiting_question`), naming the item (the owner, 19 Nov 2026).

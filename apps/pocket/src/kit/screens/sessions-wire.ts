@@ -944,9 +944,10 @@ export const lapsedAnswerText = (
 ): string =>
   answers.map((one) => `${LAPSE_ANSWER} "${one.question}": ${one.chosen.join(", ")}`).join("\n");
 
-/** Whether `text`, a message of his, answers `question`: one of its lines opens as `lapsedAnswerText` words it. */
+/** Whether `text`, a message of his, answers `question`: one of its lines opens as `lapsedAnswerText` words it, or it is his answer to an item titled with the question (`Re: <question>`). */
 const answersQuestion = (text: string, question: string): boolean =>
-  text.split("\n").some((line) => line.startsWith(`${LAPSE_ANSWER} "${question}": `));
+  text.split("\n").some((line) => line.startsWith(`${LAPSE_ANSWER} "${question}": `)) ||
+  text.split("\n")[0]?.trimEnd() === `Re: ${question}`;
 
 /**
  * The questions of every ask that nobody answered in time, that was skipped, or that was kept (because
@@ -965,7 +966,7 @@ export function lapsedOf(rows: readonly WireRow[]): Session["lapsed"] {
   for (let at = rows.length - 1; at >= 0; at -= 1) {
     const row = rows[at]!;
     if (row.kind === "message" && row.from.kind === "you") {
-      if (row.text.startsWith(LAPSE_ANSWER)) answered.push(row.text);
+      answered.push(row.text);
       said = true;
       continue;
     }

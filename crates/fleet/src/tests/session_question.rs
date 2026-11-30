@@ -512,3 +512,38 @@ async fn a_question_nobody_answers_in_the_hold_is_in_to_review_and_answering_it_
     let left: Vec<String> = listed(&after).into_iter().map(|item| item.row.text).collect();
     assert_eq!(left, ["Which size?"], "the question not yet answered still stands");
 }
+
+/// The owner, 30 Nov 2026: "now a bunch of jobs are showing questions I answered". A Job listed its timed-out
+/// questions again as items, he answered those (`Re: <question>`), and once Fleet listed the originals they stood.
+/// **His answer to an item titled with the question answers it**, as the deck's line does.
+#[tokio::test]
+async fn a_question_nobody_answered_in_time_is_cleared_by_his_answer_to_an_item_that_asked_it_again() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let fleet = Arc::clone(&rig.fleet);
+    let session = id.as_str().to_string();
+    let held = tokio::spawn(async move { fleet.session_permission(&session, asking()).await });
+    waiting_on(&rig, &id).await;
+    assert!(matches!(held.await.unwrap().unwrap(), RunOrNot::Deny { .. }), "nobody answered in the hold");
+
+    Arc::clone(&rig.fleet)
+        .send_session_message(ipc::SendSessionMessage {
+            session_id: id.clone(),
+            text: "Re: Which toppings?\nham\nThis settles the item, so Fleet took it off your waiting list.".into(),
+            attachments: Vec::new(),
+            mentions: Vec::new(),
+            sketches: Vec::new(),
+        })
+        .await
+        .expect("sent");
+
+    let list = rig.fleet.list_to_review(None).await.expect("listed");
+    let left: Vec<String> = list
+        .groups
+        .iter()
+        .flat_map(|group| group.items.iter())
+        .filter(|item| item.job.id == id && item.row.source == ipc::WaitingSource::LapsedAsk)
+        .map(|item| item.row.text.clone())
+        .collect();
+    assert_eq!(left, ["Which size?"], "the answered question is gone, the other stands");
+}

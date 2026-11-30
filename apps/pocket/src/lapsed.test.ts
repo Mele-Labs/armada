@@ -100,4 +100,15 @@ describe("lapsedOf", () => {
       ]),
     ).toBeUndefined();
   });
+
+  it("takes his answer to an item that asked the question again as its answer", () => {
+    expect(
+      lapsedOf([
+        kept,
+        his("Re: Which sign-in methods?\nNo"),
+      ])?.questions.map((left) => left.question),
+    ).toEqual([
+      "Where can secrets come from?",
+    ]);
+  });
 });

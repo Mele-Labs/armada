@@ -70,10 +70,13 @@ pub(crate) fn answer_line(question: &str, answer: &str) -> String {
     format!("{ANSWERED_LATER} \"{question}\": {answer}")
 }
 
-/// Whether `text`, a message of his, answers `question`: one of its lines opens as the Job page's deck words it.
+/// Whether `text`, a message of his, answers `question`: one of its lines opens as the Job page's deck words it, or
+/// it is his answer to an item titled with the question (`Re: <question>`, as `answer_waiting` words it). On 30 Nov
+/// 2026 a Job listed its three timed-out questions again as items, he answered those, and the originals stood.
 fn answers(text: &str, question: &str) -> bool {
     let opening = answer_line(question, "");
     text.lines().any(|line| line.starts_with(opening.as_str()))
+        || text.lines().next().is_some_and(|first| first.trim_end() == format!("Re: {question}"))
 }
 
 /// The questions of every ask that nobody answered in time, that was refused, or that was kept (because he was
@@ -90,9 +93,7 @@ pub(crate) fn lapsed_asks(rows: &[SessionRow]) -> Vec<LapsedOne> {
     for row in rows.iter().rev() {
         match row {
             SessionRow::Message { from: SessionVoice::You, text, .. } => {
-                if text.starts_with(ANSWERED_LATER) {
-                    answered.push(text);
-                }
+                answered.push(text);
                 said = true;
             }
             SessionRow::Ask { id, at: since, ask, state, .. } if !ask.questions.is_empty() => {
