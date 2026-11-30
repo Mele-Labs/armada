@@ -3008,10 +3008,11 @@ describe("a Job's artifacts on the phone", {
       await open(SKETCH);
       await vi.waitFor(() => expect(states()).toEqual(DRAWN));
       expect(host.querySelector(".armada-sketch")).toBeNull();
+      // The pictures are read at once, so they reach the Mac in any order; the page draws them in the scene's.
       expect(
-        reads("/api/sessions/artifacts/prototype/picture").map((one) =>
-          new URL(one.target, STUDIO).searchParams.get("state"),
-        ),
+        reads("/api/sessions/artifacts/prototype/picture")
+          .map((one) => new URL(one.target, STUDIO).searchParams.get("state"))
+          .sort(),
       ).toEqual([
         "first-case",
         "marked",
