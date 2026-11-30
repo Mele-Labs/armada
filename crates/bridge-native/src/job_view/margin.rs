@@ -44,6 +44,9 @@ pub(super) struct Margin {
     pub scroll: gpui::ScrollHandle,
     /// The thread to bring into view once the margin is drawn at the width it stands at.
     pub reach: std::cell::RefCell<Option<String>>,
+    /// The threads he pressed Make this change on, until the agent answers: Fleet's answer to the press leaves the
+    /// thread as it stood.
+    pub asked: std::collections::HashSet<String>,
 }
 
 /// A comment begun on a passage.
@@ -65,6 +68,8 @@ enum Typed {
 enum Sent {
     New,
     Reply(String),
+    /// Make this change on the thread.
+    Asked(String),
     Nothing,
 }
 
@@ -87,12 +92,21 @@ fn reply_key(job: &str, page: &str, thread: &str) -> String {
     format!("margin-reply:{job}:{page}:{thread}")
 }
 
+/// A page's file name under `.armada/documents/`, as Fleet cuts it (`page_name`). A round of margin talk names its page
+/// so (`ThreadMargin::page`), where the page itself is named by Fleet's copy of it, a path.
+pub(crate) fn page_file(page: &str) -> &str {
+    const DOCUMENTS: &str = "/.armada/documents/";
+    page.rsplit_once(DOCUMENTS).map(|(_, under)| under).or_else(|| page.strip_prefix(DOCUMENTS.trim_start_matches('/'))).unwrap_or(page)
+}
+
 /// The rounds of talk on page `page` the Job's thread holds: what changes when Fleet says its threads moved.
 pub(super) fn stamp_of(items: &[ThreadItem], page: &str) -> String {
     items
         .iter()
         .filter_map(|item| match item {
-            ThreadItem::Margin(card) if card.page == page => Some(format!("{}\u{1f}{}\u{1f}{}", card.id, card.summary, card.waits_on_you)),
+            // A round names the page by its file name, and the reader by Fleet's copy of it (his note of 30 Nov: an edit the
+            // agent suggested never reached the sheet's margin).
+            ThreadItem::Margin(card) if card.page == page || card.page == page_file(page) => Some(format!("{}\u{1f}{}\u{1f}{}", card.id, card.summary, card.waits_on_you)),
             _ => None,
         })
         .collect::<Vec<_>>()
@@ -263,6 +277,8 @@ impl JobView {
                 let Some(held) = self.reader_mut(id, name) else { return };
                 held.margin.replies.extend(made);
                 held.margin.replies.retain(|thread, _| open.contains(thread));
+                // An edit suggested, an answer or a settle is the agent's answer to the ask, and the thread shows it.
+                held.margin.asked.retain(|thread| read.threads.iter().any(|one| one.id == *thread && one.state == MarginState::Open));
                 held.margin.threads = read.threads;
                 held.margin.said = None;
                 if held.margin.on.as_ref().is_some_and(|on| !open.contains(on)) {
@@ -367,6 +383,7 @@ impl JobView {
                 let sent = if typed.is_some() { Sent::Reply(thread.to_string()) } else { Sent::Nothing };
                 (MarginAct::Settle { outcome: typed }, sent)
             }
+            MarginAct::MakeChange => (MarginAct::MakeChange, Sent::Asked(thread.to_string())),
             other => (other, Sent::Nothing),
         };
         let newest = self.reader_page(id, name).map_or(1, |tab| tab.read(cx).shown());
@@ -443,6 +460,11 @@ impl JobView {
                         area.update(cx, |area, cx| area.set_value(String::new(), window, cx));
                     }
                     self.keep_words(&reply_key(id, &page, thread), "", cx);
+                }
+                Sent::Asked(thread) => {
+                    if let Some(held) = self.reader_mut(id, name) {
+                        held.margin.asked.insert(thread.clone());
+                    }
                 }
                 Sent::Nothing => {}
             }
@@ -633,7 +655,7 @@ impl JobView {
 mod tests {
     use gpui::{px, size, Bounds, Modifiers, Pixels, Role};
 
-    use super::super::parts_fold::{drawn, redraw, rooted_job};
+    use super::super::parts_fold::{drawn, redraw, rooted_job, rooted_job_with};
 
     /// Every place a `role` named `name` is drawn, the latest last.
     fn all_of(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> Vec<Bounds<Pixels>> {
@@ -872,6 +894,110 @@ mod tests {
             assert_eq!(outcome("m2"), Some((ipc::MarginState::Settled, Some("Quiet until my work start".to_string()))), "the box's words are the outcome");
             assert!(!marked(view, "m1") && !marked(view, "m2"), "a settled thread marks nothing in the page");
         });
+    }
+
+    /// The first thread's quote, which names it.
+    const FIRST: &str = "Thread on \u{201c}Notices that arrive wait until 9:00 and come in as one digest\u{201d}";
+
+    /// The place thread `label` is drawn, and whether a `role` named `name` is drawn in it.
+    fn in_thread(cx: &mut gpui::VisualTestContext, label: &str, role: Role, name: &str) -> bool {
+        let Some(thread) = all_of(cx, Role::Group, label).pop() else { return false };
+        all_of(cx, role, name).into_iter().any(|one| thread.contains(&one.center()))
+    }
+
+    #[gpui::test]
+    fn in_the_sheet_make_this_change_shows_the_thread_as_asked_until_the_edit_comes(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        assert!(!in_thread(cx, FIRST, Role::Status, "Asked for the change"), "nothing is asked yet");
+        let thread = all_of(cx, Role::Group, FIRST).pop().expect("the first thread is drawn");
+        let change = all_of(cx, Role::Button, "Make this change").into_iter().find(|button| thread.contains(&button.center())).expect("its Make this change");
+        cx.simulate_click(change.center(), Modifiers::none());
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
+        assert!(in_thread(cx, FIRST, Role::Status, "Asked for the change"), "the thread says the request went");
+        // The agent's suggest_edit, as Fleet keeps it: the thread holds the edit, and the line gives way to it.
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        view.update_in(cx, |view, window, cx| {
+            let kept = view.row_tabs.get_mut("plan-job").and_then(|tabs| tabs.mock_margin.get_mut("quiet")).expect("the mock Fleet holds the page's threads");
+            let m1 = kept.threads.iter_mut().find(|one| one.id == "m1").expect("m1");
+            m1.suggestion = Some(ipc::MarginSuggestion { struck: "9:00".into(), added: "8:00".into(), at: ipc::Instant::carried("2026-11-30T10:00:00Z"), decided: None });
+            m1.state = ipc::MarginState::Suggested;
+            view.margin_fetch(&id, &name, window, cx);
+        });
+        redraw(cx);
+        assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "the edit waits for his Accept");
+        assert!(!in_thread(cx, FIRST, Role::Status, "Asked for the change"), "and the thread no longer says it was asked");
+    }
+
+    /// Fleet's copy of the quiet hours page, as a real Fleet names it: the page's card and the item that asks name it by
+    /// this path, and a round of margin talk by its file name alone (`ThreadMargin::page`).
+    const KEPT: &str = "/fleet/documents/plan-job/.armada/documents/quiet";
+
+    #[gpui::test]
+    fn in_the_sheet_an_edit_the_agent_suggests_shows_in_the_margin_without_closing_the_sheet(cx: &mut gpui::TestAppContext) {
+        let asks_at_kept = |jobs: &mut Vec<ipc::SessionRecord>| {
+            jobs.iter_mut().flat_map(|job| job.waiting_for.iter_mut()).filter(|item| item.id == "document:quiet").for_each(|item| item.id = format!("document:{KEPT}"));
+        };
+        // His Make this change on m1 is a round Fleet keeps, named by the page's file name.
+        let cards_at_kept = |threads: &mut std::collections::HashMap<String, ipc::JobThread>| {
+            let thread = threads.get_mut("plan-job").expect("the planning Job's thread");
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::Document(card) = item {
+                    card.id = card.id.replacen("document:quiet", &format!("document:{KEPT}"), 1);
+                    card.page = KEPT.into();
+                }
+            }
+            thread.items.push(ipc::ThreadItem::Margin(ipc::ThreadMargin {
+                id: "margin:4".into(),
+                replaces: None,
+                at: ipc::Instant::carried("2026-11-30T09:00:00Z"),
+                page: "quiet".into(),
+                title: "Quiet hours for notices".into(),
+                kind: ipc::MarginRoundKind::Change,
+                summary: "You asked for a change".into(),
+                waits_on_you: false,
+                threads: vec!["m1".into()],
+                notes: Vec::new(),
+            }));
+        };
+        let (view, cx) = rooted_job_with(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), asks_at_kept, cards_at_kept);
+        view.update_in(cx, |view, window, cx| view.margin_open(KEPT, None, None, window, cx));
+        redraw(cx);
+        let name = super::super::reader::reader_id(super::RowKind::Document, KEPT);
+        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), name.clone())), "the sheet holds the page's margin");
+        let state = |view: &super::JobView| view.reader_of("plan-job", &name).and_then(|held| held.margin.threads.iter().find(|one| one.id == "m1").map(|one| one.state));
+        assert_eq!(view.read_with(cx, |view, _| state(view)), Some(ipc::MarginState::Answered), "m1 is drawn as Fleet first read it");
+        // The agent's suggest_edit, as Fleet keeps it and publishes it: the thread holds the edit, and the round's line moves.
+        view.update(cx, |view, cx| {
+            let kept = view.row_tabs.get_mut("plan-job").and_then(|tabs| tabs.mock_margin.get_mut(KEPT)).expect("the mock Fleet holds the page's threads");
+            let m1 = kept.threads.iter_mut().find(|one| one.id == "m1").expect("m1");
+            m1.suggestion = Some(ipc::MarginSuggestion { struck: "9:00".into(), added: "8:00".into(), at: ipc::Instant::carried("2026-11-30T10:00:00Z"), decided: None });
+            m1.state = ipc::MarginState::Suggested;
+            let thread = view.mock.get_mut("plan-job").expect("the Job's thread");
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::Margin(card) = item {
+                    if card.id == "margin:4" {
+                        card.summary = "A change waits for your Accept".into();
+                        card.waits_on_you = true;
+                    }
+                }
+            }
+            thread.version += 1;
+            cx.notify();
+        });
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
+        assert_eq!(view.read_with(cx, |view, _| state(view)), Some(ipc::MarginState::Suggested), "the margin read the page's threads again");
+        assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "and m1 shows the edit with its Accept");
+    }
+
+    #[test]
+    fn a_round_names_its_page_by_the_file_name_of_fleets_copy() {
+        assert_eq!(super::page_file(KEPT), "quiet");
+        assert_eq!(super::page_file(".armada/documents/quiet-hours.html"), "quiet-hours.html");
+        assert_eq!(super::page_file("quiet"), "quiet");
     }
 
     #[gpui::test]

@@ -30,6 +30,7 @@ mod claim_waits;
 mod moving;
 mod slot_wait;
 pub(crate) use moving::{moving_said, name_of};
+pub(crate) use margin::page_file;
 mod cards;
 pub(crate) mod composer;
 mod deck;

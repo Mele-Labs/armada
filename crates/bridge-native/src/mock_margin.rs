@@ -6,7 +6,7 @@ use ipc::{Instant, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginState
 /// The threads the mock Fleet holds on page `page` of Job `job`: the quiet hours page's, and none on any other.
 pub fn threads(job: &str, page: &str) -> MarginThreads {
     let none = || MarginThreads { session_id: SessionId::carried(job), document: page.to_string(), threads: Vec::new() };
-    if page != "quiet" {
+    if crate::job_view::page_file(page) != "quiet" {
         return none();
     }
     match ipc::decode::<MarginThreads>("MarginThreads", include_bytes!("../fixtures/planning-quiet-margin.json")) {

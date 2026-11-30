@@ -19,6 +19,8 @@ use crate::look::{token, Look, Token};
 /// The acts whose keys the chips under a comment and on the held bar show, as he has them bound.
 const SEND_NOW: &str = "send_message";
 const SEND_HELD: &str = "margin_send_held";
+/// Under a thread he pressed Make this change on, until the agent answers.
+const ASKED: &str = "Asked for the change";
 
 /// The margin's width, where it stands beside the page.
 pub(super) fn margin_width(look: &Look) -> gpui::Pixels {
@@ -463,11 +465,15 @@ impl JobView {
                 .when(!empty, |frame| frame.child(self.margin_send_row(id, name, &key, Some(&one.id), busy, look, cx)))
         });
 
+        // Fleet's answer to Make this change leaves the thread as it stood, so the thread says the ask went until the agent answers.
+        let asked = margin.asked.contains(&one.id);
+        let asked_line = asked.then(|| labelled(small(look, token::FG_MUTED, ASKED).id(SharedString::from(format!("margin-asked:{key}"))), Role::Status, ASKED));
+
         // Make this change and Settle stand in the same place on every thread.
         let act = |change: bool| {
             let (job, reader, thread) = (id.clone(), name.to_string(), one.id.clone());
             let (said, tone, tooltip) = if change { ("Make this change", Tone::Secondary, "Ask the agent to change the page") } else { ("Settle", Tone::Ghost, "Close this thread and keep what came of it in Decisions") };
-            let live = !busy && !(change && pending.is_some());
+            let live = !busy && !(change && (pending.is_some() || asked));
             labelled(
                 button(look, SharedString::from(format!("margin-{}:{key}", if change { "change" } else { "settle" })), said, tone, false, None, live)
                     .tooltip(tip(tooltip))
@@ -504,6 +510,7 @@ impl JobView {
                 .children(gone)
                 .children(lines)
                 .children(suggestion)
+                .children(asked_line)
                 .children(reply)
                 .child(acts),
             Role::Group,
