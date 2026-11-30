@@ -39,6 +39,7 @@ pub enum Section {
     Navigation,
     Commands,
     Run,
+    Projects,
     Repositories,
     Jobs,
     Pulls,
@@ -52,12 +53,13 @@ pub enum Section {
 }
 
 /// Every block in the order the palette draws them, the empty ones included.
-pub const SECTION_ORDER: [Section; 11] = [
+pub const SECTION_ORDER: [Section; 12] = [
     Section::Page,
     Section::Context,
     Section::Navigation,
     Section::Commands,
     Section::Run,
+    Section::Projects,
     Section::Repositories,
     Section::Jobs,
     Section::Pulls,
@@ -75,6 +77,7 @@ impl Section {
             Section::Navigation => "Navigation".into(),
             Section::Commands => "Commands".into(),
             Section::Run => "Run in the checkout".into(),
+            Section::Projects => "Projects".into(),
             Section::Repositories => "Repositories".into(),
             Section::Jobs => "Jobs".into(),
             Section::Pulls => "Pull requests".into(),
@@ -253,6 +256,30 @@ pub fn setting_entries(items: &[Item]) -> Vec<Entry> {
             ended: false,
         })
         .collect()
+}
+
+/// The projects the title bar's picker lists, one row each, found while something is typed: his own, the copies
+/// of another Mac's with the picker's `from <Mac>`, then the repositories in no project. A row's id carries its
+/// place in the picker's order, which `scope_to` takes.
+pub(crate) fn project_entries(cx: &App) -> Vec<Entry> {
+    let Some(bar) = crate::titlebar::live(cx) else { return Vec::new() };
+    let face = &bar.read(cx).face;
+    let macs = crate::pairing::macs(cx);
+    let row = |id: String, label: &str, icon: &'static str, under: Option<String>| Entry {
+        id,
+        section: Section::Projects,
+        label: label.into(),
+        icon: Some(icon),
+        shortcut: None,
+        aliases: Vec::new(),
+        meta: None,
+        typed_only: true,
+        value: under,
+        ended: false,
+    };
+    let projects = face.listed().map(|(at, project, mac)| row(format!("nav:project:{at}"), &project.name, "layers", mac.map(|mac| crate::titlebar::from_said(macs, mac))));
+    let lone = face.lone().into_iter().filter_map(|at| face.repositories.get(at).map(|one| row(format!("nav:repository:{at}"), &one.name, "git-branch", None)));
+    projects.chain(lone).collect()
 }
 
 /// Go to, in the title bar's order: Kit and Vitals are their own acts, and Usage and Vitals are offered only where the app holds them.
@@ -901,6 +928,7 @@ impl Palette {
         entries.extend(kit_entries());
         entries.extend(usage_entry(cx));
         entries.extend(place_entries());
+        entries.extend(project_entries(cx));
         entries.extend(fold_commands(list));
         entries.extend(move_command(list, cx));
         entries.extend(move_project_command(list, cx));
@@ -1461,6 +1489,18 @@ impl Palette {
                         list.open_project_picker(vec![id], at, true, back, window, cx);
                     }
                 });
+            }
+            ("run", None) if entry.id.starts_with("nav:project:") || entry.id.starts_with("nav:repository:") => {
+                self.memory.used(&entry.id);
+                self.keep(cx);
+                self.close(window, cx);
+                let (project, at) = match entry.id.strip_prefix("nav:project:") {
+                    Some(at) => (true, at),
+                    None => (false, entry.id.trim_start_matches("nav:repository:")),
+                };
+                if let (Ok(at), Some(bar)) = (at.parse::<usize>(), crate::titlebar::live(cx)) {
+                    bar.update(cx, |bar, cx| bar.scope_to(project.then_some(at), (!project).then_some(at), cx));
+                }
             }
             ("run", None) if entry.id == "nav:usage" => {
                 self.memory.used(&entry.id);
@@ -2517,7 +2557,7 @@ mod tests {
     fn the_blocks_stand_in_the_order_the_contract_gives() {
         assert_eq!(
             SECTION_ORDER.map(|section| section.title(Some("Fix the chip"))),
-            ["Page", "Fix the chip", "Navigation", "Commands", "Run in the checkout", "Repositories", "Jobs", "Pull requests", "Issues", "Tasks", "Settings"],
+            ["Page", "Fix the chip", "Navigation", "Commands", "Run in the checkout", "Projects", "Repositories", "Jobs", "Pull requests", "Issues", "Tasks", "Settings"],
         );
         assert_eq!(Section::Context.title(None), "Nothing focused");
     }
