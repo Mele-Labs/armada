@@ -56,7 +56,14 @@ where
                     "subagent" => (ipc::RunningKind::Subagent, said("description").or(said("type"))),
                     _ => (ipc::RunningKind::BackgroundTask, said("task").or(said("command"))),
                 };
-                ipc::RunningWork { kind, what: what.unwrap_or(&one.target).to_string(), since: ipc::Instant::carried(one.since.as_str()) }
+                let pid = if kind == ipc::RunningKind::BackgroundTask { said("pid").and_then(|pid| pid.parse().ok()) } else { None };
+                ipc::RunningWork {
+                    kind,
+                    id: one.target.clone(),
+                    pid,
+                    what: what.unwrap_or(&one.target).to_string(),
+                    since: ipc::Instant::carried(one.since.as_str()),
+                }
             })
             .collect()
     }

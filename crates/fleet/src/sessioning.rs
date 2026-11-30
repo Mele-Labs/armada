@@ -1565,6 +1565,10 @@ where
         self.process_stopped(caller, stop).await
     }
 
+    async fn stop_running(self: Arc<Self>, stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        self.running_stopped(stop).await
+    }
+
     async fn get_session_usage(
         &self,
         session_id: ipc::SessionId,

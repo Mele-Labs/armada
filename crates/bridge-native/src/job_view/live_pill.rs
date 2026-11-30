@@ -247,7 +247,7 @@ mod tests {
             let one = jobs.iter_mut().find(|one| one.id.as_str() == JOB).expect("the folds' Job");
             one.mark = Some(ipc::JobMark { state: ipc::JobState::Idle, lamp: ipc::JobLamp::Idle, group: ipc::JobGroup::Held });
             one.hosted = None;
-            one.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, what: "Break down develop folder by project".into(), since: ipc::Instant::carried("2026-11-16T16:40:10Z") }];
+            one.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "Break down develop folder by project".into(), since: ipc::Instant::carried("2026-11-16T16:40:10Z") }];
         });
         assert_eq!(drawn_like(cx, Role::Region, "Running now").len(), 1, "the running card stands for the task");
         view.update(cx, |view, cx| {

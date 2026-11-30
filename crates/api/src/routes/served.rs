@@ -250,6 +250,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/stop_process",
     },
     Route {
+        operation: "stop_running",
+        method: "POST",
+        path: "/sessions/stop_running",
+    },
+    Route {
         operation: "get_usage_summary",
         method: "GET",
         path: "/usage/summary",

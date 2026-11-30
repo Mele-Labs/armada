@@ -699,6 +699,16 @@ export type RunningKind =
  */
 export type RunningWork = {
   kind: RunningKind;
+  /**
+   * The agent's own id for it: the subagent's agent id or the background task's id. What
+   * `stop_running` names.
+   */
+  id: string;
+  /**
+   * The process running a background command, where Fleet found the one writing the task's
+   * output. Absent for a subagent, and where none was found.
+   */
+  pid?: number;
   /** What it is: the subagent's description or the task's own title, else its target. */
   what: string;
   /** When it began. */

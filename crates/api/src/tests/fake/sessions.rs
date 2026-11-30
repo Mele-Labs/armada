@@ -1036,6 +1036,10 @@ impl Sessions for FakeDaemon {
         Ok(ipc::ProcessStopped { pid: stop.pid.unwrap_or(0), command: String::new() })
     }
 
+    async fn stop_running(self: std::sync::Arc<Self>, _stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        Ok(ipc::RunningStopped::Asked {})
+    }
+
     async fn get_session_usage(
         &self,
         _session_id: ipc::SessionId,

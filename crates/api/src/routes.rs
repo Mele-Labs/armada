@@ -296,6 +296,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/usage", get(crate::sessions::get_session_usage::<D>))
         .route("/sessions/system", get(crate::sessions::get_session_system::<D>))
         .route("/sessions/stop_process", post(crate::sessions::stop_process::<D>))
+        .route("/sessions/stop_running", post(crate::sessions::stop_running::<D>))
         .route("/usage/summary", get(crate::sessions::get_usage_summary::<D>))
         .route("/usage/spent", get(crate::sessions::get_usage_spent::<D>))
         .route("/usage/waste", get(crate::sessions::get_usage_waste::<D>))
