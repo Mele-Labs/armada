@@ -80,6 +80,7 @@ mod gate;
 mod job_of_its_own;
 mod job_piece_keeping;
 mod handing;
+mod carrying;
 pub(crate) mod handoff_answers;
 pub(crate) mod replacing;
 pub(crate) mod linking;
