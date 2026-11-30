@@ -161,13 +161,14 @@ mod tests {
     }
 
     #[test]
-    fn a_limits_key_the_map_does_not_name_goes_at_the_end_of_the_last_group() {
+    fn a_limits_key_the_map_does_not_name_is_left_to_tuning() {
         let list = SettingsList { path: String::new(), refused: None, settings: vec![setting("limits.zebra"), setting("limits.dronesAtOnce"), setting("limits.portBlockGranule")] };
         let groups = grouped(&list);
         let names: Vec<&str> = groups.iter().map(|(group, _)| group.name).collect();
         assert_eq!(names, ["At once", "Ports"]);
         let ports: Vec<&str> = groups[1].1.iter().map(|one| one.key.as_str()).collect();
-        assert_eq!(ports, ["limits.portBlockGranule", "limits.zebra"]);
+        assert_eq!(ports, ["limits.portBlockGranule"]);
+        assert!(groups.iter().all(|(_, ones)| ones.iter().all(|one| one.key != "limits.zebra")), "Tuning draws it, not Limits");
     }
 
     #[test]

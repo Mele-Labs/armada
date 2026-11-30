@@ -354,7 +354,7 @@ mod tests {
     fn a_search_finds_an_entry_by_its_name_its_words_or_a_setting_it_holds() {
         let list = list();
         let ids = |query: &str| visible(query, Some(&list)).iter().map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids("timeouts"), ["fleet:timeouts"]);
+        assert_eq!(ids("timeouts"), ["fleet:tuning", "fleet:timeouts"], "Tuning holds timeouts keys no page places");
         assert!(ids("drones").contains(&"fleet:limits"), "a setting's title finds its entry");
         assert!(ids("limits.memorySparePercent").contains(&"fleet:limits"), "a key finds it too");
         assert!(ids("ghostty").contains(&"bridge:terminal"), "a section's own words");
