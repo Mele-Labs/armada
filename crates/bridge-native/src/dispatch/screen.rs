@@ -1347,10 +1347,11 @@ mod tests {
         });
         let (sheet, cx) = cx.add_window_view(|window, cx| DispatchSheet::new(crate::dispatch::scenes::rest(&[]), window, cx));
         let tools = sheet.update_in(cx, |sheet, window, cx| {
-            // Takes is the fourth row; picked twice, it is held once.
+            // Takes, picked twice, is held once.
+            let takes = crate::job_view::ask_tools::rows().iter().position(|row| row.name == "Takes").expect("Takes is listed");
             for _ in 0..2 {
                 sheet.open_tools(window, cx);
-                sheet.pick_tool(3, window, cx);
+                sheet.pick_tool(takes, window, cx);
             }
             sheet.tools_held()
         });

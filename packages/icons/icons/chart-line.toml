@@ -1,0 +1,7 @@
+[icons.chart-line]
+  means = "A line rising and falling across two axes: numbers read over time"
+  group = "View"
+  size = "16px"
+  status = "Proposed"
+  reserved = "A Job's live graphs: its Graphs tab, a graph row in its Artifacts tab, and the Graph tool in the message box. Never the Tokens tab's burn, which is `chart-column`, or the Now tab, which is `activity`."
+  notes = "Proposed 30 Nov 2026 with the message box's Graph tool. The Graphs tab already drew it from lucide; this entry puts it in the registry."
