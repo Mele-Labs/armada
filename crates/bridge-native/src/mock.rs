@@ -982,10 +982,30 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
 const WALK_BRIEF: &str = "The bar's buttons stand in one row. Look at the spacing between them and at the focus ring.";
 
 /// A picture of each step of a walk, as Fleet's headless play of it leaves them, with the words the walk's bar had: a JSON list,
-/// the paths absolute on this Mac.
+/// the paths absolute on this Mac. **The pictures are in the app and written out where it runs**: a walk's build outlives the
+/// tree it was built in, so a path into the source would be gone by the time he walks it (30 Nov 2026, blank pictures).
 fn walk_shots() -> String {
+    const PICTURES: [&[u8]; 6] = [
+        include_bytes!("../fixtures/walk-shots/step-01.png"),
+        include_bytes!("../fixtures/walk-shots/step-02.png"),
+        include_bytes!("../fixtures/walk-shots/step-03.png"),
+        include_bytes!("../fixtures/walk-shots/step-04.png"),
+        include_bytes!("../fixtures/walk-shots/step-05.png"),
+        include_bytes!("../fixtures/walk-shots/step-06.png"),
+    ];
     let says = ["Open the Jobs list", "Press a Job that is building", "Its walk waits behind the thread", "Open the walk card", "Step through the pictures", "Ship it from the card"];
-    let listed: Vec<String> = says.iter().enumerate().map(|(n, say)| format!(r#"{{"say":"{say}","picture":"{}/fixtures/walk-shots/step-{:02}.png"}}"#, env!("CARGO_MANIFEST_DIR"), n + 1)).collect();
+    let dir = std::env::temp_dir().join("armada-mock-walk-shots");
+    let _ = std::fs::create_dir_all(&dir);
+    let listed: Vec<String> = says
+        .iter()
+        .zip(PICTURES)
+        .enumerate()
+        .map(|(n, (say, bytes))| {
+            let path = dir.join(format!("step-{:02}.png", n + 1));
+            let _ = std::fs::write(&path, bytes);
+            format!(r#"{{"say":"{say}","picture":"{}"}}"#, path.display())
+        })
+        .collect();
     format!("[{}]", listed.join(","))
 }
 
