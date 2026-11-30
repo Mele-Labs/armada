@@ -491,7 +491,9 @@ impl Pool {
         git(&slot, &["switch", "--detach", "--quiet"]).map_err(ReleaseRefused::Vcs)?;
         Record::clear(&self.record_path(number)).map_err(ReleaseRefused::Vcs)?;
         self.noted_release(number, &record);
-        trim_target(&slot.join("target"), self.trim, SystemTime::now());
+        for target in disk::build_folders_in(&slot) {
+            trim_target(&target, self.trim, SystemTime::now());
+        }
         Ok(Released {
             slot: number,
             branch,

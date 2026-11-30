@@ -1,9 +1,10 @@
-//! What a release does about a slot's `target/`: Cargo never deletes a stale
+//! What a release does about a slot's build folders: Cargo never deletes a stale
 //! artifact, so a slot kept warm for months grew to 50 GB. A release drops what
 //! no build has written in a while, then the incremental caches and, if that is
 //! not enough, the directory.
-//! A release does it for its own slot, and Fleet's sweep does it for every build
-//! folder of every checkout of a repository; both go through [`trim_target`].
+//! A release does it for every build folder of its own slot, and Fleet's sweep for
+//! every build folder of every checkout of a repository, each one
+//! [`super::disk::build_folders_in`] finds; both go through [`trim_target`].
 //! What Fleet does on top of it for a free slot's age and for a short disk is `disk`.
 //! The settings are `slot-build-trim-after-days`, `slot-build-ceiling-gib` and
 //! `build-sweep-interval-minutes`.

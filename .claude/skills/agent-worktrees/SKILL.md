@@ -274,11 +274,12 @@ copy of the full debug info for the whole dependency graph.
 **Stale build output is trimmed, and a slot stays warm.** Cargo never deletes an
 old dependency build, incremental job or test binary, and on 6 Oct 2026 24
 checkouts reached 50 GB each. A `release` (and `armada clean` giving back a
-slot) drops every file under the slot's `target/` that no build has
-written in 14 days (never a build script's `out/`, which cargo would not rebuild). Still over 20 GiB, it removes the incremental caches, which keeps every third-party build, and removes the whole `target/` only if that was not enough.
-Fleet also sweeps every checkout's `target/` once an hour: the main checkout,
+slot) drops every file under each of the slot's build folders that no build has
+written in 14 days (never a build script's `out/`, which cargo would not rebuild). Still over 20 GiB, it removes the incremental caches, which keeps every third-party build, and removes the whole folder only if that was not enough.
+A build folder is any `target` within three levels that Cargo tagged with `CACHEDIR.TAG` or that sits beside a `Cargo.toml`, so `crates/bridge-native/target`, its own workspace's, counts on its own against the ceiling.
+Fleet also sweeps every checkout's build folders once an hour: the main checkout,
 slots held or free, bases, land trees, preview, and the agent worktrees.
-A `target/` with a cargo build running in it is skipped. Settings:
+A build folder with a cargo build running in it is skipped. Settings:
 `slot-build-trim-after-days`, `slot-build-ceiling-gib`,
 `build-sweep-interval-minutes` (constants until #1821). Outside a full disk, do
 not delete `target/` by hand to save space.
