@@ -357,6 +357,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/repository_file",
     },
     Route {
+        operation: "get_session_branch_patch",
+        method: "GET",
+        path: "/sessions/branch_patch",
+    },
+    Route {
         operation: "get_session_file",
         method: "GET",
         path: "/sessions/file",

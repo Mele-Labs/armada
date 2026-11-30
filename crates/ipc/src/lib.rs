@@ -112,6 +112,7 @@ pub mod debug_report;
 pub mod log_trouble;
 /// What `search_files` found under the checkout, for the `@` mention popup.
 mod files;
+mod session_branch;
 /// What Fleet can say about its own health, and what it cannot. **Not
 /// Doctor**, whose grid is ten modules and is not built.
 mod health;
@@ -520,6 +521,7 @@ pub use event::{
     Cursor, Delivered, Event, Missed, Resync, SessionRemoved, StreamMessage,
 };
 pub use files::FilesFound;
+pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
     FleetHealth, ActionAuthority, DiskHealth, Probe, ReclaimPass, Unprobed,

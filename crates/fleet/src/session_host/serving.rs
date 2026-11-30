@@ -838,6 +838,10 @@ where
         self.repository_file_served(id, path).await
     }
 
+    async fn get_session_branch_patch(&self, id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
+        self.branch_patch_served(id).await
+    }
+
     async fn get_session_file(&self, id: SessionId, file: String) -> Result<StoredFile, Refusal> {
         self.session_and_hosting(id.as_str()).await?;
         let sent = self

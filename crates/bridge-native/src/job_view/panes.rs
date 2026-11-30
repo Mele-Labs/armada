@@ -38,13 +38,15 @@ pub(super) struct Panes {
     changes_from: HashMap<SharedString, String>,
     /// Each pull request's patches as Fleet answered, by `{manifest}#{number}`: kept while it is read again.
     pub(super) patches: HashMap<String, Result<PullRequestFilePatches, String>>,
+    /// Each Job's branch against where it met the base, as Fleet answered, by the Job's id: kept while it is read again.
+    branch_patches: HashMap<String, Result<ipc::SessionBranchPatch, String>>,
     /// The tests that reach each pull request's changed files, by `{manifest}#{number}`: None where the map holds no edge.
     pub(super) reach: HashMap<String, Option<super::pr_files::FilesReach>>,
     /// His notes on each pull request's lines as Fleet keeps them, by `{manifest}#{number}`.
     pub(super) notes: HashMap<String, Vec<ipc::PullRequestNote>>,
     /// What each Job's Files search holds (`useKept("files:<id>")`).
     files_query: HashMap<SharedString, String>,
-    /// The paths Fleet found, by `{manifest}\0{query}`.
+    /// The paths Fleet found in each Job's worktree, by `{job}\0{query}`.
     found: HashMap<String, Vec<String>>,
     /// Folders pressed open or shut, by `{job}\0{query}\0{path}`; a new search starts from the defaults.
     folders: HashMap<String, bool>,
@@ -138,18 +140,32 @@ impl Refusal {
     }
 }
 
-/// Where Changes can be read from: each pull request the Job opened, then each of a Job it started.
+/// Where Changes can be read from: the Job's own branch, each pull request the Job opened, then each of a Job it started.
 struct Source {
     value: String,
     label: String,
     manifest: Option<String>,
     number: u64,
+    /// The Job whose branch this is, for the branch source; none for a pull request.
+    branch_of: Option<String>,
 }
 
 impl Source {
     fn key(&self) -> String {
-        format!("{}#{}", self.manifest.as_deref().unwrap_or(""), self.number)
+        match &self.branch_of {
+            Some(job) => format!("branch:{job}"),
+            None => format!("{}#{}", self.manifest.as_deref().unwrap_or(""), self.number),
+        }
     }
+}
+
+/// A branch's patch as the files it names, each its own `diff --git` section, so each is drawn to its own bound.
+fn branch_sections(patch: &str) -> Vec<&str> {
+    let mut starts: Vec<usize> = patch.match_indices("diff --git ").filter(|(at, _)| *at == 0 || patch.as_bytes()[at - 1] == b'\n').map(|(at, _)| at).collect();
+    if starts.first() != Some(&0) {
+        starts.insert(0, 0);
+    }
+    starts.iter().enumerate().map(|(ix, start)| &patch[*start..starts.get(ix + 1).copied().unwrap_or(patch.len())]).filter(|section| !section.trim().is_empty()).collect()
 }
 
 /// A plan group's mark, from its tasks (`groupState`).
@@ -274,11 +290,17 @@ impl JobView {
                         None => (format!("pr:{number}"), format!("#{number} {title}").trim_end().to_string()),
                         Some(job) => (format!("job:{}:{number}", record.id.as_str()), format!("{job} #{number}")),
                     };
-                    Some(Source { value, label, manifest: record.manifest_id.as_ref().map(|id| id.as_str().to_string()), number })
+                    Some(Source { value, label, manifest: record.manifest_id.as_ref().map(|id| id.as_str().to_string()), number, branch_of: None })
                 })
                 .collect()
         };
-        let mut out = pulls(job, None);
+        let mut out = Vec::new();
+        // A Job Fleet hosts has a branch from its first write, so it is read before any pull request exists.
+        if job.hosted.is_some() {
+            let named = self.panes.branch_patches.get(job.id.as_str()).and_then(|read| read.as_ref().ok()).map(|read| read.branch.clone());
+            out.push(Source { value: "branch".into(), label: named.unwrap_or_else(|| "This Job's branch".into()), manifest: None, number: 0, branch_of: Some(job.id.as_str().to_string()) });
+        }
+        out.extend(pulls(job, None));
         for one in job.attachments.iter().filter(|one| one.kind == "started_to") {
             if let Some(child) = self.record(&one.target, cx) {
                 let name = child.title.clone().unwrap_or_else(|| child.id.as_str().to_string());
@@ -338,6 +360,10 @@ impl JobView {
 
     fn want_patches(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let Some(source) = self.source(id, cx) else { return };
+        if let Some(job) = source.branch_of {
+            self.want_branch(job, window, cx);
+            return;
+        }
         let key = source.key();
         if self.fleet.is_none() {
             if let Some(patches) = crate::mock::patches(&key) {
@@ -362,18 +388,40 @@ impl JobView {
         );
     }
 
+    /// The Job's branch against where it met the base, read each time Changes is shown on it, as the Job keeps writing.
+    fn want_branch(&mut self, job: String, window: &mut Window, cx: &mut Context<Self>) {
+        if self.fleet.is_none() {
+            if let Some(patch) = crate::mock::branch_patch(&job) {
+                self.panes.branch_patches.insert(job, Ok(patch));
+            }
+            return;
+        }
+        let path = format!("/sessions/branch_patch?session_id={}", super::wire::encoded(&job));
+        self.get(
+            path,
+            window,
+            cx,
+            Box::new(move |this, answer, _, cx| {
+                let read = answer.and_then(|bytes| ipc::decode::<ipc::SessionBranchPatch>("SessionBranchPatch", &bytes).map_err(|why| why.to_string()));
+                this.panes.branch_patches.insert(job, read);
+                cx.notify();
+            }),
+        );
+    }
+
     fn want_found(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let query = self.files_query(id);
-        let manifest = self.record(id, cx).and_then(|job| job.manifest_id.as_ref().map(|id| id.as_str().to_string())).unwrap_or_default();
-        let key = format!("{manifest}\0{query}");
+        let key = format!("{id}\0{query}");
         if self.fleet.is_none() {
-            // Mock data: the repository's files are the fixture's, narrowed as Fleet narrows them.
+            // Mock data: the Job's files are the fixture's, narrowed as Fleet narrows them: every one with nothing typed.
             let lowered = query.to_lowercase();
-            let paths = self.composer.catalog.mock_files.iter().filter(|path| path.to_lowercase().contains(&lowered)).take(50).cloned().collect();
+            let cap = if query.is_empty() { usize::MAX } else { 50 };
+            let paths = self.composer.catalog.mock_files.iter().filter(|path| path.to_lowercase().contains(&lowered)).take(cap).cloned().collect();
             self.panes.found.insert(key, paths);
             return;
         }
-        let path = format!("/manifest/files?q={}&manifest_id={}", super::wire::encoded(&query), super::wire::encoded(&manifest));
+        // The Job's own worktree, not the checkout at rest: what the Job sees.
+        let path = format!("/manifest/files?q={}&session_id={}", super::wire::encoded(&query), super::wire::encoded(id));
         self.get(
             path,
             window,
@@ -597,7 +645,23 @@ impl JobView {
             Role::ComboBox,
             "Changes from",
         );
-        let body: Option<AnyElement> = match self.panes.patches.get(&source.key()) {
+        let said = |words: String| div().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(words)).into_any_element();
+        let body: Option<AnyElement> = match source.branch_of.as_ref().map(|job| self.panes.branch_patches.get(job)) {
+            Some(None) => None,
+            Some(Some(Err(why))) => Some(said(why.clone())),
+            Some(Some(Ok(read))) if read.patch.trim().is_empty() => Some(said("No changes against the base yet".into())),
+            Some(Some(Ok(read))) => Some(
+                div()
+                    .flex()
+                    .flex_col()
+                    .children(branch_sections(&read.patch).into_iter().enumerate().map(|(ix, section)| {
+                        let drawn = diff::drawn_of(section, |shown, total| format!("The first {shown} of {total} lines of this file."));
+                        diff::unified(format!("changes:{}:{ix}", source.key()), &drawn, look)
+                    }))
+                    .children(read.cut.then(|| said("The rest of the branch is not shown".into())))
+                    .into_any_element(),
+            ),
+            None => match self.panes.patches.get(&source.key()) {
             None => None,
             Some(Err(said)) => Some(div().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.clone())).into_any_element()),
             Some(Ok(patches)) => Some(
@@ -607,16 +671,16 @@ impl JobView {
                     .children(patches.files.iter().enumerate().map(|(ix, file)| diff::unified(format!("changes:{}:{ix}", source.key()), &diff::file_diff_of(&file.path, file.patch.as_deref(), file.said.as_deref()), look)))
                     .into_any_element(),
             ),
+            },
         };
         Some(div().size_full().flex().flex_col().child(pick_strip(look).child(picker)).child(scroll(look, "pane-changes").children(body)).into_any_element())
     }
 
-    /// Files: the repository's files as a tree, narrowed by what is typed (`FilesBody`). A file opens
-    /// read-only in its panel.
+    /// Files: the Job's worktree as a tree, every file with nothing typed, narrowed by what is typed
+    /// (`FilesBody`). A file opens read-only in its panel.
     pub(super) fn pane_files(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
         let query = self.files_query(id);
-        let manifest = self.record(id, cx).and_then(|job| job.manifest_id.as_ref().map(|id| id.as_str().to_string())).unwrap_or_default();
-        let paths = self.panes.found.get(&format!("{manifest}\0{query}")).cloned().unwrap_or_default();
+        let paths = self.panes.found.get(&format!("{id}\0{query}")).cloned().unwrap_or_default();
         let field = self.panes.search.as_ref().filter(|search| search.job == *id).map(|search| {
             labelled(
                 div().id("files-search").key_context(crate::keymap::TEXT_BOX).w_full().child(
