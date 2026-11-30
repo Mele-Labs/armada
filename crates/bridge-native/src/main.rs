@@ -7,7 +7,7 @@
 //! | `--walk <name>` | A native walk in its own window with a walk bar (`walk/`). Fleet adds `--job <id> --url <url> --fleet-port <port>` when the owner presses Open, and `--take <name>=<walk>` for each of its variations |
 //! | `--shot-check <scene.html> --out <dir> [--fixtures-dir <dir>] [--against <scene.html>]` | A scene's states drawn with no window on screen and set against the steps of the walk it names; writes `report.json` and a pair of pictures for each state, exits 1 when any has drifted or has no step (`shot_check/`) |
 //! | `--walk <name> --check --shots <dir> --against <dir> --out <dir>` | The walk's pictures set against the look he approved, by file name; writes `<out>/report.json` (`ipc::LookReport`), exits 1 when a step drifted or is missing, 2 when the walk did not play (`shot_check/look.rs`) |
-//! | `--prototype-pictures <part.json> <dir> [--width <points>]` | One prototype part (`ipc::PrototypePart`) drawn with no window on screen, a PNG a state and `states.json` in `<dir>`, for Fleet to show the phone; exits 1 with one line on stderr when the scene does not parse (`prototype/pictures.rs`) |
+//! | `--prototype-pictures <part.json> <dir> [--width <points>]` | One prototype part (`ipc::PrototypePart`) drawn with no window on screen, a PNG a state and `states.json` in `<dir>`, for Fleet to show the phone; exits 1 with one line in `<dir>/trouble.txt` when the scene does not parse (`prototype/pictures.rs`) |
 //! | `--walk <name> --check [--shots <dir>] [--hold <ms>] [--pace <ms>] [--width <points>]` | The walk played with no window on screen, 1100 points wide unless `--width` says; exits 1 naming the first step that failed. `--hold` lets each step's animations run before its picture. `--pace` presses Next that long after each step, as a person reading it would |
 //!
 //! `BRIDGE_NATIVE_EXIT_AFTER_SECS` closes the app after that many seconds, for a run that must not
@@ -170,7 +170,7 @@ With no flags it opens on the Fleet this Mac runs.
   --height <points>   the walk's window height, with --check
   --take <name>=<walk>  a take the walk's bar offers, once for each, in the bar's order
   --job, --url, --fleet-port  walk a live Job's page on a running Fleet; the three come together
-  --prototype-pictures <part.json> <dir>  draw each state of the prototype part in <part.json> with no window on screen, 480 points wide unless --width says, as <dir>/NN-<state>.png with <dir>/states.json listing them, and exit; exit 1 with the reason on the last line of stderr when it was not drawn
+  --prototype-pictures <part.json> <dir>  draw each state of the prototype part in <part.json> with no window on screen, 480 points wide unless --width says, as <dir>/NN-<state>.png with <dir>/states.json listing them, and exit; exit 1 with the reason in <dir>/trouble.txt when it was not drawn
   --prototype-shots <dir>  draw the mock prototype with no window on screen, keep a picture of each state in <dir>, print how long it took to draw, and exit
   --system-shots <dir>  draw the System block of the mock Fleet at 1400 and 900 wide in nine states with no window on screen, keep a picture of each in <dir>, and exit
   --shot-check <scene.html>  draw each state of the scene and the step of the walk it names for that state, compare the two, and exit 1 when any has drifted or has no step
@@ -352,8 +352,9 @@ fn main() -> ExitCode {
         return match prototype::pictures::run(part, dir, *width) {
             Ok(()) => ExitCode::SUCCESS,
             Err(why) => {
-                // Fleet reads the last line as why.
-                eprintln!("{}", why.replace('\n', " "));
+                // Fleet reads why from the folder, one line.
+                let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join(prototype::pictures::TROUBLE), why.replace('\n', " ")));
+                log::Note::warn("the prototype pictures were not drawn").field("why", why).emit();
                 ExitCode::FAILURE
             }
         };

@@ -60,15 +60,11 @@ impl Capture for Headless {
     }
 
     fn prototype(&self, app: &Path, part: &Path, out: &Path) -> Result<(), String> {
-        // Its standard error goes to a file and not a pipe, which a long log would fill and stop it on.
-        let said_at = out.with_extension("said");
-        let said = std::fs::File::create(&said_at).map_err(|why| format!("Fleet could not make {}: {why}", said_at.display()))?;
         let mut command = Command::new(app);
         command.arg("--prototype-pictures").arg(part).arg(out);
-        let ran = run_within(command, Stdio::from(said));
-        // The native Bridge says why it stopped on the last line of its standard error.
-        let last = std::fs::read_to_string(&said_at).ok().and_then(|text| text.lines().rev().map(str::trim).find(|line| !line.is_empty()).map(str::to_string));
-        let _ = std::fs::remove_file(&said_at);
+        let ran = run_within(command, Stdio::null());
+        // The native Bridge says why it stopped in one line of `trouble.txt` in the folder.
+        let last = std::fs::read_to_string(out.join("trouble.txt")).ok().map(|text| text.trim().to_string()).filter(|line| !line.is_empty());
         ran.map_err(|ended| match (ended, last) {
             (Ended::Unstarted(why), _) => format!("the native Bridge could not start: {why}"),
             (Ended::TooLong, _) => format!("drawing it took longer than {} seconds", BUDGET.as_secs()),

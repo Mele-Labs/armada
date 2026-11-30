@@ -26,6 +26,9 @@ const MOST_HEIGHT: f32 = 8000.;
 /// The one picture of a scene that declares no state.
 pub const WHOLE: &str = "scene";
 
+/// The file in the folder that says, in one line, why nothing was drawn. Fleet reads it.
+pub const TROUBLE: &str = "trouble.txt";
+
 /// The scene in `source` in a window of `width` by `height` points.
 fn opened(cx: &mut HeadlessAppContext, source: &Source, width: f32, height: f32) -> Result<(AnyWindowHandle, Entity<PrototypeView>), String> {
     let held: Rc<RefCell<Option<Entity<PrototypeView>>>> = Rc::default();
