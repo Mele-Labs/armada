@@ -1456,7 +1456,7 @@ impl FleetConnection {
     }
 
     /// Read the map of the Jobs below a Job (`GET /sessions/job_map?session_id=`) off the main thread, once since the
-    /// connection or the last gap; `job_map.changed` reads it again. A failed read is asked again next time.
+    /// connection or the last gap; `job_map.changed` reads it again, and so does a failed read's next change.
     pub fn read_job_map(&mut self, session: &str, cx: &mut Context<Self>) {
         if self.held.job_maps_asked.contains(session) {
             return;
@@ -1494,7 +1494,8 @@ impl FleetConnection {
                         this.held.job_maps.insert(id, map);
                     }
                     Err(why) => {
-                        this.held.job_maps_asked.remove(&id);
+                        // Kept asked: every draw asks again, so clearing it here re-reads in a tight loop. A
+                        // `job_map.changed` or a new connection asks again.
                         Note::warn("a Job's map could not be read").field("job", id.as_str()).field("why", why).emit();
                     }
                 }
