@@ -153,7 +153,7 @@ It holds the forge's conversation, the threads on each change and his review; it
 
 ## Agent runs
 
-**A run is an agent's read-only turn about one pull request, and only a press starts one.** Listing or opening a pull request spends nothing. A run is one of four kinds:
+**A run is an agent's read-only turn about one pull request, and only a press or a rule the owner saved starts one.** Listing or opening a pull request spends nothing. A run is one of four kinds:
 
 | Kind | Asked with | Answers |
 |---|---|---|
@@ -194,6 +194,16 @@ A run's cost is kept with it.
 Nothing streams, and the text of an answer is never sent in pieces.
 A reconnecting Bridge reads the runs again, since the event is not replayed.
 A run the last Fleet left going ends failed the first time anyone asks, and its bay is given back.
+
+**A rule can run tools when a Job opens its pull request** (`run_review_tools`), and only then: a later push starts nothing.
+Each tool the rule picks starts if its narrowing admits the Job, by the Job's workflow, the files the pull request changes and the features those files belong to.
+The tools it started are one set, kept by Fleet, so a Fleet that stopped mid-set still finishes it.
+**When the last tool of a set is done or failed, the Job is told once**: every finding with an id, its place and a sentence of detail, and each tool that failed with Fleet's reason.
+The Job fixes the findings it agrees are clear, commits and pushes, and marks each with `mark_check_finding` and the commit, which Fleet reads on the pull request's branch.
+It brings the rest to the owner by marking them for him, with a sentence on why.
+**Nothing it leaves unmarked holds the merge**, and an unmarked finding is drawn as for the owner.
+The thread shows the set as one `pr_checks` row, replaced as a tool moves and as a finding is marked.
+No rule means no runs.
 
 ## Change sets
 
