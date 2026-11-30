@@ -82,9 +82,10 @@ fn render(voice: &Voice, rate: f32) -> Vec<f32> {
     out
 }
 
-/// Mono 16-bit PCM in a WAV file at `PEAK_DB`: what `NSSound` reads from memory.
+/// Mono 16-bit PCM in a WAV file at `PEAK_DB` scaled by the volume, which is 100 where it ships: what `NSSound`
+/// reads from memory.
 fn wav(samples: &[f32], rate: u32) -> Vec<u8> {
-    let gain = 10f32.powf(PEAK_DB / 20.0);
+    let gain = 10f32.powf(PEAK_DB / 20.0) * VOLUME.get() / 100.0;
     let data = (samples.len() * 2) as u32;
     let mut out = Vec::with_capacity(44 + data as usize);
     out.extend_from_slice(b"RIFF");
@@ -117,6 +118,8 @@ thread_local! {
     static LIVE: Cell<bool> = const { Cell::new(false) };
     /// `features.uiSounds`: on unless Fleet's settings say false, and on until Fleet has answered.
     static ON: Cell<bool> = const { Cell::new(true) };
+    /// `limits.uiSoundVolume`, 0 to 100: 100 is the peak every sound is normalised to, and 0 is silent.
+    static VOLUME: Cell<f32> = const { Cell::new(100.0) };
     static SOUNDS: RefCell<[Option<Retained<NSSound>>; 2]> = const { RefCell::new([None, None]) };
     static LAST: Cell<Option<Instant>> = const { Cell::new(None) };
 }
@@ -131,9 +134,18 @@ pub fn set_on(on: bool) {
     ON.set(on);
 }
 
+/// Set from Fleet's settings as they arrive. The sounds already made are made again at the new level.
+pub fn set_volume(percent: f32) {
+    let percent = percent.clamp(0.0, 100.0);
+    if VOLUME.get() != percent {
+        VOLUME.set(percent);
+        SOUNDS.with_borrow_mut(|sounds| *sounds = [None, None]);
+    }
+}
+
 /// Whether a sound at `now` plays, and if so, `now` is the last one.
 fn may_play(now: Instant) -> bool {
-    if !LIVE.get() || !ON.get() || LAST.get().is_some_and(|last| now.duration_since(last) < GAP) {
+    if !LIVE.get() || !ON.get() || VOLUME.get() <= 0.0 || LAST.get().is_some_and(|last| now.duration_since(last) < GAP) {
         return false;
     }
     LAST.set(Some(now));

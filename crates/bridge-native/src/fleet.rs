@@ -552,6 +552,11 @@ impl Held {
         self.deep_links = Some(value("features.deepLinks") != Some(&SettingValue::Bool(false)));
         self.ui_sounds = value("features.uiSounds") != Some(&SettingValue::Bool(false));
         crate::ui_sounds::set_on(self.ui_sounds);
+        crate::ui_sounds::set_volume(match value("limits.uiSoundVolume") {
+            Some(SettingValue::Integer(percent)) => *percent as f32,
+            _ => 100.0,
+        });
+        crate::dials::set(list);
         self.workflows_off = value("features.workflows") == Some(&SettingValue::Bool(false));
         self.open_group = value("bridge.openGroup") != Some(&SettingValue::Bool(false));
     }

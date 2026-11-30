@@ -30,6 +30,7 @@ pub fn purpose_of(entry: &Entry) -> &'static str {
         "kit:prompts" => "What agents are told before a step's own brief.",
         "kit:harness" => "The agent program Fleet runs, and where it is found.",
         "fleet:limits" => "How much of this Mac Fleet takes",
+        "fleet:tuning" => "Values no other page shows",
         "fleet:timeouts" => "How long Fleet waits before it gives up.",
         "fleet:retention" => "How long Fleet keeps what it records.",
         "fleet:plan" => "When Fleet steps down on the weekly plan.",

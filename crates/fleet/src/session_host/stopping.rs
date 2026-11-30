@@ -12,12 +12,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use store::KeptStop;
 
 use crate::daemon::Fleet;
 
-/// How long a stop stands before Fleet says anything, and how long a nudge has to start a turn. A
-/// minute, and nothing measured it; the week's read after landing does.
+/// How long a stop stands before Fleet says anything, and how long a nudge has to start a turn, as
+/// `timeouts.stopNoticeSeconds` ships it. A test reads it here; Fleet reads the setting.
+#[cfg(test)]
 pub(crate) const STOP_AFTER: Duration = Duration::from_secs(60);
 
 /// How often every live Job is read again, for an excuse that lapsed with nothing published.
@@ -50,7 +52,7 @@ fn millis(at: &str) -> Option<i64> {
 /// Where a Job stands whose turn ended at `stop` and that nothing excuses. **One nudge per stop**: the
 /// stop after a nudge goes to Stopped, so a Job can never loop with Fleet, unless the person has written
 /// since or something else woke it, which clears what was told.
-pub(crate) fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64) -> Read {
+pub(crate) fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64, stop_after: Duration) -> Read {
     if kept.passed_over.as_deref() == Some(stop) {
         return Read::Quiet;
     }
@@ -64,7 +66,7 @@ pub(crate) fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64) -
         Some((stop, told)) if stop > told => Read::Stopped,
         // Its turn has not begun: the word reached nobody, or it has had its time.
         _ if kept.unheard => Read::Stopped,
-        _ if millis(told_at).is_some_and(|at| now - at > STOP_AFTER.as_millis() as i64) => Read::Stopped,
+        _ if millis(told_at).is_some_and(|at| now - at > stop_after.as_millis() as i64) => Read::Stopped,
         _ => Read::Quiet,
     }
 }
@@ -173,9 +175,9 @@ impl Owed {
     }
 
     /// The Jobs whose minute is up.
-    pub(crate) fn ripe(&self, now: i64) -> Vec<String> {
+    pub(crate) fn ripe(&self, now: i64, stop_after: Duration) -> Vec<String> {
         let held = self.0.lock().expect("held across no panic");
-        held.iter().filter(|(_, (_, from))| now - from >= STOP_AFTER.as_millis() as i64).map(|(id, _)| id.clone()).collect()
+        held.iter().filter(|(_, (_, from))| now - from >= stop_after.as_millis() as i64).map(|(id, _)| id.clone()).collect()
     }
 
     pub(crate) fn stop_of(&self, session: &str) -> Option<String> {
@@ -242,7 +244,7 @@ where
     /// Tell each Job whose stop is ripe, once.
     pub async fn stops_told(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or(0);
-        for id in self.hosts().stops_owed().ripe(now) {
+        for id in self.hosts().stops_owed().ripe(now, self.machine_settings().now().get(keys::STOP_NOTICE_SECONDS)) {
             // Read again: an excuse may have come since the last read.
             if self.stop_read_again(&id).await.is_none() {
                 continue;

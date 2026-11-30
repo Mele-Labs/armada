@@ -18,9 +18,6 @@ use crate::fleet::{Arrived, FleetConnection};
 use crate::jobs::JobsList;
 use crate::log::Note;
 
-/// How long arrivals are collected before one banner goes out, counted from the first.
-pub const QUIET: Duration = Duration::from_millis(2000);
-
 /// One banner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Told {
@@ -165,7 +162,7 @@ impl Notifier {
             return;
         }
         self.wait = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(QUIET).await;
+            cx.background_executor().timer(crate::dials::banner_batch()).await;
             let _ = this.update(cx, |this, cx| this.tell(cx));
         }));
     }

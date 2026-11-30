@@ -149,7 +149,7 @@ pub(super) fn read(said: &str, entries: &[LogEntry]) -> Result<Vec<Group>, Strin
 
 /// Fold `absorbed` into `kept`: the kept entry takes their evidence and paths and reads `text`, and
 /// they are archived. The count is those archived; none where the text is forgotten.
-pub(super) fn fold(store: &mut store::Store, mut kept: LogEntry, mut absorbed: Vec<LogEntry>, text: &str, now: u64) -> Result<usize, String> {
+pub(super) fn fold(store: &mut store::Store, mut kept: LogEntry, mut absorbed: Vec<LogEntry>, text: &str, now: u64, stands_at: usize) -> Result<usize, String> {
     for one in &absorbed {
         kept.evidence.extend(one.evidence.iter().cloned());
         kept.paths.extend(one.paths.iter().filter(|path| !kept.paths.contains(path)).cloned().collect::<Vec<_>>());
@@ -159,7 +159,7 @@ pub(super) fn fold(store: &mut store::Store, mut kept: LogEntry, mut absorbed: V
         kept.tripped += one.tripped;
     }
     rewrite(&mut kept, text, LogRewrite::Merged, now);
-    stand(&mut kept);
+    stand(&mut kept, stands_at);
     // Refused for a forgotten text: then nothing is archived behind it.
     if store.save_logbook_entry(&kept).map_err(|why| why.to_string())?.is_none() {
         return Ok(0);
@@ -186,7 +186,7 @@ pub(crate) async fn due(store: &StoreLock, key: &str, now: u64) -> Result<bool, 
 
 /// Tidy one repository's entries, and the habits and this Mac's beside them, with one question.
 /// The count is the entries folded into another; `Err` is why nothing was changed.
-pub(crate) async fn pass<F, Fut>(store: &StoreLock, key: &str, ask: F, now: u64) -> Result<usize, String>
+pub(crate) async fn pass<F, Fut>(store: &StoreLock, key: &str, ask: F, now: u64, stands_at: usize) -> Result<usize, String>
 where
     F: Fn(String) -> Fut,
     Fut: Future<Output = Result<String, String>>,
@@ -206,7 +206,7 @@ where
         let place = |id: i64| entries.iter().find(|entry| entry.id == Some(id)).cloned();
         let Some(kept) = place(group.keep) else { continue };
         let absorbed: Vec<LogEntry> = group.absorb.iter().filter_map(|id| place(*id)).collect();
-        folded += fold(&mut store, kept, absorbed, &group.text, now)?;
+        folded += fold(&mut store, kept, absorbed, &group.text, now, stands_at)?;
     }
     store.logbook_tidy_finished(key, now).map_err(|why| why.to_string())?;
     Ok(folded)
@@ -299,10 +299,11 @@ where
             Some(root) => vec![root.to_string()],
             None => self.repositories().served().iter().map(|served| served.root().to_string()).collect(),
         };
+        let stands_at = usize::try_from(self.machine_settings().now().get(config::settings::LOGBOOK_STANDS_AT)).unwrap_or(0);
         let (mut folded, mut failed) = (0, None);
         for root in roots {
             let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-            match pass(self.store(), &crate::run_memory::places::key_of(&root), &ask, now).await {
+            match pass(self.store(), &crate::run_memory::places::key_of(&root), &ask, now, stands_at).await {
                 Ok(count) => {
                     folded += count;
                     if count > 0 {

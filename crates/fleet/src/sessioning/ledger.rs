@@ -474,7 +474,8 @@ where
             // A Side Job with no plan was asked something and answered it: its turn ending is the answer.
             || (record.side_job && reads.plan.is_none());
         let stop = session.last_turn_at.as_deref().filter(|_| !excused);
-        let read = stop.map(|stop| crate::session_host::stopping::read(stop, &reads.stop, spoke.as_deref(), self.now().epoch_millis().unwrap_or(0)));
+        let stop_after = self.machine_settings().now().get(config::settings::STOP_NOTICE_SECONDS);
+        let read = stop.map(|stop| crate::session_host::stopping::read(stop, &reads.stop, spoke.as_deref(), self.now().epoch_millis().unwrap_or(0), stop_after));
         // A repair is due for a stop with its agent alive, until one has run since he last wrote.
         let repair_due = self.hosts().of(&session.id).state().process.is_some()
             && !crate::session_host::stopping::stop_repair_spent(reads.stop_repaired_at.as_deref(), spoke.as_deref());
@@ -503,7 +504,7 @@ where
         }
         // Any state: a repair runs for a stuck Job, a Job whose pull request failed and an ended Job as well.
         record.repairing = self.repairs().under_way(&session.id).map(|(said, since)| ipc::SessionRepairing { said, since: wire_instant(&since) });
-        record.stop_told_by = owed.map(|(_, from)| wire_instant(&crate::clock::rfc3339_utc(from + crate::session_host::stopping::STOP_AFTER.as_millis() as i64)));
+        record.stop_told_by = owed.map(|(_, from)| wire_instant(&crate::clock::rfc3339_utc(from + stop_after.as_millis() as i64)));
         // How long the running turn has been at it and when it was last heard, which Now says beside it.
         if session.origin == "bridge" {
             let runtime = self.hosts().of(&session.id);

@@ -128,7 +128,7 @@ fn ended(said: Option<&str>, finish: Finish) -> RepairEnded {
 #[test]
 fn only_a_turn_that_ended_itself_and_said_repaired_counts_as_repaired() {
     let outcome = |ended: &RepairEnded| {
-        let verdict = verdict_of(ended);
+        let verdict = verdict_of(ended, REPAIR_LIMIT);
         (verdict.outcome, verdict.repaired, verdict.said)
     };
     assert_eq!(outcome(&ended(Some("REPAIRED: done"), Finish::Ended)), ("repaired", true, "done".to_string()));
@@ -145,7 +145,7 @@ fn only_a_turn_that_ended_itself_and_said_repaired_counts_as_repaired() {
 #[test]
 fn a_repair_is_stopped_at_twenty_minutes_and_the_note_says_so() {
     assert_eq!(REPAIR_LIMIT, Duration::from_secs(20 * 60));
-    let verdict = verdict_of(&ended(None, Finish::TimedOut));
+    let verdict = verdict_of(&ended(None, Finish::TimedOut), REPAIR_LIMIT);
     assert_eq!((verdict.outcome, verdict.repaired, verdict.said.as_str()), ("timed_out", false, "it ran past 20 minutes"));
 }
 
@@ -161,7 +161,7 @@ async fn a_repair_read_to_its_end_answers_what_it_said_last() {
     let host = Arc::new(stand_in(home.path()));
     std::fs::write(state_in(home.path()).join("answer"), "REPAIRED: it did\\nand more").expect("an answer");
     let running = Repairs::hosted_by(Arc::clone(&host)).listed("j", "r1", String::new(), String::new()).expect("listed");
-    let ended = host.run(&directory(&home), "fix it", &running).await;
+    let ended = host.run(&directory(&home), "fix it", &running, REPAIR_LIMIT).await;
     assert_eq!(ended.finish, Finish::Ended);
     assert_eq!(report_of(ended.said.as_deref()), Report::Repaired("it did".to_string()));
     assert_eq!(turns(&state_in(home.path())).len(), 1, "one turn, told once");
@@ -170,10 +170,10 @@ async fn a_repair_read_to_its_end_answers_what_it_said_last() {
 #[tokio::test]
 async fn a_repair_still_going_at_its_limit_is_interrupted_and_read_as_timed_out() {
     let home = TempDir::new();
-    let host = Arc::new(stand_in(home.path()).stopping_after(Duration::from_millis(300), Duration::from_millis(300)));
+    let host = Arc::new(stand_in(home.path()).stopping_after(Duration::from_millis(300)));
     let running = Repairs::hosted_by(Arc::clone(&host)).listed("j", "r1", String::new(), String::new()).expect("listed");
     let started = std::time::Instant::now();
-    let ended = host.run(&directory(&home), "never ends", &running).await;
+    let ended = host.run(&directory(&home), "never ends", &running, Duration::from_millis(300)).await;
     assert_eq!(ended.finish, Finish::TimedOut);
     assert!(started.elapsed() < Duration::from_secs(20), "it did not wait out its sleep");
 }
@@ -190,7 +190,7 @@ async fn a_repair_told_to_stop_ends_as_stopped_and_one_is_listed_for_a_job_at_a_
     let dir = directory(&home);
     let reading = tokio::spawn({
         let host = Arc::clone(&host);
-        async move { host.run(&dir, "never ends", &running).await }
+        async move { host.run(&dir, "never ends", &running, REPAIR_LIMIT).await }
     });
     tokio::time::sleep(Duration::from_millis(300)).await;
     assert!(repairs.stop("j"));
