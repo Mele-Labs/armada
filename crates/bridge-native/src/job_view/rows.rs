@@ -17,6 +17,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::acts::refusal;
+use super::runs::running_now;
 use super::menus::notice_entries;
 use super::quick::{Spacing, TextSize};
 use super::{Extra, JobView, Page};
@@ -831,27 +832,44 @@ impl JobView {
             }
             Extra::Raised(_) => return None,
             Extra::Working => {
-                let ink = look.color(token::STATUS_RUNNING);
-                let doing = self.shown.as_deref().and_then(|id| self.record(id, cx)).and_then(|job| job.activity.as_ref()).and_then(|activity| activity.now.as_deref());
-                let words = working_words(doing);
-                let line = labelled(
+                let id = self.shown.clone()?;
+                let job = self.record(&id, cx);
+                let words = working_words(job.and_then(|job| job.activity.as_ref()).and_then(|activity| activity.now.as_deref()));
+                let since = job.and_then(|job| job.turn_since.as_ref()).map(|since| since.as_str().to_string());
+                let key = id.to_string();
+                let time = since.map(|since| {
+                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).with_animation(
+                        "working-count",
+                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
+                        move |time, _| time.child(SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default())),
+                    )
+                });
+                // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop.
+                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1) * 2.;
+                let pill = labelled(
                     div()
                         .id("working")
+                        .relative()
                         .flex()
+                        .min_w_0()
                         .items_center()
                         .gap(look.length(token::SPACE_2))
-                        .py(look.length(token::SPACE_1))
+                        .h(height)
+                        .pl(look.length(token::SPACE_3))
+                        .pr(look.length(if self.beside_in() { token::SPACE_3 } else { token::SPACE_1 }))
+                        .rounded(height / 2.)
                         .text_size(look.length(token::TEXT_XS))
                         .line_height(look.length(token::LEADING_SM))
                         .text_color(look.color(token::FG_MUTED))
-                        .child(div().id("working-mark").child(self.working_mark(look, ink)).tooltip(tip("Working")))
                         .child(div().min_w_0().truncate().child(words))
+                        .children(time)
                         // The Operator's Stop stands in its box's bar.
-                        .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx))),
+                        .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx)))
+                        .child(crate::parts::ring::ring_overlay(look, "working-ring", height / 2., look.color(token::STATUS_RUNNING))),
                     Role::Status,
                     "Working",
                 );
-                line.into_any_element()
+                div().flex().py(look.length(token::SPACE_1)).child(pill).into_any_element()
             }
             Extra::Subagents => return self.subagents_card(page.items + at, items, page, look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
@@ -920,21 +938,6 @@ impl JobView {
             .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)))
             .on_click(cx.listener(move |this, _, _, cx| this.open_job(other.clone(), cx)));
         div().w_full().flex().child(labelled(press, Role::Button, said)).into_any_element()
-    }
-
-    /// The turning ring that says the agent is working.
-    pub(super) fn working_mark(&self, look: &Look, ink: Hsla) -> AnyElement {
-        svg()
-            .path(icon_path("loader-circle"))
-            .flex_none()
-            .size(look.length(token::SPACE_4))
-            .text_color(ink)
-            .with_animation(
-                "working-turn",
-                Animation::new(look.duration(token::DURATION_SPIN)).repeat(),
-                |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
-            )
-            .into_any_element()
     }
 
     /// A card the next slice draws whole: its kind, and what it is about, in its place.
