@@ -196,6 +196,9 @@ pub enum Event {
     // holds. `docs/concepts/session.md`.
     #[serde(rename = "session.changed")]
     SessionChanged(SessionRecord),
+    // Something in the map of the Jobs a Job started may have moved: the Job it names, for a client to read `get_job_map` again.
+    #[serde(rename = "job_map.changed")]
+    JobMapChanged(crate::JobMapChanged),
     // One Job's graphs, whole, and the rows its feeds took since the last, after a show, a withdraw or a
     // read. `docs/practices/protocol/a-job-shows-a-live-graph.md`.
     #[serde(rename = "graphs.changed")]

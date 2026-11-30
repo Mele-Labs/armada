@@ -423,6 +423,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/started",
     },
     Route {
+        operation: "get_job_map",
+        method: "GET",
+        path: "/sessions/job_map",
+    },
+    Route {
         operation: "command_started_sessions",
         method: "POST",
         path: "/sessions/command_started",

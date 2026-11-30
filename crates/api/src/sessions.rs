@@ -1065,7 +1065,7 @@ pub(crate) async fn who_owns<D: Sessions>(
     }
 }
 
-/// `?session_id=` on `get_session_loadout` and `get_attachment_history`.
+/// `?session_id=` on `get_session_loadout`, `get_attachment_history` and `get_job_map`.
 #[derive(Deserialize)]
 pub(crate) struct WhichSession {
     session_id: String,
@@ -1415,6 +1415,14 @@ pub(crate) async fn start_another_session<D: Sessions>(
 pub(crate) async fn list_started_sessions<D: Sessions>(State(served): State<Served<D>>) -> Response {
     match served.shared().list_started_sessions(crate::acting::asking()).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The map of the Jobs below one Job. 200 with `JobMap`; 404 for no such Job.
+pub(crate) async fn get_job_map<D: Sessions>(State(served): State<Served<D>>, Query(of): Query<WhichSession>) -> Response {
+    match served.shared().get_job_map(ipc::SessionId::carried(of.session_id)).await {
+        Ok(map) => answer(StatusCode::OK, &map, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

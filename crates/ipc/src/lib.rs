@@ -304,6 +304,8 @@ mod slot_choice;
 mod session_retro_row;
 mod session_starts;
 mod started_jobs;
+/// The map of the Jobs a Job started, and the event that says to read it again.
+mod job_map;
 mod session_waits;
 mod session_summary;
 mod run_memory;
@@ -884,6 +886,9 @@ pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource,
 pub use session_starts::{
     ForkThisSession, HandToSession, SessionHeld, SessionLink, HeldOrRefused, SessionsHeld, StartAnotherSession,
     StartAnotherSessions, AGENT_START_UNPLACED,
+};
+pub use job_map::{
+    JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
 };
 pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,

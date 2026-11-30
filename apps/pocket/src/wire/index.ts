@@ -16,6 +16,7 @@ export type * from "./ids";
 export type * from "./job-asks";
 export type * from "./job-compact";
 export type * from "./job-lanes";
+export type * from "./job-map";
 export type * from "./job-mark";
 export type * from "./job-thread";
 export type * from "./judge";

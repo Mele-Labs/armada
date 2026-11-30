@@ -601,6 +601,10 @@ where
         self.started_listed(caller).await
     }
 
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        self.job_map_read(&session_id).await
+    }
+
     async fn command_started_sessions(
         self: Arc<Self>,
         caller: Option<api::Caller>,
