@@ -132,6 +132,7 @@ mod note_claims;
 mod job_graphs;
 /// The runs of a saved request, by the owner or a Job's agent, kept after the Job ends.
 mod request_runs;
+mod retention;
 /// What a Job holds standing in the states of its lifecycles, and the moves between them.
 mod lifecycle_instances;
 /// The lifecycles and rules a Job started with, and the acts those rules planned for it.
@@ -407,6 +408,7 @@ pub use session_ledger::{
 pub use slot_rescues::{KeptRescue, RescueState, RescueVerdict};
 pub use slot_strandings::KeptStranding;
 pub use studio::{StudioError, Unreadable, UnreadableContent};
+pub use retention::Retention;
 pub use timeline::{KeptTimeline, TimelineEntry, TimelineWindow};
 mod glossary;
 pub use glossary::{KeptTerm, SEED_JOB as GLOSSARY_SEED_JOB};

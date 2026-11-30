@@ -5,7 +5,7 @@ use rusqlite::{params, OptionalExtension};
 use crate::error::{fault, WriteError};
 use crate::open::Store;
 
-/// How long a reading is kept: the page's longest span.
+/// How long a reading is kept unless Fleet says otherwise: the page's longest span.
 pub const READINGS_KEPT_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// One reading of the machine, as `ipc::VitalsReading` carries it. `None` is a figure the machine would not give.
@@ -149,7 +149,7 @@ impl Store {
             ],
         )
         .map_err(failed(doing))?;
-        tx.execute("DELETE FROM vitals_readings WHERE at_ms < ?1", [reading.at_ms - READINGS_KEPT_MS]).map_err(failed(doing))?;
+        tx.execute("DELETE FROM vitals_readings WHERE at_ms < ?1", [reading.at_ms - i64::from(self.retention.vitals_hours) * 60 * 60 * 1000]).map_err(failed(doing))?;
         tx.commit().map_err(failed(doing))
     }
 
