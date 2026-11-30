@@ -58,7 +58,7 @@ async fn a_cleanup_runs_over_the_floor_and_answers_what_the_volume_gained() {
     let free_at = |_: &Path| Some(if cache.exists() { 70 * GIB } else { 75 * GIB });
 
     // Over the 60 GiB floor, the sweep's pass has nothing to do.
-    assert!(reclaim_root(Path::new(&rig.root), "main", 60 * GIB, &free_at, &mut |_| {}).is_none());
+    assert!(reclaim_root(Path::new(&rig.root), "main", 60 * GIB, &adapters::leasing::disk::Policy::default(), &free_at, &mut |_| {}).is_none());
     assert!(cache.exists(), "the sweep left it");
 
     let cleaned = rig.fleet.clean_disk().await.expect("a cleanup does not refuse");
