@@ -12,7 +12,9 @@ use super::draft::Target;
 /// The workflow an editor is on, and the place it is read from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Subject {
-    pub workflow: String,
+    /// None for the lifecycles and rules that run on every Job, with a workflow or without: no workflow lane is drawn,
+    /// and no workflow definition or workflow draft is read, only the pieces' drafts.
+    pub workflow: Option<String>,
     /// The level its lanes are read at (`default`, or a repository's Manifest id), and the Manifest they are read under.
     pub level: String,
     pub manifest: String,
