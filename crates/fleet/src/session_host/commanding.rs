@@ -189,18 +189,20 @@ where
             Do::Stop => {
                 self.stop_session(StopSession { session_id: session_id() }).await?;
             }
-            Do::Set { model, effort, workflow } => self.started_set(&id, model, effort, workflow).await?,
+            Do::Set { model, effort, workflow } => self.started_set(parent, &id, model, effort, workflow).await?,
             Do::Answer { item_id, choice, text } => self.started_answered(parent, &id, item_id, choice, text, false).await?,
             Do::Approve { item_id } => self.started_answered(parent, &id, item_id, None, None, true).await?,
         }
         self.started_job(&id, parent).await
     }
 
-    /// `set`: the workflow as `set_session_workflow` sets it, the model and effort as `tune_session` keeps
-    /// them, each as the person's pick, so the Job is told and a proposal being read leaves them be. An
+    /// `set`: the workflow as `set_session_workflow` sets it, marked on the Job's timeline as `parent`'s, the
+    /// model and effort as `tune_session` keeps them, each as the person's pick, so the Job is told and a
+    /// proposal being read leaves them be. An
     /// empty string clears a pick. **A value Fleet does not know is refused before anything is set.**
     async fn started_set(
         self: &Arc<Self>,
+        parent: &str,
         id: &str,
         model: Option<String>,
         effort: Option<String>,
@@ -220,7 +222,8 @@ where
         }
         if let Some(workflow) = workflow {
             let workflow = Some(workflow).filter(|workflow| !workflow.is_empty());
-            self.workflow_put(id, workflow, ipc::ChangedBy::You).await?;
+            let by = ipc::ChangedBy::Parent { id: parent.to_string(), title: self.started_title(parent).await };
+            self.workflow_put(id, workflow, by).await?;
         }
         if model.is_some() || effort.is_some() {
             let (_, hosting) = self.session_and_hosting(id).await?;

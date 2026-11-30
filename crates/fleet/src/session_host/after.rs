@@ -691,7 +691,7 @@ where
             self.told_or_kept(&now.on_session, &text, for_waited_on).await;
         } else if let Some(starter) = starter {
             let starter_title = self.session_title(starter).await;
-            let text = format!("Job \"{starter_title}\" ({starter}) changed when job \"{waiting_title}\" ({waiting}), which it started, starts: {from} -> {to}.");
+            let text = format!("Job \"{starter_title}\" ({starter}) changed when job \"{waiting_title}\" ({waiting}), which is below it, starts: {from} -> {to}.");
             self.told_or_kept(&now.on_session, &text, for_waited_on).await;
         } else {
             self.row_put(&now.on_session, for_waited_on).await;

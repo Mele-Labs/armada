@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::Backlog;
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Queries, Refusal, Sessions};
 use ipc::{
     AnswerHow, AnswerWaiting, SessionHeld, SessionId, SessionRecord, SessionRow, SessionState, SessionTurn, SetWaitingFor, StartAfter, StartBase,
     StartCondition, StartedAct, StartedCommand, StartedJob, StartedSessions, WaiterEvent, WaitingInput, WaitingOption,
@@ -273,13 +273,13 @@ async fn a_change_tells_a_live_job_waited_on_which_job_changed_the_wait() {
     rig.commanded(vec![change]).await[0].as_ref().expect("changed");
 
     for _ in 0..500 {
-        if !rig.sent_to(process).iter().all(|line| !line.contains("which it started")) {
+        if !rig.sent_to(process).iter().all(|line| !line.contains("which is below it")) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let told = rig.sent_to(process).join("\n");
-    assert!(told.contains("changed when job") && told.contains("Waiting") && told.contains("which it started"), "{told}");
+    assert!(told.contains("changed when job") && told.contains("Waiting") && told.contains("which is below it"), "{told}");
 }
 
 #[tokio::test]
@@ -599,7 +599,7 @@ async fn a_job_stops_the_turn_of_a_job_below_it_and_the_job_stays_live() {
 #[tokio::test]
 async fn a_job_sets_the_model_effort_and_workflow_of_a_job_it_started_and_refuses_what_is_unknown() {
     let rig = super::agent_starts::rig_on_the_rail();
-    rig.an_agent().await;
+    let parent = rig.an_agent().await;
     let child = rig.started("Child").await;
     let model = rig.fleet.models_on().into_iter().next().expect("a model is on");
     let set = |one: StartedCommand| StartedCommand { session_id: child.clone(), ..one };
@@ -621,6 +621,12 @@ async fn a_job_sets_the_model_effort_and_workflow_of_a_job_it_started_and_refuse
     assert_eq!(rig.record(&child).await.workflow, None, "a custom Job");
     rig.commanded(vec![set(StartedCommand { workflow: Some("rail".into()), ..command(&child, StartedAct::Set) })]).await[0].as_ref().expect("workflow set");
     assert_eq!(rig.record(&child).await.workflow.as_deref(), Some("rail"));
+    // The change reads as the parent's on the timeline, never as the person's.
+    rig.fleet.timeline().settled().await;
+    let events = rig.fleet.fleet_timeline(ipc::TimelineAsk::default()).await.expect("a timeline").events;
+    let marks: Vec<Option<String>> = events.into_iter().filter(|one| one.kind.as_wire() == "session.workflow").map(|one| one.detail).collect();
+    let by_parent = Some(format!("by Job \"The agent\" ({})", parent.as_str()));
+    assert!(!marks.is_empty() && marks.iter().all(|one| *one == by_parent), "{marks:?}");
 
     for (refused, said) in [
         (StartedCommand { model: Some("no-such-model".into()), ..command(&child, StartedAct::Set) }, "fleet.started_unknown_model"),
