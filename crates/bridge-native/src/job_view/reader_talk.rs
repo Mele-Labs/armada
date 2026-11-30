@@ -1,6 +1,6 @@
 //! The talk about a page, drawn from Fleet's margin threads (`margin.rs` holds them): the margin beside the page, one
 //! thread a passage, and the rounds of it in the Job's thread. An answer changes nothing on the page; a suggested edit
-//! stands struck and added, in the page and in its thread, until he presses Accept; a settled thread leaves the Open tab
+//! stands struck and added, in the page and in its thread, until he presses Accept; a resolved thread leaves the Open tab
 //! for the page's Decisions.
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString};
@@ -38,7 +38,7 @@ fn state_of(state: MarginState) -> (&'static str, &'static str, Token) {
         MarginState::Answered => ("message-square-text", "Answered, the page is unchanged", token::ACCENT),
         MarginState::Suggested => ("file-diff", "A change waits for your Accept", token::YOU),
         MarginState::Held => ("clock", "Held until you send held comments", token::YOU),
-        MarginState::Settled => ("check", "Settled", token::STATUS_COMPLETED_SUCCESS),
+        MarginState::Settled => ("check", "Resolved", token::STATUS_COMPLETED_SUCCESS),
     }
 }
 
@@ -49,7 +49,7 @@ fn round_of(kind: MarginRoundKind) -> (&'static str, &'static str) {
         MarginRoundKind::Change => ("file-diff", "A change to the page"),
         MarginRoundKind::Accepted => ("check", "A change accepted"),
         MarginRoundKind::Rejected => ("ban", "A change rejected"),
-        MarginRoundKind::Settled => ("check", "Settled"),
+        MarginRoundKind::Settled => ("check", "Resolved"),
         MarginRoundKind::SentBack => ("reply", "Sent back from the page"),
     }
 }
@@ -130,7 +130,7 @@ fn typing_box(look: &Look, focused: bool) -> gpui::Div {
 }
 
 impl JobView {
-    /// The margin: Open and Settled at its head, the comments he holds, the comment he is writing, then a thread for
+    /// The margin: Open and Resolved at its head, the comments he holds, the comment he is writing, then a thread for
     /// each passage. `pins` are notes he left on the page before it had a margin. `beside` the page it is a column of
     /// its own width; under it, it takes the page's width.
     #[allow(clippy::too_many_arguments)]
@@ -185,7 +185,7 @@ impl JobView {
             .justify_between()
             .child(
                 labelled(
-                    div().id(SharedString::from(format!("margin-tabs:{name}"))).flex().gap(look.length(token::SPACE_1)).p(look.length(token::BORDER_WIDTH) * 2.).rounded(look.length(token::RADIUS_MD)).bg(look.color(token::BG_SUNKEN)).child(tab(false, "Open")).child(tab(true, "Settled")),
+                    div().id(SharedString::from(format!("margin-tabs:{name}"))).flex().gap(look.length(token::SPACE_1)).p(look.length(token::BORDER_WIDTH) * 2.).rounded(look.length(token::RADIUS_MD)).bg(look.color(token::BG_SUNKEN)).child(tab(false, "Open")).child(tab(true, "Resolved")),
                     Role::TabList,
                     "Margin",
                 ),
@@ -208,7 +208,7 @@ impl JobView {
         } else if settled_tab {
             let done: Vec<&MarginThread> = margin.threads.iter().filter(|one| one.state == MarginState::Settled).collect();
             if done.is_empty() {
-                body.push(small(look, token::FG_SUBTLE, "No thread on this page is settled").into_any_element());
+                body.push(small(look, token::FG_SUBTLE, "No thread on this page is resolved").into_any_element());
             }
             body.extend(done.into_iter().map(|one| self.margin_settled(name, one, look)));
         } else {
@@ -469,10 +469,10 @@ impl JobView {
         let asked = margin.asked.contains(&one.id);
         let asked_line = asked.then(|| labelled(small(look, token::FG_MUTED, ASKED).id(SharedString::from(format!("margin-asked:{key}"))), Role::Status, ASKED));
 
-        // Make this change and Settle stand in the same place on every thread.
+        // Make this change and Resolve stand in the same place on every thread.
         let act = |change: bool| {
             let (job, reader, thread) = (id.clone(), name.to_string(), one.id.clone());
-            let (said, tone, tooltip) = if change { ("Make this change", Tone::Secondary, "Ask the agent to change the page") } else { ("Settle", Tone::Ghost, "Close this thread and keep what came of it in Decisions") };
+            let (said, tone, tooltip) = if change { ("Make this change", Tone::Secondary, "Ask the agent to change the page") } else { ("Resolve", Tone::Ghost, "Close this thread and keep what came of it in Decisions") };
             let live = !busy && !(change && (pending.is_some() || asked));
             labelled(
                 button(look, SharedString::from(format!("margin-{}:{key}", if change { "change" } else { "settle" })), said, tone, false, None, live)
@@ -499,7 +499,7 @@ impl JobView {
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(if on { mixed(look, token::YOU, 0.55) } else { look.color(token::BORDER_DEFAULT) })
                 .bg(look.color(token::BG_RAISED))
-                // A press on its Settle reaches the thread too, after it closed: a closed thread is not chosen, or its
+                // A press on its Resolve reaches the thread too, after it closed: a closed thread is not chosen, or its
                 // unmarked words would be found and left selected in the page.
                 .on_click(cx.listener(move |this, _, _, cx| {
                     if this.reader_of(&job, &reader).is_some_and(|held| held.margin.open().any(|one| one.id == thread)) {
@@ -519,7 +519,7 @@ impl JobView {
         .into_any_element()
     }
 
-    /// A settled thread, in the Settled tab: what came of it, kept in the page's Decisions.
+    /// A resolved thread, in the Resolved tab: what came of it, kept in the page's Decisions.
     fn margin_settled(&self, name: &str, one: &MarginThread, look: &Look) -> AnyElement {
         let words = one.outcome.clone().unwrap_or_else(|| one.anchor.quote.clone());
         labelled(

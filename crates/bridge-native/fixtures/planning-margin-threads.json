@@ -44,7 +44,7 @@
       "from": {
        "kind": "you"
       },
-      "text": "Settled \"Weekends are quiet all day\" in Quiet hours for notices"
+      "text": "Resolved \"Weekends are quiet all day\" in Quiet hours for notices"
      }
     },
     {
@@ -55,7 +55,7 @@
      "page": "quiet",
      "title": "Quiet hours for notices",
      "round": "settled",
-     "summary": "Settled: Weekends are quiet all day",
+     "summary": "Resolved: Weekends are quiet all day",
      "threads": [
       "m4"
      ]

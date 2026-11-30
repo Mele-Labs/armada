@@ -24,7 +24,7 @@ pub(super) struct Margin {
     pub threads: Vec<MarginThread>,
     /// Fleet has answered once, so the threads draw in place of the shapes.
     pub loaded: bool,
-    /// The Settled tab is in front.
+    /// The Resolved tab is in front.
     pub settled: bool,
     /// The thread J and K are on.
     pub on: Option<String>,
@@ -277,7 +277,7 @@ impl JobView {
                 let Some(held) = self.reader_mut(id, name) else { return };
                 held.margin.replies.extend(made);
                 held.margin.replies.retain(|thread, _| open.contains(thread));
-                // An edit suggested, an answer or a settle is the agent's answer to the ask, and the thread shows it.
+                // An edit suggested, an answer or a resolve is the agent's answer to the ask, and the thread shows it.
                 held.margin.asked.retain(|thread| read.threads.iter().any(|one| one.id == *thread && one.state == MarginState::Open));
                 held.margin.threads = read.threads;
                 held.margin.said = None;
@@ -374,7 +374,7 @@ impl JobView {
         self.margin_post(id, name, "/sessions/margin/send_held", body, Box::new(mock), Sent::Nothing, window, cx);
     }
 
-    /// Make this change, Accept, Reject or Settle on a thread. Settle takes the words in its reply box as the outcome.
+    /// Make this change, Accept, Reject or Resolve on a thread. Resolve takes the words in its reply box as the outcome.
     pub(super) fn margin_do(&mut self, id: &SharedString, name: &str, thread: &str, act: MarginAct, window: &mut Window, cx: &mut Context<Self>) {
         let Some(held) = self.reader_of(id, name) else { return };
         let (act, sent) = match act {
@@ -554,7 +554,7 @@ impl JobView {
         }
     }
 
-    /// The Open or the Settled tab in front.
+    /// The Open or the Resolved tab in front.
     pub(super) fn margin_tab(&mut self, id: &SharedString, name: &str, settled: bool, cx: &mut Context<Self>) {
         if let Some(held) = self.reader_mut(id, name) {
             held.margin.settled = settled;
@@ -841,18 +841,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn pressing_settle_closes_the_thread_and_does_not_choose_it(cx: &mut gpui::TestAppContext) {
+    fn pressing_resolve_closes_the_thread_and_does_not_choose_it(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
         let (ids, on) = view.read_with(cx, |view, _| threads_and_on(view));
         assert!(on.is_none(), "he is on no thread yet");
         let first = all_of(cx, Role::Group, "Thread on \u{201c}Notices that arrive wait until 9:00 and come in as one digest\u{201d}").pop().expect("the first thread is drawn");
-        let settle = all_of(cx, Role::Button, "Settle").into_iter().find(|button| first.contains(&button.center())).expect("its Settle");
+        let settle = all_of(cx, Role::Button, "Resolve").into_iter().find(|button| first.contains(&button.center())).expect("its Resolve");
         cx.simulate_click(settle.center(), Modifiers::none());
         redraw(cx);
         let (left, on) = view.read_with(cx, |view, _| threads_and_on(view));
-        assert_eq!(left.len(), ids.len() - 1, "Settle closed the thread");
+        assert_eq!(left.len(), ids.len() - 1, "Resolve closed the thread");
         assert_eq!(on, None, "the press does not choose the thread it closed, so the page finds and selects none of its words");
     }
 

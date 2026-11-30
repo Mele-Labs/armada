@@ -25,7 +25,7 @@ fn now() -> Instant {
 fn open<'a>(kept: &'a mut MarginThreads, named: &str) -> Result<&'a mut MarginThread, String> {
     let thread = kept.threads.iter_mut().find(|one| one.id == named).ok_or_else(|| format!("this job has no margin thread `{named}`"))?;
     if thread.state == MarginState::Settled {
-        return Err(format!("thread `{named}` is settled"));
+        return Err(format!("thread `{named}` is resolved"));
     }
     Ok(thread)
 }

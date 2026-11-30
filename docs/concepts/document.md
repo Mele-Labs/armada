@@ -258,7 +258,7 @@ The Job's thread keeps his words and the passages. The agent reads the page's pa
 **Rule.** Make this change asks the agent for an edit. The agent's `suggest_edit` is drawn struck and added, with Accept and Reject, and only Accept writes the page.
 Accept writes it through the path his Edit takes, as the page's next revision, and tells the Job which revision holds it.
 
-**Rule.** Settle closes the thread and asks the agent to add its outcome to the page's Decisions section.
+**Rule.** Resolve closes the thread and asks the agent to add its outcome to the page's Decisions section.
 
 **Rule.** A revision that no longer holds a thread's quote marks the thread gone, and the thread keeps its quote.
 A later revision that holds it again clears the mark.
