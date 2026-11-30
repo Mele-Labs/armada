@@ -171,6 +171,8 @@ pub(crate) struct WaitingReads {
     held_children: Vec<super::agent_starting::HeldChild>,
     /// The acts its rules planned that wait on the owner.
     rule_acts: Vec<store::KeptRuleAct>,
+    /// The commands a Requests environment's secrets run, asked of him from its sends.
+    secret_commands: Vec<store::KeptSecretCommands>,
     /// The asks it made the Operator that stand on its Needs you, or in Your turn.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
@@ -253,6 +255,7 @@ pub(crate) fn waiting_reads(
         ready_changes: store.ready_workflow_change_ids()?,
         held_children: super::agent_starting::held_children(store, &session.id)?,
         rule_acts: store.rule_acts_asking(&session.id)?,
+        secret_commands: store.secret_command_asks(&session.id)?,
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
@@ -503,7 +506,7 @@ where
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, job_asks, clashes, ready, offered, order, goal } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -748,6 +751,8 @@ where
             // An act a lifecycle rule planned that is his to say first, while the Job is live.
             if !ended {
                 items.extend(super::rule_asks::rule_act_items(&rule_acts).into_iter().filter(|one| !dismissed.contains(&one.id)));
+                // Whether the commands its sends need may run, until he allows or refuses them.
+                items.extend(super::secret_command_asks::secret_command_items(&secret_commands));
                 // What it asked the Operator, once it is on his Needs you or in Your turn.
                 // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
@@ -1502,6 +1507,8 @@ where
             WaitingSource::SlotChoice => self.slot_chosen(&id, said.choice).await,
             // Fleet's, so the agent is told nothing: Do it carries the act out, Skip records it skipped.
             WaitingSource::RuleAct => self.rule_act_chosen(&id, &item.id, said.choice).await,
+            // Fleet's: his press allows or refuses the commands, and the agent is told which.
+            WaitingSource::SecretCommands => self.secret_commands_chosen(&id, &item.id, said.choice).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
             WaitingSource::JobConflict | WaitingSource::JobHeld => self.job_ask_chosen(&id, &item.id, said.choice).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
@@ -1730,6 +1737,10 @@ where
         // Dismissing an act a rule planned is Skip: it is recorded skipped, and the agent is told nothing.
         if item.source == WaitingSource::RuleAct {
             self.rule_act_skipped(&id, &item.id).await?;
+        }
+        // Dismissing the commands a secret runs is Refuse, and the agent is told.
+        if item.source == WaitingSource::SecretCommands {
+            self.secret_commands_skipped(&id, &item.id).await?;
         }
         // Settled on its row, as an answer settles it, so the thread says it was withdrawn.
         if item.source == WaitingSource::Draft {

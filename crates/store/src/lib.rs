@@ -138,6 +138,7 @@ mod lifecycle_instances;
 mod job_copies;
 mod job_copy_edits;
 mod rule_acts;
+mod secret_command_allows;
 mod plan_beads;
 /// A Job's Judge readings, one an artifact, with their notes.
 mod judge_readings;
@@ -350,6 +351,7 @@ pub use lifecycle_instances::{KeptInstance, KeptMove, KeptRead};
 pub use job_copies::{KeptCopy, KeptPiece, PieceKind};
 pub use job_copy_edits::{KeptCopyMark, KeptWorkflowCopy};
 pub use rule_acts::{standing as rule_act_standing, KeptRuleAct, KeptSeen, NewRuleAct};
+pub use secret_command_allows::{allow_standing as secret_command_standing, KeptSecretCommands};
 pub use plan_beads::KeptBead;
 pub use judge_readings::{KeptJudgeNote, KeptJudgeReading};
 pub use fleet_calls::KeptCall;

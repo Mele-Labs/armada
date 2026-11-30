@@ -98,6 +98,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::JobHeld => rule(Questions, Dismiss::Plain),
         WaitingSource::ReadyToTry => rule(Review, Dismiss::Plain),
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
+        WaitingSource::SecretCommands => rule(Questions, Dismiss::Skip),
     }
 }
 

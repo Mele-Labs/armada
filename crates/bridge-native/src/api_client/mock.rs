@@ -35,7 +35,7 @@ fn requests() -> Requests {
         }],
         environments: vec![
             Placed {
-                item: RequestEnvironmentRead { name: "server:api".into(), variables: vec![VariableRead::Plain { name: "base".into(), value: "http://localhost:4300".into() }] },
+                item: RequestEnvironmentRead { name: "server:api".into(), variables: vec![VariableRead::Plain { name: "base".into(), value: "http://localhost:4300".into() }], ..Default::default() },
                 place: RequestPlace::Server,
                 hides: false,
             },
@@ -46,6 +46,7 @@ fn requests() -> Requests {
                         VariableRead::Plain { name: "base".into(), value: "https://staging.example.test".into() },
                         VariableRead::Secret { name: "token".into(), set: true },
                     ],
+                    ..Default::default()
                 },
                 place: RequestPlace::Yours,
                 hides: false,
@@ -311,7 +312,7 @@ impl Store {
                 }
             });
         }
-        let kept = Placed { item: RequestEnvironmentRead { name: environment.name.clone(), variables }, place: RequestPlace::Yours, hides: false };
+        let kept = Placed { item: RequestEnvironmentRead { name: environment.name.clone(), variables, ..Default::default() }, place: RequestPlace::Yours, hides: false };
         match self.read.environments.iter().position(|one| one.item.name == environment.name && one.place != RequestPlace::Server) {
             Some(at) => {
                 let hides = self.read.environments[at].place == RequestPlace::Repository || self.read.environments[at].hides;
