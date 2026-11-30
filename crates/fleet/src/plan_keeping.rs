@@ -86,6 +86,17 @@ pub(crate) fn commit_heard(store: &mut Store, id: &str, commit: &str, subject: &
     Ok(moved)
 }
 
+/// An accepted offer for the preview, counted against the first group of the plan, in order, whose gate is
+/// open, if that group is a preview group. Whether a round was counted. A Session with no plan counts none.
+pub(crate) fn round_offered(store: &mut Store, id: &str) -> Result<bool, WriteError> {
+    let Some(plan) = store.session_plan(id)? else { return Ok(false) };
+    let Some(group) = plan.groups.iter().find(|group| group.gate.is_some() && group.closed.is_none()) else { return Ok(false) };
+    if !group.preview {
+        return Ok(false);
+    }
+    store.add_session_plan_round(id, &group.id)
+}
+
 /// The pull requests a plan may land in, oldest first: the Session's own `pr` rows, each with the task in
 /// progress when its first version was kept, then those of every Job a group was handed to, each with that
 /// group. A row given back is none. Read beside the Session's ledger, under the lock the caller holds.

@@ -290,6 +290,58 @@ async fn looks_good_on_a_card_closes_the_first_open_you_approved_gate_once_and_t
     assert_eq!(next.iter().map(Option::is_some).collect::<Vec<_>>(), [true, false, true], "the next card closes the next gate");
 }
 
+/// The rounds each group of the Job's plan reads.
+async fn rounds_of(rig: &Rig, session: &str) -> Vec<u32> {
+    let record = Arc::clone(&rig.fleet).get_session(SessionId::carried(session)).await.expect("the Job").session;
+    record.plan.expect("a plan").groups.iter().map(|group| group.rounds).collect()
+}
+
+/// A plan of groups each given a gate and whether the gate is the preview.
+async fn planned_with_previews(rig: &Rig, session: &str, groups: &[(&str, ipc::PlanGate, bool)]) {
+    let groups = groups
+        .iter()
+        .map(|(title, gate, preview)| ipc::PlanGroupInput {
+            gate: *gate,
+            preview: *preview,
+            ..super::session_plan::group(None, title, "rust-engineer", &["crates/fleet"], &[(None, &format!("Do {title}"))])
+        })
+        .collect();
+    rig.fleet.record_plan(None, super::session_plan::plan(&SessionId::carried(session), groups), false).await.expect("recorded");
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+}
+
+#[tokio::test]
+async fn an_offer_is_a_round_of_the_first_open_preview_group_and_of_no_other() {
+    let rig = a_rig();
+    let (session, tip) = an_offered_job(&rig).await;
+    holding(&rig, &[(BRANCH, &tip)]);
+    let you = ipc::PlanGate::YouApproved;
+    planned_with_previews(&rig, &session, &[("Walk", you, true), ("Build", ipc::PlanGate::None, false), ("Sign off", you, true)]).await;
+    assert_eq!(rounds_of(&rig, &session).await, [0, 0, 0], "the offer made before the plan is no round of it");
+
+    offer(&rig, offered(&session)).await.expect("offered again");
+    offer(&rig, offered(&session)).await.expect("offered once more");
+    assert_eq!(rounds_of(&rig, &session).await, [2, 0, 0], "each accepted offer counts against the first open gate");
+
+    answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
+    let newer = branch_with(&rig, BRANCH, BRANCH, "crates/x/more.rs", "2");
+    offer(&rig, offered(&session)).await.expect("offered for the next stop");
+    holding(&rig, &[(BRANCH, &newer)]);
+    assert_eq!(rounds_of(&rig, &session).await, [2, 0, 1], "the closed group keeps its count and the next stop starts its own");
+}
+
+#[tokio::test]
+async fn an_offer_made_while_the_first_open_gate_is_not_a_preview_counts_for_no_group() {
+    let rig = a_rig();
+    let (session, _) = an_offered_job(&rig).await;
+    let you = ipc::PlanGate::YouApproved;
+    planned_with_previews(&rig, &session, &[("Approve", you, false), ("Sign off", you, true)]).await;
+
+    offer(&rig, offered(&session)).await.expect("offered again");
+
+    assert_eq!(rounds_of(&rig, &session).await, [0, 0]);
+}
+
 #[tokio::test]
 async fn needs_rework_and_a_reminder_on_a_card_close_no_you_approved_gate() {
     let rig = a_rig();
