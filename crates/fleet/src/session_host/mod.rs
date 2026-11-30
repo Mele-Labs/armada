@@ -581,7 +581,8 @@ pub(crate) struct State {
     /// `allowed_folders` are.
     pub allowed_kinds: Vec<crate::auto_gate::KindAllowed>,
     pub last_active: Instant,
-    /// A tune arrived while a turn was running: end the process after it.
+    /// A restart onto what the Job names is owed: end the process once its turn is over and nothing
+    /// it left running works.
     pub restart_after_turn: bool,
     /// Where the process runs, so a lease is told from the main checkout.
     pub directory: String,

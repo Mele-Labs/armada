@@ -304,6 +304,8 @@ where
         name_the_tickets(&mut checked.groups, &tickets);
         let now = self.now().as_str().to_string();
         let mut kept = recorded(before.as_ref(), &checked.groups, sketch, checked.sketches, checked.walk, seen, checked.summary, &now);
+        kept.headline = checked.headline;
+        kept.you_see = checked.you_see;
         // A group the person would see makes a plan he would see.
         for (group, seen) in kept.groups.iter_mut().zip(groups_seen) {
             group.seen = *seen;
