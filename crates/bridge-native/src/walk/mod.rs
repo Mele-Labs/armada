@@ -77,6 +77,9 @@ pub enum Verb {
     /// The wheel turned over the element of this role and name, this many points at a time, until the
     /// target is drawn: for a target whose place below the fold changes with the window's width.
     WheelTo(&'static str, &'static str, i32),
+    /// The wheel turned over the element of this role and name until the target's top stands near that element's
+    /// top, or the element can scroll no further: for a group head that leads its page at any width.
+    Lead(&'static str, &'static str),
     /// A press on the first word of the last element of this role and name drawn, before the target is
     /// ringed: for a link inside words, which carries no label of its own.
     PressStart(&'static str, &'static str),

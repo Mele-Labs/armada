@@ -30,6 +30,8 @@ const AREAS: &[Area] = &[
             "timeouts.repairMinutes",
             "timeouts.compactAfterMinutes",
             "tokens.compactFromKtokens",
+            "limits.redStreak",
+            "limits.slotBehindCommits",
         ],
     },
     Area {
@@ -44,14 +46,13 @@ const AREAS: &[Area] = &[
             "timeouts.prePrCheckSeconds",
             "limits.prePrTailLines",
             "timeouts.pullSafetyReadMinutes",
-            "limits.slotBehindCommits",
         ],
     },
-    Area { name: "Autopilot", glyph: "plane", keys: &["timeouts.autopilotGraceSeconds", "limits.autopilotCallsPerPass", "limits.redStreak"] },
+    Area { name: "Autopilot", glyph: "plane", keys: &["timeouts.autopilotGraceSeconds", "limits.autopilotCallsPerPass"] },
     Area {
         name: "Disk",
         glyph: "hard-drive",
-        keys: &["limits.diskReclaimMarginGib", "limits.walkBuildsKept", "retention.freeSlotCacheHours", "retention.freeSlotFolderHours", "retention.heldSlotIdleHours"],
+        keys: &["limits.diskReclaimMarginGib", "limits.walkBuildsKept", "timeouts.walkBuildMinutes", "retention.freeSlotCacheHours", "retention.freeSlotFolderHours", "retention.heldSlotIdleHours"],
     },
     Area {
         name: "History",
@@ -64,9 +65,22 @@ const AREAS: &[Area] = &[
             "limits.logbookStandsAt",
             "retention.macActRunDays",
             "retention.requestRuns",
+            "retention.vitalsHours",
         ],
     },
-    Area { name: "Bridge", glyph: "monitor", keys: &["timeouts.walkBuildMinutes", "retention.vitalsHours"] },
+    Area {
+        name: "Bridge",
+        glyph: "monitor",
+        keys: &[
+            "timeouts.bannerBatchMs",
+            "limits.uiSoundVolume",
+            "timeouts.buildsDifferSeconds",
+            "timeouts.mergeClaimStaleMinutes",
+            "timeouts.mergeLineRotateSeconds",
+            "limits.toastsShown",
+            "limits.toastsKept",
+        ],
+    },
 ];
 
 /// The head of what no area names.
@@ -177,13 +191,13 @@ mod tests {
             path: String::new(),
             refused: None,
             settings: vec![
-                setting("limits.redStreak", "Limits", integer(Some("runs"), 20)),
+                setting("limits.autopilotCallsPerPass", "Limits", integer(Some("calls"), 20)),
                 setting("timeouts.zebraSeconds", "Timeouts", SettingKind::Seconds { min: 1, max: 9 }),
                 setting("retention.zebraDays", "Retention", integer(Some("days"), 90)),
             ],
         };
         let names: Vec<(&str, Vec<&str>)> = grouped(&list).iter().map(|group| (group.name, group.rows.iter().map(|one| one.key.as_str()).collect())).collect();
-        assert_eq!(names, [("Autopilot", vec!["limits.redStreak"]), ("History", vec!["retention.zebraDays"]), ("Other", vec!["timeouts.zebraSeconds"])]);
+        assert_eq!(names, [("Autopilot", vec!["limits.autopilotCallsPerPass"]), ("History", vec!["retention.zebraDays"]), ("Other", vec!["timeouts.zebraSeconds"])]);
     }
 
     #[test]

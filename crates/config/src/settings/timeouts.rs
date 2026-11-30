@@ -34,6 +34,11 @@ pub const FORGE_DOWNLOAD_SECONDS: Seconds = Seconds("timeouts.forgeDownloadSecon
 pub const FORGE_BACKOFF_SECONDS: Seconds = Seconds("timeouts.forgeBackoffSeconds");
 pub const FORGE_BACKOFF_MAX_MINUTES: Integer = Integer("timeouts.forgeBackoffMaxMinutes");
 
+pub const BANNER_BATCH_MS: Integer = Integer("timeouts.bannerBatchMs");
+pub const BUILDS_DIFFER_SECONDS: Seconds = Seconds("timeouts.buildsDifferSeconds");
+pub const MERGE_CLAIM_STALE_MINUTES: Integer = Integer("timeouts.mergeClaimStaleMinutes");
+pub const MERGE_LINE_ROTATE_SECONDS: Seconds = Seconds("timeouts.mergeLineRotateSeconds");
+
 pub const RUN_LOG_DAYS: Integer = Integer("retention.runLogDays");
 pub const FEATURE_UNUSED_DAYS: Integer = Integer("retention.featureUnusedDays");
 pub const LOGBOOK_FADE_DAYS: Integer = Integer("retention.logbookFadeDays");
@@ -447,6 +452,58 @@ pub(super) const TIMEOUTS: &[Entry] = &[
         kind: Kind::Integer { min: 1, max: 60, unit: "minutes" },
         shipped: Shipped::Integer(15),
         applies: Applies::AtRestart,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Two seconds, and nothing measured it. Bridge reads it.
+    Entry {
+        key: BANNER_BATCH_MS.0,
+        section: Section::Timeouts,
+        title: "Banner batching",
+        description: "How long Bridge collects what arrives before one banner goes out, counted from the first.",
+        kind: Kind::Integer { min: 0, max: 10000, unit: "ms" },
+        shipped: Shipped::Integer(2000),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: BUILDS_DIFFER_SECONDS.0,
+        section: Section::Timeouts,
+        title: "Builds differ wait",
+        description: "How long two Macs must run different builds before Bridge says so.",
+        kind: Kind::Seconds { min: 5, max: 600 },
+        shipped: Shipped::Seconds(45),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // An hour, and nothing measured it. Bridge reads it.
+    Entry {
+        key: MERGE_CLAIM_STALE_MINUTES.0,
+        section: Section::Timeouts,
+        title: "Merge claim stale after",
+        description: "How long another Mac may hold a merge claim before Bridge draws it as stale.",
+        kind: Kind::Integer { min: 5, max: 720, unit: "minutes" },
+        shipped: Shipped::Integer(60),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: MERGE_LINE_ROTATE_SECONDS.0,
+        section: Section::Timeouts,
+        title: "Merge line rotation",
+        description: "How long the stacked merge line rests on one repository before it moves to the next.",
+        kind: Kind::Seconds { min: 5, max: 120 },
+        shipped: Shipped::Seconds(15),
+        applies: Applies::Live,
         row: None,
         env: None,
         tip: None,

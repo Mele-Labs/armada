@@ -27,6 +27,9 @@ pub const RED_STREAK: Integer = Integer("limits.redStreak");
 pub const SLOT_BEHIND_COMMITS: Integer = Integer("limits.slotBehindCommits");
 pub const AUTOPILOT_CALLS_PER_PASS: Integer = Integer("limits.autopilotCallsPerPass");
 pub const PRE_PR_TAIL_LINES: Integer = Integer("limits.prePrTailLines");
+pub const UI_SOUND_VOLUME: Integer = Integer("limits.uiSoundVolume");
+pub const TOASTS_SHOWN: Integer = Integer("limits.toastsShown");
+pub const TOASTS_KEPT: Integer = Integer("limits.toastsKept");
 pub const WALK_BUILDS_KEPT: Integer = Integer("limits.walkBuildsKept");
 pub const DISK_RECLAIM_MARGIN_GIB: Integer = Integer("limits.diskReclaimMarginGib");
 pub const LOGBOOK_STANDS_AT: Integer = Integer("limits.logbookStandsAt");
@@ -326,8 +329,7 @@ pub(super) const LIMITS: &[Entry] = &[
         env: None,
         tip: None,
     },
-    // Below this a merge is routine and not worth a turn. Bridge draws a bay as wrong at its own copy of
-    // 20, which this setting does not move.
+    // Below this a merge is routine and not worth a turn. Bridge draws a bay as wrong at the same number.
     Entry {
         key: SLOT_BEHIND_COMMITS.0,
         section: Section::Limits,
@@ -403,6 +405,45 @@ pub(super) const LIMITS: &[Entry] = &[
         description: "How many distinct Sessions must confirm a Logbook entry before it stands. One Session's hard evidence stands it alone.",
         kind: Kind::Integer { min: 1, max: 10, unit: "Sessions" },
         shipped: Shipped::Integer(2),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // 100 is the peak Bridge normalised its sounds to, 30 dB under full scale: felt more than heard. Bridge reads it.
+    Entry {
+        key: UI_SOUND_VOLUME.0,
+        section: Section::Limits,
+        title: "Interface sound volume",
+        description: "How loud the ticks and clicks are, from silent up to the level they ship at. Their switch is under Features.",
+        kind: Kind::Integer { min: 0, max: 100, unit: "percent" },
+        shipped: Shipped::Integer(100),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: TOASTS_SHOWN.0,
+        section: Section::Limits,
+        title: "Toasts shown at once",
+        description: "The most toasts Bridge draws in the corner at once. An older open one steps into history.",
+        kind: Kind::Integer { min: 1, max: 8, unit: "toasts" },
+        shipped: Shipped::Integer(3),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Bridge reads it.
+    Entry {
+        key: TOASTS_KEPT.0,
+        section: Section::Limits,
+        title: "Toast history kept",
+        description: "How many toasts the history file keeps.",
+        kind: Kind::Integer { min: 20, max: 1000, unit: "toasts" },
+        shipped: Shipped::Integer(200),
         applies: Applies::Live,
         row: None,
         env: None,

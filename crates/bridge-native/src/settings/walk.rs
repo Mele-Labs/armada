@@ -138,14 +138,14 @@ pub const TUNING: &str = "native-settings-tuning";
 pub static TUNING_STEPS: &[Step] = &[
     step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
     press_on("Tuning: a band in the page's hue, then tiles in areas", "button", "Tuning", "heading", "Agents"),
-    step("A changed value is in the accent, with what ships and a Reset beside it", Verb::Look, "button", "Reset: Repair time limit"),
-    step("GitHub: seconds and minutes typed with their unit inside", Verb::Wheel("region", "Tuning", 520), "heading", "GitHub"),
-    step("Autopilot: counts have Fewer and More either side of their figure", Verb::Wheel("region", "Tuning", 900), "heading", "Autopilot"),
-    step("Disk", Verb::Wheel("region", "Tuning", 1150), "heading", "Disk"),
-    step("History", Verb::Wheel("region", "Tuning", 1400), "heading", "History"),
-    step("The page ends at Bridge", Verb::Wheel("region", "Tuning", 3000), "heading", "Bridge"),
-    step("Back at the top", Verb::Wheel("region", "Tuning", -3000), "button", "Reset: Repair time limit"),
-    press_on("Reset puts back what ships, and what was beside the figure goes", "button", "Reset: Repair time limit", "textbox", "Repair time limit"),
+    step("A changed value is in the accent, with what ships and a Reset beside it", Verb::PressOn("group", "Repair"), "button", "Reset: Repair"),
+    step("GitHub: seconds and minutes typed with their unit inside", Verb::Lead("region", "Tuning"), "heading", "GitHub"),
+    step("Autopilot: a wait and a count, the count with Fewer and More either side of its figure", Verb::Lead("region", "Tuning"), "heading", "Autopilot"),
+    step("Disk: sizes and hours", Verb::Lead("region", "Tuning"), "heading", "Disk"),
+    step("History: days, and counts of Sessions", Verb::Lead("region", "Tuning"), "heading", "History"),
+    step("Bridge: the waits and counts Bridge keeps itself, and the volume of its sounds", Verb::Lead("region", "Tuning"), "heading", "Bridge"),
+    step("Back at the top", Verb::Lead("region", "Tuning"), "heading", "Agents"),
+    press_on("Reset puts back what ships, and what was beside the figure goes", "button", "Reset: Repair", "textbox", "Repair"),
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
 ];
 
