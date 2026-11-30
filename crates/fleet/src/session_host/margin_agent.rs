@@ -12,6 +12,7 @@ use store::{KeptMarginMessage, KeptMarginNote, KeptMarginSuggestion, KeptMarginT
 
 use super::documents::page_name;
 use super::margin::{read_page, MARGIN_EMPTY};
+use super::margin_plan::{edited, waits_on_him, MARGIN_PLAN_APPROVED, RECORD_AGAIN};
 use super::margin_rounds::{state_of, state_word, thread_of, RoundPage};
 use super::page_words::{edit_applied, passage_in};
 use crate::daemon::Fleet;
@@ -51,11 +52,20 @@ where
         let id = self.margin_placed(caller, said.session_id.as_ref())?;
         let mut thread = self.sent_thread(&id, &said.thread).await?;
         let page = self.margin_page(&id, &thread.document).await?;
-        let html = match &page.newest {
-            Some(newest) => read_page(newest).await.unwrap_or_default(),
-            None => String::new(),
-        };
-        edit_applied(&html, &thread.quote, &said.struck, &said.added).map_err(|why| self.hosted_refusal(MARGIN_EDIT_UNFIT, &why))?;
+        match (&page.plan, &thread.plan) {
+            // An edit on the plan waits on his Accept only while the plan waits on his approval.
+            (Some(plan), _) if !waits_on_him(plan) => return Err(self.hosted_refusal(MARGIN_PLAN_APPROVED, RECORD_AGAIN)),
+            (Some(plan), Some(spot)) => {
+                edited(plan, spot, &said.struck, &said.added, "").map_err(|why| self.hosted_refusal(MARGIN_EDIT_UNFIT, &why))?;
+            }
+            _ => {
+                let html = match &page.newest {
+                    Some(newest) => read_page(newest).await.unwrap_or_default(),
+                    None => String::new(),
+                };
+                edit_applied(&html, &thread.quote, &said.struck, &said.added).map_err(|why| self.hosted_refusal(MARGIN_EDIT_UNFIT, &why))?;
+            }
+        }
         thread.suggestion = Some(KeptMarginSuggestion {
             struck: said.struck,
             added: said.added,
