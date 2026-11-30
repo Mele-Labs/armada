@@ -88,6 +88,7 @@ fn what_an_act_is_by_default_is_what_the_design_table_says() {
         (ActKind::TellAgent, Acts),
         (ActKind::RunCommand, Acts),
         (ActKind::RunAgent, Acts),
+        (ActKind::RunReviewTools, Acts),
     ];
     assert_eq!(table.map(|(kind, _)| kind), *ActKind::ALL, "a kind added to the table is a row here");
     for (kind, default) in table {

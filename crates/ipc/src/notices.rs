@@ -106,6 +106,8 @@ pub enum Notice {
     /// The Job ran one Check red five times in a row, and is told once to read the failure before
     /// the next run, since each run is a full compile.
     RedStreak,
+    /// The review tools a rule ran on the Job's pull request all ended: their findings, and what to do with them.
+    ReviewChecks,
 }
 
 impl Notice {
@@ -134,6 +136,7 @@ impl Notice {
                 | Notice::DeliveryAsked
                 | Notice::DeliveryChosen
                 | Notice::WireChanged
+                | Notice::ReviewChecks
         )
     }
 
@@ -186,6 +189,7 @@ impl Notice {
             Notice::WireChanged => "wire_changed",
             Notice::BuildsHeld => "builds_held",
             Notice::RedStreak => "red_streak",
+            Notice::ReviewChecks => "review_checks",
         }
     }
 }

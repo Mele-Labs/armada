@@ -1,0 +1,17 @@
+[operations.mark_check_finding]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Say what you did with one finding of the review tools a rule ran on your pull request. Pass the pull request as number, the finding's id as finding, and either fixed with the commit that fixed it or for_owner true to bring it to the owner, with why in one sentence where you can. Refused until every tool has ended"
+notes = """
+`POST /sessions/check_findings`, body `MarkCheckFinding`: `number`, `finding`, one of `fixed` (a commit) and `for_owner` (`true`), an optional `why` and an optional `session_id`. Answered with `CheckFindingMarked`: `number`, `finding` and the `mark` it now has.
+
+**The job is the one whose process holds the connection**, as `resolve_pull_request_note`'s is. Only a job Fleet hosts is served, and an ended job is refused.
+
+**Fleet reads what it is told.** A 422 `fleet.check_finding_refused`, with nothing kept, for a pull request the job has no set of review tools on, a finding id the set does not have, a body with neither or both of `fixed` and `for_owner`, a `why` that is blank or longer than one sentence of 280 characters, and a `fixed` that is not a commit on the pull request's branch as the forge lists it. A 409 `fleet.check_set_running` while a tool of the set is still going: the job is told when the last ends, and marks then.
+
+**A second mark replaces the first**, so a finding fixed after it was brought to the owner is `fixed`. The row on the thread is replaced each time.
+
+`agent_access` is `Yes`: the agent is the one that made the change the finding asked for.
+"""

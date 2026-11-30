@@ -42,6 +42,7 @@ mod sweeping;
 mod vitals;
 mod disk_health;
 mod review_on_new_pr;
+mod check_sets;
 mod agent_starts;
 mod asides;
 mod agent_starts_at_once;

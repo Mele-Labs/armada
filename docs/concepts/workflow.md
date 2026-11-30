@@ -192,6 +192,46 @@ A rule or a lifecycle is kept one piece at a time, from its own row under the la
 The proposal waits on the Job's draft, since the Workflows page holds a workflow's change and not a piece's.
 The timeline enters each change as `session.copy`, naming what changed and who.
 
+### A rule that runs review tools
+
+**A rule's act `run_review_tools` runs review tools on the Job's pull request when it opens.**
+It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
+[Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
+
+A tool is a bare id, or `{ id, only }` where it is narrowed.
+At least one tool is named.
+
+```yaml
+version: 1
+rule_id: review-my-prs
+name: Review my PRs
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: adversarial, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
+```
+
+`only` has three lists, and a list left out does not narrow.
+
+| Key | Holds | Matches when |
+|---|---|---|
+| `workflow` | Workflow ids | The Job follows one of them |
+| `files` | Globs, `*` within a directory, `**` across | The pull request changes a file one matches |
+| `feature` | Feature-library slugs | A changed file belongs to one of them |
+
+**Rule.** An empty narrowing means always; within a list any entry matches; across the lists that are written, all must.
+Why: `workflow: [feature]` with `files: ['src/billing/**']` is a feature Job that changed something under `src/billing`.
+
+**Rule.** Fleet sets aside a rule that names a tool no review tool has, and names the tool and the reason.
+Why: config cannot know the tools, so Fleet hands the ids in when it reads the rules (`crates/fleet/src/piece_places.rs`).
+
+**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+
+The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/core-model/src/rule/narrowing.rs`.
+[Settings › Pull requests](pull-review.md#switching-review-tools-on) edits one such rule, and the Workflow editor shows it with the Do field *Run review tools*.
+
 ### Where a definition comes from
 
 **A workflow is a piece, and takes the places every piece takes**: Armada's, carried in the binary; yours, in [Kit](kit.md), for every project or for one; and the repository's, committed under `.armada/workflows/`.

@@ -6,11 +6,13 @@
 //! with no file anywhere nothing applies and the engine plans nothing.
 //!
 //! **A rule that names a lifecycle or a state the lifecycles that apply here lack is set aside**,
-//! with the sentence, rather than loaded to wait on a fact nobody will ever see.
+//! with the sentence, rather than loaded to wait on a fact nobody will ever see. **So is a rule that
+//! runs a review tool no review tool is named** ([`Rules::applying_with_tools`]): config cannot know
+//! the tools, so whoever holds them hands the ids in.
 
 use std::path::{Path, PathBuf};
 
-use core_model::rule::{Rule, RuleId};
+use core_model::rule::{Act, Rule, RuleId};
 use core_model::{Lifecycle, LifecycleScope, ManifestId, PieceSource};
 
 use crate::piece::{LeftOut, Written};
@@ -100,9 +102,27 @@ impl Rules {
         lifecycles: &[&Lifecycle],
         written: impl IntoIterator<Item = Written>,
     ) -> Rules {
+        Rules::applying_with_tools(repository, projects, lifecycles, None, written)
+    }
+
+    /// As [`Rules::applying_to`], and a rule that runs a review tool whose id is not in `tools` is
+    /// set aside as well, with the id in the sentence. `None` checks no id.
+    pub fn applying_with_tools(
+        repository: &ManifestId,
+        projects: &Projects,
+        lifecycles: &[&Lifecycle],
+        tools: Option<&[&str]>,
+        written: impl IntoIterator<Item = Written>,
+    ) -> Rules {
         let read = |path: &Path, text: &str| {
             let rule = parse(path, text).map_err(|why| why.to_string())?;
-            let unknown: Vec<String> = rule.unknown_in(lifecycles).iter().map(ToString::to_string).collect();
+            let mut unknown: Vec<String> = rule.unknown_in(lifecycles).iter().map(ToString::to_string).collect();
+            for act in rule.does() {
+                let Act::RunReviewTools { tools: picked } = act else { continue };
+                for pick in picked.iter().filter(|pick| tools.is_some_and(|known| !known.contains(&pick.id.as_str()))) {
+                    unknown.push(format!("runs the review tool `{}`, and no review tool has that id", pick.id.as_str()));
+                }
+            }
             match unknown.is_empty() {
                 true => Ok(rule),
                 false => Err(format!("{} {}", path.display(), unknown.join("; it "))),

@@ -54,6 +54,24 @@ where
         }
         Ok(FeaturesOfPath { path, features })
     }
+
+    /// The slugs of the features `paths` belong to, in the projects the Job works in, each once. A rule's review
+    /// tool narrowed by feature asks this of the paths its pull request changed.
+    pub(crate) async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
+        let store = self.store().lock().await;
+        let mut slugs = Vec::new();
+        for project in self.projects_of_job_in(&store, job) {
+            let Ok(loaded) = Loaded::read(&store, &project) else { continue };
+            for path in paths {
+                for owner in loaded.map.owners(Some(manifest), path.trim_start_matches("./")) {
+                    if !slugs.contains(&owner.feature.slug) {
+                        slugs.push(owner.feature.slug.clone());
+                    }
+                }
+            }
+        }
+        slugs
+    }
 }
 
 impl<H, V, W> Features for Fleet<H, V, W>

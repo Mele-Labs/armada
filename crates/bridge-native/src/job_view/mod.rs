@@ -80,6 +80,7 @@ mod on_page;
 mod todo_strip;
 mod ready_compact;
 mod teach;
+mod pr_checks;
 mod records;
 mod refs;
 mod review;

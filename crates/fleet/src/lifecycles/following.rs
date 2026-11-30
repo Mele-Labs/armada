@@ -50,6 +50,7 @@ where
         // What a Fleet that stopped owes: moves its rules did not hear, and acts they planned and nobody did.
         doing.rules_caught_up().await;
         doing.rule_acts_carried_out().await;
+        doing.check_sets_resumed().await;
         loop {
             doing.rule_acts().woken().await;
             doing.rule_acts_carried_out().await;

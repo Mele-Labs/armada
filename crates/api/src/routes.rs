@@ -469,6 +469,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             "/sessions/pull_request_note_resolved",
             post(crate::sessions::resolve_pull_request_note::<D>),
         )
+        .route("/sessions/check_findings", post(crate::sessions::mark_check_finding::<D>))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting::<D>),
