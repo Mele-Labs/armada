@@ -170,10 +170,13 @@ where
             None => None,
         }
         .map(|id| StepId::new(&id));
+        // A landed pull request is not the end while the Job's plan has a gate still open: its next
+        // group is work the parent's `jobs_ended` gate and `all_done` must keep waiting on.
+        let plan_open = crate::gate_holding::gate_open(&*self.store().lock().await, child_id);
         let seen = JobSeen {
             step,
             opened_pull_request: opened_pull_request(&child.attachments),
-            landed: landed(&child.attachments),
+            landed: landed(&child.attachments) && !plan_open,
             ended: child.state == SessionState::Ended,
         };
         let lifecycles = self.lifecycles_of_job(&*self.store().lock().await, parent, &manifest);
