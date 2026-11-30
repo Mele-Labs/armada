@@ -346,6 +346,10 @@ approximations.
   — where a CI test shard's compile goes: 278 s, 212 of it `fleet`'s test harness, so neither sccache
   nor a nextest archive shortens a landing; `test_compile` never restored `main`'s cache, and restoring
   it saved no time; the push, plan and queue times either side of #3308 and #3310.
+- [`spikes/core-cap.md`](spikes/core-cap.md)
+  — what holds runnable work to one six-core cluster under load: a machine-wide cap of about 7 to 11
+  of 18 cores at loads of 15 to 30, all 18 on a quiet Mac, Fleet's coalition getting 2.4 to 4.6 times
+  less of it, and the cluster-power test not run.
 - [`spikes/native-bridge-chrome.md`](spikes/native-bridge-chrome.md)
   — whether Chrome (CEF 156) can draw inside a gpui window: yes, windowless into gpui's `surface`, so no
   glued window; the price is a 4:2:0 conversion that muddies small coloured text, no VoiceOver until

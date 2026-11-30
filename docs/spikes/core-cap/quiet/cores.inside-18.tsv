@@ -1,0 +1,4 @@
+utc	load1	busy	cpu0-5	cpu6-11	cpu12-17	recommended	pressure
+22:15:06	4.3	17.9	100	99	100	0x3ffff	1
+22:15:11	6.0	18.0	100	100	100	0x3ffff	1
+22:15:17	7.7	13.5	73	77	76	0x3ffff	1
