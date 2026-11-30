@@ -749,6 +749,18 @@ impl Sessions for FakeDaemon {
         Ok(ipc::AnnotationMarked { path: format!("/repo/.armada/annotations/{}.json", mark.note_id) })
     }
 
+    async fn claim_note(self: Arc<Self>, _caller: Option<crate::Caller>, claim: ipc::ClaimNote) -> Result<ipc::NoteClaimed, Refusal> {
+        Ok(ipc::NoteClaimed { note_id: claim.note_id, session_id: ipc::SessionId::carried("s-1"), title: "A Job".to_string(), given: false })
+    }
+
+    async fn mark_check_finding(&self, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        let mark_of = match mark.fixed {
+            Some(commit) => ipc::FindingMark::Fixed { commit },
+            None => ipc::FindingMark::ForOwner,
+        };
+        Ok(ipc::CheckFindingMarked { number: mark.number, finding: mark.finding, mark: mark_of })
+    }
+
     async fn resolve_pull_request_note(
         &self,
         _caller: Option<crate::Caller>,
@@ -810,6 +822,14 @@ impl Sessions for FakeDaemon {
         Ok(ipc::OperatorActsList::default())
     }
 
+    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
+        Ok(ipc::OperatorSettingsList::default())
+    }
+
+    async fn set_operator_settings(self: std::sync::Arc<Self>, _set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
+        Ok(ipc::OperatorSettingsList::default())
+    }
+
     async fn ask_held(
         self: std::sync::Arc<Self>,
         _caller: Option<crate::Caller>,
@@ -824,6 +844,14 @@ impl Sessions for FakeDaemon {
         _withdrawn: ipc::WithdrawHeld,
     ) -> Result<ipc::HeldWithdrawn, Refusal> {
         Ok(ipc::HeldWithdrawn { id: String::from("held:repo:1") })
+    }
+
+    async fn message_job(
+        self: std::sync::Arc<Self>,
+        _caller: Option<crate::Caller>,
+        sent: ipc::MessageJob,
+    ) -> Result<ipc::JobMessaged, Refusal> {
+        Ok(ipc::JobMessaged { message: format!("Sent to job {}.", sent.to) })
     }
 
     async fn settle_clash(

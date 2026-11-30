@@ -1,0 +1,160 @@
+# load_before  15.92 21.39 19.66 
+# start 1795875244.409 tree=af81593ba59e41ed1c5e077918764b605fda3c00 base=5a0c99c26f attempt=1
+# run_started 1795875245.309
+# ended 1795875720.707
+# exit 0
+# load_after  23.97 22.27 20.56 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:tests::agent_sign_in|tests::transcript)(::|$)/) -p adapters -p fleet
+  touched tests::agent_sign_in tests::transcript in -p adapters -p fleet
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/adapters)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/testkit)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/fleet)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `send_hosted_ahead` is never used
+   --> crates/fleet/src/session_host/serving/sending.rs:194:25
+    |
+ 18 | / impl<H, V, W> Fleet<H, V, W>
+ 19 | | where
+ 20 | |     H: AgentHarness + Send + Sync + 'static,
+ 21 | |     H::Error: std::error::Error + Send + Sync + 'static,
+...   |
+ 25 | |     W: WorkProduct + Send + Sync + 'static,
+ 26 | |     W::Error: std::error::Error + Send + Sync + 'static,
+    | |________________________________________________________- method in this implementation
+...
+194 |       pub(super) async fn send_hosted_ahead(
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `fleet` (lib test) generated 8 warnings (run `cargo fix --lib -p fleet --tests` to apply 6 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7m 46s
+────────────
+ Nextest run ID bd92098b-df94-4fde-a8b3-73c03a275c0f with nextest profile: default
+    Starting 62 tests across 2 binaries (6088 tests skipped)
+        PASS [   0.027s] ( 1/62) adapters tests::transcript::a_blank_line_is_unreadable_rather_than_skipped
+        PASS [   0.027s] ( 2/62) adapters tests::transcript::a_call_carries_what_it_did
+        PASS [   0.031s] ( 3/62) adapters tests::transcript::a_call_of_armada_s_own_tools_carries_its_argument
+        PASS [   0.032s] ( 4/62) adapters tests::transcript::a_bare_task_line_is_not_read_as_the_count
+        PASS [   0.042s] ( 5/62) adapters tests::transcript::a_call_whose_arguments_have_no_name_here_is_still_a_call
+        PASS [   0.054s] ( 6/62) adapters tests::transcript::a_declaration_longer_than_a_row_is_cut_and_says_so
+        PASS [   0.052s] ( 7/62) adapters tests::transcript::a_declared_path_under_a_home_directory_does_not_carry_the_operator_s_name
+        PASS [   0.057s] ( 8/62) adapters tests::transcript::a_denied_call_is_an_event_and_not_an_absence
+        PASS [   0.041s] ( 9/62) adapters tests::transcript::a_fix_row_names_the_test_said_to_be_broken_on_main
+        PASS [   0.033s] (10/62) adapters tests::transcript::a_kind_this_vocabulary_has_no_name_for_is_reported_by_kind
+        PASS [   0.031s] (11/62) adapters tests::transcript::a_line_that_is_not_json_is_an_event_rather_than_a_dropped_line
+        PASS [   0.025s] (12/62) adapters tests::transcript::a_line_the_harness_wrote_itself_is_the_harnesss_and_not_the_drones
+        PASS [   0.011s] (13/62) adapters tests::transcript::a_multi_line_command_collapses_to_one_line
+        PASS [   0.011s] (14/62) adapters tests::transcript::a_quota_window_keeps_the_instant_it_resets
+        PASS [   0.012s] (15/62) adapters tests::transcript::a_path_under_a_home_directory_does_not_carry_the_operator_s_name
+        PASS [   0.013s] (16/62) adapters tests::transcript::a_note_row_says_who_it_was_for_and_what_it_said
+        PASS [   0.013s] (17/62) adapters tests::transcript::a_quota_window_moving_is_read_and_is_not_about_this_job
+        PASS [   0.012s] (18/62) adapters tests::transcript::a_redacted_init_line_still_parses_and_shows_no_piece_as_there
+        PASS [   0.014s] (19/62) adapters tests::transcript::a_real_write_call_carries_its_path_and_not_its_content
+        PASS [   0.014s] (20/62) adapters tests::transcript::a_real_run_that_reasoned_leaves_a_row_saying_so
+        PASS [   0.011s] (21/62) adapters tests::transcript::a_run_with_an_injected_turn_reads_end_to_end_too
+        PASS [   0.010s] (22/62) adapters tests::transcript::a_subagents_backgrounded_command_is_named_in_the_set_beside_it
+        PASS [   0.014s] (23/62) adapters tests::transcript::a_runaway_argument_is_cut_and_the_row_says_so
+        PASS [   0.021s] (24/62) adapters tests::transcript::a_session_can_keep_a_task_list_with_the_task_tools_or_the_older_todo_write
+        PASS [   0.035s] (25/62) adapters tests::transcript::a_thinking_tokens_line_is_read_as_the_estimate_it_carries
+        PASS [   0.056s] (26/62) adapters tests::transcript::a_truncated_line_is_unreadable_and_says_so
+        PASS [   0.061s] (27/62) adapters tests::transcript::a_turn_carrying_two_tool_calls_is_two_events
+        PASS [   0.091s] (28/62) adapters tests::transcript::a_turn_injected_as_a_text_block_is_armadas_too
+        PASS [   0.076s] (29/62) adapters tests::transcript::a_turn_that_reasoned_and_then_called_a_tool_carries_its_summary_first
+        PASS [   0.050s] (30/62) adapters tests::transcript::a_turn_with_nothing_armada_names_in_it_is_still_an_event
+        PASS [   0.047s] (31/62) adapters tests::transcript::a_whole_real_run_reads_with_nothing_unreadable
+        PASS [   0.012s] (32/62) adapters tests::transcript::a_write_carries_the_lines_it_wrote_and_not_the_file
+        PASS [   0.017s] (33/62) adapters tests::transcript::a_whole_run_and_a_narrowed_one_are_not_the_same_row
+        PASS [   0.013s] (34/62) adapters tests::transcript::an_approval_ask_names_the_job_it_is_for
+        PASS [   0.012s] (35/62) adapters tests::transcript::an_approval_ask_names_the_job_it_is_for_prefixed_by_the_door_server_too
+        PASS [   0.010s] (36/62) adapters tests::transcript::an_expired_login_the_harness_calls_an_invalid_request_reads_as_signed_out
+        PASS [   0.009s] (37/62) adapters tests::transcript::an_expired_sign_in_reads_as_signed_out
+        PASS [   0.010s] (38/62) adapters tests::transcript::an_expired_sign_in_on_the_stream_reads_as_signed_out
+        PASS [   0.013s] (39/62) adapters tests::transcript::an_init_line_keeps_the_harnesss_and_the_mods_names_and_drops_every_other_servers_and_plugins
+        PASS [   0.024s] (40/62) adapters tests::transcript::an_init_line_says_which_of_armadas_pieces_the_session_came_up_with
+        PASS [   0.022s] (41/62) adapters tests::transcript::an_init_line_without_the_lists_reads_as_nothing_there
+        PASS [   0.025s] (42/62) adapters tests::transcript::an_injected_turn_is_armadas_and_the_drones_prose_is_the_drones
+        PASS [   0.042s] (43/62) adapters tests::transcript::an_unreadable_line_is_kept_short
+        PASS [   0.035s] (44/62) adapters tests::transcript::another_invalid_request_is_not_a_sign_out
+        PASS [   0.034s] (45/62) adapters tests::transcript::declaring_nothing_is_not_the_same_row_as_never_declaring
+        PASS [   0.042s] (46/62) adapters tests::transcript::each_summary_is_carried_and_a_withheld_one_adds_nothing_after_it
+        PASS [   0.031s] (47/62) adapters tests::transcript::the_door_is_connected_only_when_fleets_server_says_connected
+        PASS [   0.029s] (48/62) adapters tests::transcript::the_mod_is_loaded_when_a_plugin_is_named_armada_whichever_marketplace_it_came_from
+        PASS [   0.026s] (49/62) adapters tests::transcript::the_outstanding_background_set_is_read_by_id_in_both_directions
+        PASS [   0.019s] (50/62) adapters tests::transcript::the_plan_limit_fixture_ends_on_a_rejected_window_and_a_reported_end
+        PASS [   0.012s] (51/62) adapters tests::transcript::the_run_that_reported_success_having_done_nothing_carries_its_refusals
+        PASS [   0.013s] (52/62) adapters tests::transcript::the_session_opening_says_how_many_servers_the_drone_actually_came_up_with
+        PASS [   0.013s] (53/62) adapters tests::transcript::the_terminating_event_carries_the_cost_as_an_integer
+        PASS [   0.646s] (54/62) fleet tests::agent_sign_in::a_failed_sign_in_leaves_the_fleet_signed_out
+        PASS [   0.399s] (55/62) fleet tests::agent_sign_in::a_second_press_while_signing_in_starts_nothing
+        PASS [   1.119s] (56/62) fleet tests::agent_sign_in::a_job_signing_out_signs_the_fleet_out
+        PASS [   1.371s] (57/62) fleet tests::agent_sign_in::a_repeat_failure_keeps_when_the_fleet_signed_out
+        PASS [   0.099s] (58/62) fleet tests::agent_sign_in::a_terminal_job_signing_out_signs_the_fleet_out
+        PASS [   0.483s] (59/62) fleet tests::agent_sign_in::a_terminal_job_finishing_a_turn_signs_the_fleet_back_in
+        PASS [   0.861s] (60/62) fleet tests::agent_sign_in::a_signed_out_jobs_next_turn_starts_a_fresh_process
+        PASS [   1.926s] (61/62) fleet tests::agent_sign_in::a_clean_sign_in_wakes_every_stopped_job
+        PASS [   1.635s] (62/62) fleet tests::agent_sign_in::an_answer_anywhere_signs_the_fleet_back_in_and_wakes_the_rest
+────────────
+     Summary [   3.487s] 62 tests run: 62 passed, 6088 skipped
+test passed
+      476.24 real       202.47 user        25.52 sys
+          7299366912  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             3100138  page reclaims
+              260053  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                  94  messages sent
+                  99  messages received
+                  96  signals received
+                7145  voluntary context switches
+              596198  involuntary context switches
+          1314674176  instructions retired
+           562298645  cycles elapsed
+            13140688  peak memory footprint

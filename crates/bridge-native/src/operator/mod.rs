@@ -6,6 +6,7 @@
 //! | Piece | File |
 //! |---|---|
 //! | A card's kind chip, a feed entry's glyph, the head's pills and the words a pick is said in | `face.rs` |
+//! | Whose Operator a thing is: its accent's hue, and the round mark and name a card, a feed line, a toast and a reply wear | `hue.rs` |
 //! | The page's state, keys and presses, each answered at once | `page.rs` |
 //! | The page drawn: the main panel (head, card, strip, talk and box) and Next up and the feed in a panel beside it | `view.rs` |
 //! | The card in front, its options and footer, a card that did not settle, a picked card read only with its steps, and the card folded to a line; a Job's Needs you draws the same card | `card.rs` |
@@ -29,6 +30,7 @@
 pub(crate) mod card;
 pub mod face;
 mod feed;
+pub(crate) mod hue;
 mod idea;
 mod next_up;
 pub mod page;

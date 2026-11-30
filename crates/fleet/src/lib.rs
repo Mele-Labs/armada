@@ -158,6 +158,7 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.
 pub mod limits;
@@ -289,6 +290,7 @@ mod pull_review_memory;
 mod your_review;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
+mod check_sets;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.
@@ -470,6 +472,7 @@ pub use worktrees_kept::keep_worktrees_warm;
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
 pub mod sweeping;
+pub mod vitals;
 /// What each served repository holds and where each agent has changed it, for the deck's map.
 mod territory;
 /// A repository's open issues, read from its tracker. #91.

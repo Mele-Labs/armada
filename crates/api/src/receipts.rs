@@ -251,6 +251,7 @@ impl<'a> Receipt<'a> {
             ipc::NewPart::Words { .. } => "words",
             ipc::NewPart::Takes { .. } => "takes",
             ipc::NewPart::Buttons { .. } => "buttons",
+            ipc::NewPart::Table { .. } => "table",
         };
         let part = add.part.id().map(str::trim).filter(|id| !id.is_empty()).unwrap_or(kind).to_string();
         Receipt::of(record, Set::Part { part })

@@ -247,19 +247,25 @@ impl OperatorPageView {
         });
         // The head is as wide as the main panel: where it is too narrow, the controls at its right wrap to a line of their own.
         // Embedded, the line is one row and the status words give way before the controls do.
+        // Where one project's Operator is in front of him, the head is its: its round mark, and its name in its hue.
+        let who = self.who_talked_to(look, cx);
         let lead = if embedded {
-            self.embed_lead(look)
+            self.embed_lead(who.as_ref(), look)
         } else {
+            let (mark, title, ink) = match &who {
+                Some(who) => (who.mark("operator-mark", look.length(token::SPACE_6)).into_any_element(), who.name.clone(), who.hue.ink),
+                None => (glyph("bot", look.length(token::SPACE_4) + look.length(token::SPACE_1), look.color(token::OPERATOR)).into_any_element(), "Operator".into(), look.color(token::FG_DEFAULT)),
+            };
             div()
                 .flex_1()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
-                .child(glyph("bot", look.length(token::SPACE_4) + look.length(token::SPACE_1), look.color(token::OPERATOR)))
+                .child(mark)
                 .child(labelled(
-                    div().id("operator-title").text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Operator"),
+                    div().id("operator-title").text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(ink).child(title.clone()),
                     Role::Heading,
-                    "Operator",
+                    title,
                 ))
         };
         div()
@@ -287,7 +293,7 @@ impl OperatorPageView {
     }
 
     /// The Cockpit's header row: the state's dot, the name, the state chip and the status line, as the approved page draws it.
-    fn embed_lead(&self, look: &Look) -> Div {
+    fn embed_lead(&self, who: Option<&super::hue::Who>, look: &Look) -> Div {
         let now = self.clock_now.unwrap_or_else(chrono::Local::now);
         let status = self.status();
         let (word, said, hue, ground) = status.chip();
@@ -300,10 +306,17 @@ impl OperatorPageView {
             .items_center()
             .gap(look.length(token::SPACE_3))
             .child(dot)
+            .children(who.map(|who| who.mark("operator-mark", look.length(token::SPACE_4) + look.length(token::SPACE_1))))
             .child(labelled(
-                div().id("operator-title").flex_none().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Operator"),
+                div()
+                    .id("operator-title")
+                    .flex_none()
+                    .text_size(look.length(token::TEXT_SM))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .when_some(who, |title, who| title.text_color(who.hue.ink))
+                    .child(who.map_or_else(|| SharedString::from("Operator"), |who| who.name.clone())),
                 Role::Heading,
-                "Operator",
+                who.map_or_else(|| SharedString::from("Operator"), |who| who.name.clone()),
             ))
             .child(labelled(chip(word, look.color(hue), look.color(ground), look).id("operator-state").tooltip(tip(said)), Role::Status, word))
             .child(labelled(

@@ -1,0 +1,10 @@
+[operations.get_prototype_picture]
+kind = "query"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "The picture of one state of a drawn prototype part, as a PNG"
+notes = """
+`GET /sessions/artifacts/prototype/picture?session_id=&artifact=&part=&revision=&state=`, the first four as `get_prototype_pictures` has them and `state` one of its `states`' `id`. The PNG's bytes, `image/png`, with `nosniff`.
+
+404 `fleet.prototype_picture_unknown` for a revision not drawn yet, a state it has no picture of, or one whose file is gone from disk. Since 29 Nov 2026.
+"""

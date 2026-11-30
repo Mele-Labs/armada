@@ -123,6 +123,8 @@ pub enum Picking {
     Run(usize),
     /// The project Judges reads its list for, by its place among the projects.
     JudgeProject,
+    /// One of the Operator page's lists (`operator.rs`).
+    Operator(super::operator::Choice),
 }
 
 pub struct SettingsOverlay {
@@ -169,6 +171,8 @@ pub struct SettingsOverlay {
     pub account: super::account::AccountPage,
     /// Settings › Claims store.
     pub store: super::store::StorePage,
+    /// Settings › Operator: the project's own Operator.
+    pub operator: super::operator::OperatorPage,
     pub sign_in_app: super::sign_in_app::SignInApp,
     /// Settings › Layout and Settings › Time: the preferences they write.
     pub prefs: super::prefs::Prefs,
@@ -179,6 +183,8 @@ pub struct SettingsOverlay {
     pub workflows: super::workflows::WorkflowsPage,
     /// Pull requests › the review tools offered on a new pull request.
     pub review_offer: super::review_offer::ReviewOffer,
+    /// Pull requests › the review tools a rule runs on every pull request.
+    pub review_rule: super::review_rule::ReviewRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
@@ -189,7 +195,15 @@ pub struct SettingsOverlay {
     _typing: Vec<Subscription>,
     _read: Option<Task<()>>,
     pub(super) _save: Option<Task<()>>,
+    /// Where a save goes in place of `POST /settings/save`, for a page that holds this as its store: Vitals sends each to
+    /// `change_limit`. Given the list held and the changes; answered with the list as it then stands.
+    pub save_to: Option<SaveTo>,
+    /// What a typed setting's draft is kept under, `settings` unless the page holding this names its own.
+    pub drafts_under: &'static str,
 }
+
+/// A save sent somewhere other than `POST /settings/save` (`SettingsOverlay::save_to`).
+pub type SaveTo = Rc<dyn Fn(Option<&SettingsList>, BTreeMap<String, Option<SettingValue>>, &App) -> Task<Result<SettingsList, Refused>>>;
 
 /// The ids a choice's entries carry in the dropdown: its place among the options.
 pub const AT: [&str; 24] = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12", "13", "14", "15", "16", "17", "18", "19", "20", "21", "22", "23"];
@@ -222,9 +236,9 @@ pub fn typed_value(kind: &SettingKind, text: &str) -> Option<SettingValue> {
 /// The first page a project sets, which Settings opens on from the project switcher.
 pub const FIRST_VALUES: &str = "values:pull-requests";
 
-/// The draft a typed setting keeps across a close and a restart (`drafts.rs`).
-fn keep_key(key: &str) -> String {
-    format!("settings:{key}")
+/// The draft a typed setting keeps across a close and a restart (`drafts.rs`), under the page that holds it.
+fn keep_key(under: &str, key: &str) -> String {
+    format!("{under}:{key}")
 }
 
 impl SettingsOverlay {
@@ -293,6 +307,7 @@ impl SettingsOverlay {
             macs: super::macs::MacsPage::new(window, cx),
             account: super::account::AccountPage::new(),
             store: super::store::StorePage::new(window, cx),
+            operator: super::operator::OperatorPage::new(window, cx),
             sign_in_app: super::sign_in_app::SignInApp::new(cx),
             prefs: super::prefs::Prefs::new(),
             ways: super::ways::WaysPage::new(cx),
@@ -300,12 +315,15 @@ impl SettingsOverlay {
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
             review_offer: Default::default(),
+            review_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
             keys: None,
             _typing: typing,
             _read: None,
             _save: None,
+            save_to: None,
+            drafts_under: "settings",
         }
     }
 
@@ -333,6 +351,7 @@ impl SettingsOverlay {
         self.models.reopen();
         self.macs.reopen();
         self.store.reopen();
+        self.operator.reopen();
         self.prefs.reopen();
         self.ways.reopen();
         self.lanes.reopen(cx);
@@ -415,7 +434,7 @@ impl SettingsOverlay {
                 } else {
                     Typed::Line(cx.new(|cx| InputState::new(window, cx)))
                 };
-                let draft = crate::drafts::kept(&keep_key(&one.key), cx);
+                let draft = crate::drafts::kept(&keep_key(self.drafts_under, &one.key), cx);
                 typed.set(draft.as_deref().unwrap_or(&held), window, cx);
                 let key = one.key.clone();
                 let sub = match &typed {
@@ -432,7 +451,7 @@ impl SettingsOverlay {
                 if let Some(typed) = self.typed.get(&one.key) {
                     typed.set(&held, window, cx);
                 }
-                crate::drafts::clear(&keep_key(&one.key), cx);
+                crate::drafts::clear(&keep_key(self.drafts_under, &one.key), cx);
             }
         }
         let reach = list.settings.iter().find(|one| one.key == super::view::REACH_FOLDERS).map(|one| super::view::reach_folders(Some(&one.value)));
@@ -478,9 +497,9 @@ impl SettingsOverlay {
         let Some(text) = self.typed.get(key).map(|typed| typed.text(cx)) else { return };
         let held = self.setting(key).map(|one| held_text(super::limits::current(one)));
         if held.as_deref() == Some(text.as_str()) {
-            crate::drafts::clear(&keep_key(key), cx);
+            crate::drafts::clear(&keep_key(self.drafts_under, key), cx);
         } else {
-            crate::drafts::keep(&keep_key(key), &text, cx);
+            crate::drafts::keep(&keep_key(self.drafts_under, key), &text, cx);
         }
         cx.notify();
     }
@@ -560,7 +579,10 @@ impl SettingsOverlay {
         }
         self.saving = Some(key.clone());
         self.refused.remove(&key);
-        let sent = self.wire.save(changes, cx);
+        let sent = match &self.save_to {
+            Some(to) => to(self.list.as_ref(), changes, cx),
+            None => self.wire.save(changes, cx),
+        };
         self._save = Some(cx.spawn_in(window, async move |this, cx| {
             let answer = sent.await;
             let _ = this.update_in(cx, |this, window, cx| {
@@ -730,6 +752,7 @@ impl SettingsOverlay {
             Picking::Cell(key, column) => self.chose_cell((*key, *column), n, window, cx),
             Picking::Run(at) => self.chose_run(*at, n, window, cx),
             Picking::JudgeProject => self.chose_judge_project(n, window, cx),
+            Picking::Operator(choice) => self.chose_operator(*choice, n, window, cx),
         }
     }
 
@@ -767,6 +790,7 @@ impl SettingsOverlay {
                     this.scope.projects = Some(projects);
                     this.read_review_tools(window, cx);
                     this.make_review_stops(cx);
+                    this.read_review_rule(window, cx);
                 }
                 let scope = &mut this.scope;
                 match every {
@@ -946,6 +970,9 @@ impl SettingsOverlay {
         if let Body::Store = shown.body {
             return self.store_stops(cx);
         }
+        if let Body::Operator = shown.body {
+            return self.operator_stops(cx);
+        }
         if let Body::Shared = shown.body {
             return self.grid_stops(cx);
         }
@@ -957,6 +984,9 @@ impl SettingsOverlay {
         }
         if let Body::Time = shown.body {
             return self.time_stops(cx);
+        }
+        if let Body::Motion = shown.body {
+            return self.motion_stops(cx);
         }
         if let Body::Ways = shown.body {
             return self.ways_stops(cx);
@@ -1149,6 +1179,9 @@ impl SettingsOverlay {
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Store) && self.store_key(key, window, cx) {
             return true;
         }
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::Operator) && self.operator_key(key, window, cx) {
+            return true;
+        }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Ways) && self.ways_key(key, window, cx) {
             return true;
         }
@@ -1220,7 +1253,7 @@ impl SettingsOverlay {
                 }
                 true
             }
-            "left" if bare && !self.in_text(window) && !self.side.is_focused(window) && !self.on_slider(window) => {
+            "left" if bare && !self.in_text(window) && !self.side.is_focused(window) && !self.on_slider(window) && !self.on_motion(window) => {
                 window.focus(&self.side, cx);
                 cx.notify();
                 true
@@ -1237,7 +1270,7 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(key, "enter" | "space" | "up" | "down") && self.review_tool_key(key, window, cx) {
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };

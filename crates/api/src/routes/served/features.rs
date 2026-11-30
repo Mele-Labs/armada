@@ -53,6 +53,52 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/features/write_sections",
     },
     Route {
+        operation: "add_feature_picture",
+        method: "POST",
+        path: "/features/pictures/add",
+    },
+    Route {
+        operation: "remove_feature_picture",
+        method: "POST",
+        path: "/features/pictures/remove",
+    },
+    Route {
+        operation: "get_feature_picture",
+        method: "GET",
+        path: "/features/picture",
+    },
+    // A feature's test cases, and a sub project goal's. The acts spell themselves in the last segment.
+    Route {
+        operation: "list_test_cases",
+        method: "GET",
+        path: "/features/test_cases",
+    },
+    Route {
+        operation: "get_test_case",
+        method: "GET",
+        path: "/features/test_case",
+    },
+    Route {
+        operation: "draft_test_cases",
+        method: "POST",
+        path: "/features/test_cases/draft",
+    },
+    Route {
+        operation: "import_test_cases",
+        method: "POST",
+        path: "/features/test_cases/import",
+    },
+    Route {
+        operation: "write_test_case",
+        method: "POST",
+        path: "/features/test_cases/write",
+    },
+    Route {
+        operation: "confirm_test_case",
+        method: "POST",
+        path: "/features/test_cases/confirm",
+    },
+    Route {
         operation: "upsert_features",
         method: "POST",
         path: "/features/upsert",

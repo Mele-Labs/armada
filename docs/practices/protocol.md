@@ -157,6 +157,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job's window: origins and a sign-in](protocol/a-jobs-window-origins-and-a-sign-in.md) |
 | [The Reviews tab: the lists waiting on a person, a page's threads and a review's comments](protocol/the-reviews-tab-the-lists-waiting-on-a-person-a-pages-threads-and-a.md) |
 | [The Reviews tab: agent runs and review tools](protocol/the-reviews-tab-agent-runs-and-review-tools.md) |
+| [The review tools a rule runs on a pull request: `mark_check_finding`, the `pr_checks` row and `review_checks`](protocol/the-checks-a-rule-runs-on-a-pull-request.md) |
 | [A comment on several lines, and a fix for a finding](protocol/a-comment-on-several-lines-and-a-fix-for-a-finding.md) |
 | [Change sets, an overview and practices: three run kinds and a catalogue](protocol/change-sets-an-overview-and-practices.md) |
 | [A Job's running Check: its log live, and a stop](protocol/a-jobs-running-check-its-log-live-and-a-stop.md) |
@@ -248,14 +249,18 @@ If your change touches `crates/ipc`, the route table in
 | [A question and the reply that answers it: `list_job_questions`, `mark_answer_read`, `SessionRecord.answer_unread`](protocol/a-question-and-the-reply-that-answers-it.md) |
 | [A message asks for one of Armada's tools: `TagKind::Tool`](protocol/a-message-asks-for-one-of-armadas-tools.md) |
 | [A message tags a request: `TagKind::Request`](protocol/a-message-tags-a-request.md) |
+| [A message tags a feature: `TagKind::Feature`](protocol/a-message-tags-a-feature.md) |
 | [A check of a feature's docs against its code: `check_docs`, `dismiss_doc_flag`, `start_doc_job` and `check` on `FeatureRead`](protocol/a-check-of-a-features-docs.md) |
 | [A project starts its library: `get_library_start` and `draft_module_features`](protocol/a-project-starts-its-library.md) |
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
+| [A feature's pictures: `add_feature_picture`, `remove_feature_picture`, `get_feature_picture`, `pictures` and `cover`](protocol/a-features-pictures.md) |
+| [A feature's test cases: `draft_test_cases`, `import_test_cases`, `list_test_cases`, `get_test_case`, `write_test_case` and `confirm_test_case`](protocol/a-features-test-cases.md) |
 | [The owner groups Jobs into a sub project: `start_sub_project`, `list_sub_projects` and `ungroup_sub_project`](protocol/the-owner-groups-jobs-into-a-sub-project.md) |
 | [Two Jobs settle a clash: `settle_clash`, `SessionRecord.clashes` and `WaitingSource::ClashOrder`](protocol/two-jobs-settle-a-clash.md) |
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
+| [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -2067,7 +2072,7 @@ Electron reads none of it. The native Bridge draws each as a row of the build sw
 | `OriginBranch` | Fleet writes | `{ branch, committed_at }`, the tip's commit time |
 
 **So a Mac with no Job on a branch can still try it.** Fleet fetches the whole of origin after `origin main`, in the background, at most every ten minutes, and lists the refs as last fetched.
-That fetch is skipped while a restart or a snapshot is building, and while the fifteen-minute load is 24 or more.
+That fetch is skipped while a restart or a snapshot is building, and while the load is at or over the Check gate's `limits.loadLimit` in its `limits.loadWindow`, never where that limit is off, as it ships (since 28 Nov 2026; it read the fifteen-minute load at 24 before).
 `native/refresh-set` is first whenever origin has it.
 A pick names the branch, and `scripts/preview --picked` takes a branch no slot here holds at its tip on origin.
 
@@ -2249,3 +2254,56 @@ Fleet already files each written file under the features that own it, so the row
 **When it goes out.** Fleet publishes `session.changed` for a Job whose features moved when it files the Job's writes, and files every Job's writes again after `upsert_features`.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older row carries no `features`, which reads as none.
+
+## A note on a screen goes to its feature's Jobs: `send_notes_to_features`, `claim_note`, `note.claimed`, and `FeatureOfPath.jobs`
+
+Since 27 Nov 2026. `docs/concepts/feature-catalog.md`, *A note on a screen*.
+The owner ruled it on 27 Nov 2026: Fleet routes a note by rule and the Jobs decide whose it is.
+**Additive only**: two operations, two routes, one event kind, one optional field on an existing type and the types they carry, and a store table.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `send_notes_to_features` (`POST /sessions/notes_to_features`, `agent_access = "No"`) | Bridge sends, Fleet answers 202 | `SendNotesToFeatures` `{ manifest_id, project?, paths, words, notes }`, each note a `SessionNote` with its `note_id`; answered with `NotesRouted` `{ features, offered?, started? }`, `offered` and `started` being `FeatureJob`s. One Job in `offered` was given the notes at once, with nothing to claim |
+| `claim_note` (`POST /sessions/claim_note`, `agent_access = "Yes"`) | The Job sends, Fleet answers 200 | `ClaimNote` `{ note_id, session_id? }`; answered with `NoteClaimed` `{ note_id, session_id, title, given? }` |
+| `note.claimed` | Fleet publishes, Bridge reads | `NoteClaimed`, once a note, when a claim takes it or Fleet gives it away, to a Job it offered it or to one it started because those had all ended |
+| `FeatureOfPath` (`get_features_of_path`) | Fleet writes, Bridge reads | Gains `jobs`, absent when empty: the `FeatureJob`s on the feature now, as `list_features` has them |
+
+**New refusals**: `fleet.notes_no_feature` (422) for paths no feature owns, `fleet.notes_unnamed` (422) for a note with no id, `fleet.note_unknown` (404), `fleet.note_not_offered` (422), and `fleet.note_taken` (409), whose message names the Job that holds the note.
+**A note sent to a feature's Jobs is written with `sent.sessionId` empty** and `sent.feature` its feature's title, until a claim names the Job; Fleet's `NoteRead` requires the field, so it is written empty and not left out.
+**The store gains `note_claims`**, one row a note, so a claim survives a restart; it keeps the note as sent, the project and his words, so a note whose Jobs all ended starts a Job of its own; `20261127T1400Z-note_claims.table.sql`, additive.
+
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older Fleet sends no `jobs`, which a newer Bridge reads as none, and so offers "Start a Job for <Feature>"; an older Fleet answers the new routes 404, which Bridge words as a send that failed.
+**The event stream.** One new kind, small and rare: a note at most once. Not replayed on a resync; the note's file names the Job in `sent`.
+
+## The Vitals page: `get_vitals`, `change_limit`, `vitals.changed`
+
+Since 28 Nov 2026. `crates/ipc/src/vitals.rs`, `crates/fleet/src/vitals.rs`, `docs/concepts/vitals.md`.
+**Additive only**: two operations, one route each, one event kind and the types they carry; nothing existing changes shape.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `get_vitals` (`GET /vitals?span=`) | Fleet writes, Bridge reads | `Vitals`: `readings`, each a `VitalsReading`, over `15m`, `1h`, `6h` or `24h`; `cores`, `memory_gb`; `limits`, the page's sixteen `Setting`s; `gate`, a `VitalsGate`; `changes`, each a `LimitChange`, newest first |
+| `change_limit` (`POST /limits/change`) | Bridge or any Job writes, Fleet reads | `ChangeLimit` `{ key, value }` or `{ undo }`, answered with `LimitChanged` `{ change, limits }` |
+| `vitals.changed` | Fleet writes, Bridge reads | `VitalsChanged` `{ reading?, gate, changes? }`, after each reading and each change |
+
+**A figure the machine would not give is left out**, never sent as `null` or a zero, and so is every other optional field.
+`LimitChange.by` is a `LimitChangedBy`, tagged `by`: `owner`, `job` with `session_id` and `title`, or `agent`.
+`VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
+**Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## A restart says it is under way: `PreviewOffers.restarting`
+
+Since 28 Nov 2026. `crates/ipc/src/preview.rs`, `crates/fleet/src/previewing.rs`.
+**Additive only**: one field on an existing type; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `PreviewOffers` (`get_preview_offers`, `GET /fleet/build/offers`) | Fleet writes, Bridge and Pocket read | Gains `restarting`, absent when false: a restart is under way, so every row says `in_build` false until it ends |
+
+**Why.** No build is known while the Mac restarts, so every offer read as not in the preview the moment he pressed Refresh. Pocket now says Building on those rows.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket reads an older Fleet's answer as no restart.

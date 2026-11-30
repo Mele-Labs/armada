@@ -14,6 +14,9 @@ Native's press is the Jobs screens' work (`docs/concepts/artifact.md`).
 **`waiting_for` refuses an item with a `walk` act**, and tells the agent to call `show_window`: the window is the one record of a walk, and its item leaves at his Approve.
 On 19 Oct 2026 Jobs listed walks in their own words, one with no window behind it and one that stayed after he approved.
 Only the act says it (`walk_asks.rs`); Fleet does not read the item's words, and an item kept before the rule is left off every read.
+**It refuses an item with a `queue_stuck` act** (`fleet.session_waiting_fleet_act`): that act is Fleet's own.
+Fleet sets it on the call it raises for a stuck merge queue, its target the repository's root, and the row offers what main's merge card offers: Queue again, Tell Jobs, Repair Job and the failed job's log.
+On 28 Nov 2026 the owner found that row with only its words and a dismiss, and main's card the one place to act.
 **It refuses an item that is a merge wait** (`fleet.session_waiting_merging`): its `approve_pr` act names one of the Job's pull requests that is queued, has auto-merge on or has merged, or its words name such a pull request's number or link (`merge_waits.rs`).
 A merge wait is not a Needs you item, since Fleet follows the merge and tells the Job when it lands; the agent rewords.
 An item kept already, or written again as it was, is never taken off for it.
@@ -29,6 +32,11 @@ Only the act says it; the item's words are never read for a Mac.
 Fleet refuses a name that is neither this Mac nor a paired one (`fleet.session_waiting_mac`), naming the Macs it knows.
 **It refuses an item that repeats a question that lapsed** (`fleet.session_waiting_asked`): a question nobody answered inside the hold, or one kept for a walk, stays in his Needs you whole and his answer comes to the agent as a message.
 The reply to a timed-out question says so, and tells the agent not to ask it again or list it; one that does anyway is refused when its option labels are the question's or its text is the question's, and an item kept before the rule is left off every read while the question stands (`lapsed_asks.rs`).
+**Fleet lists each question that lapsed as a `lapsed_ask` item**, `lapsed:<ask row>#<n>`, read from the thread's ask rows on every read and never kept, with the ask's options.
+So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
+On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
+`answer_waiting` sends the Job `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends, and that line clears the question it names and no other.
+His answer to an item titled with the question, `Re: <question>`, clears it too: on 30 Nov a Job listed its timed-out questions again, he answered those, and the originals came back once Fleet listed them.
 **Where he answers by buttons it refuses a question with no options, or more than four** (`fleet.session_waiting_options`), naming the item and telling the agent to ask it with two to four options, its pick first and a cost on each.
 A question is an item with no `approves`, no `steps` and no act but `answer`; a run, a pull request, a message and a procedure need no options (`ways_checking.rs`).
 **It refuses an item that asks and is not worded as a question** (`fleet.session_waiting_question`), naming the item (the owner, 19 Nov 2026).
@@ -151,6 +159,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 |---|---|---|
 | `agent` | by act: to do unless it asks or runs | reason |
 | `ask_card` | questions | none: its card answers it |
+| `lapsed_ask` | questions | none: answered, and his answer is a message to the Job |
 | `walk` | walks | plain |
 | `permission` | questions | none: its card answers it |
 | `window_ask` | questions | none: its card answers it |
@@ -249,6 +258,11 @@ Only a note whose `sent.sessionId` is the calling job is marked: `status` become
 Answered with the `path` written.
 **It is a call on Fleet's door because the note may sit in a checkout the job holds no slot for**, such as the preview's, and the slot guard refuses that overwrite; the guard is not widened for it.
 
+**A note Fleet sent to every job on a feature is claimed first with `claim_note`** (`note_id`, `session_id` placed the same way).
+Until a job claims it, its `sent.sessionId` is empty and no job's `mark_annotation_done` is served.
+The first claim rewrites `sent` to name that job and gives the other jobs' artifacts of it back; a later claim is a 409 naming the job that took it.
+`../feature-catalog.md`, *A note on a screen*.
+
 **A note sent to a job is kept on it as an artifact of form `note`**, target `note:<id>`.
 Fleet keeps one when `send_session_note` or `send_session_notes` carries a `note_id`, and when a plain message names a window-scope note by its picture `annotation-<id>.png` or its line `- Note file: .armada/annotations/<id>.json`, whose file must exist.
 Its detail is `note`, `title`, `text`, `tag`, `component`, `screen`, `address`, `file` and `picture`, the last two absolute paths and the picture never inline, with `status` and `sent`.
@@ -290,6 +304,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `document` | Needs you, and Ready for you when it is only to read (`read:<path>`) |
 | `replied` | Needs you, and Ready for you when it names a pull request to open |
 | `ask_card` | Needs you |
+| `lapsed_ask` | Needs you |
 | `permission` | Needs you |
 | `window_ask` | Needs you |
 | `browser_ask` | Needs you |
@@ -374,7 +389,7 @@ The model's vectors (`crates/fleet/src/session_host/dedup.rs`) serve only what h
 
 ## What he needs first
 
-**Every open ask of a Job carries its place and why it stands there**, so Bridge can show him one at a time.
+**Every open ask of a Job carries its place and why it stands there**, so Bridge and Pocket can show him one at a time.
 Each `WaitingItem` in `SessionRecord.waiting_for` has `order`, from 1, and `why`, one plain sentence, and the list is served in that order.
 **The Job sets the order with `order_waiting`**: the ids of its asks, its own and Fleet's, first to last, each with a `why`.
 The asks it leaves out follow in Fleet's order, and an id that is not an open ask refuses the call, naming it (`crates/ipc/operations/order_waiting.toml`).
@@ -411,6 +426,17 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 | `answer_items` | `walk` | `walk` |
 | none: the row's act is the press | `command`, `pull_request`, `restart` | by act |
 | `dismiss_waiting` | `done` | `done` |
+| `operator_answer` with the card's `turn:<n>` and the option he chose | `question` | an Operator's open card |
+
+**An item's body is one part of its artifact** (`form`, since 28 Nov 2026).
+The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
+The part is the first that asks and is open, else the first drawing, page, table or buttons part.
+Words and a prototype are never a body, so an item about only those has none.
+
+**An Operator's open card is an item too** (since 28 Nov 2026), so he decides it where he decides a Job's.
+It is the Operator's, titled with the Operator's name, and carries the card's body but never the Operator's read of a Job's item.
+It stands in the group of the first Job it is about that has an item there, else under neither.
+A card he picked and the Operator is working on, one put Later, and one settled are not listed.
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).

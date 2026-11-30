@@ -147,6 +147,8 @@ pub struct OperatorPageView {
     /// Whether the side column (Next up and the feed) was drawn last frame, so a pane that turns out narrower than the first
     /// guess folds it at once.
     pub(super) side_drawn: Rc<Cell<bool>>,
+    /// The project the walk's window shows, standing for the title bar's scope, which the walk has none of: `Some(None)` is All.
+    pub(super) walk_scope: Option<Option<String>>,
     /// The turn ids already seen, so a new one is told once. `None` before the first read.
     seen: Option<BTreeSet<String>>,
     read_at: u64,
@@ -214,6 +216,7 @@ impl OperatorPageView {
             next_group: cx.focus_handle(),
             embedded: false,
             side_drawn: Rc::new(Cell::new(true)),
+            walk_scope: None,
             seen: None,
             read_at: 0,
             reading: false,
@@ -368,6 +371,56 @@ impl OperatorPageView {
     /// A Job's title, as the card's chip says it.
     pub(super) fn title_of_job(&self, id: &SessionId) -> SharedString {
         self.titles.get(id.as_str()).cloned().map_or_else(|| id.as_str().to_string().into(), SharedString::from)
+    }
+
+    // -- whose Operator ----------------------------------------------------------------------------
+
+    /// The project the window shows, by Fleet's id: none on All, or on one repository in no project.
+    pub fn window_project(&self, cx: &App) -> Option<String> {
+        match &self.walk_scope {
+            Some(scoped) => scoped.clone(),
+            None => crate::dispatch::screen::scope(cx).and_then(|(id, _)| id).map(|id| id.to_string()),
+        }
+    }
+
+    fn operators(&self) -> &[ipc::ProjectOperatorSettings] {
+        self.page.as_ref().map_or(&[], |page| page.operators.as_slice())
+    }
+
+    /// The Operator his words go to: the project's where the window shows one, the only one where there is one. On All with
+    /// several, Fleet decides whose hears them, so none.
+    pub(super) fn talking_to(&self, cx: &App) -> Option<&ipc::ProjectOperatorSettings> {
+        let operators = self.operators();
+        match self.window_project(cx) {
+            Some(project) => operators.iter().find(|one| one.project == project),
+            None => (operators.len() == 1).then(|| operators.first()).flatten(),
+        }
+    }
+
+    /// The Operator whose thread the page draws: the one his words go to, else on All the one Fleet heard from last, else the
+    /// first with a session running.
+    pub(super) fn thread_of(&self, cx: &App) -> Option<&ipc::ProjectOperatorSettings> {
+        if let Some(one) = self.talking_to(cx) {
+            return Some(one);
+        }
+        if self.window_project(cx).is_some() {
+            return None;
+        }
+        let operators = self.operators();
+        let heard = self.session.as_ref().map(|record| &record.id);
+        operators.iter().find(|one| one.session_id.is_some() && one.session_id.as_ref() == heard).or_else(|| operators.iter().find(|one| one.session_id.is_some()))
+    }
+
+    /// Whose a card, a feed line or a toast is, from the tag Fleet put on it, with its project named as the page has it.
+    pub(crate) fn who_of(&self, tag: Option<&ipc::OperatorTag>, look: &crate::look::Look) -> Option<super::hue::Who> {
+        let tag = tag?;
+        let name = self.operators().iter().find(|one| one.project == tag.project).map(|one| one.project_name.as_str());
+        Some(super::hue::Who::of_tag(tag, name, look))
+    }
+
+    /// The Operator his words go to, drawn: its name and hue.
+    pub(super) fn who_talked_to(&self, look: &crate::look::Look, cx: &App) -> Option<super::hue::Who> {
+        self.talking_to(cx).map(|one| super::hue::Who::of_settings(one, look))
     }
 
     /// A request's follow-up runs to its end however the page moves on: each holds the page weakly.
@@ -734,6 +787,13 @@ impl OperatorPageView {
         }
         let Some(turn) = self.target().cloned() else { return };
         let Some(at) = digit.checked_sub(1) else { return };
+        // Takes in its form are the card's options: the digit picks the take in that place.
+        if let Some(takes) = face::takes_of(&turn) {
+            if let Some(option) = takes.get(at).and_then(|take| face::option_of_take(&turn, &take.id)) {
+                self.settle_option(&turn.id, &option, cx);
+            }
+            return;
+        }
         if face::chooses(&turn) {
             if let Some(option) = turn.item.options.get(at) {
                 self.settle_option(&turn.id, &option.label.clone(), cx);
@@ -752,6 +812,43 @@ impl OperatorPageView {
         let Some(session_id) = turn.session_id.clone() else { return };
         let read = turn.read.as_ref().map(|read| (SharedString::from(read.read.clone()), Some(read.pick.trim()).filter(|pick| !pick.is_empty()).map(|pick| SharedString::from(pick.to_string()))));
         cx.emit(Opened::Review(ipc::ItemRef { session_id, item: turn.item.id.clone() }, read));
+    }
+
+    /// A press on card `id`'s form: a take settles the card with its option, the page opens in the Review panel over the
+    /// page as a Job's page part opens, and a button is pressed as a Job's buttons part presses it.
+    pub fn form_act(&mut self, id: &str, act: crate::to_review_form::FormAct, _window: &mut Window, cx: &mut Context<Self>) {
+        use crate::to_review_form::FormAct;
+        let Some(turn) = self.items().iter().find(|turn| turn.id == id).cloned() else { return };
+        let Some(form) = face::form_of(&turn).cloned() else { return };
+        match act {
+            FormAct::Pick { take } => {
+                if let Some(option) = face::option_of_take(&turn, &take) {
+                    self.settle_option(id, &option, cx);
+                }
+            }
+            FormAct::OpenPage { .. } => {
+                if let Some(session_id) = self.session_id() {
+                    cx.emit(Opened::Review(ipc::ItemRef { session_id, item: form.artifact }, None));
+                }
+            }
+            FormAct::Press { action } => {
+                let Some(session_id) = self.session_id() else { return };
+                let press = ipc::PressPageAction { session_id, artifact: form.artifact, revision: form.part.revision, action, words: None };
+                self.refused = None;
+                let task = self.wire.press(press, cx);
+                let id = id.to_string();
+                let task = cx.spawn(async move |this, cx| {
+                    let pressed = task.await;
+                    let _ = this.update(cx, |this, cx| {
+                        if let Err(why) = pressed {
+                            this.refused = Some((id, why.into()));
+                            cx.notify();
+                        }
+                    });
+                });
+                self.track(task);
+            }
+        }
     }
 
     /// The card settles at once on the option named.
@@ -1025,6 +1122,10 @@ impl OperatorPageView {
 
     /// `POST /operator/talk`, and its answer to the thread's send: a refusal leaves it there marked Not sent.
     fn say(&mut self, talk: TalkToOperator, key: u64, window: &mut Window, cx: &mut Context<Self>) {
+        // Fleet routes his words by the project the window shows, then the Job he has open (`talk_to_operator`).
+        let project = talk.project.clone().or_else(|| self.window_project(cx));
+        let looking_at = talk.looking_at.clone().or_else(|| super::screen::looking_at(cx));
+        let talk = TalkToOperator { project, looking_at, ..talk };
         let Some(task) = self.wire.say(talk, cx) else {
             // The mock holds the Operator's answer until a scene gives one.
             return crate::job_view::operator_answered(key, Ok(()), cx);
@@ -1297,8 +1398,18 @@ impl OperatorPageView {
         if self.is_off() {
             return None;
         }
-        let session: Option<SharedString> = read.session_id.as_ref().or(read.talk_session_id.as_ref()).map(|id| id.as_str().to_string().into());
+        // Each project's Operator has a thread of its own: the one the page draws, else, before Fleet lists them or on All with none
+        // running, the first running session or the newest.
+        let shown = self.thread_of(cx);
+        let session: Option<SharedString> = match shown {
+            Some(one) => one.session_id.as_ref().or(read.talk_session_id.as_ref().filter(|_| self.window_project(cx).is_none())),
+            None if self.window_project(cx).is_some() && !read.operators.is_empty() => None,
+            None => read.session_id.as_ref().or(read.talk_session_id.as_ref()),
+        }
+        .map(|id| id.as_str().to_string().into());
         let look = cx.look();
+        let who = shown.map(|one| super::hue::Who::of_settings(one, look));
+        let to = self.who_talked_to(look, cx);
         let page = cx.entity().downgrade();
         let draw: crate::job_view::DrawRaised = {
             let page = page.clone();
@@ -1328,12 +1439,22 @@ impl OperatorPageView {
             gpui::px(0.)
         };
         let mock = match (&self.wire, &session) {
-            (Wire::Mock(mock), Some(_)) => Some(mock.thread.clone()),
+            (Wire::Mock(mock), Some(id)) => Some(mock.thread_of(id)),
             _ => None,
+        };
+        // The record the box and its Writing line read: the drawn Operator's own, where Fleet holds it.
+        let record = match (&self.wire, &session) {
+            (Wire::Live(fleet), Some(id)) => fleet.read(cx).held().jobs.iter().find(|job| job.id.as_str() == id.as_ref()).cloned().or_else(|| self.session.clone()),
+            (Wire::Mock(mock), Some(id)) => mock.record_of(id).or_else(|| self.session.clone()),
+            // A project whose Operator has no session yet has no record of another's.
+            (_, None) if self.window_project(cx).is_some() && !read.operators.is_empty() => None,
+            _ => self.session.clone(),
         };
         Some(crate::job_view::OperatorPane {
             session: session.unwrap_or_else(|| crate::job_view::UNSTARTED.into()),
-            record: self.session.clone(),
+            record,
+            who,
+            to,
             mock,
             raised: self.talk_cards().into_iter().map(|turn| turn.id.clone()).collect(),
             draw,
@@ -1446,7 +1567,7 @@ impl OperatorPageView {
 
     /// Move the mock Fleet to a named scene: the Operator answers the talk and raises a card in it (`said`), says more in
     /// it (`replies`), a new card joins the queue (`arrives`) or comes where nothing was in front (`front-arrives`), three join at once (`raised`), the next answer is refused (`refuse`) or its
-    /// reply lost (`lose`), the next change of what it does unasked is refused (`acts-refused`), or it is switched off
+    /// reply lost (`lose`), four cards come with each kind of form (`forms`), the next change of what it does unasked is refused (`acts-refused`), or it is switched off
     /// (`off`). One scene only scrolls the page: `top`, back to the card.
     pub fn scene(&mut self, name: &str, cx: &mut Context<Self>) -> Result<(), String> {
         match name {
@@ -1518,6 +1639,20 @@ impl OperatorPageView {
                 let page = mock.page.clone();
                 self.set_page(page, cx);
             }
+            // Four cards come in front, one in each way a card's body is drawn, the picture first.
+            "forms" => {
+                let ids = mock.forms();
+                let page = mock.page.clone();
+                if let Some(seen) = self.seen.as_mut() {
+                    seen.extend(ids.iter().cloned());
+                }
+                self.set_page(page, cx);
+                if let Some(first) = ids.first() {
+                    self.bring(first, cx);
+                }
+                self.fresh.clear();
+                self.unfolded = true;
+            }
             "raised" => {
                 mock.raised();
                 let page = mock.page.clone();
@@ -1545,6 +1680,45 @@ impl OperatorPageView {
                 let page = mock.page.clone();
                 self.set_page(page, cx);
             }
+            // Each project has its own Operator, and what each holds wears its name and accent.
+            "operators" => {
+                mock.operators();
+                let page = mock.page.clone();
+                if let Some(seen) = self.seen.as_mut() {
+                    seen.extend(page.turn.iter().map(|turn| turn.id.clone()));
+                }
+                self.set_page(page, cx);
+                // storefront's red main comes in front, open.
+                self.bring("turn:60", cx);
+                self.fresh.clear();
+                self.unfolded = true;
+            }
+            // Fleet could not tell whose his words on All were, and asks: its card comes in front.
+            "which-project" => {
+                let id = mock.which_project();
+                let page = mock.page.clone();
+                if let Some(seen) = self.seen.as_mut() {
+                    seen.insert(id.clone());
+                }
+                self.set_page(page, cx);
+                self.bring(&id, cx);
+                self.fresh.clear();
+                self.unfolded = true;
+            }
+            // His pick took his words to storefront's Operator, which answers: on All its thread is drawn, as the one heard last.
+            "till-answers" => {
+                mock.till_answers().ok_or("nothing was said to the Operator")?;
+                let session = mock.session.clone();
+                self.session = session;
+                cx.notify();
+            }
+            // The window shows one project, or All again, as the title bar's scope would.
+            "in-storefront" | "in-armada" | "on-all" => {
+                let project = name.strip_prefix("in-").map(str::to_string);
+                crate::titlebar::scenes::scope_to_project(project.as_deref(), cx);
+                self.walk_scope = Some(project);
+                cx.notify();
+            }
             other => return Err(format!("no Operator scene named {other}")),
         }
         Ok(())
@@ -1559,7 +1733,7 @@ fn interned(text: String) -> &'static str {
 }
 
 /// What the Operator may do unasked, as the menu words it: its wire word, its value, its label and what it means.
-pub(super) const ACTS: [(&str, OperatorActs, &str, &str); 3] = [
+pub(crate) const ACTS: [(&str, OperatorActs, &str, &str); 3] = [
     ("act_then_tell", OperatorActs::ActThenTell, "Act then tell", "It acts on what it sees, then tells you"),
     ("ask_before_starting", OperatorActs::AskBeforeStarting, "Ask before starting", "It asks before it starts a Job"),
     ("only_when_told", OperatorActs::OnlyWhenTold, "Only when told", "It does nothing until you say"),
@@ -1572,7 +1746,7 @@ mod tests {
 
     /// His words as a talk, with nothing sent beside them.
     fn said(words: &str, about: Option<&str>) -> TalkToOperator {
-        TalkToOperator { words: words.into(), about: about.map(str::to_string), attachments: Vec::new(), mentions: Vec::new() }
+        TalkToOperator { words: words.into(), about: about.map(str::to_string), attachments: Vec::new(), mentions: Vec::new(), project: None, looking_at: None }
     }
 
     /// The page with the Jobs screen made beside it, as the app holds them: its Job view draws the Operator's thread and box.
@@ -1627,6 +1801,91 @@ mod tests {
 
     fn front(page: &Entity<OperatorPageView>, cx: &mut VisualTestContext) -> String {
         page.read_with(cx, |page, _| page.open_item().map(|turn| turn.id.clone()).unwrap_or_default())
+    }
+
+    /// The page with each project's Operator listed and what each holds tagged with it.
+    fn two_operators(cx: &mut TestAppContext) -> (Entity<OperatorPageView>, &mut VisualTestContext) {
+        let (page, cx) = open(cx);
+        page.update(cx, |page, cx| page.scene("operators", cx).expect("the Operators are listed"));
+        redraw(cx);
+        (page, cx)
+    }
+
+    fn hue(accent: Option<&str>, cx: &mut VisualTestContext) -> super::super::hue::Hue {
+        cx.update(|_, cx| super::super::hue::Hue::of(cx.look(), accent))
+    }
+
+    #[gpui::test]
+    fn a_reply_in_the_talk_stands_under_its_operators_name_in_its_accent(cx: &mut TestAppContext) {
+        let (page, cx) = two_operators(cx);
+        page.update(cx, |page, cx| page.scene("in-armada", cx).expect("the window shows armada"));
+        redraw(cx);
+        cx.update(|window, cx| crate::job_view::operator_focus(window, cx));
+        cx.simulate_input("Which Jobs are running now?");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        page.update(cx, |page, cx| page.scene("said", cx).expect("the Operator answers"));
+        redraw(cx);
+        let pilot = hue(Some("#5B8DEF"), cx);
+        let who = page.update(cx, |page, cx| page.operator_pane(cx).and_then(|pane| pane.who)).expect("the thread is an Operator's");
+        assert_eq!((who.name.as_ref(), who.hue), ("Pilot", pilot), "armada's Operator, in its accent");
+        // What heads each reply the thread draws: the drawn header itself is held by the test on All, whose thread had rows before.
+        let heads = cx.update(|_, cx| crate::job_view::operator_who(cx)).expect("the thread's replies are headed");
+        assert_eq!((heads.name.as_ref(), heads.hue), ("Pilot", pilot));
+        assert!(names(cx, gpui::Role::Heading).iter().any(|name| name == "Pilot"), "the head is its");
+    }
+
+    #[gpui::test]
+    fn a_card_takes_the_accent_its_tag_names_and_bridges_own_where_it_names_none(cx: &mut TestAppContext) {
+        let (page, cx) = two_operators(cx);
+        let tagged = ipc::OperatorTag { project: "storefront".into(), name: "Till".into(), accent: Some("#E0A43A".into()) };
+        let bare = ipc::OperatorTag { accent: None, ..tagged.clone() };
+        let (till, own) = cx.update(|_, cx| {
+            let page = page.read(cx);
+            (page.who_of(Some(&tagged), cx.look()), page.who_of(Some(&bare), cx.look()))
+        });
+        assert_eq!(till.map(|who| who.hue), Some(hue(Some("#E0A43A"), cx)));
+        let own = own.expect("a tag with no accent is still whose");
+        assert_eq!(own.hue, hue(None, cx), "with no accent, Bridge's own");
+        assert_eq!(own.project.as_ref(), "storefront");
+        let card = bounds_named(cx, gpui::Role::Article, "storefront's main is red at 9f2c1e0").expect("storefront's red main is in front");
+        let inside = cx.update(|window, cx| {
+            let book = cx.default_global::<crate::labels::LabelBook>();
+            book.drawn(window.window_handle().window_id()).iter().any(|one| one.role == gpui::Role::Group && one.name.as_ref() == "Operator Till" && card.contains(&one.bounds.center()))
+        });
+        assert!(inside, "the card's head names its Operator");
+    }
+
+    #[gpui::test]
+    fn on_all_the_reply_stands_under_the_name_of_the_operator_that_answered(cx: &mut TestAppContext) {
+        let (page, cx) = two_operators(cx);
+        cx.update(|window, cx| crate::job_view::operator_focus(window, cx));
+        cx.simulate_input("Is the coupon fix landed?");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        let talk = page.update(cx, |page, _| page.mock_fleet().expect("the walk's Fleet").talks.last().cloned()).expect("the words went");
+        assert_eq!(talk.project, None, "on All no project is named: Fleet decides whose");
+        page.update(cx, |page, cx| page.scene("till-answers", cx).expect("Till answers"));
+        redraw(cx);
+        assert_eq!(cx.update(|_, cx| crate::job_view::operator_drawn_for(cx)).as_deref(), Some(scenes::STOREFRONT_SESSION), "the thread of the Operator that answered");
+        let groups = names(cx, gpui::Role::Group);
+        assert!(groups.iter().any(|name| name == "Reply from Till"), "its reply is under its name: {groups:?}");
+        assert!(!groups.iter().any(|name| name == "Reply from Pilot"));
+        assert!(cx.update(|_, cx| crate::job_view::operator_unechoed(cx)).is_empty(), "nothing is left waiting in the other thread");
+    }
+
+    #[gpui::test]
+    fn the_which_project_cards_option_goes_out_as_his_pick(cx: &mut TestAppContext) {
+        let (page, cx) = two_operators(cx);
+        page.update(cx, |page, cx| page.scene("which-project", cx).expect("Fleet asks"));
+        redraw(cx);
+        assert_eq!(front(&page, cx), "fleet-card:which-1", "Fleet's card is in front");
+        assert!(names(cx, gpui::Role::Button).iter().any(|name| name == "storefront, Its Operator hears this and nothing of the others"));
+        page.update(cx, |page, cx| page.digit(2, cx));
+        cx.run_until_parked();
+        let pressed = page.update(cx, |page, _| page.mock_fleet().expect("the walk's Fleet").pressed.clone());
+        let last = pressed.last().expect("a press");
+        assert_eq!((last.id.as_str(), last.answer, last.option.as_deref()), ("fleet-card:which-1", OperatorAnswer::Yes, Some("storefront")));
     }
 
     #[gpui::test]
@@ -2209,7 +2468,7 @@ mod tests {
         // A newer entry replaces it, and a merged pull request says its number.
         page.update(cx, |page, cx| {
             let mut read = page.page.clone().expect("the page is read");
-            read.feed.insert(0, ipc::operator_page::OperatorFeedEntry { at: ipc::Instant::carried("2026-11-11T13:05:00-05:00"), kind: ipc::operator_page::OperatorFeedKind::Merged, title: "Slot meter".into(), session_id: None, number: Some("3414".into()), said: None });
+            read.feed.insert(0, ipc::operator_page::OperatorFeedEntry { at: ipc::Instant::carried("2026-11-11T13:05:00-05:00"), kind: ipc::operator_page::OperatorFeedKind::Merged, title: "Slot meter".into(), session_id: None, number: Some("3414".into()), said: None, operator: None });
             page.set_page(read, cx);
         });
         cx.run_until_parked();
@@ -2362,6 +2621,78 @@ mod tests {
         cx.run_until_parked();
         assert!(drawn(cx, gpui::Role::Alert, "Not restarted: Settings are locked"));
         assert!(drawn(cx, gpui::Role::Button, "Restart the Operator"));
+    }
+
+    /// The walk's four cards with a form in front, picture first, with the takes card's options put in the other order, so a
+    /// take's place names another option than its title does.
+    fn forms_in_front(page: &Entity<OperatorPageView>, cx: &mut VisualTestContext) {
+        page.update(cx, |page, cx| {
+            page.scene("forms", cx).expect("a scene");
+            let mock = page.mock_fleet().expect("the walk's Fleet");
+            let takes = mock.page.turn.iter_mut().find(|turn| turn.id == "turn:61").expect("the takes card");
+            takes.item.options.reverse();
+            let reordered = mock.page.clone();
+            page.set_page(reordered, cx);
+        });
+        redraw(cx);
+    }
+
+    #[gpui::test]
+    fn a_card_whose_form_is_takes_draws_tiles_for_its_options_and_a_pick_answers_with_the_option_of_its_title(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        page.update(cx, |page, cx| page.bring("turn:61", cx));
+        redraw(cx);
+        let buttons = names(cx, gpui::Role::Button);
+        assert!(["Pick Header, My pick", "Pick Tab bar", "Pick Both"].iter().all(|tile| buttons.iter().any(|one| one == tile)), "{buttons:?}");
+        assert!(!buttons.iter().any(|one| one.starts_with("Header, ") || one.starts_with("Both, ")), "the tiles stand in the option rows' place: {buttons:?}");
+        press_on(cx, gpui::Role::Button, "Pick Both");
+        page.update(cx, |page, _| {
+            let pressed = page.mock_fleet().expect("the walk's Fleet").pressed.clone();
+            assert_eq!((pressed[0].id.as_str(), pressed[0].option.as_deref()), ("turn:61", Some("Both")), "Both is the first option now, and the third take");
+        });
+    }
+
+    #[gpui::test]
+    fn a_digit_on_a_card_whose_form_is_takes_picks_the_take_in_that_place(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        page.update(cx, |page, cx| {
+            page.bring("turn:61", cx);
+            page.digit(1, cx);
+        });
+        cx.run_until_parked();
+        page.update(cx, |page, _| {
+            let pressed = page.mock_fleet().expect("the walk's Fleet").pressed.clone();
+            assert_eq!(pressed[0].option.as_deref(), Some("Header"), "1 is the first take, Header, wherever its option stands");
+        });
+    }
+
+    #[gpui::test]
+    fn a_card_whose_form_is_a_picture_draws_it_over_its_read_and_keeps_its_options(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        forms_in_front(&page, cx);
+        assert_eq!(front(&page, cx), "turn:60");
+        assert!(drawn(cx, gpui::Role::Image, "Picture"));
+        assert!(drawn(cx, gpui::Role::Paragraph, "To review sits in the header beside the Jobs list. One press opens it from any screen."));
+        assert!(drawn(cx, gpui::Role::Button, "Ship it, Lands today"));
+    }
+
+    #[gpui::test]
+    fn a_card_without_a_form_draws_its_read_and_option_rows_as_before(cx: &mut TestAppContext) {
+        let (page, cx) = open(cx);
+        redraw(cx);
+        let turn = page.read_with(cx, |page, _| page.open_item().cloned().expect("a card in front"));
+        assert!(face::form_of(&turn).is_none());
+        let buttons = names(cx, gpui::Role::Button);
+        for option in &turn.item.options {
+            let cost = option.description.clone().filter(|said| !said.is_empty()).map(SharedString::from);
+            let name = super::super::card::option_name(&option.label.clone().into(), cost.as_ref());
+            assert!(buttons.contains(&name), "{name} is an option row: {buttons:?}");
+        }
+        assert!(!buttons.iter().any(|one| one.starts_with("Pick ")), "no tiles: {buttons:?}");
+        assert!(names(cx, gpui::Role::Paragraph).is_empty(), "My read stands where it stood, not under a form");
+        assert!(!drawn(cx, gpui::Role::Image, "Picture") && !drawn(cx, gpui::Role::Table, "Table"));
     }
 
     /// A press on a labelled element, found where it was drawn.

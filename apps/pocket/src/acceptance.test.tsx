@@ -10,7 +10,16 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { answer, type Posted } from "./fixture/gateway";
-import { PARTS_JOB, STEP_BAR, TRY_CARD } from "./fixture/artifacts";
+import {
+  PARTS_JOB,
+  STEP_BAR,
+  toReviewTry,
+  TRY_CARD,
+  UAT_DRAWN,
+  UAT_ROUND,
+  UAT_SCENE,
+  uatRound,
+} from "./fixture/artifacts";
 import {
   ARTIFACTS_JOB,
   artifactsJob,
@@ -18,6 +27,8 @@ import {
   fixtureMacs,
   markedJobs,
   partsJob,
+  UAT_JOB,
+  uatJob,
   type FixtureMac,
 } from "./fixture/wire";
 import { signedMessage } from "./signing";
@@ -112,6 +123,7 @@ async function world() {
     machines: async () => held,
     keepMachine: async () => undefined,
     forgetMachine: async () => undefined,
+    storeSignIn: async () => undefined,
   }));
   vi.stubGlobal(
     "fetch",
@@ -257,6 +269,14 @@ const button = (name: string) =>
   Array.from(host.querySelectorAll("button")).find(
     (one) => one.textContent?.trim() === name || one.getAttribute("aria-label") === name,
   );
+/** A Job's asks after its first stand folded under See all: unfold them. */
+const seeAll = async () => {
+  await vi.waitFor(() => expect(host.querySelector(".pk-first")).toBeTruthy());
+  const all = Array.from(host.querySelectorAll("button")).find((one) =>
+    one.textContent?.startsWith("See all"),
+  );
+  if (all !== undefined) await press(all);
+};
 
 async function verifies(one: Sent, origin: string): Promise<boolean> {
   const message = new TextEncoder().encode(
@@ -280,6 +300,8 @@ beforeEach(async () => {
       IS_REACT_ACT_ENVIRONMENT?: boolean;
     }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  // Each test opens on the address it names, not on the list an earlier test stood on.
+  localStorage.removeItem("pocket.list");
   await world();
 });
 
@@ -310,8 +332,8 @@ describe("Pocket v2 with two Macs", {
   timeout: 30_000,
 }, () => {
   it("lists every Job from both Macs under a heading for each project, in each project's standing order, each row with its Mac's dot", async () => {
-    await open("/");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(20));
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
     expect(Array.from(host.querySelectorAll("h2")).map((one) => one.textContent)).toEqual([
       "Needs you",
       "Armada",
@@ -323,6 +345,10 @@ describe("Pocket v2 with two Macs", {
     ][] = [
       [
         "Review what a Job waits on",
+        "studio",
+      ],
+      [
+        "Pocket To review",
         "studio",
       ],
       [
@@ -403,10 +429,10 @@ describe("Pocket v2 with two Macs", {
       ],
     ];
     expect(titles()).toEqual(listed.map(([title]) => title));
-    // The nine that ask him, from both Macs, head the list and leave their project.
-    expect(titles("Needs you")).toEqual(listed.slice(0, 9).map(([title]) => title));
-    expect(titles("Armada")).toEqual(listed.slice(9, 17).map(([title]) => title));
-    expect(titles("store")).toEqual(listed.slice(17).map(([title]) => title));
+    // The ten that ask him, from both Macs, head the list and leave their project.
+    expect(titles("Needs you")).toEqual(listed.slice(0, 10).map(([title]) => title));
+    expect(titles("Armada")).toEqual(listed.slice(10, 18).map(([title]) => title));
+    expect(titles("store")).toEqual(listed.slice(18).map(([title]) => title));
     for (const [title, mac] of listed)
       expect(job(title)!.querySelector(".pk-mac")!.getAttribute("aria-label")).toBe(mac);
     const said = job("Trim the Drone pool tests")!.querySelector(".pk-job__says")!.textContent;
@@ -415,8 +441,8 @@ describe("Pocket v2 with two Macs", {
   });
 
   it("narrows the list to one project from its dropdown, and lists a Job in no project only under All", async () => {
-    await open("/");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(20));
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
     const select = host.querySelector<HTMLSelectElement>(
       'select[aria-label="Which project the list shows"]',
     );
@@ -441,19 +467,20 @@ describe("Pocket v2 with two Macs", {
       "Needs you",
       "Armada",
     ]);
-    expect(jobs()).toHaveLength(15);
+    expect(jobs()).toHaveLength(16);
     await pick("");
     expect(titles("store")).toHaveLength(3);
   });
 
   it("marks only the Mac that answered 401 as not paired, and the other still lists", async () => {
     forgotten.add(LAPTOP);
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(text()).toContain("Not paired"));
-    expect(window.location.pathname).toBe("/");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(15));
+    expect(window.location.pathname).toBe("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
     expect(titles()).toEqual([
       "Review what a Job waits on",
+      "Pocket To review",
       "Trim the Drone pool",
       "Move Fleet to the preview",
       "Fix the lost lease",
@@ -508,6 +535,43 @@ describe("Pocket v2 with two Macs", {
     expect(post.origin).toBe(STUDIO);
     expect(post.device).toBe("phone-on-studio");
     expect(await verifies(post, STUDIO)).toBe(true);
+  });
+
+  it("opens on To review when the app launches on Pair for Macs it already holds, so Pair never stands first", async () => {
+    // iOS reopens a Home Screen app at the address it kept, such as the pairing link it was added from.
+    for (const kept of [
+      "/pair",
+      `/pair?origin=${encodeURIComponent(STUDIO)}`,
+    ]) {
+      await open(kept);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      expect(host.querySelector('section[aria-label="To review"]')).toBeTruthy();
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("opens on the list he last stood on, Jobs, when launched at / or kept on Pair", async () => {
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await act(async () => root?.unmount());
+    for (const launched of [
+      "/",
+      "/pair",
+    ]) {
+      await world();
+      await open(launched);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+      await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("stays on Pair at launch for a Mac it does not hold", async () => {
+    await open(`/pair?origin=${encodeURIComponent("https://desk.tail0.ts.net")}`);
+    await vi.waitFor(() => expect(host.querySelector('section[aria-label="Pair"]')).toBeTruthy());
+    expect(window.location.pathname).toBe("/pair");
   });
 
   it("opens the Job a push was about when it is tapped, never home", async () => {
@@ -578,7 +642,7 @@ describe("the phone draws as Bridge does", {
     const states = everyState(NOW);
     macs[STUDIO]!.live.push(...states.live);
     Object.assign(macs[STUDIO]!.threads, states.threads);
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(job("Land the slot fixes")).not.toBeNull());
     expect(job("Land the slot fixes")!.querySelector(".pk-job__says")!.textContent).toBe(
       "#3209 in the merge queue",
@@ -611,13 +675,14 @@ describe("the phone draws as Bridge does", {
   });
 
   it("lists Home as native's Jobs list, a Job that needs him in the needs lamp, each with its age", async () => {
-    await open("/");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(20));
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
     const lampOfRow = (row: HTMLElement) =>
       row.closest("li")!.querySelector<HTMLElement>(".pk-job__card")!.dataset["lamp"];
     const asking = jobs().filter((row) => lampOfRow(row) === "needs");
     expect(asking.map((row) => row.getAttribute("aria-label"))).toEqual([
       "Review what a Job waits on",
+      "Pocket To review",
       "Trim the Drone pool",
       "Move Fleet to the preview",
       "Fix the lost lease",
@@ -676,7 +741,7 @@ describe("the phone draws as Bridge does", {
         title: "Unknown kind of wait",
       },
     );
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(job("Settings page, Account tab")).not.toBeNull());
     const headings = Array.from(host.querySelectorAll("h2")).map((one) => one.textContent);
     expect(headings.slice(0, 2)).toEqual([
@@ -733,8 +798,8 @@ describe("the phone draws as Bridge does", {
       id: "ended",
       title: "Plan the restart notes",
     };
-    await open("/");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(20));
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
     const depth = (title: string) => {
       const item = job(title)!.closest("li")!;
       return {
@@ -793,7 +858,7 @@ describe("the phone draws as Bridge does", {
   });
 
   it("ends a Job that said it is done from its row, without opening it", async () => {
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(job("Trim the Drone pool tests")).not.toBeNull());
     await press(
       job("Trim the Drone pool tests")!
@@ -811,7 +876,7 @@ describe("the phone draws as Bridge does", {
       ]),
     );
     await vi.waitFor(() => expect(job("Trim the Drone pool tests")).toBeNull());
-    expect(window.location.pathname).toBe("/");
+    expect(window.location.pathname).toBe("/jobs");
   });
 
   it("opens a Job with Bridge's composer under its thread", async () => {
@@ -863,7 +928,7 @@ describe("a draft Job, and the acts on a Job", {
   beforeEach(() => localStorage.clear());
 
   it("lists a held Job as a row of its own, not in the needs lamp, and opens it to its draft", async () => {
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(job("Split the pool crate")).not.toBeNull());
     expect(titles().filter((one) => one === "Split the pool crate")).toHaveLength(1);
     expect(lamp("Split the pool crate")).not.toBe("needs");
@@ -933,7 +998,9 @@ describe("a draft Job, and the acts on a Job", {
         },
       ]),
     );
+    // Home is To review; the Jobs list no longer holds the draft.
     await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+    await press(button("Jobs"));
     await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
     await vi.waitFor(() => expect(job("Split the pool crate")).toBeNull());
   });
@@ -951,18 +1018,179 @@ describe("a draft Job, and the acts on a Job", {
     expect(localStorage.getItem(kept)).toBeNull();
   });
 
+  /** Dispatch's box: the same composer as a Job's, so its words are typed as a keyboard types them there. */
+  const dispatchBox = () =>
+    host.querySelector<HTMLElement>('.pk-dock [role="textbox"][aria-label="Job"]');
+  const typeDispatch = async (words: string) => {
+    const box = dispatchBox()!;
+    await act(async () => {
+      box.focus();
+      box.textContent = words;
+      box.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+        }),
+      );
+    });
+  };
+
   it("opens the next Dispatch empty once one is sent, and its key does not say send", async () => {
     await open("/dispatch");
     await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
-    expect(field("Job")!.getAttribute("enterkeyhint")).toBeNull();
-    await typeInto(field("Job"), "Old message");
-    await press(button("Dispatch"));
+    expect(dispatchBox()!.getAttribute("enterkeyhint")).toBeNull();
+    await typeDispatch("Old message");
+    await press(button("Send"));
     await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
-    expect(localStorage.getItem("armada:kept:pocket:dispatch")).toBeNull();
     await act(async () => root?.unmount());
     await open("/dispatch");
-    await vi.waitFor(() => expect(field("Job")).toBeTruthy());
-    expect(field("Job")!.value).toBe("");
+    await vi.waitFor(() => expect(dispatchBox()).toBeTruthy());
+    expect(dispatchBox()!.textContent).toBe("");
+  });
+
+  it("starts a Dispatch on the mode, model and effort picked under its box, as a Job's box picks them", async () => {
+    await open("/dispatch");
+    await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    await pick("Model", "sonnet");
+    await pick("Permission mode", "plan");
+    await typeDispatch("Split the pool crate");
+    await press(button("Send"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+    const dispatched = Object.values(posted)
+      .flat()
+      .filter((one) => one.path === "/api/sessions");
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]!.body).toMatchObject({
+      text: "Split the pool crate",
+      model: "sonnet",
+      mode: "plan",
+    });
+  });
+
+  describe("pictures attached on the phone", () => {
+    const PIXEL =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const screenshot = () =>
+      new File(
+        [
+          Uint8Array.from(atob(PIXEL), (one) => one.charCodeAt(0)),
+        ],
+        "IMG_0001.png",
+        {
+          type: "image/png",
+        },
+      );
+    const attach = async (input: Element | null) => {
+      expect(input).toBeTruthy();
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: [
+          screenshot(),
+        ],
+      });
+      await act(async () => {
+        input!.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    };
+    const sent = {
+      name: "IMG_0001.png",
+      media_type: "image/png",
+      data: PIXEL,
+    };
+
+    it("sends a screenshot attached on Dispatch with the words that start the Job", async () => {
+      await open("/dispatch");
+      await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+      await typeDispatch("The takes overflow");
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      const dispatched = Object.values(posted)
+        .flat()
+        .filter((one) => one.path === "/api/sessions");
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0]!.body).toMatchObject({
+        text: "The takes overflow",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+
+    it("sends a screenshot attached in a Job's box with its message", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector(".pk-dock")).toBeTruthy());
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
+      const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+  });
+
+  it("tunes the next turn from the mode, model and effort menus under a Job's box, as the Mac's bar does", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(menu("Permission mode")).toBeTruthy();
+    expect(menu("Effort")).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    const tunes = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/tune");
+    await pick("Model", "sonnet");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(1));
+    expect(tunes()[0]!.body).toMatchObject({
+      session_id: "a2",
+      model: "sonnet",
+    });
+    await pick("Permission mode", "plan");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(2));
+    expect(tunes()[1]!.body).toMatchObject({
+      session_id: "a2",
+      mode: "plan",
+    });
   });
 
   it("breaks the line on Enter in a Job's box, and only Send sends", async () => {
@@ -994,6 +1222,113 @@ describe("a draft Job, and the acts on a Job", {
     expect(messages()[0]!.body).toMatchObject({
       session_id: "a2",
       text: "first",
+    });
+  });
+
+  describe("@ in a Job's message box", () => {
+    /** Types `words` into the box with the caret after them, as a keyboard would. */
+    const typeAt = async (words: string) => {
+      const box = host.querySelector<HTMLElement>('.pk-dock [role="textbox"]')!;
+      await act(async () => {
+        box.focus();
+        box.textContent = words;
+        box.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+          }),
+        );
+      });
+      // The caret ends after what was typed, and a browser says it moved: the typeahead follows it.
+      await act(async () => {
+        const range = document.createRange();
+        range.setStart(box.firstChild!, words.length);
+        range.collapse(true);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+    };
+    const offered = () =>
+      Array.from(host.querySelectorAll('[role="listbox"] [role="group"]')).map((group) => ({
+        group: group.getAttribute("aria-label"),
+        rows: Array.from(group.querySelectorAll('[role="option"]')).map(
+          (row) => row.textContent ?? "",
+        ),
+      }));
+    const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+
+    it("lists the other live Jobs, then the project's features with each area beside it, and leaves a pending feature out", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@");
+      await vi.waitFor(() =>
+        expect(offered().map((one) => one.group)).toEqual([
+          "Jobs",
+          "Features",
+        ]),
+      );
+      const [jobsOffered, featuresOffered] = offered();
+      expect(jobsOffered!.rows).toHaveLength(5);
+      expect(jobsOffered!.rows.join("|")).not.toContain("Redraw the Needs you band");
+      expect(featuresOffered!.rows).toEqual([
+        "Phone homePocket",
+        "Job message boxPocket",
+        "Slot poolFleet",
+        "Restart previewFleet",
+      ]);
+    });
+
+    it("matches a typed word against a feature's title, area or slug, ignoring case", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@FLEET");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+          "Restart previewFleet",
+        ]),
+      );
+      await typeAt("@message-box");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Job message boxPocket",
+        ]),
+      );
+    });
+
+    it("sends a picked feature as a feature mention on the project and slug", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@slot");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+        ]),
+      );
+      const row = Array.from(host.querySelectorAll('[role="option"]')).find((one) =>
+        one.textContent?.startsWith("Slot pool"),
+      )!;
+      await act(async () => {
+        row.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await press(button("Send"));
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        text: "@Slot pool",
+        mentions: [
+          {
+            kind: "feature",
+            id: "armada/slot-pool",
+            title: "Slot pool",
+          },
+        ],
+      });
     });
   });
 
@@ -1053,6 +1388,7 @@ describe("a draft Job, and the acts on a Job", {
       ],
     ])("answers %s's %s with its choice", async (job, name, item, label, choice) => {
       await open(`/jobs/${encodeURIComponent(STUDIO)}/${job}`);
+      await seeAll();
       await vi.waitFor(() => expect(ask(name)).toBeTruthy());
       await press(option(name, label));
       await vi.waitFor(() =>
@@ -1079,6 +1415,7 @@ describe("a draft Job, and the acts on a Job", {
 
     it("offers a words box only where Fleet takes words", async () => {
       await open(`/jobs/${encodeURIComponent(STUDIO)}/o1`);
+      await seeAll();
       await vi.waitFor(() => expect(ask("Mark the tracker tasks done?")).toBeTruthy());
       const box = (name: string) => ask(name)!.querySelector("textarea");
       expect(box("Mark the tracker tasks done?")).toBeNull();
@@ -1090,6 +1427,7 @@ describe("a draft Job, and the acts on a Job", {
     it("takes an address in words, with no Other to press", async () => {
       const name = "Where does tickets open in armada?";
       await open(`/jobs/${encodeURIComponent(STUDIO)}/o1`);
+      await seeAll();
       await vi.waitFor(() => expect(ask(name)).toBeTruthy());
       expect(option(name, "Other")).toBeUndefined();
       await typeInto(ask(name)!.querySelector("textarea"), "https://other.example/{match}");
@@ -1218,7 +1556,7 @@ describe("a draft Job, and the acts on a Job", {
   });
 
   it("refreshes the preview from the menu on Home", async () => {
-    await open("/");
+    await open("/jobs");
     await vi.waitFor(() => expect(button("Menu")).toBeTruthy());
     await press(button("Menu"));
     await press(
@@ -1345,8 +1683,86 @@ describe("a draft Job, and the acts on a Job", {
       };
     });
 
+    const HELD = "Which colour marks a step that is held?";
+    const BUILD = "Try: Steps drawn as a bar under each Job's title";
+    const first = () => host.querySelector<HTMLElement>(".pk-first");
+    const steps = () =>
+      Array.from(first()?.querySelectorAll('[aria-label="Steps"] > li') ?? []).map((one) =>
+        one.textContent?.trim(),
+      );
+
+    it("stands only the Job's first ask as a card, its steps above the question and why it is first", async () => {
+      await open(F2);
+      await vi.waitFor(() => expect(first()?.getAttribute("aria-label")).toBe(HELD));
+      await vi.waitFor(() =>
+        expect(steps()).toEqual([
+          "1 Pick one",
+          "2 Try the build",
+          "· 1 more",
+        ]),
+      );
+      expect(host.querySelectorAll(".pk-first")).toHaveLength(1);
+      expect(first()!.querySelector('[aria-label="Now: Pick one"] .armada-badge')).toBeTruthy();
+      expect(first()!.querySelector("h3")?.textContent).toBe(HELD);
+      expect(first()!.querySelector(".pk-first__why")?.textContent).toBe(
+        "The work waits on your answer",
+      );
+      // The question is the card's title once: its own card draws only its options.
+      expect(first()!.querySelectorAll(".pk-question:not([hidden])")).toHaveLength(1);
+      expect(host.querySelector('[role="article"][aria-label^="Sketch: Step bar"]')).toBeNull();
+      expect(host.querySelector(`[aria-label="Ready to try: ${BUILD.slice(5)}"]`)).toBeNull();
+    });
+
+    it("unfolds the other asks in the Job's order under See all, and folds them again", async () => {
+      await open(F2);
+      await vi.waitFor(() => expect(button("See all 3 asks")).toBeTruthy());
+      await press(button("See all 3 asks"));
+      const build = host.querySelector(`[aria-label="Ready to try: ${BUILD.slice(5)}"]`);
+      const bar = host.querySelector('[role="article"][aria-label^="Sketch: Step bar"]');
+      expect(build).toBeTruthy();
+      expect(bar).toBeTruthy();
+      expect(build!.compareDocumentPosition(bar!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(first()!.contains(build)).toBe(false);
+      await press(button("Show only the first"));
+      expect(host.querySelector('[role="article"][aria-label^="Sketch: Step bar"]')).toBeNull();
+      expect(button("See all 3 asks")).toBeTruthy();
+    });
+
+    it("brings the next ask onto the card once the first is answered", async () => {
+      await open(F2);
+      await vi.waitFor(() => expect(first()?.getAttribute("aria-label")).toBe(HELD));
+      await press(
+        Array.from(first()!.querySelectorAll('[aria-label="Options"] button')).find((one) =>
+          one.textContent?.startsWith("Amber"),
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(to("/api/sessions/waiting/answer")).toEqual([
+          {
+            session_id: PARTS_JOB,
+            item_id: "steps-held",
+            choice: 0,
+          },
+        ]),
+      );
+      await vi.waitFor(() => expect(first()?.getAttribute("aria-label")).toBe(BUILD));
+      await vi.waitFor(() =>
+        expect(steps()).toEqual([
+          "1 Try the build",
+          "2 Pick one",
+        ]),
+      );
+      expect(first()!.querySelector(".pk-first__why")?.textContent).toBe(
+        "The bar is built and waits on your try",
+      );
+      expect(first()!.querySelector(`[aria-label="Ready to try: ${BUILD.slice(5)}"]`)).toBeTruthy();
+      expect(button("See all 2 asks")).toBeTruthy();
+    });
+
     it("puts the asking artifact and the open build at the thread's foot, and folds the answered artifact to one line", async () => {
       await open(F2);
+      await vi.waitFor(() => expect(button("See all 3 asks")).toBeTruthy());
+      await press(button("See all 3 asks"));
       await vi.waitFor(() =>
         expect(host.querySelector('[role="article"][aria-label^="Sketch: Step bar"]')).toBeTruthy(),
       );
@@ -1766,6 +2182,7 @@ describe("a draft Job, and the acts on a Job", {
 
       it("is dropped with Dismiss, which answers its item with the second choice", async () => {
         await opened();
+        await seeAll();
         await press(inCard(`Draft: ${NAME}`, "Dismiss"));
         await vi.waitFor(() =>
           expect(answers()).toEqual([
@@ -1781,6 +2198,7 @@ describe("a draft Job, and the acts on a Job", {
 
       it("is approved with the first choice", async () => {
         await opened();
+        await seeAll();
         await press(inCard(`Draft: ${NAME}`, "Approve"));
         await vi.waitFor(() =>
           expect(answers()).toEqual([
@@ -1795,6 +2213,7 @@ describe("a draft Job, and the acts on a Job", {
 
       it("is sent back with the owner's note", async () => {
         await opened();
+        await seeAll();
         await press(inCard(`Draft: ${NAME}`, "Ask for changes"));
         await typeInto(field("What should change?"), "Run it after Check, not before.");
         await press(inCard(`Draft: ${NAME}`, "Send"));
@@ -2545,6 +2964,188 @@ describe("a Job's artifacts on the phone", {
       expect(button("Contents")).toBeUndefined();
     });
   });
+
+  describe("a prototype, drawn on the Mac", () => {
+    const SKETCH = `${G7}/sketch?id=${encodeURIComponent(UAT_ROUND)}`;
+    const KEY = `${ARTIFACTS_JOB} ${UAT_ROUND} ${UAT_SCENE}`;
+    const states = () =>
+      Array.from(host.querySelectorAll('ol[aria-label="States"] > li')).map((one) => ({
+        title: one.querySelector(".pk-art__take-title")?.textContent,
+        says: one.querySelector(".pk-art__for")?.textContent ?? null,
+        picture: one.querySelector("img")?.getAttribute("alt") ?? null,
+      }));
+    const reads = (route: string) =>
+      sent.filter((one) => one.origin === STUDIO && one.target.startsWith(`${route}?`));
+    const DRAWN = [
+      {
+        title: "First case",
+        says: "The round opens on its first case, nothing marked yet.",
+        picture: "First case",
+      },
+      {
+        title: "Case marked",
+        says: "A failed case carries the tester's note.",
+        picture: "Case marked",
+      },
+      {
+        title: "Round summary",
+        says: null,
+        picture: "Round summary",
+      },
+    ];
+    beforeEach(() => {
+      const uat = uatRound(NOW);
+      studio().threads[ARTIFACTS_JOB]!.session.attachments.push(uat.attachment);
+      studio().artifacts![ARTIFACTS_JOB]!.unshift(uat.artifact);
+    });
+
+    it("draws each state's picture on its sketch page, with its title and words under it, and no empty canvas", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN));
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      // The pictures are read at once, so they reach the Mac in any order; the page draws them in the scene's.
+      expect(
+        reads("/api/sessions/artifacts/prototype/picture")
+          .map((one) => new URL(one.target, STUDIO).searchParams.get("state"))
+          .sort(),
+      ).toEqual([
+        "first-case",
+        "marked",
+        "summary",
+      ]);
+      expect(new URL(reads("/api/sessions/artifacts/prototype")[0]!.target, STUDIO).search).toBe(
+        `?session_id=${ARTIFACTS_JOB}&artifact=${encodeURIComponent(UAT_ROUND)}&part=${UAT_SCENE}&revision=1`,
+      );
+      // It still asks as a sketch does.
+      expect(inBand("Approve")).toBeTruthy();
+      await press(host.querySelector('button[aria-label="Open Case marked full screen"]'));
+      const shown = document.body.querySelector('[role="dialog"][aria-label="Case marked"]');
+      expect(shown?.querySelector("img")?.getAttribute("alt")).toBe("Case marked");
+    });
+
+    it("draws the picture's shape with no words while the Mac draws, and asks again until it has", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          {
+            drawn: "drawing",
+            states: [],
+          },
+          UAT_DRAWN,
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() => expect(reads("/api/sessions/artifacts/prototype")).toHaveLength(1));
+      await vi.waitFor(() => expect(host.querySelector(".pk-art__wait")).toBeTruthy());
+      expect(states()).toEqual([]);
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      expect(host.querySelector(".pk-art__wait")!.textContent).toBe("");
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN), {
+        timeout: 4_000,
+      });
+      expect(reads("/api/sessions/artifacts/prototype")).toHaveLength(2);
+    });
+
+    it("says what the Mac could not draw, in Fleet's words", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          {
+            drawn: "trouble",
+            states: [],
+            trouble: "The scene names cases.json, which is not beside it.",
+          },
+        ],
+      };
+      await open(SKETCH);
+      await vi.waitFor(() =>
+        expect(text()).toContain("The scene names cases.json, which is not beside it."),
+      );
+      expect(states()).toEqual([]);
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+    });
+
+    it("draws the states in the artifact's prototype part, in place of a line sending him to the Mac", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(`${G7}/artifact?id=${encodeURIComponent(UAT_ROUND)}`);
+      await vi.waitFor(() => expect(states()).toEqual(DRAWN));
+      expect(
+        host.querySelector('section.pk-art__part[data-kind="prototype"] ol[aria-label="States"]'),
+      ).toBeTruthy();
+      expect(text()).not.toContain("native app");
+    });
+
+    it("draws the first state in the well of a prototype-only sketch's card in the thread, which still answers", async () => {
+      const uat = uatJob(NOW);
+      studio().live.push(uat.listed);
+      studio().needs.push(uat.listed);
+      studio().threads[UAT_JOB] = uat.thread;
+      studio().artifacts = {
+        ...studio().artifacts,
+        [UAT_JOB]: uat.artifacts,
+      };
+      studio().prototypes = {
+        [`${UAT_JOB} ${UAT_ROUND} ${UAT_SCENE}`]: [
+          UAT_DRAWN,
+        ],
+      };
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/${UAT_JOB}`);
+      await vi.waitFor(() =>
+        expect(
+          card("Sketch: UAT round in Bridge")
+            ?.querySelector(".pk-bc__well img")
+            ?.getAttribute("alt"),
+        ).toBe("First case"),
+      );
+      expect(host.querySelector(".armada-sketch")).toBeNull();
+      await press(inCard("Sketch: UAT round in Bridge", "Approve"));
+      await vi.waitFor(() =>
+        expect(to("/api/sessions/sketch/answer")).toEqual([
+          {
+            session_id: UAT_JOB,
+            sketch: UAT_ROUND,
+            drawn: "uat-round-1",
+            how: "approved",
+          },
+        ]),
+      );
+    });
+
+    it("draws the first state in the well of the thread's card", async () => {
+      studio().prototypes = {
+        [KEY]: [
+          UAT_DRAWN,
+        ],
+      };
+      // With words beside it, it is answered by its parts, from the artifact's card.
+      studio().artifacts![ARTIFACTS_JOB]![0]!.parts!.unshift({
+        kind: "words",
+        text: "One round, three cases.",
+        id: "intro",
+        asks: false,
+        state: "open",
+        revision: 1,
+        drawn: "intro-1",
+        added: new Date(NOW).toISOString(),
+      });
+      await open(G7);
+      await seeAll();
+      await vi.waitFor(() =>
+        expect(
+          card("Sketch: UAT round in Bridge")
+            ?.querySelector(".pk-bc__well img")
+            ?.getAttribute("alt"),
+        ).toBe("First case"),
+      );
+    });
+  });
 });
 
 describe("a Job that waits on another", {
@@ -2858,6 +3459,7 @@ describe("the lists stay fresh", {
     // The Mac's own list holds a draft too, which is waiting on its first message; Home sets it apart.
     expect(fleet.macOf(STUDIO)!.needs.map((one) => one.id)).toEqual([
       "f1",
+      "rv",
       "d1",
       "a1",
       "r1",
@@ -3201,5 +3803,842 @@ describe("the Operator on the phone", {
     await vi.waitFor(() => expect(field()!.value).toBe("Rename the footer links"));
     expect(sends()).toEqual([]);
     expect(posted[STUDIO]!.some((one) => one.path === "/api/queued/take_back")).toBe(false);
+  });
+});
+
+// To review, the screen Pocket opens on: every Job's asks over both Macs, grouped as Fleet groups them, each answered in
+// place through the operation its item names, with no Job opened.
+describe("To review", {
+  timeout: 30_000,
+}, () => {
+  const items = () =>
+    Array.from(host.querySelectorAll<HTMLElement>(".pk-rv")).map((one) =>
+      one.getAttribute("aria-label"),
+    );
+  const item = (label: string) =>
+    Array.from(host.querySelectorAll<HTMLElement>(".pk-rv")).find(
+      (one) => one.getAttribute("aria-label") === label,
+    );
+  const inItem = (label: string, name: string) =>
+    Array.from(item(label)?.querySelectorAll("button") ?? []).find(
+      (one) => one.textContent?.trim() === name,
+    );
+  const sentTo = (path: string) => posted[STUDIO]!.filter((one) => one.path === path);
+  const shown = async () => {
+    await open("/");
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  };
+
+  it("opens on To review, each sub project under its goal, then each feature, then the Jobs in neither", async () => {
+    await shown();
+    expect(window.location.pathname).toBe("/");
+    expect(
+      Array.from(host.querySelectorAll(".pk-rv-group__head")).map((one) => one.textContent),
+    ).toEqual([
+      "Answer everything that needs me from the phone",
+      "No feature",
+      "Done",
+    ]);
+    const first = host.querySelector(".pk-rv-group")!;
+    expect(first.textContent).toContain("Does the Try step look right?");
+    expect(first.textContent).toContain("Review what a Job waits on");
+    // Two Macs are paired, so each item names its Mac.
+    expect(
+      item("Run the Pocket checks")!.querySelector(".pk-rv__jobbar .pk-rv__mac")?.textContent,
+    ).toBe("studio");
+    expect(
+      host.querySelector('[aria-label="To review or Jobs"] [aria-current="page"]')?.textContent,
+    ).toBe("To review");
+  });
+
+  it("approves an item that asks for approval through answer_items, and it leaves the list", async () => {
+    await shown();
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() => expect(items()).not.toContain("Does the Try step look right?"));
+    expect(sentTo("/api/sessions/items/answer")).toEqual([
+      {
+        path: "/api/sessions/items/answer",
+        body: {
+          items: [
+            {
+              session_id: "rv",
+              item: "approve-try",
+              how: "approve",
+            },
+          ],
+        },
+      },
+    ]);
+  });
+
+  it("takes an answered item off the list as soon as Fleet takes the answer, before the list is read again", async () => {
+    await shown();
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await gate;
+      return served(url, init as never);
+    });
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() => expect(items()).not.toContain("Does the Try step look right?"));
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    const tracker = () =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv .pk-rv__jobtitle")).filter(
+        (one) => one.textContent === "Close out the tracker mod",
+      );
+    expect(tracker().length).toBeGreaterThan(1);
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    // Ending the Job takes every item of it off.
+    await vi.waitFor(() => expect(tracker()).toHaveLength(0));
+    release();
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    expect(items()).not.toContain("Does the Try step look right?");
+  });
+
+  it("takes an artifact off the list once his pick settles it, though Fleet no longer names its item", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    // Every other part is answered already, so the pick is the last thing it asks.
+    const bar = parts.artifacts.find((one) => one.id === STEP_BAR)!;
+    for (const one of bar.parts ?? []) {
+      if (one.asks && one.kind !== "takes") one.state = "approved";
+    }
+    await shown();
+    const label = parts.thread.session.waiting_for?.find((one) => one.id === STEP_BAR)?.text ?? "";
+    await vi.waitFor(() => expect(items()).toContain(label));
+    // The list is not read again, so the row leaves on Fleet's answer alone.
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await new Promise<void>(() => undefined);
+      return served(url, init as never);
+    });
+    await vi.waitFor(() => expect(item(label)?.querySelector(".pk-art__take button")).toBeTruthy());
+    await press(
+      Array.from(item(label)!.querySelectorAll<HTMLElement>(".pk-art__take button")).find(
+        (one) => one.textContent?.trim() === "Pick",
+      ),
+    );
+    await press(inItem(label, "Send pick"));
+    await vi.waitFor(() => expect(sentTo("/api/sessions/artifacts/part/answer")).toHaveLength(1));
+    await vi.waitFor(() => expect(items()).not.toContain(label));
+  });
+
+  it("says Refreshing on a Job's restart item from the press on, once Fleet takes it", async () => {
+    await shown();
+    const label = "Restart Fleet onto the preview";
+    await vi.waitFor(() => expect(inItem(label, "Refresh preview")).toBeTruthy());
+    await press(inItem(label, "Refresh preview"));
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    // Fleet answered at once, and the build takes minutes: the key keeps saying so.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const going = inItem(label, "Refreshing") as HTMLButtonElement | undefined;
+    expect(going).toBeTruthy();
+    expect(going!.disabled).toBe(true);
+    expect(inItem(label, "Refresh preview")).toBeUndefined();
+  });
+
+  it("sends an item back with his note through answer_items", async () => {
+    await shown();
+    await press(inItem("Does the Try step look right?", "Ask for changes"));
+    const note = item("Does the Try step look right?")!.querySelector("textarea")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+        note,
+        "Name the step Try",
+      );
+      note.dispatchEvent(
+        new Event("input", {
+          bubbles: true,
+        }),
+      );
+    });
+    await press(inItem("Does the Try step look right?", "Send"));
+    await vi.waitFor(() => expect(sentTo("/api/sessions/items/answer")).toHaveLength(1));
+    expect(sentTo("/api/sessions/items/answer")[0]!.body).toEqual({
+      items: [
+        {
+          session_id: "rv",
+          item: "approve-try",
+          how: "send_back",
+          notes: [
+            {
+              text: "Name the step Try",
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it("answers a question by its option through answer_waiting", async () => {
+    await shown();
+    await press(inItem("localhost wants to use your camera", "Allow"));
+    await vi.waitFor(() => expect(items()).not.toContain("localhost wants to use your camera"));
+    expect(sentTo("/api/sessions/waiting/answer")[0]!.body).toEqual({
+      session_id: "f1",
+      item_id: "browser_ask:tab-1",
+      choice: 0,
+    });
+  });
+
+  it("marks a thing to do done through done_waiting, its steps listed in order", async () => {
+    await shown();
+    expect(
+      Array.from(item("Pair the phone with the laptop")!.querySelectorAll("ol li")).map(
+        (one) => one.textContent,
+      ),
+    ).toEqual([
+      "Open Pocket on the phone",
+      "Menu, then Pair a Mac",
+      "Scan the code the laptop shows",
+    ]);
+    await press(inItem("Pair the phone with the laptop", "Done"));
+    await vi.waitFor(() => expect(items()).not.toContain("Pair the phone with the laptop"));
+    expect(sentTo("/api/sessions/waiting/done")[0]!.body).toEqual({
+      session_id: "rv",
+      item_id: "pair-phone",
+    });
+  });
+
+  it("runs a command on the Mac and dismisses an item, each without opening its Job", async () => {
+    await shown();
+    await press(inItem("Run the Pocket checks", "Run"));
+    await vi.waitFor(() => expect(sentTo("/api/sessions/run/start")).toHaveLength(1));
+    expect(sentTo("/api/sessions/run/start")[0]!.body).toEqual({
+      session_id: "rv",
+      command: "pnpm -C apps/pocket test",
+    });
+    await press(inItem("main went red after this Job's last push", "Dismiss"));
+    await vi.waitFor(() =>
+      expect(items()).not.toContain("main went red after this Job's last push"),
+    );
+    expect(sentTo("/api/sessions/waiting/dismiss")[0]!.body).toEqual({
+      session_id: "f1",
+      item_id: "call:1",
+    });
+    expect(window.location.pathname).toBe("/");
+  });
+
+  it("says Fleet's refusal on the item it refused, and the item stays", async () => {
+    await shown();
+    // The Job raised the item again as a plain question after the phone read the list.
+    const record = macs[STUDIO]!.threads["rv"]!.session;
+    record.waiting_for = (record.waiting_for ?? []).map((one) =>
+      one.id === "approve-try"
+        ? {
+            ...one,
+            approves: false,
+          }
+        : one,
+    );
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() =>
+      expect(item("Does the Try step look right?")?.textContent).toContain(
+        "has no Approve: it is answered on its own",
+      ),
+    );
+  });
+
+  it("drops an item Fleet no longer waits on when the answer is refused", async () => {
+    await shown();
+    // The Job took the item back after the phone read the list.
+    const record = macs[STUDIO]!.threads["rv"]!.session;
+    record.waiting_for = (record.waiting_for ?? []).filter((one) => one.id !== "approve-try");
+    await press(inItem("Does the Try step look right?", "Approve"));
+    await vi.waitFor(() => expect(items()).not.toContain("Does the Try step look right?"));
+  });
+
+  it("says the Operator's read and pick on the item it read, and on no other", async () => {
+    await shown();
+    const read = item("Mark the tracker tasks done?")!.querySelector('[aria-label="Operator"]');
+    expect(read?.textContent).toContain("Every task in the tracker mod's plan is ticked");
+    expect(read?.textContent).toContain("Would pick: Mark done");
+    expect(item("Move ARM-41 to In progress")!.querySelector('[aria-label="Operator"]')).toBeNull();
+  });
+
+  it("heads each item with its Job and what the Job is doing, and opens the Job from there", async () => {
+    await shown();
+    const bar = item("Mark the tracker tasks done?")!.querySelector<HTMLButtonElement>(
+      ".pk-rv__jobbar",
+    )!;
+    expect(bar.querySelector(".pk-rv__jobtitle")?.textContent).toBe("Close out the tracker mod");
+    await vi.waitFor(() =>
+      expect(bar.querySelector(".pk-rv__now")?.textContent).toBe(
+        "Ticked every task in the plan; its pull request merged.",
+      ),
+    );
+    expect(bar.querySelector(".pk-rv__mac")?.textContent).toBe("studio");
+    await press(bar);
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+\/o1$/));
+  });
+
+  it("draws every Job ready to try in one Ready to try card, a row each, and answers each row for its own Job", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    studio.tries = {
+      [PARTS_JOB]: parts.tries,
+      rv: [
+        second.card,
+      ],
+    };
+    await shown();
+    await vi.waitFor(() => expect(host.querySelectorAll(".pk-rv-try__job")).toHaveLength(2));
+    expect(host.querySelectorAll(".pk-rv-try")).toHaveLength(1);
+    expect(host.querySelector('.pk-rv[data-kind="ready_to_try"]')).toBeNull();
+    const rows = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"));
+    const title = (row: HTMLElement) => row.querySelector(".pk-rv-try__title")?.textContent;
+    expect(rows.map(title).sort()).toEqual(
+      [
+        parts.listed.title,
+        "Pocket To review",
+      ].sort(),
+    );
+    // Each Job is one row, its title and what it holds, until he opens it.
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(0);
+    const ours = rows.find((row) => title(row) === "Pocket To review")!;
+    const row = ours.querySelector<HTMLElement>("button.pk-rv-try__row")!;
+    await vi.waitFor(() =>
+      expect(row.querySelector(".pk-rv-try__about")?.textContent).toBe(second.card.about),
+    );
+    expect(row.getAttribute("aria-expanded")).toBe("false");
+    await press(row);
+    expect(row.getAttribute("aria-expanded")).toBe("true");
+    await vi.waitFor(() => expect(ours.querySelectorAll(".pk-try")).toHaveLength(1));
+    expect(ours.querySelector(".pk-rv__jobbar")).not.toBeNull();
+    expect(host.querySelectorAll(".pk-rv-try__job .pk-try")).toHaveLength(1);
+    await press(
+      Array.from(ours.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "Looks good",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(sentTo("/api/sessions/ready_to_try/answer")[0]?.body).toMatchObject({
+        session_id: "rv",
+        branch: "armada/pocket-to-review",
+      }),
+    );
+  });
+
+  it("says on each Ready to try row whether the preview holds it, wants a Refresh, or is still being checked", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    const theirs = parts.tries.map((card) => ({
+      ...card,
+      in_build: false,
+    }));
+    studio.tries = {
+      [PARTS_JOB]: theirs,
+      rv: [
+        ours,
+      ],
+    };
+    studio.checks = {
+      [theirs[0]!.branch]: "checking",
+    };
+    await shown();
+    const built = (title: string) =>
+      Array.from(host.querySelectorAll<HTMLElement>(".pk-rv-try__job"))
+        .find((row) => row.querySelector(".pk-rv-try__title")?.textContent === title)
+        ?.querySelector<HTMLElement>(".pk-rv-try__built");
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("Not in preview"));
+    expect(built("Pocket To review")?.dataset["built"]).toBe("not_in");
+    await vi.waitFor(() => expect(built(parts.listed.title!)?.textContent).toBe("Checking"));
+    // Something checked and ready is not in the build, so the card offers Refresh preview.
+    // Two Macs are paired, so it names the Mac it refreshes.
+    const refresh = Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find(
+      (one) => one.textContent?.trim() === "Refresh preview on studio",
+    );
+    // The refreshed build holds it, so once Fleet takes the Refresh the row says so and the Refresh goes.
+    ours.in_build = true;
+    await press(refresh);
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    await vi.waitFor(() => expect(built("Pocket To review")?.textContent).toBe("In preview"));
+    await vi.waitFor(() =>
+      expect(
+        Array.from(host.querySelectorAll(".pk-rv-try .pk-try__band button")).find((one) =>
+          one.textContent?.trim().startsWith("Refresh"),
+        ),
+      ).toBeUndefined(),
+    );
+  });
+
+  it("says Building on every Ready to try row while the Mac restarts, never Not in preview", async () => {
+    const studio = macs[STUDIO]!;
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    studio.tries = {
+      rv: [
+        ours,
+      ],
+    };
+    await shown();
+    const built = () =>
+      host.querySelector<HTMLElement>(".pk-rv-try__job .pk-rv-try__built") ?? undefined;
+    const band = () =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>(".pk-rv-try .pk-try__band button"))[0];
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Not in preview"));
+    // Fleet takes the Refresh and restarts: no build is known to hold anything until it ends.
+    studio.restarting = true;
+    await press(band());
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Building"));
+    expect(built()?.dataset["built"]).toBe("building");
+    expect(band()?.textContent?.trim()).toBe("Refreshing");
+    expect(band()?.disabled).toBe(true);
+  });
+
+  it("goes to the Jobs list and back with the switch", async () => {
+    await shown();
+    await press(button("Jobs"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await press(host.querySelector('[aria-label="To review or Jobs"] button'));
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+  });
+
+  it("ends a Job that is done from its Done item, and the item leaves", async () => {
+    await shown();
+    const done = () =>
+      Array.from(host.querySelectorAll<HTMLElement>('.pk-rv[data-kind="done"]')).find(
+        (one) => one.querySelector(".pk-rv__jobtitle")?.textContent === "Close out the tracker mod",
+      );
+    await vi.waitFor(() => expect(done()).toBeTruthy());
+    await press(
+      Array.from(done()!.querySelectorAll("button")).find(
+        (one) => one.textContent?.trim() === "End job",
+      ),
+    );
+    await vi.waitFor(() =>
+      expect(sentTo("/api/sessions/close")).toEqual([
+        {
+          path: "/api/sessions/close",
+          body: {
+            session_id: "o1",
+          },
+        },
+      ]),
+    );
+    await vi.waitFor(() => expect(done()).toBeUndefined());
+  });
+
+  it("puts what asks him straight after Ready to try, and Done last under its own head", async () => {
+    await shown();
+    await vi.waitFor(() =>
+      expect(host.querySelectorAll('.pk-rv[data-kind="done"]').length).toBeGreaterThan(0),
+    );
+    const kinds = Array.from(host.querySelectorAll<HTMLElement>(".pk-rv")).map(
+      (one) => one.dataset["kind"],
+    );
+    const firstDone = kinds.indexOf("done");
+    expect(kinds.slice(firstDone).every((kind) => kind === "done")).toBe(true);
+    const heads = Array.from(host.querySelectorAll(".pk-rv-group__head")).map(
+      (one) => one.textContent,
+    );
+    expect(heads.at(-1)).toBe("Done");
+    expect(host.querySelector(".pk-rv-group")?.getAttribute("aria-label")).not.toBe("Done");
+  });
+
+  it("leaves a Job for the list it was opened from", async () => {
+    await shown();
+    await press(button("Jobs"));
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await press(jobs()[0]);
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+    await press(host.querySelector('[aria-label="To review or Jobs"] button'));
+    await vi.waitFor(() => expect(items()).toContain("Run the Pocket checks"));
+    await press(item("Run the Pocket checks")!.querySelector(".pk-rv__jobbar"));
+    await vi.waitFor(() => expect(window.location.pathname).toMatch(/^\/jobs\/.+/));
+    await vi.waitFor(() => expect(button("Home")).toBeTruthy());
+    await press(button("Home"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+  });
+
+  describe("an item with a form", () => {
+    const PLACEMENT = "Where does To review go in Pocket?";
+    const TAKES = "Which place suits To review in Pocket?";
+    const TABLE = "Which place costs the least in Pocket?";
+    const PLAIN = "Should To review stay the first screen?";
+    const SKETCH = "Does the review list read right?";
+    const operatorSent = () => sentTo("/api/operator/page/answer");
+
+    it("draws a card's picture with its read under it, its options under that, and the Operator's pick marked on the first", async () => {
+      await shown();
+      const card = item(PLACEMENT)!;
+      await vi.waitFor(() => expect(card.querySelector(".pk-art__picture")).not.toBeNull());
+      const read = card.querySelector(".pk-rv__read")!;
+      expect(read.textContent).toContain("Pocket opens on To review, so a header is seen first.");
+      expect(
+        card.querySelector(".pk-art__picture")!.compareDocumentPosition(read) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(
+        Array.from(card.querySelectorAll(".pk-choices button")).map((one) =>
+          one.textContent?.trim(),
+        ),
+      ).toEqual([
+        "Header",
+        "Tab bar",
+        "Both",
+      ]);
+      expect(
+        inItem(PLACEMENT, "Header")!.querySelector('[aria-label="Operator\'s pick"]'),
+      ).not.toBeNull();
+      expect(
+        inItem(PLACEMENT, "Tab bar")!.querySelector('[aria-label="Operator\'s pick"]'),
+      ).toBeNull();
+    });
+
+    it("answers a card through operator_answer with the option he pressed", async () => {
+      await shown();
+      await press(inItem(PLACEMENT, "Tab bar"));
+      await vi.waitFor(() => expect(items()).not.toContain(PLACEMENT));
+      expect(operatorSent()).toEqual([
+        {
+          path: "/api/operator/page/answer",
+          body: {
+            id: "turn:41",
+            answer: "yes",
+            option: "Tab bar",
+          },
+        },
+      ]);
+    });
+
+    it("draws a card's takes as its options, with no option buttons, and a pick sends the option of the same label", async () => {
+      await shown();
+      const card = item(TAKES)!;
+      await vi.waitFor(() => expect(card.querySelectorAll(".pk-art__take")).toHaveLength(3));
+      expect(card.querySelector(".pk-choices")).toBeNull();
+      expect(card.querySelector("textarea")).toBeNull();
+      const take = card.querySelectorAll<HTMLElement>(".pk-art__take")[1]!;
+      await press(
+        Array.from(take.querySelectorAll("button")).find((one) => one.textContent === "Pick"),
+      );
+      await press(inItem(TAKES, "Send pick"));
+      await vi.waitFor(() => expect(items()).not.toContain(TAKES));
+      expect(operatorSent()).toEqual([
+        {
+          path: "/api/operator/page/answer",
+          body: {
+            id: "turn:42",
+            answer: "yes",
+            option: "Tab bar",
+          },
+        },
+      ]);
+      expect(sentTo("/api/sessions/artifacts/part/answer")).toEqual([]);
+    });
+
+    it("draws a table as a header band over hairline rows in fixed columns, and keeps the card's options", async () => {
+      await shown();
+      const card = item(TABLE)!;
+      const table = card.querySelector<HTMLTableElement>("table.pk-table__grid")!;
+      expect(Array.from(table.querySelectorAll("thead th")).map((one) => one.textContent)).toEqual([
+        "Place",
+        "Taps to reach",
+        "Room on a small screen",
+      ]);
+      expect(
+        Array.from(table.querySelectorAll("tbody tr")).map((row) =>
+          Array.from(row.querySelectorAll("td")).map((cell) => cell.textContent),
+        ),
+      ).toEqual([
+        [
+          "Header",
+          "1",
+          "Full",
+        ],
+        [
+          "Tab bar",
+          "1",
+          "Less",
+        ],
+        [
+          "Both",
+          "1",
+          "Least",
+        ],
+      ]);
+      expect(table.parentElement!.classList.contains("pk-table")).toBe(true);
+      expect(card.querySelector(".pk-art__tag")?.textContent).toBe("To read");
+      await press(inItem(TABLE, "Both"));
+      await vi.waitFor(() => expect(operatorSent()).toHaveLength(1));
+      expect(operatorSent()[0]!.body).toEqual({
+        id: "turn:43",
+        answer: "yes",
+        option: "Both",
+      });
+    });
+
+    it("draws a table part of a Job's artifact through the same table", async () => {
+      const studio = macs[STUDIO]!;
+      studio.artifacts = {
+        rv: [
+          {
+            id: "table:Placements",
+            title: "Placements",
+            form: "sketch",
+            revisions: [
+              {
+                number: 1,
+                at: new Date(NOW).toISOString(),
+                by: "agent",
+                form: "sketch",
+              },
+            ],
+            state: "reading",
+            parts: [
+              {
+                id: "t",
+                asks: false,
+                state: "open",
+                revision: 1,
+                drawn: "t-1",
+                added: new Date(NOW).toISOString(),
+                kind: "table",
+                columns: [
+                  "Place",
+                ],
+                rows: [
+                  [
+                    "Header",
+                  ],
+                ],
+              },
+            ],
+          },
+        ],
+      };
+      await open(
+        `/jobs/${encodeURIComponent(STUDIO)}/rv/artifact?id=${encodeURIComponent("table:Placements")}`,
+      );
+      await vi.waitFor(() => expect(host.querySelector("table.pk-table__grid")).not.toBeNull());
+      expect(host.querySelector("table.pk-table__grid tbody td")?.textContent).toBe("Header");
+    });
+
+    it("opens a page part through the document route", async () => {
+      const cards = macs[STUDIO]!.cards!;
+      const plain = cards.find((one) => one.row.text === PLAIN)!;
+      cards.push({
+        ...plain,
+        row: {
+          ...plain.row,
+          id: "card:45",
+          text: "Read the placement page first",
+        },
+        answer: {
+          op: "operator_answer",
+          id: "turn:45",
+        },
+        form: {
+          artifact: "card:45",
+          part: {
+            id: "page",
+            asks: false,
+            state: "open",
+            revision: 1,
+            drawn: "page-1",
+            added: new Date(NOW).toISOString(),
+            kind: "page",
+            path: ".armada/documents/placement.html",
+          },
+        },
+      });
+      await shown();
+      const row = item("Read the placement page first")!.querySelector<HTMLButtonElement>(
+        ".pk-rv__page",
+      )!;
+      expect(row.textContent).toContain("placement.html");
+      await press(row);
+      expect(window.location.pathname).toMatch(/^\/jobs\/.+\/operator\/document$/);
+      expect(decodeURIComponent(window.location.search)).toContain(
+        "page=.armada/documents/placement.html",
+      );
+    });
+
+    it("draws a plain card's read and options as they are, with no picture", async () => {
+      await shown();
+      const card = item(PLAIN)!;
+      expect(card.querySelector(".pk-art__part")).toBeNull();
+      expect(card.querySelector(".pk-rv__read")?.textContent).toBe("Pocket opens on it now.");
+      await press(inItem(PLAIN, "No"));
+      await vi.waitFor(() => expect(operatorSent()).toHaveLength(1));
+      expect(operatorSent()[0]!.body).toEqual({
+        id: "turn:44",
+        answer: "yes",
+        option: "No",
+      });
+    });
+
+    it("draws a Job item's sketch as its form and answers it as the Job's part, with no second Approve", async () => {
+      await shown();
+      const card = item(SKETCH)!;
+      await vi.waitFor(() => expect(card.querySelector(".pk-art__picture")).not.toBeNull());
+      expect(
+        Array.from(card.querySelectorAll("button")).filter((one) => one.textContent === "Approve"),
+      ).toHaveLength(1);
+      await press(inItem(SKETCH, "Approve"));
+      await vi.waitFor(() => expect(items()).not.toContain(SKETCH));
+      expect(sentTo("/api/sessions/artifacts/part/answer")[0]!.body).toMatchObject({
+        session_id: "rv",
+        artifact: "sketch:Review list layout",
+        part: "sketch:Review list layout",
+        how: "approved",
+      });
+      expect(sentTo("/api/sessions/items/answer")).toEqual([]);
+    });
+
+    it("draws an item with no form as before", async () => {
+      await shown();
+      const card = item("Does the Try step look right?")!;
+      expect(card.querySelector(".pk-art__part")).toBeNull();
+      expect(card.querySelector(".pk-rv__read")).toBeNull();
+      expect(inItem("Does the Try step look right?", "Approve")).toBeTruthy();
+      expect(inItem("Does the Try step look right?", "Ask for changes")).toBeTruthy();
+    });
+  });
+});
+
+describe("a run of tool calls as the native card", {
+  timeout: 30_000,
+}, () => {
+  const card = () => host.querySelector<HTMLElement>(".armada-calls-card");
+  const tiles = (within: Element) =>
+    Array.from(within.querySelectorAll<HTMLElement>(".armada-calls-card__tile")).map((one) =>
+      one.dataset["running"] === undefined ? one.dataset["kind"] : "running",
+    );
+  const live = async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/p1`);
+    await vi.waitFor(() =>
+      expect(host.querySelector(".armada-calls-card[data-live]")).not.toBeNull(),
+    );
+    return host.querySelector<HTMLElement>(".armada-calls-card[data-live]")!;
+  };
+
+  it("draws a live run with the newest thought as its headline, a tile per call, and the running call's box with the lines it wrote", async () => {
+    const one = await live();
+    expect(one.querySelector(".armada-calls-card__headline")!.textContent).toBe(
+      "Run the Draft screen's tests before the next screen.",
+    );
+    expect(tiles(one.querySelector(".armada-calls-card__strip")!)).toEqual([
+      "read",
+      "search",
+      "read",
+      "edit",
+      "running",
+    ]);
+    const box = one.querySelector<HTMLElement>(".armada-calls-card__running")!;
+    expect(box.querySelector(".armada-calls-card__command")!.textContent).toBe(
+      "$ cd apps/pocket && npx vitest run src/acceptance.test.tsx -t Draft",
+    );
+    expect(
+      Array.from(box.querySelectorAll(".armada-calls-card__output")).map(
+        (line) => line.textContent,
+      ),
+    ).toEqual([
+      " ✓ src/acceptance.test.tsx > Draft > keeps the brief in the box",
+      " ✓ src/acceptance.test.tsx > Draft > sends the brief on Send",
+    ]);
+  });
+
+  it("keeps each thought between calls in the run, and a tap opens the thoughts above the calls that followed them", async () => {
+    const one = await live();
+    // The thoughts are the card's, not rows of their own.
+    expect(host.querySelector(".armada-session-fold--reasoning")).toBeNull();
+    await press(one.querySelector(".armada-calls-card__head"));
+    expect(
+      Array.from(one.querySelectorAll(".armada-calls-card__open > li")).map((row) =>
+        row.classList.contains("armada-calls-card__thought")
+          ? `thought: ${row.textContent}`
+          : row.querySelector(".armada-calls-card__phrase")!.textContent,
+      ),
+    ).toEqual([
+      "Read Home.tsx",
+      "Searched itemsOf apps/pocket/src",
+      "Read Job.tsx",
+      "thought: The Draft screen reads the brief from the Job's record, so the box starts from it.",
+      "Edited Draft.tsx",
+      "thought: Run the Draft screen's tests before the next screen.",
+      "Run the Draft screen's tests",
+    ]);
+  });
+
+  it("stops the turn from the running call's box", async () => {
+    const one = await live();
+    await press(one.querySelector('.armada-calls-card__running button[aria-label="Stop"]'));
+    await vi.waitFor(() =>
+      expect(posted[STUDIO]).toEqual([
+        {
+          path: "/api/sessions/stop",
+          body: {
+            session_id: "p1",
+          },
+        },
+      ]),
+    );
+  });
+
+  it("folds a finished run to its tiles, what it did and its time", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/r1`);
+    await vi.waitFor(() => expect(card()).not.toBeNull());
+    const one = card()!;
+    expect(one.dataset["live"]).toBeUndefined();
+    expect(one.querySelector(".armada-calls-card__running")).toBeNull();
+    expect(tiles(one)).toEqual([
+      "run",
+    ]);
+    expect(one.querySelector(".armada-calls-card__sum")!.textContent).toBe("Ran preview");
+    expect(
+      one.querySelector(".armada-calls-card__head .armada-calls-card__time")!.textContent,
+    ).toBe("5m 00s");
   });
 });

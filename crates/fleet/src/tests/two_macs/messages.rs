@@ -100,6 +100,31 @@ async fn a_job_messages_a_job_on_the_other_mac_and_both_threads_name_that_mac() 
     assert_eq!(job_messages_run(&work).await, 2, "once each");
 }
 
+/// armada-sozb: the CLI's own `SendMessage` cannot reach across Macs, so a message from Home to a Job whose agent
+/// runs on Work is sent to that agent by Work's Fleet, not only drawn on its thread.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_from_the_other_mac_reaches_an_agent_that_is_running() {
+    let clock = Arc::new(Ticking::from_nine());
+    let (home, work) = (OneMac::new("Home", "01HMAC", &clock).await, OneMac::new("Work", "01WMAC", &clock).await);
+    let desk = project(&home.rig, "Desk").await;
+    shared(&home.rig, &desk, true).await;
+    let shop = project(&work.rig, "Shop").await;
+    shared(&work.rig, &shop, true).await;
+    let (sender, receiver) = (job_in(&home.rig, Some(&desk)).await, job_in(&work.rig, Some(&shop)).await);
+    paired(&home, &work).await;
+    at_rest(&work, &receiver, 0).await;
+    assert!(work.rig.fleet.hosts().of(receiver.as_str()).state().process.is_some(), "Work's agent runs");
+
+    let sent = JobMessage { from: sender.clone(), title: "Desk work".into(), to: receiver.clone(), text: "Please review the auth change".into() };
+    let said = home.rig.fleet.acted_on_other_mac(work.id.clone(), JobAct::JobMessage(sent)).await.expect("answered, not queued");
+    assert_eq!(said.status, 204, "{:?}", String::from_utf8_lossy(&said.body));
+
+    let lines = || work.rig.stand_in.process(0).sent.lock().unwrap().iter().filter(|line| line.contains("Please review the auth change")).count();
+    let rig = &work.rig;
+    until("Work's running agent is sent the message", || async { lines() == 1 }).await;
+    assert_eq!(rig.stand_in.starts().len(), 1, "the running agent is told, not started again");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_message_into_or_out_of_a_private_job_is_not_found_and_says_nothing_of_it() {
     let clock = Arc::new(Ticking::from_nine());

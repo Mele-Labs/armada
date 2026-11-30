@@ -98,6 +98,44 @@ pub trait Features: Send + Sync + 'static {
         write: ipc::WriteFeatureSections,
     ) -> impl Future<Output = Result<ipc::FeatureSectionsWritten, Refusal>> + Send;
 
+    /// `add_feature_picture` — the calling Job keeps a picture of a screen under a feature. [`Refusal::Unacceptable`] for a call
+    /// that places no hosted session, an ended one, an unknown slug (`fleet.feature_unknown`), no `url` and no `screen`
+    /// (`fleet.picture_source`) or a file that is no readable PNG (`fleet.picture_unreadable`).
+    fn add_feature_picture(
+        &self,
+        caller: Option<crate::Caller>,
+        add: ipc::AddFeaturePicture,
+    ) -> impl Future<Output = Result<ipc::FeaturePictureAdded, Refusal>> + Send;
+
+    /// `remove_feature_picture` — his Not this feature on a picture. Refused as `answer_retire` is to any session but the
+    /// Operator's (`fleet.not_the_operator`); [`Refusal::NotFound`] for an id Fleet does not hold (`fleet.picture_unknown`).
+    fn remove_feature_picture(&self, caller: Option<crate::Caller>, remove: ipc::RemoveFeaturePicture) -> impl Future<Output = Result<ipc::FeaturePictureRemoved, Refusal>> + Send;
+
+    /// `get_feature_picture` — one picture's PNG bytes. [`Refusal::NotFound`] (`fleet.picture_unknown`) for an id Fleet does not
+    /// hold or whose file is gone.
+    fn get_feature_picture(&self, id: String) -> impl Future<Output = Result<Vec<u8>, Refusal>> + Send;
+
+    /// `draft_test_cases` — the calling Job drafts cases for a feature or a sub project, each waiting for his confirm.
+    /// [`Refusal::Unacceptable`] for no suite or two (`fleet.test_case_suite`), an unknown slug (`fleet.feature_unknown`) or a
+    /// case with no title, step or expected result (`fleet.test_case_blank`).
+    fn draft_test_cases(&self, caller: Option<crate::Caller>, draft: ipc::DraftTestCases) -> impl Future<Output = Result<ipc::TestCasesKept, Refusal>> + Send;
+
+    /// `import_test_cases` — as `draft_test_cases`, keeping what they came from.
+    fn import_test_cases(&self, caller: Option<crate::Caller>, import: ipc::ImportTestCases) -> impl Future<Output = Result<ipc::TestCasesKept, Refusal>> + Send;
+
+    /// `list_test_cases` — one suite's cases by number, or only the ones he confirmed.
+    fn list_test_cases(&self, caller: Option<crate::Caller>, list: ipc::ListTestCases) -> impl Future<Output = Result<ipc::TestCases, Refusal>> + Send;
+
+    /// `get_test_case` — one case with every version. [`Refusal::NotFound`] (`fleet.test_case_unknown`) for an id Fleet does not hold.
+    fn get_test_case(&self, caller: Option<crate::Caller>, case: String) -> impl Future<Output = Result<ipc::TestCaseHistory, Refusal>> + Send;
+
+    /// `write_test_case` — a new case or a new version: his, confirmed as written, or a Job's, waiting for his confirm.
+    fn write_test_case(&self, caller: Option<crate::Caller>, write: ipc::WriteTestCase) -> impl Future<Output = Result<ipc::TestCase, Refusal>> + Send;
+
+    /// `confirm_test_case` — his confirm of one version. [`Refusal::Unacceptable`] (`fleet.test_case_his`) for a call a connection
+    /// places; [`Refusal::NotFound`] for an unknown case or version.
+    fn confirm_test_case(&self, caller: Option<crate::Caller>, confirm: ipc::ConfirmTestCase) -> impl Future<Output = Result<ipc::TestCase, Refusal>> + Send;
+
     /// `upsert_features` — areas and features kept by slug, for the Operator's seeding and for the owner's confirming and
     /// splitting from Bridge. [`Refusal::Unacceptable`] for a call through the door from any session but the Operator's
     /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`) or a

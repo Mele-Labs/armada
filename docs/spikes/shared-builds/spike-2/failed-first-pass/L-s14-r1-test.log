@@ -1,0 +1,75 @@
+# load_before  4.66 8.33 16.73 
+# start 1795870415.088 tree=7da78ee7db025109997de63d40d0863145c3c76d base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795870415.719
+# ended 1795870474.948
+# exit 1
+# load_after  8.36 8.68 16.29 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:feature_library::note_claims::tests|tests|tests::fake::hosted_sessions|tests::fake::sessions|tests::note_claims|tests::shape)(::|$)/) -p api -p fleet -p ipc
+  touched feature_library::note_claims::tests tests tests::fake::hosted_sessions tests::fake::sessions tests::note_claims tests::shape in -p api -p fleet -p ipc
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+warning: function `a_session` is never used
+  --> crates/ipc/src/tests/thought.rs:10:4
+   |
+10 | fn a_session() -> ThoughtTarget {
+   |    ^^^^^^^^^
+   |
+   = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `ipc` (lib test) generated 1 warning
+test was ended by signal 15
+       59.84 real         0.17 user         0.11 sys
+           101105664  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26605  page reclaims
+                 380  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  24  messages received
+                   1  signals received
+                 413  voluntary context switches
+                 963  involuntary context switches
+          1257305808  instructions retired
+           380340366  cycles elapsed
+            13632184  peak memory footprint

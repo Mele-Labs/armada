@@ -5,6 +5,7 @@
 
 mod corrupt;
 mod claims_told;
+mod check_sets;
 mod rows_from_newer;
 mod devices;
 mod job_shells;
@@ -140,3 +141,4 @@ mod operator_suggestions;
 mod operator_in_touch;
 mod slot_line;
 mod sleep_folded;
+mod vitals;

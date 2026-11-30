@@ -193,7 +193,7 @@ async fn a_question_that_lapsed_is_him_to_act_and_no_stop() {
 
     super::session_waiting::lapsed_clock_question(&rig, &id).await;
     let row = record(&rig, &id).await;
-    assert!(row.waiting_for.is_empty(), "the lapsed question is no listed item");
+    assert!(row.waiting_for.iter().any(|item| item.source == ipc::WaitingSource::LapsedAsk), "the lapsed question is listed for him");
     assert!(row.stop_told_by.is_none(), "yet it waits on him");
     tell_ripe(&rig, &id).await;
     assert_eq!(nudges(&rig.rows(&id).await), 0, "never nudged while it stands");

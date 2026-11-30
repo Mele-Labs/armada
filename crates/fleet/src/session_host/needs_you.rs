@@ -51,6 +51,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// |---|---|---|
 /// | `agent` | by act: to do unless it asks or runs | reason |
 /// | `ask_card`, `permission`, `window_ask`, `first_message` | questions | none: its card answers it |
+/// | `lapsed_ask` | questions | none: answered, and his answer is a message to the Job |
 /// | `walk` | walks | plain |
 /// | `replied` | by act | not a question |
 /// | `draft` | to review | reason |
@@ -69,6 +70,7 @@ fn rule_of(source: WaitingSource) -> Rule {
     match source {
         WaitingSource::Agent => rule(ByAct, Dismiss::Reason),
         WaitingSource::AskCard => rule(Questions, Dismiss::None),
+        WaitingSource::LapsedAsk => rule(Questions, Dismiss::None),
         WaitingSource::Walk => rule(Walks, Dismiss::Plain),
         WaitingSource::Permission => rule(Questions, Dismiss::None),
         WaitingSource::WindowAsk => rule(Questions, Dismiss::None),
@@ -213,6 +215,7 @@ fn pressed(item: &WaitingItem, job: &str) -> NeedsYouAct {
             Some((label, build, adopt)) => NeedsYouAct::Restart { label: label.into(), build, adopt, command: act.target.clone() },
             None => NeedsYouAct::Run { command: act.target.clone() },
         },
+        WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
         WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
         WaitingActKind::Message => NeedsYouAct::Message,
     }
@@ -251,6 +254,7 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         NeedsYouAct::Run { .. } => glyph(Kind::Run, "Copies the command"),
         NeedsYouAct::Message | NeedsYouAct::OpenJob { .. } => glyph(Kind::Message, "Goes to the message"),
         NeedsYouAct::Steps { .. } => glyph(Kind::Steps, "Steps"),
+        NeedsYouAct::QueueStuck { .. } => glyph(Kind::Waiting, "Merge queue stuck"),
         _ => glyph(Kind::Waiting, "Waiting on you"),
     }
 }

@@ -126,6 +126,8 @@ mod for_you;
 mod waiting_order;
 /// The sub projects the owner started from the Jobs list.
 mod sub_projects;
+/// A note on a screen sent to every live Job on its features, and the Job that took it.
+mod note_claims;
 /// A Job's live graphs and the rows of its feeds. `docs/practices/protocol/a-job-shows-a-live-graph.md`.
 mod job_graphs;
 /// The runs of a saved request, by the owner or a Job's agent, kept after the Job ends.
@@ -238,6 +240,8 @@ mod repositories;
 mod retro;
 /// What an agent said about one pull request, kept for the commit it read.
 mod review_runs;
+mod check_sets;
+pub use check_sets::{KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
 mod practice_catalogue;
 mod walk_places;
@@ -336,6 +340,7 @@ pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginRound, Kep
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;
 pub use sub_projects::KeptSubProject;
+pub use note_claims::KeptNoteClaim;
 pub use job_graphs::{KeptGraph, KeptGraphFeed, KeptGraphRowsAdded};
 pub use job_repairs::KeptRepair;
 pub use job_values::KeptValue;
@@ -409,6 +414,13 @@ mod feature_upkeep;
 pub use feature_upkeep::{upkeep_kind, KeptUpkeep, UpkeepFound};
 mod feature_doc_checks;
 pub use feature_doc_checks::KeptDocCheck;
+mod feature_pictures;
+pub use feature_pictures::{picture_by, KeptPicture};
+mod test_cases;
+pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
+/// The Vitals page's readings, kept a day, and the log of changes to limits.
+mod vitals;
+pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};
 pub use open_pull_files::KeptOpenPull;
 
 /// What a Job read before it changed a feature's files.

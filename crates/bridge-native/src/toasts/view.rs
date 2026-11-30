@@ -1195,16 +1195,27 @@ impl Toasts {
                 format!("Close toast: {title}"),
             )
         };
+        // Whose Operator raised it: its round mark and its name in its hue, from the tag Fleet put on the card.
+        let who = item.operator.as_ref().map(|tag| match crate::operator::live(cx) {
+            Some(page) => page.read(cx).who_of(Some(tag), look).unwrap_or_else(|| crate::operator::hue::Who::of_tag(tag, None, look)),
+            None => crate::operator::hue::Who::of_tag(tag, None, look),
+        });
+        let mark = match &who {
+            Some(who) => who.mark(format!("toast-mark:{id}"), look.length(token::SPACE_4) + look.length(token::SPACE_1)).into_any_element(),
+            None => glyph("bot", look.length(token::SPACE_4), look.color(token::OPERATOR)).into_any_element(),
+        };
         let head = div()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_2))
-            .child(glyph("bot", look.length(token::SPACE_4), look.color(token::OPERATOR)))
+            .child(mark)
             .child(
                 div()
                     .text_size(look.length(token::TEXT_XS))
                     .text_color(look.color(token::FG_MUTED))
-                    .child(format!("Operator · {}", clock_of(item.raised_at.as_str()))),
+                    .children(who.as_ref().map(|who| div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(who.hue.ink).child(who.name.clone())))
+                    .when(who.is_some(), |line| line.flex().gap(look.length(token::SPACE_1)).child(format!("· {}", clock_of(item.raised_at.as_str()))))
+                    .when(who.is_none(), |line| line.child(format!("Operator · {}", clock_of(item.raised_at.as_str())))),
             )
             .child(kind_chip(face::kind_of(item), look))
             .child(div().flex_1())

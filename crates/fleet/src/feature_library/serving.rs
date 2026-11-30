@@ -35,6 +35,7 @@ where
         let mut features = Vec::new();
         for one in self.projects_asked(&store, caller, project.as_deref())? {
             let loaded = Loaded::read(&store, &one).map_err(|why| self.ledger_fault(why))?;
+            let on = self.jobs_on_features(&store, &loaded.project)?;
             for owner in loaded.map.owners(manifest_id.as_deref(), &path) {
                 let area = loaded.areas.iter().find(|area| area.slug == owner.feature.area).map(|area| area.title.clone()).unwrap_or_else(|| owner.feature.area.clone());
                 features.push(FeatureOfPath {
@@ -47,10 +48,29 @@ where
                         How::Filed => PathHow::Filed,
                     },
                     prefix: owner.prefix.map(str::to_string),
+                    jobs: on.get(&owner.feature.id).cloned().unwrap_or_default(),
                 });
             }
         }
         Ok(FeaturesOfPath { path, features })
+    }
+
+    /// The slugs of the features `paths` belong to, in the projects the Job works in, each once. A rule's review
+    /// tool narrowed by feature asks this of the paths its pull request changed.
+    pub(crate) async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
+        let store = self.store().lock().await;
+        let mut slugs = Vec::new();
+        for project in self.projects_of_job_in(&store, job) {
+            let Ok(loaded) = Loaded::read(&store, &project) else { continue };
+            for path in paths {
+                for owner in loaded.map.owners(Some(manifest), path.trim_start_matches("./")) {
+                    if !slugs.contains(&owner.feature.slug) {
+                        slugs.push(owner.feature.slug.clone());
+                    }
+                }
+            }
+        }
+        slugs
     }
 }
 
@@ -108,6 +128,42 @@ where
 
     async fn write_feature_sections(&self, caller: Option<api::Caller>, write: WriteFeatureSections) -> Result<FeatureSectionsWritten, Refusal> {
         self.feature_sections_written(caller, write).await
+    }
+
+    async fn add_feature_picture(&self, caller: Option<api::Caller>, add: ipc::AddFeaturePicture) -> Result<ipc::FeaturePictureAdded, Refusal> {
+        self.feature_picture_added(caller, add).await
+    }
+
+    async fn remove_feature_picture(&self, caller: Option<api::Caller>, remove: ipc::RemoveFeaturePicture) -> Result<ipc::FeaturePictureRemoved, Refusal> {
+        self.feature_picture_removed(caller, remove).await
+    }
+
+    async fn get_feature_picture(&self, id: String) -> Result<Vec<u8>, Refusal> {
+        self.feature_picture_bytes(id).await
+    }
+
+    async fn draft_test_cases(&self, caller: Option<api::Caller>, draft: ipc::DraftTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_drafted(caller, draft).await
+    }
+
+    async fn import_test_cases(&self, caller: Option<api::Caller>, import: ipc::ImportTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_imported(caller, import).await
+    }
+
+    async fn list_test_cases(&self, caller: Option<api::Caller>, list: ipc::ListTestCases) -> Result<ipc::TestCases, Refusal> {
+        self.test_cases_listed(caller, list).await
+    }
+
+    async fn get_test_case(&self, _caller: Option<api::Caller>, case: String) -> Result<ipc::TestCaseHistory, Refusal> {
+        self.test_case_read(case).await
+    }
+
+    async fn write_test_case(&self, caller: Option<api::Caller>, write: ipc::WriteTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_written(caller, write).await
+    }
+
+    async fn confirm_test_case(&self, caller: Option<api::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_confirmed(caller, confirm).await
     }
 
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {

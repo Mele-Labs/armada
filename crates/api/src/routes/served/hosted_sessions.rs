@@ -59,6 +59,11 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/sessions/notes",
     },
+    Route {
+        operation: "send_notes_to_features",
+        method: "POST",
+        path: "/sessions/notes_to_features",
+    },
     // A Job on your words passing words to a live Job; only its door session is offered it.
     Route {
         operation: "tell_session",
@@ -189,6 +194,16 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "show_prototype",
         method: "POST",
         path: "/sessions/artifacts/prototype",
+    },
+    Route {
+        operation: "get_prototype_pictures",
+        method: "GET",
+        path: "/sessions/artifacts/prototype",
+    },
+    Route {
+        operation: "get_prototype_picture",
+        method: "GET",
+        path: "/sessions/artifacts/prototype/picture",
     },
     Route {
         operation: "answer_part",

@@ -944,22 +944,29 @@ export const lapsedAnswerText = (
 ): string =>
   answers.map((one) => `${LAPSE_ANSWER} "${one.question}": ${one.chosen.join(", ")}`).join("\n");
 
+/** Whether `text`, a message of his, answers `question`: one of its lines opens as `lapsedAnswerText` words it, or it is his answer to an item titled with the question (`Re: <question>`). */
+const answersQuestion = (text: string, question: string): boolean =>
+  text.split("\n").some((line) => line.startsWith(`${LAPSE_ANSWER} "${question}": `)) ||
+  text.split("\n")[0]?.trimEnd() === `Re: ${question}`;
+
 /**
  * The questions of every ask that nobody answered in time, that was skipped, or that was kept (because
  * he was walking a page, or nobody answered inside the hold), oldest first, under the newest one's id.
  * **A kept one outlasts what he says**, his notes, his Approve and his other messages: only a message
- * that answers it (`lapsedAnswerText`) clears it. A skipped one is cleared by anything he says after it,
- * and a question asked again later is left to the later ask.
+ * that answers that question (`lapsedAnswerText`) clears it, so answering one of several from To review leaves the
+ * rest. A skipped one is cleared by anything he says after it, and a question asked again later is left to the later
+ * ask. Fleet's `lapsed_asks` (`crates/fleet/src/session_host/lapsed_asks.rs`) is the same rule: keep the two in step.
  */
 export function lapsedOf(rows: readonly WireRow[]): Session["lapsed"] {
   let said = false;
   const later = new Set<string>();
+  const answered: string[] = [];
   let id: string | undefined;
   const lapsed: SessionQuestion[] = [];
   for (let at = rows.length - 1; at >= 0; at -= 1) {
     const row = rows[at]!;
     if (row.kind === "message" && row.from.kind === "you") {
-      if (row.text.startsWith(LAPSE_ANSWER)) break;
+      answered.push(row.text);
       said = true;
       continue;
     }
@@ -967,8 +974,11 @@ export function lapsedOf(rows: readonly WireRow[]): Session["lapsed"] {
       continue;
     const kept =
       row.state === "kept" || (!said && (row.state === "unanswered" || row.state === "refused"));
-    for (const asked of row.ask.questions) {
-      if (kept && !later.has(asked.question)) {
+    for (const asked of [
+      ...row.ask.questions,
+    ].reverse()) {
+      const heard = answered.some((text) => answersQuestion(text, asked.question));
+      if (kept && !heard && !later.has(asked.question)) {
         lapsed.unshift(asked);
         id ??= row.id;
       }
@@ -1091,6 +1101,36 @@ export function rowsOfThread(
             ? {}
             : {
                 subagent: row.subagent,
+              }),
+          ...(row.description === undefined || row.description.trim() === ""
+            ? {}
+            : {
+                description: row.description,
+              }),
+          ...(row.image === undefined
+            ? {}
+            : {
+                image: row.image,
+              }),
+          ...(row.message === undefined
+            ? {}
+            : {
+                message: {
+                  to: {
+                    name: row.message.to.name,
+                    ...(row.message.to.title === undefined
+                      ? {}
+                      : {
+                          title: row.message.to.title,
+                        }),
+                  },
+                  ...(row.message.summary === undefined
+                    ? {}
+                    : {
+                        summary: row.message.summary,
+                      }),
+                  text: row.message.text,
+                },
               }),
         });
         break;
@@ -1906,7 +1946,9 @@ export function sessionOfRecord(
 export function activityOf(wire: WireActivity | undefined): SessionActivity | undefined {
   if (wire === undefined) return undefined;
   const todos = wire.todos ?? [];
-  if (wire.now === undefined && todos.length === 0 && wire.said === undefined) return undefined;
+  const tails = (wire.tails ?? []).filter((one) => one.lines.length > 0);
+  if (wire.now === undefined && todos.length === 0 && wire.said === undefined && tails.length === 0)
+    return undefined;
   return {
     ...(wire.now === undefined
       ? {}
@@ -1922,6 +1964,11 @@ export function activityOf(wire: WireActivity | undefined): SessionActivity | un
       ? {}
       : {
           said: wire.said,
+        }),
+    ...(tails.length === 0
+      ? {}
+      : {
+          tails,
         }),
   };
 }

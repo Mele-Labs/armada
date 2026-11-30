@@ -51,11 +51,16 @@ mod bug_reports;
 mod job_asks;
 /// A project's feature library: areas, features, their sections and links.
 mod features;
+/// A note on a screen sent to its features' live Jobs, and the Job that claims it.
+mod note_claims;
 /// Areas made, renamed, split and merged, his rejects, and the rules his reasons became.
 mod catalog_rules;
 mod librarian;
 mod librarian_asking;
 mod doc_checks;
+mod feature_pictures;
+/// A feature's test cases, and a sub project goal's.
+mod test_cases;
 mod library_start;
 /// Groups of Jobs the owner named in the Jobs list.
 mod sub_projects;
@@ -189,6 +194,8 @@ pub mod time_format;
 pub mod graph;
 /// A Job's live graphs: the acts that show, feed and withdraw one, and `list_graphs` and `graphs.changed`.
 mod graphs;
+/// How fast Bridge moves: the seconds one turn of the busy ring takes. `crates/ipc/src/motion.rs`.
+pub mod motion;
 /// The Cockpit home's layout, a grid of blocks kept per user. `docs/practices/protocol/projects.md`, *The Cockpit home's layout*.
 pub mod home_layout;
 /// The folders every session may reach past its slots, and the ones it may not. `docs/concepts/session.md`.
@@ -204,6 +211,8 @@ pub mod operator_talk;
 pub mod operator_page;
 /// The Operator's cards and its per-project values. `crates/ipc/operations/raise_card.toml`.
 pub mod operator_cards;
+/// What each project's Operator is set to. `crates/ipc/operations/list_operator_settings.toml`.
+pub mod operator_settings;
 /// The workflows switched off, for the machine and for one repository. `crates/config/settings.toml`, *Workflows switched off*.
 pub mod workflows_off;
 /// Mods: a directory on this machine that changes how Bridge looks.
@@ -257,6 +266,8 @@ mod asides;
 mod story;
 /// What an agent says about one pull request, and the review tools it is asked with.
 mod review_runs;
+/// The review tools a rule runs on a Job's pull request, and the Job's marks on their findings.
+mod pr_checks;
 /// A pull request's change sets, its overview, and its sets held to the repository's practices.
 mod review_change_sets;
 /// Natural Search, and where a change runs for the Walk tool.
@@ -329,6 +340,8 @@ mod sketch_scene;
 mod sketch_screen;
 /// A scene a Job wrote, shown as a live prototype. `show_prototype`.
 mod prototype;
+/// A prototype part drawn as a picture a state, for the phone. `get_prototype_pictures`.
+mod prototype_pictures;
 mod style_sources;
 /// What a Job draws a `mock` with, read once. `get_design_catalogue`.
 mod design_catalogue;
@@ -410,8 +423,10 @@ mod tests;
 pub use annotations::{
     AnnotationMarked, MarkAnnotationDone,
 };
+pub use note_claims::{ClaimNote, NoteClaimed, NotesRouted, SendNotesToFeatures};
 pub use disputes::{DisputeFleet, DisputeSpotted, FleetDisputed};
 pub use bug_reports::{BugFixed, BugReport, BugReportDropped, BugReported, BugReports, ReportBug};
+pub use operator_settings::{OperatorDecisions, OperatorRole, OperatorRoleWords, OperatorSettings, OperatorSettingsList, OperatorSettingsSet, OperatorStyle, OperatorTag, OperatorTools, OperatorToolsSet, ProjectOperatorSettings, SetOperatorSettings};
 pub use operator_cards::{CardOption, CardRaised, CardRevised, OperatorCardSettled, OperatorActs, OperatorActsList, OperatorCard, OperatorCardKind, OperatorCardPicked, OperatorCardReturned, OperatorCardStep, ProjectOperatorActs, RaiseCard, ReportCard, ReviseCard, SetOperatorActs, SettleCard};
 pub use features::{
     AnswerRetire, AreaSeed, ChangeFeature, DocGist, FeatureAreaRow, FeatureBrief, FeatureChanged, FeatureDecision, FeatureFile, FeatureJob, FeatureLibrary, FeatureLink, FeatureLinkKind, FeatureOfPath, FeatureOwed, FeatureRead,
@@ -421,6 +436,8 @@ pub use features::{
 pub use librarian_asking::{AskLibrarian, AskedBlockKind, AskedBoard, LibrarianAct, LibrarianAnswered, LibrarianAskUndone, RankWithLibrarian, RefileLibrarianAsk, UndoLibrarianAsk};
 pub use catalog_rules::{AreaChange, AreaChanged, CatalogReject, CatalogRule, CatalogRuleAct, CatalogRuleKept, CatalogRules, ChangeArea, DropCatalogRule, RejectInCatalog};
 pub use doc_checks::{CheckDocs, CheckedDoc, DocCheck, DocDisagreement, DocFlag, DocJobStarted, DocsChecked};
+pub use feature_pictures::{AddFeaturePicture, FeaturePicture, FeaturePictureAdded, FeaturePictureRemoved, PictureBy, RemoveFeaturePicture};
+pub use test_cases::{CaseSource, CheckedBy, ConfirmTestCase, DraftTestCases, ImportTestCases, ListTestCases, TestCase, TestCaseHistory, TestCaseVersion, TestCaseWords, TestCases, TestCasesKept, TestStep, WriteTestCase};
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
 pub use sub_projects::{GoalMet, LandedPull, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
@@ -440,7 +457,7 @@ pub use lifecycles::{
     ActKindDefault, AppliedLifecycle, AutonomyLayer, RepositoryAutonomy, AppliedRule, HeldInstance, InFlight, InstanceLink, InstanceMove, InstanceStanding, JobLifecycles,
     LifecycleDefinition, LifecycleRule, LifecycleStateDefinition, LifecycleTransition, PieceKept, PieceLeftOut,
     PieceRank, PieceScope, RepositoryLifecycleRules, RepositoryLifecycles, RuleAct, RuleAmong,
-    RuleActReading, RuleCondition, RuleDoing, RuleOnFailure, RuleTarget, RuleWhen, StateReadFrom,
+    RuleActReading, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom,
 };
 pub use amending::{
     CheckDraft, CommandDraft, EditManifest, EvidenceDraft, LinkDraft, ManifestDeclared,
@@ -539,7 +556,7 @@ pub use hosted_sessions::{
     SessionGate, SessionHoldsReleased, SessionMode, SessionRow, SessionRowChanged, SessionSubagentChanged, SessionTag,
     SetSessionWorkflow, SkipSessionStep, JumpSessionStep, SessionSubagent, SessionThread, SessionWindow, SessionTurn, SessionUpload, ToolMessage, MessagePeer, ToolSubagent, ToolSubagentState,
     SessionVoice, SessionVoiceNamed, StartSession, StopSession, RetryHandoff, PauseSession, PrioritiseSession, ResumeSession, SnoozeSession, SessionPaused, StartAgain, MendSessionTools, StartFailed, SetSessionAutoLand, SetSessionProject, TagKind, TakeHeld, TerminalAsk,
-    TerminalAsked, TuneSession, MessageReach, MessageTo, QuietJob, QuietJobs, QuietWhy, WalkBuild, WalkBuildState,
+    TerminalAsked, TuneSession, JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietJobsOf, QuietWhy, WalkBuild, WalkBuildState,
 };
 pub use session_mcp::{
     ActOnSessionMcp, McpServerAct, McpServerState, McpSignIn, SessionMcp, SessionMcpActed,
@@ -610,7 +627,7 @@ pub use graphs::{
 };
 pub use projects::MergeProjects;
 pub use system_map::{
-    AdditionAnswer, AnswerSystemAddition, PartIssue, PartOrigin, PartOwner, PartPull, PartWatch, PathStop, SystemFeature, SystemFolder, SystemLink, SystemMap, SystemPart, SystemPartAnswers, SystemPartKind,
+    AdditionAnswer, AnswerSystemAddition, LitFeature, PartIssue, PartOrigin, PartOwner, PartPull, PartWatch, PathStop, SystemFeature, SystemFolder, SystemLink, SystemMap, SystemPart, SystemPartAnswers, SystemPartKind,
 };
 pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHomeLayout};
 pub use project_board::{
@@ -768,6 +785,9 @@ pub use review_change_sets::{
     ChangeSet, ChangeSetKind, HunkRef, OverviewFinding, OverviewSeverity, PracticeCheck, PracticeItem, PracticeSource,
     PracticeVerdict,
 };
+pub use pr_checks::{
+    CheckFindingMarked, FindingMark, MarkCheckFinding, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState,
+};
 pub use pull_request_notes::{
     NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, ResolvePullRequestNote, SavePullRequestNote,
     SendPullRequestNotes,
@@ -847,8 +867,10 @@ pub use ask_answers::{AnswerHow, AnsweredAsk};
 pub use artifact_parts::{
     AddPart, AnswerPart, ArtifactPart, CheckedPart, NewPart, NewTake, PartAction, PartAnswer, PartContent, PartHow, PartKind, PartState, PartTake,
     question_checked, ARTIFACT_IN, ARTIFACT_PARTS, MOST_BUTTONS, MOST_PARTS, MOST_PART_BYTES, MOST_PART_ID_CHARS, MOST_QUESTION_CHARS, MOST_TAKES,
+    MOST_TABLE_COLUMNS, MOST_TABLE_ROWS,
 };
 pub use artifact_parts::{PrototypePart, SceneFixture};
+pub use prototype_pictures::{PrototypeDrawing, PrototypePictures, PrototypeStateFile, PrototypeStatePicture};
 pub use prototype::{file_name_checked, CheckedPrototype, ShowPrototype, MOST_PROTOTYPE_BYTES, MOST_SCENE_BYTES, MOST_STATE_CHARS, SCENES_DIR};
 pub use sketch::{
     page_mocks, page_scene_problems, AnswerSketch, MockNode, RawScene, ShowSketch, Sketch, SketchHow, MOCK_GLYPHS, SKETCH_ASKED, SKETCH_DRAWN,
@@ -896,7 +918,7 @@ pub use sessions::{
 pub use needs_you::{
     NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection, NeedsYouSectionKind,
 };
-pub use to_review::{ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
+pub use to_review::{ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
 pub use pre_pr::{CheckBeforePr, PrePrCheckRan, PrePrChecked};
 pub use terminals::{StartSideJob, SideJobStarted};
@@ -1026,3 +1048,6 @@ pub use feature_pages::{WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
 /// A native walk played against the pictures of the look he approved.
 mod look_checks;
 pub use look_checks::{LookReport, LookStep};
+/// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
+mod vitals;
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};

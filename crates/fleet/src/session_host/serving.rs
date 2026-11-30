@@ -34,6 +34,7 @@ mod telling;
 
 pub(crate) use batching::NoticeBatches;
 pub(crate) use starting::SideStart;
+pub(crate) use telling::Told;
 
 /// A session id that names nothing. A 422.
 pub(crate) const NO_SUCH_SESSION: &str = "fleet.no_such_session";
@@ -194,11 +195,11 @@ where
     }
 
     async fn message_reach(self: Arc<Self>, caller: api::Caller, to: ipc::MessageTo) -> Result<ipc::MessageReach, Refusal> {
-        self.message_reach_of(caller, &to.to, to.message).await
+        self.message_reach_of(caller, to).await
     }
 
-    async fn quiet_jobs(self: Arc<Self>, caller: api::Caller) -> Result<ipc::QuietJobs, Refusal> {
-        self.quiet_jobs_of(caller).await
+    async fn quiet_jobs(self: Arc<Self>, caller: api::Caller, of: ipc::QuietJobsOf) -> Result<ipc::QuietJobs, Refusal> {
+        self.quiet_jobs_of(caller, of.session_id.as_ref()).await
     }
 
     /// Fleet's own sends reach a Job here, and none of them is the person in it.
@@ -231,6 +232,10 @@ where
 
     async fn send_session_notes(self: Arc<Self>, notes: ipc::SendSessionNotes) -> Result<ipc::NotesSent, Refusal> {
         self.notes_sent(notes).await
+    }
+
+    async fn send_notes_to_features(self: Arc<Self>, sent: ipc::SendNotesToFeatures) -> Result<ipc::NotesRouted, Refusal> {
+        self.notes_to_features(sent).await
     }
 
     async fn answer_session_ask(&self, said: AnswerSessionAsk) -> Result<SessionRecord, Refusal> {
@@ -602,6 +607,14 @@ where
             return self.artifact_page_from_other_mac(&mac, &id, &artifact, revision, false).await;
         }
         self.artifact_page(id.as_str(), &artifact, revision).await
+    }
+
+    async fn get_prototype_pictures(&self, id: SessionId, artifact: String, part: String, revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        self.prototype_pictures(id.as_str(), &artifact, &part, revision).await
+    }
+
+    async fn get_prototype_picture(&self, id: SessionId, artifact: String, part: String, revision: u32, state: String) -> Result<Vec<u8>, Refusal> {
+        self.prototype_picture(id.as_str(), &artifact, &part, revision, &state).await
     }
 
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {

@@ -88,6 +88,7 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+mod operator_prompt;
 mod inline_comments;
 mod issue_lookup;
 /// Reading a repository's open issues and writing back on one. #91.
@@ -105,6 +106,7 @@ mod landing;
 pub mod language_model;
 /// The pool of warm worktrees a repository leases out, shared by agents.
 pub mod leasing;
+pub mod machine_vitals;
 mod main_ci;
 mod manifest_edit;
 mod mcp;
@@ -199,7 +201,7 @@ mod tests;
 
 pub use annotations::annotation_places;
 pub use build_standing::{
-    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, load_under, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
+    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
 };
 pub use main_blocked::{delete_files, main_blocked, pull_main, stash_files, MainBlocked};
 pub use ci_workflows::ActionsWorkflows;
@@ -218,7 +220,8 @@ pub use github_api::{
 };
 pub use harness::HeadlessAgent;
 pub use models_offered::HarnessModel;
-pub use hosted_session::{check_line, reads_only, CheckLine, HostedLaunch, HostedRefused, HOSTED_HARNESS, MOD_INSTALLED_MANIFEST, MOD_MANIFEST, SESSION_RULES};
+pub use operator_prompt::{role_rules, OperatorPrompt};
+pub use hosted_session::{check_line, reads_only, CheckLine, HostedLaunch, HostedRefused, HOSTED_HARNESS, OPERATOR_STYLE, MOD_INSTALLED_MANIFEST, MOD_MANIFEST, SESSION_RULES};
 pub use issue_lookup::IssueLookup;
 pub use outside::command_reach;
 pub use consulting::{consulted, Consulted, ConsultedKind};

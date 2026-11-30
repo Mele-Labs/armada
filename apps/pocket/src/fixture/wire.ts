@@ -6,16 +6,29 @@ import type {
   KeptStyles,
   ModelChoices,
   PlanUsage,
+  PrototypePictures,
   SessionRecord,
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
+  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
-import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import {
+  PARTS_JOB,
+  partsArtifacts,
+  STEP_BAR,
+  SLOT_COLOURS,
+  TRY_CARD,
+  tryCard,
+  UAT_ROUND,
+  UAT_SCENE,
+  uatRound,
+} from "./artifacts";
+import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -43,11 +56,24 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
+  /** The Operator's cards To review lists, which `operator_answer` takes off. */
+  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
+  /**
+   * How the drawing of a prototype's states stands, by `<session> <artifact> <part>`: each read takes the next answer,
+   * and the last one stands. `/api/sessions/artifacts/prototype`.
+   */
+  prototypes?: Record<string, PrototypePictures[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
+  /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
+  checks?: Record<string, "checking" | "ready" | "failed">;
+  /** A restart is under way: no offer is in the build until it ends. `/api/fleet/build/offers`. */
+  restarting?: boolean;
   repositories: string[];
+  /** What `/api/features` serves, by project id. */
+  features?: Record<string, FeaturesBody>;
   /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
   asleep?: string[];
   /** A dispatch naming another Mac is refused as in no shared project (409). */
@@ -56,6 +82,55 @@ export type FixtureMac = {
   queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
+};
+
+/** The Armada project's catalog, as `list_features` answers it: areas in their order, each with its features. */
+const ARMADA_FEATURES: FeaturesBody = {
+  project: "armada",
+  areas: [
+    {
+      slug: "pocket",
+      title: "Pocket",
+      features: [
+        {
+          slug: "phone-home",
+          area: "pocket",
+          title: "Phone home",
+          state: "confirmed",
+        },
+        {
+          slug: "job-message-box",
+          area: "pocket",
+          title: "Job message box",
+          state: "seeded",
+        },
+      ],
+    },
+    {
+      slug: "fleet",
+      title: "Fleet",
+      features: [
+        {
+          slug: "slot-pool",
+          area: "fleet",
+          title: "Slot pool",
+          state: "confirmed",
+        },
+        {
+          slug: "restart-preview",
+          area: "fleet",
+          title: "Restart preview",
+          state: "seeded",
+        },
+        {
+          slug: "held-idea",
+          area: "fleet",
+          title: "Held idea",
+          state: "pending",
+        },
+      ],
+    },
+  ],
 };
 
 const MODELS: ModelChoices = {
@@ -197,7 +272,7 @@ function record(
   started: number,
   extra: Partial<SessionRecord> = {},
 ): SessionRecord {
-  return {
+  const made: SessionRecord = {
     id,
     harness: "claude",
     origin: "bridge",
@@ -217,6 +292,14 @@ function record(
       running: true,
     },
     ...extra,
+  };
+  // The project a Job is in is its repository's here, which is what its message box offers features of.
+  return {
+    ...made,
+    hosted: {
+      project: made.manifest_id ?? "armada",
+      ...made.hosted!,
+    },
   };
 }
 
@@ -872,6 +955,7 @@ export function fixtureMacs(
   const closing = phone({
     id: "o1",
     title: "Close out the tracker mod",
+    now: "Ticked every task in the plan; its pull request merged.",
     repository: "armada",
     kind: "hosted",
     waiting: true,
@@ -1079,6 +1163,45 @@ export function fixtureMacs(
         replaces: "c0",
       },
       tool("p1-4", ago(now, 2), "Read apps/pocket/src/Home.tsx"),
+      // A run of calls with the agent's thoughts between them, the last still running: the live card.
+      {
+        kind: "tool",
+        id: "p1-6",
+        at: ago(now, 1.9),
+        text: "Grep itemsOf apps/pocket/src",
+      },
+      tool("p1-7", ago(now, 1.8), "Read apps/pocket/src/Job.tsx"),
+      {
+        kind: "reasoning",
+        id: "p1-8",
+        at: ago(now, 1.6),
+        text: "The Draft screen reads the brief from the Job's record, so the box starts from it.",
+      },
+      tool("p1-9", ago(now, 1.4), "Edit apps/pocket/src/Draft.tsx"),
+      {
+        kind: "reasoning",
+        id: "p1-10",
+        at: ago(now, 1),
+        text: "Run the Draft screen's tests before the next screen.",
+      },
+      {
+        kind: "tool",
+        id: "p1-11",
+        at: ago(now, 0.4),
+        text: "Bash cd apps/pocket && npx vitest run src/acceptance.test.tsx -t Draft",
+        description: "Run the Draft screen's tests",
+      },
+    ],
+  };
+  p1.session.activity = {
+    tails: [
+      {
+        call: "p1-11",
+        lines: [
+          " ✓ src/acceptance.test.tsx > Draft > keeps the brief in the box",
+          " ✓ src/acceptance.test.tsx > Draft > sends the brief on Send",
+        ],
+      },
     ],
   };
   p1.session.attachments = [
@@ -1257,6 +1380,12 @@ export function fixtureMacs(
     session: record(now, "o1", closing.title!, 200, {
       waiting_for: [
         {
+          id: `done:${ago(now, 9)}`,
+          text: "Done",
+          since: ago(now, 9),
+          source: "done",
+        },
+        {
           id: "task_done:tracker",
           text: "Mark the tracker tasks done?",
           since: ago(now, 20),
@@ -1273,6 +1402,10 @@ export function fixtureMacs(
               label: "Keep open",
             },
           ],
+          operator_read: {
+            read: "Every task in the tracker mod's plan is ticked, and its pull request merged.",
+            pick: "Mark done",
+          },
         },
         {
           id: "rule_act:41",
@@ -2008,11 +2141,79 @@ ${Array.from(
     ],
   };
 
+  // A Job of the phone sub project that asks the rest of To review's forms: a thing to do, a command to run, and its own
+  // item asking for his approval.
+  const toReview = phone({
+    id: "rv",
+    title: "Pocket To review",
+    now: "Built the To review screen and its fixture; the tests pass.",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 40),
+    waiting_since: ago(now, 5),
+  });
+  const rv: SessionThread = {
+    session: record(now, "rv", toReview.title!, 40, {
+      waiting_for: [
+        {
+          id: "approve-try",
+          text: "Does the Try step look right?",
+          since: ago(now, 5),
+          source: "agent",
+          approves: true,
+          options: [
+            {
+              label: "Approve",
+            },
+            {
+              label: "Ask for changes",
+            },
+          ],
+          why: "The build waits on this.",
+        },
+        {
+          id: "pair-phone",
+          text: "Pair the phone with the laptop",
+          since: ago(now, 4),
+          source: "agent",
+          steps: [
+            "Open Pocket on the phone",
+            "Menu, then Pair a Mac",
+            "Scan the code the laptop shows",
+          ],
+        },
+        {
+          id: "run-check",
+          text: "Run the Pocket checks",
+          since: ago(now, 3),
+          source: "agent",
+          act: {
+            kind: "run",
+            target: "pnpm -C apps/pocket test",
+          },
+        },
+        {
+          id: RV_SKETCH,
+          text: RV_SKETCH_TEXT,
+          since: ago(now, 2),
+          source: "sketch",
+        },
+      ],
+    }),
+    rows: [
+      message("rv-1", ago(now, 40), "you", "Build the To review screen for the phone."),
+      message("rv-2", ago(now, 5), "agent", "The Try step is built. Three things need you."),
+    ],
+  };
+
   return {
     [origins.studio]: {
       name: "studio",
       needs: [
         review,
+        toReview,
         draft,
         sibling,
         restart,
@@ -2023,6 +2224,7 @@ ${Array.from(
       ],
       live: [
         review,
+        toReview,
         draft,
         asked,
         restart,
@@ -2040,6 +2242,7 @@ ${Array.from(
       ],
       threads: {
         w1,
+        rv,
         a1,
         a2,
         d1,
@@ -2057,6 +2260,10 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
+      cards: operatorCards(),
+      artifacts: {
+        rv: rvArtifacts(),
+      },
       kept: {
         [KEPT_HASH]: KEPT_STYLES,
       },
@@ -2086,6 +2293,9 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      features: {
+        armada: ARMADA_FEATURES,
+      },
     },
     [origins.laptop]: {
       name: "laptop",
@@ -2321,14 +2531,39 @@ export function partsJob(now: number): {
           changed_at: ago(now, 35),
         },
       ],
+      // Listed as Fleet lists them, by when each was put; `order` is the Job's own.
       waiting_for: [
         {
           ...asking(STEP_BAR, "Step bar", "sketch"),
           since: ago(now, 6),
+          order: 3,
+          why: "The bar's look waits on the build you try first",
         },
         {
           ...asking(TRY_CARD, "Try: Steps drawn as a bar under each Job's title", "ready_to_try"),
           since: ago(now, 3),
+          order: 2,
+          why: "The bar is built and waits on your try",
+        },
+        {
+          id: "steps-held",
+          text: "Which colour marks a step that is held?",
+          since: ago(now, 2),
+          source: "agent",
+          act: {
+            kind: "answer",
+            target: "steps-held",
+          },
+          options: [
+            {
+              label: "Amber",
+            },
+            {
+              label: "Grey",
+            },
+          ],
+          order: 1,
+          why: "The work waits on your answer",
         },
       ],
     }),
@@ -2816,6 +3051,68 @@ export function artifactsJob(now: number): {
           at: ago(now, 60),
         },
       },
+    ],
+  };
+}
+
+export const UAT_JOB = "u1";
+
+/**
+ * A Job whose only artifact is a prototype it showed with `show_prototype`, waiting on his answer. Added by the tests that
+ * read it, so the list the other tests count is unchanged.
+ */
+export function uatJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+  artifacts: JobArtifact[];
+} {
+  const uat = uatRound(now);
+  const listed = phone({
+    id: UAT_JOB,
+    title: "UAT Test Case Tool",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 30),
+    waiting_since: ago(now, 5),
+    context_tokens: 40_000,
+    context_window: WINDOW,
+  });
+  return {
+    listed,
+    thread: {
+      session: record(now, UAT_JOB, listed.title!, 30, {
+        attachments: [
+          uat.attachment,
+        ],
+        waiting_for: [
+          {
+            id: UAT_ROUND,
+            text: "UAT round in Bridge",
+            since: ago(now, 5),
+            source: "sketch",
+            act: {
+              kind: "message" as const,
+              target: UAT_JOB,
+            },
+          },
+        ],
+      }),
+      rows: [
+        message(`${UAT_JOB}-1`, ago(now, 30), "you", "Build a tool for running a UAT round."),
+        tool(
+          `${UAT_JOB}-2`,
+          ago(now, 5),
+          `mcp__armada-fleet__show_prototype ${JSON.stringify({
+            title: "UAT round in Bridge",
+            scene: UAT_SCENE,
+          })}`,
+        ),
+      ],
+    },
+    artifacts: [
+      uat.artifact,
     ],
   };
 }

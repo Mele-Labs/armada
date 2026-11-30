@@ -3,26 +3,33 @@
 // thread and the box are the ones Bridge's Job view draws. A command to run and a draft to settle are cards at the
 // thread's end too; the header carries the context figure, the Jobs this one is linked to, and the Job's other acts.
 
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
-  AppWindow,
   Check,
+  ChevronRight,
   CirclePause,
   CornerDownRight,
+  FileText,
   Files,
+  FlaskConical,
   GitFork,
   Link as Linked,
-  LoaderCircle,
+  ListTodo,
+  MessageCircleQuestion,
   Play,
   PowerOff,
   RefreshCw,
   Scale,
+  ScrollText,
+  Shapes,
   Square,
   SquareTerminal,
+  type LucideIcon,
 } from "lucide-react";
 import { AskCards, SessionThread } from "./kit/components/compositions/SessionThread/SessionThread";
+import { Badge } from "./kit/components/primitives/Badge/Badge";
 import { Button } from "./kit/components/primitives/Button/Button";
-import { Card, CardFooter, CardHeader, CardTitle } from "./kit/components/primitives/Card/Card";
+import { Card } from "./kit/components/primitives/Card/Card";
 import { Select } from "./kit/components/primitives/Select/Select";
 import { SessionComposer } from "./kit/components/compositions/SessionComposer/SessionComposer";
 import { SessionFrame } from "./kit/components/compositions/SessionFrame/SessionFrame";
@@ -31,7 +38,7 @@ import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import type { DropdownMenuEntry } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { tokensSaid } from "./kit/components/compositions/SessionFrame/ContextFigure";
 import type { CallAnswer, QuestionAnswer, StartCondition, WaitingItem } from "./wire";
-import type { Session, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
+import type { Session, SessionMode, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
 import {
   START_WHEN,
   conditionOfWhen,
@@ -45,20 +52,31 @@ import { documentAnswerOf, sketchAnswerOf } from "./kit/screens/thread-cards";
 
 import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
+import { jobTags, mentionsOf, useFeatureTags } from "./taggable";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
-import { actsOn, attempt, attemptPage, readShownMedia, useJob, type Acts } from "./jobState";
+import {
+  actsOn,
+  attempt,
+  attemptPage,
+  readShownMedia,
+  readViewedPicture,
+  useJob,
+  type Acts,
+} from "./jobState";
 import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
-import { ArtifactCard } from "./Artifact";
+import { ArtifactCard, prototypeWellOf } from "./Artifact";
+import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { PageScreen } from "./PageBody";
-import { asks, ofParts, useArtifacts } from "./artifacts";
+import { asks, ofParts, opensAsk, partsOf, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
 import {
   artifactPath,
   artifactsPath,
+  backToList,
   judgePath,
   documentPath,
   draftPath,
@@ -71,6 +89,7 @@ import {
   approvalOf,
   askedOf,
   asksOf,
+  inAskOrder,
   choicesOf,
   documentOf,
   draftsOf,
@@ -78,17 +97,19 @@ import {
   linksOf,
   onMacOf,
   pressesOf,
-  OPEN_ON_MAC,
   rowsOf,
   runsOf,
   sessionOfThread,
+  stepsOf,
   takesWords,
   withArtifacts,
   withEarlier,
+  type AskKind,
   type JobLink,
   type OpenDraft,
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
+import { uploadsOf } from "./uploads";
 
 const NONE: readonly never[] = [];
 const NOBODY = () => undefined;
@@ -111,83 +132,6 @@ function useReply(machine: Machine): [
     says,
     run,
   ];
-}
-
-/** Something the owner is asked: its choices, and their own words where Fleet takes words. */
-function WaitingAsk({
-  item,
-  keep,
-  answer,
-}: {
-  item: WaitingItem;
-  keep: string;
-  answer: (given: { choice?: number; text?: string }) => Promise<boolean>;
-}) {
-  const [words, setWords] = useState("");
-  const choices = choicesOf(item);
-  return (
-    <div className="pk-ask" role="group" aria-label={item.text}>
-      <p className="pk-question">
-        {item.text}
-        {item.creating_since === undefined ? null : (
-          <>
-            {" "}
-            <Tooltip label="Making a slot">
-              <span role="img" aria-label="Making a slot">
-                <LoaderCircle className="pk-spin" size={14} aria-hidden="true" />
-              </span>
-            </Tooltip>
-          </>
-        )}
-      </p>
-      <Trouble says={item.create_refused ?? ""} />
-      {choices.length === 0 ? null : (
-        <div className="pk-choices" role="group" aria-label="Options">
-          {choices.map(({ label, description, choice }) => (
-            <Button
-              key={label}
-              variant="secondary"
-              onClick={() =>
-                void answer({
-                  choice,
-                })
-              }
-            >
-              <span className="pk-choice__words">
-                {label}
-                {description === undefined ? null : (
-                  <span className="pk-choice__says">{description}</span>
-                )}
-              </span>
-            </Button>
-          ))}
-        </div>
-      )}
-      {takesWords(item) ? (
-        <>
-          <Textarea
-            keep={keep}
-            rows={2}
-            aria-label="Answer"
-            placeholder="Answer"
-            value={words}
-            onChange={(event) => setWords(event.target.value)}
-          />
-          <Button
-            variant="primary"
-            disabled={words.trim() === ""}
-            onClick={() =>
-              void answer({
-                text: words.trim(),
-              }).then((went) => went && setWords(""))
-            }
-          >
-            Answer
-          </Button>
-        </>
-      ) : null}
-    </div>
-  );
 }
 
 function PlanChanges({ keep, send }: { keep: string; send: (text: string) => Promise<boolean> }) {
@@ -213,96 +157,70 @@ function PlanChanges({ keep, send }: { keep: string; send: (text: string) => Pro
   );
 }
 
+/** An ask at the thread's foot: the item that stands for it on Fleet's list, its kind, and its card as Pocket draws it. */
+type AskAtFoot = {
+  item: WaitingItem;
+  kind: AskKind;
+  /** `titled` where the first card holds the question already. */
+  card: (titled: boolean) => ReactNode;
+};
+
+/** Each kind's glyph, Bridge's own. */
+const KIND_GLYPH: Record<AskKind, LucideIcon> = {
+  takes: Scale,
+  question: MessageCircleQuestion,
+  run: MessageCircleQuestion,
+  build: FlaskConical,
+  page: ScrollText,
+  plan: ListTodo,
+  drawing: Shapes,
+  draft: FileText,
+};
+
 /**
- * A command the agent asked the owner to run on the Mac: run there from here, and its exit and tail come back as a `ran` row.
- * Once a run has ended the card says so, with its exit code, until the agent clears the item.
+ * The Job's first open ask as one card: the strip of steps, the question and why it is first, then the ask's own card.
+ * The rest wait under See all, in the same order, each drawn as it is on its own.
  */
-function RunCard({
-  item,
-  command,
-  ran,
-  run,
-}: {
-  item: WaitingItem;
-  command: string;
-  ran?: {
-    code?: number;
-  };
-  run: () => Promise<boolean>;
-}) {
-  const [going, setGoing] = useState(false);
+function FirstAsk({ asks }: { asks: readonly AskAtFoot[] }) {
+  const [all, setAll] = useState(false);
+  const first = asks[0];
+  if (first === undefined) return null;
+  const { now, next, more } = stepsOf(asks);
+  const why = first.item.why?.trim() ?? "";
   return (
-    <Card className="pk-card" role="group" aria-label={item.text}>
-      <CardHeader>
-        <CardTitle>{item.text}</CardTitle>
-      </CardHeader>
-      <code className="pk-card__command">{command}</code>
-      <CardFooter className="pk-card__acts">
-        {ran !== undefined ? (
-          <span className="pk-card__ran">
-            {ran.code === undefined ? null : (
-              <Figure name="Exit code" loose>{`exit ${ran.code}`}</Figure>
-            )}
-            <Tooltip label="Ran">
-              <span role="img" aria-label="Ran">
-                <Check size={16} strokeWidth={2} aria-hidden="true" />
-              </span>
-            </Tooltip>
-          </span>
-        ) : (
-          <Button
-            variant="primary"
-            pending={going}
-            onClick={() => {
-              setGoing(true);
-              void run().finally(() => setGoing(false));
-            }}
-          >
-            Run
-          </Button>
-        )}
-      </CardFooter>
-    </Card>
-  );
-}
-
-/** Something Fleet lists that is pressed and not answered: a Job to open, a call to dismiss. */
-function PressCard({
-  item,
-  open,
-  dismiss,
-}: {
-  item: WaitingItem;
-  open?: () => void;
-  dismiss?: () => Promise<boolean>;
-}) {
-  return (
-    <div className="pk-ask" role="group" aria-label={item.text}>
-      <p className="pk-question">{item.text}</p>
-      <div className="pk-choices" role="group" aria-label="Options">
-        {open === undefined ? null : (
-          <Button variant="secondary" onClick={open}>
-            Open
-          </Button>
-        )}
-        {dismiss === undefined ? null : (
-          <Button variant="secondary" onClick={() => void dismiss()}>
-            Dismiss
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/** A walk, or a question asked in one, points at a page that is only on the Mac: the Job says so, and takes no answer here. */
-function OnMac({ item }: { item: WaitingItem }) {
-  return (
-    <p className="pk-onmac" role="group" aria-label={item.text}>
-      <AppWindow size={14} aria-hidden="true" />
-      <span className="pk-onmac__says">{item.text}</span>
-      <span className="pk-onmac__where">{OPEN_ON_MAC}</span>
-    </p>
+    <>
+      <Card className="pk-first" role="article" aria-label={first.item.text}>
+        <ol className="pk-first__steps" aria-label="Steps">
+          {now === undefined ? null : (
+            <li aria-label={`Now: ${now.words}`}>
+              <Badge status="awaiting-review" icon={KIND_GLYPH[now.kind]}>
+                {`1 ${now.words}`}
+              </Badge>
+            </li>
+          )}
+          {next === undefined ? null : (
+            <li className="pk-first__step" aria-label={`Next: ${next.words}`}>
+              <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />
+              {`2 ${next.words}`}
+            </li>
+          )}
+          {more === 0 ? null : <li className="pk-first__step">{`· ${String(more)} more`}</li>}
+        </ol>
+        <div className="pk-first__head">
+          <h3 className="pk-question">{first.item.text}</h3>
+          {why === "" ? null : <p className="pk-first__why">{why}</p>}
+        </div>
+        {first.card(true)}
+      </Card>
+      {asks.length < 2 ? null : (
+        <Button variant="ghost" aria-expanded={all} onClick={() => setAll((was) => !was)}>
+          {all ? "Show only the first" : `See all ${String(asks.length)} asks`}
+        </Button>
+      )}
+      {all
+        ? asks.slice(1).map((one) => <Fragment key={one.item.id}>{one.card(false)}</Fragment>)
+        : null}
+    </>
   );
 }
 
@@ -405,10 +323,11 @@ const EFFORTS: readonly string[] = [
 ];
 
 /** The models this Mac's Fleet offers, read once per Job opened. */
-function useModels(machine: Machine): ModelsBody | undefined {
+export function useModels(machine: Machine | undefined): ModelsBody | undefined {
   const [models, setModels] = useState<ModelsBody | undefined>(undefined);
   useEffect(() => {
     let gone = false;
+    if (machine === undefined) return;
     getJson<ModelsBody>(machine, "/api/models").then(
       (read) => !gone && setModels(read),
       () => undefined,
@@ -417,7 +336,7 @@ function useModels(machine: Machine): ModelsBody | undefined {
       gone = true;
     };
   }, [
-    machine.origin,
+    machine?.origin,
   ]);
   return models;
 }
@@ -444,6 +363,15 @@ const ARTIFACTS_ENTRY = {
   label: "Artifacts",
   icon: Files,
 } as const;
+
+/** The efforts the Job's model takes, or every effort where the Mac has not said. */
+export function effortsOf(
+  session: Pick<Session, "model">,
+  models: ModelsBody | undefined,
+): readonly string[] {
+  const model = session.model ?? models?.session;
+  return models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+}
 
 /** The header's ⋯ menu: Stop while a turn runs, Pause or Resume, Fork, Judge…, Artifacts where the Job showed any, the model and effort, and End. An ended Job keeps Fork, Judge… and Artifacts, and a waiting one, which runs nothing, End and Artifacts. */
 function menuOf(
@@ -484,7 +412,7 @@ function menuOf(
       REFRESH_ENTRY,
     ];
   const model = session.model ?? models?.session;
-  const efforts = models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+  const efforts = effortsOf(session, models);
   return [
     ...(session.turn.state === "working"
       ? [
@@ -676,7 +604,9 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
-  const home = () => go("/");
+  const fleet = useFleet();
+  const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
+  const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
   useEffect(() => {
@@ -781,6 +711,27 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const onMac = onMacOf(session);
   const links = linksOf(read.thread);
   const openJob = (other: string) => go(jobPath(machine.origin, other));
+  /** The menu and the composer's pickers both tune the next turn: what is not named stays as the Job has it. */
+  const tune = (next: { model?: string; effort?: string; mode?: SessionMode }) => {
+    const model = "model" in next ? next.model : session.model;
+    const effort = "effort" in next ? next.effort : session.effort;
+    void run(() =>
+      acts.tune({
+        session_id: id,
+        ...(model === undefined
+          ? {}
+          : {
+              model,
+            }),
+        ...(effort === undefined
+          ? {}
+          : {
+              effort,
+            }),
+        mode: next.mode ?? session.mode ?? "auto",
+      }),
+    );
+  };
   const onMenu = (entry: string) => {
     const job = {
       session_id: id,
@@ -793,26 +744,14 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
     else if (entry === "artifacts") go(artifactsPath(machine.origin, id));
     else if (entry === "judge") go(judgePath(machine.origin, id));
     else if (entry === "refresh") void run(() => refreshPreview(machine));
-    else if (entry.startsWith("model:") || entry.startsWith("effort:")) {
-      const model = entry.startsWith("model:") ? entry.slice("model:".length) : session.model;
-      const effort = entry.startsWith("effort:") ? entry.slice("effort:".length) : session.effort;
-      void run(() =>
-        acts.tune({
-          session_id: id,
-          ...(model === undefined
-            ? {}
-            : {
-                model,
-              }),
-          ...(effort === undefined
-            ? {}
-            : {
-                effort,
-              }),
-          mode: session.mode ?? "auto",
-        }),
-      );
-    }
+    else if (entry.startsWith("model:"))
+      tune({
+        model: entry.slice("model:".length),
+      });
+    else if (entry.startsWith("effort:"))
+      tune({
+        effort: entry.slice("effort:".length),
+      });
   };
   const doneSince =
     read.thread.session.state === "live" ? read.thread.session.done_since : undefined;
@@ -823,39 +762,84 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
     plan?.version !== undefined &&
     approval.groups[0] !== undefined;
   const openArtifact = (artifact: string) => go(artifactPath(machine.origin, id, artifact));
-  const trailing = (
-    <div className="pk-trailing">
-      {(tryCards ?? [])
-        .filter((card) => card.state === "open")
-        .map((card) => (
-          <TryLine key={card.id} machine={machine} id={id} card={card} />
-        ))}
-      {(artifacts.artifacts ?? [])
-        .filter((one) => ofParts(one) && asks(one))
-        .map((one) => (
-          <ArtifactCard key={one.id} machine={machine} id={id} artifact={one} />
-        ))}
-      {asked === undefined && lapsed === undefined ? null : (
-        <AskCards
-          {...(asked === undefined
-            ? {}
-            : {
-                asked,
-                keep: keep(call ?? asked.command),
-              })}
-          onAnswer={onAnswer}
-          {...(lapsed === undefined
-            ? {}
-            : {
-                lapsed,
-              })}
-        />
-      )}
-      {asksOf(session).map((item) => (
+  const waiting = session.dead === undefined ? (session.waitingFor ?? []) : [];
+  // Each card at the thread's foot that a waiting item stands for is one ask, in the Job's order. A card no item names yet
+  // (an older Mac's, or one read before Fleet's list) keeps its place above them.
+  const foot: AskAtFoot[] = [];
+  const loose: ReactNode[] = [];
+  const openTries = (tryCards ?? []).filter((card) => card.state === "open");
+  const tryItem = waiting.find((one) => one.source === "ready_to_try");
+  const tryLines = openTries.map((card) => (
+    <TryLine key={card.id} machine={machine} id={id} card={card} />
+  ));
+  if (tryItem === undefined) loose.push(...tryLines);
+  else
+    foot.push({
+      item: tryItem,
+      kind: "build",
+      card: () => tryLines,
+    });
+  for (const one of (artifacts.artifacts ?? []).filter((one) => ofParts(one) && asks(one))) {
+    const card = <ArtifactCard key={one.id} machine={machine} id={id} artifact={one} />;
+    const item = waiting.find(
+      (row) => row.id === one.item || row.artifact === one.id || row.id === one.id,
+    );
+    if (item === undefined) loose.push(card);
+    else
+      foot.push({
+        item,
+        kind: partsOf(one).some((part) => part.kind === "takes" && opensAsk(part))
+          ? "takes"
+          : item.source === "document"
+            ? "page"
+            : "drawing",
+        card: () => card,
+      });
+  }
+  if (asked !== undefined || lapsed !== undefined) {
+    const card = (
+      <AskCards
+        key="asked"
+        {...(asked === undefined
+          ? {}
+          : {
+              asked,
+              keep: keep(call ?? asked.command),
+            })}
+        onAnswer={onAnswer}
+        {...(lapsed === undefined
+          ? {}
+          : {
+              lapsed,
+            })}
+      />
+    );
+    const item =
+      call === undefined
+        ? undefined
+        : waiting.find((one) => one.id === `ask:${call}` || one.id === `perm:${call}`);
+    if (item === undefined) loose.push(card);
+    else
+      foot.push({
+        item,
+        kind: "question",
+        card: () => card,
+      });
+  }
+  for (const item of asksOf(session))
+    foot.push({
+      item,
+      kind: "question",
+      card: (titled) => (
         <WaitingAsk
           key={item.id}
-          item={item}
+          text={item.text}
+          choices={choicesOf(item)}
+          words={takesWords(item)}
+          making={item.creating_since !== undefined}
+          refused={item.create_refused ?? ""}
           keep={keep(`waiting:${item.id}`)}
+          headed={titled}
           answer={(given) =>
             run(() =>
               acts.answerWaiting({
@@ -866,12 +850,18 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             )
           }
         />
-      ))}
-      {runs.map(({ item, command, ran }) => (
+      ),
+    });
+  for (const { item, command, ran } of runs)
+    foot.push({
+      item,
+      kind: "run",
+      card: (titled) => (
         <RunCard
           key={item.id}
-          item={item}
+          text={item.text}
           command={command}
+          headed={titled}
           {...(ran === undefined
             ? {}
             : {
@@ -886,30 +876,15 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             )
           }
         />
-      ))}
-      {presses.map(({ item, opens, dismissible }) => (
-        <PressCard
-          key={item.id}
-          item={item}
-          {...(opens === undefined || opens === id
-            ? {}
-            : {
-                open: () => openJob(opens),
-              })}
-          {...(dismissible
-            ? {
-                dismiss: () =>
-                  run(() =>
-                    acts.dismissWaiting({
-                      session_id: id,
-                      item_id: item.id,
-                    }),
-                  ),
-              }
-            : {})}
-        />
-      ))}
-      {drafts.map((draft) => (
+      ),
+    });
+  for (const draft of drafts) {
+    const item = waiting.find((one) => one.id === `draft:${draft.id}`);
+    if (item === undefined) continue;
+    foot.push({
+      item,
+      kind: "draft",
+      card: () => (
         <DraftCard
           key={draft.id}
           draft={draft}
@@ -942,28 +917,67 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             )
           }
         />
-      ))}
-      {planPending ? (
-        <PlanChanges
-          keep={keep("plan")}
-          send={(text) =>
-            run(() =>
-              acts.planChanges({
-                session_id: id,
-                version: plan!.version!,
-                marks: [
-                  {
-                    kind: "note",
-                    id: `phone-${Date.now()}`,
-                    group: approval!.groups[0]!.id,
-                    text,
-                  },
-                ],
-              }),
-            )
-          }
+      ),
+    });
+  }
+  if (planPending) {
+    const card = (
+      <PlanChanges
+        key="plan"
+        keep={keep("plan")}
+        send={(text) =>
+          run(() =>
+            acts.planChanges({
+              session_id: id,
+              version: plan!.version!,
+              marks: [
+                {
+                  kind: "note",
+                  id: `phone-${Date.now()}`,
+                  group: approval!.groups[0]!.id,
+                  text,
+                },
+              ],
+            }),
+          )
+        }
+      />
+    );
+    const item = waiting.find((one) => one.source === "plan");
+    if (item === undefined) loose.push(card);
+    else
+      foot.push({
+        item,
+        kind: "plan",
+        card: () => card,
+      });
+  }
+  const trailing = (
+    <div className="pk-trailing">
+      {loose}
+      <FirstAsk asks={inAskOrder(foot)} />
+      {presses.map(({ item, opens, dismissible }) => (
+        <PressCard
+          key={item.id}
+          text={item.text}
+          {...(opens === undefined || opens === id
+            ? {}
+            : {
+                open: () => openJob(opens),
+              })}
+          {...(dismissible
+            ? {
+                dismiss: () =>
+                  run(() =>
+                    acts.dismissWaiting({
+                      session_id: id,
+                      item_id: item.id,
+                    }),
+                  ),
+              }
+            : {})}
         />
-      ) : null}
+      ))}
       {doneSince === undefined ? null : (
         <div className="pk-done" role="status">
           {doneSummary === undefined ? null : <p className="pk-done__says">{doneSummary}</p>}
@@ -984,7 +998,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
         </div>
       )}
       {onMac.map((item) => (
-        <OnMac key={item.id} item={item} />
+        <OnMac key={item.id} text={item.text} />
       ))}
       <Trouble says={says} />
     </div>
@@ -1087,7 +1101,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     withEarlier(rowsOf(session), earlier.thread),
                     artifacts.artifacts,
                     openArtifact,
-                  )}
+                  ).map((row) => {
+                    // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
+                    const well =
+                      row.kind === "sketch"
+                        ? prototypeWellOf(
+                            machine,
+                            id,
+                            artifacts.artifacts?.find((one) => one.id === row.sketch),
+                          )
+                        : undefined;
+                    return well === undefined
+                      ? row
+                      : {
+                          ...row,
+                          well,
+                        };
+                  })}
                   {...((read.onOlder ?? earlier.onOlder) === undefined
                     ? {}
                     : {
@@ -1099,10 +1129,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                         approval,
                       })}
                   working={session.turn.state === "working"}
+                  {...(session.activity?.tails === undefined
+                    ? {}
+                    : {
+                        tails: session.activity.tails,
+                      })}
+                  onStop={() =>
+                    void run(() =>
+                      acts.stop({
+                        session_id: id,
+                      }),
+                    )
+                  }
                   onAnswer={onAnswer}
                   onOpenSession={openJob}
                   onOpenFile={(path) => go(filePath(machine.origin, id, path))}
                   onReadMedia={(path) => readShownMedia(machine, id, path)}
+                  onReadPicture={(path) => readViewedPicture(machine, id, path)}
                   onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
                   onAnswerSketch={(sketch, answer) =>
                     void run(
@@ -1151,16 +1194,41 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
               {session.dead !== undefined ? null : (
                 <div className="pk-dock">
                   <SessionComposer
-                    bare
+                    compact
+                    slim
+                    sketchless
                     enterBreaks
                     working={session.turn.state === "working"}
-                    model={null}
-                    effort={null}
-                    models={NONE}
-                    efforts={NONE}
-                    onTune={NOBODY}
+                    mode={session.mode ?? "auto"}
+                    onMode={(mode) =>
+                      tune({
+                        mode,
+                      })
+                    }
+                    model={session.model ?? null}
+                    effort={session.effort ?? null}
+                    {...(models === undefined
+                      ? {}
+                      : {
+                          defaultModel: models.session,
+                        })}
+                    models={models?.models ?? NONE}
+                    efforts={effortsOf(session, models)}
+                    onTune={(next) =>
+                      tune({
+                        model: next.model ?? models?.session,
+                        effort: next.effort ?? undefined,
+                      })
+                    }
                     commands={NONE}
-                    taggable={NONE}
+                    taggable={[
+                      ...jobTags(
+                        fleet.macs.find((mac) => mac.machine.origin === machine.origin)?.live ??
+                          NONE,
+                        id,
+                      ),
+                      ...features,
+                    ]}
                     tags={NONE}
                     onTags={NOBODY}
                     drawn={NONE}
@@ -1168,12 +1236,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     onRemoveDrawn={NOBODY}
                     draftKey={keep("message")}
                     onSend={(sent) =>
-                      run(() =>
-                        acts.message({
+                      run(async () => {
+                        const attachments = await uploadsOf(sent.files);
+                        await acts.message({
                           session_id: id,
                           text: sent.text.trim(),
-                        }),
-                      )
+                          ...(attachments.length === 0
+                            ? {}
+                            : {
+                                attachments,
+                              }),
+                          ...(sent.tags.length === 0
+                            ? {}
+                            : {
+                                mentions: mentionsOf(sent.tags),
+                              }),
+                        });
+                      })
                     }
                   />
                 </div>
@@ -1216,7 +1295,7 @@ export function Job({ origin, id }: { origin: string | undefined; id: string }) 
         : "";
     return (
       <section className="pk-screen" aria-label="Job">
-        <Band title="" onBack={() => go("/")} back="Home" />
+        <Band title="" onBack={backToList} back="Home" />
         <div className="pk-body">
           <Trouble says={says} />
         </div>

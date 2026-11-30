@@ -694,6 +694,12 @@ pub trait Sessions: Send + Sync + 'static {
     /// `set_operator_acts` — one project's value, or unset. [`Refusal::NotFound`] for a project he has none of.
     fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> impl Future<Output = Result<ipc::OperatorActsList, Refusal>> + Send;
 
+    /// `list_operator_settings` — each project's Operator, and the output styles he may pick.
+    fn list_operator_settings(&self) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
+
+    /// `set_operator_settings` — what one project's Operator is. [`Refusal::NotFound`] for a project he has none of.
+    fn set_operator_settings(self: std::sync::Arc<Self>, set: ipc::SetOperatorSettings) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
+
     /// `ask_held` — the agent asks whether a pull request or a branch should land. `caller` places a hosted
     /// session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,
     /// neither or both of `pull` and `branch`, or one the Job's repository does not have.
@@ -711,6 +717,16 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         withdrawn: ipc::WithdrawHeld,
     ) -> impl Future<Output = Result<ipc::HeldWithdrawn, Refusal>> + Send;
+
+    /// `message_job` — the agent writes to another live Job, carried by Fleet whatever runs. `caller` places a
+    /// session as `all_done`'s does, a terminal one included. [`Refusal::Unacceptable`] for a call that places none,
+    /// an empty `message`, the sender's own address, or a Job that has ended, that no address names, or that Fleet
+    /// hosts nothing of.
+    fn message_job(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        sent: ipc::MessageJob,
+    ) -> impl Future<Output = Result<ipc::JobMessaged, Refusal>> + Send;
 
     /// `settle_clash` — the agent records the order it and another Job agreed for files both write. `caller` places a
     /// hosted session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,
@@ -760,6 +776,14 @@ pub trait Sessions: Send + Sync + 'static {
         mark: ipc::MarkAnnotationDone,
     ) -> impl Future<Output = Result<ipc::AnnotationMarked, Refusal>> + Send;
 
+    /// `claim_note` — the agent takes a note Fleet sent it and other Jobs. `caller` places a hosted session as
+    /// `finish_up`'s does. [`Refusal::IllegalMove`] where another Job holds it.
+    fn claim_note(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        claim: ipc::ClaimNote,
+    ) -> impl Future<Output = Result<ipc::NoteClaimed, Refusal>> + Send;
+
     /// `resolve_pull_request_note` — the agent marks done a pull request note Bridge sent it.
     /// `caller` places a hosted session as `finish_up`'s does. [`Refusal::Unacceptable`] for a note
     /// not found, not sent to this session, or already resolved.
@@ -768,6 +792,17 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         resolve: ipc::ResolvePullRequestNote,
     ) -> impl Future<Output = Result<ipc::PullRequestNote, Refusal>> + Send;
+
+    /// `mark_check_finding` — the agent says what it did with a finding of the review tools a rule ran on
+    /// its pull request. `caller` places a hosted session as `finish_up`'s does.
+    /// [`Refusal::Unacceptable`] for a pull request with no set, an unknown finding, a body that names
+    /// neither or both of `fixed` and `for_owner`, or a commit not on the pull request's branch;
+    /// [`Refusal::IllegalMove`] while a tool of the set is still going.
+    fn mark_check_finding(
+        &self,
+        caller: Option<crate::Caller>,
+        mark: ipc::MarkCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
 
     /// `list_sessions` — the most recently seen first. `manifest_id` absent is
     /// every session on the machine, `text` finds one by title, branch, pull

@@ -23,7 +23,7 @@ struct Planted;
 impl Compiler for Planted {
     fn compile(&self, tree: &Path, _what: Compile) -> Result<(), Broke> {
         if tree.join("crates/x/broken.rs").exists() {
-            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()] });
+            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()], stopped: false });
         }
         Ok(())
     }
@@ -363,6 +363,29 @@ async fn an_offer_the_running_preview_holds_at_its_tip_is_in_the_build_and_needs
     let read = offers(&rig).await;
     assert_eq!((read.offers[0].tip.as_str(), read.offers[0].in_build), (newer.as_str(), false), "the build holds the old tip");
     assert!(read.refresh.is_some());
+}
+
+/// Pocket drew every row Not in preview the moment he pressed Refresh: the build is unknown while it restarts.
+#[tokio::test]
+async fn offers_read_during_a_restart_say_it_is_under_way() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("One")).await.expect("offered");
+    checked(&rig).await;
+    rig.on_file(true);
+    fs::write(rig.support().join("preview-held"), format!("{}\n{}\narmada/one\t{tip}\n", rig.build, base(&rig))).unwrap();
+    assert!(!offers(&rig).await.restarting);
+
+    fs::write(rig.support().join("restart-build.status"), "running\npreview\nmerging\n").unwrap();
+    let read = offers(&rig).await;
+    assert!(read.restarting);
+    assert!(!read.offers[0].in_build, "no build is known to hold it while one restarts");
+
+    fs::remove_file(rig.support().join("restart-build.status")).unwrap();
+    let read = offers(&rig).await;
+    assert!(!read.restarting);
+    assert!(read.offers[0].in_build);
 }
 
 #[tokio::test]

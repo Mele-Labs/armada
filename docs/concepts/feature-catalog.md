@@ -78,6 +78,12 @@ Fleet links the artifact to each feature the project holds, as a link of kind `s
 
 Fleet makes such a name a pending feature of the first project of the Job that holds features, and links the artifact to it, as it does a trailer's unknown slug.
 
+## A feature tagged in a message
+
+A feature can be tagged with `@` in any composer that tags a Job or a file.
+Fleet adds a line ahead of the message, which the thread never shows: it names the feature and says to read its page with `get_feature_brief`, by project and slug.
+A tag whose id is not `<project>/<slug>` adds no line, and the person's words still say what they meant.
+
 ## Decisions
 
 A decision is something the owner settled in a Job.
@@ -146,6 +152,38 @@ A read or search that was turned away hands nothing, and neither does a search o
 Fleet keeps the record per Job, holder and feature, so it holds across turns and a restart.
 A subagent has a context of its own, so it is handed a feature's page whether or not its Job was, and then once itself: its own reads and searches are mapped the same way.
 A Fleet that is out or slow hands nothing and the read goes on.
+
+## A note on a screen
+
+A note he leaves on Bridge with the annotation layer goes to the Jobs of the feature its screen belongs to.
+Fleet routes it by rule, and the Jobs decide whose it is.
+
+> **Rule.** Fleet sends the note to every live Job on the feature, and the first Job to claim it takes it.
+> Why: the owner bounces between Jobs and cannot tell whose a note is; the agents read the change it asks for and know, and Fleet's part is the repeatable routing (the owner, 27 Nov 2026).
+
+A note knows the screen it was made on, and Bridge keeps one map from each screen to the modules that draw it (`crates/bridge-native/src/annotate/drawn_by.rs`).
+Those paths map to features as any file does, by [Which feature owns a file](#which-feature-owns-a-file), and the Jobs on them are the ones `list_features` names.
+A whole screen's modules are too coarse to name one feature: no feature owns the folder that draws an open Job, which holds files of a dozen.
+So the note also names the features the screen shows: those the open Job writes to (`SessionRecord.features`), or the feature whose page is open.
+Fleet sends to the Jobs on those first, then to those on the features the paths map to.
+With no project picked in the title bar, Bridge reads the paths in each project Fleet lists, since Fleet reads a path only in a named project.
+
+| What Fleet finds | What happens to the note |
+|---|---|
+| One live Job on the feature | It is given the note at once, with nothing to claim |
+| Live Jobs on the feature | Each is sent the note, with a line naming the others and asking it to call `claim_note` with the note's id if the change is its own |
+| A Job claims it | It holds the note, whose file names it so its `mark_annotation_done` is served; the others are told which Job took it, and drop it; a later claim is refused, naming that Job |
+| No claim within three minutes | Fleet gives it to the live Job that last wrote one of the screen's files, else to the first Job on the feature, and tells both |
+| No live Job on the feature | Fleet starts one at once, titled with his words, with the notes as its first turn, and it holds them |
+| Every Job it was sent to ended before the wait is over | Fleet starts a Job for it as it does where none is live: a note is never dropped |
+| The paths map to no feature | Bridge offers its Job picker, as before |
+
+In the note's card the first choice, and the one Enter takes, is "<Feature>'s Jobs", with the Jobs named under it and "The first to claim it takes it."; with one Job live the line reads "<Job> gets it.", and with none the choice reads "Start a Job for <Feature>".
+The Job picker and Start job stay beside it.
+The picker lists the Job open where the note was made first, under "Open Job"; then the Jobs on each of the note's features, under the feature's title; then the Jobs on other features of the same areas, under the area's title; then every other Job, set apart by a rule.
+Each Job is listed once, in its first band, and a band with no Job is not drawn; the filter and the ⌥1 to ⌥9 keys work across all of them.
+After the send the card reads "Sent to <Feature>'s Jobs", and "<Job> took it" once Fleet publishes `note.claimed`; sent to one Job, it reads "Sent to Job <Job>", as a send from the picker does.
+The wait is `note_claims::UNCLAIMED_AFTER`, chosen and not measured.
 
 ## Docs and tickets a Job read
 
@@ -488,17 +526,61 @@ The box's card says what it drafted, and Undo takes out each draft still pending
 An ask from the box itself drafts the same way.
 The keys go Draft as Pending, Read them, then the box, and Tab past the box gives them back to the list.
 
+## Pictures
+
+A feature is shown by what it looks like in the running app, as People in Photos shows a person by a face.
+Each picture belongs to one feature, and the feature's page carries every one it has.
+
+| Part | Where it comes from |
+|---|---|
+| The file | Copied by Fleet under its support folder, at `feature-pictures/<project>/<feature id>/<picture id>.png` |
+| Where it came from | `url`, the page's address, or `screen`, the name of a native screen that has none, such as a walk's |
+| Commit | The Job's checkout, the running server's checkout, or the kept native build |
+| When, and its size | Taken at, width and height read off the PNG's header, and its bytes |
+| Who took it | A Job and its id, or the librarian |
+
+**A Job keeps a picture of a screen it built** with `add_feature_picture`: the feature's slug, the PNG's path on this Mac, and `url` or `screen`.
+The path is what `browser_screenshot` answered, or a picture a native walk's `--shots` wrote.
+Fleet copies the file, so the Job's scratch folder may go, and keeps the commit the Job's checkout stands at.
+
+**The cover is the newest standing picture.**
+`list_features` carries each feature's cover as `cover`, and `get_feature_page` carries every standing picture newest first as `pictures`.
+`get_feature_picture` serves one picture's bytes by its id.
+
+**Not this feature** is his press on a picture, `remove_feature_picture`, with `why` where he says what is wrong.
+The page and the list stop carrying it, and the cover moves to the next.
+The row and its file stay, marked removed with when and `why`, so what he taught is kept: the librarian never takes that page or screen again for that feature.
+His `why` is also kept as a rule of the catalog, a Not this feature about the feature, as `reject_in_catalog` keeps one, so it reaches every catalog tell; see [His rules](#his-rules).
+A press with no words keeps no rule.
+
+> **Rule.** A removed picture is marked, never deleted.
+> Why: his "not this one" is the signal the gallery learns from, and a deleted row would lose it.
+
+**The librarian's `pictures` part takes one picture a feature** on a run, once he turns it on (it ships off, since it starts a headless browser for each feature), of the screen the feature is tied to.
+A feature is tied to the screen its newest standing picture shows, a Job's or the librarian's.
+Where it has none, it is tied to the page its own files route to in a web app that routes by file: Next's `app/…/page.tsx` and `pages/…`, and SvelteKit's `routes/…/+page.svelte`, the shortest route first.
+A route with a segment filled in at request time, such as `[id]`, has no one address and ties nothing.
+A page is taken on the project's running server, a main checkout's before a Job's slot's, at the path the picture or the route gives, by Playwright's headless shell at 1280 by 800.
+A native screen is taken as the first step of the walk of that name in Armada's kept build, played with `--walk <name> --check --shots`, where a repository of the project holds the native Bridge.
+Neither opens a window on his screen.
+The librarian's take replaces its own last take of the same screen and never a Job's picture, and a screen whose app stands at the commit of that take is not taken again.
+Where no feature is tied to a screen, or no app of the project is running, the step says so and takes nothing.
+It costs no model.
+
+> **Rule.** The librarian takes only a screen it can tie to a feature, and never guesses one.
+> Why: a picture of the wrong screen is worse than none, and a person's Not this feature should be the exception, not the work.
+
 ## Librarian
 
 The librarian is the Fleet work that keeps a project's catalog current.
-It is a set of parts: `floor_plans`, `links`, `decisions`, `health`, `drift`, `retire`, `glossary`, `since_you_looked` and `gists`.
+It is a set of parts: `floor_plans`, `links`, `decisions`, `health`, `drift`, `retire`, `glossary`, `since_you_looked`, `gists` and `pictures`.
 `since_you_looked`, `gists` and the model's part of `drift` are written by a model, so a night may spend only so many calls on them.
-Only `since_you_looked`, `gists`, the free part of `drift`, `retire` and `links` are built into a run so far, and a run does nothing else but keep its record.
+Only `since_you_looked`, `gists`, the free part of `drift`, `retire`, `links` and `pictures` are built into a run so far, and a run does nothing else but keep its record.
 The model's part of `drift` is built and runs only on his press of Check on a feature's page, never in a run.
 
 Settings in `settings.json` say what it does, on the Features page, `runs` first.
 `features.librarianRuns` is `on_press`, `after_merges` or `nightly`, and it ships as `on_press`.
-`features.librarianParts` names the parts a run does, all nine as it ships.
+`features.librarianParts` names the parts a run does, all ten as it ships.
 `features.librarianModelShare` is how many model calls a night may spend, twenty as it ships, a number chosen and not measured.
 `features.librarianAskShare` is the night his asks spend from, apart from that share, and is in [Asking the librarian](#asking-the-librarian).
 
@@ -590,7 +672,7 @@ The facts then wait: the part's next run reads from the last run that did it.
 A word Fleet cannot read means `on_press`.
 
 **The Catch up card shows a run's steps, each as it moves.**
-`list_features` carries the steps a run would take now, each free or model with one line on what it reads or spends: `read_merges`, `check_drift` where `drift` is on, `check_upkeep` where `retire` or `links` is on, a step for each model part that is on and built, `write_gists` last among them where `gists` is on, then `read_through`.
+`list_features` carries the steps a run would take now, each free or model with one line on what it reads or spends: `read_merges`, `check_drift` where `drift` is on, `check_upkeep` where `retire` or `links` is on, a step for each model part that is on and built, `take_pictures` where `pictures` is on, `write_gists` last among them where `gists` is on, then `read_through`.
 A run tells each step on the stream as `librarian.step`, running and then done, skipped or failed, with a line of what it did.
 While a run goes, `list_features` also carries it with each step it has reached so far, so a Bridge that opens mid-run redraws the steps and Stop.
 `stop_librarian` stops a run between steps: the steps after the one running are skipped, the run keeps its record marked stopped, and the catalog stays read through where the run before left it.
@@ -704,6 +786,38 @@ The owner ruled these on 23 and 24 Nov 2026.
 
 > **Rule.** There is one Ask box, shared by the Dashboard and the empty Features page.
 
+## Test cases
+
+A feature keeps its own test cases, and so does a sub project for its goal, so a UAT round starts from what the last one left.
+A case belongs to one feature or to one sub project, and is numbered within it from 1, such as voting-on-takes 4.
+A number is never reused.
+
+| Part | Where it comes from |
+|---|---|
+| Number | Fleet, after the suite's last |
+| Title, preconditions, expected result | The words its writer gave |
+| Steps | Each what is done and how it is checked: a screen, a log line, a request and its response, or a command's output |
+| Source | `drafted` or `imported` by a Job, with the Job, and what an import came from, or `written` by him |
+| Confirmed | When he confirmed the version, absent until then |
+
+**A Job drafts cases** with `draft_test_cases`, from the feature's page, the code and his sentences, and **imports** a sheet's or a doc's with `import_test_cases`, naming what they came from.
+Either keeps the batch whole or refuses it whole.
+**A case he writes** from Bridge, `write_test_case` with no connection placing it, is confirmed as he writes it.
+
+**A case a Job wrote runs only after he confirms it**, `confirm_test_case` with the version he read, so a round never runs a case he has not seen.
+`list_test_cases` with `runnable` answers only the cases with a confirmed version, and each case carries `runnable`, the newest version he confirmed.
+
+> **Rule.** Only he confirms a case: no Job, and not the Operator.
+> Why: the confirm is the person's read of what an agent wrote, and an agent's confirm would be no read at all.
+
+**An edit makes a new version**, `write_test_case` with the case's id, and the versions before it stay as they were, so a round keeps the version it started with.
+His edit is confirmed as he writes it.
+A Job's edit waits for his confirm, and the version he confirmed last stays the one a round runs until then.
+`get_test_case` reads every version, oldest first.
+
+A sub project's cases stay readable after he ungroups it, since they are kept by its id.
+Cases stay on this Mac for now, as the rest of the library does, and reach his other Macs over the Mac link in armada-90r5.7.
+
 ## Glossary
 
 Each project has a glossary of its terms: the word, what it means, and the words that mean the same and should not be used.
@@ -744,12 +858,24 @@ A Job whose turns were read before searches were counted is in no week until its
 | `get_since_you_looked` | What is new, changed or waiting on him in a project since he last looked |
 | `get_whos_on_what` | Who has an open pull request or a running Job on which feature of a project |
 | `list_ranked_issues` | A project's open, unassigned issues and other people's open pull requests, each with the features it matched, ranked by his recent Jobs on them or in the order the librarian holds |
-| `get_features_of_path` | The features a file belongs to |
+| `get_features_of_path` | The features a file belongs to, each with the Jobs on it now |
+| `send_notes_to_features` | His notes on a screen, sent to the live Jobs on the features its files belong to, or to a Job started for them |
+| `claim_note` | A Job takes a note sent to several, the first claim winning |
+| `note.claimed` | A note sent to a feature's Jobs went to one of them |
 | `get_features_by_meaning` | The features of a project that some typed words are about, read by meaning with the local language model, for the dispatch sentence's feature blank |
 | `check_commit_feature` | The mod's hook asks whether a commit names its feature, and Fleet refuses it with the features its files belong to |
 | `hand_over_features` | The mod's hook asks which pages a Job is owed for a read or a brief, each once |
 | `write_feature_sections` | The calling Job writes sections of a feature, the glossary terms it introduced and its gists of the docs it read |
+| `add_feature_picture` | The calling Job keeps a picture of a screen it built under its feature |
+| `remove_feature_picture` | His Not this feature on a picture, with why |
+| `get_feature_picture` | One picture's bytes |
 | `get_glossary` | A project's glossary |
+| `draft_test_cases` | The calling Job drafts test cases for a feature or a sub project, each waiting for his confirm |
+| `import_test_cases` | The calling Job keeps test cases a sheet or a doc held, with what they came from |
+| `list_test_cases` | One feature's or sub project's test cases by number, or only the ones he confirmed |
+| `get_test_case` | One test case with every version |
+| `write_test_case` | A new test case or a new version: his, confirmed as written, or a Job's, waiting for his confirm |
+| `confirm_test_case` | His confirm of the version of a test case he read |
 | `upsert_features` | The Operator, or he from the Features screen, keeps areas and features |
 | `seed_features` | The Operator keeps Armada's own catalog from the seed Fleet carries |
 | `run_librarian` | The owner's Catch up, or the Operator, runs a project's librarian now |
@@ -791,4 +917,6 @@ What the library would hold in the clear there is in [Central store](../contract
 - Bugs and open issues on a feature: the page reads links of kind `bug`, and nothing writes them yet.
 - Asks said in a Job sorted onto features.
 - The check that marks a doc or ticket link `gone`.
+- The gallery on the native Features page: Fleet serves the pictures, and Bridge draws none yet.
+- A picture of a web page behind a sign in, and a route a framework does not spell in its file names.
 - The Ask box on a feature's page: Fleet answers `feature:<slug>`, and Bridge mounts the box on the Dashboard and the empty Features page alone.

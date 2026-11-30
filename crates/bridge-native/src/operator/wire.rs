@@ -155,6 +155,7 @@ impl Wire {
     pub fn say(&mut self, talk: TalkToOperator, cx: &App) -> Option<Task<Result<OperatorSaid, String>>> {
         if let Wire::Mock(mock) = self {
             mock.heard_files = talk.attachments.iter().enumerate().map(|(n, one)| ipc::SentFile { id: format!("sent-{}-{n}", mock.heard.len()), name: one.name.clone(), media_type: one.media_type.clone() }).collect();
+            mock.talks.push(talk.clone());
             mock.heard.push((talk.words, talk.about));
             return None;
         }
@@ -182,6 +183,16 @@ impl Wire {
         let Some(port) = self.port(cx) else { return Self::unreachable() };
         let sent = request::<JobDispatched>(port, Ask::Post("/sessions/dispatch", said), "JobDispatched", Some("The Job was not started"), cx);
         cx.background_spawn(async move { sent.await.map(|answer| (answer, Vec::new())) })
+    }
+
+    /// `POST /sessions/artifacts/press`: a button of a card's form, pressed as a Job's buttons part is (`press_page_action`).
+    pub fn press(&mut self, press: ipc::PressPageAction, cx: &App) -> Task<Result<ipc::PagePress, String>> {
+        if let Wire::Mock(mock) = self {
+            mock.buttons.push(press.clone());
+            return Task::ready(Ok(ipc::PagePress { revision: press.revision, action: press.action, item: None, act: ipc::PageAct::Message, at: ipc::Instant::carried(super::scenes::now().to_rfc3339()), did: ipc::PressDid::Sent }));
+        }
+        let said = body(&press);
+        self.port(cx).map_or_else(Self::unreachable, |port| request(port, Ask::Post(crate::web::kit::PRESS, said), "PagePress", Some("The button was not pressed"), cx))
     }
 
     /// `GET /sessions/parked`: the ideas kept for later.

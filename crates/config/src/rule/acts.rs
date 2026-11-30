@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use core_model::rule::{Act, ActKind, ForgeWrite, TrackerWrite, Words};
+use core_model::rule::{Act, ActKind, ForgeWrite, Narrowing, ReviewToolPick, TrackerWrite, Words};
 use core_model::StateId;
 use serde_yaml_ng::Value;
 
@@ -23,8 +23,9 @@ pub(crate) const KINDS: &[&str] = &[
     "tell_agent",
     "run_command",
     "run_agent",
+    "run_review_tools",
 ];
-const KIND_WANTED: &str = "one of `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command` or `run_agent`";
+const KIND_WANTED: &str = "one of `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`";
 
 const TRACKER: &[&str] = &["assign", "move", "close", "on"];
 const TRACKER_WRITES: &[&str] = &["assign", "move", "close"];
@@ -39,6 +40,9 @@ const TELL: &[&str] = &["message", "wake"];
 const TELL_WANTED: &str = "one of `message` or `wake`";
 const COMMAND: &[&str] = &["command"];
 const AGENT: &[&str] = &["skill", "drone"];
+const REVIEW_TOOLS: &[&str] = &["tools"];
+const REVIEW_TOOL: &[&str] = &["id", "only"];
+const NARROWING: &[&str] = &["workflow", "files", "feature"];
 const AGENT_WANTED: &str = "one of `skill` or `drone`";
 
 pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Act> {
@@ -104,7 +108,46 @@ pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<
                 _ => Act::RunDrone { prompt: written },
             })
         }
+        ActKind::RunReviewTools => {
+            let tools = table.required("tools", out).and_then(|value| review_tools(&table.at("tools"), value, out));
+            table.close(REVIEW_TOOLS, out);
+            Some(Act::RunReviewTools { tools: tools? })
+        }
     }
+}
+
+/// The tools a rule runs: each a bare id, or `{ id, only }` where it is narrowed. At least one.
+fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<ReviewToolPick>> {
+    let items = yaml::list(at, value, out)?;
+    super::each(items, |at, item| match item {
+        Value::String(_) => words(at, item, out).map(|id| ReviewToolPick { id, only: Narrowing::default() }),
+        _ => {
+            let mut table = Table::open(at, item, out)?;
+            let id = required_words(&mut table, "id", out);
+            let only = match table.optional("only") {
+                None => Some(Narrowing::default()),
+                Some(value) => narrowing(&table.at("only"), value, out),
+            };
+            table.close(REVIEW_TOOL, out);
+            Some(ReviewToolPick { id: id?, only: only? })
+        }
+    })
+}
+
+/// Where a tool applies: each list that is written has at least one entry, and one left out does
+/// not narrow.
+fn narrowing(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Narrowing> {
+    let mut table = Table::open(at, value, out)?;
+    let mut list = |name: &str| match table.optional(name) {
+        None => Some(Vec::new()),
+        Some(value) => {
+            let at = format!("{at}.{name}");
+            yaml::list(&at, value, out).and_then(|names| super::each(names, |at, name| words(at, name, out)))
+        }
+    };
+    let (workflows, paths, features) = (list("workflow"), list("files"), list("feature"));
+    table.close(NARROWING, out);
+    Some(Narrowing { workflows: workflows?, paths: paths?, features: features? })
 }
 
 fn tracker(mut table: Table<'_>, at: &str, out: &mut Vec<Refusal>) -> Option<Act> {

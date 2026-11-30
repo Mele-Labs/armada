@@ -727,6 +727,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/settle_clash",
     },
     Route {
+        operation: "message_job",
+        method: "POST",
+        path: "/sessions/message_job",
+    },
+    Route {
         operation: "list_bug_reports",
         method: "GET",
         path: "/bug_reports",
@@ -752,9 +757,19 @@ const ROUTES: &[Route] = &[
         path: "/sessions/annotation_done",
     },
     Route {
+        operation: "claim_note",
+        method: "POST",
+        path: "/sessions/claim_note",
+    },
+    Route {
         operation: "resolve_pull_request_note",
         method: "POST",
         path: "/sessions/pull_request_note_resolved",
+    },
+    Route {
+        operation: "mark_check_finding",
+        method: "POST",
+        path: "/sessions/check_findings",
     },
     Route {
         operation: "answer_waiting",
@@ -840,6 +855,16 @@ const ROUTES: &[Route] = &[
         operation: "set_operator_acts",
         method: "POST",
         path: "/operator/acts",
+    },
+    Route {
+        operation: "list_operator_settings",
+        method: "GET",
+        path: "/operator/settings",
+    },
+    Route {
+        operation: "set_operator_settings",
+        method: "POST",
+        path: "/operator/settings",
     },
     Route {
         operation: "report_bridge_error",

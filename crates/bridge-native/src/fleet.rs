@@ -163,8 +163,14 @@ pub struct Held {
     story_moved: Vec<ipc::StoryChanged>,
     /// The steps of a librarian run that started or ended (`librarian.step`), folded since the last take, oldest first.
     librarian_moved: Vec<ipc::LibrarianStepMoved>,
+    /// The notes a feature's Jobs sent were taken by one (`note.claimed`), folded since the last take, oldest first.
+    notes_claimed: Vec<ipc::NoteClaimed>,
     /// The asides that moved (`session.aside`), each whole, folded since the last take, oldest first.
     asides_moved: Vec<ipc::Aside>,
+    /// The machine's readings and limit changes (`vitals.changed`), folded since the last take, oldest first.
+    vitals_moved: Vec<ipc::VitalsChanged>,
+    /// A gap in the stream since the last take may have lost a `vitals.changed`, which Fleet does not replay.
+    vitals_lost: bool,
     /// News since the last time it was taken: a thing that began to wait on him. Told once.
     arrived: Vec<CallArrival>,
     /// A Job's shells that opened, ended or were brought to the front since the last take. Told once.
@@ -250,7 +256,10 @@ impl Held {
             for_you_moved: Vec::new(),
             story_moved: Vec::new(),
             librarian_moved: Vec::new(),
+            notes_claimed: Vec::new(),
             asides_moved: Vec::new(),
+            vitals_moved: Vec::new(),
+            vitals_lost: false,
             arrived: Vec::new(),
             shells: Vec::new(),
             browser: BrowserNews::default(),
@@ -316,6 +325,7 @@ impl Held {
         self.kit_moved += 1;
         self.review_runs_lost = true;
         self.review_lists_lost = true;
+        self.vitals_lost = true;
         // A gap may have lost a `watches.changed`: each Job's watches are read again when a view next asks.
         self.watches_asked.clear();
         self.watches_spoken.clear();
@@ -432,6 +442,11 @@ impl Held {
         std::mem::take(&mut self.librarian_moved)
     }
 
+    /// The notes a Job took, folded since the last take, oldest first.
+    pub fn take_notes_claimed(&mut self) -> Vec<ipc::NoteClaimed> {
+        std::mem::take(&mut self.notes_claimed)
+    }
+
     /// The asides that moved, each as Fleet sent it whole, folded since the last take, oldest first.
     pub fn take_asides_moved(&mut self) -> Vec<ipc::Aside> {
         std::mem::take(&mut self.asides_moved)
@@ -482,6 +497,11 @@ impl Held {
 
     pub fn take_dispatched(&mut self) -> Vec<ipc::operator_board::OperatorDispatched> {
         std::mem::take(&mut self.dispatched)
+    }
+
+    /// The readings and limit changes since the last take, and whether a gap may have lost one.
+    pub fn take_vitals_moved(&mut self) -> (Vec<ipc::VitalsChanged>, bool) {
+        (std::mem::take(&mut self.vitals_moved), std::mem::take(&mut self.vitals_lost))
     }
 
     /// The review runs that moved since the last take, and whether a gap may have lost one.
@@ -562,6 +582,7 @@ impl Held {
                     self.key_bindings = Some(preferences.key_bindings);
                     self.first_run_answered = Some(preferences.first_run_answered);
                     crate::settings::time::hold(&preferences.time_format);
+                    crate::settings::motion::hold(&preferences.motion);
                     crate::settings::layout::hold(&preferences.layout_choices);
                 }
                 Signal::PreferencesFailed(why) => lines.push(Note::warn("preferences could not be read").field("why", why)),
@@ -651,6 +672,8 @@ impl Held {
                         Event::SessionForYou(moved) => self.for_you_moved.push(moved),
                         Event::SessionStory(moved) => self.story_moved.push(moved),
                         Event::LibrarianStep(moved) => self.librarian_moved.push(moved),
+                        Event::NoteClaimed(claimed) => self.notes_claimed.push(claimed),
+                        Event::VitalsChanged(changed) => self.vitals_moved.push(changed),
                         // An aside arrives whole: the side chat replaces the one it holds by its id.
                         Event::SessionAside(aside) => self.asides_moved.push(aside),
                         Event::JobThreadTail(tail) => {
@@ -775,6 +798,15 @@ fn kept_merge_lines(now: chrono::DateTime<chrono::Utc>) -> Option<Vec<ipc::Merge
     ipc::decode::<ipc::MergeLineViews>("MergeLineViews", json.as_bytes()).ok().map(|read| read.lines)
 }
 
+/// The machine's readings and limit changes in one folded batch (`vitals.changed`), oldest first, and whether a gap in the
+/// stream may have lost one, so the Vitals page reads `get_vitals` again.
+pub struct VitalsMoved {
+    pub changed: Vec<ipc::VitalsChanged>,
+    pub lost: bool,
+}
+
+impl EventEmitter<VitalsMoved> for FleetConnection {}
+
 /// What began to wait on him, since the last time this was said. Said once for each batch of events.
 pub struct Arrived(pub Vec<CallArrival>);
 
@@ -823,6 +855,11 @@ impl EventEmitter<StoryMoved> for FleetConnection {}
 pub struct LibrarianStepsMoved(pub Vec<ipc::LibrarianStepMoved>);
 
 impl EventEmitter<LibrarianStepsMoved> for FleetConnection {}
+
+/// The notes sent to a feature's Jobs that one of them took, in one folded batch (`note.claimed`), for the layer's cards.
+pub struct NotesClaimed(pub Vec<ipc::NoteClaimed>);
+
+impl EventEmitter<NotesClaimed> for FleetConnection {}
 
 /// The asides that moved in one folded batch (`session.aside`), each whole, for a side chat to replace the one it holds.
 pub struct AsidesMoved(pub Vec<ipc::Aside>);
@@ -944,6 +981,14 @@ impl FleetConnection {
             report.failed = None;
             report.restarting = Some(build);
             cx.notify();
+        }
+    }
+
+    /// The readings and limit changes folded since the last batch, told to the Vitals page once.
+    fn tell_vitals(&mut self, cx: &mut Context<Self>) {
+        let (changed, lost) = self.held.take_vitals_moved();
+        if !changed.is_empty() || lost {
+            cx.emit(VitalsMoved { changed, lost });
         }
     }
 
@@ -1502,6 +1547,7 @@ impl FleetConnection {
                     let for_you = this.held.take_for_you_moved();
                     let story = this.held.take_story_moved();
                     let librarian = this.held.take_librarian_moved();
+                    let claimed = this.held.take_notes_claimed();
                     let asides = this.held.take_asides_moved();
                     let arrived = this.held.take_arrived(crate::pairing::macs(cx));
                     let shells = this.held.take_shells();
@@ -1511,6 +1557,7 @@ impl FleetConnection {
                     let (review_runs, review_runs_lost) = this.held.take_review_runs();
                     let (review_lists, review_lists_lost) = this.held.take_review_lists();
                     cx.notify();
+                    this.tell_vitals(cx);
                     if !review_lists.is_empty() || review_lists_lost {
                         cx.emit(ReviewListsMoved { changed: review_lists, lost: review_lists_lost });
                     }
@@ -1543,6 +1590,9 @@ impl FleetConnection {
                     }
                     if !librarian.is_empty() {
                         cx.emit(LibrarianStepsMoved(librarian));
+                    }
+                    if !claimed.is_empty() {
+                        cx.emit(NotesClaimed(claimed));
                     }
                     if !asides.is_empty() {
                         cx.emit(AsidesMoved(asides));
@@ -1611,6 +1661,17 @@ impl FleetConnection {
         self.held.offers = Some(offers);
     }
 
+    /// The merge lines and repositories, as a read of them would hold them.
+    pub fn hold_merge_lines(&mut self, lines: Vec<MergeLineView>, repositories: Vec<RepositorySummary>) {
+        self.held.merge_lines = Some(lines);
+        self.held.repositories = Some(repositories);
+    }
+
+    /// A Job's Needs you, as read for the `waiting_for` its record holds.
+    pub fn hold_needs(&mut self, job: &str, view: NeedsYou, read_for: Vec<WaitingItem>) {
+        self.held.needs.insert(job.to_string(), HeldNeeds { view, read_for });
+    }
+
     /// Connected to a stand-in Fleet on `port`, as the link says it once the socket opens.
     pub fn connect_at(&mut self, port: u16, cx: &mut Context<Self>) {
         self.held.fold(vec![Signal::State(LinkState::Connecting { port, pid: 1 }), Signal::State(LinkState::Connected)]);
@@ -1623,6 +1684,7 @@ impl FleetConnection {
         self.held.fold(batch);
         self.graphs_moved(cx);
         cx.notify();
+        self.tell_vitals(cx);
     }
 
     /// Threads as a read of each would hold them: a view over a connection draws these, never the mock's.

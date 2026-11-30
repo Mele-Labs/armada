@@ -196,7 +196,8 @@ function approvedPicture(
     (one) => one.id === card.approved?.artifact || one.title === card.approved?.artifact,
   );
   const picture = held === undefined ? undefined : firstPicture(held);
-  if (picture === undefined || card.approved === undefined) return undefined;
+  if (picture === undefined || "prototype" in picture || card.approved === undefined)
+    return undefined;
   const on =
     card.approved.approved_at === undefined
       ? ""
@@ -227,16 +228,19 @@ function settledOf(card: ThreadReadyToTry): string | undefined {
 }
 
 /** The card read whole: the screen it opens on from the thread or Needs you. */
-function TryCard({
+export function TryCard({
   machine,
   id,
   card,
   reread,
+  bare = false,
 }: {
   machine: Machine;
   id: string;
   card: ThreadReadyToTry;
   reread: () => void;
+  /** A row of the one Ready to try card To review draws, which carries the band and the frame. */
+  bare?: boolean;
 }) {
   const [artifacts] = useArtifacts(card.approved === undefined ? undefined : machine, id);
   const approved = approvedPicture(card, artifacts.artifacts);
@@ -289,11 +293,13 @@ function TryCard({
   }));
 
   return (
-    <article className="pk-try" aria-label={card.about}>
-      <header className="pk-try__band">
-        <span className="pk-try__chip">Ready to try</span>
-        <span className="pk-try__at">{TIME.format(new Date(card.at))}</span>
-      </header>
+    <article className={bare ? "pk-try pk-try--bare" : "pk-try"} aria-label={card.about}>
+      {bare ? null : (
+        <header className="pk-try__band">
+          <span className="pk-try__chip">Ready to try</span>
+          <span className="pk-try__at">{TIME.format(new Date(card.at))}</span>
+        </header>
+      )}
       <h2 className="pk-try__title">{card.about}</h2>
       {pictures.length === 0 ? null : (
         <WithKeptStyles machine={machine}>

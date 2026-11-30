@@ -124,7 +124,12 @@ export type WaitingActKind =
   /** Show a command; `target` is the command. */
   | "run"
   /** Send the Session a message: go to its box. `target` is the Session's id. Since 23.80. */
-  | "message";
+  | "message"
+  /**
+   * Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
+   * merge card offers for it. `waiting_for` refuses it from an agent.
+   */
+  | "queue_stuck";
 
 export type WaitingAct = {
   kind: WaitingActKind;
@@ -196,6 +201,13 @@ export type WaitingSource =
   | "agent"
   /** Fleet: the agent's question card is open. */
   | "ask_card"
+  /**
+   * Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+   * read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+   * text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+   * `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+   */
+  | "lapsed_ask"
   /** Fleet: a walk window the session showed has not been approved. */
   | "walk"
   /** Fleet: a permission card is open. */
@@ -626,6 +638,17 @@ export type DismissWaiting = {
   misread?: boolean;
 };
 
+/**
+ * `done_waiting`: the person did what an agent's item asked of him. The item closes as a dismissed one does,
+ * and the Job is sent one turn, `Done: <item text>` and the note on the next line.
+ */
+export type DoneWaiting = {
+  session_id: SessionId;
+  item_id: string;
+  /** What he found or did, such as `2 remain`. Left out or blank, the turn is the line alone. */
+  note?: string;
+};
+
 /** An item the person closed, as the Job's record lists it. Fleet kept the item whole when it was closed. */
 export type ClosedWaiting = {
   /** The item as Needs you drew it when it was closed. Its `id` is what `reopen_waiting` takes. */
@@ -852,7 +875,7 @@ export type SessionRecord = {
    */
   side_job?: boolean;
   /**
-   * The Operator's own session: one per Mac, hosted with no repository, no slot and no Manifest, which
+   * The Operator's own session: one for each project, hosted with no repository, no slot and no Manifest, which
    * Bridge keeps out of the Jobs list. Absent on every other session.
    */
   operator?: boolean;

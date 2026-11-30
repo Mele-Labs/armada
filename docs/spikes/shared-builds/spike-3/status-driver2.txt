@@ -1,0 +1,16 @@
+2026-11-29T01:05:31Z BEGIN driver2 (no gate, one run at a time, nice -n 10)
+/dev/disk3s5   926Gi   701Gi   196Gi    79%    4.1M  2.1G    0%   /System/Volumes/Data
+2026-11-29T01:05:35Z START E5a-patched-B-fleet-edit-on-clone-of-base rep 2 target=TE5P load= 1.85 1.71 3.96 
+2026-11-29T01:06:51Z END E5a-patched-B-fleet-edit-on-clone-of-base rep 2 wall=75.61 cargo=75.0 user=135.79 sys=4.54 crates=2 ws=2 exit=0
+2026-11-29T01:06:54Z START E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 2 target=TO load= 2.99 2.04 3.88 
+2026-11-29T01:08:39Z END E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 2 wall=105.75 cargo=105.0 user=242.92 sys=11.70 crates=12 ws=12 exit=0
+2026-11-29T01:08:43Z START E5a-patched-B-fleet-edit-on-clone-of-base rep 3 target=TE5P load= 4.81 2.87 3.98 
+2026-11-29T01:10:07Z END E5a-patched-B-fleet-edit-on-clone-of-base rep 3 wall=83.52 cargo=83.0 user=175.62 sys=5.41 crates=2 ws=2 exit=0
+2026-11-29T01:10:09Z START E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 3 target=TO load= 4.64 3.20 3.99 
+2026-11-29T01:11:59Z END E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 3 wall=109.40 cargo=109.0 user=258.15 sys=12.66 crates=12 ws=12 exit=0
+2026-11-29T01:12:02Z START E5a-patched-B-fleet-edit-on-clone-of-base-incr0 rep 1 target=TE5P load= 4.44 3.49 4.00 
+2026-11-29T01:13:44Z END E5a-patched-B-fleet-edit-on-clone-of-base-incr0 rep 1 wall=101.09 cargo=101.0 user=245.92 sys=6.71 crates=15 ws=15 exit=0
+2026-11-29T01:13:46Z START E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit-incr0 rep 1 target=TO load= 4.53 3.72 4.02 
+2026-11-29T01:15:26Z END E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit-incr0 rep 1 wall=100.06 cargo=100.0 user=247.06 sys=6.46 crates=15 ws=15 exit=0
+/dev/disk3s5   926Gi   701Gi   196Gi    79%    4.1M  2.1G    0%   /System/Volumes/Data
+DONE

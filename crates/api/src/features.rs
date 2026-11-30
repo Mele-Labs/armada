@@ -158,6 +158,114 @@ pub(crate) async fn write_feature_sections<D: Features>(State(served): State<Ser
     }
 }
 
+/// A Job keeps a picture of a screen under a feature. **The session is placed by the connection**, as `all_done`'s is.
+pub(crate) async fn add_feature_picture<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let add: ipc::AddFeaturePicture = match ipc::decode_body("a picture of a feature", &body) {
+        Ok(add) => add,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().add_feature_picture(crate::acting::asking(), add).await {
+        Ok(added) => answer(StatusCode::OK, &added, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A Job drafts test cases for a feature or a sub project. **The session is placed by the connection**, as `all_done`'s is.
+pub(crate) async fn draft_test_cases<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let draft: ipc::DraftTestCases = match ipc::decode_body("test cases to draft", &body) {
+        Ok(draft) => draft,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().draft_test_cases(crate::acting::asking(), draft).await {
+        Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A Job keeps test cases a sheet or a doc held. **Placed as `draft_test_cases` is.**
+pub(crate) async fn import_test_cases<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let import: ipc::ImportTestCases = match ipc::decode_body("test cases to import", &body) {
+        Ok(import) => import,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().import_test_cases(crate::acting::asking(), import).await {
+        Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// One suite's test cases.
+pub(crate) async fn list_test_cases<D: Features>(State(served): State<Served<D>>, Query(asked): Query<ipc::ListTestCases>) -> Response {
+    match served.daemon().list_test_cases(crate::acting::asking(), asked).await {
+        Ok(cases) => answer(StatusCode::OK, &cases, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// `?case=` on `get_test_case`.
+#[derive(serde::Deserialize)]
+pub(crate) struct OfTestCase {
+    case: String,
+}
+
+/// One test case with every version of it.
+pub(crate) async fn get_test_case<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfTestCase>) -> Response {
+    match served.daemon().get_test_case(crate::acting::asking(), asked.case).await {
+        Ok(history) => answer(StatusCode::OK, &history, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A new test case or a new version of one, his from Bridge or a Job's. **The caller decides whether it waits for his confirm.**
+pub(crate) async fn write_test_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let write: ipc::WriteTestCase = match ipc::decode_body("a test case", &body) {
+        Ok(write) => write,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().write_test_case(crate::acting::asking(), write).await {
+        Ok(case) => answer(StatusCode::OK, &case, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// His confirm of a test case's version. **His alone**: the door refuses it inside a Job, and Fleet refuses a placed caller.
+pub(crate) async fn confirm_test_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let confirm: ipc::ConfirmTestCase = match ipc::decode_body("a test case to confirm", &body) {
+        Ok(confirm) => confirm,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().confirm_test_case(crate::acting::asking(), confirm).await {
+        Ok(case) => answer(StatusCode::OK, &case, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The owner's Not this feature on a picture, or the Operator's. **Placed as `answer_retire` is.**
+pub(crate) async fn remove_feature_picture<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let remove: ipc::RemoveFeaturePicture = match ipc::decode_body("a picture to take off its feature", &body) {
+        Ok(remove) => remove,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().remove_feature_picture(crate::acting::asking(), remove).await {
+        Ok(removed) => answer(StatusCode::OK, &removed, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// `?id=` on `get_feature_picture`.
+#[derive(serde::Deserialize)]
+pub(crate) struct OfPicture {
+    id: String,
+}
+
+/// One picture's bytes, as a PNG.
+pub(crate) async fn get_feature_picture<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfPicture>) -> Response {
+    match served.daemon().get_feature_picture(asked.id).await {
+        Ok(bytes) => crate::answers::file("picture.png", bytes),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The Operator or the owner keeps areas and features. **Placed as `change_feature` is.**
 pub(crate) async fn upsert_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
     let upsert: ipc::UpsertFeatures = match ipc::decode_body("areas and features to keep", &body) {

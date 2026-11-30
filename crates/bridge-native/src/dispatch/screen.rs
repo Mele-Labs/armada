@@ -329,6 +329,16 @@ fn reach(cx: &mut App, run: impl FnOnce(&mut DispatchScreen, &mut Window, &mut C
     });
 }
 
+/// The ring's ink and the number's on a note's picture, from the look in force.
+fn notes_ink(cx: &App) -> annotate::live::Ink {
+    let look = crate::look::ActiveLook::look(cx);
+    let bytes = |name| {
+        let rgba = look.color(name).to_rgb();
+        [rgba.r, rgba.g, rgba.b, rgba.a].map(|part| (part * 255.).round() as u8)
+    };
+    annotate::live::Ink(bytes(crate::look::token::ACCENT), bytes(crate::look::token::TEXT_ON_ACCENT))
+}
+
 /// The layer over this screen. `seeded` reads back the notes a walk starts with, which a layer read back from
 /// its directory finds there instead.
 fn new_layer(area: &Rc<Cell<Option<Bounds<Pixels>>>>, targets: Vec<super::face::Offered>, seeded: bool, cx: &mut Context<DispatchScreen>) -> Entity<Layer> {
@@ -688,7 +698,8 @@ impl DispatchScreen {
         let plain = self.wait_read.as_ref().is_some_and(|read| read.reading.plain);
         let after = tagged.as_ref().filter(|_| !plain).and_then(|_| self.sheet.read(cx).wait.as_ref().map(live::after_of));
         let named = tagged.filter(|_| plain).map(|tagged| SessionTag { kind: TagKind::Session, id: tagged.id.to_string(), title: tagged.title.to_string(), url: None });
-        let mentions = first_mentions(named, self.sheet.read(cx).tools_held());
+        let held = self.sheet.read(cx);
+        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words)].concat());
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {
@@ -882,12 +893,22 @@ impl DispatchScreen {
                 })
                 .collect()
         };
-        let targets = targets_of(list.read(cx).records());
-        layer.update(cx, |layer, cx| layer.set_targets(targets, cx));
+        // And the features each writes to, so the Jobs on a note's features are listed first.
+        let worked_of = |records: &[SessionRecord]| -> std::collections::HashMap<SharedString, Vec<ipc::SessionFeature>> {
+            records.iter().filter(|record| !record.features.is_empty()).map(|record| (record.id.as_str().to_string().into(), record.features.clone())).collect()
+        };
+        let (targets, worked) = (targets_of(list.read(cx).records()), worked_of(list.read(cx).records()));
+        layer.update(cx, |layer, cx| {
+            layer.set_targets(targets, cx);
+            layer.set_worked(worked, cx);
+        });
         let watched = layer.clone();
         self._subs.push(cx.observe(&list, move |_, list, cx| {
-            let targets = targets_of(list.read(cx).records());
-            watched.update(cx, |layer, cx| layer.set_targets(targets, cx));
+            let (targets, worked) = (targets_of(list.read(cx).records()), worked_of(list.read(cx).records()));
+            watched.update(cx, |layer, cx| {
+                layer.set_targets(targets, cx);
+                layer.set_worked(worked, cx);
+            });
         }));
         // The Operator's session is not in that list, so it is read from the jobs Fleet holds, where it is kept
         // with its own flag: the picker offers it first while one runs.
@@ -897,6 +918,15 @@ impl DispatchScreen {
                 let running = held.jobs.iter().find(|record| record.operator && record.state == ipc::SessionState::Live && record.hosted.is_some());
                 running.map(|record| record.id.as_str().to_string().into())
             };
+            // The Job that took a note sent to a feature's Jobs, said on the note's card.
+            let told = layer.clone();
+            self._subs.push(cx.subscribe(&fleet, move |_, _, claimed: &crate::fleet::NotesClaimed, cx| {
+                told.update(cx, |layer, cx| {
+                    for one in &claimed.0 {
+                        layer.claimed(&one.note_id, one.session_id.as_str(), &one.title, cx);
+                    }
+                })
+            }));
             let operator = operator_of(&fleet, cx);
             layer.update(cx, |layer, cx| layer.set_operator(operator, cx));
             let watched = layer.clone();
@@ -911,7 +941,10 @@ impl DispatchScreen {
     /// A send from the layer, posted to the live Fleet: into the Job picked, or a new held Job started with the
     /// notes' words, as Classic's. The Job opens once Fleet took them; a refusal is said in the bar and a toast.
     fn send_notes(&mut self, layer: Entity<Layer>, asked: &annotate::Asked, window: &mut Window, cx: &mut Context<Self>) {
-        let annotate::Asked::Send { to, notes } = asked;
+        let (to, notes) = match asked {
+            annotate::Asked::Send { to, notes } => (to, notes),
+            annotate::Asked::ToFeature { feature, project, paths, features, notes } => return self.send_to_feature(layer, feature, project, paths, features, notes, window, cx),
+        };
         let Some(port) = self.fleet_port(cx) else {
             let title = to.as_ref().map_or_else(|| "a new Job".to_string(), |job| job.title.to_string());
             layer.update(cx, |layer, cx| layer.refused(&title, "Fleet is not connected", cx));
@@ -919,26 +952,15 @@ impl DispatchScreen {
         };
         let manifest = match to {
             Some(_) => None,
-            None => {
-                let repositories = self.jobs.read(cx).list.read(cx).fleet().and_then(|fleet| fleet.read(cx).held().repositories.clone()).unwrap_or_default();
-                let served = live::served(&repositories);
-                let dir = crate::annotate::store::dir();
-                let here = served.iter().find(|one| dir.as_ref().is_some_and(|dir| dir.starts_with(&one.root))).or(served.first());
-                match here {
-                    Some(one) => Some(one.id.clone()),
-                    None => {
-                        layer.update(cx, |layer, cx| layer.refused("a new Job", "Fleet serves no repository to start it in", cx));
-                        return;
-                    }
+            None => match self.notes_repository(cx) {
+                Some(one) => Some(one),
+                None => {
+                    layer.update(cx, |layer, cx| layer.refused("a new Job", "Fleet serves no repository to start it in", cx));
+                    return;
                 }
-            }
+            },
         };
-        let look = crate::look::ActiveLook::look(&**cx);
-        let bytes = |name| {
-            let rgba = look.color(name).to_rgb();
-            [rgba.r, rgba.g, rgba.b, rgba.a].map(|part| (part * 255.).round() as u8)
-        };
-        let ink = annotate::live::Ink(bytes(crate::look::token::ACCENT), bytes(crate::look::token::TEXT_ON_ACCENT));
+        let ink = notes_ink(cx);
         let outgoing = layer.read(cx).outgoing();
         let to = to.clone();
         let words = notes.join("\n");
@@ -986,6 +1008,57 @@ impl DispatchScreen {
                 Err((title, why)) => {
                     layer.update(cx, |layer, cx| layer.refused(&title, &why.to_string(), cx));
                     why.tell(format!("Notes not sent to \"{title}\""), cx);
+                }
+            });
+        })
+        .detach();
+    }
+
+    /// The repository the notes are kept in, which a Job started for them starts in: the one Fleet serves whose root holds
+    /// the notes' directory, else the first it serves.
+    fn notes_repository(&self, cx: &App) -> Option<ipc::ManifestId> {
+        let repositories = self.jobs.read(cx).list.read(cx).fleet().and_then(|fleet| fleet.read(cx).held().repositories.clone()).unwrap_or_default();
+        let served = live::served(&repositories);
+        let dir = crate::annotate::store::dir();
+        let here = served.iter().find(|one| dir.as_ref().is_some_and(|dir| dir.starts_with(&one.root))).or(served.first());
+        here.map(|one| one.id.clone())
+    }
+
+    /// The default send of a note on a feature: Fleet sends it to the feature's live Jobs, the first to claim it taking
+    /// it, or starts a Job for it at once, which opens.
+    #[allow(clippy::too_many_arguments)]
+    fn send_to_feature(&mut self, layer: Entity<Layer>, feature: &str, project: &str, paths: &[String], features: &[String], notes: &[String], window: &mut Window, cx: &mut Context<Self>) {
+        let to = format!("{feature}'s Jobs");
+        let (Some(port), Some(manifest)) = (self.fleet_port(cx), self.notes_repository(cx)) else {
+            layer.update(cx, |layer, cx| layer.refused(&to, "Fleet is not connected", cx));
+            return;
+        };
+        let ink = notes_ink(cx);
+        let outgoing = layer.read(cx).outgoing();
+        let (project, paths, features, words) = (project.to_string(), paths.to_vec(), features.to_vec(), notes.join("\n"));
+        let task = cx.background_spawn(async move { annotate::live::to_features(port, manifest, project, paths, features, words, outgoing, ink) });
+        let (list, feature) = (self.jobs.read(cx).list.clone(), feature.to_string());
+        cx.spawn_in(window, async move |_, cx| {
+            let answer = task.await;
+            let _ = cx.update(|_, cx| match answer {
+                Ok(ipc::NotesRouted { started: Some(job), .. }) => {
+                    let session = job.session_id.as_str().to_string();
+                    layer.update(cx, |layer, cx| {
+                        layer.sending_to(session.clone().into());
+                        layer.sent(&job.title, true, cx);
+                    });
+                    list.update(cx, |list, cx| list.open(session.into(), cx));
+                }
+                // The one Job on the feature is given it at once.
+                Ok(ipc::NotesRouted { offered, .. }) if offered.len() == 1 => layer.update(cx, |layer, cx| {
+                    layer.sending_to(offered[0].session_id.as_str().to_string().into());
+                    layer.sent(&offered[0].title, false, cx);
+                }),
+                // He stays where he was: which Job takes the note is theirs to say, and the card says it when one does.
+                Ok(_) => layer.update(cx, |layer, cx| layer.sent_to_feature(&feature, cx)),
+                Err(why) => {
+                    layer.update(cx, |layer, cx| layer.refused(&to, &why.to_string(), cx));
+                    why.tell(format!("Notes not sent to \"{to}\""), cx);
                 }
             });
         })
@@ -1279,6 +1352,39 @@ mod tests {
         });
         let message = first_message("Fix the login".into(), first_mentions(None, tools), Vec::new(), &[]);
         assert_eq!(message.mentions, [SessionTag { kind: TagKind::Tool, id: "takes".into(), title: "Takes".into(), url: None }]);
+    }
+
+    #[gpui::test]
+    fn a_picked_feature_leaves_in_the_first_message_mentions_while_its_words_are_still_there(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        });
+        let (sheet, cx) = cx.add_window_view(|window, cx| DispatchSheet::new(crate::dispatch::scenes::rest(&[]), window, cx));
+        let message = |sheet: &DispatchSheet, cx: &gpui::App| {
+            let words = sheet.words(cx);
+            first_message(words.clone(), first_mentions(None, [sheet.tools_held(), sheet.features_held(&words)].concat()), Vec::new(), &[])
+        };
+        let held = sheet.update_in(cx, |sheet, window, cx| {
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+            sheet.face.pick(&row);
+            let project = sheet.project().expect("the row's project is chosen");
+            let catalog = vec![crate::dispatch::story::FeatureChoice { title: "Feature catalog".into(), area: "Library".into(), summary: Default::default(), slug: "feature-catalog".into(), kind: crate::dispatch::story::Kind::Feature }];
+            sheet.set_features(project.clone(), catalog, cx);
+            sheet.request.update(cx, |state, cx| state.insert("@Catalog", window, cx));
+            project
+        });
+        // The sheet hears the typing once the update ends, and opens its list; the row is then chosen.
+        sheet.update_in(cx, |sheet, window, cx| sheet.choose_row(0, window, cx));
+        let (words, picked) = sheet.read_with(cx, |sheet, cx| (sheet.words(cx), message(sheet, cx)));
+        assert_eq!(words, "@Feature catalog ", "the pick wrote its words");
+        assert_eq!(picked.mentions, [SessionTag { kind: TagKind::Feature, id: format!("{held}/feature-catalog"), title: "Feature catalog".into(), url: None }]);
+
+        sheet.update_in(cx, |sheet, window, cx| sheet.request.update(cx, |state, cx| state.set_value("Fix the login", window, cx)));
+        let gone = sheet.read_with(cx, |sheet, cx| message(sheet, cx));
+        assert_eq!(gone.text, "Fix the login");
+        assert!(gone.mentions.is_empty(), "the words were taken out, so the tag is not sent: {:?}", gone.mentions);
     }
 
     #[test]

@@ -79,6 +79,10 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn send_notes_to_features(self: Arc<Self>, _sent: ipc::SendNotesToFeatures) -> Result<ipc::NotesRouted, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn answer_session_ask(&self, _said: AnswerSessionAsk) -> Result<SessionRecord, Refusal> {
         Err(nothing_hosted())
     }
@@ -334,6 +338,14 @@ impl HostedSessions for FakeDaemon {
 
     async fn get_hosted_artifact_page(&self, id: SessionId, artifact: String, revision: Option<u32>) -> Result<crate::SealedPage, Refusal> {
         self.get_artifact_page(id, artifact, revision).await
+    }
+
+    async fn get_prototype_pictures(&self, _id: SessionId, artifact: String, _part: String, _revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
+    }
+
+    async fn get_prototype_picture(&self, _id: SessionId, _artifact: String, part: String, _revision: u32, _state: String) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.prototype_picture_unknown", format!("no picture of `{part}`"), run_id())))
     }
 
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {

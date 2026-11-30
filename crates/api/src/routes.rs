@@ -37,7 +37,7 @@ use crate::building::{
     skip_preview_refresh, swap_fleet_build, get_build_notes, mark_build_note_looked_at, send_build_note_feedback,
     answer_ready_to_try,
 };
-use crate::limiting::{get_limits, save_limits};
+use crate::limiting::{change_limit, get_limits, get_vitals, save_limits};
 use crate::preferring::{get_home_layout, get_preferences, save_home_layout, save_preferences};
 use crate::queries::{
     get_manifest_drift, get_manifest_reading, list_manifests, list_models, list_workflows,
@@ -453,20 +453,24 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/ask_held", post(crate::sessions::ask_held::<D>))
         .route("/sessions/withdraw_held", post(crate::sessions::withdraw_held::<D>))
         .route("/sessions/settle_clash", post(crate::sessions::settle_clash::<D>))
+        .route("/sessions/message_job", post(crate::sessions::message_job::<D>))
         .route("/operator/cards", post(crate::sessions::raise_card::<D>))
         .route("/operator/cards/revise", post(crate::sessions::revise_card::<D>))
         .route("/operator/cards/settle", post(crate::sessions::settle_card::<D>))
         .route("/operator/cards/report", post(crate::sessions::report_card::<D>))
         .route("/operator/acts", get(crate::sessions::list_operator_acts::<D>).post(crate::sessions::set_operator_acts::<D>))
+        .route("/operator/settings", get(crate::sessions::list_operator_settings::<D>).post(crate::sessions::set_operator_settings::<D>))
         .route("/bug_reports", get(crate::sessions::list_bug_reports::<D>))
         .route("/bug_reports/:report_id/keep", post(crate::sessions::keep_bug_report::<D>))
         .route("/bug_reports/:report_id/drop", post(crate::sessions::drop_bug_report::<D>))
         .route("/sessions/finish_up", post(crate::sessions::finish_up::<D>))
         .route("/sessions/annotation_done", post(crate::sessions::mark_annotation_done::<D>))
+        .route("/sessions/claim_note", post(crate::sessions::claim_note::<D>))
         .route(
             "/sessions/pull_request_note_resolved",
             post(crate::sessions::resolve_pull_request_note::<D>),
         )
+        .route("/sessions/check_findings", post(crate::sessions::mark_check_finding::<D>))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting::<D>),
@@ -658,6 +662,14 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             ),
         )
         .route(
+            "/sessions/notes_to_features",
+            post(crate::hosted_sessions::send_notes_to_features::<D>).layer(
+                axum::extract::DefaultBodyLimit::max(
+                    crate::hosted_sessions::MOST_A_MESSAGE_MAY_BE,
+                ),
+            ),
+        )
+        .route(
             "/sessions/notes",
             post(crate::hosted_sessions::send_session_notes::<D>).layer(
                 axum::extract::DefaultBodyLimit::max(
@@ -757,7 +769,11 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route(
             "/sessions/artifacts/prototype",
-            post(crate::hosted_sessions::show_prototype::<D>),
+            post(crate::hosted_sessions::show_prototype::<D>).get(crate::hosted_sessions::get_prototype_pictures::<D>),
+        )
+        .route(
+            "/sessions/artifacts/prototype/picture",
+            get(crate::hosted_sessions::get_prototype_picture::<D>),
         )
         .route(
             "/sessions/artifacts/part/answer",
@@ -939,6 +955,8 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/ready_to_try/answer", post(answer_ready_to_try::<D>))
         .route("/limits", get(get_limits::<D>))
         .route("/limits/save", post(save_limits::<D>))
+        .route("/limits/change", post(change_limit::<D>))
+        .route("/vitals", get(get_vitals::<D>))
         .route("/preferences", get(get_preferences::<D>))
         .route("/preferences/save", post(save_preferences::<D>))
         .route("/home/layout", get(get_home_layout::<D>).post(save_home_layout::<D>))
@@ -966,6 +984,15 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/features/glossary", get(crate::features::get_glossary::<D>))
         .route("/features/of_path", get(crate::features::get_features_of_path::<D>))
         .route("/features/write_sections", post(crate::features::write_feature_sections::<D>))
+        .route("/features/pictures/add", post(crate::features::add_feature_picture::<D>))
+        .route("/features/pictures/remove", post(crate::features::remove_feature_picture::<D>))
+        .route("/features/picture", get(crate::features::get_feature_picture::<D>))
+        .route("/features/test_cases", get(crate::features::list_test_cases::<D>))
+        .route("/features/test_case", get(crate::features::get_test_case::<D>))
+        .route("/features/test_cases/draft", post(crate::features::draft_test_cases::<D>))
+        .route("/features/test_cases/import", post(crate::features::import_test_cases::<D>))
+        .route("/features/test_cases/write", post(crate::features::write_test_case::<D>))
+        .route("/features/test_cases/confirm", post(crate::features::confirm_test_case::<D>))
         .route("/features/upsert", post(crate::features::upsert_features::<D>))
         .route("/features/retire", post(crate::features::answer_retire::<D>))
         .route("/features/docs/check", post(crate::features::check_docs::<D>))

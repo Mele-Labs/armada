@@ -218,7 +218,7 @@ where
         }
         let served = self.served_named(Some(&ManifestId::carried(&hosting.manifest_id)));
         let (sink, heard) = tokio::sync::mpsc::unbounded_channel::<Heard>();
-        let (process, directory) = match self.hosts().processes().reattach(id, sink.clone()) {
+        let (process, directory, resumed) = match self.hosts().processes().reattach(id, sink.clone()) {
             Some(process) => {
                 self.kept_restart(
                     id,
@@ -234,7 +234,7 @@ where
                         .unwrap_or_default(),
                 };
                 self.move_owed_again(id, hosting, &directory).await;
-                (process, directory)
+                (process, directory, false)
             }
             None if !may_start => return Ok(false),
             // **The one place a paused Job's agent is kept from starting**, whoever wrote to it:
@@ -333,20 +333,18 @@ where
                     subagent_cache_ttl,
                     skills_off,
                     thinking_summaries,
-                    operator: hosting.operator,
+                    operator: match (hosting.operator, hosting.project.as_deref()) {
+                        (true, project) => Some(self.operator_prompt_of(project.unwrap_or_default()).await),
+                        (false, _) => None,
+                    },
                 };
                 let process = self.hosts().processes().start(&start, sink)?;
-                if hosting.ran {
-                    let mut cut = self.cut_off_subagents(id).await;
-                    cut.extend(self.cut_off_background(id).await);
-                    self.calls_let_go(id).await;
-                    self.kept_restart(id, "resumed", super::super::cut_off::cut_off_said(&cut).as_deref())
-                        .await;
-                    runtime.state().cut_off = cut;
-                }
-                (process, directory)
+                (process, directory, hosting.ran)
             }
         };
+        // **Placed before anything awaits.** The agent's relay asks the door for its tools as it
+        // boots, and a pid not yet recorded reads as no Job's: it came up without the permission
+        // tool and exited at its first command, and its restart did the same.
         let generation = {
             let mut state = runtime.state();
             state.process = Some(process);
@@ -356,6 +354,14 @@ where
             state.last_active = std::time::Instant::now();
             state.generation
         };
+        if resumed {
+            let mut cut = self.cut_off_subagents(id).await;
+            cut.extend(self.cut_off_background(id).await);
+            self.calls_let_go(id).await;
+            self.kept_restart(id, "resumed", super::super::cut_off::cut_off_said(&cut).as_deref())
+                .await;
+            runtime.state().cut_off = cut;
+        }
         if !hosting.ran {
             let mut kept = hosting.clone();
             kept.ran = true;

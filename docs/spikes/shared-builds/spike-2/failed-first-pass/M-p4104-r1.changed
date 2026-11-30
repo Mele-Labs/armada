@@ -1,0 +1,5 @@
+crates/adapters/src/tests/transcript.rs
+crates/adapters/src/transcript.rs
+crates/fleet/src/session_host/hearing.rs
+crates/fleet/src/tests/agent_sign_in.rs
+docs/concepts/session/a-job-whose-sign-in-expired.md

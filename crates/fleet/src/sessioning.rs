@@ -677,7 +677,7 @@ where
     }
 
     async fn stop_session_check(&self, run: u64, force: bool) -> Result<ipc::SessionCheckAnswer, Refusal> {
-        self.session_check_stopped(run, force).await
+        self.session_check_stopped(run, force, crate::session_check_live::StoppedBy::Person).await
     }
 
     async fn show_window(
@@ -707,6 +707,11 @@ where
             .or_else(|| show.session_id.map(|named| named.as_str().trim().to_string()))
             .filter(|id| !id.is_empty())
             .ok_or_else(|| self.ledger_unnamed("a job to show it for"))?;
+        if native {
+            if let Some(why) = self.walks_refused(&id, !variations.is_empty()).await {
+                return Err(self.hosted_refusal(NATIVE_WALK_REFUSED, why));
+            }
+        }
         let group = show.group.as_deref().map(str::trim).filter(|group| !group.is_empty()).map(str::to_string);
         let harness = {
             let store = self.store().lock().await;
@@ -1152,6 +1157,14 @@ where
         self.operator_acts_set(set).await
     }
 
+    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
+        self.operator_settings_listed().await
+    }
+
+    async fn set_operator_settings(self: Arc<Self>, set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
+        self.operator_settings_set(set).await
+    }
+
     async fn ask_held(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -1166,6 +1179,14 @@ where
         withdrawn: ipc::WithdrawHeld,
     ) -> Result<ipc::HeldWithdrawn, Refusal> {
         self.held_withdrawn(caller, withdrawn).await
+    }
+
+    async fn message_job(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        sent: ipc::MessageJob,
+    ) -> Result<ipc::JobMessaged, Refusal> {
+        self.job_messaged(caller, sent).await
     }
 
     async fn settle_clash(
@@ -1210,6 +1231,14 @@ where
         mark: ipc::MarkAnnotationDone,
     ) -> Result<ipc::AnnotationMarked, Refusal> {
         self.annotation_done(caller, mark).await
+    }
+
+    async fn claim_note(self: Arc<Self>, caller: Option<api::Caller>, claim: ipc::ClaimNote) -> Result<ipc::NoteClaimed, Refusal> {
+        self.note_claimed(caller, claim).await
+    }
+
+    async fn mark_check_finding(&self, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        self.check_finding_marked(caller, mark).await
     }
 
     async fn resolve_pull_request_note(

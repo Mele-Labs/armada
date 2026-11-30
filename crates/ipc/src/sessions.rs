@@ -592,6 +592,9 @@ pub enum WaitingActKind {
     Run,
     /// Send the Session a message: go to its box. `target` is the Session's id. Since 23.80.
     Message,
+    /// Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
+    /// merge card offers for it. `waiting_for` refuses it from an agent.
+    QueueStuck,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -784,6 +787,11 @@ pub enum WaitingSource {
     Agent,
     /// Fleet: the agent's question card is open.
     AskCard,
+    /// Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+    /// read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+    /// text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+    /// `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+    LapsedAsk,
     /// Fleet: a walk window the session showed has not been approved.
     Walk,
     /// Fleet: a permission card is open.
@@ -1608,7 +1616,7 @@ pub struct SessionRecord {
     /// runs nothing until the person writes. Absent on every other session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub side_job: bool,
-    /// The Operator's own session: one per Mac, hosted with no repository, no slot and no Manifest, which
+    /// The Operator's own session: one for each project, hosted with no repository, no slot and no Manifest, which
     /// Bridge keeps out of the Jobs list. Absent on every other session.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub operator: bool,

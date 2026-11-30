@@ -34,6 +34,28 @@ pub(crate) fn settings() -> SettingsList {
 }
 
 impl Settings for FakeDaemon {
+    async fn get_vitals(&self, span: Option<String>) -> Result<ipc::Vitals, Refusal> {
+        let span = match span.as_deref() {
+            None => ipc::VitalsSpan::Hour,
+            Some(said) => ipc::VitalsSpan::named(said).ok_or_else(|| {
+                Refusal::Unacceptable(ipc::WireError::raised("fleet.vitals_span", format!("`{said}` is not a span"), crate::tests::shapes::run_id()))
+            })?,
+        };
+        Ok(ipc::Vitals {
+            span,
+            readings: Vec::new(),
+            cores: 18,
+            memory_gb: None,
+            limits: settings().settings,
+            gate: ipc::VitalsGate { short: None, while_short: 1 },
+            changes: Vec::new(),
+        })
+    }
+
+    async fn change_limit(&self, _caller: Option<crate::Caller>, _change: ipc::ChangeLimit) -> Result<ipc::LimitChanged, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.not_a_limit", "the fake logs no change".to_string(), crate::tests::shapes::run_id())))
+    }
+
     async fn get_phone(&self) -> Result<ipc::PhoneGateway, Refusal> {
         Ok(ipc::PhoneGateway { on: false, port: 8443, listening: false, why: None })
     }

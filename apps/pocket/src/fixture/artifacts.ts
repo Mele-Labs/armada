@@ -4,7 +4,13 @@
 // with the kit's own script, so its vote posts to the phone as it does on a Mac.
 
 import { readFileSync } from "node:fs";
-import type { JobArtifact, ThreadReadyToTry } from "../wire";
+import type {
+  Attachment,
+  JobArtifact,
+  PrototypePictures,
+  ThreadReadyToTry,
+  WaitingItem,
+} from "../wire";
 
 export const PARTS_JOB = "f2";
 export const STEP_BAR = "sketch:Step bar";
@@ -416,5 +422,129 @@ export function tryCard(now: number): ThreadReadyToTry {
     words: "Show each Job's steps, so I can see where it is at a glance.",
     in_build: true,
     state: "open",
+  };
+}
+
+/** A second Job's open Ready to try card, so To review has two Jobs to try in one card: the `rv` Job's, with its item. */
+export const TRY_TO_REVIEW = "try:armada/pocket-to-review@28ecff5d1bcd1e481a2db9e0c3f26d9828ac2ec5";
+export function toReviewTry(now: number): {
+  card: ThreadReadyToTry;
+  item: WaitingItem;
+} {
+  return {
+    card: {
+      id: TRY_TO_REVIEW,
+      at: at(now, 2),
+      offered_at: at(now, 2),
+      branch: "armada/pocket-to-review",
+      tip: "28ecff5d1bcd1e481a2db9e0c3f26d9828ac2ec5",
+      about: "Pocket opens on To review, every Job's asks answered in place",
+      look: "Open Armada on the phone: it opens on To review.",
+      steps: [
+        {
+          say: "Press Refresh preview on your Mac",
+          act: "refresh_preview",
+        },
+      ],
+      in_build: true,
+      state: "open",
+    },
+    item: {
+      id: TRY_TO_REVIEW,
+      text: "Try: Pocket opens on To review",
+      since: at(now, 2),
+      source: "ready_to_try",
+    },
+  };
+}
+
+/** A sketch a Job made with `show_prototype`: one prototype part, its scene and fixtures, which only a Mac can run. */
+export const UAT_ROUND = "sketch:UAT round in Bridge";
+export const UAT_SCENE = "uat-round.html";
+
+/** The states the Mac draws of `UAT_ROUND`, once it has drawn them. */
+export const UAT_DRAWN: PrototypePictures = {
+  drawn: "drawn",
+  states: [
+    {
+      id: "first-case",
+      title: "First case",
+      says: "The round opens on its first case, nothing marked yet.",
+      width: 1280,
+      height: 800,
+    },
+    {
+      id: "marked",
+      title: "Case marked",
+      says: "A failed case carries the tester's note.",
+      width: 1280,
+      height: 800,
+    },
+    {
+      id: "summary",
+      title: "Round summary",
+      width: 1280,
+      height: 800,
+    },
+  ],
+};
+
+export function uatRound(now: number): {
+  artifact: JobArtifact;
+  attachment: Attachment;
+} {
+  return {
+    artifact: {
+      id: UAT_ROUND,
+      title: "UAT round in Bridge",
+      form: "sketch",
+      revisions: [
+        {
+          number: 1,
+          at: at(now, 5),
+          by: "agent",
+          form: "sketch",
+        },
+      ],
+      state: "asking",
+      item: UAT_ROUND,
+      parts: [
+        {
+          kind: "prototype",
+          scene: UAT_SCENE,
+          markup: '<main data-scene="uat-round"><h1>UAT round</h1></main>',
+          fixtures: [
+            {
+              name: "cases.json",
+              text: '[{"id":"c1","title":"Sign in"}]',
+            },
+          ],
+          id: UAT_SCENE,
+          asks: true,
+          state: "open",
+          revision: 1,
+          drawn: "uat-round-1",
+          added: at(now, 5),
+        },
+      ],
+    },
+    // Fleet's ledger keeps a prototype as a sketch whose scene draws nothing.
+    attachment: {
+      kind: "artifact",
+      target: UAT_ROUND,
+      state: "standing",
+      detail: {
+        form: "sketch",
+        title: "UAT round in Bridge",
+        scene: JSON.stringify({
+          nodes: [],
+          edges: [],
+        }),
+        asked: "true",
+        drawn: "uat-round-1",
+      },
+      since: at(now, 5),
+      changed_at: at(now, 5),
+    },
   };
 }

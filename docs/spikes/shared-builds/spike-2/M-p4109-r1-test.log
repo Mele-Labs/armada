@@ -1,0 +1,184 @@
+# load_before  18.49 30.73 31.21 
+# start 1795882230.145 tree=a6998f87dc4aceee93c9f42229c560f19a86da31 base=5a0c99c26f attempt=1
+# run_started 1795882230.957
+# ended 1795882404.280
+# exit 101
+# load_after  12.28 22.82 27.80 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:tests|tests::fake::sessions|tests::to_review)(::|$)/) -p api -p fleet
+  touched tests tests::fake::sessions tests::to_review in -p api -p fleet
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/adapters)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/api)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/testkit)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/pocket)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/fleet)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/fleet/src/session_host/to_review.rs:229:46
+    |
+229 |         let subs = self.store().lock().await.sub_projects(project.as_deref(), false).map_err(|why| self.ledger_fault(why))?;
+    |                                              ^^^^^^^^^^^^                     ----- unexpected argument #2 of type `bool`
+    |
+note: method defined here
+   --> crates/store/src/sub_projects.rs:47:12
+    |
+ 47 |     pub fn sub_projects(&self, project: Option<&str>) -> Result<Vec<KeptSubProject>, WriteError> {
+    |            ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+229 -         let subs = self.store().lock().await.sub_projects(project.as_deref(), false).map_err(|why| self.ledger_fault(why))?;
+229 +         let subs = self.store().lock().await.sub_projects(project.as_deref()).map_err(|why| self.ledger_fault(why))?;
+    |
+
+error[E0599]: no variant, associated function, or constant named `GoalMet` found for enum `ipc::WaitingSource` in the current scope
+  --> crates/fleet/src/session_host/to_review.rs:41:24
+   |
+41 |         WaitingSource::GoalMet => Kind::GoalMet,
+   |                        ^^^^^^^ variant, associated function, or constant not found in `ipc::WaitingSource`
+
+error[E0599]: no variant, associated function, or constant named `GoalMet` found for enum `ipc::WaitingSource` in the current scope
+   --> crates/fleet/src/session_host/to_review.rs:111:26
+    |
+111 |         | WaitingSource::GoalMet => Answer::AnswerWaiting,
+    |                          ^^^^^^^ variant, associated function, or constant not found in `ipc::WaitingSource`
+
+error[E0609]: no field `orchestrator` on type `&KeptSubProject`
+   --> crates/fleet/src/session_host/to_review.rs:131:36
+    |
+131 |     subs.iter().position(|sub| sub.orchestrator.as_deref() == Some(id) || sub.jobs.iter().any(|one| one == id)).or_else(|| {
+    |                                    ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `project`, `name`, `jobs`, `features`, `started_at`
+
+error[E0609]: no field `goal` on type `&KeptSubProject`
+   --> crates/fleet/src/session_host/to_review.rs:138:80
+    |
+138 |     ToReviewSubProject { id: sub.id.clone(), name: sub.name.clone(), goal: sub.goal.clone() }
+    |                                                                                ^^^^ unknown field
+    |
+    = note: available fields are: `id`, `project`, `name`, `jobs`, `features`, `started_at`
+
+error[E0560]: struct `ipc::WaitingItem` has no field named `goal_met`
+  --> crates/fleet/src/tests/to_review.rs:37:9
+   |
+37 |         goal_met: None,
+   |         ^^^^^^^^ `ipc::WaitingItem` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `KeptSubProject` has no field named `goal`
+  --> crates/fleet/src/tests/to_review.rs:62:9
+   |
+62 |         goal: format!("Goal of {id}"),
+   |         ^^^^ `KeptSubProject` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `KeptSubProject` has no field named `orchestrator`
+  --> crates/fleet/src/tests/to_review.rs:65:9
+   |
+65 |         orchestrator: None,
+   |         ^^^^^^^^^^^^ `KeptSubProject` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `KeptSubProject` has no field named `not_yet_at`
+  --> crates/fleet/src/tests/to_review.rs:67:9
+   |
+67 |         not_yet_at: None,
+   |         ^^^^^^^^^^ `KeptSubProject` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0560]: struct `KeptSubProject` has no field named `ended_at`
+  --> crates/fleet/src/tests/to_review.rs:68:9
+   |
+68 |         ended_at: None,
+   |         ^^^^^^^^ `KeptSubProject` does not have this field
+   |
+   = note: all struct fields are already assigned
+
+error[E0599]: no variant, associated function, or constant named `GoalMet` found for enum `ipc::WaitingSource` in the current scope
+   --> crates/fleet/src/tests/to_review.rs:165:74
+    |
+165 | ...goal_met:s2", Source::GoalMet, Some((Act::Answer, "goal_met:s2")), &["Agree", "Not yet"], 1, "2026-11-20T11:00:00Z")]),
+    |                          ^^^^^^^ variant, associated function, or constant not found in `ipc::WaitingSource`
+
+error[E0609]: no field `orchestrator` on type `KeptSubProject`
+   --> crates/fleet/src/tests/to_review.rs:168:12
+    |
+168 |     second.orchestrator = Some("orchestrates".into());
+    |            ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `project`, `name`, `jobs`, `features`, `started_at`
+
+error[E0560]: struct `StartSubProject` has no field named `goal`
+   --> crates/fleet/src/tests/to_review.rs:216:96
+    |
+216 | ...hop.clone(), name: "Rank votes".into(), goal: "Votes rank takes".into(), jobs: vec![grouped.clone()] })
+    |                                            ^^^^ `StartSubProject` does not have this field
+    |
+    = note: all struct fields are already assigned
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+Some errors have detailed explanations: E0061, E0560, E0599, E0609.
+For more information about an error, try `rustc --explain E0061`.
+warning: `fleet` (lib test) generated 6 warnings
+error: could not compile `fleet` (lib test) due to 13 previous errors; 6 warnings emitted
+error: command `/opt/homebrew/bin/cargo '--color=auto' test --no-run --message-format json-render-diagnostics --package api --package fleet` exited with code 101
+test failed, exit 101
+      174.09 real       147.54 user         8.61 sys
+          9926623232  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              986270  page reclaims
+              147432  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  23  messages received
+                   6  signals received
+                1861  voluntary context switches
+              218454  involuntary context switches
+          1233974273  instructions retired
+           521842658  cycles elapsed
+            14303952  peak memory footprint

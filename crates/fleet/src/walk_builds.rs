@@ -1,9 +1,14 @@
 //! A native walk built from the Job's own commit, so the screen he is asked about is the one the
 //! Job made. `docs/concepts/session/showing-a-window.md`, *A native walk*.
 //!
-//! **One warm tree per repository**, a detached `git worktree` under Fleet's support folder
-//! checked out at each commit in turn, and its `target` first cloned from the preview checkout's so
-//! the first build compiles the Job's crates and not the world's. **One build at a time across
+//! **What a build runs is the repository's own `walks:`** (`config::Walks`), read from the Manifest
+//! Fleet serves it under: the native Bridge is one declaration of it, and another repository's app
+//! is built, listed, opened and pictured the same way.
+//!
+//! **One warm tree per Job**, a detached `git worktree` under Fleet's support folder checked out
+//! at each of that Job's commits in turn, so a build compiles only what the Job changed since its
+//! last. The folder `walks.seed` names is first cloned from the preview
+//! checkout's so the first build compiles the Job's crates and not the world's. **One build at a time across
 //! Fleet**, in a queue that keeps one ask for each Job and address: a newer commit replaces a queued
 //! older one. The compilers carry the Job's `ARMADA_SESSION`, so a loaded machine holds them in the
 //! turns `crate::build_turns` takes.
@@ -20,22 +25,20 @@ use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
+use config::Walks;
 use ipc::{SessionRow, WalkBuild, WalkBuildState};
 
 use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
 
-/// Under Fleet's support folder: `<repository key>/tree` and `<repository key>/bins/<commit>`.
+/// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub(crate) const DIR: &str = "walk-builds";
 
-/// How many builds of a repository are kept.
+/// How many builds of a repository are kept, and how many Jobs' trees.
 const KEPT: usize = 3;
 
-/// The native Bridge's binary, as cargo names it.
-pub(crate) const BINARY: &str = "bridge-native";
-
-/// Where cargo puts it under a tree.
-const BUILT: &str = "crates/bridge-native/target/release/bridge-native";
+/// What a repository with no `walks:` is told: one sentence, naming the field.
+pub(crate) const NO_WALKS: &str = "a native walk needs `walks:` in this repository's armada.yml, and it declares none";
 
 /// What a build may take, held turns included: a cold build on a loaded machine is long.
 const BUDGET: Duration = Duration::from_secs(90 * 60);
@@ -45,29 +48,27 @@ fn root_of(home: &str, key: &str) -> PathBuf {
     crate::runtime::support_dir(home).join(DIR).join(key)
 }
 
+/// The file name a build's program is kept under: the one `walks.binary` ends in.
+fn kept_name(walks: &Walks) -> &str {
+    Path::new(walks.binary()).file_name().and_then(|name| name.to_str()).unwrap_or("walk")
+}
+
 /// The binary of `commit`'s build, where it is kept.
-pub(crate) fn binary_of(home: &str, key: &str, commit: &str) -> PathBuf {
-    root_of(home, key).join("bins").join(commit).join(BINARY)
+pub(crate) fn binary_of(home: &str, key: &str, commit: &str, walks: &Walks) -> PathBuf {
+    root_of(home, key).join("bins").join(commit).join(kept_name(walks))
+}
+
+/// A declared command as the words to run, **split first and filled after**, so a value holding a
+/// space is still one word. Each `${name}` in `given` is replaced by its value.
+pub(crate) fn words_of(command: &str, given: &[(&str, &str)]) -> Result<Vec<String>, String> {
+    let (program, args) = checks_runner::split(command).ok_or_else(|| "a command in `walks:` of armada.yml is empty".to_string())?;
+    let fill = |word: String| given.iter().fold(word, |word, (name, value)| word.replace(&format!("${{{name}}}"), value));
+    Ok(std::iter::once(program).chain(args).map(fill).collect())
 }
 
 /// A repository's name for a folder: its Manifest's id, with anything a path would read as more kept out.
 pub(crate) fn key_of(manifest: &str) -> String {
     manifest.chars().map(|one| if one.is_ascii_alphanumeric() || one == '-' || one == '_' { one } else { '_' }).collect()
-}
-
-/// The command that builds a tree, run in it. **A value, so a test builds with a script.**
-#[derive(Clone, Debug)]
-pub(crate) struct Program {
-    pub(crate) program: String,
-    pub(crate) args: Vec<String>,
-}
-
-impl Program {
-    /// The native Bridge as a restart builds it: incremental, which the shipped app is not.
-    fn cargo() -> Program {
-        let words = ["build", "--release", "--manifest-path", "crates/bridge-native/Cargo.toml", "--target-dir", "crates/bridge-native/target"];
-        Program { program: "cargo".into(), args: words.map(String::from).to_vec() }
-    }
 }
 
 /// Where a Job's commit is, and where its repository's builds are kept.
@@ -76,8 +77,10 @@ pub(crate) struct Place {
     pub(crate) key: String,
     /// The Job's slot: git runs there, so the tree is a worktree of the Job's own repository.
     pub(crate) slot: PathBuf,
-    /// The checkout whose `target` seeds a new tree's.
+    /// The checkout whose `walks.seed` folder seeds a new tree's.
     pub(crate) preview: PathBuf,
+    /// How this repository's walks are built, as its Manifest declares them.
+    pub(crate) walks: Walks,
 }
 
 /// One build asked for: the Job's walk at one commit.
@@ -104,13 +107,12 @@ struct Queue {
 /// leaves a walk reading Building with nothing building it.
 pub(crate) struct WalkBuilds {
     queue: Mutex<Queue>,
-    program: Mutex<Program>,
     resumed: std::sync::atomic::AtomicBool,
 }
 
 impl Default for WalkBuilds {
     fn default() -> WalkBuilds {
-        WalkBuilds { queue: Mutex::default(), program: Mutex::new(Program::cargo()), resumed: std::sync::atomic::AtomicBool::new(false) }
+        WalkBuilds { queue: Mutex::default(), resumed: std::sync::atomic::AtomicBool::new(false) }
     }
 }
 
@@ -166,15 +168,6 @@ impl WalkBuilds {
         let queue = self.queue.lock().expect("not poisoned");
         queue.running.is_some() || !queue.waiting.is_empty()
     }
-
-    #[cfg(test)]
-    pub(crate) fn built_by(&self, program: Program) {
-        *self.program.lock().expect("not poisoned") = program;
-    }
-
-    fn program(&self) -> Program {
-        self.program.lock().expect("not poisoned").clone()
-    }
 }
 
 /// `git <args>` in `at`, at utility priority; its trimmed output, or what it said where it failed.
@@ -197,22 +190,31 @@ pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
     git(slot, &["rev-parse", "HEAD"])
 }
 
-/// The repository's tree at `commit`, made as a worktree the first time. **A new tree's `target` is
-/// an APFS clone of the preview checkout's**, where it has one: a clone costs no copying, and what it
-/// holds of the dependencies is not built again.
-fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    let tree = root.join("tree");
+/// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
+/// [`KEPT`] used last: one tree shared by every Job compiled the whole difference between two Jobs'
+/// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
+/// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
+/// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
+fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    let trees = root.join("trees");
+    let tree = trees.join(key_of(job));
     if tree.join(".git").exists() {
         git(&tree, &["checkout", "--detach", "--force", "--quiet", commit])?;
+        // Its age is when it was used last, which is what pruning reads.
+        let _ = std::fs::File::open(&tree).and_then(|dir| dir.set_modified(std::time::SystemTime::now()));
         return Ok(tree);
     }
-    std::fs::create_dir_all(root).map_err(|why| format!("{} could not be made: {why}", root.display()))?;
+    std::fs::create_dir_all(&trees).map_err(|why| format!("{} could not be made: {why}", trees.display()))?;
     let _ = std::fs::remove_dir_all(&tree);
+    // The tree every Job shared, before each had its own.
+    let _ = std::fs::remove_dir_all(root.join("tree"));
+    pruned(&trees, &key_of(job));
     let held = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
     git(&place.slot, &["worktree", "add", "--detach", "--force", &held, commit])?;
-    let seed = place.preview.join("crates/bridge-native/target");
-    let into = tree.join("crates/bridge-native/target");
+    let Some(folder) = place.walks.seed() else { return Ok(tree) };
+    let seed = place.preview.join(folder);
+    let into = tree.join(folder);
     if seed.is_dir() && !into.exists() {
         // A volume that cannot clone leaves the tree to build cold, which is slow and not wrong.
         let _ = std::fs::create_dir_all(into.parent().expect("inside the tree"));
@@ -225,8 +227,8 @@ fn tree_at(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> 
 
 /// [`tree_at`] for a test of it.
 #[cfg(test)]
-pub(crate) fn tree_at_for_test(root: &Path, place: &Place, commit: &str) -> Result<PathBuf, String> {
-    tree_at(root, place, commit)
+pub(crate) fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    tree_at(root, place, job, commit)
 }
 
 /// [`pruned`] for a test of it.
@@ -235,7 +237,7 @@ pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
     pruned(bins, just);
 }
 
-/// Keep the newest [`KEPT`] builds of a repository, and `just` whatever its age.
+/// Keep the newest [`KEPT`] builds or trees of a repository, and `just` whatever its age.
 fn pruned(bins: &Path, just: &str) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
@@ -270,6 +272,7 @@ where
             .repositories()
             .serving(&hosting.manifest_id)
             .ok_or_else(|| "this Job's repository is not served, so there is nothing to build it from".to_string())?;
+        let walks = served.manifest().walks().cloned().ok_or_else(|| NO_WALKS.to_string())?;
         let slot = PathBuf::from(Self::directory_of(&served, &hosting));
         let commit = tokio::task::spawn_blocking({
             let slot = slot.clone();
@@ -278,7 +281,24 @@ where
         .await
         .map_err(|why| why.to_string())??;
         let preview = Path::new(served.root()).join(".armada/preview");
-        Ok((Place { key: key_of(&hosting.manifest_id), slot, preview }, commit))
+        Ok((Place { key: key_of(&hosting.manifest_id), slot, preview, walks }, commit))
+    }
+
+    /// The `walks:` the repository a Job belongs to declares, or `None` where it is not served or declares none.
+    pub(crate) fn walks_declared(&self, manifest_id: &str) -> Option<Walks> {
+        self.repositories().serving(manifest_id)?.manifest().walks().cloned()
+    }
+
+    /// Why a native walk cannot be shown for this Job's repository, or `None`: it is served and
+    /// declares no `walks:`, or the walk has takes and `walks.take` is not declared. **A Job whose
+    /// repository is not served is left to the build's own answer**, which says why on the row.
+    pub(crate) async fn walks_refused(&self, session: &str, takes: bool) -> Option<&'static str> {
+        let (_, hosting) = self.session_and_hosting(session).await.ok()?;
+        match self.repositories().serving(&hosting.manifest_id)?.manifest().walks() {
+            None => Some(NO_WALKS),
+            Some(walks) if takes && walks.take().is_none() => Some("this repository's armada.yml declares no `walks.take`, so its native walks have no takes"),
+            Some(_) => None,
+        }
     }
 
     /// The build to write on a walk's row now, and the ask that makes it, **to queue once the row
@@ -331,16 +351,23 @@ where
 
     /// Every open native walk of the Job whose build is not of the commit its slot stands on now is
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
-    /// no Job has to ask for a walk to be built again after it commits.
+    /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
+    /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
     pub(crate) async fn walk_builds_moved(&self, session: &str) {
         let Ok(rows) = self.rows_of(session).await else { return };
-        let open: Vec<String> = rows
-            .iter()
-            .filter_map(|row| match row {
-                SessionRow::Window { url, ended_at: None, build: Some(build), .. } if !build.commit.is_empty() => Some(url.clone()),
-                _ => None,
-            })
-            .collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut open: Vec<String> = Vec::new();
+        for row in rows.iter().rev() {
+            let SessionRow::Window { url, ended_at, build, .. } = row else { continue };
+            if !seen.insert(url.as_str()) {
+                continue;
+            }
+            if let (None, Some(build)) = (ended_at, build) {
+                if !build.commit.is_empty() {
+                    open.push(url.clone());
+                }
+            }
+        }
         if open.is_empty() {
             return;
         }
@@ -415,9 +442,9 @@ where
         }
         let short = ask.commit.get(..7).unwrap_or(&ask.commit).to_string();
         let result = match self.walk_compiled(ask).await {
-            Ok(binary) => match crate::native_walks::walks_of(&binary).await {
+            Ok(binary) => match crate::native_walks::walks_listed(&ask.place.walks, &binary).await {
                 Ok(known) => match names.iter().find(|name| !known.contains(name)) {
-                    Some(name) => Err(format!("the build of {short} has no walk named {name}: add its walk file to crates/bridge-native and commit it")),
+                    Some(name) => Err(format!("the build of {short} has no walk named {name}: add the walk to the app and commit it")),
                     None => Ok(()),
                 },
                 Err(why) => Err(why),
@@ -445,29 +472,30 @@ where
     /// The binary of the ask's commit: kept already, or built in the repository's tree and copied out.
     pub(crate) async fn walk_compiled(&self, ask: &Ask) -> Result<PathBuf, String> {
         let home = self.host().home.clone();
-        let binary = binary_of(&home, &ask.place.key, &ask.commit);
+        let walks = &ask.place.walks;
+        let binary = binary_of(&home, &ask.place.key, &ask.commit, walks);
         if binary.is_file() {
             return Ok(binary);
         }
         let root = root_of(&home, &ask.place.key);
-        let (place, commit) = (ask.place.clone(), ask.commit.clone());
+        let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();
-            move || tree_at(&root, &place, &commit)
+            move || tree_at(&root, &place, &job, &commit)
         })
         .await
         .map_err(|why| why.to_string())??;
-        let program = self.walk_builds().program();
+        let mut words = words_of(walks.build(), &[])?.into_iter();
+        let program = words.next().expect("a command has a program");
         let env = [
             ("PATH".to_string(), self.host().path.clone()),
             ("HOME".to_string(), home),
-            ("CARGO_PROFILE_RELEASE_INCREMENTAL".to_string(), "true".to_string()),
             // What a loaded machine reads to hold this Job's compilers in their turn.
             (Holder::SESSION_ENV.to_string(), ask.session.clone()),
         ];
         let attempt = checks_runner::run_words(
-            program.program,
-            program.args,
+            program,
+            words.collect(),
             &tree,
             BUDGET,
             checks_runner::Writing::Nowhere,
@@ -480,13 +508,13 @@ where
         if attempt.exit != verification::Exit::Code(0) {
             return Err(format!("the build failed ({:?}): {}", attempt.exit, tail_of(&attempt.output.stderr, &attempt.output.stdout)));
         }
-        let made = tree.join(BUILT);
+        let made = tree.join(walks.binary());
         let bins = root.join("bins");
         let held = bins.join(&ask.commit);
         std::fs::create_dir_all(&held).map_err(|why| format!("{} could not be made: {why}", held.display()))?;
         // Written under another name and moved in, so a binary is never seen half copied.
-        let partial = held.join(format!("{BINARY}.partial"));
-        std::fs::copy(&made, &partial).map_err(|why| format!("the build left no native Bridge at {}: {why}", made.display()))?;
+        let partial = held.join(format!("{}.partial", kept_name(walks)));
+        std::fs::copy(&made, &partial).map_err(|why| format!("the build left no program at {}: {why}", made.display()))?;
         std::fs::rename(&partial, &binary).map_err(|why| format!("{} could not be kept: {why}", binary.display()))?;
         pruned(&bins, &ask.commit);
         Ok(binary)

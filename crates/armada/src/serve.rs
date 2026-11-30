@@ -107,12 +107,15 @@ fn model_at(name: String, effort: String) -> Result<Model, Box<dyn Error>> {
 /// How often the pool is looked at for tokens a killed build took with it.
 const BUILD_SLOTS_LOOK: Duration = Duration::from_secs(15);
 
-fn start_build_slots(machine: &std::path::Path) {
+/// The machine's one pool of compiler jobs, `kept_back` fewer than the cores, and the handle Fleet resizes it through
+/// when `limits.compilerCoresKeptBack` is saved. `None` where it could not be made.
+fn start_build_slots(machine: &std::path::Path, kept_back: u32) -> Option<checks_runner::CompilerPool> {
     let cores = std::thread::available_parallelism().map_or(2, |cores| cores.get() as u32);
-    match checks_runner::BuildSlots::open(&machine.join("build-slots.fifo"), cores) {
+    match checks_runner::BuildSlots::open(&machine.join("build-slots.fifo"), cores, kept_back) {
         Ok(slots) => {
-            println!("build slots: {cores} compiler jobs for the machine");
+            println!("build slots: {} compiler jobs for the machine's {cores} cores", slots.size());
             checks_runner::offer(slots.flags());
+            let sizing = slots.sizing();
             checks_runner::keep(slots, BUILD_SLOTS_LOOK, |done| {
                 eprintln!(
                     "build slots: {} free, {} restored, {} trimmed{}",
@@ -122,8 +125,12 @@ fn start_build_slots(machine: &std::path::Path) {
                     if done.recreated { ", fifo recreated" } else { "" }
                 );
             });
+            Some(sizing)
         }
-        Err(why) => eprintln!("build slots: not made, builds keep their own width: {why}"),
+        Err(why) => {
+            eprintln!("build slots: not made, builds keep their own width: {why}");
+            None
+        }
     }
 }
 
@@ -199,7 +206,7 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     // Check and seed warm-up Fleet spawns from here takes its compiler jobs
     // from this one pool. A Fleet that cannot make it builds as it did, at a
     // width each, and says so.
-    start_build_slots(&machine);
+    let compilers = start_build_slots(&machine, whole(early.now().get(keys::COMPILER_CORES_KEPT_BACK)));
     let mut store = Store::open(&machine.join(STORE_FILE))?;
     if !store.unknown_migrations().is_empty() {
         println!(
@@ -225,11 +232,6 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
     }
     let at_start = settings.at_start().clone();
     let turn_interval = Duration::from_millis(u64::from(whole(at_start.get(keys::TURN_INTERVAL_MS))));
-    let sweep_interval = at_start.get(keys::BUILD_SWEEP_SECONDS);
-    let trim = adapters::leasing::Trim {
-        older_than: days(at_start.get(keys::SLOT_BUILD_TRIM_AFTER_DAYS)),
-        ceiling_bytes: u64::from(whole(at_start.get(keys::SLOT_BUILD_CEILING_GIB))) * 1024 * 1024 * 1024,
-    };
 
     // One range for every claim on this machine — a Job's span, the main
     // checkout's, and this one. Its ceiling is detected from the platform's
@@ -290,6 +292,10 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         },
     }));
     fleet.switching_phone_with(Arc::clone(&phone) as Arc<dyn fleet::phone::PhoneSwitch>);
+    // The compiler pool, resized from here on when its setting is saved.
+    if let Some(compilers) = compilers {
+        fleet.pooling_compilers_with(compilers);
+    }
     phone.start_if_marked();
     // Kit's pieces on this Mac, which cross to his other Macs over the link.
     fleet.sharing_home_with(fleet::home::HomeFittings {
@@ -469,7 +475,9 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
                 |said| eprintln!("  {said}"),
             );
             // Build output, trimmed in every checkout of each served repository and reclaimed when the disk runs short.
-            fleet.keep_sweeping(sweep_interval, trim, |said| eprintln!("{said}"));
+            fleet.keep_sweeping(|said| eprintln!("{said}"));
+            // The Vitals page's reading of the machine, every `timeouts.resourcePollSeconds`, kept a day.
+            fleet::vitals::keep_reading_vitals(Arc::clone(&fleet));
             fleet::keep_ending_orphans(fleet::orphans::EVERY, |said| eprintln!("{said}"));
             reconciliation.finished();
             // After every loop that moves a Job runs and commands are let through, so a Job whose
@@ -677,9 +685,10 @@ fn assemble(
     let retro_model = model_at(shipped.get(keys::MODELS_RETRO), String::new())?;
     // One client for every forge call Fleet makes, so they share its connections.
     let forge = ApiForge::new();
-    // A provider no tracker here answers to is looked up among the machine's tracker mods.
+    // A provider no tracker here answers to is looked up among the machine's tracker mods, then the built-in ones.
     let mod_switches = fleet::mods::ModSwitches::default();
-    let trackers = forge.trackers().taught_by(Arc::new(fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone())));
+    let tracker_mods = fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone()).with_built_ins(fleet::mods::BuiltIns::compiled());
+    let trackers = forge.trackers().taught_by(Arc::new(tracker_mods));
     let fleet = Fleet::assembled(Fittings {
         store,
         harness: agent,
@@ -795,6 +804,8 @@ fn assemble(
         },
         // A project's metric tokens: one keychain item per tool, never in a file.
         metric_tokens: Arc::new(adapters::KeychainSecrets::metric_tokens_in_default_keychain()),
+        // A feature's picture: Playwright's headless shell, or the kept native Bridge's walk check.
+        capture: Arc::new(fleet::picture_capture::Headless),
     });
     Ok(fleet)
 }

@@ -7,7 +7,7 @@ use crate::{
     decode, encode, AppliedLifecycle, AppliedRule, Cursor, Delivered, Event, HeldInstance, InstanceLink, InstanceMove,
     InstanceStanding, Instant, JobLifecycles, LifecycleDefinition, LifecycleRule, LifecycleStateDefinition,
     LifecycleTransition, ManifestId, ActKindDefault, AutonomyLayer, RepositoryAutonomy, PieceKept, PieceLeftOut, PieceRank, PieceScope, RepositoryLifecycleRules,
-    RepositoryLifecycles, RuleAct, RuleActReading, RuleAmong, RuleCondition, RuleDoing, RuleOnFailure,
+    RepositoryLifecycles, RuleAct, RuleActReading, RuleNarrowing, RuleReviewTool, RuleAmong, RuleCondition, RuleDoing, RuleOnFailure,
     RuleTarget, RuleWhen, SessionId, StateReadFrom, StreamMessage,
 };
 
@@ -37,6 +37,15 @@ fn every_act() -> Vec<RuleAct> {
         RuleAct::RunCommand { command: "test".to_string() },
         RuleAct::RunSkill { skill: "review".to_string() },
         RuleAct::RunDrone { prompt: "look".to_string() },
+        RuleAct::RunReviewTools {
+            tools: vec![
+                RuleReviewTool { id: "risks".to_string(), only: RuleNarrowing::default() },
+                RuleReviewTool {
+                    id: "adversarial".to_string(),
+                    only: RuleNarrowing { workflows: vec!["feature".to_string()], paths: vec!["src/billing/**".to_string()], features: vec!["billing".to_string()] },
+                },
+            ],
+        },
     ]
 }
 

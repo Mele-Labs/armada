@@ -29,6 +29,18 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/limits/save",
     },
+    // The Vitals page: the machine's readings with the limits that hold it, and one limit changed by anyone,
+    // logged with who. Beside `/limits`, as a change is one of the same file's keys.
+    Route {
+        operation: "get_vitals",
+        method: "GET",
+        path: "/vitals",
+    },
+    Route {
+        operation: "change_limit",
+        method: "POST",
+        path: "/limits/change",
+    },
     // A person's Bridge preferences, `/limits`' shape one section over.
     Route {
         operation: "get_preferences",

@@ -11,7 +11,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{DispatchOn, JobDispatched, ManifestSummary, Projects, SessionList, StartSession};
+use ipc::{AnswerItems, DispatchOn, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -39,8 +39,16 @@ enum Ruling {
     RunInBody,
     /// A terminal run of a Job, the path's `:run_id`.
     RunInPath,
+    /// A project's catalog, the query's `project`: one the phone does not see is asked as a project that does not exist.
+    ProjectInQuery,
     /// The Jobs list, cut to the Jobs it sees.
     Jobs,
+    /// Every Job's asks, cut to the Jobs it sees.
+    ToReview,
+    /// The branches offered for the preview, cut to the Jobs it sees, and the Refresh row to what is left.
+    Offers,
+    /// Verdicts on items of several Jobs, each item's Job its `session_id`.
+    ItemsInBody,
     Manifests,
     Projects,
     /// A Job started here.
@@ -73,6 +81,11 @@ const ACTS: &[&str] = &[
     "/sessions/artifacts/vote",
     "/sessions/artifacts/seen",
     "/sessions/ready_to_try/answer",
+    "/sessions/judge",
+    "/sessions/judge/send",
+    "/sessions/judge/dismiss",
+    "/sessions/judge/read",
+    "/sessions/waiting/done",
 ];
 
 fn ruling(method: &Method, path: &str) -> Option<Ruling> {
@@ -88,11 +101,20 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/alerts" | "/events" | "/models" | "/plan_usage" | "/queued" | "/sessions/kept_styles" if get => Some(Ruling::Passes),
         // Only acts waiting for another Mac, which holds nothing but what it shared.
         "/queued/take_back" if post => Some(Ruling::Passes),
+        // Refresh preview moves this Mac's build, and the judge types are a repository's: neither names a Job.
+        "/fleet/build/change" if post => Some(Ruling::Passes),
+        "/judge_types/:repository" if get => Some(Ruling::Passes),
         "/sessions" if get => Some(Ruling::Jobs),
+        "/sessions/to_review" if get => Some(Ruling::ToReview),
+        "/fleet/build/offers" if get => Some(Ruling::Offers),
+        "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
+        // An Operator's card names no Job of its own: the To review list is already cut to the Jobs the phone sees.
+        "/operator/page/answer" if post => Some(Ruling::Passes),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
+        "/features" if get => Some(Ruling::ProjectInQuery),
         "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" if get => Some(Ruling::JobInQuery),
-        "/sessions/artifacts" | "/sessions/artifacts/page" if get => Some(Ruling::JobInQuery),
+        "/sessions/artifacts" | "/sessions/artifacts/page" | "/sessions/artifacts/prototype" | "/sessions/artifacts/prototype/picture" if get => Some(Ruling::JobInQuery),
         "/sessions/run/write" if post => Some(Ruling::RunInBody),
         "/sessions/run/:run_id/observe" if get => Some(Ruling::RunInPath),
         "/sessions/start" if post => Some(Ruling::Start),
@@ -106,6 +128,13 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
 #[derive(Deserialize)]
 struct NamesARun {
     run_id: String,
+}
+
+/// The field a catalog read names its project in.
+#[derive(Deserialize)]
+struct NamesAProject {
+    #[serde(default)]
+    project: Option<String>,
 }
 
 /// The fields a phone's act names its Job in.
@@ -145,6 +174,20 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 }
                 _ => next.run(request).await,
             }
+        }
+        Ruling::ProjectInQuery => {
+            let project = axum::extract::Query::<NamesAProject>::try_from_uri(request.uri()).ok().and_then(|query| query.0.project);
+            let seen = match &project {
+                Some(project) => served.daemon().project_for_phone(project).await,
+                // Without a project the route reads the caller's Job's, and the phone is no Job.
+                None => false,
+            };
+            if seen {
+                return next.run(request).await;
+            }
+            let (mut parts, body) = request.into_parts();
+            parts.uri = asking_project(&parts.uri, NO_JOB);
+            next.run(Request::from_parts(parts, body)).await
         }
         Ruling::JobInBody => {
             let (parts, body) = request.into_parts();
@@ -212,6 +255,83 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             }
             answer(StatusCode::OK, &SessionList { sessions }, served.run_id())
         }
+        Ruling::ToReview => match read::<ToReview>(next.run(request).await).await {
+            Some(Ok(mut list)) => {
+                for group in &mut list.groups {
+                    let mut items = Vec::with_capacity(group.items.len());
+                    for item in std::mem::take(&mut group.items) {
+                        if served.daemon().job_for_phone(item.job.id.as_str()).await {
+                            items.push(item);
+                        }
+                    }
+                    group.items = items;
+                }
+                list.groups.retain(|group| !group.items.is_empty());
+                answer(StatusCode::OK, &list, served.run_id())
+            }
+            Some(Err(as_said)) => as_said,
+            None => StatusCode::BAD_GATEWAY.into_response(),
+        },
+        Ruling::Offers => match read::<PreviewOffers>(next.run(request).await).await {
+            Some(Ok(mut list)) => {
+                let mut offers = Vec::with_capacity(list.offers.len());
+                // Another Mac's offer is what that Mac shared, so it stays.
+                for offer in std::mem::take(&mut list.offers) {
+                    if offer.mac.is_some() || served.daemon().job_for_phone(offer.session_id.as_str()).await {
+                        offers.push(offer);
+                    }
+                }
+                let seen = |branch: &str| offers.iter().any(|offer| offer.branch == branch);
+                list.refresh = list.refresh.take().and_then(|mut refresh| {
+                    refresh.branches.retain(|branch| seen(branch));
+                    refresh.keeps.retain(|kept| seen(&kept.branch));
+                    (!refresh.branches.is_empty()).then_some(refresh)
+                });
+                list.offers = offers;
+                answer(StatusCode::OK, &list, served.run_id())
+            }
+            Some(Err(as_said)) => as_said,
+            None => StatusCode::BAD_GATEWAY.into_response(),
+        },
+        Ruling::ItemsInBody => {
+            let (parts, body) = request.into_parts();
+            let Ok(bytes) = to_bytes(body, MOST_READ).await else {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            };
+            // A body that does not read goes on, and the route refuses it as it refuses anyone's.
+            let Ok(said) = ipc::decode::<AnswerItems>("verdicts on items", &bytes) else {
+                return next.run(Request::from_parts(parts, Body::from(bytes))).await;
+            };
+            // Each Job it does not see is asked as a Job of its own that does not exist, so each item is refused as the
+            // route refuses an item of no Job, and the Job's own id put back.
+            let mut hidden: Vec<String> = Vec::new();
+            for one in &said.items {
+                let job = one.session_id.as_str().to_string();
+                if !hidden.contains(&job) && !served.daemon().job_for_phone(&job).await {
+                    hidden.push(job);
+                }
+            }
+            if hidden.is_empty() {
+                return next.run(Request::from_parts(parts, Body::from(bytes))).await;
+            }
+            let stand_in = |at: usize| format!("{:0>26}", at + 1);
+            let mut asked = String::from_utf8_lossy(&bytes).into_owned();
+            for (at, job) in hidden.iter().enumerate() {
+                asked = asked.replace(&format!("\"{job}\""), &format!("\"{}\"", stand_in(at)));
+            }
+            // A Job named some other way than the text replaced is not asked about at all.
+            let still = ipc::decode::<AnswerItems>("verdicts on items", asked.as_bytes())
+                .map(|said| said.items.iter().any(|one| hidden.iter().any(|job| job == one.session_id.as_str())))
+                .unwrap_or(true);
+            if still {
+                return StatusCode::NOT_FOUND.into_response();
+            }
+            let mut answered = next.run(Request::from_parts(parts, Body::from(asked))).await;
+            for (at, job) in hidden.iter().enumerate() {
+                answered = as_stand_in(answered, &stand_in(at), job).await;
+            }
+            answered
+        }
         Ruling::Manifests => match read::<Vec<ManifestSummary>>(next.run(request).await).await {
             Some(Ok(list)) => answer(StatusCode::OK, &served.daemon().manifests_for_phone(list).await, served.run_id()),
             Some(Err(as_said)) => as_said,
@@ -277,13 +397,25 @@ fn without_job(uri: &Uri) -> Uri {
     format!("{}?{}", uri.path(), asked.join("&")).parse().unwrap_or_else(|_| Uri::from_static("/"))
 }
 
+/// `uri` asking for project `project` in place of the one its query names, or with it where it names none.
+fn asking_project(uri: &Uri, project: &str) -> Uri {
+    let mut asked: Vec<String> = uri.query().unwrap_or_default().split('&').filter(|pair| !pair.is_empty() && pair.split_once('=').map_or(*pair, |(name, _)| name) != "project").map(str::to_string).collect();
+    asked.push(format!("project={project}"));
+    format!("{}?{}", uri.path(), asked.join("&")).parse().unwrap_or_else(|_| Uri::from_static("/"))
+}
+
 /// What a route answered for [`NO_JOB`], with `job` in its place.
 async fn as_no_job(answered: Response, job: &str) -> Response {
+    as_stand_in(answered, NO_JOB, job).await
+}
+
+/// What a route answered for `stand_in`, an id no Job has, with `job` in its place.
+async fn as_stand_in(answered: Response, stand_in: &str, job: &str) -> Response {
     let (mut parts, body) = answered.into_parts();
     let Ok(bytes) = to_bytes(body, MOST_READ).await else {
         return StatusCode::BAD_GATEWAY.into_response();
     };
-    let said = String::from_utf8_lossy(&bytes).replace(NO_JOB, job);
+    let said = String::from_utf8_lossy(&bytes).replace(stand_in, job);
     parts.headers.remove(header::CONTENT_LENGTH);
     Response::from_parts(parts, Body::from(said))
 }
@@ -309,7 +441,12 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/one"), Some(Ruling::JobInQuery));
         assert_eq!(ruling(&Method::GET, "/sessions/terminal/list"), Some(Ruling::JobInQuery));
         assert_eq!(ruling(&Method::POST, "/sessions/run/write"), Some(Ruling::RunInBody));
+        assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
+        assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
+        assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
+        assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
+        assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");
         assert_eq!(ruling(&Method::POST, "/sessions"), None);
     }
@@ -319,5 +456,13 @@ mod tests {
         let uri: Uri = "/sessions/shown?session_id=01SECRET&path=a.png".parse().unwrap();
         assert_eq!(query_job(&uri).as_deref(), Some("01SECRET"));
         assert_eq!(without_job(&uri).to_string(), format!("/sessions/shown?session_id={NO_JOB}&path=a.png"));
+    }
+
+    #[test]
+    fn a_hidden_project_is_asked_as_no_project_and_a_missing_one_is_added() {
+        let named: Uri = "/features?project=01SECRET&area=x".parse().unwrap();
+        assert_eq!(asking_project(&named, NO_JOB).to_string(), format!("/features?area=x&project={NO_JOB}"));
+        let bare: Uri = "/features".parse().unwrap();
+        assert_eq!(asking_project(&bare, NO_JOB).to_string(), format!("/features?project={NO_JOB}"));
     }
 }

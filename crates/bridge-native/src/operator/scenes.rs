@@ -17,6 +17,10 @@ pub struct MockFleet {
     pub fronted: usize,
     /// Words sent to the Operator, waiting on a scene to answer them.
     pub heard: Vec<(String, Option<String>)>,
+    /// Every talk as the page sent it, with the project and the Job it names to Fleet, for a test to read.
+    pub talks: Vec<ipc::operator_talk::TalkToOperator>,
+    /// The other projects' Operators: each session's record and thread, by its id. The first project's is `session` and `thread`.
+    pub others: std::collections::HashMap<String, (ipc::SessionRecord, JobThread)>,
     /// The files sent with the last words heard, which the thread echoes on his row as Fleet's does.
     pub heard_files: Vec<ipc::SentFile>,
     /// Every press, as the routes were asked, for a test to read.
@@ -41,6 +45,8 @@ pub struct MockFleet {
     pub session: Option<ipc::SessionRecord>,
     /// The page was emptied by a scene, so switching on again does not bring its cards back.
     pub quiet: bool,
+    /// Every press on a button of a card's form, for a test to read.
+    pub buttons: Vec<ipc::PressPageAction>,
     /// How many dispatches it has taken, which numbers what it answers with.
     taken: u32,
 }
@@ -102,6 +108,8 @@ impl MockFleet {
             thread: JobThread { items: Vec::new(), ..thread() },
             fronted: 0,
             heard: Vec::new(),
+            talks: Vec::new(),
+            others: std::collections::HashMap::new(),
             heard_files: Vec::new(),
             pressed: Vec::new(),
             refuse_switch: None,
@@ -114,7 +122,21 @@ impl MockFleet {
             dispatched: Vec::new(),
             session: Some(session("working")),
             quiet: false,
+            buttons: Vec::new(),
             taken: 0,
+        }
+    }
+
+    /// The thread of Operator session `id`: another project's where it is one, else the first project's.
+    pub fn thread_of(&self, id: &str) -> JobThread {
+        self.others.get(id).map_or_else(|| self.thread.clone(), |(_, thread)| thread.clone())
+    }
+
+    /// The record of Operator session `id`, where the mock holds one.
+    pub fn record_of(&self, id: &str) -> Option<ipc::SessionRecord> {
+        match self.others.get(id) {
+            Some((record, _)) => Some(record.clone()),
+            None => self.session.clone().filter(|record| record.id.as_str() == id),
         }
     }
 
@@ -370,8 +392,174 @@ impl MockFleet {
     }
 }
 
+/// A phone of Pocket's, drawn as boxes: its Jobs list, To review in the header where `head`, and in a tab bar where `tabs`.
+fn phone(head: bool, tabs: bool) -> String {
+    let mut nodes = vec![r#"{"id":"phone","kind":"box","x":0,"y":0,"w":200,"h":360,"title":"Pocket","color":"grey"}"#.to_string()];
+    nodes.push(r#"{"id":"jobs","kind":"box","x":16,"y":96,"w":168,"h":150,"title":"Jobs","color":"blue"}"#.into());
+    if head {
+        nodes.push(r#"{"id":"head","kind":"box","x":16,"y":40,"w":168,"h":40,"title":"To review","color":"amber"}"#.into());
+    }
+    if tabs {
+        nodes.push(r#"{"id":"tabs","kind":"box","x":16,"y":296,"w":168,"h":44,"title":"To review tab","color":"amber"}"#.into());
+    }
+    format!(r#"{{"nodes":[{}],"edges":[]}}"#, nodes.join(","))
+}
+
+/// The part a card's form names, as the Operator's session holds it.
+fn form(artifact: &str, id: &str, content: ipc::PartContent) -> ipc::ItemForm {
+    let part = ipc::ArtifactPart {
+        id: id.into(),
+        content,
+        asks: true,
+        state: ipc::PartState::Open,
+        revision: 1,
+        drawn: format!("{id}-1"),
+        added: ipc::Instant::carried("2026-11-11T14:30:00-05:00"),
+        answer: None,
+        question: None,
+    };
+    ipc::ItemForm { artifact: artifact.into(), part }
+}
+
+impl MockFleet {
+    /// Four cards come in front at 14:30, one in each way a card's body is drawn: a picture over its read with options under
+    /// it, takes that are its options, a table, and a card with no form. The ids, picture first.
+    pub fn forms(&mut self) -> Vec<String> {
+        let wires: [&[u8]; 4] = [
+            br#"{"id":"turn:60","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0060","text":"Ship the Pocket header as drawn?","since":"2026-11-11T14:30:00-05:00","source":"agent","act":{"kind":"answer","target":"card:0060"},"options":[{"label":"Ship it","description":"Lands today"},{"label":"Rework it","description":"About an hour"}]},"read":{"read":"To review sits in the header beside the Jobs list. One press opens it from any screen.","pick":"Ship it"},"raised_at":"2026-11-11T14:30:00-05:00","card":{"kind":"raise"}}"#,
+            br#"{"id":"turn:61","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0061","text":"Where does To review go in Pocket?","since":"2026-11-11T14:30:10-05:00","source":"agent","act":{"kind":"answer","target":"card:0061"},"options":[{"label":"Header","description":"One press from any screen"},{"label":"Tab bar","description":"A fourth tab"},{"label":"Both","description":"Two ways in"}]},"read":{"read":"The header keeps the tab bar at three. Both doubles the way in for one list.","pick":"Header"},"raised_at":"2026-11-11T14:30:10-05:00","card":{"kind":"raise"}}"#,
+            br#"{"id":"turn:62","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0062","text":"Rebase the slots behind main?","since":"2026-11-11T14:30:20-05:00","source":"agent","act":{"kind":"answer","target":"card:0062"},"options":[{"label":"Rebase them","description":"About 2 min each"},{"label":"Leave them","description":"Their Jobs rebase on landing"}]},"read":{"read":"None of them is building now.","pick":"Rebase them"},"raised_at":"2026-11-11T14:30:20-05:00","card":{"kind":"deal"}}"#,
+            br#"{"id":"turn:63","kind":"decision","manifest_id":"armada","repository":"armada","item":{"id":"card:0063","text":"Keep the Pocket Job on Opus?","since":"2026-11-11T14:30:30-05:00","source":"agent","act":{"kind":"answer","target":"card:0063"},"options":[{"label":"Keep Opus","description":"Its plan is half done"},{"label":"Move to Sonnet","description":"Cheaper, a new session"}]},"read":{"read":"It has used a third of the week's Opus. The rest of its plan is wire and tests.","pick":"Keep Opus"},"raised_at":"2026-11-11T14:30:30-05:00","card":{"kind":"deal"}}"#,
+        ];
+        let take = |id: &str, title: &str, head: bool, tabs: bool| ipc::PartTake { id: id.into(), title: title.into(), scene: Some(phone(head, tabs)) };
+        let forms = [
+            Some(form("Pocket header", "header", ipc::PartContent::Drawing { scene: phone(true, false) })),
+            Some(form("To review in Pocket", "where", ipc::PartContent::Takes { question: None, form: ipc::VoteForm::Pick, takes: vec![take("header", "Header", true, false), take("tabs", "Tab bar", false, true), take("both", "Both", true, true)], parts: Vec::new() })),
+            Some(form(
+                "Slots behind main",
+                "slots",
+                ipc::PartContent::Table {
+                    columns: vec!["Slot".into(), "Branch".into(), "Behind main".into()],
+                    rows: vec![
+                        vec!["slot-3".into(), "armada/pocket-wire".into(), "14 commits".into()],
+                        vec!["slot-7".into(), "armada/to-review-form".into(), "6 commits".into()],
+                        vec!["slot-11".into(), "armada/slot-meter".into(), "2 commits".into()],
+                    ],
+                },
+            )),
+            None,
+        ];
+        let mut ids = Vec::new();
+        for (at, (wire, form)) in wires.into_iter().zip(forms).enumerate() {
+            let Ok(mut turn) = ipc::decode::<OperatorTurnItem>("OperatorTurnItem", wire) else { continue };
+            if let Some(card) = turn.card.as_mut() {
+                card.form = form;
+            }
+            ids.push(turn.id.clone());
+            self.page.turn.insert(at, turn);
+        }
+        ids
+    }
+}
+
 impl Default for MockFleet {
     fn default() -> Self {
         MockFleet::new()
     }
 }
+
+/// The second project's Operator session, which answers in storefront.
+pub const STOREFRONT_SESSION: &str = "mock-op-storefront";
+
+impl MockFleet {
+    /// Each project has its own Operator: armada's Pilot in blue, storefront's Till in amber, each tagging what it holds. Till's
+    /// session runs beside Pilot's, with a thread of its own.
+    pub fn operators(&mut self) {
+        let settings = |name: &str, accent: &str| ipc::OperatorSettings {
+            on: true,
+            model: "opus".into(),
+            effort: "high".into(),
+            role: ipc::OperatorRole::Partner,
+            words: String::new(),
+            prompt: String::new(),
+            output_style: "default".into(),
+            tools: ipc::OperatorToolsSet::default().over(ipc::OperatorRole::Partner),
+            decisions: ipc::OperatorDecisions::Cards,
+            name: name.into(),
+            accent: Some(accent.into()),
+            acts: None,
+        };
+        let one = |project: &str, name: &str, accent: &str, session: &str| ipc::ProjectOperatorSettings {
+            project: project.into(),
+            project_name: project.into(),
+            settings: settings(name, accent),
+            set: ipc::OperatorSettingsSet::default(),
+            session_id: Some(ipc::SessionId::carried(session)),
+        };
+        let first = self.session.as_ref().map_or_else(|| "mock-op".to_string(), |record| record.id.as_str().to_string());
+        self.page.operators = vec![one("armada", "Pilot", PILOT, &first), one("storefront", "Till", TILL, STOREFRONT_SESSION)];
+        let tag = |project: &str| {
+            let (name, accent) = if project == "storefront" { ("Till", TILL) } else { ("Pilot", PILOT) };
+            Some(ipc::OperatorTag { project: project.into(), name: name.into(), accent: Some(accent.into()) })
+        };
+        for turn in self.page.turn.iter_mut() {
+            turn.operator = tag(if turn.repository.as_deref() == Some("storefront") { "storefront" } else { "armada" });
+        }
+        for (at, entry) in self.page.feed.iter_mut().enumerate() {
+            entry.operator = tag(if at % 2 == 1 { "storefront" } else { "armada" });
+        }
+        let mut record = session("watching");
+        record.id = ipc::SessionId::carried(STOREFRONT_SESSION);
+        record.title = Some("Operator storefront".into());
+        let thread = JobThread {
+            session_id: ipc::SessionId::carried(STOREFRONT_SESSION),
+            items: vec![row("sf-001", "2026-11-11T12:40:00-05:00", "you", "Is checkout's coupon fix in review yet?"), row("sf-002", "2026-11-11T12:40:30-05:00", "agent", "Yes. Its checks are green and the walk is waiting on you.")],
+            ..thread()
+        };
+        self.others.insert(STOREFRONT_SESSION.into(), (record, thread));
+        // storefront's main is red, and the card for it is Till's.
+        let red = br#"{"id":"turn:60","kind":"go_ahead","urgency":"urgent","manifest_id":"storefront","repository":"storefront","item":{"id":"red:storefront:9f2c1e0","text":"storefront's main is red at 9f2c1e0","since":"2026-11-11T13:01:00-05:00","source":"agent"},"read":{"read":"Nobody is on it. desktop_unit fails the way #412 fixed on the branch, so I'd start a Job from that fix.","pick":"Start a Job"},"raised_at":"2026-11-11T13:01:00-05:00"}"#;
+        if let Ok(mut turn) = ipc::decode::<OperatorTurnItem>("OperatorTurnItem", red) {
+            turn.operator = tag("storefront");
+            self.page.turn.insert(0, turn);
+        }
+    }
+
+    /// On All nothing in his last words said whose they were: Fleet keeps them and asks, with each likely project as an option.
+    pub fn which_project(&mut self) -> String {
+        let id = "fleet-card:which-1".to_string();
+        let wire = serde_json::json!({
+            "id": id, "kind": "decision",
+            "item": {
+                "id": id, "text": "Which project is this for?", "since": "2026-11-11T13:10:00-05:00", "source": "operator_suggestion",
+                "options": [
+                    { "label": "armada", "description": "Its Operator hears this and nothing of the others" },
+                    { "label": "storefront", "description": "Its Operator hears this and nothing of the others" },
+                ],
+            },
+            "read": { "read": "He said: \"Is the coupon fix landed?\". Nothing in it says whose it is.", "pick": "armada" },
+            "raised_at": "2026-11-11T13:10:00-05:00",
+        });
+        if let Ok(turn) = ipc::decode::<OperatorTurnItem>("OperatorTurnItem", wire.to_string().as_bytes()) {
+            self.page.turn.insert(0, turn);
+        }
+        id
+    }
+
+    /// His pick delivered the kept words to storefront's Operator, which answers in its own thread and was heard from last.
+    pub fn till_answers(&mut self) -> Option<()> {
+        let (words, _) = self.heard.pop()?;
+        let (record, thread) = self.others.get_mut(STOREFRONT_SESSION)?;
+        let n = thread.items.len();
+        thread.items.push(row(&format!("sf-{:03}", n + 1), "2026-11-11T13:11:00-05:00", "you", &words));
+        thread.items.push(row(&format!("sf-{:03}", n + 2), "2026-11-11T13:11:20-05:00", "agent", "Not yet. It is queued to merge behind the cart total fix, about 10 minutes."));
+        record.last_seen_at = ipc::Instant::carried("2026-11-11T13:11:20-05:00");
+        let record = record.clone();
+        self.session = Some(record);
+        Some(())
+    }
+}
+
+/// The walk's two accents, as Fleet sends what he picked in Settings.
+const PILOT: &str = "#5B8DEF";
+const TILL: &str = "#E0A43A";

@@ -25,12 +25,8 @@ where
     ///
     /// `adapters` cannot read a Manifest — the layers forbid it — so this is
     /// where the base is attached.
-    pub(crate) fn based(
-        &self,
-        served: &crate::repositories::Served,
-        worktree: Worktree,
-    ) -> Worktree {
-        match served.manifest().base() {
+    pub(crate) fn based(&self, base: Option<&str>, worktree: Worktree) -> Worktree {
+        match base {
             Some(base) => worktree.from_base(base),
             None => worktree,
         }

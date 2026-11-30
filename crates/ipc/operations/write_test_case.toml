@@ -1,0 +1,15 @@
+[operations.write_test_case]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Write a new version of a test case, or a new case. Give `case` to edit one, or `feature` or `sub_project` for a new one, and `words`: `title`, `preconditions`, `steps` and `expected`. A Job's version waits for the person's confirm, and the version he confirmed keeps running until then"
+notes = """
+`POST /features/test_cases/write`, body `WriteTestCase`: `case` (a `TestCase.id`) for a new version, or one of `feature` and `sub_project` for a new case, `words` (a `TestCaseWords`), and an optional `project` and `session_id`. Answered with the `TestCase` as it stands after.
+
+**The person's version is confirmed as he writes it**, `written`, so it runs at once. **A Job's is `drafted` and waits for his confirm**, and `runnable` stays on the version he confirmed last. A new version never changes an old one, so a round keeps the version it started with.
+
+From Bridge, a new case names `project`. From a Job, the case or the feature is looked for in the Job's projects.
+
+404 `fleet.test_case_unknown` for a `case` Fleet does not hold, or one outside the Job's projects. 422 `fleet.test_case_blank`, `fleet.test_case_suite` and `fleet.feature_unknown` as `draft_test_cases`.
+"""

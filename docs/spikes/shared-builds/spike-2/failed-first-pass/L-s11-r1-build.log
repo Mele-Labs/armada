@@ -1,0 +1,28 @@
+# load_before  16.27 18.35 19.06 
+# start 1795868453.274 tree=fbb107dd6bb2e318ad40c2d74f462c9484a9df66 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795868454.188
+# ended 1795868494.988
+# exit 1
+# load_after  12.99 17.20 18.60 
+check build — cargo build --workspace --locked
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling store v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/store)
+build was ended by signal 15
+       41.64 real         0.36 user         0.42 sys
+           117538816  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               19468  page reclaims
+                 208  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   3  messages sent
+                   4  messages received
+                   1  signals received
+                 801  voluntary context switches
+                3097  involuntary context switches
+          1007065973  instructions retired
+           429866938  cycles elapsed
+            13206176  peak memory footprint

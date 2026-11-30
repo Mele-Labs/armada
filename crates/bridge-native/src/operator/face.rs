@@ -119,7 +119,7 @@ pub fn kind_of(turn: &OperatorTurnItem) -> Kind {
         (WaitingSource::Draft, _) => kind("Draft", "file-pen-line", REVIEW),
         (WaitingSource::ReadyToTry, _) => kind("Ready to try", "bell-ring", REVIEW),
         (WaitingSource::Permission, _) => kind("Permission", "shield", REVIEW),
-        (WaitingSource::AskCard, _) | (WaitingSource::WindowAsk, _) => QUESTION,
+        (WaitingSource::AskCard, _) | (WaitingSource::LapsedAsk, _) | (WaitingSource::WindowAsk, _) => QUESTION,
         _ if !item.options.is_empty() => QUESTION,
         (_, Some(WaitingActKind::Run)) => kind("Command", "terminal", REVIEW),
         (_, Some(WaitingActKind::Message)) => kind("Message", "square-pen", REVIEW),
@@ -248,6 +248,28 @@ pub fn back_at(at: DateTime<Local>, now: DateTime<Local>) -> String {
 /// Whether the card offers the item's options to choose from: more than one, and no Then in their place.
 pub fn chooses(turn: &OperatorTurnItem) -> bool {
     turn.then.is_empty() && turn.item.options.len() > 1
+}
+
+/// The body a card's form draws, where the Operator named one.
+pub fn form_of(turn: &OperatorTurnItem) -> Option<&ipc::ItemForm> {
+    turn.card.as_ref()?.form.as_ref()
+}
+
+/// The takes of a card whose form is takes: they are its options, drawn in their place.
+pub fn takes_of(turn: &OperatorTurnItem) -> Option<&[ipc::PartTake]> {
+    match &form_of(turn)?.part.content {
+        ipc::PartContent::Takes { takes, .. } => Some(takes),
+        _ => None,
+    }
+}
+
+/// The option a take answers the card with: the one of its title, else the one in its place.
+pub fn option_of_take(turn: &OperatorTurnItem, take: &str) -> Option<String> {
+    let takes = takes_of(turn)?;
+    let at = takes.iter().position(|one| one.id == take)?;
+    let (title, _) = crate::to_review_form::pick_mark(&takes[at].title);
+    let options = &turn.item.options;
+    options.iter().find(|option| option.label == title).or_else(|| options.get(at)).map(|option| option.label.clone())
 }
 
 pub fn then_said(then: OperatorThen, hand_to: Option<&str>) -> (SharedString, &'static str) {

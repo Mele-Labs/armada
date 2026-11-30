@@ -22,6 +22,7 @@ pub const CHECKS_WHILE_SHORT: Integer = Integer("limits.checksWhileShort");
 pub const CHECK_START_SPACING_SECONDS: Integer = Integer("limits.checkStartSpacingSeconds");
 pub const LOAD_LIMIT: Integer = Integer("limits.loadLimit");
 pub const LOAD_WINDOW: Integer = Integer("limits.loadWindow");
+pub const COMPILER_CORES_KEPT_BACK: Integer = Integer("limits.compilerCoresKeptBack");
 
 pub(super) const LIMITS: &[Entry] = &[
     // **Two, and the ceiling is not what bounds it.** Spike 012 ran five Drones
@@ -136,6 +137,20 @@ pub(super) const LIMITS: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // **Four**: the owner's choice of 16 Oct 2026. Each build brings one job of its own beside
+    // the pool, so five builds at once peak near the cores and a lone one still gets most of them.
+    Entry {
+        key: COMPILER_CORES_KEPT_BACK.0,
+        section: Section::Limits,
+        title: "Cores kept from the compiler",
+        description: "How many cores the machine's one pool of compiler jobs leaves for everything else. The pool is the cores less these, and never empty.",
+        kind: Kind::Integer { min: 0, max: 64, unit: "cores" },
+        shipped: Shipped::Integer(4),
+        applies: Applies::Live,
+        row: Some("compiler-cores-kept-back"),
+        env: None,
+        tip: None,
+    },
     // **15% of memory, a floor rather than a measurement.** Nothing has measured
     // what a Drone costs in memory; the number refuses work on a machine that is
     // already full. CPU has no threshold at all: the operating system schedules it.
@@ -204,7 +219,7 @@ pub(super) const LIMITS: &[Entry] = &[
         description: "How old a file in a checkout's build output may grow before the sweep removes it.",
         kind: Kind::Integer { min: 1, max: 365, unit: "days" },
         shipped: Shipped::Integer(14),
-        applies: Applies::AtRestart,
+        applies: Applies::Live,
         row: Some("slot-build-trim-after-days"),
         env: None,
         tip: None,
@@ -216,7 +231,7 @@ pub(super) const LIMITS: &[Entry] = &[
         description: "How large one checkout's build output may stay after a sweep before it is removed whole.",
         kind: Kind::Integer { min: 1, max: 1_000, unit: "GiB" },
         shipped: Shipped::Integer(20),
-        applies: Applies::AtRestart,
+        applies: Applies::Live,
         row: Some("slot-build-ceiling-gib"),
         env: None,
         tip: None,

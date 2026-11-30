@@ -201,6 +201,19 @@ fn act(act: &Act) -> ipc::RuleAct {
         Act::RunCommand { command } => ipc::RuleAct::RunCommand { command: command.as_str().to_string() },
         Act::RunSkill { skill } => ipc::RuleAct::RunSkill { skill: skill.as_str().to_string() },
         Act::RunDrone { prompt } => ipc::RuleAct::RunDrone { prompt: prompt.as_str().to_string() },
+        Act::RunReviewTools { tools } => ipc::RuleAct::RunReviewTools {
+            tools: tools
+                .iter()
+                .map(|tool| ipc::RuleReviewTool {
+                    id: tool.id.as_str().to_string(),
+                    only: ipc::RuleNarrowing {
+                        workflows: tool.only.workflows.iter().map(|one| one.as_str().to_string()).collect(),
+                        paths: tool.only.paths.iter().map(|one| one.as_str().to_string()).collect(),
+                        features: tool.only.features.iter().map(|one| one.as_str().to_string()).collect(),
+                    },
+                })
+                .collect(),
+        },
     }
 }
 

@@ -124,7 +124,7 @@ pub(crate) async fn start_waiting_now<D: HostedSessions>(
 }
 
 /// Whether a Job may send its `SendMessage`, asked by the mod before the tool runs. **Placed by
-/// the connection**: the body names only the address.
+/// the connection**, or by the body's `session_id` for a Job in a terminal.
 pub(crate) async fn message_reach<D: HostedSessions>(
     State(served): State<Served<D>>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
@@ -142,13 +142,14 @@ pub(crate) async fn message_reach<D: HostedSessions>(
 }
 
 /// The live Jobs with no process that the CLI's own `ListAgents` leaves out. **Placed by the
-/// connection**, so the asking Job is not among them.
+/// connection**, or by `?session_id=` for a Job in a terminal, so the asking Job is not among them.
 pub(crate) async fn quiet_jobs<D: HostedSessions>(
     State(served): State<Served<D>>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    Query(of): Query<ipc::QuietJobsOf>,
 ) -> Response {
     let caller = peer.map_or_else(crate::Caller::unplaceable, |peer| crate::Caller::at(peer.0));
-    match served.shared().quiet_jobs(caller).await {
+    match served.shared().quiet_jobs(caller, of).await {
         Ok(quiet) => answer(StatusCode::OK, &quiet, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -222,6 +223,18 @@ pub(crate) async fn send_session_notes<D: HostedSessions + OtherMacs>(
     }
     match served.shared().send_session_notes(notes).await {
         Ok(sent) => answer(StatusCode::ACCEPTED, &sent, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// **202**: notes on a screen, sent to the live Jobs on the features that own its files, or to a Job started for them.
+pub(crate) async fn send_notes_to_features<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let sent: ipc::SendNotesToFeatures = match ipc::decode_body("notes to a screen's features", &body) {
+        Ok(sent) => sent,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().send_notes_to_features(sent).await {
+        Ok(routed) => answer(StatusCode::ACCEPTED, &routed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
@@ -1087,6 +1100,43 @@ pub(crate) async fn get_artifact_page<D: HostedSessions>(
             }
             (StatusCode::OK, headers, page.html).into_response()
         }
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// `?session_id=`, `?artifact=`, `?part=`, `?revision=` and, for one picture, `?state=` on `get_prototype_pictures` and
+/// `get_prototype_picture`.
+#[derive(Deserialize)]
+pub(crate) struct WhichPrototype {
+    session_id: String,
+    artifact: String,
+    part: String,
+    revision: u32,
+    #[serde(default)]
+    state: Option<String>,
+}
+
+/// Whether a prototype part's revision is drawn, which the first ask starts.
+pub(crate) async fn get_prototype_pictures<D: HostedSessions>(
+    State(served): State<Served<D>>,
+    Query(which): Query<WhichPrototype>,
+) -> Response {
+    let id = ipc::SessionId::carried(which.session_id);
+    match served.daemon().get_prototype_pictures(id, which.artifact, which.part, which.revision).await {
+        Ok(pictures) => answer(StatusCode::OK, &pictures, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// One state of a drawn prototype part, as a PNG.
+pub(crate) async fn get_prototype_picture<D: HostedSessions>(
+    State(served): State<Served<D>>,
+    Query(which): Query<WhichPrototype>,
+) -> Response {
+    let id = ipc::SessionId::carried(which.session_id);
+    let state = which.state.unwrap_or_default();
+    match served.daemon().get_prototype_picture(id, which.artifact, which.part, which.revision, state).await {
+        Ok(bytes) => crate::answers::file("picture.png", bytes),
         Err(refusal) => refused(refusal),
     }
 }

@@ -832,6 +832,26 @@ pub(crate) async fn set_operator_acts<D: Sessions>(State(served): State<Served<D
     }
 }
 
+/// Each project's Operator, and the output styles he may pick.
+pub(crate) async fn list_operator_settings<D: Sessions>(State(served): State<Served<D>>) -> Response {
+    match served.daemon().list_operator_settings().await {
+        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// What one project's Operator is. 200 with every project's; 404 for a project he has none of; 422 for a value Fleet refuses.
+pub(crate) async fn set_operator_settings<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let set: ipc::SetOperatorSettings = match ipc::decode_body("what a project's Operator is set to", &body) {
+        Ok(set) => set,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().set_operator_settings(set).await {
+        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The agent asks whether a pull request or a branch should land. 200 with the ask's id, and Fleet's answer where it
 /// had one; 422 for a part Fleet refuses. **The session is placed by the connection**, as `all_done`'s is.
 pub(crate) async fn ask_held<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
@@ -854,6 +874,19 @@ pub(crate) async fn withdraw_held<D: Sessions>(State(served): State<Served<D>>, 
     };
     match served.shared().withdraw_held(crate::acting::asking(), withdrawn).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The agent writes to another live Job. 200 with the sentence it reads; 422 for a message Fleet refuses.
+/// **The session is placed by the connection**, as `all_done`'s is.
+pub(crate) async fn message_job<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let sent: ipc::MessageJob = match ipc::decode_body("a message to another job", &body) {
+        Ok(sent) => sent,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().message_job(crate::acting::asking(), sent).await {
+        Ok(messaged) => answer(StatusCode::OK, &messaged, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
@@ -939,6 +972,19 @@ pub(crate) async fn mark_annotation_done<D: Sessions>(
     }
 }
 
+/// The agent claims a note Fleet sent it and other Jobs. 200 with who holds it; 409 where another Job took
+/// it first. **The session is placed by the connection**, as `mark_annotation_done`'s is.
+pub(crate) async fn claim_note<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let claim: ipc::ClaimNote = match ipc::decode_body("which note is claimed", &body) {
+        Ok(claim) => claim,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().claim_note(crate::acting::asking(), claim).await {
+        Ok(claimed) => answer(StatusCode::OK, &claimed, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The agent resolves a pull request note Bridge sent it. 200 with the note; 422 for one that is not
 /// there, not this session's, or already resolved. **The session is placed by the connection.**
 pub(crate) async fn resolve_pull_request_note<D: Sessions>(
@@ -951,6 +997,23 @@ pub(crate) async fn resolve_pull_request_note<D: Sessions>(
     };
     match served.daemon().resolve_pull_request_note(crate::acting::asking(), resolve).await {
         Ok(note) => answer(StatusCode::OK, &note, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The agent says what it did with a finding of the review tools a rule ran on its pull request. 200
+/// with the finding's mark; 422 for a set, finding or commit that is not so; 409 while a tool of the set
+/// is still going. **The session is placed by the connection.**
+pub(crate) async fn mark_check_finding<D: Sessions>(
+    State(served): State<Served<D>>,
+    body: Bytes,
+) -> Response {
+    let mark: ipc::MarkCheckFinding = match ipc::decode_body("which finding is marked", &body) {
+        Ok(mark) => mark,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().mark_check_finding(crate::acting::asking(), mark).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

@@ -219,6 +219,7 @@ impl JobView {
             asks: None,
             read: None,
             returned: None,
+            form: None,
             offers,
             keyed: self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id),
             focus: Vec::new(),
@@ -227,6 +228,7 @@ impl JobView {
             refused: self.dock_of(id).and_then(|dock| dock.said.get(&format!("item:{}", row.id)).cloned()),
             foot: self.question_foot(row, look, cx),
             inset: false,
+            who: None,
         }
         .draw(look, cx);
         match self.row_box_under(id, &row.id, look, cx) {

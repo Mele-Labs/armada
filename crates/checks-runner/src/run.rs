@@ -18,10 +18,12 @@
 //! this failure: the Job ends, the machine does not notice, and the next Job is
 //! slower for reasons nobody connects.
 //!
-//! **Nothing here reads the output.** It is captured so a person can read it
-//! and returned to the caller; no branch in this file looks at a byte of it.
-//! Deciding which lines were the failure is a Judge's question answered by
-//! reading the diff, and a runner that grepped stdout would answer it badly.
+//! **Nothing here reads the output** but to drop two line shapes. It is captured
+//! so a person can read it and returned to the caller; no branch in this file
+//! decides on a byte of it. Deciding which lines were the failure is a Judge's
+//! question answered by reading the diff, and a runner that grepped stdout
+//! would answer it badly. The lines dropped are cargo's `Running \`rustc ...\`` and
+//! `Fresh <crate>` (`crate::cargo_lines`), which every run's `CARGO_TERM_VERBOSE` makes cargo print.
 
 use std::io::Write;
 use std::path::Path;
@@ -33,6 +35,7 @@ use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
 use verification::{Exit, NeverRan};
 
+use crate::cargo_lines::WithoutRunning;
 use crate::Priority;
 
 /// How much of a Check's output is kept.
@@ -242,6 +245,8 @@ pub async fn run_words<S: std::future::Future<Output = Stop>>(
     if let Some(flags) = crate::offered() {
         spawning.env("MAKEFLAGS", flags);
     }
+    // Cargo's `-v`, which passes through nextest: it says why each crate is rebuilt.
+    spawning.env("CARGO_TERM_VERBOSE", "true");
     spawning
         .envs(
             env.iter()
@@ -347,18 +352,26 @@ async fn pumped<R: AsyncRead + Unpin>(
     live: &Mutex<Option<Live>>,
 ) -> std::io::Result<()> {
     let mut chunk = [0u8; 8 * 1024];
+    let mut without = WithoutRunning::default();
     loop {
         let read = from.read(&mut chunk).await?;
-        if read == 0 {
-            return Ok(());
-        }
-        into.extend_from_slice(&chunk[..read]);
+        let kept = if read == 0 {
+            without.finish()
+        } else {
+            without.feed(&chunk[..read])
+        };
+        into.extend_from_slice(&kept);
         // Never held across an `.await`: the lock covers one `write` call on a
         // file, and the other stream waits for that and nothing longer.
-        if let Ok(mut held) = live.lock() {
-            if let Some(file) = held.as_mut() {
-                file.wrote(&chunk[..read]);
+        if !kept.is_empty() {
+            if let Ok(mut held) = live.lock() {
+                if let Some(file) = held.as_mut() {
+                    file.wrote(&kept);
+                }
             }
+        }
+        if read == 0 {
+            return Ok(());
         }
     }
 }
