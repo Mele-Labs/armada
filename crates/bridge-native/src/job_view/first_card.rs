@@ -149,6 +149,13 @@ impl JobView {
         let asks = self.job_asks(&job, None, cx);
         let first = asks.first()?.clone();
         let ask = self.ask_of(&first);
+        // A plan is answered by its own card, drawn here whole: its three answers settle this ask, and no bar or second set stands over it.
+        if first.kind == Kind::Plan {
+            let card = self.thread(&job, cx).and_then(|held| held.head.plan.clone());
+            if let Some(card) = card.filter(|card| record.plan.as_ref().is_some_and(|plan| plan.version == card.version)) {
+                return Some(self.plan_card_whole(ix, &card, Some(format!("{}: {}", ask.mark().1, first.name)), page, look, cx));
+            }
+        }
         // One he answered stands done on the bar while the asks put with or before it are still open.
         let since = asks.iter().map(|one| instant(&one.since)).min().unwrap_or(i64::MAX);
         // An answer to an ask still open, such as a note on the plan that still waits, finished nothing: the ask is the step now,

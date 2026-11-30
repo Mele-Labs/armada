@@ -101,7 +101,8 @@ pub(super) enum Tests {
 #[derive(Clone, Debug, PartialEq)]
 pub(super) enum Row<'a> {
     Step { group: &'a SessionPlanGroup, stand: Stand, done: usize, total: usize },
-    Stop { group: &'a SessionPlanGroup, kind: StopKind, stand: StopStand },
+    /// `before` is a stop ahead of its group, for the sketches the group names; otherwise it is the group's gate, after it.
+    Stop { group: &'a SessionPlanGroup, kind: StopKind, stand: StopStand, before: bool },
     Shield { group: &'a SessionPlanGroup, tests: Tests },
     Landed,
 }
@@ -127,6 +128,10 @@ pub(super) fn rows_of(plan: &SessionPlan, live: bool) -> Vec<Row<'_>> {
         } else {
             Stand::Open
         };
+        // The sketches a group names are looked at before it starts, and the plan's Approve settles them.
+        if !group.sketches.is_empty() {
+            rows.push(Row::Stop { group, kind: StopKind::Sketch, stand: if live { StopStand::Approved } else { StopStand::Waiting }, before: true });
+        }
         rows.push(Row::Step { group, stand, done, total });
         if let Some(kind) = StopKind::of(group) {
             let stand = if live && group.gate_closed.is_some() {
@@ -137,7 +142,7 @@ pub(super) fn rows_of(plan: &SessionPlan, live: bool) -> Vec<Row<'_>> {
             } else {
                 StopStand::Waiting
             };
-            rows.push(Row::Stop { group, kind, stand });
+            rows.push(Row::Stop { group, kind, stand, before: false });
         }
         if live && group.gate == PlanGate::ChecksGreen {
             let tests = if group.gate_closed.is_some() {
@@ -309,7 +314,7 @@ impl JobView {
                     let against = marked.as_ref().and_then(|(all, _)| all.iter().find(|one| one.group.id == group.id));
                     self.step_row(&track, &hooks, group, stand, done, total, marked.is_some().then_some(against).flatten(), look, cx)
                 }
-                Row::Stop { group, kind, stand } => self.stop_row(&track, &hooks, group, kind, stand, marked.is_some(), look, cx),
+                Row::Stop { group, kind, stand, before } => self.stop_row(&track, &hooks, group, kind, stand, before, marked.is_some(), look, cx),
                 Row::Shield { group, tests } => self.shield_row(&track, group, tests, look),
                 Row::Landed => self.landed_row(&track, look),
             });
@@ -505,8 +510,8 @@ impl JobView {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn stop_row(&self, track: &Track<'_>, hooks: &Hooks<'_>, group: &SessionPlanGroup, kind: StopKind, stand: StopStand, revising: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let id = format!("{}:stop:{}", track.scope, group.id);
+    fn stop_row(&self, track: &Track<'_>, hooks: &Hooks<'_>, group: &SessionPlanGroup, kind: StopKind, stand: StopStand, before: bool, revising: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let id = format!("{}:{}:{}", track.scope, if before { "sketch" } else { "stop" }, group.id);
         let approved = stand == StopStand::Approved;
         let ink = if approved { token::STEP_ADVANCED } else { token::YOU };
         let open = (hooks.pressed)(&id);
@@ -562,7 +567,7 @@ impl JobView {
         let flip = hooks.flip.clone();
         let key = id.clone();
         let named = format!("{}: {}", kind.word(), group.title);
-        let looks = group.look.clone();
+        let looks = if before { Some(group.sketches.iter().map(|sketch| sketch.title.as_str()).collect::<Vec<_>>().join(", ")) } else { group.look.clone() };
         let row = if looks.is_some() { labelled(pressed(row, look, cx, move |this, cx| flip(this, &key, cx)), Role::Button, named) } else { labelled(row, Role::ListItem, named) };
         let body = looks.filter(|_| open).map(|words| {
             div()

@@ -79,8 +79,14 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "sketch_approved",
-      "look": "A Pause button on a running row, and the Paused list"
+      "gate": "walk_approved",
+      "look": "A running row paused, and the Paused list it joins",
+      "sketches": [
+       {
+        "id": "sketch:Pause button on a row",
+        "title": "Pause button on a row"
+       }
+      ]
      },
      {
       "id": "g2",
@@ -110,8 +116,7 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "walk_approved",
-      "look": "A paused Job's slot still held in Bays"
+      "gate": "none"
      },
      {
       "id": "g3",
@@ -245,11 +250,17 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "sketch_approved",
-      "look": "A Pause button on a running row, and the Paused list",
+      "gate": "walk_approved",
+      "look": "A running row paused, and the Paused list it joins",
+      "sketches": [
+       {
+        "id": "sketch:Pause button on a row",
+        "title": "Pause button on a row"
+       }
+      ],
       "gate_closed": {
        "at": "2026-11-30T10:20:00.000Z",
-       "fact": "Sketch approved"
+       "fact": "Walk approved"
       }
      },
      {
@@ -283,12 +294,7 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "walk_approved",
-      "look": "A paused Job's slot still held in Bays",
-      "gate_closed": {
-       "at": "2026-11-30T10:40:00.000Z",
-       "fact": "Walk approved"
-      }
+      "gate": "none"
      },
      {
       "id": "g3",
@@ -710,8 +716,14 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "sketch_approved",
-      "look": "A Pause button on a running row, and the Paused list"
+      "gate": "walk_approved",
+      "look": "A running row paused, and the Paused list it joins",
+      "sketches": [
+       {
+        "id": "sketch:Pause button on a row",
+        "title": "Pause button on a row"
+       }
+      ]
      },
      {
       "id": "g2",
@@ -746,8 +758,7 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "walk_approved",
-      "look": "A paused Job's slot still held in Bays"
+      "gate": "none"
      },
      {
       "id": "g3",

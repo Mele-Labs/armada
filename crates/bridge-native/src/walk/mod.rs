@@ -3404,9 +3404,9 @@ pub static WALKS: &[Walk] = &[
         steps: &[
             press_on("A plan waiting on him: its headline, what he will see, and a track of steps with his stops after them", "row", "Pause a Job from its row", "article", "Plan: Plan to approve"),
             step("A press on a step opens what it gives, its tasks and who takes them", Verb::Press, "button", "Pause and Resume on the row"),
-            step("A press on a stop opens what he will look at", Verb::Press, "button", "Walk: Fleet keeps a paused Job's slot"),
+            step("A press on a stop opens what he will look at", Verb::Press, "button", "Walk: Pause and Resume on the row"),
             press_on("Once approved the card folds to one line: the step it is at, and a press opens the Plan tab", "row", "Pause a Job, under way", "button", "Open plan"),
-            step("The same track, live: the first step done, the sketch and walk approved, the second step under way with its tint, ring and task, the preview next for him", Verb::Open("button", "Open plan"), "list", "Plan"),
+            step("The same track, live: the sketch approved, the first step done and its walk approved, the second step under way with its tint, ring and task, the preview next for him", Verb::Open("button", "Open plan"), "button", "Fleet keeps a paused Job's slot"),
             press_on("Tests running after a group take the busy ring", "row", "Pause a Job, tests running", "button", "Open plan"),
             step("Its Plan tab", Verb::Open("button", "Open plan"), "listitem", "tests running"),
             press_on("Tests passed, and a merged pull request ends the track", "row", "Pause a Job, landed", "button", "Open plan"),

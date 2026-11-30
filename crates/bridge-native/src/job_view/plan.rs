@@ -42,13 +42,9 @@ impl JobView {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn plan_card(&self, ix: usize, card: &ThreadPlan, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let _ = now;
-        let key = card.id.clone();
         let job = self.shown.clone().unwrap_or_default();
-        let record = self.record(&job, cx).and_then(|record| record.plan.as_ref()).filter(|plan| plan.version == card.version);
-        let answer = page.cards.answers.get(&key);
-        let (reading, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
+        let answer = page.cards.answers.get(&card.id);
         let approved = card.state == PlanCardState::Approved || matches!(answer, Some(Answer::Approved | Answer::Going));
-        let going = matches!(answer, Some(Answer::Going));
         let aside = !approved && (card.state == PlanCardState::SetAside || matches!(answer, Some(Answer::SetAside)));
         let item = format!("plan:{}", card.version);
         // While it asks, the first card is the one place it is answered: here it is a line that opens the sheet on it.
@@ -57,6 +53,20 @@ impl JobView {
                 return self.ask_pointer(&format!("thread:{item}"), &ask, super::ask_line::Stands::Thread, look, cx);
             }
         }
+        self.plan_card_whole(ix, card, None, page, look, cx)
+    }
+
+    /// The plan's card drawn whole, with its own answers. The first card draws it too while the plan is the ask it holds, `named`
+    /// as that card is, so a walk or a reader finds it by the same words.
+    pub(super) fn plan_card_whole(&self, ix: usize, card: &ThreadPlan, named: Option<String>, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.clone();
+        let job = self.shown.clone().unwrap_or_default();
+        let record = self.record(&job, cx).and_then(|record| record.plan.as_ref()).filter(|plan| plan.version == card.version);
+        let answer = page.cards.answers.get(&key);
+        let (reading, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
+        let approved = card.state == PlanCardState::Approved || matches!(answer, Some(Answer::Approved | Answer::Going));
+        let going = matches!(answer, Some(Answer::Going));
+        let aside = !approved && (card.state == PlanCardState::SetAside || matches!(answer, Some(Answer::SetAside)));
         // A waiting plan stays whole; one he approved is a line that opens the Plan tab; one put away folds by a press.
         let folded = aside && self.folded(&key, true);
         let target = self.is_target(&key);
@@ -154,7 +164,7 @@ impl JobView {
             }
         }
         let aim = key.clone();
-        let name = if approved { "Plan approved" } else if aside { "Plan set aside" } else { "Plan to approve" };
+        let name = named.unwrap_or_else(|| if approved { "Plan approved" } else if aside { "Plan set aside" } else { "Plan to approve" }.to_string());
         let spot = page.keys.spot(&format!("plan-card:{key}"), cx);
         let act_key = key.clone();
         let version = card.version;
@@ -165,12 +175,15 @@ impl JobView {
                 .key_context("plan")
                 .on_action(cx.listener(move |this, act: &Act, window, cx| this.plan_act(act, ix, &act_key, version, live, window, cx)))
                 .mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1)))
-                .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(if target && !approved { token::ACCENT } else { token::BORDER_DEFAULT }))
-                .bg(look.color(token::BG_RAISED))
-                .when((aside && folded) || approved, |card| card.py(look.length(token::SPACE_1)))
+                // An approved plan is one bordered line, and that line is its own frame: nothing is drawn round it.
+                .when(!approved, |card| {
+                    card.p(look.length(token::SPACE_3))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(look.color(if target { token::ACCENT } else { token::BORDER_DEFAULT }))
+                        .bg(look.color(token::BG_RAISED))
+                })
+                .when(aside && folded, |card| card.py(look.length(token::SPACE_1)))
                 .on_mouse_down(MouseButton::Left, cx.listener({
                     let focus = spot.focus.clone();
                     move |this, _, window, cx| {
@@ -213,16 +226,19 @@ impl JobView {
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_2))
-            .h(look.length(token::H_CONTROL))
-            .px(look.length(token::SPACE_1))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
             .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .bg(look.color(token::BG_RAISED))
             .text_size(look.length(token::TEXT_XS))
             .text_color(look.color(token::FG_MUTED))
             .cursor_pointer()
             .focusable()
             .tab_stop(true)
             .hover(|style| style.bg(look.color(token::BG_HOVER)))
-            .focus_visible(|style| style.bg(look.color(token::BG_HOVER)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
             .child(mark)
             .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::STEP_ADVANCED)).child(if going { "Sending" } else { "Plan approved" }))
             .children(step.map(|step| div().flex_none().child(SharedString::from(step))))
