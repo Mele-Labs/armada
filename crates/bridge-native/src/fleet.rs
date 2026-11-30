@@ -13,7 +13,7 @@ use ipc::{
     Projects, RepositorySummary, SettingValue, SettingsList, StandingCalls, StreamMessage, ThreadHead, ThreadItem, WaitingItem,
     WorkflowChange, WorkflowChanges,
     WatchList, WatchSummary,
-    GraphList, GraphsChanged,
+    GraphList, GraphsChanged, JobMap,
 };
 
 use crate::graph::feeds::{FeedBook, Graphs, Taken};
@@ -209,6 +209,14 @@ pub struct Held {
     graphs_asked: BTreeSet<String>,
     /// The `graphs.changed` folded since the last take, oldest first: the connection puts each in its Job's book.
     graphs_moved: Vec<GraphsChanged>,
+    /// The map of the Jobs below each Job a view asked about, as `get_job_map` last answered, by the Job's id.
+    pub job_maps: BTreeMap<String, JobMap>,
+    /// The Jobs whose map a view has asked for since the connection or the last gap, so each is read once.
+    job_maps_asked: BTreeSet<String>,
+    /// Reads of a map started so far: an answer lands only if no newer read of the same Job was started after it.
+    job_map_reads: BTreeMap<String, u64>,
+    /// The Jobs whose `job_map.changed` was folded since the last take, oldest first.
+    job_maps_moved: Vec<String>,
     /// Moves on each `operator.page_changed` and each gap in the stream: the Operator's page reads again.
     pub operator_page_moved: u64,
     /// Moves on each `kit.changed` and each gap in the stream: Kit reads its link again.
@@ -278,6 +286,10 @@ impl Held {
             watches_spoken: BTreeSet::new(),
             graphs_asked: BTreeSet::new(),
             graphs_moved: Vec::new(),
+            job_maps: BTreeMap::new(),
+            job_maps_asked: BTreeSet::new(),
+            job_map_reads: BTreeMap::new(),
+            job_maps_moved: Vec::new(),
             operator_page_moved: 0,
             kit_moved: 0,
             workflow_changes: BTreeMap::new(),
@@ -331,6 +343,8 @@ impl Held {
         self.watches_spoken.clear();
         // And a `graphs.changed`: each Job's graphs are read whole again when a view next asks.
         self.graphs_asked.clear();
+        // And a `job_map.changed`: each map is read again when a view next asks.
+        self.job_maps_asked.clear();
     }
 
     /// A read of a Job's watches lands unless `watches.changed` has spoken for that Job since it was asked.
@@ -462,6 +476,11 @@ impl Held {
         std::mem::take(&mut self.graphs_moved)
     }
 
+    /// The `job_map.changed` folded since the last take, oldest first.
+    pub fn take_job_maps_moved(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.job_maps_moved)
+    }
+
     /// A Job's graph cards came or went: its thread measures again from its first `show_graph` call, whose place
     /// was drawn without a card, or with one.
     fn graphs_placed(&mut self, session: &str) {
@@ -492,6 +511,8 @@ impl Held {
         self.watches_asked.remove(id);
         self.watches_spoken.remove(id);
         self.graphs_asked.remove(id);
+        self.job_maps.remove(id);
+        self.job_maps_asked.remove(id);
         self.removed.push(id.to_string());
     }
 
@@ -718,6 +739,8 @@ impl Held {
                         }
                         // A Job's cards arrive whole and its feeds' rows appended; the connection puts them in its book.
                         Event::GraphsChanged(changed) => self.graphs_moved.push(changed),
+                        // Only the id is kept: the map is read again, never patched.
+                        Event::JobMapChanged(changed) => self.job_maps_moved.push(changed.session_id.as_str().to_string()),
                         Event::TerminalOpened(shell) => self.shells.push(ShellNews::Opened(shell)),
                         Event::TerminalExited(shell) => self.shells.push(ShellNews::Exited(shell)),
                         Event::TerminalShown(shell) => self.shells.push(ShellNews::Shown(shell)),
@@ -1432,6 +1455,67 @@ impl FleetConnection {
         .detach();
     }
 
+    /// Read the map of the Jobs below a Job (`GET /sessions/job_map?session_id=`) off the main thread, once since the
+    /// connection or the last gap; `job_map.changed` reads it again. A failed read is asked again next time.
+    pub fn read_job_map(&mut self, session: &str, cx: &mut Context<Self>) {
+        if self.held.job_maps_asked.contains(session) {
+            return;
+        }
+        self.fetch_job_map(session, cx);
+    }
+
+    /// Read the map now, whether or not it was read before: the newest read started is the one that lands.
+    fn fetch_job_map(&mut self, session: &str, cx: &mut Context<Self>) {
+        let Some(port) = self.held.port() else { return };
+        self.held.job_maps_asked.insert(session.to_string());
+        let read = self.held.job_map_reads.entry(session.to_string()).or_insert(0);
+        *read += 1;
+        let read = *read;
+        let id = session.to_string();
+        let path = format!("/sessions/job_map?session_id={session}");
+        cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_executor()
+                .spawn(async move {
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                    let (status, bytes) = runtime.block_on(crate::transport::get(port, &path))?;
+                    if !(200..300).contains(&status) {
+                        return Err(ipc::decode::<ipc::WireError>("WireError", &bytes).map_or_else(|_| format!("Fleet answered {status}"), |error| error.message));
+                    }
+                    ipc::decode::<JobMap>("JobMap", &bytes).map_err(|why| why.to_string())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.held.job_map_reads.get(&id) != Some(&read) {
+                    return;
+                }
+                match answer {
+                    Ok(map) => {
+                        this.held.job_maps.insert(id, map);
+                    }
+                    Err(why) => {
+                        this.held.job_maps_asked.remove(&id);
+                        Note::warn("a Job's map could not be read").field("job", id.as_str()).field("why", why).emit();
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Each `job_map.changed` folded: a map a view holds or asked for is read again, once per Job however many came.
+    fn job_maps_moved(&mut self, cx: &mut Context<Self>) {
+        let mut moved = self.held.take_job_maps_moved();
+        moved.sort();
+        moved.dedup();
+        for id in moved {
+            if self.held.job_maps_asked.contains(&id) {
+                self.fetch_job_map(&id, cx);
+            }
+        }
+    }
+
     /// Each `graphs.changed` folded, into its Job's book. A Job no view asked for has no book and is read whole when
     /// one does; a book whose rows went by unseen is read again.
     fn graphs_moved(&mut self, cx: &mut Context<Self>) {
@@ -1536,6 +1620,7 @@ impl FleetConnection {
                         }
                     }
                     this.graphs_moved(cx);
+                    this.job_maps_moved(cx);
                     // A change that reached too far back, or a gap in the stream: read those again.
                     for id in this.held.stale_threads() {
                         if let Some(held) = this.held.threads.get_mut(&id) {
@@ -1683,6 +1768,7 @@ impl FleetConnection {
         let batch = events.into_iter().enumerate().map(|(at, event)| Signal::Stream(StreamMessage::Event(ipc::Delivered { cursor: Cursor::at(at as u64 + 1), event }))).collect();
         self.held.fold(batch);
         self.graphs_moved(cx);
+        self.job_maps_moved(cx);
         cx.notify();
         self.tell_vitals(cx);
     }
@@ -2306,5 +2392,17 @@ mod tests {
         assert_eq!(held.stale_threads().into_iter().collect::<Vec<_>>(), ["job-1"]);
         held.thread_read(thread(&["a", "b"]));
         assert!(held.stale_threads().is_empty(), "a whole read clears it");
+    }
+
+    #[test]
+    fn a_job_map_event_names_the_job_whose_map_is_read_again_and_a_gap_lets_every_map_be_asked_for_again() {
+        let mut held = Held::new();
+        let moved = |job: &str| Signal::Stream(StreamMessage::Event(ipc::Delivered { cursor: Cursor::at(1), event: Event::JobMapChanged(ipc::JobMapChanged { session_id: ipc::SessionId::carried(job) }) }));
+        held.fold(vec![moved("job-1"), moved("job-2"), moved("job-1")]);
+        assert_eq!(held.take_job_maps_moved(), ["job-1", "job-2", "job-1"], "the ids are kept, never a patch of the map");
+        assert!(held.take_job_maps_moved().is_empty(), "taken once");
+        held.job_maps_asked.insert("job-1".to_string());
+        held.fold(vec![Signal::Stream(StreamMessage::Missed(ipc::Missed { dropped: 2 }))]);
+        assert!(held.job_maps_asked.is_empty(), "after a gap each map is asked for when a view next shows it");
     }
 }
