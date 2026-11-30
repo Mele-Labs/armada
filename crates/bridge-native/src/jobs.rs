@@ -5074,6 +5074,8 @@ mod tests {
         cx.update(crate::init_app);
         let (bar, cx) = cx.add_window_view(|window, cx| crate::titlebar::TitleBar::new(window, cx));
         let list = cx.update(|_, cx| cx.new(|cx| JobsList::mock(&all, cx)));
+        // Held and Idle start folded; this test follows the scope, so it opens them to see every Job the scope keeps.
+        list.update(cx, |list, cx| [Stand::Held, Stand::Idle].iter().for_each(|stand| list.set_group_fold(&stand.key(), false, cx)));
         let shown = |list: &Entity<JobsList>, cx: &mut gpui::VisualTestContext| list.read_with(cx, |list, _| ids(&list.lines));
         let on_all = shown(&list, cx);
         assert!(on_all.contains(&"mock-01".to_string()) && on_all.contains(&"mock-07".to_string()), "a bar at rest scoped to a project filters nothing until a pick");
@@ -5103,6 +5105,8 @@ mod tests {
             let list = cx.new(|cx| JobsList::mock(&all, cx));
             list.update(cx, |list, cx| {
                 list.scope = scope;
+                // The Ended group starts folded; this test is about which scopes list the Job, not about the fold.
+                list.set_group_fold(&Stand::Ended.key(), false, cx);
                 list.relist(cx);
                 list.open(ended.clone().into(), cx);
                 list.relist(cx);
@@ -5664,6 +5668,8 @@ mod tests {
             match line {
                 Line::Group(head) => heading = Some(head.name.to_string()),
                 Line::Job(row) if row.id.as_ref() == id => return heading,
+                // A card is no heading: a Job drawn on one stands under none.
+                Line::Card(_) => heading = None,
                 Line::Job(_) | Line::Asleep(_) => {}
             }
         }
@@ -5849,6 +5855,7 @@ mod tests {
             .filter_map(|line| match line {
                 Line::Group(head) => Some(format!("{} ({})", head.name, head.count)),
                 Line::Job(row) => Some(row.id.to_string()),
+                Line::Card(card) => Some(format!("{:?} card", card.kind)),
                 Line::Asleep(_) => None,
             })
             .collect()
@@ -5902,7 +5909,7 @@ mod tests {
         }
     }
 
-    /// A Job Fleet marks Done stands under its own Done heading after Idle, apart from the quiet Jobs Fleet files in its Done group.
+    /// A Job Fleet marks Done stands on the Done card at the foot, apart from the quiet Jobs Fleet files in its Done group.
     fn with_one_done() -> Vec<SessionRecord> {
         let mut jobs = standing_jobs();
         let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-11").expect("a held Job");
@@ -5911,10 +5918,11 @@ mod tests {
     }
 
     #[test]
-    fn a_job_fleet_marks_done_stands_under_its_own_done_heading_after_idle_and_a_quiet_one_stays_idle() {
+    fn a_job_fleet_marks_done_stands_on_the_done_card_after_every_group_and_a_quiet_one_stays_idle() {
         let lines = grouped(&with_one_done(), Group::State, &[]);
-        assert_eq!(headings(&lines), ["Needs you", "Ready to try", "Working", "Waiting on ci", "Held", "Idle", "Done"]);
-        assert_eq!(under(&lines, "Done"), ["mock-11"]);
+        assert_eq!(headings(&lines), ["Needs you", "Ready to try", "Working", "Waiting on ci", "Held", "Idle"], "no Done group");
+        assert_eq!(&layout(&lines)[layout(&lines).len() - 2..], ["Done card", "mock-11"], "the card and its Job close the list");
+        assert!(matches!(lines.last(), Some(Line::Job(row)) if row.pin.as_ref().is_some_and(|pin| pin.kind == CardKind::Done)));
         assert_eq!(under(&lines, "Held"), ["mock-06"], "the Done Job left the Held group");
         // Fleet's Done group also holds quiet Jobs, whose state is not Done: they stay where they were.
         let mut quiet = standing_jobs();
@@ -5922,13 +5930,13 @@ mod tests {
         job.mark = Some(JobMark { state: JobState::Idle, lamp: JobLamp::Idle, group: JobGroup::Done });
         let lines = grouped(&quiet, Group::State, &[]);
         assert!(under(&lines, "Idle").contains(&"mock-08".to_string()));
-        assert!(!headings(&lines).contains(&"Done".to_string()));
+        assert!(!layout(&lines).contains(&"Done card".to_string()), "a quiet Job is no Done Job: no card");
         // The group is muted, as Idle is.
         assert_eq!(Stand::Done.hue(), Stand::Idle.hue());
     }
 
     #[test]
-    fn the_done_jobs_switch_off_leaves_the_done_jobs_out_of_every_grouping_and_its_heading_with_them() {
+    fn the_done_jobs_switch_off_leaves_the_done_jobs_out_of_every_grouping_and_the_done_card_with_them() {
         let all = with_one_done();
         for group in [Group::State, Group::Project, Group::List] {
             let shown = lines_grouped(&all, &[], Scope::Active, "", &[], &Names::default(), None, &[], group, false);
@@ -5938,8 +5946,9 @@ mod tests {
             let jobs_of = |lines: &[Line]| layout(lines).into_iter().filter(|one| one.starts_with("mock-")).collect::<Vec<_>>();
             let kept: Vec<String> = jobs_of(&shown).into_iter().filter(|one| one != "mock-11").collect();
             assert_eq!(jobs_of(&hidden), kept, "{group:?} drops that one Job and no other");
+            assert!(layout(&shown).contains(&"Done card".to_string()), "{group:?} draws the Done card while the switch is on");
+            assert!(!layout(&hidden).contains(&"Done card".to_string()), "{group:?} draws no card while the switch is off");
         }
-        assert!(!headings(&lines_grouped(&all, &[], Scope::Active, "", &[], &Names::default(), None, &[], Group::State, true)).contains(&"Done".to_string()));
     }
 
     #[test]
