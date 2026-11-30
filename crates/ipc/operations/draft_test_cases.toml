@@ -1,0 +1,15 @@
+[operations.draft_test_cases]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Draft test cases for a feature, or for a sub project's goal, from the feature's page, the code and the person's words. None runs until the person confirms it. Give `feature` (a slug) or `sub_project` (an id), and `cases`, each a `title`, `preconditions`, `steps` (each `does`, `checked_by` one of screen, log, request or command, and `check`) and `expected`"
+notes = """
+`POST /features/test_cases/draft`, body `DraftTestCases`: one of `feature` and `sub_project`, `cases` (each a `TestCaseWords`), and an optional `project` and `session_id`. Answered with `TestCasesKept`: each case as kept, in the order given, a `TestCase`.
+
+**Each case is numbered after its suite's last**, within its feature or its sub project, and a number is never reused. Its first version is `drafted`, carries the Job, and has no `confirmed_at`: **a case a Job drafts runs only after the person confirms it** (`confirm_test_case`), so a round never runs a case he has not seen.
+
+**The job is the one whose process holds the connection**, as `write_feature_sections`' is. An ended one is refused.
+
+422 `fleet.test_case_suite` where neither or both of `feature` and `sub_project` is given, or no sub project of the project has that id; `fleet.feature_unknown` where no feature the Job's projects hold has that slug; `fleet.test_case_blank` where no case is given, or a case has no title, no step, a step with nothing done or checked, or no expected result. **One refused case refuses the batch**, and nothing is kept.
+"""

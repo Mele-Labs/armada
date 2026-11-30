@@ -124,6 +124,30 @@ where
         self.feature_picture_bytes(id).await
     }
 
+    async fn draft_test_cases(&self, caller: Option<api::Caller>, draft: ipc::DraftTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_drafted(caller, draft).await
+    }
+
+    async fn import_test_cases(&self, caller: Option<api::Caller>, import: ipc::ImportTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_imported(caller, import).await
+    }
+
+    async fn list_test_cases(&self, caller: Option<api::Caller>, list: ipc::ListTestCases) -> Result<ipc::TestCases, Refusal> {
+        self.test_cases_listed(caller, list).await
+    }
+
+    async fn get_test_case(&self, _caller: Option<api::Caller>, case: String) -> Result<ipc::TestCaseHistory, Refusal> {
+        self.test_case_read(case).await
+    }
+
+    async fn write_test_case(&self, caller: Option<api::Caller>, write: ipc::WriteTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_written(caller, write).await
+    }
+
+    async fn confirm_test_case(&self, caller: Option<api::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_confirmed(caller, confirm).await
+    }
+
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
         self.owner_or_operator_called(caller)?;
         self.features_upserted(upsert).await

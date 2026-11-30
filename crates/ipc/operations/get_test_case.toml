@@ -1,0 +1,11 @@
+[operations.get_test_case]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read one test case with every version of its words, oldest first. Give `case`, its id"
+notes = """
+`GET /features/test_case?case=`, answered with `TestCaseHistory`: `case`, the `TestCase` as `list_test_cases` carries it, and `versions`, every `TestCaseVersion` oldest first. **A version is never rewritten**, so a round that started on version 1 reads version 1 here after the case was edited.
+
+404 `fleet.test_case_unknown` for an id Fleet does not hold.
+"""

@@ -1,0 +1,15 @@
+[operations.confirm_test_case]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "The person confirms the version of a test case he read, so a round may run it. Give `case` and `version`"
+notes = """
+`POST /features/test_cases/confirm`, body `ConfirmTestCase`: `case` (a `TestCase.id`) and `version`, the one he read. Answered with the `TestCase` as it stands after: `runnable` is the newest version he has confirmed.
+
+**His alone.** A Job drafted or imported the case, and no Job or Operator confirms what an agent wrote: 403 `api.the_persons_own` from inside a Job at the door, and Fleet refuses any call a connection places with 422 `fleet.test_case_his`.
+
+**The version is named**, so a version a Job wrote after he read the case is not confirmed with it. A version confirmed before keeps its first confirm.
+
+404 `fleet.test_case_unknown` for an id Fleet does not hold, 404 `fleet.test_case_version_unknown` for a version it does not have.
+"""
