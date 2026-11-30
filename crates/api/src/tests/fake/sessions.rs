@@ -387,6 +387,11 @@ impl Sessions for FakeDaemon {
         Ok(ipc::StartedSessions { jobs: vec![self.started_child("01KID").await] })
     }
 
+    /// No Job below the one asked about.
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        Ok(ipc::JobMap { session_id, places: 2, nodes: Vec::new(), edges: Vec::new() })
+    }
+
     /// Done for every Job but one named "01OTHERS", which the caller did not start.
     async fn command_started_sessions(
         self: Arc<Self>,

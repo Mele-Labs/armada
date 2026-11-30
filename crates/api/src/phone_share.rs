@@ -114,7 +114,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
         "/features" if get => Some(Ruling::ProjectInQuery),
-        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" if get => Some(Ruling::JobInQuery),
+        "/sessions/one" | "/sessions/thread" | "/sessions/shown" | "/sessions/terminal/list" | "/sessions/repository_file" | "/sessions/job_map" if get => Some(Ruling::JobInQuery),
         "/sessions/artifacts" | "/sessions/artifacts/page" | "/sessions/artifacts/prototype" | "/sessions/artifacts/prototype/picture" if get => Some(Ruling::JobInQuery),
         "/sessions/run/write" if post => Some(Ruling::RunInBody),
         "/sessions/run/:run_id/observe" if get => Some(Ruling::RunInPath),

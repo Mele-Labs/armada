@@ -97,7 +97,7 @@ pub(crate) fn rail_read(store: &Store, session: &KeptSession, follows: bool, ste
         // Read only where a step is gated on it: the first walks the Jobs this one started, the second the gates kept.
         let jobs_ended = match &plan {
             Some(plan) if steps.iter().any(|step| step.gate == StepGate::JobsEnded) => {
-                let held = store.attachments_of(&Holder::session(&session.id))?;
+                let held = crate::session_host::replacing::held_healed(store, &session.id)?;
                 jobs_have_ended(plan, &rows, &started_of(store, &held))
             }
             _ => false,

@@ -78,6 +78,8 @@ mod rail_lifecycle;
 mod rail_keeping;
 /// What Fleet does when a Session's step moves.
 pub mod linked_following;
+/// The map of the Jobs a Job started, and `job_map.changed`.
+pub mod job_map;
 pub mod after_following;
 pub mod rail_following;
 /// Telling sessions the build Fleet and Bridge now run, once per build.

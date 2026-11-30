@@ -4285,6 +4285,25 @@ pub static WALKS: &[Walk] = &[
             step("Esc is Later: the panel goes", Verb::Key("escape"), "tab", "Job column: Artifacts"),
         ],
     },
+    Walk {
+        name: "job-map",
+        title: "Jobs below a Job: one surface that folds to a line, in four situations, and the Child Jobs tab",
+        screen: Screen::JobsInApp,
+        scenario: "job-workflow",
+        steps: &[
+            press_on("A Job that started others: one raised line under its header, with who asks you and a dot for each Job", "row", "Move the review sheet into its own pane", "button", "Jobs it started, folded"),
+            press_on("Two running, one asking you, two queued with what they wait on, two planned, one done: a press on the line opens it downward", "button", "Jobs it started, folded", "button", "Answer Environments"),
+            step("Tab reaches each box, and the arrow keys move between them", Verb::Key("tab"), "button", "Environments, asks you"),
+            press_on("A press on the line folds it again", "button", "Jobs it started, open", "button", "Jobs it started, folded"),
+            press_on("The right column's + offers Child Jobs", "button", "Add tab: Done", "menuitem", "Child Jobs"),
+            press_on("The tab draws the same map in one column", "menuitem", "Child Jobs", "group", "Child Jobs"),
+            press_on("One stuck, one paused with Resume, one held on its start card, one merged, one that ended with nothing to land", "row", "Draw the child rows, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Resume Backoff tuning"),
+            press_on("A cap of three: three running and one queued behind a Job that has not landed", "row", "Fix the child row count, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Redirect rules, queued"),
+            press_on("Only done Jobs: the card is the Done rows alone", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Tax table, merged"),
+            step("A Job that another Job started carries a second line under its own card: Started by, with who asks and its own dot ringed", Verb::Look, "button", "Started by Move the review sheet into its own pane, folded"),
+            press_on("A press opens the Jobs its starter started, with this Job's box marked and its dot ringed", "button", "Started by Move the review sheet into its own pane, folded", "status", "This Job"),
+        ],
+    },
 ];
 
 pub fn named(name: &str) -> Option<&'static Walk> {

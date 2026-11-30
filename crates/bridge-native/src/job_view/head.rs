@@ -1004,13 +1004,15 @@ impl JobView {
     }
 
     /// The Jobs this one came from, above its thread: the conversation it was forked from, folded,
-    /// and Started by (1.6), whose press opens that Job.
+    /// and Started by (1.6), whose press opens that Job; the line is left out where the `Started by` card draws.
     pub(super) fn render_origin(&self, id: &SharedString, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
         let job = self.record(id, cx)?;
         let from = |kind: &str| job.attachments.iter().find(|one| one.kind == kind).map(|one| one.target.clone());
         let fork = self.render_forked_from(id, window, cx);
-        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
+        // The `Started by` card under the thread's header says it where it draws (`job_map_draw.rs`).
+        let drawn = self.started_by_card_draws(id, cx);
+        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter(|_| !drawn).filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
         if lines.is_empty() && fork.is_none() {
             return None;
         }

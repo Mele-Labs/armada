@@ -135,6 +135,8 @@ mod beside;
 mod column_bands;
 pub(crate) mod column_strip;
 mod children_tab;
+mod job_map;
+mod job_map_draw;
 mod now_acts;
 mod pr_files;
 mod pr_notes;
@@ -504,6 +506,8 @@ pub struct JobView {
     pane: Option<gpui::Pixels>,
     /// The height of the shown thread's list when it was last drawn: a pinned sketch is cut to it.
     pane_height: Option<gpui::Pixels>,
+    /// Which Jobs' maps are open under the header, and a mock scenario's maps.
+    job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
     plan_columns: HashMap<String, gpui::Pixels>,
     /// The list's pick count last acted on: a new pick puts the keys in the box (his word, 10 Nov).
@@ -786,6 +790,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() } },
             plan_columns: HashMap::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),
@@ -1091,6 +1096,7 @@ impl JobView {
         self.want_looks(id, cx);
         self.want_watches(id, cx);
         self.want_graphs(id, cx);
+        self.want_job_map(id, cx);
         let dirty = self.fleet.as_ref().and_then(|fleet| fleet.update(cx, |fleet, _| fleet.take_dirty(id)));
         let added = self.fleet.as_ref().map_or(0, |fleet| fleet.update(cx, |fleet, _| fleet.take_prepended(id)));
         let working = self.working(id, cx);
@@ -1548,10 +1554,12 @@ impl Render for JobView {
             let origin = self.render_origin(&id, window, cx);
             let find = self.render_find(&id, cx);
             let dock = (!self.closed(&id, cx)).then(|| self.render_dock(&id, window, cx));
+            let jobs_below = self.render_map_pin(&id, cx);
             div()
                 .size_full()
                 .flex()
                 .flex_col()
+                .children(jobs_below)
                 .children(origin)
                 .children(find)
                 .child(div().relative().flex_1().min_h_0().child(body).children(self.render_scrim(&id, cx)).children(self.render_foot(&id, cx)).children(self.render_choose(&id, cx)).children(self.render_thread_rail(&id, cx)))

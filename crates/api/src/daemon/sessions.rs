@@ -555,6 +555,10 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
     ) -> impl Future<Output = Result<ipc::StartedSessions, Refusal>> + Send;
 
+    /// `get_job_map` — the Jobs below one Job as one card draws them: running, queued, planned and done, with the waits between
+    /// them. [`Refusal::NotFound`] (`fleet.no_such_session`).
+    fn get_job_map(&self, session_id: ipc::SessionId) -> impl Future<Output = Result<ipc::JobMap, Refusal>> + Send;
+
     /// `command_started_sessions` — withdraw, end, pause, resume, change or drop the wait of Jobs the
     /// caller started, each as a call of its own would, in order. **A refused command leaves the others
     /// done**, so each answer is its own; the outer [`Refusal::Unacceptable`] is a call that places no

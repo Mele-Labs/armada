@@ -604,6 +604,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             post(crate::sessions::start_another_session::<D>),
         )
         .route("/sessions/started", get(crate::sessions::list_started_sessions::<D>))
+        .route("/sessions/job_map", get(crate::sessions::get_job_map::<D>))
         .route("/sessions/command_started", post(crate::sessions::command_started_sessions::<D>))
         .route(
             "/sessions/change_waiting",
