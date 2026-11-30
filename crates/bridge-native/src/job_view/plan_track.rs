@@ -5,9 +5,9 @@
 //! [`rows_of`] works out which rows the track holds and where each stands, from the plan Fleet served and
 //! nothing else; the drawing only reads them.
 
-use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
+use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, FontWeight, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
 use gpui::{point, px};
-use ipc::{PlanChanges, PlanGate, PlanTaskState, SessionPlan, SessionPlanGroup, SessionRow, ThreadItem};
+use ipc::{PlanChanges, PlanGate, PlanTaskState, ReadyState, SessionPlan, SessionPlanGroup, SessionRow, ThreadItem};
 
 use std::rc::Rc;
 
@@ -110,6 +110,7 @@ struct Made {
 enum Opens {
     Sketch(String),
     Walk(String),
+    Ready(String),
 }
 
 /// One row of the track.
@@ -594,14 +595,14 @@ impl JobView {
                 .text_color(look.color(token::FG_MUTED))
                 .child(SharedString::from(words))
         });
-        let made = self.made_chips(track, group, kind, before, &id, look, cx);
+        let made = self.made_chips(track, group, kind, before, approved, &id, look, cx);
         div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).children(made).into_any_element()
     }
 
     /// What was made for a stop, as small chips under its row: each sketch a group names, or each walk shown for it. A press opens
     /// the thing in the Job. A stop with nothing made yet has none, and stays one line.
     #[allow(clippy::too_many_arguments)]
-    fn made_chips(&self, track: &Track<'_>, group: &SessionPlanGroup, kind: StopKind, before: bool, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    fn made_chips(&self, track: &Track<'_>, group: &SessionPlanGroup, kind: StopKind, before: bool, approved: bool, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let job = self.shown.clone()?;
         // Only the plan this Job holds: the sheet draws other Jobs' plans too, whose things this view does not hold.
         self.record(&job, cx)?.plan.as_ref().filter(|plan| std::ptr::eq(*plan, track.plan))?;
@@ -620,6 +621,33 @@ impl JobView {
                 match made.iter_mut().find(|held| matches!(&held.opens, Opens::Walk(other) if *other == url)) {
                     Some(held) => *held = one,
                     None => made.push(one),
+                }
+            }
+        }
+        if !before && kind == StopKind::Preview {
+            // A Job has one open offer at a time. It stands on the stop that is next for him, else on the latest preview stop that has
+            // had a round: the wire ties an offer to no group.
+            let rows = rows_of(track.plan, track.live);
+            let next = rows.iter().find_map(|row| match row {
+                Row::Stop { group, kind: StopKind::Preview, stand: StopStand::Next, before: false } => Some(group.id.as_str()),
+                _ => None,
+            });
+            let latest = || {
+                rows.iter().rev().find_map(|row| match row {
+                    Row::Stop { group, kind: StopKind::Preview, before: false, .. } if group.rounds > 0 => Some(group.id.as_str()),
+                    _ => None,
+                })
+            };
+            if next.or_else(latest) == Some(group.id.as_str()) {
+                let offer = self.thread(&job, cx).and_then(|held| {
+                    held.items.iter().rev().find_map(|item| match item {
+                        ThreadItem::ReadyToTry(card) if card.state == ReadyState::Open => Some(card),
+                        _ => None,
+                    })
+                });
+                if let Some(card) = offer {
+                    let title = Some(card.about.trim()).filter(|about| !about.is_empty()).unwrap_or(card.branch.as_str()).to_string();
+                    made.push(Made { glyph: "app-window", name: format!("Open build: {title}"), title, said: "Open the build to try", opens: Opens::Ready(card.id.clone()) });
                 }
             }
         }
@@ -651,27 +679,42 @@ impl JobView {
                     }
                     this.press_walk(url, window, cx);
                 }
+                Opens::Ready(card) => {
+                    if this.review_open() {
+                        this.close_review(window, cx);
+                    }
+                    if let Some(job) = this.shown.clone() {
+                        this.go_to_ready(&job, card, window, cx);
+                    }
+                }
             });
             let by_key = act.clone();
+            // A real chip in the stop's hue: its tint, its hairline and its ink.
+            let ink = look.color(if approved { token::STEP_ADVANCED } else { token::YOU });
             let chip = div()
                 .id(SharedString::from(format!("{id}:made:{at}")))
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_1))
+                .min_w_0()
+                .max_w_full()
                 .px(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_1))
-                .rounded(look.length(token::RADIUS_MD))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(ink.opacity(0.4))
+                .bg(ink.opacity(0.16))
                 .text_size(look.length(token::TEXT_2XS))
                 .line_height(look.length(token::LEADING_2XS))
-                .text_color(look.color(token::FG_MUTED))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(ink)
+                .child(div().flex_none().child(glyph(look, one.glyph, Size::Small, ink)))
+                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(SharedString::from(one.title)))
                 .focusable()
                 .tab_stop(true)
                 .cursor_pointer()
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .focus_visible(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+                .hover(move |style| style.bg(ink.opacity(0.26)))
+                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
                 .tooltip(tip(one.said))
-                .child(glyph(look, one.glyph, Size::Small, look.color(token::FG_SUBTLE)))
-                .child(div().min_w_0().child(SharedString::from(one.title)))
                 .on_click(cx.listener(move |this, _, window, cx| act(this, window, cx)))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window: &mut Window, cx| {
                     let key = &event.keystroke;

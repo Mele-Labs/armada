@@ -128,6 +128,26 @@
      "id": "plan:v1",
      "version": 1,
      "state": "approved"
+    },
+    {
+     "kind": "ready_to_try",
+     "id": "try:native/pause-resume@4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e",
+     "at": "2026-11-30T10:40:00.000Z",
+     "offered_at": "2026-11-30T10:40:00.000Z",
+     "branch": "native/pause-resume",
+     "tip": "4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e",
+     "about": "Pause a running Job from its row and resume it from the Paused list",
+     "in_build": false,
+     "state": "open",
+     "look": "Pause a Job from its row, then resume it from the Paused list.",
+     "steps": [
+      {
+       "say": "Press Pause on a running row"
+      },
+      {
+       "say": "Open the Paused list and press Resume"
+      }
+     ]
     }
    ]
   },
