@@ -132,6 +132,23 @@ pub static LIMITS_STEPS: &[Step] = &[
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
 ];
 
+/// `native-settings-tuning`: Settings › Tuning, the values no other page shows, as tiles by area, then a changed value put back.
+pub const TUNING: &str = "native-settings-tuning";
+
+pub static TUNING_STEPS: &[Step] = &[
+    step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    press_on("Tuning: a band in the page's hue, then tiles in areas", "button", "Tuning", "heading", "Agents"),
+    step("A changed value is in the accent, with what ships and a Reset beside it", Verb::Look, "button", "Reset: Repair time limit"),
+    step("GitHub: seconds and minutes typed with their unit inside", Verb::Wheel("region", "Tuning", 520), "heading", "GitHub"),
+    step("Autopilot: counts have Fewer and More either side of their figure", Verb::Wheel("region", "Tuning", 900), "heading", "Autopilot"),
+    step("Disk", Verb::Wheel("region", "Tuning", 1150), "heading", "Disk"),
+    step("History", Verb::Wheel("region", "Tuning", 1400), "heading", "History"),
+    step("The page ends at Bridge", Verb::Wheel("region", "Tuning", 3000), "heading", "Bridge"),
+    step("Back at the top", Verb::Wheel("region", "Tuning", -3000), "button", "Reset: Repair time limit"),
+    press_on("Reset puts back what ships, and what was beside the figure goes", "button", "Reset: Repair time limit", "textbox", "Repair time limit"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+];
+
 /// `native-settings-macs-claim`: the other Mac claims while Macs is open here, and its Confirm turns up without
 /// reopening Settings.
 pub const MACS_CLAIM: &str = "native-settings-macs-claim";

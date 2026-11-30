@@ -397,6 +397,659 @@
    "overridden_by_env": null
   },
   {
+   "key": "timeouts.turnStuckMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Turn counts as stuck",
+   "description": "Silence before a running turn is called stuck.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.workHungMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Work counts as hung",
+   "description": "Time a Job's work can run with no change before it is called hung.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 720,
+    "unit": "minutes"
+   },
+   "default": 60,
+   "value": 60,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.stopNoticeSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Stop notice wait",
+   "description": "Time a stopped Drone waits before Fleet says so.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 5,
+    "max": 3600
+   },
+   "default": 60,
+   "value": 60,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.repairMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Repair time limit",
+   "description": "Time the repair Drone has to mend a stopped Job.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 20,
+   "value": 30,
+   "saved": 30,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.stepQuietMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Step goes quiet",
+   "description": "Silence on a step before Fleet asks what it is doing.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.pullSafetyReadMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Pull safety read",
+   "description": "Time a slot's pull is read for safety before it runs.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 120,
+    "unit": "minutes"
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.autopilotGraceSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Autopilot grace",
+   "description": "Time a Job has to answer before Autopilot does.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 10,
+    "max": 3600
+   },
+   "default": 120,
+   "value": 120,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.compactAfterMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Compact after",
+   "description": "Time a Job idles before its thread is compacted.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 50,
+   "value": 50,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.prePrCheckSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Check before a pull request",
+   "description": "Time the check before a pull request may run.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 30,
+    "max": 3600
+   },
+   "default": 240,
+   "value": 240,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.walkBuildMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Walk build time limit",
+   "description": "Time a walk's build may run before Fleet stops it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 360,
+    "unit": "minutes"
+   },
+   "default": 90,
+   "value": 90,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeConnectSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Forge connect wait",
+   "description": "Time to reach the forge before the try is dropped.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 1,
+    "max": 120
+   },
+   "default": 10,
+   "value": 10,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeRequestSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Forge request wait",
+   "description": "Time one forge request may take.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 5,
+    "max": 300
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeDownloadSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Forge download wait",
+   "description": "Time one forge download may take.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 10,
+    "max": 1800
+   },
+   "default": 120,
+   "value": 120,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeBackoffSeconds",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Forge back-off",
+   "description": "Time to wait after the forge refuses a request.",
+   "tip": null,
+   "kind": {
+    "kind": "seconds",
+    "min": 10,
+    "max": 3600
+   },
+   "default": 180,
+   "value": 180,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "timeouts.forgeBackoffMaxMinutes",
+   "group": "Fleet",
+   "section": "Timeouts",
+   "title": "Forge back-off ceiling",
+   "description": "Longest the wait after a refusal grows to.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 240,
+    "unit": "minutes"
+   },
+   "default": 15,
+   "value": 15,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.redStreak",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Red streak",
+   "description": "Red runs in a row before Autopilot stops.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 20,
+    "unit": "runs"
+   },
+   "default": 5,
+   "value": 5,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.slotBehindCommits",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Slot behind main",
+   "description": "Commits a slot may be behind main before Fleet says so.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 200,
+    "unit": "commits"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.autopilotCallsPerPass",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Autopilot calls per pass",
+   "description": "Most calls Autopilot makes in one pass.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 20,
+    "unit": "calls"
+   },
+   "default": 4,
+   "value": 4,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.prePrTailLines",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Check output kept",
+   "description": "Lines of a failed check kept for the pull request.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 5,
+    "max": 200,
+    "unit": "lines"
+   },
+   "default": 40,
+   "value": 40,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.walkBuildsKept",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Walk builds kept",
+   "description": "Walk builds kept on disk.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10,
+    "unit": "builds"
+   },
+   "default": 3,
+   "value": 3,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.diskReclaimMarginGib",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Reclaim margin",
+   "description": "Free disk Fleet reclaims past its floor.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 200,
+    "unit": "GiB"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "limits.logbookStandsAt",
+   "group": "Fleet",
+   "section": "Limits",
+   "title": "Logbook stands at",
+   "description": "Sessions a line is repeated in before the Logbook keeps it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 10,
+    "unit": "sessions"
+   },
+   "default": 2,
+   "value": 2,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "tokens.compactFromKtokens",
+   "group": "Fleet",
+   "section": "Token use",
+   "title": "Compact from",
+   "description": "Thread size where compacting starts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 50,
+    "max": 1000,
+    "unit": "thousand tokens"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.featureUnusedDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Feature unused",
+   "description": "Days a feature goes unused before the librarian marks it.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 7,
+    "max": 730,
+    "unit": "days"
+   },
+   "default": 180,
+   "value": 180,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.logbookFadeDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Logbook fades after",
+   "description": "Days before an unused Logbook line fades.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 365,
+    "unit": "days"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.logbookFadeSessions",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Logbook fades after sessions",
+   "description": "Sessions an unused Logbook line lasts.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 50,
+    "unit": "sessions"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.freeSlotCacheHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Free slot cache",
+   "description": "Hours a free slot keeps its build cache.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 168,
+    "unit": "hours"
+   },
+   "default": 2,
+   "value": 2,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.freeSlotFolderHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Free slot folder",
+   "description": "Hours a free slot keeps its folder.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 720,
+    "unit": "hours"
+   },
+   "default": 24,
+   "value": 24,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.heldSlotIdleHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Held slot idle",
+   "description": "Hours a held slot sits idle before it is let go.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 168,
+    "unit": "hours"
+   },
+   "default": 6,
+   "value": 6,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.timelineDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Timeline",
+   "description": "Days of Jobs the timeline holds.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 365,
+    "unit": "days"
+   },
+   "default": 30,
+   "value": 30,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.macActRunDays",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Mac act runs",
+   "description": "Days a Mac act's run is kept.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 90,
+    "unit": "days"
+   },
+   "default": 7,
+   "value": 7,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.vitalsHours",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Vitals",
+   "description": "Hours of readings Vitals keeps.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 168,
+    "unit": "hours"
+   },
+   "default": 24,
+   "value": 24,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "retention.requestRuns",
+   "group": "Fleet",
+   "section": "Retention",
+   "title": "Request runs",
+   "description": "Runs kept for each request.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 2000,
+    "unit": "runs"
+   },
+   "default": 200,
+   "value": 200,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "machine.name",
    "group": "Fleet",
    "section": "Machine",

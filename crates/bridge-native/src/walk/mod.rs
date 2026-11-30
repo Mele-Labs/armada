@@ -3836,6 +3836,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::LIMITS_STEPS,
     },
     Walk {
+        name: crate::settings::walk::TUNING,
+        title: "Settings › Tuning",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::TUNING_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::MACS_CLAIM,
         title: "Settings › Macs: a claim from the other Mac",
         screen: Screen::Settings,
