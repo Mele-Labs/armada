@@ -73,6 +73,22 @@ export type SessionPlanGroup = {
   title: string;
   /** One line of what the group gives the person. Absent where the agent wrote none. */
   gives?: string;
+  /**
+   * One line of what the person will look at when the group stops for him, as the agent wrote it.
+   * Absent where it wrote none.
+   */
+  look?: string;
+  /**
+   * The group's `you_approved` gate is the Ready to try preview, not an Approve item, as the agent
+   * wrote it. Absent is false.
+   */
+  preview?: boolean;
+  /**
+   * How many times this Job offered its branch for the preview (an accepted `offer_preview`) while
+   * this group was the first, in plan order, whose gate was open. Only on a group with `preview`.
+   * Absent is 0.
+   */
+  rounds?: number;
   paths: string[];
   tasks: SessionPlanTask[];
   /**
@@ -192,6 +208,13 @@ export type PlanSketch = {
 export type SessionPlan = {
   /** One for the first recording, and one more for each that replaces it. */
   version: number;
+  /**
+   * One sentence of what the person gets, as the agent wrote it. Absent for a plan recorded before
+   * there was one, or where the agent sent none.
+   */
+  headline?: string;
+  /** One line of what he will see change, as the agent wrote it. Absent where it wrote none. */
+  you_see?: string;
   /**
    * A few plain lines in the agent's words of what the person gets. Empty for a plan recorded
    * before there was one.
