@@ -193,6 +193,8 @@ pub struct Fleet<H, V, W> {
     metric_tokens: Arc<dyn adapter_traits::RequestSecrets + Send + Sync>,
     /// What the librarian takes a feature's picture with — `crate::picture_capture`.
     capture: Arc<dyn crate::picture_capture::Capture>,
+    /// The prototype parts being drawn for the phone now, in memory only — `crate::session_host::prototype_pictures`.
+    prototype_drawing: crate::session_host::prototype_pictures::Drawing,
     /// What each project's metric recipes last read, in memory only — `crate::project_metrics`.
     metric_readings: crate::project_metrics::Readings,
     /// The graph recipes running now. Every graph itself is in the store: `crate::graphs`.

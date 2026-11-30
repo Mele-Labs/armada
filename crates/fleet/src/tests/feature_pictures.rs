@@ -152,6 +152,9 @@ impl crate::picture_capture::Capture for Unseen {
     fn walk(&self, _app: &std::path::Path, _walk: &str, _out: &std::path::Path) -> Result<(), String> {
         Err("a test takes no picture".to_string())
     }
+    fn prototype(&self, _app: &std::path::Path, _part: &std::path::Path, _out: &std::path::Path) -> Result<(), String> {
+        Err("a test draws no prototype".to_string())
+    }
 }
 
 /// A capture that writes a 640 by 400 PNG for every page, and keeps what it was asked.
@@ -167,6 +170,9 @@ impl crate::picture_capture::Capture for Taking {
     }
     fn walk(&self, _app: &std::path::Path, walk: &str, _out: &std::path::Path) -> Result<(), String> {
         self.asked.lock().unwrap().push(format!("walk {walk}"));
+        Err("no native Bridge in a test".to_string())
+    }
+    fn prototype(&self, _app: &std::path::Path, _part: &std::path::Path, _out: &std::path::Path) -> Result<(), String> {
         Err("no native Bridge in a test".to_string())
     }
 }

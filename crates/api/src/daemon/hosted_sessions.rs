@@ -548,6 +548,28 @@ pub trait HostedSessions: Send + Sync + 'static {
         revision: Option<u32>,
     ) -> impl Future<Output = Result<SealedPage, Refusal>> + Send;
 
+    /// `get_prototype_pictures`: whether one revision of a prototype part is drawn as a picture a state. The first ask
+    /// starts the drawing and answers `drawing`. [`Refusal::Unacceptable`] for an artifact or part the Job does not hold,
+    /// a part that is not a prototype, or a revision that is not its newest and was never drawn.
+    fn get_prototype_pictures(
+        &self,
+        id: SessionId,
+        artifact: String,
+        part: String,
+        revision: u32,
+    ) -> impl Future<Output = Result<ipc::PrototypePictures, Refusal>> + Send;
+
+    /// `get_prototype_picture`: the PNG of one state of a drawn prototype part. [`Refusal::NotFound`]
+    /// (`fleet.picture_unknown`) where none is drawn.
+    fn get_prototype_picture(
+        &self,
+        id: SessionId,
+        artifact: String,
+        part: String,
+        revision: u32,
+        state: String,
+    ) -> impl Future<Output = Result<Vec<u8>, Refusal>> + Send;
+
     /// `mend_session_tools`: fills Fleet's copy of the mod and restarts the Job's process, which
     /// resumes the conversation with the lines it had not finished. Answers once the restart is
     /// under way.

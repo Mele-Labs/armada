@@ -103,6 +103,8 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("check_docs", "keeps the feature catalog"),
     ("dismiss_doc_flag", "keeps the feature catalog"),
     ("remove_feature_picture", "keeps the feature catalog"),
+    // A case an agent wrote runs only after he has read it, so no Job confirms one.
+    ("confirm_test_case", "confirms a test case"),
     ("start_doc_job", "keeps the feature catalog"),
     ("draft_module_features", "keeps the feature catalog"),
     ("start_sub_project", "groups his Jobs"),

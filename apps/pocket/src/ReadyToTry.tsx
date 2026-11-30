@@ -196,7 +196,8 @@ function approvedPicture(
     (one) => one.id === card.approved?.artifact || one.title === card.approved?.artifact,
   );
   const picture = held === undefined ? undefined : firstPicture(held);
-  if (picture === undefined || card.approved === undefined) return undefined;
+  if (picture === undefined || "prototype" in picture || card.approved === undefined)
+    return undefined;
   const on =
     card.approved.approved_at === undefined
       ? ""

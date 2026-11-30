@@ -6,6 +6,7 @@ import type {
   KeptStyles,
   ModelChoices,
   PlanUsage,
+  PrototypePictures,
   SessionRecord,
   SessionRow,
   SessionThread,
@@ -14,7 +15,17 @@ import type {
   WaitingSource,
 } from "../wire";
 
-import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import {
+  PARTS_JOB,
+  partsArtifacts,
+  STEP_BAR,
+  SLOT_COLOURS,
+  TRY_CARD,
+  tryCard,
+  UAT_ROUND,
+  UAT_SCENE,
+  uatRound,
+} from "./artifacts";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
@@ -49,6 +60,11 @@ export type FixtureMac = {
   cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
+  /**
+   * How the drawing of a prototype's states stands, by `<session> <artifact> <part>`: each read takes the next answer,
+   * and the last one stands. `/api/sessions/artifacts/prototype`.
+   */
+  prototypes?: Record<string, PrototypePictures[]>;
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
@@ -2515,14 +2531,39 @@ export function partsJob(now: number): {
           changed_at: ago(now, 35),
         },
       ],
+      // Listed as Fleet lists them, by when each was put; `order` is the Job's own.
       waiting_for: [
         {
           ...asking(STEP_BAR, "Step bar", "sketch"),
           since: ago(now, 6),
+          order: 3,
+          why: "The bar's look waits on the build you try first",
         },
         {
           ...asking(TRY_CARD, "Try: Steps drawn as a bar under each Job's title", "ready_to_try"),
           since: ago(now, 3),
+          order: 2,
+          why: "The bar is built and waits on your try",
+        },
+        {
+          id: "steps-held",
+          text: "Which colour marks a step that is held?",
+          since: ago(now, 2),
+          source: "agent",
+          act: {
+            kind: "answer",
+            target: "steps-held",
+          },
+          options: [
+            {
+              label: "Amber",
+            },
+            {
+              label: "Grey",
+            },
+          ],
+          order: 1,
+          why: "The work waits on your answer",
         },
       ],
     }),
@@ -3010,6 +3051,68 @@ export function artifactsJob(now: number): {
           at: ago(now, 60),
         },
       },
+    ],
+  };
+}
+
+export const UAT_JOB = "u1";
+
+/**
+ * A Job whose only artifact is a prototype it showed with `show_prototype`, waiting on his answer. Added by the tests that
+ * read it, so the list the other tests count is unchanged.
+ */
+export function uatJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+  artifacts: JobArtifact[];
+} {
+  const uat = uatRound(now);
+  const listed = phone({
+    id: UAT_JOB,
+    title: "UAT Test Case Tool",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 30),
+    waiting_since: ago(now, 5),
+    context_tokens: 40_000,
+    context_window: WINDOW,
+  });
+  return {
+    listed,
+    thread: {
+      session: record(now, UAT_JOB, listed.title!, 30, {
+        attachments: [
+          uat.attachment,
+        ],
+        waiting_for: [
+          {
+            id: UAT_ROUND,
+            text: "UAT round in Bridge",
+            since: ago(now, 5),
+            source: "sketch",
+            act: {
+              kind: "message" as const,
+              target: UAT_JOB,
+            },
+          },
+        ],
+      }),
+      rows: [
+        message(`${UAT_JOB}-1`, ago(now, 30), "you", "Build a tool for running a UAT round."),
+        tool(
+          `${UAT_JOB}-2`,
+          ago(now, 5),
+          `mcp__armada-fleet__show_prototype ${JSON.stringify({
+            title: "UAT round in Bridge",
+            scene: UAT_SCENE,
+          })}`,
+        ),
+      ],
+    },
+    artifacts: [
+      uat.artifact,
     ],
   };
 }

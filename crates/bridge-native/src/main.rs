@@ -7,6 +7,7 @@
 //! | `--walk <name>` | A native walk in its own window with a walk bar (`walk/`). Fleet adds `--job <id> --url <url> --fleet-port <port>` when the owner presses Open, and `--take <name>=<walk>` for each of its variations |
 //! | `--shot-check <scene.html> --out <dir> [--fixtures-dir <dir>] [--against <scene.html>]` | A scene's states drawn with no window on screen and set against the steps of the walk it names; writes `report.json` and a pair of pictures for each state, exits 1 when any has drifted or has no step (`shot_check/`) |
 //! | `--walk <name> --check --shots <dir> --against <dir> --out <dir>` | The walk's pictures set against the look he approved, by file name; writes `<out>/report.json` (`ipc::LookReport`), exits 1 when a step drifted or is missing, 2 when the walk did not play (`shot_check/look.rs`) |
+//! | `--prototype-pictures <part.json> <dir> [--width <points>]` | One prototype part (`ipc::PrototypePart`) drawn with no window on screen, a PNG a state and `states.json` in `<dir>`, for Fleet to show the phone; exits 1 with one line in `<dir>/trouble.txt` when the scene does not parse (`prototype/pictures.rs`) |
 //! | `--walk <name> --check [--shots <dir>] [--hold <ms>] [--pace <ms>] [--width <points>]` | The walk played with no window on screen, 1100 points wide unless `--width` says; exits 1 naming the first step that failed. `--hold` lets each step's animations run before its picture. `--pace` presses Next that long after each step, as a person reading it would |
 //!
 //! `BRIDGE_NATIVE_EXIT_AFTER_SECS` closes the app after that many seconds, for a run that must not
@@ -152,6 +153,7 @@ usage: bridge-native [--mock <scenario>]
        bridge-native --walk <name> [--check] [--shots <dir>] [--against <dir> --out <dir>] [--hold <ms>] [--pace <ms>] [--width <points>] [--height <points>] [--take <name>=<walk>]...
                      [--job <id> --url <url> --fleet-port <port>]
        bridge-native --prototype-shots <dir>
+       bridge-native --prototype-pictures <part.json> <dir> [--width <points>]
        bridge-native --system-shots <dir>
        bridge-native --shot-check <scene.html> --out <dir> [--fixtures-dir <dir>] [--against <scene.html>] [--width <points>] [--height <points>]
        bridge-native --list-walks
@@ -168,6 +170,7 @@ With no flags it opens on the Fleet this Mac runs.
   --height <points>   the walk's window height, with --check
   --take <name>=<walk>  a take the walk's bar offers, once for each, in the bar's order
   --job, --url, --fleet-port  walk a live Job's page on a running Fleet; the three come together
+  --prototype-pictures <part.json> <dir>  draw each state of the prototype part in <part.json> with no window on screen, 480 points wide unless --width says, as <dir>/NN-<state>.png with <dir>/states.json listing them, and exit; exit 1 with the reason in <dir>/trouble.txt when it was not drawn
   --prototype-shots <dir>  draw the mock prototype with no window on screen, keep a picture of each state in <dir>, print how long it took to draw, and exit
   --system-shots <dir>  draw the System block of the mock Fleet at 1400 and 900 wide in nine states with no window on screen, keep a picture of each in <dir>, and exit
   --shot-check <scene.html>  draw each state of the scene and the step of the walk it names for that state, compare the two, and exit 1 when any has drifted or has no step
@@ -191,6 +194,8 @@ enum Mode {
     /// The mock prototype drawn headless into a directory, and timed.
     Prototype(PathBuf),
     SystemShots(PathBuf),
+    /// One prototype part's states drawn headless into a directory, for the phone.
+    PrototypePictures { part: PathBuf, dir: PathBuf, width: f32 },
     /// A scene's states set against the built screen's steps, headless.
     ShotCheck(shot_check::Args),
     Mock(String),
@@ -203,7 +208,10 @@ fn mode_of(args: &[String]) -> Result<Mode, String> {
     }
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {
-        if VALUED.contains(&arg.as_str()) {
+        if arg == "--prototype-pictures" {
+            rest.next();
+            rest.next();
+        } else if VALUED.contains(&arg.as_str()) {
             rest.next();
         } else if !BARE.contains(&arg.as_str()) && !arg.starts_with("-psn_") {
             // `-psn_0_…` is what LaunchServices may hand an app it opens; it is not his to type.
@@ -216,6 +224,13 @@ fn mode_of(args: &[String]) -> Result<Mode, String> {
     let value = |flag: &str| args.iter().position(|arg| arg == flag).map(|at| args.get(at + 1).cloned().ok_or(format!("{flag} needs a value")));
     if let Some(dir) = value("--prototype-shots").transpose()? {
         return Ok(Mode::Prototype(PathBuf::from(dir)));
+    }
+    if let Some(at) = args.iter().position(|arg| arg == "--prototype-pictures") {
+        let (Some(part), Some(dir)) = (args.get(at + 1), args.get(at + 2)) else {
+            return Err("--prototype-pictures needs <part.json> <dir>".into());
+        };
+        let width = value("--width").transpose()?.map(|wide| wide.parse::<f32>().map_err(|_| format!("--width {wide} is not a number of points"))).transpose()?;
+        return Ok(Mode::PrototypePictures { part: PathBuf::from(part), dir: PathBuf::from(dir), width: width.unwrap_or(prototype::pictures::WIDTH) });
     }
     if let Some(dir) = value("--system-shots").transpose()? {
         return Ok(Mode::SystemShots(PathBuf::from(dir)));
@@ -329,6 +344,17 @@ fn main() -> ExitCode {
             Ok(()) => ExitCode::SUCCESS,
             Err(why) => {
                 log::Note::warn("the prototype was not drawn").field("why", why).emit();
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Mode::PrototypePictures { part, dir, width } = &mode {
+        return match prototype::pictures::run(part, dir, *width) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(why) => {
+                // Fleet reads why from the folder, one line.
+                let _ = std::fs::create_dir_all(dir).and_then(|()| std::fs::write(dir.join(prototype::pictures::TROUBLE), why.replace('\n', " ")));
+                log::Note::warn("the prototype pictures were not drawn").field("why", why).emit();
                 ExitCode::FAILURE
             }
         };
@@ -453,7 +479,7 @@ fn main() -> ExitCode {
         };
         let opened = match mode {
             // Printed and gone before the app starts.
-            Mode::Help | Mode::Walks | Mode::Prototype(_) | Mode::SystemShots(_) | Mode::ShotCheck(_) => Ok(()),
+            Mode::Help | Mode::Walks | Mode::Prototype(_) | Mode::PrototypePictures { .. } | Mode::SystemShots(_) | Mode::ShotCheck(_) => Ok(()),
             Mode::Live => cx
                 .open_window(options("Armada".into()), |window, cx| {
                     ui_sounds::allow();
@@ -592,5 +618,15 @@ mod tests {
         assert!(mode_of(&args(&["--walk", "jobs-list", "--check", "--width", "800"])).is_ok(), "a value is not read as a flag");
         assert!(matches!(mode_of(&args(&["-psn_0_123456"])), Ok(Mode::Live)), "LaunchServices' own argument passes");
         assert!(matches!(mode_of(&args(&["--list-walks"])), Ok(Mode::Walks)));
+    }
+
+    #[test]
+    fn prototype_pictures_read_a_part_and_a_folder_at_a_phones_width_unless_told() {
+        let args = |line: &[&str]| line.iter().map(|arg| arg.to_string()).collect::<Vec<_>>();
+        let Ok(Mode::PrototypePictures { part, dir, width }) = mode_of(&args(&["--prototype-pictures", "part.json", "out"])) else { panic!("prototype pictures") };
+        assert_eq!((part, dir, width), (PathBuf::from("part.json"), PathBuf::from("out"), 480.));
+        let Ok(Mode::PrototypePictures { width, .. }) = mode_of(&args(&["--prototype-pictures", "part.json", "out", "--width", "390"])) else { panic!("prototype pictures") };
+        assert_eq!(width, 390.);
+        assert_eq!(mode_of(&args(&["--prototype-pictures", "part.json"])).err().as_deref(), Some("--prototype-pictures needs <part.json> <dir>"));
     }
 }

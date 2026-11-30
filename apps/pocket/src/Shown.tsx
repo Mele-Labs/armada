@@ -8,6 +8,7 @@ import {
   type ShownMedia,
 } from "./kit/components/compositions/MediaRow/MediaRow";
 import { Prose } from "./kit/components/primitives/Prose/Prose";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { aspectOf } from "./kit/components/compositions/SketchScene/aspect";
 import { SketchScene } from "./kit/components/compositions/SketchScene/SketchScene";
 import { ZoomablePicture } from "./kit/components/primitives/Enlargeable/ZoomablePicture";
@@ -29,7 +30,8 @@ import { Band, Trouble } from "./ui";
 import { revisionSaid, type BandFacts } from "./kit/components/compositions/BandCard/BandCard";
 import type { SketchAnswer } from "./kit/components/compositions/SessionThread/sketch-answer";
 import { sketchAnswerOf } from "./kit/screens/thread-cards";
-import { useArtifacts } from "./artifacts";
+import { partsOf, useArtifacts } from "./artifacts";
+import { PrototypeStates, type PrototypeHeld } from "./Artifact";
 import { Reader } from "./Reader";
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
@@ -101,6 +103,11 @@ export function SketchView({ origin, id, sketch }: { origin: string; id: string;
   const session = read.thread === undefined ? undefined : sessionOfThread(read.thread);
   const drawn = session === undefined ? undefined : sketchOf(session, sketch);
   const artifact = listed.artifacts?.find((one) => one.id === sketch);
+  // A prototype's sketch row holds an empty scene: the Mac draws its states as pictures instead.
+  const prototypes =
+    artifact === undefined
+      ? []
+      : partsOf(artifact).filter((part): part is PrototypeHeld => part.kind === "prototype");
   const title = drawn?.title ?? sketch.replace(/^sketch:/, "");
   const last = artifact?.revisions[artifact.revisions.length - 1];
   const facts: BandFacts = {
@@ -166,12 +173,25 @@ export function SketchView({ origin, id, sketch }: { origin: string; id: string;
         : {})}
       says={says === "" ? undefined : says}
     >
-      {drawn === undefined ? (
+      {artifact !== undefined && prototypes.length > 0 ? (
+        prototypes.map((part) => (
+          <PrototypeStates
+            key={`${part.id} ${part.drawn}`}
+            machine={machine}
+            id={id}
+            artifact={artifact}
+            part={part}
+          />
+        ))
+      ) : drawn === undefined ? (
         <Trouble
           says={
             read.error ?? (read.thread === undefined ? "" : "That Job did not show that sketch.")
           }
         />
+      ) : drawn.scene.nodes.length === 0 && listed.artifacts === undefined ? (
+        // Empty until the artifact list says whether it is a prototype's.
+        <Skeleton className="pk-art__wait" />
       ) : (
         <WithKeptStyles machine={machine}>
           <div
