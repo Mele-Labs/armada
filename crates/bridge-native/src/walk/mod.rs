@@ -474,7 +474,7 @@ pub static WALKS: &[Walk] = &[
             step("A press on a Job opens it; its long question is first in what waits on you", Verb::Press, "row", "Fix the merge line freshness chip"),
             step("Needs you lists it as one line; a press opens the review sheet on it, where it is answered", Verb::Open("button", "How should a refused push be retried?"), "dialog", "Review"),
             step("Its options stand in the sheet's body", Verb::Look, "radio", "Wait for main to move"),
-            step("A press on one in the middle chooses it, and Submit is still in view", Verb::Open("radio", "Wait for main to move"), "button", "Submit"),
+            step("A press on one in the middle chooses it, and Next is still in view", Verb::Open("radio", "Wait for main to move"), "button", "Next"),
             step("The last option", Verb::Look, "radio", "Hand it to the merge queue"),
         ],
     },
