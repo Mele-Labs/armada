@@ -8,16 +8,16 @@ use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Instant, MarginAnchor, MarginMessage, MarginRoundKind, MarginState, MarginSuggestion, MarginThread, MarginVoice, SendSessionMessage,
-    SessionId, SessionRow, SessionVoice, SuggestionDecided, SuggestionHow, ThreadMargin, ThreadMarginNote,
+    SessionId, SessionRow, SessionVoice, SuggestionDecided, SuggestionHow, ThreadMargin, ThreadMarginNote, PLAN_DOCUMENT,
 };
 use store::{KeptMarginNote, KeptMarginRound, KeptMarginThread};
 
 use crate::daemon::Fleet;
 use crate::thread_keeping::Change;
 
-/// The page a round is on, as the Job and the person name it.
+/// The page a round is on, or the plan, as the Job and the person name it.
 pub(super) struct RoundPage {
-    /// The page's file name, which its threads are kept by.
+    /// The page's file name, which its threads are kept by, or `plan`.
     pub name: String,
     pub title: String,
 }
@@ -70,7 +70,12 @@ pub(crate) fn thread_of(kept: &KeptMarginThread) -> MarginThread {
     MarginThread {
         id: kept.id.clone(),
         document: kept.document.clone(),
-        anchor: MarginAnchor { quote: kept.quote.clone(), block: kept.block.clone(), section: kept.section.clone(), plan: None },
+        anchor: MarginAnchor {
+            quote: kept.quote.clone(),
+            block: kept.block.clone(),
+            section: kept.section.clone(),
+            plan: kept.plan.as_ref().and_then(super::margin_plan::spot_of),
+        },
         messages: kept
             .messages
             .iter()
@@ -101,6 +106,7 @@ pub(crate) fn thread_of(kept: &KeptMarginThread) -> MarginThread {
 fn summary_of(round: &KeptMarginRound, threads: &[&KeptMarginThread], newest: &dyn Fn(&str) -> bool) -> (String, bool) {
     let waits = threads.iter().any(|one| newest(&one.id) && matches!(state_of(&one.state), MarginState::Answered | MarginState::Suggested));
     let first = threads.first();
+    let on_plan = round.document == PLAN_DOCUMENT;
     let summary = match kind_of(&round.kind) {
         // No tallies (the owner's rule): the line says where the round stands, and the card lists the passages.
         Some(MarginRoundKind::Comments) => {
@@ -108,7 +114,11 @@ fn summary_of(round: &KeptMarginRound, threads: &[&KeptMarginThread], newest: &d
             let gone = threads.iter().any(|one| one.gone);
             let mut said = String::from(if answered { "Your comments are answered in the margin" } else { "Your comments are with the agent" });
             if gone {
-                said.push_str(", and a passage you commented on is gone from the page");
+                said.push_str(if on_plan {
+                    ", and a line you commented on is gone from the plan"
+                } else {
+                    ", and a passage you commented on is gone from the page"
+                });
             }
             said
         }
@@ -119,7 +129,9 @@ fn summary_of(round: &KeptMarginRound, threads: &[&KeptMarginThread], newest: &d
             None => String::from("You asked for a change"),
         },
         Some(MarginRoundKind::Accepted) => match first.and_then(|one| one.suggestion.as_ref()).and_then(|one| one.decided_revision) {
+            Some(version) if on_plan => format!("The change is in plan v{version}"),
             Some(revision) => format!("The change is in revision {revision}"),
+            None if on_plan => String::from("The change is in the plan"),
             None => String::from("The change is in the page"),
         },
         Some(MarginRoundKind::Rejected) => String::from("You rejected the change"),
