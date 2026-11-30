@@ -65,12 +65,16 @@ pub(super) const NOT_FOLLOWED: &[&str] = &[
 pub(super) struct Found {
     pub(super) dirs: BTreeMap<String, (BTreeSet<String>, Vec<WorkspaceGlob>)>,
     pub(super) not_read: Vec<NotRead>,
+    /// Every walked directory holding an `armada.yml`, a workspace or not:
+    /// the file alone makes one Armada's, though Scan reads nothing from it.
+    pub(super) manifested: BTreeSet<String>,
 }
 
 pub(super) fn discover(tree: &impl Tree) -> Found {
     let mut found = Found {
         dirs: BTreeMap::new(),
         not_read: Vec::new(),
+        manifested: BTreeSet::new(),
     };
     match tree.entries("") {
         Ok(entries) => {
@@ -107,6 +111,9 @@ fn walk(tree: &impl Tree, dir: &str, depth: usize, found: &mut Found) {
         }
     };
     let names = file_names(&entries);
+    if names.contains("armada.yml") {
+        found.manifested.insert(dir.to_string());
+    }
     if is_workspace(&names) {
         found
             .dirs
