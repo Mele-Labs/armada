@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui::{div, prelude::*, px, AnyElement, Div, FontWeight, Hsla, IntoElement, KeyDownEvent, Pixels, Render, Role, SharedString, Window};
 use ipc::{SettingApplies, SettingValue};
 
-use super::model::{Control, Face, Graph, Mark, Span, Tile, WINDOWS};
+use super::model::{cleanup_said, Cleanup, Control, Face, Graph, Mark, Span, Tile, WINDOWS};
 use super::VitalsScreen;
 use crate::generated::actions::ActionScope;
 use crate::graph::plot::{GraphPlot, Inks};
@@ -16,7 +16,7 @@ use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::reviews::{card_inner_radius, panel};
 use crate::settings::rows::{segment, segment_track, Pick};
-use crate::settings::view::{bone, ghost, refusal, ring_colour, ringed, tip};
+use crate::settings::view::{bone, ghost, ghost_with, refusal, ring_colour, ringed, tip};
 use crate::titlebar::parts::{glyph, mono, sans};
 
 /// The width a foot's control column takes, so the controls line up down every foot.
@@ -45,6 +45,9 @@ fn moved_width(look: &Look) -> Pixels {
 fn undo_width(look: &Look) -> Pixels {
     look.length(token::SPACE_12) * 1.25
 }
+
+/// What Cleanup does, said on the button.
+const CLEANUP_DOES: &str = "Removes build files no build uses, then idle builds until free space is 20 GiB over the reclaim floor";
 
 fn press_keys(event: &KeyDownEvent) -> bool {
     matches!(event.keystroke.key.as_str(), "enter" | "space")
@@ -182,7 +185,7 @@ impl VitalsScreen {
     }
 
     /// A tile's header band: its glyph in its state's hue, its name, and the reading at the right, big, with the sub-reading under it.
-    fn render_header(&self, face: &Face, look: &Look) -> Div {
+    fn render_header(&self, face: &Face, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> Div {
         let tile = face.tile;
         let (hue, wash) = match face.state {
             Some(state) => (look.color(state.hue()), look.color(state.wash())),
@@ -238,7 +241,37 @@ impl VitalsScreen {
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(mark)
             .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(tile.title()))
+            .children((tile == Tile::Disk).then(|| self.render_cleanup(look, window, cx)))
             .children(readings)
+    }
+
+    /// The Disk tile's Cleanup: a quiet button that asks Fleet to free disk space now, disabled with a spinner glyph while it is out.
+    fn render_cleanup(&self, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
+        let running = self.cleanup == Cleanup::Running;
+        let said = if running { "Cleaning" } else { "Cleanup" };
+        let button = ghost_with(look, "vitals-cleanup", running.then_some("loader-circle"), said, running);
+        let button = ringed(look, button, &self.cleanup_stop, window).track_focus(&self.cleanup_stop).tooltip(tip(CLEANUP_DOES));
+        let button = button.when(!running, |button| {
+            button.on_click(cx.listener(|this, _, window, cx| this.clean(window, cx))).on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
+                if press_keys(event) {
+                    this.clean(window, cx);
+                    cx.stop_propagation();
+                }
+            }))
+        });
+        labelled(button, Role::Button, said).into_any_element()
+    }
+
+    /// Under the Disk graph: what the last cleanup freed and when, or why Fleet refused it. Nothing before one.
+    fn render_cleanup_line(&self, look: &Look) -> Option<AnyElement> {
+        match &self.cleanup {
+            Cleanup::Done(done) => {
+                let said = cleanup_said(done);
+                Some(labelled(div().id("vitals-cleanup-done").text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.clone())), Role::Status, said).into_any_element())
+            }
+            Cleanup::Refused(said) => Some(labelled(refusal(look, said.clone()).id("vitals-cleanup-refused"), Role::Alert, said.clone()).into_any_element()),
+            Cleanup::Idle | Cleanup::Running => None,
+        }
     }
 
     /// One graph and its keys. A limit only typed is drawn in the accent, the line and its key both.
@@ -494,11 +527,11 @@ impl VitalsScreen {
         let parts: Vec<AnyElement> = match self.faces.get(at).filter(|_| self.vitals.is_some()) {
             None => vec![labelled(div().id(SharedString::from(format!("vitals-loading-{}", tile.id()))).flex_1().flex().flex_col().children(self.render_bones(tile, look)), Role::Image, "Loading").into_any_element()],
             Some(face) => {
-                let mut parts = vec![self.render_header(face, look).into_any_element()];
+                let mut parts = vec![self.render_header(face, look, window, cx).into_any_element()];
                 match tile {
                     Tile::Changes => parts.push(self.render_changes(look, window, cx).into_any_element()),
                     Tile::Unread => {}
-                    _ => parts.push(div().flex().flex_col().gap(look.length(token::SPACE_4)).p(look.length(token::SPACE_4)).children(face.graphs.iter().map(|graph| self.render_graph(graph, look))).into_any_element()),
+                    _ => parts.push(div().flex().flex_col().gap(look.length(token::SPACE_4)).p(look.length(token::SPACE_4)).children(face.graphs.iter().map(|graph| self.render_graph(graph, look))).children((tile == Tile::Disk).then(|| self.render_cleanup_line(look)).flatten()).into_any_element()),
                 }
                 parts.extend(self.render_foot(tile, controls, look, window, cx).map(IntoElement::into_any_element));
                 parts
