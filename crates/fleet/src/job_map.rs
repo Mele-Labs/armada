@@ -89,6 +89,10 @@ fn stand_of(record: &SessionRecord) -> (JobMapBand, JobMapState) {
         let merged = record.attachments.iter().any(|one| one.kind == "pr" && crate::after_following::merged(one));
         return (JobMapBand::Done, if merged { JobMapState::Merged } else { JobMapState::Ended });
     }
+    // Its work landed and nothing else is open: it is done while it tidies up.
+    if pull_of(record).is_some_and(|pull| pull.state == JobMapPullState::Merged) {
+        return (JobMapBand::Done, JobMapState::Merged);
+    }
     if record.waits.is_some() {
         return (JobMapBand::Next, JobMapState::Queued);
     }

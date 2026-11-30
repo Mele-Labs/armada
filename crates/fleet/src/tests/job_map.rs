@@ -371,3 +371,12 @@ fn a_parent_that_started_nothing_has_an_empty_map() {
     let map = map_of(&parent, &[], PLACES);
     assert!(map.nodes.is_empty() && map.edges.is_empty());
 }
+
+#[test]
+fn a_live_job_whose_pull_request_merged_is_done() {
+    let (parent, mut jobs) = family();
+    let a = jobs.iter_mut().find(|one| one.record.id.as_str() == "A").expect("A");
+    a.record.attachments = vec![attachment("pr", "12", AttachmentState::Spent, 30, &[("state", "merged")])];
+    let map = map_of(&parent, &jobs, PLACES);
+    assert_eq!((node(&map, "A").band, node(&map, "A").state), (JobMapBand::Done, JobMapState::Merged));
+}
