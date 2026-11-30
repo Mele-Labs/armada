@@ -986,6 +986,9 @@ impl SettingsOverlay {
         if shown.is_some_and(|one| one.body == Body::Models) {
             return self.render_models(look, window, cx);
         }
+        if shown.is_some_and(|one| one.body == Body::Lifecycles) {
+            return self.render_lifecycles(look, window, cx);
+        }
         if shown.is_some_and(|one| one.body == Body::Workflows) {
             return self.render_workflows(look, window, cx);
         }
@@ -1038,7 +1041,7 @@ impl SettingsOverlay {
             }
             Some(Body::Layout) => cards.extend(self.render_layout(look, window, cx)),
             Some(Body::Ways) => cards.extend(self.render_ways(look, window, cx)),
-            Some(Body::Models | Body::Workflows | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Operator | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
+            Some(Body::Models | Body::Lifecycles | Body::Workflows | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Operator | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
             Some(body @ Body::Mods(_)) => cards.extend(super::mods::page_of(body).and_then(|page| self.render_mods(page, look, window, cx))),
             None => {}
         }
@@ -1078,6 +1081,9 @@ impl SettingsOverlay {
         if self.shown(cx).is_some_and(|one| one.body == Body::Models) {
             self.read_models(cx);
             self.model_keys(cx);
+        }
+        if self.shown(cx).is_some_and(|one| one.body == Body::Lifecycles) {
+            self.read_lifecycles(window, cx);
         }
         if self.shown(cx).is_some_and(|one| one.body == Body::Workflows) {
             self.workflow_keys(cx);

@@ -309,6 +309,7 @@ impl SettingsOverlay {
                 for (_, editor) in self.lanes.editors.iter().filter(|(row, _)| **row != key) {
                     editor.update(cx, |editor, cx| editor.reload(cx));
                 }
+                self.lifecycles.reload(None, cx);
                 // The bar the keys were on is gone: they go to the canvas where the row stays, else to the pages.
                 match (&copy, self.lanes.editors.get(&key)) {
                     (None, Some(editor)) => editor.update(cx, |editor, cx| editor.focus_canvas(window, cx)),

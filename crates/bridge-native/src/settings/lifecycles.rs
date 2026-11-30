@@ -213,3 +213,65 @@ impl SettingsOverlay {
         div().id("settings-page").relative().flex_1().min_w_0().h_full().flex().child(labelled(page, Role::Region, "Lifecycles")).into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use gpui::{Role, TestAppContext, VisualTestContext};
+
+    use super::super::mock::MockFleet;
+    use super::super::wire::Wire;
+    use super::*;
+
+    /// Settings open on Lifecycles over the mock Fleet, drawn, with every project picked.
+    fn opened(cx: &mut TestAppContext) -> (Entity<SettingsOverlay>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        });
+        let (overlay, cx) = cx.add_window_view(|window, cx| SettingsOverlay::new(Wire::Mock(Box::new(MockFleet::new())), window, cx));
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.picked = "kit:lifecycles";
+                this.show(None, false, window, cx);
+            })
+        });
+        draw(cx);
+        (overlay, cx)
+    }
+
+    fn draw(cx: &mut VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    /// The level and workflow each editor the page holds reads its lanes at, by the level it is kept under.
+    fn read_at(overlay: &Entity<SettingsOverlay>, cx: &mut VisualTestContext) -> Vec<(String, String, Option<String>)> {
+        overlay.read_with(cx, |this, cx| {
+            this.lifecycles.editors.iter().map(|(key, (editor, _))| (key.clone(), editor.read(cx).subject().level.clone(), editor.read(cx).subject().workflow.clone())).collect()
+        })
+    }
+
+    #[gpui::test]
+    fn opening_the_page_with_all_picked_reads_the_lifecycle_lanes_at_the_default_level(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx);
+        assert_eq!(read_at(&overlay, cx), [("default".to_string(), "default".to_string(), None)], "one editor, at the default level, on no workflow");
+        assert!(cx.update(|window, cx| super::super::view::bounds_of(window, cx, Role::Region, "Lifecycle lanes").is_some()), "the lanes are drawn");
+    }
+
+    #[gpui::test]
+    fn opening_the_page_with_a_project_picked_reads_the_lifecycle_lanes_at_the_projects_level(cx: &mut TestAppContext) {
+        let (overlay, cx) = opened(cx);
+        cx.update(|_, cx| {
+            overlay.update(cx, |this, cx| {
+                this.scope.project = Some(("storefront".into(), "Storefront".into()));
+                cx.notify();
+            })
+        });
+        draw(cx);
+        let read = read_at(&overlay, cx);
+        assert!(read.contains(&("workspace:storefront".to_string(), "workspace:storefront".to_string(), None)), "the project's level is read: {read:?}");
+        assert_eq!(read.len(), 2, "the default's editor is kept beside it, so a draft stays with its level");
+    }
+}
