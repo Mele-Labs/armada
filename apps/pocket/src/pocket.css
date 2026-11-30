@@ -2675,7 +2675,7 @@ button.pk-send__title {
 }
 .pk-map__toggle:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-ring-offset);
 }
 .pk-map__branch {
   flex: none;
@@ -2852,7 +2852,7 @@ button.pk-send__title {
 .pk-map__inside:focus-visible,
 .pk-map__finished:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
-  outline-offset: 2px;
+  outline-offset: var(--focus-ring-offset);
 }
 .pk-map__box .pk-map__title-row {
   flex-wrap: wrap;
@@ -2867,7 +2867,7 @@ button.pk-send__title {
   -webkit-line-clamp: 2;
 }
 .pk-map__box .pk-map__glyph {
-  margin-top: 2px;
+  margin-top: calc(var(--space-1) / 2);
 }
 .pk-map__box .pk-map__pull {
   margin-inline-start: auto;
@@ -2876,7 +2876,7 @@ button.pk-send__title {
   display: inline-flex;
   flex: none;
   align-items: center;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   padding: 0 var(--space-1);
   border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius-sm);
@@ -2913,13 +2913,13 @@ button.pk-send__title {
 .pk-map__segments {
   display: flex;
   flex: 1;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   min-width: 0;
 }
 .pk-map__segment {
   flex: 1;
   height: var(--space-1);
-  border-radius: 1px;
+  border-radius: var(--radius-sm);
   background: var(--border-default);
 }
 .pk-map__segment[data-at="past"] {
@@ -3176,8 +3176,8 @@ button.pk-send__title {
 }
 .pk-map__sr {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--border-width);
+  height: var(--border-width);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;

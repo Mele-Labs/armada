@@ -10,13 +10,11 @@ import {
   CircleDashed,
   CircleDot,
   CirclePause,
-  CirclePlay,
-  CircleQuestionMark,
-  CircleSlash,
+  Clock,
   GitBranch,
   GitMerge,
   GitPullRequest,
-  Hourglass,
+  MessageCircleQuestion,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -39,15 +37,15 @@ import {
 import type { Machine } from "./machines";
 
 const GLYPH: Record<JobMapState, typeof CircleDot> = {
-  working: CirclePlay,
+  working: CircleDot,
   stuck: TriangleAlert,
-  asking: CircleQuestionMark,
+  asking: MessageCircleQuestion,
   paused: CirclePause,
-  held: Hourglass,
-  queued: Hourglass,
+  held: Clock,
+  queued: Clock,
   planned: CircleDashed,
   merged: CircleCheck,
-  ended: CircleSlash,
+  ended: CircleCheck,
 };
 
 function Glyph({ state }: { state: JobMapState }) {
@@ -569,7 +567,7 @@ export function JobMapLine({
           <GitBranch className="pk-map__branch" size={14} strokeWidth={2} aria-hidden="true" />
           {folded.asking === undefined ? null : (
             <span className="pk-map__asks">
-              <CircleQuestionMark size={12} strokeWidth={2.25} aria-hidden="true" />
+              <MessageCircleQuestion size={12} strokeWidth={2.25} aria-hidden="true" />
               <span className="pk-map__asks-text">{`${folded.asking.title} asks you`}</span>
             </span>
           )}
