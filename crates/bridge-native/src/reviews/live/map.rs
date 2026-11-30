@@ -394,6 +394,7 @@ pub fn from_runs(page: &Page, facts: &Facts) -> Mapped {
                         title: finding.title.clone(),
                         path: finding.at.path.clone(),
                         line: finding.at.end.max(finding.at.start),
+                        left: finding.at.side == ipc::DiffSide::Left,
                         comment: if finding.comment.trim().is_empty() { finding.body.clone() } else { finding.comment.clone() },
                     }));
                 }

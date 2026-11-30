@@ -127,6 +127,8 @@ where
             let mut store = self.store().lock().await;
             store.keep_preview_offered(&id, &held, &tip, &about, look.as_deref(), &steps, &at).map_err(|why| self.ledger_fault(why))?;
             store.keep_build_note_card(&held, &tip, &card).map_err(|why| self.ledger_fault(why))?;
+            // The round of a preview stop in the Job's plan, which the plan card counts.
+            crate::plan_keeping::round_offered(&mut store, &id).map_err(|why| self.ledger_fault(why))?;
         }
         // An offer with nothing to look at leaves his preview note empty: the Job is asked for one.
         if look.is_none() {

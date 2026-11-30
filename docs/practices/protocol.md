@@ -238,6 +238,7 @@ If your change touches `crates/ipc`, the route table in
 | [What an artifact is for: `for_line` and `ArtifactFor`](protocol/what-an-artifact-is-for.md) |
 | [His Edit of an artifact: `save_artifact_edit`](protocol/his-edit-of-an-artifact.md) |
 | [A plan carries its sketches: `sketches` on `record_plan` and `SessionPlan`, and `in_plan` on `JobArtifact`](protocol/a-plan-carries-its-sketches.md) |
+| [A plan's headline and its stops: `headline`, `you_see`, `look`, `preview` and `rounds`](protocol/a-plans-headline-and-its-stops.md) |
 | [Approve all and Dismiss all: `answer_items` and `dismiss_items`](protocol/approve-all-and-dismiss-all.md) |
 | [A page's actions: `press_page_action`, and `presses` on `JobArtifact`](protocol/a-pages-actions.md) |
 | [A page's votes: `cast_page_vote`, and `votes` on `JobArtifact`](protocol/a-pages-votes.md) |

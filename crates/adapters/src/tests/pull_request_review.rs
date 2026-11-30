@@ -216,6 +216,19 @@ fn a_step_that_answers_with_no_id_is_a_refusal() {
     assert!(refused.contains("gave nothing back"), "{refused}");
 }
 
+#[test]
+fn a_line_comment_the_forge_will_not_place_is_refused_naming_its_line() {
+    let mut taken = 0;
+    let mut quiet = |_: &Step| {
+        taken += 1;
+        Ok::<String, String>(if taken == 1 { "ID_0".to_string() } else { String::new() })
+    };
+    let refused = post_with(&mut quiet, ("PR_node", "h"), ReviewSaid::Commented, None, &comments()[..1], None).unwrap_err();
+    let ReviewComment::Line { path, line, .. } = &comments()[0] else { panic!("the first comment is on a line") };
+    assert!(refused.contains(&format!("{path}:{line}")), "{refused}");
+    assert!(refused.contains("outside the pull request's diff"), "{refused}");
+}
+
 fn ranged(start_line: Option<u64>) -> Vec<Step> {
     let mut taken = Vec::new();
     let comment = ReviewComment::Line {

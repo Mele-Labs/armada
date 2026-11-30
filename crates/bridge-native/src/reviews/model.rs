@@ -319,6 +319,8 @@ pub struct Finding {
     pub title: String,
     pub path: String,
     pub line: u64,
+    /// On the base's numbering: the finding is about a line the change removed.
+    pub left: bool,
     /// One or two plain sentences: what is wrong, what to do.
     pub comment: String,
 }
@@ -880,23 +882,35 @@ pub struct DraftOf {
     pub number: u64,
     pub path: String,
     pub line: u64,
+    /// On the base's numbering, so the forge is told the line is one the change removed.
+    pub left: bool,
     pub body: String,
     /// The finding it came from.
     pub finding: Option<String>,
     /// The diff lines it sits on, as [`excerpt`] cuts them. None when no hunk holds its line.
     pub excerpt: Option<Vec<crate::diff::DiffLine>>,
+    /// He chose to post it on the file as a whole, where its line is in no hunk.
+    pub on_file: bool,
 }
 
 impl DraftOf {
     pub fn place(&self) -> String {
-        format!("{}:{}", self.path, self.line)
+        match self.left {
+            true => format!("{}:{} (removed line)", self.path, self.line),
+            false => format!("{}:{}", self.path, self.line),
+        }
+    }
+
+    /// No hunk holds its line, so the forge would not take it as a line comment.
+    pub fn off_diff(&self) -> bool {
+        self.excerpt.is_none()
     }
 }
 
 /// The lines a draft comment sits on, as a thread's excerpt draws them: up to four ending at its
 /// line, under their hunk's head. None where no hunk of the file reaches it.
-pub fn excerpt(files: &[PageFile], path: &str, line: u64) -> Option<Vec<crate::diff::DiffLine>> {
-    crate::diff::excerpt(&files.iter().find(|file| file.path == path)?.patch, line, false)
+pub fn excerpt(files: &[PageFile], path: &str, line: u64, left: bool) -> Option<Vec<crate::diff::DiffLine>> {
+    crate::diff::excerpt(&files.iter().find(|file| file.path == path)?.patch, line, left)
 }
 
 /// `Mira's`, from the login `mira`; `your` for his own.
@@ -933,8 +947,22 @@ mod tests {
     }
 
     #[test]
+    fn a_draft_on_a_line_in_no_hunk_is_off_the_diff() {
+        let draft = |excerpt| DraftOf { id: "d".into(), number: 1, path: "a.rs".into(), line: 76, left: false, body: "b".into(), finding: None, excerpt, on_file: false };
+        assert!(draft(None).off_diff(), "no hunk holds the line, so the forge will not take a line comment there");
+        assert!(!draft(Some(Vec::new())).off_diff());
+    }
+
+    #[test]
+    fn a_draft_about_removed_code_says_so_in_its_place() {
+        let draft = |left| DraftOf { id: "d".into(), number: 1, path: "a.rs".into(), line: 76, left, body: "b".into(), finding: None, excerpt: Some(Vec::new()), on_file: false };
+        assert_eq!(draft(true).place(), "a.rs:76 (removed line)");
+        assert_eq!(draft(false).place(), "a.rs:76");
+    }
+
+    #[test]
     fn a_review_that_failed_never_reads_as_one_that_found_nothing() {
-        let finding = Finding { id: "f".into(), title: "t".into(), path: "a.rs".into(), line: 1, comment: "c".into() };
+        let finding = Finding { id: "f".into(), title: "t".into(), path: "a.rs".into(), line: 1, left: false, comment: "c".into() };
         let failed = vec!["risks failed: the answer was refused".to_string()];
         assert!(found_nothing(&[], &[]), "a clean run with no findings found nothing");
         assert!(!found_nothing(&[], &failed), "a failed run found nothing to report, which is not nothing");

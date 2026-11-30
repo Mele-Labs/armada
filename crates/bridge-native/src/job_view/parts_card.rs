@@ -173,8 +173,12 @@ fn asked_of(parts: &[ArtifactPart]) -> Option<String> {
     (!kinds.is_empty()).then(|| kinds.iter().map(|name| format!("the {}", name.to_lowercase())).collect::<Vec<_>>().join(" and "))
 }
 
-/// The line in the footer while asks remain: what still has to be answered.
+/// The line in the footer while asks remain: what still has to be answered. An artifact with one ask says nothing its head
+/// does not (30 Nov: "Settles when the words are answered" was noise on a draft).
 pub(super) fn settles_line(parts: &[ArtifactPart]) -> Option<String> {
+    if parts.iter().filter(|part| part.asks).count() < 2 {
+        return None;
+    }
     let answered = parts.iter().any(|part| part.asks && matches!(part.state, PartState::Approved | PartState::SentBack | PartState::Picked));
     let asked = asked_of(parts)?;
     // `the drawing` and `the page` are one thing; `the words`, `the takes` and any pair are several.
@@ -289,6 +293,8 @@ struct Ctx<'a> {
     several: bool,
     /// The artifact holds a prototype: its words are captioned as the Job's own, apart from the build he approves.
     prototype: bool,
+    /// The artifact holds one part, so its head already says what it is and that it asks: the part draws no kind or tag.
+    lone: bool,
 }
 
 impl PartsState {
@@ -404,6 +410,7 @@ impl JobView {
             takes: parts.iter().find(|part| is_pick(part)).map(|part| part.id.clone()),
             several: false,
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
+            lone: parts.len() == 1,
         };
         if is_pick(&part) {
             let ready = self.takes_of_key(key).is_some_and(|(_, _, chosen)| chosen.is_some());
@@ -863,6 +870,7 @@ impl JobView {
             takes: parts.iter().find(|part| is_pick(part)).map(|part| part.id.clone()),
             several: several_picks(&parts),
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
+            lone: parts.len() == 1,
         };
         let blocks: Vec<AnyElement> = parts.iter().enumerate().map(|(at, part)| self.part_block(&ctx, part, at == 0, cx)).collect();
         let spot = page.keys.spot(&format!("{}:{id}", if tab { "reader" } else { "card" }), cx);
@@ -881,7 +889,7 @@ impl JobView {
                 .children(blocks);
             return Some(labelled(column, Role::Region, named).into_any_element());
         }
-        let footer = (!read_only).then(|| held_press(self.parts_footer(ix, id, &parts, asking, None, page, look, cx)));
+        let footer = (!read_only).then(|| held_press(self.parts_footer(ix, id, &parts, asking, None, true, page, look, cx)));
         // A press anywhere on the card that is not on one of its controls, and did not travel, grows it out over the app.
         let (opened, kept, store) = (id.to_string(), id.to_string(), self.pictures.cards.clone());
         let card = frame(look, self.band_narrow(look))
@@ -941,9 +949,10 @@ impl JobView {
             takes: parts.iter().find(|part| is_pick(part)).map(|part| part.id.clone()),
             several: several_picks(&parts),
             prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
+            lone: parts.len() == 1,
         };
         let blocks: Vec<AnyElement> = parts.iter().enumerate().map(|(at, part)| self.part_block(&ctx, part, at == 0, cx)).collect();
-        let footer = held_press(self.parts_footer(ix, id, &parts, true, None, page, look, cx));
+        let footer = held_press(self.parts_footer(ix, id, &parts, true, None, true, page, look, cx));
         let artifact_id = id.to_string();
         Some(
             div()
@@ -972,7 +981,7 @@ impl JobView {
         };
         let lone_noting = lone_drawing.is_some_and(|part| page.cards.modes.get(&part_key(id, &part.id)) == Some(&Mode::Note));
         let inline = lone_drawing.filter(|_| !lone_noting).and_then(|part| self.part_acts(&part_key(id, &part.id), look, cx));
-        let footer = self.parts_footer(ix, id, &parts, asking, inline, page, look, cx);
+        let footer = self.parts_footer(ix, id, &parts, asking, inline, false, page, look, cx);
         let above = parts.iter().find(|part| is_pick(part)).filter(|_| !several_picks(&parts)).or(lone_drawing.filter(|_| lone_noting));
         let pick = above.and_then(|part| self.part_acts(&part_key(id, &part.id), look, cx));
         Some(match pick {
@@ -986,10 +995,13 @@ impl JobView {
         })
     }
 
-    /// The card's footer: what settles it, the refusal he last had, `acts` where the footer carries a part's own, and Dismiss or
-    /// Archive. In the focus view it is pinned below the reader instead of ending the card.
+    /// The card's footer: what settles it, the refusal he last had, `acts` where the footer carries a part's own, the Judge
+    /// where `judged` (the sheet's bar has its own) with what it found above the row, and Dismiss or Archive. In the focus view it
+    /// is pinned below the reader instead of ending the card.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn parts_footer(&self, ix: usize, id: &str, parts: &[ArtifactPart], asking: bool, acts: Option<AnyElement>, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn parts_footer(&self, ix: usize, id: &str, parts: &[ArtifactPart], asking: bool, acts: Option<AnyElement>, judged: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let judge = if judged { self.judge_on_parts(ix, id, page, look, cx) } else { None };
+        let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
         let run: Do = {
             let id = id.to_string();
             Rc::new(move |this, act, window, cx| match act {
@@ -1006,7 +1018,7 @@ impl JobView {
         } else {
             ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx)
         };
-        let footer = foot_box(look).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).child(
+        let footer = foot_box(look).children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).child(
             div()
                 .flex()
                 .items_center()
@@ -1024,9 +1036,21 @@ impl JobView {
                 )
                 .children(picks)
                 .children(acts.map(|acts| div().flex_none().child(acts)))
+                .children(judge_press.map(|press| div().flex_none().child(press)))
                 .child(div().flex_none().child(away)),
         );
         footer.into_any_element()
+    }
+
+    /// The Judge of an artifact of parts, read as the form it is: a draft, a sketch or a document.
+    fn judge_on_parts(&self, ix: usize, id: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<super::judge_cards::OnCard> {
+        let artifact = self.artifact_of(self.shown.as_ref()?, id)?;
+        let kind = match artifact.form {
+            ipc::ArtifactForm::Draft => ipc::JudgeKind::Draft,
+            ipc::ArtifactForm::Sketch => ipc::JudgeKind::Sketch,
+            ipc::ArtifactForm::Page => ipc::JudgeKind::Doc,
+        };
+        self.judge_on_card(ix, id, ipc::JudgeArtifact { kind, id: id.to_string(), title: artifact.title.clone() }, page, look, cx)
     }
 
     /// Send picks: one button for every vote of the artifact that has a pick. It waits until one does.
@@ -1143,6 +1167,9 @@ impl JobView {
             .child(glyph(look, mark, Size::Small, look.color(token::FG_SUBTLE)))
             .child(name.to_uppercase());
         let copy = matches!(part.content, PartContent::Words { .. }).then(|| self.copy_button(c, key, cx));
+        if c.lone {
+            return div().flex().justify_end().children(copy).into_any_element();
+        }
         div().flex().items_center().gap(look.length(token::SPACE_2)).child(labelled(caption, Role::Heading, name)).child(pill).children(copy).into_any_element()
     }
 
@@ -1975,7 +2002,7 @@ impl JobView {
             return None;
         }
         let key = part_key(artifact, &part.id);
-        let c = Ctx { ix: super::acts::SHEET, id: artifact, job: job.clone(), page, look, tab: false, sheet: true, words: None, takes: Some(part.id.clone()), several: false, prototype: false };
+        let c = Ctx { ix: super::acts::SHEET, id: artifact, job: job.clone(), page, look, tab: false, sheet: true, words: None, takes: Some(part.id.clone()), several: false, prototype: false, lone: false };
         let open = part.is_open_ask() && *form == VoteForm::Pick;
         let picked = part.answer.as_ref().and_then(|answer| answer.take.as_deref()).and_then(|id| takes.iter().position(|one| one.id == id));
         let chosen = if open { c.state().chosen.get(&key).copied().filter(|at| *at < takes.len()) } else { picked };
@@ -2306,6 +2333,8 @@ mod tests {
         assert_eq!(settles_line(&one_in).as_deref(), Some("Settles when the takes are answered too"));
         let done = [words("w", true, PartState::Approved), takes(PartState::Picked)];
         assert_eq!(settles_line(&done), None);
+        let lone = [words("w", true, PartState::Open), words("n", false, PartState::Open)];
+        assert_eq!(settles_line(&lone), None, "one ask says nothing the head does not");
     }
 
     #[test]
@@ -2371,6 +2400,19 @@ mod tests {
         view.update(cx, |view, cx| view.flip_whole_words(&key, cx));
         redraw(cx);
         assert!(drawn(cx, gpui::Role::Button, "Read more"), "Show less cuts them back");
+    }
+
+    /// 30 Nov: on a draft, "Words", "Asks you" and its footer line were noise the card's head already says.
+    #[gpui::test]
+    fn a_draft_of_one_part_draws_no_kind_or_tag_and_keeps_copy_and_the_judge(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = folds_job(cx, |_| {});
+        assert!(drawn(cx, gpui::Role::Button, "Copy"), "its words still carry Copy");
+        assert!(!drawn(cx, gpui::Role::Heading, "Words"), "no kind caption");
+        assert!(!drawn(cx, gpui::Role::Label, "Asks you"), "no tag");
+        // 30 Nov: the card lost the Judge the draft card it replaced had.
+        assert!(drawn(cx, gpui::Role::Button, "Judge"), "its foot carries the Judge");
+        let judged = view.read_with(cx, |view, _| view.pages.get(JOB).is_some_and(|page| page.cards.judgeable.borrow().contains_key("draft:Commit words")));
+        assert!(judged, "the Judge reads the draft");
     }
 
     #[gpui::test]

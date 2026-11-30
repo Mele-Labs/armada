@@ -708,7 +708,10 @@ impl ReviewsScreen {
             .filter(|draft| draft.number == number && !bare)
             .map(|draft| {
                 let body = self.boxes.get(&draft.id).map(|boxed| boxed.state.read(cx).value().to_string()).unwrap_or_else(|| draft.body.clone());
-                ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: ipc::DiffSide::Right, body, start_line: None }
+                match draft.on_file {
+                    true => ipc::PullReviewComment::File { path: draft.path.clone(), body },
+                    false => ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: if draft.left { ipc::DiffSide::Left } else { ipc::DiffSide::Right }, body, start_line: None },
+                }
             })
             .collect();
         let summary = self.summary.as_ref().filter(|_| !bare).map(|boxed| boxed.state.read(cx).value().trim().to_string()).filter(|said| !said.is_empty());
