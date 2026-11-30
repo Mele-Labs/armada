@@ -45,7 +45,7 @@ pub(crate) struct HeldChild {
 /// while the proposer reads leaves one held, so it is still listed.
 pub(crate) fn held_children(store: &Store, parent: &str) -> Result<Vec<HeldChild>, store::WriteError> {
     let mut held = Vec::new();
-    for link in store.attachments_of(&Holder::session(parent))?.into_iter().filter(|one| one.kind == STARTED_TO) {
+    for link in super::replacing::held_healed(store, parent)?.into_iter().filter(|one| one.kind == STARTED_TO) {
         let Some(child) = store.session(&link.target)? else { continue };
         if child.state == store::SessionState::Ended || !store.hosting(&child.id)?.is_some_and(|one| one.start_held) {
             continue;

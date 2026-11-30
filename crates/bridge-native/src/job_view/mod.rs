@@ -136,6 +136,8 @@ mod beside;
 mod column_bands;
 pub(crate) mod column_strip;
 mod children_tab;
+mod job_map;
+mod job_map_draw;
 mod now_acts;
 mod pr_files;
 mod pr_notes;
@@ -240,8 +242,8 @@ pub(crate) enum Extra {
     Live,
     Pending(usize),
     Working,
-    /// The card of the subagents and background tasks running now.
-    Subagents,
+    /// What runs past a turn that has ended: a card holding the "In the background" section alone.
+    Background,
     /// The agent's last word: what it made and the two ways on (`DoneBody`).
     End,
     /// Where a moved Job went, at the foot of its thread (`movedRowsOf`'s tail).
@@ -417,13 +419,9 @@ fn extras_of(head: &ThreadHead, items: &[ThreadItem], pending: &[Pending], worki
     if refreshing {
         extras.push(Extra::Refreshing);
     }
-    let running = items.iter().any(|item| matches!(item, ThreadItem::Subagent { subagent, .. } if subagent.state == ipc::ToolSubagentState::Running));
     let ends_in_calls = matches!(items.last(), Some(ThreadItem::Calls { .. }));
-    if working && !running && (!ends_in_calls || head.asked.is_some()) {
+    if working && (!ends_in_calls || head.asked.is_some()) {
         extras.push(Extra::Working);
-    }
-    if running {
-        extras.push(Extra::Subagents);
     }
     extras
 }
@@ -509,6 +507,8 @@ pub struct JobView {
     pane: Option<gpui::Pixels>,
     /// The height of the shown thread's list when it was last drawn: a pinned sketch is cut to it.
     pane_height: Option<gpui::Pixels>,
+    /// Which Jobs' maps are open under the header, and a mock scenario's maps.
+    job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
     plan_columns: HashMap<String, gpui::Pixels>,
     /// The list's pick count last acted on: a new pick puts the keys in the box (his word, 10 Nov).
@@ -791,6 +791,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() } },
             plan_columns: HashMap::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),
@@ -1096,6 +1097,7 @@ impl JobView {
         self.want_looks(id, cx);
         self.want_watches(id, cx);
         self.want_graphs(id, cx);
+        self.want_job_map(id, cx);
         let dirty = self.fleet.as_ref().and_then(|fleet| fleet.update(cx, |fleet, _| fleet.take_dirty(id)));
         let added = self.fleet.as_ref().map_or(0, |fleet| fleet.update(cx, |fleet, _| fleet.take_prepended(id)));
         let working = self.working(id, cx);
@@ -1175,15 +1177,15 @@ impl JobView {
         // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
         let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
         cards.splice(reading..reading, self.judging_words(id, cx));
-        // A background task Fleet lists is a row of the running card, so the card stands while one runs.
-        if !extras.iter().any(|extra| matches!(extra, Extra::Subagents)) && self.background_tasks(id, cx).next().is_some() {
-            extras.push(Extra::Subagents);
+        // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
+        if !working && !self.behind(id, cx).is_empty() {
+            extras.push(Extra::Background);
         }
-        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
+        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
         extras.splice(stands..stands, cards);
         // The cards the Operator raised in the talk stand after his words and before what it is doing now.
         if let Some(beside) = self.beside.as_ref().filter(|beside| beside.id == *id) {
-            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
+            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
             extras.splice(working..working, beside.raised.iter().cloned().map(Extra::Raised));
         }
         // The pin is keyed by the sketch's ledger id, which a revision drawn against an earlier title keeps while its title changes.
@@ -1553,10 +1555,12 @@ impl Render for JobView {
             let origin = self.render_origin(&id, window, cx);
             let find = self.render_find(&id, cx);
             let dock = (!self.closed(&id, cx)).then(|| self.render_dock(&id, window, cx));
+            let jobs_below = self.render_map_pin(&id, cx);
             div()
                 .size_full()
                 .flex()
                 .flex_col()
+                .children(jobs_below)
                 .children(origin)
                 .children(find)
                 .child(div().relative().flex_1().min_h_0().child(body).children(self.render_scrim(&id, cx)).children(self.render_foot(&id, cx)).children(self.render_choose(&id, cx)).children(self.render_thread_rail(&id, cx)))

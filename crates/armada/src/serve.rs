@@ -231,6 +231,14 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         println!("settings.json names `{key}`, which this build does not have: it is kept and not read");
     }
     let at_start = settings.at_start().clone();
+    // The tables that prune on write are told how much to keep before anything writes to one.
+    let whole_of = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
+    store.keeping(store::Retention {
+        timeline_days: whole_of(at_start.get(keys::TIMELINE_DAYS)),
+        mac_act_run_days: whole_of(at_start.get(keys::MAC_ACT_RUN_DAYS)),
+        vitals_hours: whole_of(at_start.get(keys::VITALS_HOURS)),
+        request_runs: usize::try_from(at_start.get(keys::REQUEST_RUNS)).unwrap_or(usize::MAX),
+    });
     let turn_interval = Duration::from_millis(u64::from(whole(at_start.get(keys::TURN_INTERVAL_MS))));
 
     // One range for every claim on this machine — a Job's span, the main
@@ -396,6 +404,8 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             fleet::standing_calls::keep_the_calls(Arc::clone(&fleet));
             // The parent of a Session its agent started is told when that one needs the owner, ends or merges.
             fleet::linked_following::keep_the_linked(Arc::clone(&fleet));
+            // The map of the Jobs a Job started is told to move for each Job above one whose row did.
+            fleet::job_map::keep_the_job_maps(Arc::clone(&fleet));
             // The Operator is told when any hosted Job ends or one of its pull requests merges, from here on.
             fleet::operator::keep_the_ends_told(Arc::clone(&fleet)).await;
             // The Operator's session starts the moment its switch goes on or a send waits for it, not on the next tick.
@@ -683,6 +693,14 @@ fn assemble(
     let judge_model = model_at(shipped.get(keys::MODELS_JUDGE), shipped.get(keys::EFFORT_JUDGE))?;
     let proposer_model = model_at(shipped.get(keys::MODELS_PROPOSER), shipped.get(keys::EFFORT_PROPOSER))?;
     let retro_model = model_at(shipped.get(keys::MODELS_RETRO), String::new())?;
+    // The client is built with its waits in it, on its first call, so they are said before anything makes it.
+    adapters::GitHubApi::timed(
+        at_start.get(keys::FORGE_CONNECT_SECONDS),
+        at_start.get(keys::FORGE_REQUEST_SECONDS),
+        at_start.get(keys::FORGE_DOWNLOAD_SECONDS),
+        at_start.get(keys::FORGE_BACKOFF_SECONDS),
+        Duration::from_secs(60 * u64::try_from(at_start.get(keys::FORGE_BACKOFF_MAX_MINUTES)).unwrap_or(0)),
+    );
     // One client for every forge call Fleet makes, so they share its connections.
     let forge = ApiForge::new();
     // A provider no tracker here answers to is looked up among the machine's tracker mods, then the built-in ones.

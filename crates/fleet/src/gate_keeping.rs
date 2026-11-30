@@ -445,7 +445,7 @@ where
                 .iter()
                 .filter_map(|body| ipc::decode::<SessionRow>("a job row", body.as_bytes()).ok())
                 .collect();
-            let held = store.attachments_of(&Holder::session(id)).unwrap_or_default();
+            let held = crate::session_host::replacing::held_healed(&store, id).unwrap_or_default();
             let dismissed = store.dismissed_waiting(id).unwrap_or_default();
             let kept = store.session_gates(id).unwrap_or_default();
             let started = if plan.groups.iter().any(|group| group.gate.as_deref() == Some(PlanGate::JobsEnded.word())) {

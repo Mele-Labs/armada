@@ -242,22 +242,16 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_running_card_holds_a_row_for_each_background_task_until_fleet_stops_listing_it(cx: &mut gpui::TestAppContext) {
+    fn an_idle_turns_background_task_stands_in_a_card_of_the_section_alone_until_fleet_stops_listing_it(cx: &mut gpui::TestAppContext) {
         let (view, cx) = folds_job(cx, |jobs| {
             let one = jobs.iter_mut().find(|one| one.id.as_str() == JOB).expect("the folds' Job");
             one.mark = Some(ipc::JobMark { state: ipc::JobState::Idle, lamp: ipc::JobLamp::Idle, group: ipc::JobGroup::Held });
             one.hosted = None;
-            one.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, what: "Break down develop folder by project".into(), since: ipc::Instant::carried("2026-11-16T16:40:10Z") }];
+            one.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "Break down develop folder by project".into(), since: ipc::Instant::carried("2026-11-16T16:40:10Z") }];
         });
-        assert_eq!(drawn_like(cx, Role::Region, "Running now").len(), 1, "the running card stands for the task");
-        view.update(cx, |view, cx| {
-            if let Some(cards) = view.cards_mut() {
-                cards.opened.insert("subagents".to_string());
-            }
-            cx.notify();
-        });
-        redraw(cx);
-        assert_eq!(drawn_like(cx, Role::Status, "Background task Break down develop folder by project").len(), 1, "one row for the one task");
+        assert_eq!(drawn_like(cx, Role::Region, "In the background").len(), 1, "the section stands for the task");
+        assert_eq!(drawn_like(cx, Role::Button, "Stop Break down develop folder by project").len(), 1, "one row for the one task, with its Stop");
+        assert!(drawn_like(cx, Role::Region, "Running now").is_empty(), "and no card besides it");
         view.update(cx, |view, cx| {
             view.list.update(cx, |list, cx| {
                 list.record_mut(JOB).expect("the folds' Job").running.clear();
@@ -265,7 +259,7 @@ mod tests {
             });
         });
         redraw(cx);
-        assert!(drawn_like(cx, Role::Status, "Background task").is_empty(), "the row goes once Fleet stops listing it");
-        assert!(drawn_like(cx, Role::Region, "Running now").is_empty(), "and the card with it");
+        assert!(drawn_like(cx, Role::Button, "Stop Break down").is_empty(), "the row goes once Fleet stops listing it");
+        assert!(drawn_like(cx, Role::Region, "In the background").is_empty(), "and the section with it");
     }
 }

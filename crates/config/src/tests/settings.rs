@@ -157,6 +157,37 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::QUEUE_REQUEUES_PER_COMMIT,
         s::WATCH_GIVE_UP_MINUTES,
         s::COMPACTION_WINDOW,
+        s::COMPACT_FROM_KTOKENS,
+        s::WORK_HUNG_MINUTES,
+        s::REPAIR_MINUTES,
+        s::STEP_QUIET_MINUTES,
+        s::PULL_SAFETY_READ_MINUTES,
+        s::COMPACT_AFTER_MINUTES,
+        s::WALK_BUILD_MINUTES,
+        s::FORGE_BACKOFF_MAX_MINUTES,
+        s::BANNER_BATCH_MS,
+        s::MERGE_CLAIM_STALE_MINUTES,
+        s::TURN_STUCK_MINUTES,
+        s::FEATURE_UNUSED_DAYS,
+        s::LOGBOOK_FADE_DAYS,
+        s::LOGBOOK_FADE_SESSIONS,
+        s::FREE_SLOT_CACHE_HOURS,
+        s::FREE_SLOT_FOLDER_HOURS,
+        s::HELD_SLOT_IDLE_HOURS,
+        s::TIMELINE_DAYS,
+        s::MAC_ACT_RUN_DAYS,
+        s::VITALS_HOURS,
+        s::REQUEST_RUNS,
+        s::RED_STREAK,
+        s::SLOT_BEHIND_COMMITS,
+        s::AUTOPILOT_CALLS_PER_PASS,
+        s::PRE_PR_TAIL_LINES,
+        s::UI_SOUND_VOLUME,
+        s::TOASTS_SHOWN,
+        s::TOASTS_KEPT,
+        s::WALK_BUILDS_KEPT,
+        s::DISK_RECLAIM_MARGIN_GIB,
+        s::LOGBOOK_STANDS_AT,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Integer { .. }),
@@ -177,6 +208,15 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::WATCH_RUN_SECONDS,
         s::WATCH_EVERY_SECONDS,
         s::NOTICE_BATCH_SECONDS,
+        s::STOP_NOTICE_SECONDS,
+        s::AUTOPILOT_GRACE_SECONDS,
+        s::PRE_PR_CHECK_SECONDS,
+        s::FORGE_CONNECT_SECONDS,
+        s::FORGE_REQUEST_SECONDS,
+        s::FORGE_DOWNLOAD_SECONDS,
+        s::FORGE_BACKOFF_SECONDS,
+        s::BUILDS_DIFFER_SECONDS,
+        s::MERGE_LINE_ROTATE_SECONDS,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Seconds { .. }),
@@ -280,7 +320,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 29 + 12 + 17 + 30 + 4 + 23 + s::prompt_keys().count();
+    let handles = 29 + 12 + 17 + 30 + 4 + 23 + 40 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,

@@ -78,17 +78,19 @@ impl StepTimes {
     }
 }
 
-/// How long a step stays plain after the person last wrote on it: a step he is working through with the Job
-/// is not stalled. The owner's ruling, 24 Nov 2026.
+/// How long a step stays plain after the person last wrote on it, as `timeouts.stepQuietMinutes` ships it.
+/// A test reads it here; Fleet reads the setting.
+#[cfg(test)]
 pub(crate) const QUIET_SECS: i64 = 30 * 60;
 
 /// When a step that began at `since` went past `usual` seconds and he had been quiet on it, from `wrote`, his
-/// last message, for [`QUIET_SECS`]: `None` while either has not.
-pub(crate) fn stalled_since(since: &str, usual: u64, wrote: Option<&str>, now: &Timestamp) -> Option<String> {
+/// last message, for `quiet_secs`: `None` while either has not. A step he is working through with the Job is
+/// not stalled.
+pub(crate) fn stalled_since(since: &str, usual: u64, wrote: Option<&str>, now: &Timestamp, quiet_secs: i64) -> Option<String> {
     let began = Timestamp::from_rfc3339(since).epoch_millis()?;
     let mut past = began + (usual as i64) * 1000;
     if let Some(wrote) = wrote.and_then(|at| Timestamp::from_rfc3339(at).epoch_millis()).filter(|at| *at >= began) {
-        past = past.max(wrote + QUIET_SECS * 1000);
+        past = past.max(wrote + quiet_secs * 1000);
     }
     (now.epoch_millis()? > past).then(|| rfc3339_utc(past))
 }

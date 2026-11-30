@@ -439,6 +439,42 @@ pub struct TestAccount {
     /// The site it signs in at, by name. Absent, any of the environment's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
+    /// A secret variable's name holding its authenticator seed, base32 as an authenticator app is
+    /// given it. Fleet makes each code from it. Absent: it signs in with no code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// How Fleet signs it in. **Absent: the person signs it in once**, in its own browser profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<SignInMethod>,
+}
+
+/// How Fleet signs a test account in. `docs/concepts/requests.md`, *Signing in*.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum SignInMethod {
+    /// `{ form }`: the sign-in page's address. Fleet types the username, the password and the
+    /// code into the form it shows, and through an SSO provider's own pages after it. A page at
+    /// this address later says the session ended.
+    Form { form: String },
+    /// `{ api, cookie, page? }`: Fleet posts `{ "username", "password" }` as JSON to `api` and puts
+    /// the cookie named `cookie` it answers into the profile. `page`, the sign-in page's address,
+    /// tells Fleet when the session ended.
+    Api {
+        api: String,
+        cookie: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<String>,
+    },
+}
+
+impl SignInMethod {
+    /// The address a page lands on once the session ended, where the method names one.
+    pub fn page(&self) -> Option<&str> {
+        match self {
+            SignInMethod::Form { form } => Some(form),
+            SignInMethod::Api { page, .. } => page.as_deref(),
+        }
+    }
 }
 
 /// Where the agent searches logs for evidence: a command that prints them, or a file.

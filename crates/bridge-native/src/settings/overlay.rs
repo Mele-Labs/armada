@@ -531,6 +531,7 @@ impl SettingsOverlay {
             // A section this Fleet's settings.json does not hold is left out once it has answered, not drawn blank.
             .filter(|one| match (one.body, &self.list) {
                 (Body::Schema(ids), Some(list)) => ids.iter().any(|id| !entries::settings_in(list, id).is_empty()),
+                (Body::Tuning, Some(list)) => super::tuning::any(list),
                 _ => true,
             })
             .collect();
@@ -1004,6 +1005,9 @@ impl SettingsOverlay {
         }
         if let (Body::Schema(["limits"]), Some(list)) = (shown.body, &self.list) {
             return super::limits::stops(self, list, cx);
+        }
+        if let (Body::Tuning, Some(list)) = (shown.body, &self.list) {
+            return super::tuning::stops(self, list, cx);
         }
         stops.push(self.file_stop.clone());
         let sections: Vec<&str> = match shown.body {

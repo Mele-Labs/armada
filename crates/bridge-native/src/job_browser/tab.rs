@@ -65,6 +65,8 @@ pub struct BrowserTab {
     job: SharedString,
     /// The tab's id in the Job's panes, or [`super::UNATTACHED`] for a page an agent opened before any tab was there to hold it.
     tab: String,
+    /// The test account's profile whose store this page keeps its sign-ins in; none: the Job browser's own.
+    profile: Option<String>,
     page: Entity<WebPage>,
     address: Entity<InputState>,
     /// The page's address as the page last told it, which the field shows until something else is typed.
@@ -100,7 +102,13 @@ pub struct BrowserTab {
 
 impl BrowserTab {
     pub fn new(job: SharedString, tab: String, last: LastShown, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let page = cx.new(WebPage::for_job_browser);
+        Self::in_profile(None, job, tab, last, window, cx)
+    }
+
+    /// A tab whose page keeps its sign-ins in a test account's profile (`WebPage::for_job_browser_profile`), which Fleet's acts
+    /// naming that profile reach. No profile is the Job browser's own.
+    pub fn in_profile(profile: Option<String>, job: SharedString, tab: String, last: LastShown, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let page = cx.new(|cx| WebPage::for_job_browser_profile(profile.as_deref(), cx));
         crate::page_note::offer(&page, job.clone(), cx);
         let address = cx.new(|cx| InputState::new(window, cx).placeholder("Address"));
         let hear = page.update(cx, |page, _| page.watch_changes());
@@ -130,6 +138,7 @@ impl BrowserTab {
         BrowserTab {
             job,
             tab,
+            profile,
             page,
             address,
             url: String::new(),
@@ -155,6 +164,10 @@ impl BrowserTab {
 
     pub fn page(&self) -> &Entity<WebPage> {
         &self.page
+    }
+
+    pub fn profile(&self) -> Option<&str> {
+        self.profile.as_deref()
     }
 
     /// The tab that holds this page now: a page an agent opened takes the first tab there is, and an ask it had before there was a

@@ -9,7 +9,14 @@ use store::{KeptTurnUsage, KeptWaiting};
 
 use super::session_host::{eventually, rig_fitted, Rig};
 use super::tmp::TempDir;
-use crate::session_host::compacting::{compacts, Waiting, COMPACT, COMPACT_AFTER, COMPACT_FROM};
+use crate::session_host::compacting::{compacts as compacts_at, Floor, Waiting, COMPACT};
+
+const COMPACT_AFTER: Duration = Floor::SHIPPED.after;
+const COMPACT_FROM: u64 = Floor::SHIPPED.from;
+
+fn compacts(on: bool, job: Waiting) -> bool {
+    compacts_at(on, job, Floor::SHIPPED)
+}
 
 fn waiting() -> Waiting {
     Waiting { on_the_owner: true, quiet: COMPACT_AFTER, context: COMPACT_FROM, compacted: false }
@@ -28,9 +35,16 @@ fn a_waiting_job_compacts_only_when_on_old_big_and_not_compacted_yet() {
 /// A rig whose settings.json holds `compact`, and a Job whose turn has ended, waiting on the owner for
 /// one item, its last main-thread turn an hour ago where `old` and now where not, with `context` tokens.
 async fn job_waiting(compact: bool, old: bool, context: u64) -> (Rig, SessionId, TempDir) {
+    let turn_at = old.then_some("2026-08-26T08:00:00.000Z");
+    job_waiting_under(&format!(r#""tokens.compactWhileWaiting": {compact}"#), turn_at, context).await
+}
+
+/// As [`job_waiting`], over a settings.json holding `members`, with the last turn at `turn_at` where one
+/// is given and now where not.
+async fn job_waiting_under(members: &str, turn_at: Option<&str>, context: u64) -> (Rig, SessionId, TempDir) {
     let home = TempDir::new();
     let file = super::settings_json::settings_file_in(&home);
-    std::fs::write(&file, format!(r#"{{"tokens.compactWhileWaiting": {compact}}}"#)).unwrap();
+    std::fs::write(&file, format!("{{{members}}}")).unwrap();
     let rig = rig_fitted(move |fittings| {
         fittings.settings =
             crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
@@ -42,7 +56,7 @@ async fn job_waiting(compact: bool, old: bool, context: u64) -> (Rig, SessionId,
     rig.stand_in.finishes(0, "Pushed both fixes.");
     eventually(|| async { matches!(rig.turn(&id).await, ipc::SessionTurn::Idle) }).await;
     // The rig's clock starts at nine.
-    let turn_at = if old { "2026-08-26T08:00:00.000Z".to_string() } else { rig.fleet.now().as_str().to_string() };
+    let turn_at = turn_at.map_or_else(|| rig.fleet.now().as_str().to_string(), str::to_string);
     let mut store = rig.fleet.store().lock().await;
     let item = KeptWaiting {
         approves: false,
@@ -124,4 +138,32 @@ async fn a_job_waiting_on_nothing_is_not_compacted() {
     rig.fleet.store().lock().await.replace_waiting_for(id.as_str(), &[]).unwrap();
     rig.fleet.sweep_quiet().await;
     assert_eq!(compacts_sent(&rig, &id), 0);
+}
+
+/// `tokens.compactFromKtokens` is the context under which a wait is left alone: 180k is big at the 100k
+/// it ships at, and small at 200k.
+#[tokio::test]
+async fn a_context_under_the_size_the_setting_says_is_not_compacted() {
+    let members = r#""tokens.compactWhileWaiting": true, "tokens.compactFromKtokens": 200"#;
+    let (rig, id, _home) = job_waiting_under(members, Some("2026-08-26T08:00:00.000Z"), 180_000).await;
+    rig.fleet.sweep_quiet().await;
+    assert_eq!(compacts_sent(&rig, &id), 0);
+
+    let (rig, id, _home) = job_waiting_under(members, Some("2026-08-26T08:00:00.000Z"), 210_000).await;
+    rig.fleet.sweep_quiet().await;
+    assert_eq!(compacts_sent(&rig, &id), 1, "over the size saved");
+}
+
+/// `timeouts.compactAfterMinutes` is how long a wait stands first: a turn 55 minutes back is old at the
+/// 50 it ships at, and recent at 59.
+#[tokio::test]
+async fn a_turn_younger_than_the_minutes_the_setting_says_is_not_compacted() {
+    let members = r#""tokens.compactWhileWaiting": true, "timeouts.compactAfterMinutes": 59"#;
+    let (rig, id, _home) = job_waiting_under(members, Some("2026-08-26T08:05:00.000Z"), 180_000).await;
+    rig.fleet.sweep_quiet().await;
+    assert_eq!(compacts_sent(&rig, &id), 0, "55 minutes is under the 59 saved");
+
+    let (rig, id, _home) = job_waiting_under(members, Some("2026-08-26T07:55:00.000Z"), 180_000).await;
+    rig.fleet.sweep_quiet().await;
+    assert_eq!(compacts_sent(&rig, &id), 1, "65 minutes is over it");
 }

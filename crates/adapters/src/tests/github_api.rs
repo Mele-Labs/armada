@@ -5,11 +5,12 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use adapter_traits::Secret;
 use serde::{Deserialize, Serialize};
 
-use crate::github_api::{hold_for, next_link, ApiFailure, GitHubApi, GitHubRepository, NotGitHub, RateLimit};
+use crate::github_api::{hold_for, next_link, Timings, ApiFailure, GitHubApi, GitHubRepository, NotGitHub, RateLimit};
 use crate::ForgeAddress;
 
 #[derive(Clone, Debug)]
@@ -360,7 +361,7 @@ fn another_failure_holds_nothing() {
 
 #[test]
 fn the_hold_is_retry_after_else_a_spent_windows_reset_else_minutes_that_double() {
-    let secs = |limit, streak| hold_for(limit, streak, 1_000, 0).as_secs();
+    let secs = |limit, streak| hold_for(limit, streak, 1_000, 0, &Timings::SHIPPED).as_secs();
     let retry = RateLimit { remaining: Some(0), reset_at: Some(5_000), retry_after: Some(60) };
     assert_eq!(secs(Some(retry), 0), 60, "Retry-After wins");
     let spent = RateLimit { remaining: Some(0), reset_at: Some(1_900), retry_after: None };
@@ -375,9 +376,25 @@ fn the_hold_is_retry_after_else_a_spent_windows_reset_else_minutes_that_double()
 #[test]
 fn jitter_spreads_a_hold_by_up_to_a_quarter_and_never_more_than_a_minute() {
     let limit = |seconds| Some(RateLimit { retry_after: Some(seconds), ..Default::default() });
-    let spread = |seconds, seed| hold_for(limit(seconds), 0, 0, seed).as_secs();
+    let spread = |seconds, seed| hold_for(limit(seconds), 0, 0, seed, &Timings::SHIPPED).as_secs();
     assert_eq!(spread(60, 15), 75);
     assert_eq!(spread(60, 16), 60, "the seed wraps within the spread");
     assert_eq!(spread(900, 60), 960);
     assert_eq!(spread(900, 61), 900);
+}
+
+/// `GitHubApi::timed` is how Fleet hands the client its waits, and the first saying stands: the client is
+/// built once with them in it. The process-wide slot it fills is why this is the only test that says them;
+/// it holds under nextest, which runs each test in a process of its own.
+#[test]
+fn the_waits_fleet_says_are_the_waits_a_client_is_built_with_and_the_first_saying_stands() {
+    let secs = Duration::from_secs;
+    GitHubApi::timed(secs(5), secs(7), secs(9), secs(30), secs(60));
+    let chosen = Timings::chosen();
+    assert_eq!((chosen.connect, chosen.request, chosen.download), (secs(5), secs(7), secs(9)));
+    assert_eq!(hold_for(None, 0, 0, 0, &chosen).as_secs(), 30, "the first unnamed wait is the one said, not three minutes");
+    assert_eq!(hold_for(None, 3, 0, 0, &chosen).as_secs(), 60, "doubled up to the longest said, not fifteen minutes");
+
+    GitHubApi::timed(secs(1), secs(1), secs(1), secs(1), secs(1));
+    assert_eq!(Timings::chosen().connect, secs(5), "a later saying changes nothing");
 }
