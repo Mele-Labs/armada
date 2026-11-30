@@ -108,6 +108,8 @@ pub enum Notice {
     RedStreak,
     /// The review tools a rule ran on the Job's pull request all ended: their findings, and what to do with them.
     ReviewChecks,
+    /// The person allowed or refused the commands a Requests environment's secrets run.
+    SecretCommands,
 }
 
 impl Notice {
@@ -190,6 +192,7 @@ impl Notice {
             Notice::BuildsHeld => "builds_held",
             Notice::RedStreak => "red_streak",
             Notice::ReviewChecks => "review_checks",
+            Notice::SecretCommands => "secret_commands",
         }
     }
 }

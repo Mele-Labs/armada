@@ -13,6 +13,8 @@ fn group(id: Option<&str>, agent: &str, paths: &[&str], tasks: &[&str]) -> PlanG
         paths: paths.iter().map(|one| one.to_string()).collect(),
         issue: None,
         gives: None,
+        look: None,
+        preview: false,
         lands_in: None,
         own_job: false,
         gate: Default::default(),
@@ -21,7 +23,17 @@ fn group(id: Option<&str>, agent: &str, paths: &[&str], tasks: &[&str]) -> PlanG
 }
 
 fn plan(groups: Vec<PlanGroupInput>) -> RecordPlan {
-    RecordPlan { sketches: Vec::new(), summary: "You get a plan page.".to_string(), groups, sketch: None, walk: None, ask_again: false, session_id: None }
+    RecordPlan {
+        headline: None,
+        you_see: None,
+        sketches: Vec::new(),
+        summary: "You get a plan page.".to_string(),
+        groups,
+        sketch: None,
+        walk: None,
+        ask_again: false,
+        session_id: None,
+    }
 }
 
 #[test]
@@ -124,11 +136,11 @@ fn an_issue_is_digits_or_a_trackers_key_and_nothing_else() {
 }
 
 #[test]
-fn a_plan_without_a_summary_is_refused_naming_the_field_and_one_with_it_is_kept_trimmed() {
+fn a_plan_with_neither_headline_nor_summary_is_refused_naming_the_field_and_a_summary_is_kept_trimmed() {
     let one = || group(None, "rust-engineer", &[], &["Add the tables"]);
     for blank in ["", "  \n "] {
         let why = RecordPlan { summary: blank.to_string(), ..plan(vec![one()]) }.checked().expect_err("refused");
-        assert!(why.contains("`summary` is blank"), "{why}");
+        assert!(why.contains("`headline` is blank. Write one sentence saying what the person gets"), "{why}");
     }
     let long = RecordPlan { summary: "x".repeat(601), ..plan(vec![one()]) }.checked().expect_err("refused");
     assert!(long.contains("`summary` is longer than 600 characters"), "{long}");
@@ -233,4 +245,77 @@ fn a_plan_group_on_the_wire_carries_its_gate_and_one_from_before_gates_reads_non
     for gate in PlanGate::ALL {
         assert_eq!(PlanGate::from_word(gate.word()), gate, "the store's word reads back");
     }
+}
+
+#[test]
+fn a_headline_alone_is_a_plan_and_one_over_ninety_characters_is_refused_naming_the_limit() {
+    let one = || group(None, "rust-engineer", &[], &["Add the tables"]);
+    let alone = RecordPlan { headline: Some("  You get a plan page.  ".into()), summary: String::new(), ..plan(vec![one()]) };
+    let kept = alone.checked().expect("a headline stands for the summary");
+    assert_eq!(kept.headline.as_deref(), Some("You get a plan page."));
+    assert_eq!(kept.summary, "");
+
+    let blank = RecordPlan { headline: Some("  ".into()), summary: String::new(), ..plan(vec![one()]) };
+    let why = blank.checked().expect_err("neither is written");
+    assert!(why.contains("`headline` is blank. Write one sentence saying what the person gets"), "{why}");
+
+    let long = RecordPlan { headline: Some("x".repeat(91)), ..plan(vec![one()]) }.checked().expect_err("refused");
+    assert!(long.contains("`headline` is longer than 90 characters"), "{long}");
+    assert!(RecordPlan { headline: Some("x".repeat(90)), ..plan(vec![one()]) }.checked().is_ok());
+
+    let two = RecordPlan { headline: Some("One.\nTwo.".into()), ..plan(vec![one()]) }.checked().expect_err("refused");
+    assert!(two.contains("`headline` is on more than one line"), "{two}");
+}
+
+#[test]
+fn you_see_is_one_line_of_at_most_a_hundred_and_twenty_characters_and_blank_reads_as_none() {
+    let one = || group(None, "rust-engineer", &[], &["Add the tables"]);
+    let with = |you_see: &str| RecordPlan { you_see: Some(you_see.to_string()), ..plan(vec![one()]) }.checked();
+    assert_eq!(with("  A plan card with a track.  ").unwrap().you_see.as_deref(), Some("A plan card with a track."));
+    assert_eq!(with("   ").unwrap().you_see, None);
+    let two = with("A card.\nWith a track.").expect_err("refused");
+    assert!(two.contains("`you_see` is on more than one line"), "{two}");
+    let long = with(&"x".repeat(121)).expect_err("refused");
+    assert!(long.contains("`you_see` is longer than 120 characters"), "{long}");
+}
+
+#[test]
+fn a_group_looks_at_one_short_line_and_marks_preview_only_on_a_you_approved_gate() {
+    let with = |look: Option<&str>, preview: bool, gate: PlanGate| {
+        let mut one = group(None, "rust-engineer", &[], &["Add the tables"]);
+        one.look = look.map(String::from);
+        one.preview = preview;
+        one.gate = gate;
+        plan(vec![one]).checked()
+    };
+    let kept = with(Some("  The track under the headline.  "), true, PlanGate::YouApproved).unwrap();
+    assert_eq!(kept.groups[0].look.as_deref(), Some("The track under the headline."));
+    assert!(kept.groups[0].preview);
+    assert_eq!(with(Some("  "), false, PlanGate::None).unwrap().groups[0].look, None, "a blank line is none");
+    let long = with(Some(&"x".repeat(161)), false, PlanGate::None).expect_err("refused");
+    assert!(long.contains("groups[0] `look` is longer than 160 characters"), "{long}");
+    let two = with(Some("One.\nTwo."), false, PlanGate::None).expect_err("refused");
+    assert!(two.contains("groups[0] `look` is on more than one line"), "{two}");
+    let merged = with(None, true, PlanGate::Merged).expect_err("refused");
+    assert!(merged.contains("groups[0] `preview` marks a group gated on you_approved; this one is gated on merged"), "{merged}");
+    let none = with(None, true, PlanGate::None).expect_err("refused");
+    assert!(none.contains("this one is gated on none"), "{none}");
+}
+
+#[test]
+fn a_plan_on_the_wire_carries_the_headline_look_preview_and_rounds_only_when_they_are_set() {
+    let bare = br#"{"id":"g1","agent":"rust-engineer","title":"Store","paths":[],"tasks":[]}"#;
+    let mut group: crate::SessionPlanGroup = crate::decode("a plan group", bare).unwrap();
+    assert!((group.look.is_none(), group.preview, group.rounds) == (true, false, 0), "a group from before reads none");
+    let wire = crate::encode(&group).unwrap();
+    assert!(!wire.contains("look") && !wire.contains("preview") && !wire.contains("rounds"), "{wire}");
+    group.look = Some("The track".into());
+    group.preview = true;
+    group.rounds = 2;
+    let wire = crate::encode(&group).unwrap();
+    for part in [r#""look":"The track""#, r#""preview":true"#, r#""rounds":2"#] {
+        assert!(wire.contains(part), "{part}: {wire}");
+    }
+    let back: crate::SessionPlanGroup = crate::decode("a plan group", wire.as_bytes()).unwrap();
+    assert_eq!((back.look.as_deref(), back.preview, back.rounds), (Some("The track"), true, 2));
 }

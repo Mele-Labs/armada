@@ -25,7 +25,7 @@ pub fn secret(name: &str, set: bool) -> VariableRead {
 }
 
 pub fn environment(name: &str, variables: Vec<VariableRead>, place: RequestPlace) -> Placed<RequestEnvironmentRead> {
-    Placed { item: RequestEnvironmentRead { name: name.into(), variables }, place, hides: false }
+    Placed { item: RequestEnvironmentRead { name: name.into(), variables, ..Default::default() }, place, hides: false }
 }
 
 pub fn requests(collections: Vec<Placed<RequestCollection>>, environments: Vec<Placed<RequestEnvironmentRead>>) -> Requests {

@@ -374,6 +374,8 @@ async fn the_pull_reading_keeps_an_issue_held_by_a_trackers_key_as_the_tracker_h
 
 fn plan_naming(id: &SessionId, issues: &[Option<&str>]) -> ipc::RecordPlan {
     ipc::RecordPlan {
+        headline: None,
+        you_see: None,
         sketches: Vec::new(),
         summary: "You get a plan.".into(),
         groups: issues
@@ -387,6 +389,8 @@ fn plan_naming(id: &SessionId, issues: &[Option<&str>]) -> ipc::RecordPlan {
                 paths: Vec::new(),
                 issue: issue.map(str::to_string),
                 gives: None,
+                look: None,
+                preview: false,
                 lands_in: None,
                 own_job: false,
                 gate: Default::default(),

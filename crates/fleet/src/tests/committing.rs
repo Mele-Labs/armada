@@ -450,6 +450,7 @@ async fn committing_requests_copies_the_chosen_and_carries_a_secrets_name_and_ne
             ipc::VariableWrite::Plain { name: "base".into(), value: "https://staging.example.test".into() },
             ipc::VariableWrite::Secret { name: "token".into(), value: Some("t0ken-0f-the-0wner".into()) },
         ],
+        ..Default::default()
     };
     let save = ipc::SaveRequestEnvironment { repository: Some(rig.root.clone()), session_id: None, environment };
     rig.fleet.save_request_environment(None, save).await.expect("kept");

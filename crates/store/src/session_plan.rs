@@ -42,6 +42,13 @@ pub struct KeptPlanGroup {
     pub id: String,
     /// One line of what the group gives the person, as the agent wrote it.
     pub gives: Option<String>,
+    /// One line of what the person will look at when the group stops for him, as the agent wrote it.
+    pub look: Option<String>,
+    /// The group's `you_approved` gate is the Ready to try preview, as the agent wrote it.
+    pub preview: bool,
+    /// How many times the Job offered its branch for the preview while this group was the first open
+    /// one. Counted by `add_session_plan_round`, and carried to the next version by the plan's rules.
+    pub rounds: u32,
     /// The label of the pull request the group lands in, as the agent wrote it. Absent is `PR 1`.
     pub lands_in: Option<String>,
     /// The group goes to a Job of its own, as the agent wrote it.
@@ -82,6 +89,10 @@ pub struct KeptPlanChange {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptPlan {
     pub version: u32,
+    /// One sentence of what the person gets, as the agent wrote it.
+    pub headline: Option<String>,
+    /// One line of what the person will see change, as the agent wrote it.
+    pub you_see: Option<String>,
     /// A few plain lines of what the person gets, as the agent wrote them.
     pub summary: String,
     pub recorded_at: String,
@@ -141,7 +152,7 @@ impl Store {
         let head = self
             .conn
             .query_row(
-                "SELECT version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches
+                "SELECT version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see
                  FROM session_plan WHERE session_id = ?1",
                 [session_id],
                 |row| {
@@ -149,6 +160,8 @@ impl Store {
                     let title: Option<String> = row.get(4)?;
                     Ok(KeptPlan {
                         version: row.get(0)?,
+                        headline: row.get(15)?,
+                        you_see: row.get(16)?,
                         recorded_at: row.get(1)?,
                         approved_at: row.get(2)?,
                         sketch: sketch.zip(title),
@@ -174,7 +187,7 @@ impl Store {
         let mut groups = self
             .conn
             .prepare(
-                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches FROM session_plan_groups
+                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds FROM session_plan_groups
                  WHERE session_id = ?1 ORDER BY position",
             )
             .map_err(reading)?;
@@ -184,6 +197,9 @@ impl Store {
                 Ok(KeptPlanGroup {
                     id: row.get(0)?,
                     gives: row.get(7)?,
+                    look: row.get(13)?,
+                    preview: row.get::<_, i64>(14)? == 1,
+                    rounds: row.get(15)?,
                     lands_in: row.get(8)?,
                     own_job: row.get::<_, i64>(9)? == 1,
                     seen: row.get::<_, i64>(10)? == 1,
@@ -286,8 +302,8 @@ impl Store {
         }
         kept.execute(
             "INSERT INTO session_plan
-                 (session_id, version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                 (session_id, version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
             params![
                 session_id,
                 plan.version,
@@ -305,14 +321,16 @@ impl Store {
                 plan.seen,
                 plan.asked_version,
                 plan.sketches.join("\n"),
+                plan.headline,
+                plan.you_see,
             ],
         )
         .map_err(keeping)?;
         for (at, group) in plan.groups.iter().enumerate() {
             kept.execute(
                 "INSERT INTO session_plan_groups
-                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
                 params![
                     session_id,
                     at as i64,
@@ -330,6 +348,9 @@ impl Store {
                     group.seen,
                     group.gate,
                     group.sketches.join("\n"),
+                    group.look,
+                    group.preview,
+                    group.rounds,
                 ],
             )
             .map_err(keeping)?;
@@ -377,6 +398,17 @@ impl Store {
                 "UPDATE session_plan SET approved_at = ?3
                  WHERE session_id = ?1 AND version = ?2 AND approved_at IS NULL",
                 params![session_id, version, at],
+            )
+            .map(|changed| changed == 1)
+            .map_err(keeping)
+    }
+
+    /// Count one more offer for the preview against `group_id`. Whether the group was held.
+    pub fn add_session_plan_round(&mut self, session_id: &str, group_id: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute(
+                "UPDATE session_plan_groups SET rounds = rounds + 1 WHERE session_id = ?1 AND group_id = ?2",
+                params![session_id, group_id],
             )
             .map(|changed| changed == 1)
             .map_err(keeping)

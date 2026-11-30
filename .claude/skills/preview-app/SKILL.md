@@ -121,7 +121,8 @@ until it builds: a branch with a breaking migration `origin/main` lacks
 file the compiler errors name (`skipped (does not build: <files>)`), and one that
 removed a module file or a crate item the errors say is missing and a file it did
 not change still uses (`skipped (does not build: removed <thing> that <file> still
-uses)`). The work is not lost, it is not in this preview.
+uses)`), and one whose own tip fails a check alone on main (`skipped (does not build
+alone: <first error>)`). The work is not lost, it is not in this preview.
 With no merged branch behind a failure it fails as before. A failure Bridge
 shows starts with its cause: the compiler's first error and its file, or the
 migration and its branch.
