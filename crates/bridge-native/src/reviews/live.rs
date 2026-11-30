@@ -710,7 +710,7 @@ impl ReviewsScreen {
                 let body = self.boxes.get(&draft.id).map(|boxed| boxed.state.read(cx).value().to_string()).unwrap_or_else(|| draft.body.clone());
                 match draft.on_file {
                     true => ipc::PullReviewComment::File { path: draft.path.clone(), body },
-                    false => ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: ipc::DiffSide::Right, body, start_line: None },
+                    false => ipc::PullReviewComment::Line { path: draft.path.clone(), line: draft.line, side: if draft.left { ipc::DiffSide::Left } else { ipc::DiffSide::Right }, body, start_line: None },
                 }
             })
             .collect();

@@ -340,6 +340,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "Jitter can push the wait past the cap".into(),
             path: "src/webhooks/retry.rs".into(),
             line: 9,
+            left: false,
             comment: "The jitter is added after the cap, so the last wait can run to 30.25 s. Add the jitter first, then apply the cap.".into(),
         },
         Finding {
@@ -347,6 +348,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "The new test never reaches a second attempt".into(),
             path: "tests/webhooks_retry.rs".into(),
             line: 5,
+            left: false,
             comment: "It checks the first wait only. Call delay(1) as well and assert it is longer than delay(0).".into(),
         },
         Finding {
@@ -354,6 +356,7 @@ pub fn retry_findings() -> Vec<Finding> {
             title: "Each retry logs at info".into(),
             path: "src/webhooks/queue.rs".into(),
             line: 16,
+            left: false,
             comment: "An endpoint that is down fills the log with one line a retry. Log at debug, and at info only on the last attempt.".into(),
         },
     ]
@@ -488,12 +491,14 @@ fn invoice_page() -> Page {
                 title: "A failed stage is not named".into(),
                 path: "src/jobs/invoice.rs".into(),
                 line: 41,
+                left: false,
                 comment: "The error says which invoice failed but not which stage. Add the stage name to the error.".into(),
             }, Finding {
                 id: "g2".into(),
                 title: "Stages share one retry budget".into(),
                 path: "src/jobs/invoice.rs".into(),
                 line: 28,
+                left: false,
                 comment: "A slow first stage uses up the retries the later ones need. Give each stage its own.".into(),
             }],
             asked: model::ReviewAsk::first(&review_tools()),
@@ -616,9 +621,10 @@ pub fn drafts() -> Vec<DraftOf> {
         number: 2190,
         path: "src/jobs/invoice.rs".into(),
         line: 41,
+        left: false,
         body: "The error says which invoice failed but not which stage. Add the stage name to the error.".into(),
         finding: Some("g1".into()),
-        excerpt: model::excerpt(&invoice_page().files, "src/jobs/invoice.rs", 41),
+        excerpt: model::excerpt(&invoice_page().files, "src/jobs/invoice.rs", 41, false),
         on_file: false,
     }]
 }
