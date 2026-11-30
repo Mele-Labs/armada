@@ -23,7 +23,7 @@ struct Planted;
 impl Compiler for Planted {
     fn compile(&self, tree: &Path, _what: Compile) -> Result<(), Broke> {
         if tree.join("crates/x/broken.rs").exists() {
-            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()] });
+            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()], stopped: false });
         }
         Ok(())
     }

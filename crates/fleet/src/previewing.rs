@@ -214,7 +214,7 @@ where
                 }
                 let clashed = clashed_with(&root, &entries[..at], &broke.files);
                 if let Some(why) = clashed.and_then(|with| clash_why(&broke.files, &with)) {
-                    aligned[at] = Some(Verdict::Failed(Broke { why, files: broke.files.clone() }));
+                    aligned[at] = Some(Verdict::Failed(Broke { why, files: broke.files.clone(), stopped: broke.stopped }));
                 }
             }
             Ok::<_, String>((aligned, seen))
