@@ -70,6 +70,7 @@ mod pinned;
 mod thread_rail;
 mod place;
 mod plan;
+mod plan_brief;
 mod plan_edit;
 mod plan_marks;
 mod plan_sketches;
@@ -210,8 +211,8 @@ pub fn keep_arrangements(cx: &mut App) {
     }
 }
 
-/// A walk's Jobs kept with layouts of their own, as an earlier run left them: in the `plan-tab` walk one Job on its Plan
-/// tab, and two kept with tabs the Plan tab took in, Workflow, and Spine, Done and Open beside Deferred. Held in memory.
+/// A walk's Jobs kept with layouts of their own, as an earlier run left them: in the `plan-tab` walk two Jobs on their Plan
+/// tab, and one kept with Spine, Done and Open, which the Plan tab took in, beside Workflow and Deferred. Held in memory.
 pub fn keep_walk_arrangements(scenario: &str, cx: &mut App) {
     if scenario != "plan-tab" {
         return;
@@ -223,8 +224,8 @@ pub fn keep_walk_arrangements(scenario: &str, cx: &mut App) {
         arrangement
     };
     pane_store::write(&pane_store::job_key("plan-tab-1"), &kept(&["plan", "artifacts", "pulls"]), cx);
-    pane_store::write(&pane_store::job_key("plan-tab-2"), &kept(&["workflow", "artifacts", "pulls"]), cx);
-    pane_store::write(&pane_store::job_key("plan-tab-3"), &kept(&["spine", "done", "open", "deferred", "changes"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-2"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-3"), &kept(&["spine", "done", "open", "workflow", "deferred"]), cx);
 }
 
 /// The thread's own keys, which the registry does not carry: Electron lets the browser scroll a
@@ -555,8 +556,6 @@ pub struct JobView {
     pop: Option<pop::Pop>,
     /// The find bar over the thread, while it is open.
     find: Option<find::Find>,
-    /// Hide Open group pressed here, with Fleet's setting then: it stands until Fleet's says otherwise.
-    open_group_set: Option<(bool, bool)>,
     /// The Needs you panel, so its keys work once focus is in it.
     dock_focus: FocusHandle,
     /// The options of a question asked in pictures, open over the thread (`choose.rs`).
@@ -822,7 +821,6 @@ impl JobView {
             place: place::Place::begin(remember, cx),
             focus: cx.focus_handle(),
             pop: None,
-            open_group_set: None,
             dock_focus: cx.focus_handle(),
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
@@ -855,7 +853,7 @@ impl JobView {
             forks_read: HashMap::new(),
             subagent_tab_polls: HashMap::new(),
             panes: panes::Panes::default(),
-            spine: spine::Spine::new(remember, cx),
+            spine: spine::Spine::new(cx),
             mock_reading: HashSet::new(),
             listen,
             heard: crate::listen::Seen::default(),

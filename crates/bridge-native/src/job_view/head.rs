@@ -1604,10 +1604,9 @@ impl JobView {
             self.spine_key(area, window, cx);
             return true;
         }
-        // The Plan tab forward with the keys on its workflow picker (`WORKFLOW_KEY`), from the message box too: the Plan
-        // tab took in the Workflow tab.
+        // The Workflow tab forward with the keys on its lanes (`WORKFLOW_KEY`), from the message box too.
         if alone && keys.key == "w" {
-            self.plan_pick_forward(window, cx);
+            self.lanes_forward(window, cx);
             return true;
         }
         // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener: a workflow's steps are its

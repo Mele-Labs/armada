@@ -49,7 +49,8 @@ pub const REGIONS: [Region; 3] = [
             row("autopilot", "Autopilot", "plane", true),
         ],
     },
-    Region { id: "job.panels", label: "Job panels", rows: &[row("done", "Done", "circle-check", true), row("now", "Now", "circle-dot", false), row("next", "Open", "circle-dashed", true)] },
+    // Done and Open went into the Plan tab on 30 Nov 2026, so their switches went with them.
+    Region { id: "job.panels", label: "Job panels", rows: &[row("now", "Now", "circle-dot", false)] },
     Region {
         id: "rail",
         label: "Places",
@@ -270,12 +271,11 @@ mod tests {
     #[test]
     fn a_held_choice_hides_only_what_its_region_may_hide() {
         hold(r#"{"version":1,"job.panels":{"hidden":["done","now"]},"dashboard.panels":{"hidden":["merge-line"]}}"#);
-        assert!(hidden("job.panels", "done"));
+        assert!(!hidden("job.panels", "done"), "Done is no panel of its own now");
         assert!(!hidden("job.panels", "now"), "Now cannot be hidden");
-        assert!(!hidden("job.panels", "next"));
         assert!(hidden("dashboard.panels", "merge-line"));
         hold("not a layout");
-        assert!(!hidden("job.panels", "done"), "text with a problem chooses nothing");
+        assert!(!hidden("dashboard.panels", "merge-line"), "text with a problem chooses nothing");
     }
 
     #[test]

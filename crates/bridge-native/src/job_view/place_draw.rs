@@ -78,9 +78,6 @@ impl JobView {
         self.arranged.drawn_at.borrow_mut().clear();
         let holder = tree::holder_of(&arrangement, "thread").map(|pane| pane.id.clone());
         let host = holder.filter(|holder| zoomed.as_ref().is_none_or(|zoomed| zoomed == holder));
-        if !self.zones_shown().contains(&Zone::Spine) {
-            self.spine.left();
-        }
         // A reader open over the Jobs screen holds toasts from other Jobs: Fleet's own states still show.
         crate::toasts::reading(self.review_open(), cx);
         let mut frame = Frame { job: id.clone(), thread_body, popups, host: host.clone(), zoomed: zoomed.clone() };
@@ -91,9 +88,6 @@ impl JobView {
             }
             None => Some(self.draw_node(&arrangement.root, None, &mut frame, look, window, cx)),
         };
-        if self.spine.settle.take() {
-            window.request_animation_frame();
-        }
         let area = self.arranged.area.clone();
         let release = cx.listener(|this, _: &gpui::MouseUpEvent, _, cx| {
             if this.arranged.dragging.take().is_some() {
@@ -438,8 +432,6 @@ impl JobView {
             kind => {
                 let zone = zone_of(kind)?;
                 let body = match zone {
-                    Zone::Open => Some(self.zone_alone(Area::Open, self.flow_alone(&id, Area::Open, look, cx).unwrap_or_else(|| self.side_open(&id, look, cx)), cx)),
-                    Zone::Done => Some(self.zone_alone(Area::Done, self.flow_alone(&id, Area::Done, look, cx).unwrap_or_else(|| self.side_done(&id, look, cx)), cx)),
                     Zone::Deferred => Some(self.zone_alone(Area::Deferred, self.side_deferred(&id, look, cx), cx)),
                     Zone::Plan => self.pane_plan(&id, look, cx),
                     Zone::Story => self.pane_story(&id, window, cx),
@@ -454,7 +446,6 @@ impl JobView {
                     Zone::Workflow => self.pane_lanes(&id, look, cx),
                     Zone::System => self.pane_system(&id, look, cx),
                     Zone::Bays => self.pane_bays(&id, look, cx),
-                    Zone::Spine => Some(self.pane_spine(&id, look, cx)),
                     Zone::Judge => self.pane_judge(&id, look, cx),
                     Zone::Artifacts => self.pane_artifacts(&id, look, window, cx),
                     Zone::ForYou => self.pane_for_you(&id, look, window, cx),
@@ -463,7 +454,7 @@ impl JobView {
                     Zone::Walks => self.pane_walks(&id, look, cx),
                 };
                 // Changes, Files and the rest draw their own strip over a body that scrolls, as `.job-pane__pick` does.
-                let own_frame = matches!(zone, Zone::Story | Zone::Changes | Zone::Files | Zone::Judge | Zone::Spine | Zone::Workflow);
+                let own_frame = matches!(zone, Zone::Story | Zone::Changes | Zone::Files | Zone::Judge | Zone::Workflow);
                 let name = format!("pane-body:{}", tab.id);
                 Some(if own_frame { plain(name, body) } else { scrolled(name, body) })
             }

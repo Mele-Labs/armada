@@ -3,8 +3,8 @@
 //!
 //! **+ offers one list in every pane**, Electron's order of kinds, the ones built here: the thread
 //! where none is open, Now and Deferred, Plan and the rest the right column's top pane has held, then
-//! the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. Spine, Workflow,
-//! Done and Open are not offered: the Plan tab took them in (30 Nov 2026). The tab
+//! the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. Spine, Done and
+//! Open are not offered: the Plan tab took them in (30 Nov 2026). The tab
 //! opens in the pane whose + was pressed, as a new one even where a tab of the kind is open, as
 //! Classic's `addTab`. The thread is the one kind there is one of.
 
@@ -43,6 +43,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),
     ("subagents", "Subagents", "zap"),
     ("checks", "Checks", "shield-check"),
+    ("workflow", "Workflow", "workflow"),
     ("system", "System", "cpu"),
     ("bays", "Bays", "layout-grid"),
     ("judge", "Judge", "scale"),
@@ -53,16 +54,6 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("graphs", "Graphs", "chart-line"),
     ("prototype", "Prototype", "app-window"),
 ];
-
-/// Done or Open switched off in Settings › Layout: neither drawn nor offered by +. Open is the registry's `next`.
-pub(super) fn laid_off(tab: &str) -> bool {
-    let panel = match tab {
-        "done" => "done",
-        "open" => "next",
-        _ => return false,
-    };
-    crate::settings::layout::hidden("job.panels", panel)
-}
 
 impl JobView {
     /// A kind of tab a Job has, opened by an act of the Job's own (Plan from Now, Judge from the plan): in front where it
@@ -111,7 +102,7 @@ impl JobView {
         let prototype = self.shown.as_ref().is_some_and(|job| self.has_prototype(job));
         let entries: Vec<Entry> = KINDS
             .iter()
-            .filter(|&&(id, _, _)| !laid_off(id) && !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
+            .filter(|&&(id, _, _)| !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
             .map(|&(id, word, glyph)| Entry::Item { id, label: word.into(), icon: Some(glyph), danger: false, key: None, off: None })
             .chain(offers.iter().map(|offer| Entry::Item { id: offer.id, label: offer.label.clone(), icon: Some(offer.glyph), danger: false, key: None, off: None }))
             .collect();

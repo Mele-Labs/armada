@@ -13,6 +13,7 @@ use std::rc::Rc;
 
 use super::plan::task_look;
 use super::rows::{glyph, mono, tip, Size};
+use super::spine::Offer;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -215,6 +216,8 @@ pub(super) struct Hooks<'a> {
     pub flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)>,
     /// What stands under a step whatever its state: the sketches drawn for it and the Judge's notes on it.
     pub under: &'a dyn Fn(&SessionPlanGroup) -> Option<AnyElement>,
+    /// Each step row has its menu, Teach, as the Spine's bands had: on the Plan tab.
+    pub menu: bool,
 }
 
 /// The first sentence of a text, for a plan recorded before it had a headline.
@@ -406,6 +409,17 @@ impl JobView {
             }))
             .child(div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(count)))
             .when(stand == Stand::Now, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
+        let row = if hooks.menu {
+            let teach = match stand {
+                Stand::Done => "done",
+                Stand::Now => "now",
+                Stand::Open => "next",
+            };
+            let title = SharedString::from(group.title.clone());
+            self.row_menu(row, &id, Role::Button, title.clone(), title, teach, Offer::None, cx)
+        } else {
+            row
+        };
         let flip = hooks.flip.clone();
         let key = id.clone();
         let row = pressed(row, look, cx, move |this, cx| flip(this, &key, cx));
@@ -733,7 +747,15 @@ impl JobView {
                 // Undo is worded, so Skip's place is as wide as Undo and the acts stay in their columns.
                 .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(jump).child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).flex().justify_end().child(skip)))
                 .when(one.stand == Stand::Now && !one.skipped, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
-            labelled(row, Role::ListItem, format!("{}, {}", one.name, said.to_lowercase())).into_any_element()
+            let named = SharedString::from(format!("{}, {}", one.name, said.to_lowercase()));
+            let teach = match one.stand {
+                Stand::Done => "step-done",
+                Stand::Now => "step-now",
+                Stand::Open => "step-next",
+            };
+            let offer = if one.skip { Offer::Skip { step: one.step, skipped: one.skipped } } else { Offer::None };
+            let row = self.row_menu(row, &id, Role::ListItem, named.clone(), SharedString::from(one.name.clone()), teach, offer, cx).focus_visible(|style| style.border_color(look.color(token::ACCENT)));
+            labelled(row, Role::ListItem, named).into_any_element()
         });
         let line = div().absolute().top(look.length(token::SPACE_3)).bottom(look.length(token::SPACE_3)).left(slot_centre(look)).w(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_DEFAULT));
         labelled(

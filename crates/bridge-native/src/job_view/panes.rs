@@ -15,7 +15,7 @@ use ipc::{CheckOutput, PullRequestFilePatches, SessionCheckState, SessionRow, Th
 
 use super::head::{below_left, drawn};
 use super::plan_track::{first_sentence, rows_of, FlowRow, Hooks, Row, Stand, Track};
-use super::workflow::{HeadAt, StretchState};
+use super::workflow::{stretches_of, Stretch, StretchState};
 use super::rows::{age, clock, glyph, mono, tip, Size};
 use super::{JobView, ViewPane, ViewTab};
 use crate::assets::icon_path;
@@ -466,16 +466,21 @@ impl JobView {
 
     // ---- bodies ------------------------------------------------------------------------------------
 
-    /// Plan, which took in Spine, Workflow, Done and Open: the workflow with its picker at the head, then the plan's track,
-    /// live once he approved it, or the workflow's steps where the Job has no plan; what has not landed and what Fleet is to
-    /// do; and Everything made, folded at the foot. A done step opens to what it made. Neither a plan nor a workflow's steps,
-    /// no body.
+    /// Plan, which took in Spine, Done and Open: the workflow with its picker at the head, the Brief folded to one line,
+    /// then the plan's track, live once he approved it, or the workflow's steps where the Job has no plan, each row with
+    /// its menu; what has not landed and what Fleet is to do; and Everything made, folded at the foot. A done step opens to
+    /// the gate that closed after it and what it made. With neither a plan nor a workflow's steps, the head and the Brief; with
+    /// none of them, no body.
     pub(super) fn pane_plan(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let job = self.record(id, cx)?;
         let work = self.work(job, cx);
         let plan = job.plan.as_ref().filter(|plan| !plan.groups.is_empty());
+        let brief = self.plan_brief(id, job, look, cx);
+        let head = work.head().then(|| div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, look, cx)));
+        let column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS));
+        // A workflow with no step set, or no workflow, and no plan: the head and the Brief alone.
         if plan.is_none() && !work.stepped() {
-            return None;
+            return (head.is_some() || brief.is_some()).then(|| labelled(column.children(head).children(brief), Role::Region, "Plan").into_any_element());
         }
         let scope = format!("pane:{id}");
         let pressed = |key: &str| self.panes.plan_open.contains(key);
@@ -485,8 +490,7 @@ impl JobView {
             }
             cx.notify();
         });
-        let head = work.head().then(|| div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, HeadAt::Plan, look, cx)));
-        let mut column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).children(head);
+        let mut column = column.children(head).children(brief);
         match plan {
             Some(plan) => {
                 let rows = rows_of(plan, plan.approved);
@@ -498,11 +502,19 @@ impl JobView {
                 };
                 let done: Vec<&ipc::SessionPlanGroup> = rows.iter().filter_map(|row| if let Row::Step { group, stand: Stand::Done, .. } = row { Some(*group) } else { None }).collect();
                 let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+                // A gate that closed after a done step heads what it opens to, with the fact Fleet saw close it and when.
+                let gates: Vec<Stretch> = if plan.approved { stretches_of(&plan.groups, plan.held.as_ref()) } else { Vec::new() };
                 let under = |group: &ipc::SessionPlanGroup| -> Option<AnyElement> {
                     let opened = done.iter().any(|one| one.id == group.id) && pressed(&format!("{scope}:step:{}", group.id));
-                    opened.then(|| self.made_by(id, group, &done, look, cx)).flatten()
+                    if !opened {
+                        return None;
+                    }
+                    let key = format!("{scope}:gate:{}", group.id);
+                    let gate = gates.iter().find(|one| one.groups.last().is_some_and(|last| last.id == group.id)).and_then(|one| self.gate_closed(one.gate.as_ref(), &key, look, cx));
+                    let made = self.made_by(id, group, &done, look, cx);
+                    (gate.is_some() || made.is_some()).then(|| div().flex().flex_col().children(gate).children(made).into_any_element())
                 };
-                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under }, look, cx);
+                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under, menu: true }, look, cx);
                 column = column
                     .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
                     .children((!headline.is_empty()).then(|| {
@@ -585,18 +597,6 @@ impl JobView {
             )
         });
         div().flex().flex_col().gap(look.length(token::SPACE_1)).pt(look.length(token::SPACE_2)).child(labelled(line, Role::Button, "Everything made")).children(body).into_any_element()
-    }
-
-    /// ⌥W: the Plan tab forward with the keys on its workflow picker, as they were on the Workflow tab it took in.
-    pub(super) fn plan_pick_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.tab_closed("plan") {
-            self.add_tab("plan", window, cx);
-        } else {
-            self.show_zone(super::side::Zone::Plan, cx);
-            cx.notify();
-        }
-        let head = self.spine.head_plan.clone();
-        window.defer(cx, move |window, cx| window.focus(&head, cx));
     }
 
     /// Checks: the runs of Checks the agent ran, newest first, each opening its Check (`ChecksLayer`).

@@ -293,7 +293,7 @@ impl JobView {
         let pressed = |at: &str| page.cards.opened.contains(at);
         let track = self.plan_track(
             Track { scope: sketched.clone(), plan, live: false, changes, ground: token::BG_RAISED },
-            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), under: &under },
+            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), under: &under, menu: false },
             look,
             cx,
         );

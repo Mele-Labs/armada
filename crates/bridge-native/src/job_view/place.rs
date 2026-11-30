@@ -237,9 +237,6 @@ impl JobView {
         }
         self.ensure_placed(id, cx);
         let Some(zone) = self.place.kept.jobs.get(id.as_ref()).and_then(|spot| spot.top.as_deref()).and_then(zone_of) else { return };
-        if super::tabs::laid_off(zone.id()) {
-            return;
-        }
         let kind = zone.id();
         self.restore_in(id, move |was| match super::pane_tree::holder_of(was, kind).and_then(|pane| pane.tabs.iter().find(|tab| tab.kind == kind)) {
             Some(tab) => super::pane_tree::activate(was, &tab.id),

@@ -24,7 +24,6 @@ use super::plan::task_look;
 use super::pulls::{pull_of, PullChecks, PullState};
 use super::rows::{glyph, mono, tip, Size};
 use super::side::{Stands, ASK_FOR_UPDATE};
-use super::workflow::{walk_step, StretchState, Work};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -36,18 +35,6 @@ pub(super) enum Lamp {
     Failed,
     Draft,
     Live,
-}
-
-impl Lamp {
-    /// Its hue, its word, and whether it pulses (`MARK`).
-    pub(super) fn look(self) -> (Token, &'static str, bool) {
-        match self {
-            Lamp::Asks => (token::STATUS_AWAITING_REVIEW, "Waiting on you", true),
-            Lamp::Failed => (token::STATUS_COMPLETED_FAILED, "Failed", false),
-            Lamp::Draft => (token::STATUS_AWAITING_REVIEW, "Drafting", true),
-            Lamp::Live => (token::STATUS_RUNNING, "Live", false),
-        }
-    }
 }
 
 /// A step of the delivery route (`routeOf`), as its task mark reads it.
@@ -257,19 +244,6 @@ pub(super) fn beat(look: &Look, lead: AnyElement, words: impl IntoElement, last:
 }
 
 /// A step's task mark: its glyph, hue and word, pulsing while it works (`Mark`).
-/// A step of the workflow (`StepBeat`): its mark, which pulses on the step the Job is on, its name,
-/// and what it made under it.
-pub(super) fn step_beat(look: &Look, key: &str, name: &str, state: StretchState, under: Option<AnyElement>) -> AnyElement {
-    let (icon, ink, said, about) = match state {
-        StretchState::Done => ("circle-check", token::STEP_ADVANCED, "Done", "A workflow step, done"),
-        StretchState::Now => ("circle-dot", token::STEP_RUNNING, "Now", "The workflow step the Job is on"),
-        StretchState::Next => ("circle-dashed", token::FG_SUBTLE, "Next", "A workflow step still to come"),
-    };
-    let name = words(look, name.to_string(), if state == StretchState::Next { token::FG_MUTED } else { token::FG_DEFAULT }, false, false, false).id(SharedString::from(format!("{key}-said"))).tooltip(tip(about));
-    let row = labelled(named(key, beat(look, lead(look, key, icon, ink, said, state == StretchState::Now), name, None, None)), Role::Group, about);
-    div().flex().flex_col().child(row).children(under.map(|under| div().pl(look.length(token::SPACE_6)).child(under))).into_any_element()
-}
-
 fn step_lead(look: &Look, key: &str, state: PlanTaskState) -> AnyElement {
     let (icon, ink, said) = task_look(state);
     lead(look, key, icon, ink, said, state == PlanTaskState::Working)
@@ -311,18 +285,6 @@ pub(super) fn shown_walks(record: &SessionRecord, rows: &[SessionRow]) -> Vec<(S
 /// row mark at all, so its own state is read first.
 fn running_child(child: &SessionRecord) -> bool {
     child.state != ipc::SessionState::Ended && !matches!(child.mark.map(|mark| mark.state), Some(JobState::Done | JobState::Ended | JobState::Quiet))
-}
-
-/// A band's lamp (`StateMark`): a dot in the state's hue that names the state on hover, pulsing on
-/// opacity alone where it calls him.
-pub(super) fn lamp_mark(look: &Look, key: &str, hue: Token, said: &'static str, pulse: bool) -> AnyElement {
-    let dot = div().id(SharedString::from(format!("{key}-lamp"))).flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(look.color(hue)).tooltip(tip(said));
-    let dot = if pulse {
-        dot.with_animation(SharedString::from(format!("{key}-lamp-pulse")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.35, 1.)), |dot, at| dot.opacity(at)).into_any_element()
-    } else {
-        dot.into_any_element()
-    };
-    labelled(div().id(SharedString::from(format!("{key}-lamp-mark"))).flex_none().child(dot), Role::Image, said).into_any_element()
 }
 
 impl JobView {
@@ -518,30 +480,6 @@ impl JobView {
         Some((lamp, body))
     }
 
-    /// What is still to come (`aheadList`): the workflow's steps where the Job is at none of them,
-    /// a walk to come under a step that asks for one, then the route.
-    pub(super) fn ahead_list(&self, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let work = self.work(job, cx);
-        let walked = !shown_walks(job, &self.thread_rows(job.id.as_str(), cx)).is_empty();
-        let steps = work.steps.iter().enumerate().filter(|(at, _)| work.at.is_none_or(|now| *at > now)).map(|(at, name)| {
-            let under = (walk_step(name) && !walked).then(|| JobView::walk_to_come(look));
-            step_beat(look, &format!("ahead:{at}"), name, StretchState::Next, under)
-        });
-        let ahead: Vec<AnyElement> = steps.chain(self.route_ahead(job, &work, look, cx)).collect();
-        (!ahead.is_empty()).then(|| labelled(div().id("now-ahead").flex().flex_col().children(ahead), Role::List, "Ahead").into_any_element())
-    }
-
-    /// The route's steps still to come that the workflow does not name already.
-    fn route_ahead(&self, job: &SessionRecord, work: &Work, look: &Look, cx: &gpui::App) -> Vec<AnyElement> {
-        let route = self.route(job, cx);
-        route.iter().filter(|step| step.state == PlanTaskState::Open && !work.names(step.label)).map(|step| route_beat(look, *step)).collect()
-    }
-
-    /// What was to land, under the workflow's last step: the route's outputs still to be made (`landing`).
-    pub(super) fn landing(&self, job: &SessionRecord, work: &Work, look: &Look, cx: &gpui::App) -> Option<AnyElement> {
-        let ahead = self.route_ahead(job, work, look, cx);
-        (!ahead.is_empty()).then(|| labelled(div().id("landing").flex().flex_col().children(ahead), Role::List, "Ahead").into_any_element())
-    }
 }
 
 impl JobView {

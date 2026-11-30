@@ -34,8 +34,8 @@ pub(crate) const PR_TAB_KINDS: [&str; 8] = ["pr-overview", "pr-files", "pr-check
 /// Kinds a kept layout may still name, and the kind each opens now (Classic's `RENAMED_PR_KINDS`).
 pub(crate) const RENAMED_PR_KINDS: [(&str, &str); 1] = [("pr-focus", "pr-review")];
 /// Tabs a Job's kept layout may still name that the Plan tab took in on 30 Nov 2026, each opening Plan now: one Plan tab
-/// where a layout held several of them.
-pub(crate) const RETIRED_JOB_KINDS: [(&str, &str); 4] = [("spine", "plan"), ("workflow", "plan"), ("done", "plan"), ("open", "plan")];
+/// where a layout held several of them. Workflow stays, as the lanes' tab.
+pub(crate) const RETIRED_JOB_KINDS: [(&str, &str); 3] = [("spine", "plan"), ("done", "plan"), ("open", "plan")];
 
 /// Whether this is a kind Classic's `TAB_KINDS` names, a Job's or a pull request's.
 pub(crate) fn is_tab_kind(kind: &str) -> bool {
