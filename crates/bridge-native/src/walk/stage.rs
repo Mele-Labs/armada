@@ -586,6 +586,32 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             window.dispatch_event(PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position: to, modifiers: Modifiers::default(), click_count: 1 }), cx);
             Ok(())
         }
+        Verb::PressInRowMenu(row, item) => {
+            let shown_item = |window: &Window, cx: &App| {
+                let role = role_named("menuitem")?;
+                cx.try_global::<LabelBook>().and_then(|book| {
+                    book.drawn(window.window_handle().window_id()).iter().find(|drawn| drawn.role == role && drawn.name == item && drawn.shown.size.width > px(0.) && drawn.shown.size.height > px(0.)).cloned()
+                })
+            };
+            if shown_item(window, cx).is_none() {
+                let id = window.window_handle().window_id();
+                let role = role_named("row").ok_or_else(|| Missed("no role named row".into()))?;
+                let drawn = cx
+                    .try_global::<LabelBook>()
+                    .and_then(|book| {
+                        let all: Vec<Drawn> = book.drawn(id).iter().filter(|one| one.role == role && one.name == row).cloned().collect();
+                        all.iter().find(|one| shows(one)).or(all.first()).cloned()
+                    })
+                    .ok_or_else(|| Missed(format!("no row named \"{row}\" to press")))?;
+                let drawn = reveal(drawn, window, cx);
+                press(MouseButton::Right, aim(&drawn), window, cx);
+                window.draw(cx).clear(cx);
+            }
+            let at = shown_item(window, cx).ok_or_else(|| Missed(format!("the menu of \"{row}\" has nothing named \"{item}\" to press")))?;
+            let at = reveal(at, window, cx);
+            press(MouseButton::Left, aim(&at), window, cx);
+            Ok(())
+        }
         Verb::RightPressOn(role, name) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
             let at = cx

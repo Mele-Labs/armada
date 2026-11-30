@@ -93,6 +93,9 @@ pub enum Verb {
     /// A press on another element, `(role, name)`, before the target is ringed: for an act whose
     /// own button is gone once it is pressed.
     PressOn(&'static str, &'static str),
+    /// A press on the menu item `(row, item)` of the menu a right press on that row opens: the menu is opened first where it
+    /// is not open, so the step stands without the one before it.
+    PressInRowMenu(&'static str, &'static str),
     /// As [`Verb::PressOn`], with ⌥ held.
     AltPressOn(&'static str, &'static str),
     /// A press on the first of these elements, by role and name, that is drawn: for a door the window's width
@@ -257,6 +260,10 @@ const fn scene(say: &'static str, name: &'static str, role: &'static str, target
 
 const fn press_on(say: &'static str, role: &'static str, name: &'static str, then_role: &'static str, then: &'static str) -> Step {
     Step { id: None, say, verb: Verb::PressOn(role, name), target: Target { role: then_role, name: then } }
+}
+
+const fn menu_on(say: &'static str, row: &'static str, item: &'static str, then_role: &'static str, then: &'static str) -> Step {
+    Step { id: None, say, verb: Verb::PressInRowMenu(row, item), target: Target { role: then_role, name: then } }
 }
 
 const fn right_on(say: &'static str, role: &'static str, name: &'static str, then_role: &'static str, then: &'static str) -> Step {

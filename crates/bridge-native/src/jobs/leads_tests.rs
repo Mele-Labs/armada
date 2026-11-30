@@ -153,7 +153,7 @@ fn start_a_sub_project_sends_the_picked_ids_in_his_order_and_heads_them_on_top(c
         list.toggle_selected("mock-02", cx);
         list.toggle_selected("mock-01", cx);
     });
-    cx.update(|window, cx| list.update(cx, |list, cx| list.open_name_sheet(list.reached_by("mock-01"), None, window, cx)));
+    cx.update(|window, cx| list.update(cx, |list, cx| list.open_name_sheet(list.reached_by("mock-01"), window, cx)));
     cx.run_until_parked();
     let sheet = list.read_with(cx, |list, _| list.name_sheet()).expect("the sheet opens");
     let picked: Vec<String> = sheet.read_with(cx, |sheet, _| sheet.ids().iter().map(|id| id.to_string()).collect());

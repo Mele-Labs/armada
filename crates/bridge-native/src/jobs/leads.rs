@@ -271,21 +271,19 @@ impl JobsList {
     pub(super) fn on_start_sub_project(&mut self, _: &StartSubProject, window: &mut Window, cx: &mut Context<Self>) {
         match self.focused.clone().filter(|id| self.selectable(id)) {
             Some(id) => {
-                let at = self.row_under(&id);
-                self.open_name_sheet(self.reached_by(&id), at, window, cx);
+                self.open_name_sheet(self.reached_by(&id), window, cx);
             }
             None => cx.propagate(),
         }
     }
 
-    /// The sheet that asks the goal for these Jobs, under the row as the project picker opens, or in the window's upper middle
-    /// where the row is not drawn.
-    pub(crate) fn open_name_sheet(&mut self, ids: Vec<SharedString>, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The sheet that asks the goal for these Jobs, centred over the window.
+    pub(crate) fn open_name_sheet(&mut self, ids: Vec<SharedString>, window: &mut Window, cx: &mut Context<Self>) {
         let ids: Vec<SharedString> = ids.into_iter().filter(|id| self.record(id).is_some_and(|job| job.state == SessionState::Live)).collect();
         if ids.is_empty() {
             return;
         }
-        self.open_sheet(name_sheet::For::Start(ids), at, window, cx);
+        self.open_sheet(name_sheet::For::Start(ids), window, cx);
     }
 
     /// Whether a Job can be turned into an orchestrator: it runs, and coordinates no open sub project already.
@@ -295,23 +293,16 @@ impl JobsList {
     }
 
     /// The same sheet for Turn into orchestrator: one Job, and the goal it is to coordinate a sub project toward.
-    pub(crate) fn open_goal_sheet(&mut self, id: SharedString, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(crate) fn open_goal_sheet(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if self.can_orchestrate(&id) {
-            self.open_sheet(name_sheet::For::Turn(id), at, window, cx);
+            self.open_sheet(name_sheet::For::Turn(id), window, cx);
         }
     }
 
-    fn open_sheet(&mut self, purpose: name_sheet::For, at: Option<Point<Pixels>>, window: &mut Window, cx: &mut Context<Self>) {
-        let (at, corner) = match at {
-            Some(at) => (at, Anchor::TopLeft),
-            None => {
-                let size = window.viewport_size();
-                (point(size.width / 2., size.height / 4.), Anchor::TopCenter)
-            }
-        };
+    fn open_sheet(&mut self, purpose: name_sheet::For, window: &mut Window, cx: &mut Context<Self>) {
         self.card = None;
         let list = cx.weak_entity();
-        let sheet = cx.new(|cx| name_sheet::NameSheet::new(list, purpose, at, corner, window, cx));
+        let sheet = cx.new(|cx| name_sheet::NameSheet::new(list, purpose, window, cx));
         let dismissed = cx.subscribe_in(&sheet, window, |this, shut, _: &DismissEvent, window, cx| {
             if this.naming.as_ref().is_some_and(|(open, _)| open == shut) {
                 this.naming = None;

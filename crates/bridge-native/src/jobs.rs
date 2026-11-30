@@ -2539,8 +2539,7 @@ impl JobsList {
             // `⇧O` on the running Job under the keys, as the menu's Turn into orchestrator.
             match self.focused.clone().filter(|id| self.can_orchestrate(id)) {
                 Some(id) => {
-                    let at = self.row_under(&id);
-                    self.open_goal_sheet(id, at, window, cx);
+                    self.open_goal_sheet(id, window, cx);
                 }
                 None => cx.propagate(),
             }
@@ -2928,12 +2927,12 @@ impl JobsList {
                     let job = job.clone();
                     cx.defer_in(window, move |this, window, cx| {
                         let ids = this.reached_by(&job);
-                        this.open_name_sheet(ids, Some(at), window, cx);
+                        this.open_name_sheet(ids, window, cx);
                     });
                 }
                 "orchestrate" => {
                     let job = job.clone();
-                    cx.defer_in(window, move |this, window, cx| this.open_goal_sheet(job, Some(at), window, cx));
+                    cx.defer_in(window, move |this, window, cx| this.open_goal_sheet(job, window, cx));
                 }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
