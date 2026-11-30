@@ -149,6 +149,7 @@ impl JobView {
                     .flex()
                     .items_center()
                     .gap(look.length(token::SPACE_1))
+                    .h(look.length(token::H_CONTROL_SM))
                     .px(look.length(token::SPACE_2))
                     .rounded(look.length(token::RADIUS_SM))
                     .border(look.length(token::BORDER_WIDTH))
@@ -190,7 +191,7 @@ impl JobView {
                 .items_center()
                 .gap(look.length(token::SPACE_2))
                 .min_w_0()
-                .min_h(look.length(token::H_CONTROL_SM))
+                .min_h(look.length(token::H_CONTROL))
                 .child(
                     div()
                         .flex_none()
@@ -198,7 +199,7 @@ impl JobView {
                         .rounded(look.length(token::RADIUS_SM))
                         .bg(look.color(token::ACCENT_MUTED))
                         .text_color(look.color(token::ACCENT))
-                        .text_size(look.length(token::TEXT_2XS))
+                        .text_size(look.length(token::TEXT_XS))
                         .line_height(look.length(token::LEADING_XS))
                         .child(match one.kind {
                             RunningKind::Subagent => "subagent",
@@ -215,12 +216,12 @@ impl JobView {
                     .id("background")
                     .flex()
                     .flex_col()
-                    .gap(look.length(token::SPACE_1))
+                    .gap(look.length(token::SPACE_2) + look.length(token::SPACE_1) * 0.5)
                     .min_w_0()
                     .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
                     .when(hairline, |section| section.pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
                     .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child("In the background"))
-                    .children(rows),
+                    .child(div().flex().flex_col().gap(look.length(token::SPACE_2)).min_w_0().children(rows)),
                 Role::Region,
                 "In the background",
             )
@@ -237,10 +238,9 @@ impl JobView {
                 .w_full()
                 .flex()
                 .flex_col()
-                .px(look.length(token::SPACE_3))
-                .pt(look.length(token::SPACE_1))
-                .pb(look.length(token::SPACE_2))
-                .rounded(look.length(token::RADIUS_LG))
+                .px(look.length(token::SPACE_3) + look.length(token::SPACE_1) * 0.5)
+                .py(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_LG) + look.length(token::SPACE_1))
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .bg(look.color(token::BG_SUNKEN))
