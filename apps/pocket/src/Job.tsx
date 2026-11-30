@@ -60,6 +60,7 @@ import { ArtifactCard } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
+import { JobMapLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
 import { asks, ofParts, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
@@ -943,6 +944,12 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             </div>
           ) : (
             <div className="armada-session-frame__centre">
+              <JobMapLine
+                machine={machine}
+                id={id}
+                title={session.title ?? "This Job"}
+                openJob={openJob}
+              />
               <WithKeptStyles machine={machine}>
                 <SessionThread
                   sessionId={`${machine.origin} ${id}`}

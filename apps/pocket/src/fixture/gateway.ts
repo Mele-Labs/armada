@@ -138,6 +138,10 @@ export function answer(
             : {}),
         });
       }
+      case "/api/sessions/job_map": {
+        const map = mac.maps?.[id];
+        return map === undefined ? said(404, "No Job has that id on this Mac.") : json(map);
+      }
       case "/api/sessions/kept_styles": {
         const styles = mac.kept[url.searchParams.get("hash") ?? ""];
         return styles === undefined

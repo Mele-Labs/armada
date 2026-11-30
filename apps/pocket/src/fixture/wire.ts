@@ -3,6 +3,7 @@
 
 import type {
   JobArtifact,
+  JobMap,
   KeptStyles,
   ModelChoices,
   PlanUsage,
@@ -15,6 +16,7 @@ import type {
 } from "../wire";
 
 import { PARTS_JOB, partsArtifacts, STEP_BAR, SLOT_COLOURS, TRY_CARD, tryCard } from "./artifacts";
+import { phoneMap } from "./jobMap";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
@@ -32,6 +34,8 @@ export type FixtureMac = {
   kept: Record<string, KeptStyles>;
   /** What `/api/sessions/shown` serves, by session and path. */
   shown: Record<string, Record<string, string>>;
+  /** What `/api/sessions/job_map` serves, by session. */
+  maps?: Record<string, JobMap>;
   /** The pictures and videos a Job showed, by session and path: a file under `fixture/media/`, or the sentence refusing it. */
   media?: Record<string, Record<string, FixtureMedia>>;
   /**
@@ -2250,6 +2254,9 @@ ${Array.from(
       },
       kept: {
         [KEPT_HASH]: KEPT_STYLES,
+      },
+      maps: {
+        p1: phoneMap(now),
       },
       shown: {
         a2: {
