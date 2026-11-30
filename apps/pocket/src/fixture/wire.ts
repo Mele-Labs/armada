@@ -27,7 +27,7 @@ import {
   UAT_SCENE,
   uatRound,
 } from "./artifacts";
-import { phoneMap } from "./jobMap";
+import { childMap, phoneMap } from "./jobMap";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
@@ -2273,6 +2273,7 @@ ${Array.from(
       },
       maps: {
         p1: phoneMap(now),
+        c1: childMap(now),
       },
       shown: {
         a2: {

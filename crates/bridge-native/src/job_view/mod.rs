@@ -794,7 +794,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
-            job_maps_state: job_map::MapState { open: Default::default(), mock: if mock_on { vec![job_map::fixture::map()] } else { Vec::new() } },
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() } },
             plan_columns: HashMap::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),

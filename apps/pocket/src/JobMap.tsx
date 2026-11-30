@@ -1,7 +1,7 @@
-// The Jobs below one Job, pinned under its header: a folded line that names who asks and what runs, and the
-// card it opens, with every Job in its band, the steps it is on, what it is doing, and the waits between them.
+// The Jobs below one Job, pinned under its header: one surface whose folded line is its head, and that grows
+// downward into every Job in its band, the steps it is on, what it is doing, and what each queued Job waits on.
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Check,
   ChevronDown,
@@ -18,20 +18,21 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
-import type { JobMap, JobMapNode, JobMapPull, JobMapState } from "./wire";
+import type { JobMap, JobMapEdge, JobMapNode, JobMapPull, JobMapState } from "./wire";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { useNow } from "./kit/components/clock";
 import {
   bandsOf,
   conditionSaid,
-  elapsedSaid,
   foldedOf,
+  isThis,
+  lineOf,
   rememberOpen,
   rememberedOpen,
   stateSaid,
-  stepOf,
   useJobMap,
+  waitedOf,
   waitsOf,
 } from "./mapBands";
 import type { Machine } from "./machines";
@@ -50,7 +51,7 @@ const GLYPH: Record<JobMapState, typeof CircleDot> = {
 
 function Glyph({ state }: { state: JobMapState }) {
   const Mark = GLYPH[state];
-  return <Mark className="pk-map__glyph" size={14} strokeWidth={2} aria-hidden="true" />;
+  return <Mark className="pk-map__glyph" size={16} strokeWidth={2} aria-hidden="true" />;
 }
 
 /** A pull request: its glyph, its number, and the Checks' mark or the merge. */
@@ -70,120 +71,232 @@ function Pull({ pull }: { pull: JobMapPull }) {
   );
 }
 
-/** The workflow's steps as segments: those behind it tinted, the one it is on filled. */
+/** The workflow's steps as segments with their names under them: those behind it tinted, the one it is on filled. */
 function Track({ node }: { node: JobMapNode }) {
   const { track } = node;
   if (track === undefined || track.steps.length === 0) return null;
-  const step = stepOf(node);
   return (
-    <div className="pk-map__track">
-      <span
-        className="pk-map__segments"
-        role="img"
-        aria-label={step === undefined ? "Steps" : `Step ${step}`}
-      >
-        {track.steps.map((name, at) => (
-          <span
+    <ol className="pk-map__track" aria-label="Steps">
+      {track.steps.map((name, at) => {
+        const place =
+          track.current === undefined
+            ? "ahead"
+            : at < track.current
+              ? "past"
+              : at === track.current
+                ? "current"
+                : "ahead";
+        return (
+          <li
             key={`${at}:${name}`}
-            className="pk-map__segment"
-            title={name}
-            data-at={
-              track.current === undefined
-                ? "ahead"
-                : at < track.current
-                  ? "past"
-                  : at === track.current
-                    ? "current"
-                    : "ahead"
-            }
-          />
-        ))}
-      </span>
-      {step === undefined ? null : <span className="pk-map__step">{step}</span>}
-    </div>
-  );
-}
-
-function Doing({ node, now }: { node: JobMapNode; now: number }) {
-  const { activity } = node;
-  if (activity === undefined) return null;
-  const since = activity.since === undefined ? "" : elapsedSaid(activity.since, now);
-  return (
-    <p className="pk-map__doing">
-      <span className="pk-map__live" aria-hidden="true" />
-      <span className="pk-map__doing-text">{activity.text}</span>
-      {since === "" ? null : <span className="pk-map__since">{`· ${since}`}</span>}
-    </p>
+            className="pk-map__step"
+            data-at={place}
+            aria-current={place === "current" ? "step" : undefined}
+          >
+            <span className="pk-map__segment" aria-hidden="true" />
+            <span className="pk-map__step-name">{name}</span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
 type Open = (id: string) => void;
 
+/** The mark on the Job whose view the card is drawn in. */
+function ThisJob() {
+  return <span className="pk-map__me">This Job</span>;
+}
+
 /** A grandchild: a small row inside its starter's box. */
-function Inside({ node, open }: { node: JobMapNode; open: Open }) {
-  const step = stepOf(node);
+function Inside({ node, self, open }: { node: JobMapNode; self: string | undefined; open: Open }) {
+  const step = node.track?.current === undefined ? undefined : node.track.steps[node.track.current];
   return (
     <button
       type="button"
       className="pk-map__inside"
       data-node={node.id}
       data-state={node.state}
+      data-self={isThis(node, self) || undefined}
       aria-label={`${node.title}, ${stateSaid(node.state)}`}
-      onClick={() => node.session_id !== undefined && open(node.session_id)}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (node.session_id !== undefined) open(node.session_id);
+      }}
     >
       <Glyph state={node.state} />
       <span className="pk-map__inside-title">{node.title}</span>
-      {step === undefined ? null : <span className="pk-map__step">{step}</span>}
+      {isThis(node, self) ? <ThisJob /> : null}
+      {step === undefined ? null : <span className="pk-map__inside-step">{step}</span>}
     </button>
   );
 }
 
+/**
+ * A Job as a box: what leads it (its glyph, or its place in the queue), its title and pull request, and below,
+ * indented to the title, what the caller says of it. The whole box opens the Job; the title is the keyboard's stop.
+ */
 function Box({
   node,
+  self,
+  lead,
+  open,
+  children,
+}: {
+  node: JobMapNode;
+  self: string | undefined;
+  lead: ReactNode;
+  open: Open;
+  children?: ReactNode;
+}) {
+  const go = () => node.session_id !== undefined && open(node.session_id);
+  return (
+    // biome-ignore lint/a11y/useKeyWithClickEvents: the title inside takes the key
+    <div
+      className="pk-map__box"
+      data-node={node.id}
+      data-state={node.state}
+      data-self={isThis(node, self) || undefined}
+      role="group"
+      aria-label={`${node.title}, ${stateSaid(node.state)}`}
+      onClick={go}
+    >
+      <div className="pk-map__title-row">
+        {lead}
+        <button
+          type="button"
+          className="pk-map__title"
+          onClick={(event) => {
+            event.stopPropagation();
+            go();
+          }}
+        >
+          {node.title}
+        </button>
+        {node.pull === undefined ? null : <Pull pull={node.pull} />}
+        {isThis(node, self) ? <ThisJob /> : null}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Said({ node, now }: { node: JobMapNode; now: number }) {
+  const line = lineOf(node, now);
+  if (line === undefined) return null;
+  return (
+    <p className="pk-map__said" data-tone={line.tone}>
+      {line.text}
+    </p>
+  );
+}
+
+function Working({
+  node,
   inside,
+  self,
   now,
   open,
 }: {
   node: JobMapNode;
   inside: JobMapNode[];
+  self: string | undefined;
   now: number;
   open: Open;
 }) {
-  const go = () => node.session_id !== undefined && open(node.session_id);
   return (
-    <div
-      className="pk-map__box"
-      data-node={node.id}
-      data-state={node.state}
-      role="group"
-      aria-label={`${node.title}, ${stateSaid(node.state)}`}
-    >
-      <div className="pk-map__title-row">
-        <Glyph state={node.state} />
-        <button type="button" className="pk-map__title" onClick={go}>
-          {node.title}
-        </button>
-        {node.pull === undefined ? null : <Pull pull={node.pull} />}
+    <Box node={node} self={self} lead={<Glyph state={node.state} />} open={open}>
+      <div className="pk-map__detail">
+        <Track node={node} />
+        {node.ask === undefined ? (
+          <Said node={node} now={now} />
+        ) : (
+          <div className="pk-map__ask">
+            <p className="pk-map__ask-text">{node.ask.text}</p>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={(event) => {
+                event.stopPropagation();
+                if (node.session_id !== undefined) open(node.session_id);
+              }}
+            >
+              Answer
+            </Button>
+          </div>
+        )}
+        {inside.length === 0 ? null : (
+          <div className="pk-map__inside-list">
+            {inside.map((one) => (
+              <Inside key={one.id} node={one} self={self} open={open} />
+            ))}
+          </div>
+        )}
       </div>
-      <Track node={node} />
-      {node.ask === undefined ? (
-        <Doing node={node} now={now} />
-      ) : (
-        <div className="pk-map__ask">
-          <p className="pk-map__ask-text">{node.ask.text}</p>
-          <Button variant="primary" size="sm" onClick={go}>
-            Answer
-          </Button>
+    </Box>
+  );
+}
+
+/** What a queued Job waits on: the glyph of the Job waited on and the words, `Environments ends`. */
+function Wait({ map, edge, ownTitle }: { map: JobMap; edge: JobMapEdge; ownTitle: string }) {
+  const waited = waitedOf(map, edge, ownTitle);
+  const Mark = waited.state === undefined ? GitBranch : GLYPH[waited.state];
+  const said = `${waited.title} ${conditionSaid(edge)}`;
+  return (
+    <span
+      className="pk-map__wait"
+      data-met={edge.met}
+      data-held={edge.held_on_you}
+      title={`Waits on ${said}`}
+    >
+      <Mark size={12} strokeWidth={2} aria-hidden="true" />
+      <span className="pk-map__wait-text">{said}</span>
+      <span className="pk-map__sr">{`${edge.met ? ", met" : ""}${edge.held_on_you ? ", waiting on you" : ""}`}</span>
+    </span>
+  );
+}
+
+function Queued({
+  map,
+  node,
+  ownTitle,
+  self,
+  now,
+  open,
+}: {
+  map: JobMap;
+  node: JobMapNode;
+  ownTitle: string;
+  self: string | undefined;
+  now: number;
+  open: Open;
+}) {
+  const waits = waitsOf(map, node);
+  return (
+    <Box
+      node={node}
+      self={self}
+      lead={
+        <span className="pk-map__order" aria-hidden="true">
+          {node.order}
+        </span>
+      }
+      open={open}
+    >
+      {node.state === "held" || waits.length > 0 ? (
+        <div className="pk-map__detail">
+          <Said node={node} now={now} />
+          {waits.length === 0 ? null : (
+            <span className="pk-map__waits">
+              {waits.map((edge, at) => (
+                <Wait key={`${edge.from}:${at}`} map={map} edge={edge} ownTitle={ownTitle} />
+              ))}
+            </span>
+          )}
         </div>
-      )}
-      {inside.length === 0 ? null : (
-        <div className="pk-map__inside-list">
-          {inside.map((one) => (
-            <Inside key={one.id} node={one} open={open} />
-          ))}
-        </div>
-      )}
-    </div>
+      ) : null}
+    </Box>
   );
 }
 
@@ -196,190 +309,59 @@ function Band({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-type Arrow = {
-  id: string;
-  d: string;
-  x: number;
-  y: number;
-  label: string;
-  held: boolean;
-  met: boolean;
-};
-
-/** Each wait as a curve from the box waited on to the box that waits, measured where the card laid them out. */
-function arrowsOf(map: JobMap, body: HTMLElement): Arrow[] {
-  const origin = body.getBoundingClientRect();
-  const boxes = new Map<string, DOMRect>();
-  body.querySelectorAll<HTMLElement>("[data-node]").forEach((one) => {
-    boxes.set(one.dataset["node"] ?? "", one.getBoundingClientRect());
-  });
-  const standing = new Map(
-    map.nodes.map((node) => [
-      node.session_id,
-      node,
-    ]),
-  );
-  const arrows: Arrow[] = [];
-  map.edges.forEach((edge, at) => {
-    const waited = standing.get(edge.from);
-    // The Job the map is of is above the card; a Job that is done is a title in the strip, with nothing to draw from.
-    if (waited === undefined || waited.band === "done") return;
-    const from = boxes.get(waited.id);
-    const to = boxes.get(edge.to);
-    if (from === undefined || to === undefined) return;
-    const x = (box: DOMRect) => box.left + box.width / 2 - origin.left;
-    const y = (value: number) => value - origin.top;
-    let sx: number;
-    let sy: number;
-    let ex: number;
-    let ey: number;
-    let d: string;
-    if (to.top >= from.bottom - 2) {
-      [sx, sy, ex, ey] = [
-        x(from),
-        y(from.bottom),
-        x(to),
-        y(to.top),
-      ] as [
-        number,
-        number,
-        number,
-        number,
-      ];
-      const mid = (sy + ey) / 2;
-      d = `M ${sx} ${sy} C ${sx} ${mid}, ${ex} ${mid}, ${ex} ${ey}`;
-    } else if (to.bottom <= from.top + 2) {
-      [sx, sy, ex, ey] = [
-        x(from),
-        y(from.top),
-        x(to),
-        y(to.bottom),
-      ] as [
-        number,
-        number,
-        number,
-        number,
-      ];
-      const mid = (sy + ey) / 2;
-      d = `M ${sx} ${sy} C ${sx} ${mid}, ${ex} ${mid}, ${ex} ${ey}`;
-    } else {
-      const right = to.left >= from.right;
-      sx = (right ? from.right : from.left) - origin.left;
-      ex = (right ? to.left : to.right) - origin.left;
-      sy = y(from.top + from.height / 2);
-      ey = y(to.top + to.height / 2);
-      const mid = (sx + ex) / 2;
-      d = `M ${sx} ${sy} C ${mid} ${sy}, ${mid} ${ey}, ${ex} ${ey}`;
-    }
-    arrows.push({
-      id: `${edge.from}>${edge.to}:${at}`,
-      d,
-      x: (sx + ex) / 2,
-      y: (sy + ey) / 2,
-      label: conditionSaid(edge),
-      held: edge.held_on_you,
-      met: edge.met,
-    });
-  });
-  return arrows;
-}
-
-function Arrows({ map, body }: { map: JobMap; body: RefObject<HTMLDivElement | null> }) {
-  const [arrows, setArrows] = useState<Arrow[]>([]);
-  useEffect(() => {
-    const node = body.current;
-    if (node === null) return;
-    const measure = () => setArrows(arrowsOf(map, node));
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const watching = new ResizeObserver(measure);
-    watching.observe(node);
-    return () => watching.disconnect();
-  }, [
-    map,
-    body,
-  ]);
-  if (arrows.length === 0) return null;
-  return (
+/** A Job as a row of the Later and Done grid: glyph, title, meta, and the pull request in its own column. */
+function Row({ node, self, open }: { node: JobMapNode; self: string | undefined; open?: Open }) {
+  const meta = node.state === "ended" && node.pull === undefined ? "ended, nothing to land" : "";
+  const cells = (
     <>
-      <svg className="pk-map__arrows" aria-hidden="true" focusable="false">
-        <defs>
-          <marker
-            id="pk-map-head"
-            viewBox="0 0 8 8"
-            refX="7"
-            refY="4"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto"
-          >
-            <path d="M 0 0 L 8 4 L 0 8 z" className="pk-map__head" />
-          </marker>
-          <marker
-            id="pk-map-head-held"
-            viewBox="0 0 8 8"
-            refX="7"
-            refY="4"
-            markerWidth="7"
-            markerHeight="7"
-            orient="auto"
-          >
-            <path d="M 0 0 L 8 4 L 0 8 z" className="pk-map__head pk-map__head--held" />
-          </marker>
-        </defs>
-        {arrows.map((one) => (
-          <path
-            key={one.id}
-            d={one.d}
-            className="pk-map__edge"
-            data-held={one.held}
-            data-met={one.met}
-            markerEnd={one.held ? "url(#pk-map-head-held)" : "url(#pk-map-head)"}
-          />
-        ))}
-      </svg>
-      {arrows.map((one) => (
-        <span
-          key={one.id}
-          className="pk-map__edge-label"
-          data-held={one.held}
-          style={{
-            left: one.x,
-            top: one.y,
-          }}
-        >
-          {one.label}
-        </span>
-      ))}
+      <Glyph state={node.state} />
+      <span className="pk-map__row-title">{node.title}</span>
+      <span className="pk-map__meta">
+        {meta === "" ? null : <span className="pk-map__meta-text">{meta}</span>}
+        {isThis(node, self) ? <ThisJob /> : null}
+      </span>
+      <span className="pk-map__pull-cell">
+        {node.pull === undefined ? null : <Pull pull={node.pull} />}
+      </span>
     </>
+  );
+  const common = {
+    className: "pk-map__row",
+    "data-node": node.id,
+    "data-state": node.state,
+    "data-self": isThis(node, self) || undefined,
+  };
+  if (open === undefined || node.session_id === undefined) return <div {...common}>{cells}</div>;
+  const id = node.session_id;
+  return (
+    <button
+      type="button"
+      {...common}
+      aria-label={`${node.title}, ${stateSaid(node.state)}`}
+      onClick={() => open(id)}
+    >
+      {cells}
+    </button>
   );
 }
 
 function Card({
   map,
   ownTitle,
+  self,
   open,
-  loading,
 }: {
   map?: JobMap;
   ownTitle: string;
+  self?: string | undefined;
   open: Open;
-  loading: boolean;
 }) {
-  const body = useRef<HTMLDivElement>(null);
   const now = useNow(60_000);
-  const header = (
-    <header className="pk-map__head-band">
-      <GitBranch size={14} strokeWidth={2} aria-hidden="true" />
-      <h2 className="pk-map__heading">Jobs it started</h2>
-    </header>
-  );
   if (map === undefined)
     return (
-      <div className="pk-map__card" aria-busy={loading}>
-        {header}
+      <div className="pk-map__card" aria-busy="true">
         <div className="pk-map__body">
-          <div className="pk-map__bays">
+          <div className="pk-map__grid">
             <Skeleton
               style={{
                 height: "var(--space-12)",
@@ -397,74 +379,39 @@ function Card({
       </div>
     );
   const bands = bandsOf(map);
-  // An empty place is drawn only where a queued Job will take it.
-  const bays = Math.min(Math.max(0, map.places - bands.now.length), bands.next.length);
   return (
     <div className="pk-map__card">
-      {header}
       <div className="pk-map__scroll">
-        <div className="pk-map__body" ref={body}>
+        <div className="pk-map__body">
           {bands.now.length === 0 ? null : (
             <Band name={`Now · ${map.places} at a time`}>
-              <div className="pk-map__bays">
+              <div className="pk-map__grid">
                 {bands.now.map(({ node, inside }) => (
-                  <div key={node.id} className="pk-map__bay">
-                    <Box node={node} inside={inside} now={now} open={open} />
-                  </div>
+                  <Working
+                    key={node.id}
+                    node={node}
+                    inside={inside}
+                    self={self}
+                    now={now}
+                    open={open}
+                  />
                 ))}
-                {Array.from(
-                  {
-                    length: bays,
-                  },
-                  (_, at) => (
-                    <div key={`free:${at}`} className="pk-map__bay pk-map__bay--free" />
-                  ),
-                )}
               </div>
             </Band>
           )}
           {bands.next.length === 0 ? null : (
             <Band name="Next · in order">
-              <ol className="pk-map__queue">
+              <ol className="pk-map__grid">
                 {bands.next.map((node) => (
-                  <li
-                    key={node.id}
-                    className="pk-map__queued"
-                    data-node={node.id}
-                    data-state={node.state}
-                  >
-                    <span className="pk-map__order" aria-hidden="true">
-                      {node.order}
-                    </span>
-                    <button
-                      type="button"
-                      className="pk-map__title"
-                      onClick={() => node.session_id !== undefined && open(node.session_id)}
-                    >
-                      {node.title}
-                    </button>
-                    <span className="pk-map__waits">
-                      {waitsOf(map, node).map((edge, at) => {
-                        const waited =
-                          map.nodes.find((one) => one.session_id === edge.from)?.title ?? ownTitle;
-                        const Mark = edge.met ? CircleCheck : CircleDot;
-                        return (
-                          <span
-                            key={`${edge.from}:${at}`}
-                            className="pk-map__wait"
-                            data-met={edge.met}
-                            data-held={edge.held_on_you}
-                            title={`Waits on ${waited}: ${conditionSaid(edge)}`}
-                          >
-                            <Mark size={12} strokeWidth={2} aria-hidden="true" />
-                            <span className="pk-map__wait-title">{waited}</span>
-                            <span className="pk-map__sr">{`, ${conditionSaid(edge)}${
-                              edge.met ? ", met" : ""
-                            }`}</span>
-                          </span>
-                        );
-                      })}
-                    </span>
+                  <li key={node.id} className="pk-map__item">
+                    <Queued
+                      map={map}
+                      node={node}
+                      ownTitle={ownTitle}
+                      self={self}
+                      now={now}
+                      open={open}
+                    />
                   </li>
                 ))}
               </ol>
@@ -472,47 +419,117 @@ function Card({
           )}
           {bands.later.length === 0 ? null : (
             <Band name="Later · planned">
-              <div className="pk-map__planned">
+              <div className="pk-map__rows">
                 {bands.later.map((node) => (
-                  <div
-                    key={node.id}
-                    className="pk-map__plan"
-                    data-node={node.id}
-                    data-state="planned"
-                  >
-                    {node.title}
-                  </div>
+                  <Row key={node.id} node={node} self={self} />
                 ))}
               </div>
             </Band>
           )}
           {bands.done.length === 0 ? null : (
-            <section className="pk-map__done" aria-label="Done">
-              {bands.done.map((node) => (
-                <button
-                  key={node.id}
-                  type="button"
-                  className="pk-map__finished"
-                  data-node={node.id}
-                  data-state={node.state}
-                  aria-label={`${node.title}, ${stateSaid(node.state)}`}
-                  onClick={() => node.session_id !== undefined && open(node.session_id)}
-                >
-                  <CircleCheck
-                    className="pk-map__glyph"
-                    size={14}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span className="pk-map__finished-title">{node.title}</span>
-                  {node.pull === undefined ? null : <Pull pull={node.pull} />}
-                </button>
-              ))}
-            </section>
+            <Band name="Done">
+              <div className="pk-map__rows">
+                {bands.done.map((node) => (
+                  <Row key={node.id} node={node} self={self} open={open} />
+                ))}
+              </div>
+            </Band>
           )}
-          <Arrows map={map} body={body} />
         </div>
       </div>
+    </div>
+  );
+}
+
+/**
+ * One card's line and the card it opens, for the map of the Job `of`. `keep` is where the person's open or closed
+ * is remembered; `self` is the Job the card is drawn in, where it stands among the map's Jobs.
+ */
+function MapLine({
+  machine,
+  of,
+  keep,
+  self,
+  name,
+  lead,
+  ownTitle,
+  openJob,
+}: {
+  machine: Machine;
+  of: string;
+  keep: string;
+  self?: string;
+  name: string;
+  lead: ReactNode;
+  ownTitle: string;
+  openJob: Open;
+}) {
+  const { map, loading } = useJobMap(machine, of);
+  const [open, setOpen] = useState(() => rememberedOpen(machine, keep) ?? false);
+  const remembered = rememberedOpen(machine, keep) !== undefined;
+  if (map === undefined) {
+    // A Job whose card he opened or closed before is one that had a map: its shapes stand in while it is read.
+    if (!loading || !remembered) return null;
+    return (
+      <div className="pk-map" data-open={open}>
+        <div className="pk-map__line pk-map__line--loading" aria-busy="true">
+          <GitBranch className="pk-map__branch" size={16} strokeWidth={2} aria-hidden="true" />
+          <Skeleton width="40%" />
+        </div>
+        {open ? <Card ownTitle={ownTitle} self={self} open={openJob} /> : null}
+      </div>
+    );
+  }
+  if (map.nodes.length === 0) return null;
+  const folded = foldedOf(map, self);
+  const toggle = () => {
+    rememberOpen(machine, keep, !open);
+    setOpen(!open);
+  };
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <div className="pk-map" data-open={open}>
+      {/* The whole row takes a press; the button in it is the keyboard's stop and the name a screen reader reads. */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button inside takes the key */}
+      <div className="pk-map__line" onClick={toggle}>
+        <button
+          type="button"
+          className="pk-map__toggle"
+          aria-expanded={open}
+          aria-controls={`pk-map-${keep}`}
+          aria-label={name}
+        >
+          <GitBranch className="pk-map__branch" size={16} strokeWidth={2} aria-hidden="true" />
+          {lead}
+          {open ? null : folded.asking !== undefined ? (
+            <span className="pk-map__asks">
+              <MessageCircleQuestion size={12} strokeWidth={2.25} aria-hidden="true" />
+              <span className="pk-map__asks-text">{`${folded.asking.title} asks you`}</span>
+            </span>
+          ) : folded.working === undefined ? null : (
+            <span className="pk-map__working">{folded.working}</span>
+          )}
+        </button>
+        <span className="pk-map__dots" role="list">
+          {folded.dots.map((dot) => (
+            <span
+              key={dot.id}
+              className="pk-map__dot"
+              role="listitem"
+              data-kind={dot.kind}
+              data-self={dot.self}
+              aria-label={dot.label}
+              title={dot.label}
+            />
+          ))}
+        </span>
+        <Chevron className="pk-map__chevron" size={16} strokeWidth={2} aria-hidden="true" />
+      </div>
+      {open ? (
+        <div id={`pk-map-${keep}`}>
+          <Card map={map} ownTitle={ownTitle} self={self} open={openJob} />
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -529,71 +546,54 @@ export function JobMapLine({
   title: string;
   openJob: Open;
 }) {
-  const { map, loading } = useJobMap(machine, id);
-  const [open, setOpen] = useState(() => rememberedOpen(machine, id) ?? false);
-  const remembered = rememberedOpen(machine, id) !== undefined;
-  if (map === undefined) {
-    // A Job whose card he opened or closed before is one that had a map: its shapes stand in while it is read.
-    if (!loading || !remembered) return null;
-    return (
-      <div className="pk-map" data-open={open}>
-        <div className="pk-map__line pk-map__line--loading" aria-busy="true">
-          <GitBranch className="pk-map__branch" size={14} strokeWidth={2} aria-hidden="true" />
-          <Skeleton width="40%" />
-        </div>
-        {open ? <Card ownTitle={title} open={openJob} loading /> : null}
-      </div>
-    );
-  }
-  if (map.nodes.length === 0) return null;
-  const folded = foldedOf(map);
-  const toggle = () => {
-    rememberOpen(machine, id, !open);
-    setOpen(!open);
-  };
-  const Chevron = open ? ChevronDown : ChevronRight;
   return (
-    <div className="pk-map" data-open={open}>
-      {/* The whole row takes a press; the button in it is the keyboard's stop and the name a screen reader reads. */}
-      {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button inside takes the key */}
-      <div className="pk-map__line" onClick={toggle}>
-        <button
-          type="button"
-          className="pk-map__toggle"
-          aria-expanded={open}
-          aria-controls={`pk-map-${id}`}
-          aria-label="Jobs it started"
-        >
-          <GitBranch className="pk-map__branch" size={14} strokeWidth={2} aria-hidden="true" />
-          {folded.asking === undefined ? null : (
-            <span className="pk-map__asks">
-              <MessageCircleQuestion size={12} strokeWidth={2.25} aria-hidden="true" />
-              <span className="pk-map__asks-text">{`${folded.asking.title} asks you`}</span>
-            </span>
-          )}
-          {folded.working === undefined ? null : (
-            <span className="pk-map__working">{folded.working}</span>
-          )}
-        </button>
-        <span className="pk-map__dots" role="list">
-          {folded.dots.map((dot) => (
-            <span
-              key={dot.id}
-              className="pk-map__dot"
-              role="listitem"
-              data-kind={dot.kind}
-              aria-label={dot.label}
-              title={dot.label}
-            />
-          ))}
-        </span>
-        <Chevron className="pk-map__chevron" size={14} strokeWidth={2} aria-hidden="true" />
-      </div>
-      {open ? (
-        <div id={`pk-map-${id}`}>
-          <Card map={map} ownTitle={title} open={openJob} loading={false} />
-        </div>
-      ) : null}
-    </div>
+    <MapLine
+      machine={machine}
+      of={id}
+      keep={id}
+      name="Jobs it started"
+      lead={<span className="pk-map__heading">Jobs it started</span>}
+      ownTitle={title}
+      openJob={openJob}
+    />
+  );
+}
+
+/**
+ * The map of the Job that started this one, drawn with this Job marked. Nothing where the phone cannot read the
+ * parent's map, or where no title of the parent is known: a bare id says nothing.
+ */
+export function JobStarterLine({
+  machine,
+  id,
+  from,
+  openJob,
+}: {
+  machine: Machine;
+  id: string;
+  from: {
+    id: string;
+    title: string;
+  };
+  openJob: Open;
+}) {
+  const title = from.title.trim();
+  if (title === "") return null;
+  return (
+    <MapLine
+      machine={machine}
+      of={from.id}
+      keep={`${id}:from`}
+      self={id}
+      name={`Started by ${title}`}
+      lead={
+        <>
+          <span className="pk-map__by">Started by</span>
+          <span className="pk-map__heading">{title}</span>
+        </>
+      }
+      ownTitle={title}
+      openJob={openJob}
+    />
   );
 }

@@ -93,6 +93,10 @@ export const stateSaid = (state: JobMapState) => STATE_SAID[state];
 export const stepOf = (node: JobMapNode): string | undefined =>
   node.track?.current === undefined ? undefined : node.track.steps[node.track.current];
 
+/** Whether a node is the Job the card is drawn in: the ring on its dot, the mark and tint on its box. */
+export const isThis = (node: JobMapNode, self: string | undefined): boolean =>
+  self !== undefined && node.session_id === self;
+
 export type Folded = {
   /** The first node asking the person. */
   asking?: JobMapNode;
@@ -102,10 +106,12 @@ export type Folded = {
     id: string;
     kind: DotKind;
     label: string;
+    /** This is the Job the card is drawn in. */
+    self?: true;
   }[];
 };
 
-export function foldedOf(map: JobMap): Folded {
+export function foldedOf(map: JobMap, self?: string): Folded {
   const asking = map.nodes.find((node) => node.state === "asking");
   const newest = [
     ...map.nodes,
@@ -127,9 +133,74 @@ export function foldedOf(map: JobMap): Folded {
     dots: dotted(map).map((node) => ({
       id: node.id,
       kind: dotOf(node.state),
-      label: `${node.title}, ${stateSaid(node.state)}`,
+      label: `${node.title}, ${stateSaid(node.state)}${isThis(node, self) ? ", this Job" : ""}`,
+      ...(isThis(node, self)
+        ? {
+            self: true as const,
+          }
+        : {}),
     })),
   };
+}
+
+export type Line = {
+  tone: "working" | "stuck" | "paused" | "held";
+  text: string;
+};
+
+/**
+ * The one line under a box's steps, for every state but asking, which draws its question and an Answer.
+ * Where Fleet kept no time of the turn, the line has no elapsed.
+ */
+export function lineOf(node: JobMapNode, now: number): Line | undefined {
+  const since = node.activity?.since === undefined ? "" : elapsedSaid(node.activity.since, now);
+  const timed = (said: string) => (since === "" ? said : `${said} · ${since}`);
+  switch (node.state) {
+    case "held":
+      return {
+        tone: "held",
+        text: "On its start card",
+      };
+    case "paused":
+      return {
+        tone: "paused",
+        text: timed("Paused by you"),
+      };
+    case "stuck":
+      return {
+        tone: "stuck",
+        text: timed(node.activity?.text ?? "Nothing happening"),
+      };
+    case "working":
+      return node.activity === undefined
+        ? undefined
+        : {
+            tone: "working",
+            text: timed(node.activity.text),
+          };
+    default:
+      return undefined;
+  }
+}
+
+/** The Job an edge waits on: its title, and its state where it is a node of the map rather than the map's own Job. */
+export function waitedOf(
+  map: JobMap,
+  edge: JobMapEdge,
+  ownTitle: string,
+): {
+  title: string;
+  state?: JobMapState;
+} {
+  const node = map.nodes.find((one) => one.session_id === edge.from);
+  return node === undefined
+    ? {
+        title: ownTitle,
+      }
+    : {
+        title: node.title,
+        state: node.state,
+      };
 }
 
 /** What an edge's condition is called on its arrow. */

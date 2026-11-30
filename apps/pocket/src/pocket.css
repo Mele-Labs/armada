@@ -2605,11 +2605,11 @@ button.pk-send__title {
   box-shadow: none;
 }
 
-/* The Jobs below a Job: a folded line pinned above the thread, and the card it opens. A state is its hue, on the frame, the glyph and the edge. */
+/* The Jobs below a Job: one surface. Its folded line is its head, and opening grows it downward; it has no border, head band or hairline. A state is its hue, on the box, the glyph and the steps. */
 .pk-map {
   flex: 0 0 auto;
   min-width: 0;
-  border: var(--border-width) solid var(--border-default);
+  container-type: inline-size;
   border-radius: var(--radius-lg);
   background: var(--bg-raised);
   box-shadow: var(--shadow-card);
@@ -2617,33 +2617,26 @@ button.pk-send__title {
 }
 .pk-map [data-state="working"] {
   --hue: var(--status-running);
-  --hue-bg: var(--status-running-bg);
 }
 .pk-map [data-state="stuck"] {
   --hue: var(--status-escalated);
-  --hue-bg: var(--status-escalated-bg);
 }
 .pk-map [data-state="asking"] {
   --hue: var(--status-awaiting-review);
-  --hue-bg: var(--status-awaiting-review-bg);
 }
 .pk-map [data-state="paused"],
 .pk-map [data-state="planned"] {
   --hue: var(--status-not-started);
-  --hue-bg: var(--status-not-started-bg);
 }
 .pk-map [data-state="queued"],
 .pk-map [data-state="held"] {
   --hue: var(--status-ready);
-  --hue-bg: var(--status-ready-bg);
 }
 .pk-map [data-state="merged"] {
   --hue: var(--status-completed-success);
-  --hue-bg: var(--status-completed-success-bg);
 }
 .pk-map [data-state="ended"] {
   --hue: var(--status-killed);
-  --hue-bg: var(--status-killed-bg);
 }
 
 .pk-map__line {
@@ -2670,6 +2663,7 @@ button.pk-send__title {
   color: var(--fg-muted);
   font: inherit;
   font-size: var(--text-xs);
+  line-height: var(--leading-xs);
   text-align: start;
   cursor: pointer;
 }
@@ -2681,15 +2675,26 @@ button.pk-send__title {
   flex: none;
   color: var(--fg-muted);
 }
+.pk-map__by {
+  flex: none;
+}
+.pk-map__heading {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-default);
+  font-weight: var(--weight-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .pk-map__asks {
   display: inline-flex;
   flex: 0 1 auto;
-  max-width: 55%;
+  max-width: 100%;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
   padding: 0 var(--space-2);
-  border: var(--border-width) solid var(--status-awaiting-review);
   border-radius: var(--radius-sm);
   background: var(--status-awaiting-review-bg);
   color: var(--status-awaiting-review);
@@ -2744,44 +2749,32 @@ button.pk-send__title {
   --dot: var(--status-killed);
 }
 .pk-map__dot[data-kind="planned"] {
+  --dot: var(--status-not-started);
   background: transparent;
-  border: var(--border-width) dashed var(--status-not-started);
+  border: var(--border-width) dashed var(--dot);
+}
+/* This Job's dot: a gap of the card's own ground, then a ring in its hue. */
+.pk-map__dot[data-self] {
+  margin-inline: var(--space-1);
+  box-shadow:
+    0 0 0 calc(var(--space-1) / 2) var(--bg-raised),
+    0 0 0 calc(var(--space-1) / 2 + var(--border-width) * 2) var(--dot);
 }
 .pk-map__chevron {
   flex: none;
   color: var(--fg-muted);
 }
 
-.pk-map__card {
-  border-top: var(--border-width) solid var(--border-subtle);
-  background: var(--bg-base);
-}
-.pk-map__head-band {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-2) var(--space-3);
-  border-bottom: var(--border-width) solid var(--border-default);
-  background: var(--bg-overlay);
-  color: var(--fg-default);
-}
-.pk-map__heading {
-  margin: 0;
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  font-weight: var(--weight-heading);
-}
 .pk-map__scroll {
   max-height: min(60dvh, 30rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
 .pk-map__body {
-  position: relative;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-6);
-  padding: var(--space-3);
+  gap: var(--space-4);
+  padding: var(--space-1) var(--space-3) var(--space-3);
 }
 .pk-map__band {
   display: grid;
@@ -2794,37 +2787,59 @@ button.pk-send__title {
   font-size: var(--text-2xs);
   line-height: var(--leading-2xs);
   font-weight: var(--weight-heading);
+  letter-spacing: var(--tracking-caps);
+  text-transform: uppercase;
 }
 
-.pk-map__bays {
+/* Now and Next: boxes in a grid, two to a row once the card is wide enough. */
+.pk-map__grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.pk-map__bay {
+@container (min-width: 30rem) {
+  .pk-map__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.pk-map__item {
   display: grid;
   min-width: 0;
-  padding: var(--space-1);
-  border: var(--border-width) dashed var(--border-strong);
-  border-radius: var(--radius-lg);
-}
-.pk-map__bay--free {
-  min-height: var(--space-12);
 }
 .pk-map__box {
+  --lead: var(--space-4);
   display: grid;
   align-content: start;
   gap: var(--space-2);
   min-width: 0;
-  padding: var(--space-2);
-  border: var(--border-width) solid color-mix(in srgb, var(--hue) 60%, transparent);
+  padding: var(--space-2) var(--space-3);
   border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--hue) 12%, var(--bg-raised));
+  background: color-mix(in srgb, var(--hue) 12%, var(--bg-sunken));
+  cursor: pointer;
 }
+/* The Job the card is drawn in: a stronger tint, and a chip filled with its hue. */
+.pk-map__box[data-self] {
+  background: color-mix(in srgb, var(--hue) 22%, var(--bg-sunken));
+}
+.pk-map__me {
+  flex: none;
+  padding: 0 var(--space-1);
+  border-radius: var(--radius-sm);
+  background: var(--hue);
+  color: var(--fg-inverse);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-2xs);
+  white-space: nowrap;
+}
+
 .pk-map__title-row {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
 }
 .pk-map__glyph {
@@ -2840,7 +2855,7 @@ button.pk-send__title {
   color: var(--fg-default);
   font: inherit;
   font-size: var(--text-xs);
-  font-weight: var(--weight-medium);
+  font-weight: var(--weight-heading);
   line-height: var(--leading-xs);
   text-align: start;
   overflow: hidden;
@@ -2850,135 +2865,132 @@ button.pk-send__title {
 }
 .pk-map__title:focus-visible,
 .pk-map__inside:focus-visible,
-.pk-map__finished:focus-visible {
+.pk-map__row:focus-visible {
   outline: var(--focus-ring-width) solid var(--focus-ring);
   outline-offset: var(--focus-ring-offset);
 }
-.pk-map__box .pk-map__title-row {
-  flex-wrap: wrap;
-  align-items: flex-start;
+.pk-map__order {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: var(--lead);
+  height: var(--lead);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--hue) 25%, transparent);
+  color: var(--hue);
+  font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--weight-heading);
+  line-height: 1;
 }
-.pk-map__box .pk-map__title {
-  display: -webkit-box;
-  flex: 1 1 6rem;
-  white-space: normal;
-  overflow-wrap: break-word;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-}
-.pk-map__box .pk-map__glyph {
-  margin-top: calc(var(--space-1) / 2);
-}
-.pk-map__box .pk-map__pull {
-  margin-inline-start: auto;
-}
+
+/* A pull request: a chip on a box, plain text in a row. */
 .pk-map__pull {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: calc(var(--space-1) / 2);
   padding: 0 var(--space-1);
-  border: var(--border-width) solid var(--border-default);
   border-radius: var(--radius-sm);
   background: var(--bg-raised);
   color: var(--fg-muted);
   font-family: var(--font-mono);
   font-size: var(--text-2xs);
+  font-variant-numeric: tabular-nums;
   line-height: var(--leading-2xs);
 }
-.pk-map__pull[data-pull="passed"] {
+.pk-map__pull[data-pull="passed"],
+.pk-map__pull[data-pull="merged"] {
   color: var(--status-completed-success);
-  border-color: var(--status-completed-success);
 }
 .pk-map__pull[data-pull="failed"] {
   color: var(--status-completed-failed);
-  border-color: var(--status-completed-failed);
 }
 .pk-map__pull[data-pull="running"] {
   color: var(--status-running);
-  border-color: var(--status-running);
-}
-.pk-map__pull[data-pull="merged"] {
-  color: var(--status-completed-success);
-  background: var(--status-completed-success-bg);
-  border-color: var(--status-completed-success);
 }
 
-.pk-map__track {
-  display: flex;
-  align-items: center;
+/* Everything under a title is indented to it. */
+.pk-map__detail {
+  display: grid;
   gap: var(--space-2);
   min-width: 0;
+  padding-inline-start: calc(var(--lead) + var(--space-2));
 }
-.pk-map__segments {
-  display: flex;
-  flex: 1;
-  gap: calc(var(--space-1) / 2);
+.pk-map__track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-map__step {
+  display: grid;
+  gap: var(--space-1);
   min-width: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-2xs);
+}
+.pk-map__step[data-at="current"] {
+  color: var(--fg-default);
+  font-weight: var(--weight-heading);
 }
 .pk-map__segment {
-  flex: 1;
   height: var(--space-1);
   border-radius: var(--radius-sm);
   background: var(--border-default);
 }
-.pk-map__segment[data-at="past"] {
+.pk-map__step[data-at="past"] .pk-map__segment {
   background: color-mix(in srgb, var(--hue) 45%, transparent);
 }
-.pk-map__segment[data-at="current"] {
+.pk-map__step[data-at="current"] .pk-map__segment {
   background: var(--hue);
 }
-.pk-map__step {
-  flex: none;
-  max-width: 50%;
+.pk-map__step-name {
   overflow: hidden;
-  color: var(--fg-muted);
-  font-size: var(--text-2xs);
-  line-height: var(--leading-2xs);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pk-map__doing {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-1);
+.pk-map__said {
   margin: 0;
   min-width: 0;
   color: var(--fg-muted);
   font-size: var(--text-2xs);
   line-height: var(--leading-2xs);
+  overflow-wrap: anywhere;
 }
-.pk-map__live {
-  flex: none;
-  align-self: center;
-  width: var(--space-1);
-  height: var(--space-1);
-  border-radius: 50%;
-  background: var(--status-running);
+.pk-map__said[data-tone="stuck"] {
+  color: var(--status-escalated);
 }
-.pk-map__doing-text {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.pk-map__since {
-  flex: none;
-  color: var(--fg-subtle);
-}
-
 .pk-map__ask {
-  display: grid;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: var(--space-2);
-  justify-items: start;
+  min-width: 0;
 }
 .pk-map__ask-text {
+  flex: 1;
   margin: 0;
+  min-width: 0;
   color: var(--fg-default);
   font-size: var(--text-2xs);
   line-height: var(--leading-2xs);
   overflow-wrap: anywhere;
+}
+.pk-map__ask .armada-button {
+  flex: none;
+}
+.pk-map__ask .armada-button[data-variant="primary"]:not(:disabled) {
+  border-color: var(--hue);
+  background: var(--hue);
+  box-shadow: none;
 }
 
 .pk-map__inside-list {
@@ -2988,18 +3000,21 @@ button.pk-send__title {
 .pk-map__inside {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: var(--space-2);
   min-width: 0;
   min-height: var(--space-6);
-  padding: 0 var(--space-1);
-  border: var(--border-width) solid color-mix(in srgb, var(--hue) 45%, transparent);
+  padding: 0 var(--space-2);
+  border: 0;
   border-radius: var(--radius-sm);
-  background: var(--bg-base);
+  background: var(--bg-raised);
   color: var(--fg-default);
   font: inherit;
   font-size: var(--text-2xs);
   text-align: start;
   cursor: pointer;
+}
+.pk-map__inside[data-self] {
+  background: color-mix(in srgb, var(--hue) 22%, var(--bg-sunken));
 }
 .pk-map__inside-title {
   flex: 1;
@@ -3008,43 +3023,11 @@ button.pk-send__title {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.pk-map__queue {
-  display: grid;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.pk-map__queued {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  padding: var(--space-2);
-  border: var(--border-width) solid color-mix(in srgb, var(--hue) 60%, transparent);
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--hue) 12%, var(--bg-raised));
-}
-.pk-map__order {
-  display: inline-flex;
+.pk-map__inside-step {
   flex: none;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: var(--space-6);
-  height: var(--space-6);
-  border: var(--border-width) solid var(--hue);
-  border-radius: 50%;
-  color: var(--hue);
-  font-family: var(--font-mono);
-  font-size: var(--text-2xs);
-  font-weight: var(--weight-heading);
+  color: var(--fg-muted);
 }
-.pk-map__queued .pk-map__title {
-  flex: 1 1 8rem;
-}
+
 .pk-map__waits {
   display: flex;
   flex-wrap: wrap;
@@ -3057,123 +3040,92 @@ button.pk-send__title {
   gap: var(--space-1);
   max-width: 100%;
   padding: 0 var(--space-2);
-  border: var(--border-width) solid var(--status-ready);
   border-radius: var(--radius-sm);
-  background: var(--status-ready-bg);
-  color: var(--status-ready);
+  background: var(--bg-raised);
+  color: var(--fg-muted);
   font-size: var(--text-2xs);
   line-height: var(--leading-xs);
 }
-.pk-map__wait[data-met="true"] {
-  border-color: var(--status-completed-success);
-  background: var(--status-completed-success-bg);
-  color: var(--status-completed-success);
-}
 .pk-map__wait[data-held="true"] {
-  border-color: var(--status-awaiting-review);
-  background: var(--status-awaiting-review-bg);
   color: var(--status-awaiting-review);
 }
 .pk-map__wait > svg {
   flex: none;
 }
-.pk-map__wait-title {
+.pk-map__wait-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.pk-map__planned {
+/* Later and Done: rows on one grid, the pull request in a fixed column at the right. */
+.pk-map__rows {
+  --pull-col: calc(var(--space-12) + var(--space-3));
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
+  grid-template-columns: var(--space-4) minmax(0, 1fr) auto var(--pull-col);
+  column-gap: var(--space-2);
 }
-.pk-map__plan {
-  min-width: 0;
-  padding: var(--space-2);
-  border: var(--border-width) dashed var(--status-not-started);
-  border-radius: var(--radius-md);
-  color: var(--fg-muted);
-  font-size: var(--text-xs);
-  line-height: var(--leading-xs);
-  overflow-wrap: anywhere;
-}
-
-.pk-map__done {
+.pk-map__row {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-2);
-  border-radius: var(--radius-md);
-  background: var(--bg-sunken);
-}
-.pk-map__finished {
-  display: flex;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   align-items: center;
-  gap: var(--space-2);
-  min-width: 0;
-  min-height: var(--space-6);
+  min-height: var(--space-8);
+  margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  color: var(--fg-muted);
+  color: var(--fg-default);
   font: inherit;
   font-size: var(--text-xs);
+  line-height: var(--leading-xs);
   text-align: start;
+}
+button.pk-map__row {
   cursor: pointer;
 }
-.pk-map__finished-title {
-  flex: 1;
+.pk-map__row[data-state="planned"],
+.pk-map__row[data-state="ended"] {
+  color: var(--fg-muted);
+}
+.pk-map__row[data-state="ended"] .pk-map__glyph {
+  color: var(--fg-muted);
+}
+.pk-map__row-title {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-.pk-map__arrows {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-  pointer-events: none;
-}
-.pk-map__edge {
-  fill: none;
-  stroke: var(--status-ready);
-  stroke-width: 1.5;
-}
-.pk-map__edge[data-met="true"] {
-  stroke: var(--status-completed-success);
-}
-.pk-map__edge[data-held="true"] {
-  stroke: var(--status-awaiting-review);
-  stroke-dasharray: 4 3;
-}
-.pk-map__head {
-  fill: var(--status-ready);
-  fill: context-stroke;
-}
-.pk-map__head--held {
-  fill: var(--status-awaiting-review);
-  fill: context-stroke;
-}
-.pk-map__edge-label {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  padding: 0 var(--space-1);
-  border: var(--border-width) solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-raised);
+.pk-map__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  overflow: hidden;
   color: var(--fg-muted);
   font-size: var(--text-2xs);
   line-height: var(--leading-2xs);
+  text-overflow: ellipsis;
   white-space: nowrap;
-  pointer-events: none;
 }
-.pk-map__edge-label[data-held="true"] {
-  border-color: var(--status-awaiting-review);
-  color: var(--status-awaiting-review);
+.pk-map__meta-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
+.pk-map__row[data-self] .pk-map__row-title {
+  font-weight: var(--weight-heading);
+}
+.pk-map__pull-cell {
+  display: flex;
+  justify-content: flex-end;
+}
+.pk-map__row .pk-map__pull {
+  padding: 0;
+  background: transparent;
+}
+
 .pk-map__sr {
   position: absolute;
   width: var(--border-width);
