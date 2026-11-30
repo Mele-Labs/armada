@@ -717,7 +717,8 @@ async fn an_item_repeating_a_question_that_lapsed_is_refused_and_one_with_other_
     let why = refused_for(rig.fleet.waiting_for(None, repeat).await);
     assert!(why.contains("already in his Needs you"), "{why}");
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;
-    assert!(record.waiting_for.is_empty(), "nothing kept: {:?}", ids(&record));
+    let lapsed = format!("lapsed:ask-lapsed-{}#0", id.as_str());
+    assert_eq!(ids(&record), [lapsed.as_str()], "only the question itself is his");
     assert!(rig.fleet.store().lock().await.waiting_for(id.as_str()).unwrap().is_empty(), "nothing stored");
 
     // The same words as the question, whatever the options.
@@ -728,7 +729,7 @@ async fn an_item_repeating_a_question_that_lapsed_is_refused_and_one_with_other_
     let other = answer_item(&id, "tz", "Which time zone?", &["UTC", "Local"]);
     rig.fleet.waiting_for(None, other).await.expect("a different question is kept");
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;
-    assert_eq!(ids(&record), ["tz"]);
+    assert_eq!(ids(&record), ["tz", lapsed.as_str()]);
 }
 
 #[tokio::test]
@@ -753,7 +754,8 @@ async fn an_item_kept_before_the_refusal_is_left_off_while_the_question_lapsed()
 
     lapsed_clock_question(&rig, &id).await;
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;
-    assert_eq!(ids(&record), ["tz"], "the repeat is left off while the question stands");
+    let lapsed = format!("lapsed:ask-lapsed-{}#0", id.as_str());
+    assert_eq!(ids(&record), ["tz", lapsed.as_str()], "the repeat is left off while the question stands");
 
     say(&rig, &id, "Answering your earlier question \"Which clock?\": Fake").await;
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;

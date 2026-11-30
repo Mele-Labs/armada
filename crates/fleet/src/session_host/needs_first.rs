@@ -41,6 +41,7 @@ fn band_of(source: WaitingSource) -> Band {
         WaitingSource::Done => Band::Done,
         WaitingSource::Agent
         | WaitingSource::AskCard
+        | WaitingSource::LapsedAsk
         | WaitingSource::Walk
         | WaitingSource::Permission
         | WaitingSource::WindowAsk

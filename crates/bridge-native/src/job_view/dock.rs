@@ -308,6 +308,8 @@ impl JobView {
                 .filter(|row| !(card_stands && row.source == ipc::WaitingSource::ReadyToTry))
                 // A To do stands in its own strip over the box (`todo_strip.rs`).
                 .filter(|row| !is_todo(row))
+                // The lapsed questions' deck, from the thread's head, says them: a row each would repeat it.
+                .filter(|row| row.source != ipc::WaitingSource::LapsedAsk)
                 .filter_map(|row| match asked {
                     Some(ask) if carries(row) => (!std::mem::replace(&mut carried, true)).then_some(Thing::Ask(ask)),
                     _ => Some(Thing::Row(row)),

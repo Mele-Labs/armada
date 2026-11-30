@@ -119,7 +119,7 @@ pub fn kind_of(turn: &OperatorTurnItem) -> Kind {
         (WaitingSource::Draft, _) => kind("Draft", "file-pen-line", REVIEW),
         (WaitingSource::ReadyToTry, _) => kind("Ready to try", "bell-ring", REVIEW),
         (WaitingSource::Permission, _) => kind("Permission", "shield", REVIEW),
-        (WaitingSource::AskCard, _) | (WaitingSource::WindowAsk, _) => QUESTION,
+        (WaitingSource::AskCard, _) | (WaitingSource::LapsedAsk, _) | (WaitingSource::WindowAsk, _) => QUESTION,
         _ if !item.options.is_empty() => QUESTION,
         (_, Some(WaitingActKind::Run)) => kind("Command", "terminal", REVIEW),
         (_, Some(WaitingActKind::Message)) => kind("Message", "square-pen", REVIEW),
