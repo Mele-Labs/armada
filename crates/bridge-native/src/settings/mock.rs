@@ -58,6 +58,8 @@ pub struct MockFleet {
     pub accounts: super::mock_account::MockAccounts,
     /// The review tools every repository defines, as `GET /review_tools/:repository` lists them.
     pub review_tools: Vec<crate::reviews::model::ReviewTool>,
+    /// The same definitions as `GET /review_tools/:repository` resolves them: kind, and where each was read from.
+    pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
     /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
@@ -121,6 +123,17 @@ fn with_models(mut list: SettingsList) -> SettingsList {
     list
 }
 
+/// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
+fn resolved_tools() -> Vec<ipc::ReviewTool> {
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), source, replaces: None, hides: None };
+    vec![
+        one("risks", "Risks", ipc::ReviewToolSource::Armada),
+        one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
+        one("adversarial-review", "Adversarial review", ipc::ReviewToolSource::Repository),
+        one("simplify", "Simplify", ipc::ReviewToolSource::Kit),
+    ]
+}
+
 pub fn settings() -> SettingsList {
     ipc::decode("SettingsList", include_bytes!("mock-settings.json")).unwrap_or_else(|why| panic!("the mock settings do not decode: {why}"))
 }
@@ -151,6 +164,7 @@ impl MockFleet {
         let mut fleet = MockFleet {
             judge_types: crate::mock::judge_types_kept(),
             review_tools: vec![tool("bugs", "Possible bugs"), tool("risks", "Risks"), tool("user-impact", "User impact")],
+            resolved_tools: resolved_tools(),
             kit, list: with_models(settings()), models: kit_models(), workflows: settings_workflows(), definitions: super::mock_workflows::definitions(), changes: Vec::new(), drafts: Default::default(), versions: Default::default(), repositories: crate::mock::repositories(), projects, connected: true, opened: 0, saves: Vec::new(),
             preferences: ipc::Preferences::default(),
             refuses: Vec::new(),
@@ -447,7 +461,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts")]
+        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts")]
             .into_iter()
             .map(|(kind, autonomy)| ipc::ActKindDefault { kind: kind.into(), autonomy: autonomy.into() })
             .collect();
@@ -634,6 +648,25 @@ impl MockFleet {
         Ok(())
     }
 
+    /// `GET /review_tools/:repository` as Fleet resolves it, the same for every repository.
+    pub fn review_tools_resolved(&self) -> Result<ipc::ReviewTools, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// `POST /lifecycles/pieces/save`: a rule is kept as a published rule, so the next read of the rules has it.
+    pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece) -> Result<ipc::LifecyclePieceSaved, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let ipc::LifecyclePiece::Rule { rule } = save.piece else { return Err(Refused::said("The mock keeps rules only")) };
+        let (id, scope) = (rule.id.clone(), rule.scope.clone());
+        let replaced = self.drafts.keep_rule(rule);
+        Ok(ipc::LifecyclePieceSaved { kind: ipc::LifecyclePieceKind::Rule, file: format!("~/.armada/kit/rules/{id}.yml"), id, scope, replaced })
+    }
+
     /// `GET /review_tools/:repository`, the same for every repository.
     pub fn review_tools(&self) -> Result<Vec<crate::reviews::model::ReviewTool>, Refused> {
         if !self.connected {
@@ -672,6 +705,28 @@ impl MockFleet {
     }
 
     /// For the walk of deleting a project: Storefront holds four tasks, and Pricing is a copy another Mac keeps.
+    /// For the walk of the review tools a rule runs: the project work-api, and its rule Review my PRs running Risks, Adversarial
+    /// review, which only a change to the billing feature takes, and Simplify. Possible bugs is off.
+    pub fn review_rule_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() } };
+        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])] };
+        let rule = ipc::LifecycleRule {
+            id: "review-my-prs".into(),
+            name: "Review my PRs".into(),
+            scope: ipc::PieceScope::Within { id: "work-api".into() },
+            when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
+            conditions: Vec::new(),
+            does: vec![ipc::RuleDoing { what: act, kind: "run_review_tools".into(), autonomy: "acts".into() }],
+            autonomy: None,
+            on_failure: ipc::RuleOnFailure { retries: 1, then: "tell_agent".into() },
+        };
+        self.drafts.keep_rule(rule);
+        // The tools in the order the sketch lists them.
+        self.resolved_tools.sort_by_key(|tool| ["risks", "adversarial-review", "simplify", "bugs"].iter().position(|id| *id == tool.id).unwrap_or(usize::MAX));
+    }
+
     pub fn deletable_projects(&mut self) {
         let task = |n: usize| ipc::ProjectRow::Task {
             id: format!("task-{n}"),

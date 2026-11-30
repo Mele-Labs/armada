@@ -157,6 +157,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job's window: origins and a sign-in](protocol/a-jobs-window-origins-and-a-sign-in.md) |
 | [The Reviews tab: the lists waiting on a person, a page's threads and a review's comments](protocol/the-reviews-tab-the-lists-waiting-on-a-person-a-pages-threads-and-a.md) |
 | [The Reviews tab: agent runs and review tools](protocol/the-reviews-tab-agent-runs-and-review-tools.md) |
+| [The review tools a rule runs on a pull request: `mark_check_finding`, the `pr_checks` row and `review_checks`](protocol/the-checks-a-rule-runs-on-a-pull-request.md) |
 | [A comment on several lines, and a fix for a finding](protocol/a-comment-on-several-lines-and-a-fix-for-a-finding.md) |
 | [Change sets, an overview and practices: three run kinds and a catalogue](protocol/change-sets-an-overview-and-practices.md) |
 | [A Job's running Check: its log live, and a stop](protocol/a-jobs-running-check-its-log-live-and-a-stop.md) |

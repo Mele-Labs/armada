@@ -988,6 +988,23 @@ pub(crate) async fn resolve_pull_request_note<D: Sessions>(
     }
 }
 
+/// The agent says what it did with a finding of the review tools a rule ran on its pull request. 200
+/// with the finding's mark; 422 for a set, finding or commit that is not so; 409 while a tool of the set
+/// is still going. **The session is placed by the connection.**
+pub(crate) async fn mark_check_finding<D: Sessions>(
+    State(served): State<Served<D>>,
+    body: Bytes,
+) -> Response {
+    let mark: ipc::MarkCheckFinding = match ipc::decode_body("which finding is marked", &body) {
+        Ok(mark) => mark,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().mark_check_finding(crate::acting::asking(), mark).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?manifest_id=`, `?q=`, `?state=` and `?view=` on `list_sessions`.
 #[derive(Deserialize)]
 pub(crate) struct Listing {

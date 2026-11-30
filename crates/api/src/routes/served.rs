@@ -762,6 +762,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/pull_request_note_resolved",
     },
     Route {
+        operation: "mark_check_finding",
+        method: "POST",
+        path: "/sessions/check_findings",
+    },
+    Route {
         operation: "answer_waiting",
         method: "POST",
         path: "/sessions/waiting/answer",

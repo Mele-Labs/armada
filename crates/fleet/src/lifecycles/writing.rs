@@ -46,7 +46,7 @@ impl Writes {
     /// **A kind of act Fleet has no door for is `Err` too**, so the reason is kept with it.
     pub fn carries(&self, act: &Act, on: Option<(&str, &str)>, lifecycles: &[Lifecycle]) -> Result<(), String> {
         match act {
-            Act::StartWatch { .. } | Act::Tell { .. } | Act::Wake | Act::StartJob { .. } | Act::Draft { .. } => Ok(()),
+            Act::StartWatch { .. } | Act::Tell { .. } | Act::Wake | Act::StartJob { .. } | Act::Draft { .. } | Act::RunReviewTools { .. } => Ok(()),
             Act::Tracker { write, .. } => {
                 self.here.clone()?;
                 self.tracker.can(&tracker_write(write, on, lifecycles)?.as_write())
