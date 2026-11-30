@@ -231,3 +231,44 @@ fn a_send_names_its_body_once_and_a_batch_refuses_what_it_does_not_name() {
         assert!(decode::<crate::SendRequests>("a batch", odd.as_bytes()).is_err(), "{odd}");
     }
 }
+
+#[test]
+fn a_command_secret_is_spelled_command_or_op_and_never_with_a_value() {
+    let op = r#"{"name":"password","secret":true,"op":"op://Staging/tester-a/password"}"#;
+    let read = decode::<crate::VariableWrite>("a variable", op.as_bytes()).expect("reads");
+    assert_eq!(
+        read,
+        VariableWrite::Command { name: "password".into(), command: crate::SecretCommand::Op("op://Staging/tester-a/password".into()) }
+    );
+    assert_eq!(encode(&read).expect("plain data"), op);
+    let shell = r#"{"name":"password","secret":true,"command":"pass show staging"}"#;
+    let file = decode::<RequestVariable>("a variable", shell.as_bytes()).expect("reads");
+    assert_eq!(file, RequestVariable::Command { name: "password".into(), command: crate::SecretCommand::Shell("pass show staging".into()) });
+    for refused in [
+        r#"{"name":"password","secret":true,"op":"Staging/tester-a"}"#,
+        r#"{"name":"password","op":"op://a/b/c"}"#,
+        r#"{"name":"password","secret":true,"value":"x","command":"c"}"#,
+        r#"{"name":"password","secret":true,"command":"c","op":"op://a/b/c"}"#,
+    ] {
+        decode::<RequestVariable>("a variable", refused.as_bytes()).expect_err(refused);
+    }
+}
+
+#[test]
+fn a_command_secret_reads_with_its_command_or_without_it() {
+    let owners = VariableRead::Command { name: "password".into(), command: Some(crate::SecretCommand::Op("op://a/b/c".into())) };
+    let text = encode(&owners).expect("plain data");
+    assert_eq!(text, r#"{"name":"password","secret":true,"runs":true,"op":"op://a/b/c"}"#);
+    assert_eq!(decode::<VariableRead>("a variable", text.as_bytes()).expect("reads"), owners);
+    let agents = VariableRead::Command { name: "password".into(), command: None };
+    let text = encode(&agents).expect("plain data");
+    assert_eq!(text, r#"{"name":"password","secret":true,"runs":true}"#);
+    assert_eq!(decode::<VariableRead>("a variable", text.as_bytes()).expect("reads"), agents);
+}
+
+#[test]
+fn an_environment_without_round_parts_reads_and_writes_as_before() {
+    let file = decode::<RequestsFile>("a requests file", FILE.as_bytes()).expect("reads");
+    assert!(file.environments[0].sites.is_empty() && !file.environments[0].production);
+    assert_eq!(encode(&file).expect("plain data"), FILE, "nothing new is written for what holds nothing");
+}

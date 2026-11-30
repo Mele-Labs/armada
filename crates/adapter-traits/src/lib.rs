@@ -122,7 +122,7 @@ pub use pull_review::{
     ThreadSaid,
 };
 pub use request::{
-    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, SecretError, SecretVariable,
+    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, SecretError, SecretRun, SecretVariable,
 };
 pub use cloudflare::{Cloudflare, CloudflareError, CloudflareTokens, WorkerUpload};
 pub use secret::Secret;

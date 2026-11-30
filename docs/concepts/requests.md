@@ -1,12 +1,14 @@
 # Requests
 
 **What it is:** An HTTP request sent through Fleet, by the person from Bridge or by a Job's agent through its tool, from collections of saved requests and environments of variables, some of them secret.
+An environment also holds what a UAT round reaches: sites, test accounts, a log source, allowed commands and a production mark.
 
 ---
 
 **Kind:** Concept.
 
 Since 19 Oct 2026; collections and environments since 21 Oct 2026.
+Command secrets and the parts a UAT round reaches since 30 Nov 2026.
 The wire is `docs/practices/protocol.md`, *Requests*, and the nine operations in `crates/ipc/operations/`: `get_requests`, `save_request_collection`, `save_request_environment`, `delete_request_environment`, `save_request_to_collection`, `send_request`, `send_requests`, `list_request_runs` and `get_request_run`.
 Bridge's panel is `classic-final:apps/desktop/src/renderer/src/shared-panel/requests.tsx`.
 
@@ -45,6 +47,40 @@ Fleet reaches the Keychain through `/usr/bin/security`, so a rebuilt Fleet reads
 
 A `server:` environment exists only with a Job open.
 
+## Command secrets
+
+> **Rule.** A secret can be a command Fleet runs at the moment of use, and it runs only once the person has allowed the environment's commands.
+> Why: a password kept in 1Password stays there, and a colleague's commit to the repository's file cannot make Fleet run something unasked.
+
+| Secret | Its value |
+|---|---|
+| Keychain | Typed once in Bridge, kept in the Keychain |
+| `op = "op://Vault/item/field"` | What `op read` prints, the 1Password preset |
+| `command = "…"` | What the command prints, run in the person's login shell |
+
+Fleet keeps nothing a command prints, and the value is hidden in everything answered as a Keychain secret's is.
+The first send naming one asks the person on that Job's Needs you: *Allow the commands staging's secrets run?*, with each command listed.
+The send is answered at once as not sent, and the agent is told his answer.
+Allow stands until one of the environment's commands changes, and Refuse asks again at the next send.
+A send from Bridge with no Job open is refused with the commands named, and asks nothing.
+An agent sees that a secret runs a command, and never the command.
+
+## What a round reaches
+
+> **Rule.** An environment is where a UAT round finds everything it tests against, and a production one is never a round's.
+> Why: Set up checks each part before a round runs, and the owner ruled on 29 Nov 2026 that a round never runs against production.
+
+| Part | Holds |
+|---|---|
+| Sites | Each web address a case opens, with a version check: an address and a JSONPath `pick`, or a command |
+| Test accounts | A username, and the secret variable that holds its password, so a request and a browser case read one secret |
+| Log source | A command that prints logs, or a file |
+| Allowed commands | A name and a command an agent may run, each run asking the person first |
+| Production | Marked, never a round's environment |
+
+Each is absent from the file where it holds nothing, so a file written before reads unchanged.
+Set up's checks and the round itself are armada-90r5.3; signing in is armada-90r5.4.
+
 ## What an agent sees and never reads
 
 > **Rule.** An agent names a secret as `{{name}}`, and Fleet fills it in at the send.
@@ -52,7 +88,7 @@ A `server:` environment exists only with a Job open.
 
 | An agent may | An agent never |
 |---|---|
-| List collections, environments and variable names | Read a secret's value |
+| List collections, environments and variable names | Read a secret's value, or what a command secret runs |
 | Send a saved request or its own, naming an environment | Write an environment or a secret |
 | Save a request into a collection | Delete a request, or change a collection's headers |
 
@@ -165,3 +201,4 @@ Both are in `classic-final:apps/desktop/src/renderer/src/mock/walks/`.
 |---|---|
 | Saved requests as Flight control tiles | https://github.com/Mele-Labs/armada/issues/2632 |
 | Start a Job from Requests | https://github.com/Mele-Labs/armada/issues/2633 |
+| Bridge's Environments panel: sites, accounts, command secrets and Allow on a refused send | armada-90r5.6 |

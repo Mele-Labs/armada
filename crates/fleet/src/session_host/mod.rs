@@ -119,6 +119,7 @@ pub(crate) mod fleet_calls;
 pub(crate) mod needs_you;
 pub(crate) mod to_review;
 pub(crate) mod rule_asks;
+pub(crate) mod secret_command_asks;
 pub(crate) mod stopping;
 pub(crate) mod planning;
 mod places;
