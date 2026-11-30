@@ -51,6 +51,10 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
     cx.update_window(handle.into(), |_, window, _| window.activate_window()).map_err(|why| why.to_string())?;
     if let Some(dir) = &shots {
         std::fs::create_dir_all(dir).map_err(|why| format!("{}: {why}", dir.display()))?;
+        // Each step's line, one a line, beside its picture: Fleet puts them under the pictures on his card.
+        let lines: Vec<String> = walk.steps.iter().map(|step| step.say.replace('\n', " ")).collect();
+        let path = dir.join(format!("{}-steps.txt", walk.name));
+        std::fs::write(&path, lines.join("\n") + "\n").map_err(|why| format!("{}: {why}", path.display()))?;
     }
     for at in 0..walk.steps.len() {
         // A window on screen draws every frame; here a step's callbacks (a picture taken two frames

@@ -570,7 +570,7 @@ where
         }
         // A walk built from a commit the Job has moved past is built again, with no one asking.
         if turn_over {
-            Box::pin(self.walk_builds_moved(&session.id)).await;
+            Box::pin(self.walk_builds_moved(&session.id, true)).await;
         }
         if let Some((tool, address)) = reminder {
             let row = ipc::SessionRow::BrowserReminder { id: self.row_id(&session.id), at: self.instant(), tool, address };

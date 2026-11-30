@@ -307,15 +307,15 @@ where
         match self.walk_place(session).await {
             Ok((place, commit)) => {
                 if self.walk_in_his_build(&place, &commit, url).await {
-                    return (WalkBuild { state: WalkBuildState::Ready, commit, at: self.instant(), why: None }, None);
+                    return (WalkBuild { state: WalkBuildState::Ready, commit, at: self.instant(), why: None, shots: Vec::new(), noted: None }, None);
                 }
-                let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None };
+                let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: None };
                 (build, Some(Ask { session: session.to_string(), url: url.to_string(), commit, place, answer: None }))
             }
             Err(why) => {
                 let text = format!("Your native walk {url} cannot be built: {why}. The person is not asked about it until it builds.");
                 self.walk_builds().owed(session, text, ipc::Notice::WalkFailed);
-                (WalkBuild { state: WalkBuildState::Failed, commit: String::new(), at: self.instant(), why: Some(why) }, None)
+                (WalkBuild { state: WalkBuildState::Failed, commit: String::new(), at: self.instant(), why: Some(why), shots: Vec::new(), noted: None }, None)
             }
         }
     }
@@ -367,6 +367,11 @@ where
         if was.is_some_and(|commit| held.as_ref().map(|one| one.commit.as_str()) != Some(commit)) {
             return false;
         }
+        // His notes stay on the walk through its builds; only `walk_notes_reached` and a turn's end change them.
+        let mut build = build;
+        if build.noted.is_none() {
+            build.noted = held.and_then(|held| held.noted);
+        }
         let row = SessionRow::Window { id, at, title, url, variations, steps, origins, brief, group, build: Some(build), ended_at };
         self.row_put(session, row).await;
         let _ = self.published_hosted(session).await;
@@ -377,7 +382,10 @@ where
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
     /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
     /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
-    pub(crate) async fn walk_builds_moved(&self, session: &str) {
+    ///
+    /// **Where `turn_ended`, his notes on each walk stop reading as being changed**: the Job has done
+    /// what it will with them, and a walk it did not change asks him again as it was.
+    pub(crate) async fn walk_builds_moved(&self, session: &str, turn_ended: bool) {
         let Ok(rows) = self.rows_of(session).await else { return };
         let mut seen = std::collections::HashSet::new();
         let mut open: Vec<String> = Vec::new();
@@ -398,7 +406,12 @@ where
         let Ok((place, head)) = self.walk_place(session).await else { return };
         for url in open {
             let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, &url).await else { continue };
+            let settled = held.noted.clone().filter(|noted| turn_ended && noted.changing).map(|noted| ipc::WalkNoted { changing: false, ..noted });
             if held.commit == head {
+                if settled.is_some() {
+                    let same = WalkBuild { noted: settled, ..held.clone() };
+                    self.walk_build_set(session, &url, Some(&held.commit), same).await;
+                }
                 // Building at this commit with nothing building it, as after a restart: asked again,
                 // and `asked` leaves one already waiting or running alone.
                 if held.state == WalkBuildState::Building {
@@ -406,11 +419,19 @@ where
                 }
                 continue;
             }
-            let building = WalkBuild { state: WalkBuildState::Building, commit: head.clone(), at: self.instant(), why: None };
+            let building = WalkBuild { state: WalkBuildState::Building, commit: head.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: settled };
             if self.walk_build_set(session, &url, None, building).await {
                 self.walk_builds().asked(Ask { session: session.to_string(), url, commit: head.clone(), place: place.clone(), answer: None });
             }
         }
+    }
+
+    /// His notes on the walk at `url` reached the Job: the walk reads as being changed until the Job's turn ends.
+    pub(crate) async fn walk_notes_reached(&self, session: &str, url: &str) {
+        let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, url).await else { return };
+        let noted = ipc::WalkNoted { at: self.instant(), on: held.commit.clone(), changing: true };
+        let commit = held.commit.clone();
+        self.walk_build_set(session, url, Some(&commit), WalkBuild { noted: Some(noted), ..held }).await;
     }
 
     /// The walk's build is asked for again at the commit its slot stands on: its kept binary was pruned.
@@ -436,7 +457,7 @@ where
         tokio::spawn(async move {
             fleet.walk_driven(&ask).await;
             // Before the turn is given up, so what moved while it built is asked for as this one ends.
-            fleet.walk_builds_moved(&ask.session).await;
+            fleet.walk_builds_moved(&ask.session, false).await;
             fleet.walk_builds().done();
         });
     }
@@ -453,7 +474,7 @@ where
                 .collect()
         };
         for session in live {
-            self.walk_builds_moved(&session).await;
+            self.walk_builds_moved(&session, false).await;
         }
     }
 
@@ -469,17 +490,23 @@ where
             Ok(binary) => match crate::native_walks::walks_listed(&ask.place.walks, &binary).await {
                 Ok(known) => match names.iter().find(|name| !known.contains(name)) {
                     Some(name) => Err(format!("the build of {short} has no walk named {name}: add the walk to the app and commit it")),
-                    None => Ok(()),
+                    None => Ok(binary),
                 },
                 Err(why) => Err(why),
             },
             Err(why) => Err(why),
         };
-        let (state, why) = match result {
-            Ok(()) => (WalkBuildState::Ready, None),
-            Err(why) => (WalkBuildState::Failed, Some(why)),
+        let (state, why, shots) = match result {
+            Ok(binary) => {
+                let shots = walk_shots(&ask.place.walks, &binary, names.first().map(String::as_str)).await.unwrap_or_else(|why| {
+                    self.session_warned(&ask.session, "the walk's step pictures were not taken", why);
+                    Vec::new()
+                });
+                (WalkBuildState::Ready, None, shots)
+            }
+            Err(why) => (WalkBuildState::Failed, Some(why), Vec::new()),
         };
-        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why: why.clone() };
+        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why: why.clone(), shots, noted: None };
         if !self.walk_build_set(&ask.session, &ask.url, Some(&ask.commit), build).await {
             return;
         }
@@ -544,3 +571,31 @@ where
         Ok(binary)
     }
 }
+
+/// A picture of each step of `walk`, played headless from the build at `binary` into `shots/<walk>` beside it, so
+/// the pictures go when the build is pruned. **A walk that does not play is still Ready**: it opens, and his card
+/// shows no pictures.
+async fn walk_shots(walks: &Walks, binary: &Path, walk: Option<&str>) -> Result<Vec<ipc::WalkShot>, String> {
+    let Some(walk) = walk else { return Ok(Vec::new()) };
+    let into = binary.parent().ok_or("the build is kept in no folder")?.join("shots").join(walk);
+    let _ = std::fs::remove_dir_all(&into);
+    std::fs::create_dir_all(&into).map_err(|why| format!("{}: {why}", into.display()))?;
+    let words = words_of(walks.shots(), &[("binary", &binary.display().to_string()), ("walk", walk), ("shots", &into.display().to_string())])?;
+    let played = crate::approved_looks::played(binary, &words).await?;
+    if played.code != Some(0) {
+        return Err(format!("the walk {walk} did not play (exit {:?}): {}", played.code, played.stderr));
+    }
+    Ok(shots_in(&into, walk))
+}
+
+/// The pictures `walk` left in `into`, in step order by name, each with its line from `<walk>-steps.txt` where the
+/// build wrote one. Any app's `shots` names its pictures its own way; the Armada app writes `<walk>-01.png` on.
+pub(crate) fn shots_in(into: &Path, walk: &str) -> Vec<ipc::WalkShot> {
+    let lines: Vec<String> = std::fs::read_to_string(into.join(format!("{walk}-steps.txt"))).unwrap_or_default().lines().map(str::to_string).collect();
+    let mut pictures: Vec<PathBuf> = std::fs::read_dir(into)
+        .map(|read| read.filter_map(Result::ok).map(|one| one.path()).filter(|path| path.extension().is_some_and(|ext| ext == "png")).collect())
+        .unwrap_or_default();
+    pictures.sort();
+    pictures.into_iter().enumerate().map(|(n, picture)| ipc::WalkShot { say: lines.get(n).cloned().unwrap_or_default(), picture: picture.display().to_string() }).collect()
+}
+
