@@ -80,6 +80,7 @@ async fn rig_sending_through(sender: &Arc<Watching>) -> Rig {
             VariableWrite::Plain { name: "base".to_string(), value: "https://staging.example.test".to_string() },
             VariableWrite::Secret { name: "token".to_string(), value: Some(TOKEN.to_string()) },
         ],
+        ..Default::default()
     };
     let save = SaveRequestEnvironment { repository: Some(rig.root.clone()), session_id: None, environment };
     rig.fleet.save_request_environment(None, save).await.expect("kept");
@@ -287,7 +288,9 @@ fn filling() -> Filling {
                 RequestVariable::Plain { name: "base".to_string(), value: "https://staging.example.test".to_string() },
                 RequestVariable::Secret { name: "token".to_string() },
             ],
+            ..Default::default()
         }],
+        ..Default::default()
     }
 }
 

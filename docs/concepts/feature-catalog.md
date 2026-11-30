@@ -78,6 +78,12 @@ Fleet links the artifact to each feature the project holds, as a link of kind `s
 
 Fleet makes such a name a pending feature of the first project of the Job that holds features, and links the artifact to it, as it does a trailer's unknown slug.
 
+## A feature tagged in a message
+
+A feature can be tagged with `@` in any composer that tags a Job or a file.
+Fleet adds a line ahead of the message, which the thread never shows: it names the feature and says to read its page with `get_feature_brief`, by project and slug.
+A tag whose id is not `<project>/<slug>` adds no line, and the person's words still say what they meant.
+
 ## Decisions
 
 A decision is something the owner settled in a Job.
@@ -788,6 +794,38 @@ The owner ruled these on 23 and 24 Nov 2026.
 
 > **Rule.** There is one Ask box, shared by the Dashboard and the empty Features page.
 
+## Test cases
+
+A feature keeps its own test cases, and so does a sub project for its goal, so a UAT round starts from what the last one left.
+A case belongs to one feature or to one sub project, and is numbered within it from 1, such as voting-on-takes 4.
+A number is never reused.
+
+| Part | Where it comes from |
+|---|---|
+| Number | Fleet, after the suite's last |
+| Title, preconditions, expected result | The words its writer gave |
+| Steps | Each what is done and how it is checked: a screen, a log line, a request and its response, or a command's output |
+| Source | `drafted` or `imported` by a Job, with the Job, and what an import came from, or `written` by him |
+| Confirmed | When he confirmed the version, absent until then |
+
+**A Job drafts cases** with `draft_test_cases`, from the feature's page, the code and his sentences, and **imports** a sheet's or a doc's with `import_test_cases`, naming what they came from.
+Either keeps the batch whole or refuses it whole.
+**A case he writes** from Bridge, `write_test_case` with no connection placing it, is confirmed as he writes it.
+
+**A case a Job wrote runs only after he confirms it**, `confirm_test_case` with the version he read, so a round never runs a case he has not seen.
+`list_test_cases` with `runnable` answers only the cases with a confirmed version, and each case carries `runnable`, the newest version he confirmed.
+
+> **Rule.** Only he confirms a case: no Job, and not the Operator.
+> Why: the confirm is the person's read of what an agent wrote, and an agent's confirm would be no read at all.
+
+**An edit makes a new version**, `write_test_case` with the case's id, and the versions before it stay as they were, so a round keeps the version it started with.
+His edit is confirmed as he writes it.
+A Job's edit waits for his confirm, and the version he confirmed last stays the one a round runs until then.
+`get_test_case` reads every version, oldest first.
+
+A sub project's cases stay readable after he ungroups it, since they are kept by its id.
+Cases stay on this Mac for now, as the rest of the library does, and reach his other Macs over the Mac link in armada-90r5.7.
+
 ## Glossary
 
 Each project has a glossary of its terms: the word, what it means, and the words that mean the same and should not be used.
@@ -840,6 +878,12 @@ A Job whose turns were read before searches were counted is in no week until its
 | `remove_feature_picture` | His Not this feature on a picture, with why |
 | `get_feature_picture` | One picture's bytes |
 | `get_glossary` | A project's glossary |
+| `draft_test_cases` | The calling Job drafts test cases for a feature or a sub project, each waiting for his confirm |
+| `import_test_cases` | The calling Job keeps test cases a sheet or a doc held, with what they came from |
+| `list_test_cases` | One feature's or sub project's test cases by number, or only the ones he confirmed |
+| `get_test_case` | One test case with every version |
+| `write_test_case` | A new test case or a new version: his, confirmed as written, or a Job's, waiting for his confirm |
+| `confirm_test_case` | His confirm of the version of a test case he read |
 | `upsert_features` | The Operator, or he from the Features screen, keeps areas and features |
 | `seed_features` | The Operator keeps Armada's own catalog from the seed Fleet carries |
 | `run_librarian` | The owner's Catch up, or the Operator, runs a project's librarian now |

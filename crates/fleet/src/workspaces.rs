@@ -22,7 +22,7 @@ pub struct Workspaces {
 }
 
 /// Every workspace below `root` holding its own `armada.yml`, read against
-/// `manifest`, the root's. Depth and package-file rules are Scan's own.
+/// `manifest`, the root's. The depth is Scan's own.
 pub fn load(root: &Path, manifest: &Manifest) -> Workspaces {
     let mut read = Workspaces::default();
     for dir in manifested(&Checkout::at(root)) {

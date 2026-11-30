@@ -54,7 +54,7 @@ where
             let store = self.store().lock().await;
             (
                 store.session_plan(parent).map_err(|why| self.ledger_fault(why))?,
-                store.attachments_of(&Holder::session(parent)).map_err(|why| self.ledger_fault(why))?,
+                super::replacing::held_healed(&store, parent).map_err(|why| self.ledger_fault(why))?,
             )
         };
         let found = plan.as_ref().and_then(|plan| plan.groups.iter().find(|one| one.id == group));

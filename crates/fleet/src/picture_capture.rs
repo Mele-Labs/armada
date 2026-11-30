@@ -1,5 +1,6 @@
 //! What takes a picture of a screen with no window on his screen, for the librarian's `pictures` part
-//! (`feature_library::picture_taking`). **A seam so a test plants one**, as `judge` is.
+//! (`feature_library::picture_taking`) and a prototype drawn for the phone (`session_host::prototype_pictures`).
+//! **A seam so a test plants one**, as `judge` is.
 
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -12,15 +13,20 @@ const BUDGET: Duration = Duration::from_secs(60);
 const WIDTH: u32 = 1280;
 const HEIGHT: u32 = 800;
 
-/// What takes a picture with no window on his screen. Both are blocking.
+/// What takes a picture with no window on his screen. Each is blocking.
 pub trait Capture: Send + Sync {
     /// The page at `url`, as a PNG at `out`.
     fn page(&self, url: &str, out: &Path) -> Result<(), String>;
     /// The first step of the native walk `walk`, played by the native Bridge at `app`, as a PNG at `out`.
     fn walk(&self, app: &Path, walk: &str, out: &Path) -> Result<(), String>;
+    /// The prototype part in the file `part` (`ipc::PrototypePart` as JSON), drawn by the native Bridge at `app` as a
+    /// PNG a state in the folder `out`, with `states.json` (`ipc::PrototypeStateFile`s) beside them. The error is
+    /// why, in words that follow "The prototype was not drawn:".
+    fn prototype(&self, app: &Path, part: &Path, out: &Path) -> Result<(), String>;
 }
 
-/// The shipped capture: Playwright's headless shell for a page, and the native Bridge's `--walk <name> --check --shots` for a walk.
+/// The shipped capture: Playwright's headless shell for a page, and the native Bridge's `--walk <name> --check --shots` for a walk
+/// and `--prototype-pictures` for a prototype.
 pub struct Headless;
 
 impl Capture for Headless {
@@ -52,23 +58,64 @@ impl Capture for Headless {
         let _ = std::fs::remove_dir_all(&shots);
         ran
     }
+
+    fn prototype(&self, app: &Path, part: &Path, out: &Path) -> Result<(), String> {
+        let mut command = Command::new(app);
+        command.arg("--prototype-pictures").arg(part).arg(out);
+        let ran = run_within(command, Stdio::null());
+        // The native Bridge says why it stopped in one line of `trouble.txt` in the folder.
+        let last = std::fs::read_to_string(out.join("trouble.txt")).ok().map(|text| text.trim().to_string()).filter(|line| !line.is_empty());
+        ran.map_err(|ended| match (ended, last) {
+            (Ended::Unstarted(why), _) => format!("the native Bridge could not start: {why}"),
+            (Ended::TooLong, _) => format!("drawing it took longer than {} seconds", BUDGET.as_secs()),
+            // 2 is a command line it does not read: a build from before the flag.
+            (Ended::Status(status), _) if status.code() == Some(2) => String::from("the native build on this Mac is older than drawing a prototype for the phone"),
+            (Ended::Status(_), Some(line)) => line,
+            (Ended::Status(status), None) => format!("the native Bridge stopped: it ended with {status}"),
+            (Ended::Failed(why), _) => format!("the native Bridge stopped: {why}"),
+        })
+    }
+}
+
+/// How a run that did not finish well ended.
+enum Ended {
+    Unstarted(String),
+    Status(std::process::ExitStatus),
+    Failed(String),
+    TooLong,
+}
+
+impl Ended {
+    fn words(self) -> String {
+        match self {
+            Ended::Unstarted(why) => format!("it could not start: {why}"),
+            Ended::Status(status) => format!("it ended with {status}"),
+            Ended::Failed(why) => why,
+            Ended::TooLong => format!("it took longer than {} seconds", BUDGET.as_secs()),
+        }
+    }
 }
 
 /// Run `command` to its end within [`BUDGET`], with nothing on its streams.
-fn run_for(mut command: Command) -> Result<(), String> {
-    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().map_err(|why| format!("it could not start: {why}"))?;
+fn run_for(command: Command) -> Result<(), String> {
+    run_within(command, Stdio::null()).map_err(Ended::words)
+}
+
+/// [`run_for`], its standard error to `said`.
+fn run_within(mut command: Command, said: Stdio) -> Result<(), Ended> {
+    let mut child = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(said).spawn().map_err(|why| Ended::Unstarted(why.to_string()))?;
     let began = Instant::now();
     loop {
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
-            Ok(Some(status)) => return Err(format!("it ended with {status}")),
+            Ok(Some(status)) => return Err(Ended::Status(status)),
             Ok(None) if began.elapsed() > BUDGET => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(format!("it took longer than {} seconds", BUDGET.as_secs()));
+                return Err(Ended::TooLong);
             }
             Ok(None) => std::thread::sleep(Duration::from_millis(100)),
-            Err(why) => return Err(why.to_string()),
+            Err(why) => return Err(Ended::Failed(why.to_string())),
         }
     }
 }

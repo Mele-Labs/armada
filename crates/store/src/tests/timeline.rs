@@ -161,3 +161,17 @@ fn a_calls_service_is_kept_with_its_entry() {
     assert_eq!(window.events[0].entry, called);
     assert_eq!(window.events[1].entry.service, None);
 }
+
+/// `Store::keeping` says the days: at seven, an entry nine days before the one written goes, where the
+/// thirty it ships at would have kept it.
+#[test]
+fn the_days_a_timeline_keeps_are_the_ones_the_store_was_told() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keeping(crate::Retention { timeline_days: 7, ..crate::Retention::SHIPPED });
+    store.append_timeline(&entry("2026-10-01T00:00:00.000Z", "job.created")).expect("kept");
+    store.append_timeline(&entry("2026-10-10T00:00:00.000Z", "job.started")).expect("kept");
+    store.append_timeline(&entry("2026-10-12T00:00:00.000Z", "job.landed")).expect("kept");
+    let window = store.timeline_between(None, None, 10).expect("read");
+    assert_eq!(kinds(&window), ["job.started", "job.landed"], "7 days before 12 Oct is 5 Oct");
+}

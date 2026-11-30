@@ -310,13 +310,15 @@ async fn record_with_plan(states: &[ipc::PlanTaskState]) -> SessionRecord {
     record.plan = Some(ipc::SessionPlan {
         sketches: Vec::new(),
         version: 1,
+        headline: None,
+        you_see: None,
         summary: String::new(),
         recorded_at: ipc::Instant::carried("2026-10-16T10:00:00.000Z"),
         approved: true,
         approved_at: None,
         set_aside_at: None,
         scope: Vec::new(),
-        groups: vec![ipc::SessionPlanGroup { sketches: Vec::new(), id: "g1".into(), agent: "x".into(), title: "Add the overlay".into(), gives: None, paths: Vec::new(), tasks, issue: None, worked_at: None, lands_in: Default::default(), own_job: false, gate: Default::default(), gate_closed: None, gate_checks: None }],
+        groups: vec![ipc::SessionPlanGroup { sketches: Vec::new(), id: "g1".into(), agent: "x".into(), title: "Add the overlay".into(), gives: None, look: None, preview: false, rounds: 0, paths: Vec::new(), tasks, issue: None, worked_at: None, lands_in: Default::default(), own_job: false, gate: Default::default(), gate_closed: None, gate_checks: None }],
         changes: None,
         sketch: None,
         held_by: Vec::new(),
@@ -1042,4 +1044,30 @@ async fn a_plan_part_not_done_when_its_job_ended_goes_to_a_held_card_naming_it()
     let met = rig.eventually(&waiting.id, "the wait over", |one| one.waits.is_none()).await;
     let unsent = Rig::held_message(&met);
     assert!(unsent.contains("The agent ended with Name the migrations not done"), "{unsent}");
+}
+
+/// armada-di91: a Job still waiting to start, handed on, left its wait and its first message on the Job that
+/// ended, and its successor was told to carry on with neither. **The successor waits on in its place**, runs
+/// nothing until the wait is met, and then starts on the wait's own message.
+#[tokio::test]
+async fn a_waiting_job_handed_on_waits_on_and_starts_on_its_condition_with_its_first_message() {
+    let rig = super::agent_starts::rig(None);
+    let agent = rig.a_waited_on_agent_to_hand_on().await;
+    let waiting = rig.waits(&agent, StartCondition::PrLands, StartBase::Main).await;
+    let processes = rig.processes();
+
+    rig.fleet.handed_on(waiting.id.as_str(), None).await;
+    rig.eventually(&waiting.id, "the hand", |one| kind(one, "replaced_by").is_some()).await;
+    let new = SessionId::carried(&kind(&rig.record(&waiting.id).await, "replaced_by").unwrap().target);
+    rig.waits_on(&new, &agent).await;
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(rig.processes(), processes, "the successor runs nothing while it waits");
+
+    rig.report(&agent, opened("4170", "armada/a")).await;
+    rig.report(&agent, landed("4170")).await;
+
+    rig.eventually(&new, "the start", |one| one.waits.is_none()).await;
+    let row = rig.thread_has(&new, "its first message", |row| matches!(row, SessionRow::Message { text, .. } if text.contains("pull request #4170 landed"))).await;
+    let SessionRow::Message { text, .. } = row else { unreachable!() };
+    assert!(text.contains(BRIEF), "the wait's own message: {text}");
 }

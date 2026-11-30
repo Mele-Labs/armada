@@ -78,6 +78,8 @@ mod rail_lifecycle;
 mod rail_keeping;
 /// What Fleet does when a Session's step moves.
 pub mod linked_following;
+/// The map of the Jobs a Job started, and `job_map.changed`.
+pub mod job_map;
 pub mod after_following;
 pub mod rail_following;
 /// Telling sessions the build Fleet and Bridge now run, once per build.
@@ -158,6 +160,8 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
+pub mod account_signing;
 pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.
@@ -290,6 +294,7 @@ mod pull_review_memory;
 mod your_review;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
+mod check_sets;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.

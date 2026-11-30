@@ -283,6 +283,10 @@ where
         Fleet::projects_for_phone(self, projects).await
     }
 
+    async fn project_for_phone(&self, project: &str) -> bool {
+        self.project_shared(project)
+    }
+
     async fn manifests_for_phone(&self, manifests: Vec<ipc::ManifestSummary>) -> Vec<ipc::ManifestSummary> {
         Fleet::manifests_for_phone(self, manifests).await
     }

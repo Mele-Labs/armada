@@ -58,6 +58,7 @@ where
                         gone.end();
                     }
                     state.queued = 0;
+                    state.restart_after_turn = false;
                     let working = matches!(state.turn, SessionTurn::Working { .. });
                     // A move that waited on agents is still owed between turns, and now waits on nothing.
                     if working {
@@ -424,7 +425,7 @@ where
             // turn is over and the next one, a wake or his word, starts on the sign-in as it is then.
             DroneEvent::SignedOut => {
                 self.signed_out_heard(runtime);
-                self.restarts_on_what_it_names(id);
+                self.restarts_on_what_it_names(id).await;
             }
             _ => {}
         }
@@ -499,10 +500,11 @@ where
         }
         let late = {
             let mut state = runtime.state();
-            state.restart_after_turn = false;
             state.reattached_busy = false;
-            // A move about to be made or waiting on agents starts on what the Job names itself.
-            if restart && state.moving.is_none() {
+            // A move about to be made or waiting on agents starts on what the Job names itself, and a
+            // restart owed waits for the agents the turn left working, as the move does.
+            state.restart_after_turn = restart && working && state.moving.is_none();
+            if restart && !working && state.moving.is_none() {
                 Self::let_go(&mut state);
             }
             state.turn = if state.queued > 0 {
@@ -727,7 +729,8 @@ where
             None => {}
         }
         let voice = SessionVoice::Session { id: message.from.as_str().to_string(), title: message.title, mac: Some(mac) };
-        self.message_written(to, &hosting, voice, &message.text, false).await;
+        // As a turn: the CLI's own delivery reaches no process on another Mac (armada-sozb).
+        self.message_written(to, &hosting, voice, &message.text, true).await;
         Ok(())
     }
 

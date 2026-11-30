@@ -93,7 +93,7 @@ where
                 let Some(session) = store.session(&id).ok().flatten() else { continue };
                 let Some(manifest_id) = session.manifest_id.clone() else { continue };
                 let mut job = JobRead { id: id.clone(), manifest_id, title: session.title.unwrap_or_default(), ..JobRead::default() };
-                for row in store.attachments_of(&Holder::session(&id)).unwrap_or_default() {
+                for row in crate::session_host::replacing::held_healed(&store, &id).unwrap_or_default() {
                     match row.kind.as_str() {
                         STARTED_BY => {
                             job.kin.insert(row.target.clone());

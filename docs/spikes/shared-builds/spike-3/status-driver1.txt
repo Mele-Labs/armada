@@ -1,0 +1,32 @@
+2026-11-28T13:46:19Z BEGIN driver
+/dev/disk3s5   926Gi   753Gi   142Gi    85%    4.1M  1.5G    0%   /System/Volumes/Data
+2026-11-28T13:46:32Z START E6-base-patched-A-on-clone rep 1 target=TP load= 11.42 21.96 15.43 
+2026-11-28T13:48:59Z END E6-base-patched-A-on-clone rep 1 wall=146.39 cargo=146.0 user=309.11 sys=19.64 crates=9 ws=9 exit=0
+2026-11-28T13:49:05Z START E6-patched-B-on-clone-of-base rep 1 target=TE6 load= 12.81 18.28 15.00 
+2026-11-28T13:49:06Z END E6-patched-B-on-clone-of-base rep 1 wall=0.69 cargo=0.6 user=0.29 sys=0.22 crates=0 ws=0 exit=0
+2026-11-28T13:49:06Z START E6-patched-A-after-B-same-target rep 1 target=TE6 load= 12.81 18.28 15.00 
+2026-11-28T13:49:07Z END E6-patched-A-after-B-same-target rep 1 wall=0.55 cargo=0.4 user=0.28 sys=0.20 crates=0 ws=0 exit=0
+2026-11-28T13:49:16Z START E5a-patched-B-fleet-edit-on-clone-of-base rep 1 target=TE5P load= 12.23 17.98 14.93 
+2026-11-28T13:52:24Z END E5a-patched-B-fleet-edit-on-clone-of-base rep 1 wall=187.51 cargo=187.0 user=283.78 sys=10.13 crates=2 ws=2 exit=0
+2026-11-28T13:52:33Z START E5a-unpatched-B0-fleet-edit-on-clone-of-base rep 1 target=TE5U load= 9.92 14.28 14.00 
+2026-11-28T13:58:04Z END E5a-unpatched-B0-fleet-edit-on-clone-of-base rep 1 wall=330.89 cargo=330.0 user=465.64 sys=19.85 crates=9 ws=9 exit=0
+2026-11-28T13:58:08Z START E5c-cold-build-at-main-minus-30 rep 1 target=TO0 load= 19.00 16.52 14.95 
+2026-11-28T14:04:46Z END E5c-cold-build-at-main-minus-30 rep 1 wall=398.29 cargo=397.0 user=664.56 sys=49.19 crates=295 ws=15 exit=0
+2026-11-28T14:04:47Z WAITING E5c gate closed load15=15.71 holders=4 waited=0s
+2026-11-28T14:14:55Z WAITING E5c gate closed load15=19.56 holders=6 waited=600s
+2026-11-28T14:25:07Z WAITING E5c gate closed load15=24.20 holders=6 waited=1200s
+2026-11-28T14:35:13Z WAITING E5c gate closed load15=24.48 holders=7 waited=1800s
+2026-11-28T14:45:19Z WAITING E5c gate closed load15=20.14 holders=1 waited=2400s
+2026-11-28T14:53:23Z START E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 1 target=TO load= 5.43 8.25 14.25 
+2026-11-28T14:57:55Z END E5c-slot-warm-at-main-minus-30-then-HEAD-fleet-edit rep 1 wall=271.46 cargo=271.0 user=248.41 sys=12.74 crates=12 ws=12 exit=0
+2026-11-28T14:57:56Z START E3-default-A0-cold-sccache rep 1 target=TS_A load= 5.66 6.74 11.92 
+2026-11-28T15:03:06Z END E3-default-A0-cold-sccache rep 1 wall=310.25 cargo=310.0 user=300.08 sys=15.92 crates=295 ws=15 exit=0
+2026-11-28T15:03:06Z START E3-default-B0-cold-sccache rep 1 target=TS_B load= 8.03 6.18 9.98 
+2026-11-28T15:09:08Z END E3-default-B0-cold-sccache rep 1 wall=361.26 cargo=361.0 user=369.40 sys=18.63 crates=295 ws=15 exit=0
+2026-11-28T15:09:10Z SKIP E6 rep 2: gate closed load15=8.73 holders=2
+2026-11-28T15:09:11Z SKIP E5a-patched rep 2: gate closed load15=8.73 holders=2
+2026-11-28T15:09:11Z SKIP E5a-unpatched rep 2: gate closed load15=8.73 holders=2
+2026-11-28T15:09:11Z SKIP E5c rep 2: gate closed load15=8.73 holders=2
+2026-11-28T15:09:11Z SKIP E3 CARGO_INCREMENTAL=0: gate closed load15=8.72 holders=2
+/dev/disk3s5   926Gi   762Gi   134Gi    86%    4.2M  1.4G    0%   /System/Volumes/Data
+2026-11-28T15:09:11Z DONE

@@ -204,7 +204,7 @@ where
                 }
                 steps::CHECK_UPKEEP => {
                     let now = self.now().epoch_millis().unwrap_or(0);
-                    let asked = upkeep::asked(&*self.store().lock().await, project, &docs, now).map_err(|why| failed(&step.id, why))?;
+                    let asked = upkeep::asked(&*self.store().lock().await, project, &docs, now, self.machine_settings().now().get(keys::FEATURE_UNUSED_DAYS)).map_err(|why| failed(&step.id, why))?;
                     let (inspected, asking) = (roots.clone(), asked.clone());
                     let seen = tokio::task::spawn_blocking(move || upkeep::inspect(&inspected, &asking)).await.ok().flatten();
                     let Some(seen) = seen else {

@@ -4,10 +4,10 @@
 //! **One pass**: a `{{name}}` is replaced where it is written, and a value holding `{{other}}` is
 //! sent as it is, never filled again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use adapter_traits::{RequestSecrets, SecretError, SecretVariable};
-use ipc::{RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SendRequest};
+use adapter_traits::{RequestSecrets, SecretError, SecretRun, SecretVariable};
+use ipc::{RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SecretCommand, SendRequest};
 
 use super::{is_named, Unsent};
 
@@ -25,6 +25,35 @@ pub struct Filling {
     /// The saved ones, the person's own over the repository's, then a server's for each server
     /// the Job runs.
     pub environments: Vec<RequestEnvironment>,
+    /// The environments whose command secrets the person allowed as they stand now. **A command
+    /// secret of any other is never run.**
+    pub commands_allowed: BTreeSet<String>,
+}
+
+/// Each command `environment`'s secrets run, as the person is shown it when asked to allow them, in
+/// the order written: what an allow is kept against, so a changed command asks again.
+pub fn commands_of(environment: &RequestEnvironment) -> Vec<String> {
+    environment
+        .variables
+        .iter()
+        .filter_map(|variable| match variable {
+            RequestVariable::Command { command, .. } => Some(command.shown()),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The environment `named` as a UAT round's: **a production one is refused**, and so is a name no
+/// environment has.
+pub fn round_environment<'a>(environments: &'a [RequestEnvironment], named: &str) -> Result<&'a RequestEnvironment, String> {
+    let environment = environments
+        .iter()
+        .find(|one| one.name == named)
+        .ok_or_else(|| format!("there is no environment {named:?}"))?;
+    match environment.production {
+        true => Err(format!("{named} is marked production, and a round never runs against production")),
+        false => Ok(environment),
+    }
 }
 
 /// A request before it is filled.
@@ -107,7 +136,7 @@ impl Filling {
 
     /// The values `environment` fills `texts` with: its plain ones, and the secrets they name read
     /// from `secrets`.
-    pub(super) fn values(
+    pub(crate) fn values(
         &self,
         environment: Option<&str>,
         texts: &[&str],
@@ -135,6 +164,10 @@ impl Filling {
             .iter()
             .find(|one| one.name == named)
             .ok_or_else(|| Unsent::Refused(format!("there is no environment {named:?}")))?;
+        let runs = environment.variables.iter().any(|one| matches!(one, RequestVariable::Command { name, .. } if wanted(name)));
+        if runs && !self.commands_allowed.contains(&environment.name) {
+            return Err(Unsent::Unallowed { environment: environment.name.clone(), commands: commands_of(environment) });
+        }
         let mut values = Values::default();
         for variable in &environment.variables {
             match variable {
@@ -158,7 +191,18 @@ impl Filling {
                         values.secret.push((name.clone(), value.expose().clone()));
                     }
                 }
-                RequestVariable::Secret { .. } => {}
+                RequestVariable::Command { name, command } if wanted(name) => {
+                    let run = match command {
+                        SecretCommand::Shell(line) => SecretRun::Command(line),
+                        SecretCommand::Op(reference) => SecretRun::Reference(reference),
+                    };
+                    let value = secrets.run(run).map_err(|why| {
+                        Unsent::Unkept(format!("the secret {name} could not be read: {}", why.said()))
+                    })?;
+                    values.known.insert(name.clone(), value.expose().clone());
+                    values.secret.push((name.clone(), value.expose().clone()));
+                }
+                RequestVariable::Secret { .. } | RequestVariable::Command { .. } => {}
             }
         }
         Ok(values)
@@ -199,6 +243,11 @@ pub(crate) struct Values {
 }
 
 impl Values {
+    /// The value of `name`, where one is known: a sign-in reads its account's password and seed.
+    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+        self.known.get(name).map(String::as_str)
+    }
+
     /// `text` with each `{{name}}` a value is known for replaced by it.
     pub(super) fn filled(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());

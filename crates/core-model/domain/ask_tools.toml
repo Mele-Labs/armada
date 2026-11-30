@@ -44,6 +44,13 @@ glyph = "chart-network"
 hue = "--ask-diagram"
 line = "draw it with `show_sketch` as boxes and edges"
 
+[tools.graph]
+name = "Graph"
+says = "live numbers drawn as a chart"
+glyph = "chart-line"
+hue = "--ask-graph"
+line = "show it with `show_graph`: a Vega-Lite subset spec, fed by a `recipe` Fleet reads on a timer or by rows you send with `graph_points`"
+
 [tools.takes]
 name = "Takes"
 says = "options side by side; you pick one"

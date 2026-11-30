@@ -3,7 +3,7 @@
 **Part of:** [Job](../session.md).
 
 **A job says what it is waiting on the person for with `waiting_for`**, a tool on the agent's door that replaces the whole list each call (`items`: `id`, `text`, an optional `act` of `answer`, `approve_pr` or `run` with a `target`, optional `options`, optional `steps`, a list of short lines, and an optional `artifact`); an empty list clears it.
-Fleet keeps the agent's items in `session_waiting`, stamps `since` and keeps it for an unchanged `id`, and **adds its own on every read** into `SessionRecord.waiting_for`: `ask:<call>` for an open question, `perm:<call>` for an open permission, `walk:<url>` for a window the job showed that no `Approved: <url>` message (of any of its takes) has followed, `window_ask:<row>` for a question asked in the window and not yet answered (*Asking in the window*), `draft:<row>` for a draft proposed with `propose_draft` and not yet settled (*Proposing a draft*), `sketch:<title>` for a sketch shown with `show_sketch` and not yet answered (*Drawing a sketch*), `task_done:<project>` for tasks of a project the job held that it or a pull request has finished ([Project](../project.md)), `goal_met:<sub project>` on a sub project's orchestrator once it said done or every Job of it is done ([Feature catalog](../feature-catalog.md#goal-met)).
+Fleet keeps the agent's items in `session_waiting`, stamps `since` and keeps it for an unchanged `id`, and **adds its own on every read** into `SessionRecord.waiting_for`: `ask:<call>` for an open question, `perm:<call>` for an open permission, `walk:<url>` for a window the job showed that no `Approved: <url>` message (of any of its takes) has followed, `window_ask:<row>` for a question asked in the window and not yet answered (*Asking in the window*), `draft:<row>` for a draft proposed with `propose_draft` and not yet settled (*Proposing a draft*), `sketch:<title>` for a sketch shown with `show_sketch` and not yet answered (*Drawing a sketch*), `task_done:<project>` for tasks of a project the job held that it or a pull request has finished ([Project](../project.md)), `goal_met:<sub project>` on a sub project's orchestrator once it said done or every Job of it is done ([Feature catalog](../feature-catalog.md#goal-met)), `secret_commands:<ask>` for commands a Requests environment's secrets run that he has not allowed yet ([Requests](../requests.md#command-secrets)), `account_sign_in:<ask>` for a test account Fleet has no way to sign in, which he signs in once ([Requests](../requests.md#signing-in)).
 **`task_done:<project>` is answered with Mark done or Keep open**, through `answer_waiting`, and the choice settles every task the job asked in that project without sending the agent a message.
 Where an agent item names the same act and target as one of Fleet's, Fleet's stands.
 **An item about one of the Job's artifacts names it** with `artifact`, the artifact's id or its title.
@@ -32,6 +32,11 @@ Only the act says it; the item's words are never read for a Mac.
 Fleet refuses a name that is neither this Mac nor a paired one (`fleet.session_waiting_mac`), naming the Macs it knows.
 **It refuses an item that repeats a question that lapsed** (`fleet.session_waiting_asked`): a question nobody answered inside the hold, or one kept for a walk, stays in his Needs you whole and his answer comes to the agent as a message.
 The reply to a timed-out question says so, and tells the agent not to ask it again or list it; one that does anyway is refused when its option labels are the question's or its text is the question's, and an item kept before the rule is left off every read while the question stands (`lapsed_asks.rs`).
+**Fleet lists each question that lapsed as a `lapsed_ask` item**, `lapsed:<ask row>#<n>`, read from the thread's ask rows on every read and never kept, with the ask's options.
+So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
+On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
+`answer_waiting` sends the Job `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends, and that line clears the question it names and no other.
+His answer to an item titled with the question, `Re: <question>`, clears it too: on 30 Nov a Job listed its timed-out questions again, he answered those, and the originals came back once Fleet listed them.
 **Where he answers by buttons it refuses a question with no options, or more than four** (`fleet.session_waiting_options`), naming the item and telling the agent to ask it with two to four options, its pick first and a cost on each.
 A question is an item with no `approves`, no `steps` and no act but `answer`; a run, a pull request, a message and a procedure need no options (`ways_checking.rs`).
 **It refuses an item that asks and is not worded as a question** (`fleet.session_waiting_question`), naming the item (the owner, 19 Nov 2026).
@@ -154,6 +159,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 |---|---|---|
 | `agent` | by act: to do unless it asks or runs | reason |
 | `ask_card` | questions | none: its card answers it |
+| `lapsed_ask` | questions | none: answered, and his answer is a message to the Job |
 | `walk` | walks | plain |
 | `permission` | questions | none: its card answers it |
 | `window_ask` | questions | none: its card answers it |
@@ -183,6 +189,8 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `job_held` | questions | plain; the ask is settled with no answer and the Job that asked is sent `held? <pull or branch>: He dismissed it with no answer.` |
 | `ready_to_try` | to_review | plain; one row for the Job while any card is open, its cards answer it, and a dismissal covers only the cards open then |
 | `goal_met` | questions | none: Fleet refuses it |
+| `secret_commands` | questions | skip: the commands stay unallowed and the next send that reaches them asks again |
+| `account_sign_in` | questions | skip: the account stays signed out, its cases wait, and the agent is told |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -298,6 +306,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `document` | Needs you, and Ready for you when it is only to read (`read:<path>`) |
 | `replied` | Needs you, and Ready for you when it names a pull request to open |
 | `ask_card` | Needs you |
+| `lapsed_ask` | Needs you |
 | `permission` | Needs you |
 | `window_ask` | Needs you |
 | `browser_ask` | Needs you |
@@ -321,6 +330,8 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `operator_suggestion` | Needs you |
 | `operator_undone` | Needs you |
 | `goal_met` | Needs you |
+| `secret_commands` | Needs you |
+| `account_sign_in` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 
@@ -382,7 +393,7 @@ The model's vectors (`crates/fleet/src/session_host/dedup.rs`) serve only what h
 
 ## What he needs first
 
-**Every open ask of a Job carries its place and why it stands there**, so Bridge can show him one at a time.
+**Every open ask of a Job carries its place and why it stands there**, so Bridge and Pocket can show him one at a time.
 Each `WaitingItem` in `SessionRecord.waiting_for` has `order`, from 1, and `why`, one plain sentence, and the list is served in that order.
 **The Job sets the order with `order_waiting`**: the ids of its asks, its own and Fleet's, first to last, each with a `why`.
 The asks it leaves out follow in Fleet's order, and an id that is not an open ask refuses the call, naming it (`crates/ipc/operations/order_waiting.toml`).

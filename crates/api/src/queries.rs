@@ -94,6 +94,9 @@ pub(crate) struct Search {
     /// An absolute folder Fleet does not serve yet, searched instead of a checkout.
     #[serde(default)]
     root: Option<String>,
+    /// A Job, whose own worktree is searched instead of a checkout.
+    #[serde(default)]
+    session_id: Option<String>,
 }
 
 /// Paths or folders under a checkout or folder narrowed against typed text, for
@@ -102,11 +105,11 @@ pub(crate) struct Search {
 /// `Queries::search_files`.
 pub(crate) async fn search_files<D: Queries>(
     State(served): State<Served<D>>,
-    Query(Search { q, manifest_id, folders, root }): Query<Search>,
+    Query(Search { q, manifest_id, folders, root, session_id }): Query<Search>,
 ) -> Response {
     match served
         .daemon()
-        .search_files(q, manifest_id.map(ipc::ManifestId::carried), folders, root)
+        .search_files(q, manifest_id.map(ipc::ManifestId::carried), folders, root, session_id.map(ipc::SessionId::carried))
         .await
     {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),

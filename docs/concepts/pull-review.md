@@ -153,7 +153,7 @@ It holds the forge's conversation, the threads on each change and his review; it
 
 ## Agent runs
 
-**A run is an agent's read-only turn about one pull request, and only a press starts one.** Listing or opening a pull request spends nothing. A run is one of four kinds:
+**A run is an agent's read-only turn about one pull request, and only a press or a rule the owner saved starts one.** Listing or opening a pull request spends nothing. A run is one of four kinds:
 
 | Kind | Asked with | Answers |
 |---|---|---|
@@ -194,6 +194,33 @@ A run's cost is kept with it.
 Nothing streams, and the text of an answer is never sent in pieces.
 A reconnecting Bridge reads the runs again, since the event is not replayed.
 A run the last Fleet left going ends failed the first time anyone asks, and its bay is given back.
+
+**A rule can run tools when a Job opens its pull request** (`run_review_tools`), and only then: a later push starts nothing.
+Each tool the rule picks starts if its narrowing admits the Job, by the Job's workflow, the files the pull request changes and the features those files belong to.
+[Workflow](workflow.md), *A rule that runs review tools*, owns the act's file text and its narrowing.
+The tools it started are one set, kept by Fleet, so a Fleet that stopped mid-set still finishes it.
+
+**When the last tool of a set is done or failed, the Job is told once**: every finding with an id, its place and a sentence of detail, and each tool that failed with Fleet's reason.
+The word is sent where nothing was found too, and then says there is nothing to mark.
+The Job fixes the findings it agrees are clear, commits and pushes, and marks each with `mark_check_finding` and the commit, which Fleet reads on the pull request's branch.
+It brings the rest to the owner by marking them for him, with a sentence on why.
+**An unmarked finding shows as For you**, since the Job has not said what it did with it.
+The thread shows the set as one `pr_checks` row, replaced as a tool moves and as a finding is marked.
+
+**Checks never hold the merge.** No gate reads a finding or a mark, marked or not.
+
+## Switching review tools on
+
+**No check runs in a project until the owner switches one on.** Armada carries no rule that runs review tools, so a project with none runs none.
+
+**The switches are in Settings › Pull requests › Review tools**, one for each tool the project's repositories have, labelled Run on every PR.
+They edit one rule, *Review my PRs* (`review-my-prs`): when a Job opens a pull request, run the tools switched on.
+The first switch on makes the rule, a switch off takes its tool out, and the last switch off takes the rule away.
+A tool the rule narrows says how in place of where it came from, and a press on that line opens the rule in the Workflow editor.
+
+**The rule is kept with the project, wherever the project is kept** ([Project](project.md)), as a piece within the project and saved at once through `save_lifecycle_piece`.
+**The Workflow editor shows the same rule**, as a rule whose Do field is *Run review tools*, with each tool a chip and a row under the sentence for what narrows it.
+A change in either place is a change to the rule in the other.
 
 ## Change sets
 
@@ -353,6 +380,11 @@ It reads the routes Fleet already serves for the lists, the page, the seen heads
 | Run routes | `crates/ipc/operations/start_review_run.toml`, `get_review_runs.toml`, `review_run.changed.toml` |
 | Definition routes | `crates/ipc/operations/list_review_tools.toml`, `save_review_tool.toml` |
 | Run engine | `crates/fleet/src/review_runs.rs` |
+| A rule's tools, their narrowing, the set and the word to the Job | `crates/fleet/src/lifecycles/reviewing.rs`, `crates/fleet/src/check_sets.rs`, `crates/store/src/check_sets.rs`, `crates/core-model/src/rule/narrowing.rs` |
+| The act's file text and a rule set aside for an unknown tool | `crates/config/src/rule/acts.rs`, `crates/config/src/rule/applying.rs`, `crates/fleet/src/piece_places.rs` |
+| `mark_check_finding` | `crates/ipc/operations/mark_check_finding.toml` |
+| The PR checks card in the thread | `crates/bridge-native/src/job_view/pr_checks.rs` |
+| The switches in Settings and the Workflow editor's act | `crates/bridge-native/src/settings/review_rule.rs`, `crates/bridge-native/src/lanes_editor/rule.rs`, `crates/bridge-native/src/lanes_editor/sentence.rs` |
 | Definitions | `crates/config/src/review_tools.rs`, `crates/config/review-tools/*.md`, `crates/fleet/src/review_tools.rs` |
 | The bay | `Vcs::lease_review_bay` and `release_review_bay`, in `crates/adapters/src/leasing/jobs.rs (deleted)` |
 | Kept results | `crates/store/src/review_runs.rs` |

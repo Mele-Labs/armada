@@ -630,13 +630,18 @@ export function offersOf(mac: FixtureMac): PreviewOffers {
                 why: "error[E0425]: cannot find value `slot` in this scope",
               }
             : {}),
-          in_build: card.in_build,
+          in_build: mac.restarting === true ? false : card.in_build,
         };
       }),
   );
   const fresh = offers.filter((one) => one.state === "ready" && !one.in_build);
   return {
     offers,
+    ...(mac.restarting === true
+      ? {
+          restarting: true,
+        }
+      : {}),
     ...(fresh.length === 0
       ? {}
       : {

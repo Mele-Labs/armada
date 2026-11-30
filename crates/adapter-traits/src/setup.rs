@@ -209,6 +209,8 @@ pub struct StyleFacts {
     pub applied: StyleApplied,
     /// The plugin's own name, on a style a plugin ships and nowhere else.
     pub plugin: Option<String>,
+    /// One short reply written in the style, from its file's `sample:` line. Absent where the file has none.
+    pub sample: Option<String>,
 }
 
 /// Something of the right shape in the right place that would not read.

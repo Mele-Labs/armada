@@ -50,6 +50,8 @@ pub(super) struct StandIn {
     started: Mutex<Vec<(Start, Sink, Arc<Standing>)>>,
     /// Held by a test to keep every start waiting, as a slow slot lease or spawn does.
     gate: Mutex<()>,
+    /// How many starts have reached the gate, held there or past it.
+    entered: std::sync::atomic::AtomicUsize,
     /// Its processes outlive a Fleet, as a keeper's do, and the next one reattaches to them.
     outlives: AtomicBool,
 }
@@ -58,6 +60,7 @@ pub(super) struct Shared(pub(super) Arc<StandIn>);
 
 impl Processes for Shared {
     fn start(&self, start: &Start, sink: Sink) -> Result<Arc<dyn Process>, String> {
+        self.0.entered.fetch_add(1, Ordering::SeqCst);
         drop(self.0.gate.lock().unwrap());
         let mut started = self.0.started.lock().unwrap();
         let process = Arc::new(Standing {
@@ -835,6 +838,48 @@ async fn two_senders_at_once_start_one_process() {
         one.await.unwrap().expect("a process");
     }
     assert_eq!(rig.stand_in.starts().len(), 2, "one process before the tune, and one after");
+}
+
+/// A Job moved into its slot or restarted resumes its process, and the agent's relay asks the door
+/// for its tools as it boots. Fleet recorded the pid only after the resume's bookkeeping, which waits
+/// on the store: on a busy Fleet the relay came first, was placed as no Job's, came up without the
+/// permission tool and exited at its first command, and its restart did the same (30 Nov 2026).
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_resumed_process_is_placed_while_its_bookkeeping_waits_on_the_store() {
+    use api::Admitting;
+
+    let rig = rig();
+    let id = rig.start().await;
+    rig.send(&id, "hello").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "ready");
+    eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
+    rig.fleet
+        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .await
+        .unwrap();
+    assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
+    let caller = api::Caller::at("127.0.0.1:50998".parse().unwrap());
+    assert!(rig.fleet.words_reach_at(caller).await.is_none(), "no process, no placement");
+
+    // The start is held at the spawn, past every read before it, so the store is taken only after.
+    let held = rig.stand_in.gate.lock().unwrap();
+    let starting = {
+        let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
+        tokio::spawn(async move {
+            let (_, hosting) = fleet.session_and_hosting(&id).await.expect("hosted");
+            fleet.ensure_process(&id, &hosting).await
+        })
+    };
+    eventually(|| async { rig.stand_in.entered.load(Ordering::SeqCst) == 2 }).await;
+    let busy = rig.fleet.store().lock().await;
+    drop(held);
+
+    eventually(|| async { rig.fleet.words_reach_at(caller).await.is_some_and(|reach| reach.may("ask_the_person")) })
+        .await;
+    drop(busy);
+    starting.await.unwrap().expect("a process");
+    assert!(rig.stand_in.starts()[1].resuming, "the second start resumes the conversation");
 }
 
 #[tokio::test]

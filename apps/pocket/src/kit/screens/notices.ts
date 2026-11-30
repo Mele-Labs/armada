@@ -47,6 +47,9 @@ export const NOTICES = [
   "gate_hold",
   "claims",
   "red_streak",
+  "review_checks",
+  "secret_commands",
+  "account_sign_in",
 ] as const;
 
 export type Notice = (typeof NOTICES)[number];

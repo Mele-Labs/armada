@@ -1,0 +1,8 @@
+gate_open_for setup 2026-11-28T13:46:19Z load15=15.53 holders=1 waited=0s
+gate_open_for E6-base 2026-11-28T13:46:27Z load15=15.46 holders=1 waited=0s
+gate_open_for E6 2026-11-28T13:48:59Z load15=14.96 holders=1 waited=0s
+gate_open_for E5a-patched 2026-11-28T13:49:09Z load15=15.00 holders=1 waited=0s
+gate_open_for E5a-unpatched 2026-11-28T13:52:27Z load15=13.99 holders=1 waited=0s
+gate_open_for E5c-oldbase 2026-11-28T13:58:08Z load15=14.95 holders=1 waited=0s
+gate_open_for E5c 2026-11-28T14:53:21Z load15=14.25 holders=1 waited=2880s
+gate_open_for E3 2026-11-28T14:57:56Z load15=11.92 holders=1 waited=0s

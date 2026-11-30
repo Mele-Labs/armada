@@ -62,6 +62,7 @@ fn cases() -> Vec<Case> {
     vec![
         case(item("a1", Source::Agent, None, &[], &[]), Section::ToDo, Dismiss::Reason, true),
         case(item("ask:1", Source::AskCard, Some((Act::Answer, "ask:1")), &["Yes", "No"], &[]), Section::Questions, Dismiss::None, false),
+        case(item("lapsed:r1#0", Source::LapsedAsk, Some((Act::Answer, "r1")), &["Yes", "No"], &[]), Section::Questions, Dismiss::None, false),
         case(item("walk:http://localhost:5173/", Source::Walk, Some((Act::Walk, "http://localhost:5173/")), &[], &[]), Section::Walks, Dismiss::Plain, false),
         case(item("perm:1", Source::Permission, Some((Act::Answer, "perm:1")), &["Allow", "Deny"], &[]), Section::Questions, Dismiss::None, false),
         case(item("window_ask:r1", Source::WindowAsk, Some((Act::Walk, "http://localhost:5173/")), &["This", "That"], &[]), Section::Questions, Dismiss::None, false),
@@ -91,6 +92,8 @@ fn cases() -> Vec<Case> {
         case(item("conflict:s-a:s-b", Source::JobConflict, Some((Act::Answer, "conflict:s-a:s-b")), &["Tell A to change", "Tell B", "Hold both"], &[]), Section::Questions, Dismiss::None, false),
         case(item("held:armada:12", Source::JobHeld, Some((Act::Answer, "held:armada:12")), &["Land it", "Hold it"], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("clash:s-a:s-b", Source::ClashOrder, Some((Act::Answer, "clash:s-a:s-b")), &["Tidy the log", "Quiet the log"], &[]), Section::Questions, Dismiss::None, false),
+        case(item("secret_commands:1", Source::SecretCommands, Some((Act::Answer, "secret_commands:1")), &["Allow", "Refuse"], &[]), Section::Questions, Dismiss::Skip, false),
+        case(item("account_sign_in:1", Source::AccountSignIn, Some((Act::Answer, "account_sign_in:1")), &["Signed in", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
     ]
 }
 
@@ -128,6 +131,9 @@ fn counted(source: Source) -> usize {
         Source::ReadyToTry => 28,
         Source::ClashOrder => 29,
         Source::GoalMet => 30,
+        Source::LapsedAsk => 31,
+        Source::SecretCommands => 32,
+        Source::AccountSignIn => 33,
     }
 }
 
@@ -174,7 +180,7 @@ fn needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away() {
     let all = cases();
     let mut seen: Vec<usize> = all.iter().map(|one| counted(one.item.source)).collect();
     seen.sort_unstable();
-    assert_eq!(seen, (0..31).collect::<Vec<_>>(), "every source is named once");
+    assert_eq!(seen, (0..34).collect::<Vec<_>>(), "every source is named once");
 
     let items: Vec<WaitingItem> = all.iter().map(|one| one.item.clone()).collect();
     let view = view_of(&items);
@@ -216,6 +222,7 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
     vec![
         (Source::Agent, Needs),
         (Source::AskCard, Needs),
+        (Source::LapsedAsk, Needs),
         (Source::Walk, Ready),
         (Source::Permission, Needs),
         (Source::WindowAsk, Needs),
@@ -245,6 +252,8 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
         (Source::JobHeld, Needs),
         (Source::ClashOrder, Needs),
         (Source::ReadyToTry, Ready),
+        (Source::SecretCommands, Needs),
+        (Source::AccountSignIn, Needs),
     ]
 }
 

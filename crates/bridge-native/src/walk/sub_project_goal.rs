@@ -1,6 +1,6 @@
 //! The sub project goal walk: Start a sub project asks one thing, the goal, over as many lines as it needs; Turn into
 //! orchestrator asks the same; the sub project's head is its orchestrator's card, with its Jobs under it; a press on it opens
-//! the orchestrator on its Sub project tab, the goal a line each, its Jobs and Ungroup; and its Needs you asks Goal met? as
+//! the orchestrator on its Sub project tab, the goal a line each, Ungroup and the map of its Jobs; and its Needs you asks Goal met? as
 //! any ask does, each line of the goal ticked with what met it, then Agree and Not yet. On `mock::sub_projects` and the
 //! scenario's Jobs.
 
@@ -18,7 +18,7 @@ pub static STEPS: [Step; 14] = [
     step("Goal met? in amber while the orchestrator asks you", Verb::Hover, "status", "Goal met?"),
     step("The Jobs it coordinates hang under it", Verb::Look, "row", "Native Bridge foundation"),
     press_on("A press on the head opens the orchestrator, its Sub project tab in front: the goal, a line each", "row", SUB_HEAD, "list", "Goal"),
-    step("Under it the Jobs it started, a row each. A press on a row opens that Job", Verb::Look, "list", "Child Jobs"),
+    step("Under it the map of the Jobs it started, by Now, Next, Later and Done. A press on one opens that Job", Verb::Look, "group", "Child Jobs"),
     step("Ungroup drops the sub project and leaves its Jobs as they are", Verb::Look, "button", "Ungroup"),
     step("Its Needs you asks Goal met? as any ask does: each line of the goal with the pull requests that met it", Verb::Look, "group", "Goal met?"),
     step("Agree folds the sub project away; Not yet keeps it open", Verb::Look, "button", "Agree"),

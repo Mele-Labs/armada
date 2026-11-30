@@ -654,6 +654,24 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| cx.background_spawn(async move { crate::reviews::read_tools(port, &manifest).map_err(Refused::said) }))
     }
 
+    /// `GET /review_tools/:repository`: the definitions as Fleet resolves them, with each one's kind and where it was read from.
+    pub fn review_tools_resolved(&mut self, manifest: &str, cx: &App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.review_tools_resolved());
+        }
+        let path = format!("/review_tools/{}", crate::link::percent_encoded(manifest));
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "ReviewTools", cx))
+    }
+
+    /// `POST /lifecycles/pieces/save`: one piece written in Kit's folder.
+    pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece, cx: &App) -> Task<Result<ipc::LifecyclePieceSaved, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.save_lifecycle_piece(save));
+        }
+        let said = body(&save);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/lifecycles/pieces/save".into(), said), "LifecyclePieceSaved", cx))
+    }
+
     /// The root of the repository a Manifest names, which `commit_to_repository` is asked in.
     pub fn repository_root(&self, manifest: &str, cx: &App) -> Option<String> {
         let held = match self {
@@ -794,6 +812,24 @@ impl Wire {
         let path = format!("/projects/project/{}/store/deploy", crate::link::percent_encoded(project));
         let said = body(&deploy);
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "StoreDeployed", cx))
+    }
+
+    /// `GET /operator/settings`: every project's Operator, the output styles he may pick and what each role puts at the
+    /// top of the prompt.
+    pub fn operator_settings(&mut self, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(if mock.connected { Ok(mock.operator.list()) } else { Err(Refused::said("Fleet is not connected")) });
+        }
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get("/operator/settings".into()), "OperatorSettingsList", cx))
+    }
+
+    /// `POST /operator/settings`: what he sets for one project's Operator, and the values he gives back to their defaults.
+    pub fn set_operator_settings(&mut self, change: ipc::SetOperatorSettings, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.operator.set(change));
+        }
+        let said = body(&change);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/operator/settings".into(), said), "OperatorSettingsList", cx))
     }
 
     /// `POST /accounts/sign_in_app`, no body: the page that carries the app's manifest to GitHub, which Bridge opens.

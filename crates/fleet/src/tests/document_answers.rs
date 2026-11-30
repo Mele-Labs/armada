@@ -269,6 +269,8 @@ pub(super) async fn plan_of(rig: &Rig, id: &SessionId) -> ipc::SessionPlan {
 
 pub(super) async fn plan_recorded(rig: &Rig, id: &SessionId) {
     let plan = ipc::RecordPlan {
+        headline: None,
+        you_see: None,
         sketches: Vec::new(),
         summary: "You get a plan.".into(),
         groups: vec![ipc::PlanGroupInput {
@@ -279,6 +281,8 @@ pub(super) async fn plan_recorded(rig: &Rig, id: &SessionId) {
             paths: vec!["crates/store".into()],
             issue: None,
             gives: None,
+            look: None,
+            preview: false,
             lands_in: None,
             own_job: false,
             gate: Default::default(),

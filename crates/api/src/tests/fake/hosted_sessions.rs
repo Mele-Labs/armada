@@ -340,6 +340,14 @@ impl HostedSessions for FakeDaemon {
         self.get_artifact_page(id, artifact, revision).await
     }
 
+    async fn get_prototype_pictures(&self, _id: SessionId, artifact: String, _part: String, _revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
+    }
+
+    async fn get_prototype_picture(&self, _id: SessionId, _artifact: String, part: String, _revision: u32, _state: String) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.prototype_picture_unknown", format!("no picture of `{part}`"), run_id())))
+    }
+
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {
         let sign_in = (asked.act == ipc::McpServerAct::SignIn).then(|| ipc::McpSignIn {
             url: format!("https://{}.example/authorize", asked.server),
@@ -532,6 +540,10 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_repository_file(&self, _id: SessionId, _path: String) -> Result<ipc::RepositoryFile, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn get_session_branch_patch(&self, _id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
         Err(nothing_hosted())
     }
 

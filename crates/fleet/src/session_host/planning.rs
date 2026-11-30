@@ -304,6 +304,8 @@ where
         name_the_tickets(&mut checked.groups, &tickets);
         let now = self.now().as_str().to_string();
         let mut kept = recorded(before.as_ref(), &checked.groups, sketch, checked.sketches, checked.walk, seen, checked.summary, &now);
+        kept.headline = checked.headline;
+        kept.you_see = checked.you_see;
         // A group the person would see makes a plan he would see.
         for (group, seen) in kept.groups.iter_mut().zip(groups_seen) {
             group.seen = *seen;
@@ -318,6 +320,7 @@ where
             kept.asked_version = one.asked_version;
         }
         self.store().lock().await.keep_session_plan(&id, &kept).map_err(|why| self.ledger_fault(why))?;
+        self.plan_margins_found_again(&id, &kept).await;
         if before.is_none() {
             self.rules_plan_first_recorded(&id, &kept.groups).await;
         }

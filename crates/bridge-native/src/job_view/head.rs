@@ -391,6 +391,21 @@ impl JobView {
         cx.notify();
     }
 
+    /// Stop one subagent or command of the Job's `running` (`POST /sessions/stop_running`). The turn goes on; Fleet's refusal is
+    /// said where the turn's Stop says its own.
+    pub(super) fn stop_running(&mut self, work: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let body = ipc::encode(&ipc::StopRunning { session_id: Self::session_id(&id), id: work });
+        self.head.said.remove(&id);
+        let done: Done = Box::new(move |this, answer, _, cx| {
+            if let Err(why) = answer {
+                this.head.said.insert(id, why.into());
+            }
+            cx.notify();
+        });
+        self.post(STOP_RUNNING.into(), body, window, cx, done);
+    }
+
     /// Let go of an overlay field after Fleet's record has had time to arrive. On mock data nothing
     /// moves the record, so the field stays unless `mock_lets_go`.
     fn let_go(&mut self, id: SharedString, clear: fn(&mut Overlay), cx: &mut Context<Self>) {
@@ -989,13 +1004,15 @@ impl JobView {
     }
 
     /// The Jobs this one came from, above its thread: the conversation it was forked from, folded,
-    /// and Started by (1.6), whose press opens that Job.
+    /// and Started by (1.6), whose press opens that Job; the line is left out where the `Started by` card draws.
     pub(super) fn render_origin(&self, id: &SharedString, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
         let job = self.record(id, cx)?;
         let from = |kind: &str| job.attachments.iter().find(|one| one.kind == kind).map(|one| one.target.clone());
         let fork = self.render_forked_from(id, window, cx);
-        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
+        // The `Started by` card under the thread's header says it where it draws (`job_map_draw.rs`).
+        let drawn = self.started_by_card_draws(id, cx);
+        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter(|_| !drawn).filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
         if lines.is_empty() && fork.is_none() {
             return None;
         }
@@ -1126,7 +1143,7 @@ impl JobView {
         }
         let ask = format!("/sessions/thread?session_id={}&upto={}", super::wire::encoded(origin), super::wire::encoded(at));
         let origin = origin.to_string();
-        let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
+        let done: Done = Box::new(move |this, answer, _, cx| {
             match answer.ok().and_then(|body| ipc::decode::<ipc::JobThread>("JobThread", &body).ok()) {
                 Some(cut) => {
                     this.forks_read.insert(key, cut.items);
@@ -1650,6 +1667,9 @@ impl JobView {
         self.head.tab.contains_focused(window, cx)
     }
 }
+
+/// The route a row's Stop in the background section posts to.
+pub(super) const STOP_RUNNING: &str = "/sessions/stop_running";
 
 /// The route a head act posts to, where it has one of its own, for `crate::pairing` to say whether it crosses.
 fn route_of(act: &str) -> Option<&'static str> {

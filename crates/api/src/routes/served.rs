@@ -250,6 +250,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/stop_process",
     },
     Route {
+        operation: "stop_running",
+        method: "POST",
+        path: "/sessions/stop_running",
+    },
+    Route {
         operation: "get_usage_summary",
         method: "GET",
         path: "/usage/summary",
@@ -430,6 +435,21 @@ const ROUTES: &[Route] = &[
         operation: "answer_browser_request",
         method: "POST",
         path: "/sessions/browser/answer",
+    },
+    Route {
+        operation: "sign_in",
+        method: "POST",
+        path: "/sessions/browser/sign_in",
+    },
+    Route {
+        operation: "take_browser_secret",
+        method: "POST",
+        path: "/sessions/browser/secret",
+    },
+    Route {
+        operation: "get_sign_ins",
+        method: "GET",
+        path: "/sessions/browser/sign_ins",
     },
     Route {
         operation: "raise_browser_ask",
@@ -727,6 +747,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/settle_clash",
     },
     Route {
+        operation: "message_job",
+        method: "POST",
+        path: "/sessions/message_job",
+    },
+    Route {
         operation: "list_bug_reports",
         method: "GET",
         path: "/bug_reports",
@@ -760,6 +785,11 @@ const ROUTES: &[Route] = &[
         operation: "resolve_pull_request_note",
         method: "POST",
         path: "/sessions/pull_request_note_resolved",
+    },
+    Route {
+        operation: "mark_check_finding",
+        method: "POST",
+        path: "/sessions/check_findings",
     },
     Route {
         operation: "answer_waiting",

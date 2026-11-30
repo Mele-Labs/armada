@@ -1,0 +1,16 @@
+crates/api/src/daemon/sessions.rs
+crates/api/src/routes.rs
+crates/api/src/routes/served.rs
+crates/api/src/sessions.rs
+crates/api/src/tests/fake/sessions.rs
+crates/fleet/src/session_host/mod.rs
+crates/fleet/src/session_host/to_review.rs
+crates/fleet/src/sessioning.rs
+crates/fleet/src/tests/mod.rs
+crates/fleet/src/tests/to_review.rs
+crates/ipc/operations/list_to_review.toml
+crates/ipc/src/lib.rs
+crates/ipc/src/to_review.rs
+docs/concepts/session/waiting-on-the-person.md
+docs/practices/protocol.md
+docs/practices/protocol/to-review-across-jobs.md

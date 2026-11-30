@@ -1,0 +1,26 @@
+# load_before  24.28 23.96 22.37 
+# start 1795865492.388 tree=48375e271d052d92cdd98c5ec4db06f6b01628ee base=5a0c99c26f attempt=1
+# run_started 1795865493.432
+# ended 1795865495.049
+# exit 1
+# load_after  24.28 23.96 22.37 
+check build — cargo build --workspace --locked
+build was ended by signal 15
+        2.49 real         0.27 user         0.27 sys
+           114933760  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               18558  page reclaims
+                 239  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   3  messages sent
+                   4  messages received
+                   1  signals received
+                 680  voluntary context switches
+                1591  involuntary context switches
+          1071835170  instructions retired
+           473255613  cycles elapsed
+            13124280  peak memory footprint

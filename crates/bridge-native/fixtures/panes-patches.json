@@ -85,5 +85,12 @@
     }
    ]
   }
+ ],
+ "branches": [
+  {
+   "job": "mock-01",
+   "branch": "armada/session-mock-01",
+   "patch": "diff --git a/apps/desktop/src/renderer/src/merge-line.ts b/apps/desktop/src/renderer/src/merge-line.ts\nindex 3f2a1c4..9b07e21 100644\n--- a/apps/desktop/src/renderer/src/merge-line.ts\n+++ b/apps/desktop/src/renderer/src/merge-line.ts\n@@ -12,9 +12,14 @@ import type { PullRow } from \"./rows\";\n \n export type Tone = \"green\" | \"amber\" | \"red\";\n \n export function mergeLineTone(pr: PullRow): Tone {\n   if (pr.failed) return \"red\";\n+  if (pr.behindBy > 0) return \"amber\";\n   return pr.mergeable ? \"green\" : \"amber\";\n }\n \n+export function behindLabel(pr: PullRow): string | null {\n+  return pr.behindBy > 0 ? `${pr.behindBy} behind main` : null;\n+}\n+\ndiff --git a/apps/desktop/src/renderer/src/merge-line-chip.tsx b/apps/desktop/src/renderer/src/merge-line-chip.tsx\nnew file mode 100644\nindex 0000000..4c1d2a8\n--- /dev/null\n+++ b/apps/desktop/src/renderer/src/merge-line-chip.tsx\n@@ -0,0 +1,9 @@\n+import { behindLabel, mergeLineTone } from \"./merge-line\";\n+import type { PullRow } from \"./rows\";\n+\n+export function MergeLineChip({ pr }: { pr: PullRow }) {\n+  const tone = mergeLineTone(pr);\n+  const behind = behindLabel(pr);\n+  return <span className={`chip chip-${tone}`} title={behind ?? undefined}>{pr.number}</span>;\n+}\n+\ndiff --git a/docs/concepts/merge-line.md b/docs/concepts/merge-line.md\nindex 77e0a1b..d41f9c3 100644\n--- a/docs/concepts/merge-line.md\n+++ b/docs/concepts/merge-line.md\n@@ -40,7 +40,8 @@ A pull request on the merge line wears one chip.\n \n-Its colour says whether it merges cleanly.\n+Its colour says whether it merges cleanly, and amber when it is behind main.\n+Its tooltip says how far behind.\n \n ## Who reads it\n"
+  }
  ]
 }

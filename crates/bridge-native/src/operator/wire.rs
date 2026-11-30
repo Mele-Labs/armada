@@ -155,6 +155,7 @@ impl Wire {
     pub fn say(&mut self, talk: TalkToOperator, cx: &App) -> Option<Task<Result<OperatorSaid, String>>> {
         if let Wire::Mock(mock) = self {
             mock.heard_files = talk.attachments.iter().enumerate().map(|(n, one)| ipc::SentFile { id: format!("sent-{}-{n}", mock.heard.len()), name: one.name.clone(), media_type: one.media_type.clone() }).collect();
+            mock.talks.push(talk.clone());
             mock.heard.push((talk.words, talk.about));
             return None;
         }

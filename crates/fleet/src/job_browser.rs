@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
@@ -43,12 +43,19 @@ const ANSWERED: &str = "fleet.browser_request_answered";
 const ANSWER_REFUSED: &str = "fleet.browser_answer_refused";
 const ASK_REFUSED: &str = "fleet.browser_ask_refused";
 
+/// What `browser_type`'s `secret` comes through the door as: a `type_secret` naming the secret, not
+/// a ticket, which Fleet swaps for one. Any other ticket from the door is refused.
+pub(crate) const AGENT_PASSWORD: &str = "secret:password";
+pub(crate) const AGENT_CODE: &str = "secret:code";
+/// `browser_type` with both `text` and `secret`.
+pub(crate) const AGENT_BOTH: &str = "secret:both";
+
 /// The front of a page ask's item id, the rest being Bridge's tab id.
 pub(crate) const ASK_ITEM: &str = "browser_ask:";
 
 pub(crate) const UNANSWERED_SAID: &str = "Bridge did not answer. Is the Job browser open?";
 
-type Done = Result<BrowserAnswer, BrowserError>;
+pub(crate) type Done = Result<BrowserAnswer, BrowserError>;
 
 /// A page's ask for the owner, as Bridge raised it.
 #[derive(Clone)]
@@ -81,6 +88,13 @@ pub(crate) struct Browsers {
     mint: UlidMint,
     stopping: AtomicBool,
     within_ms: AtomicU64,
+    /// Secrets held for Bridge to take once, by the ticket a `type_secret` or `set_cookie` names.
+    pub(crate) tickets: crate::account_signing::Tickets,
+    /// Each Job's signed-in test account, whose profile its acts run in. Memory only: after a
+    /// restart the agent signs in again.
+    signed: Mutex<BTreeMap<String, crate::requesting::SignedAccount>>,
+    /// Each Job's wait while Fleet types a secret: an agent's act waits only that long.
+    typing: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<()>>>>,
 }
 
 impl Default for Browsers {
@@ -92,6 +106,9 @@ impl Default for Browsers {
             mint: UlidMint::new(),
             stopping: AtomicBool::new(false),
             within_ms: AtomicU64::new(ACT_WITHIN.as_millis() as u64),
+            tickets: crate::account_signing::Tickets::default(),
+            signed: Mutex::default(),
+            typing: Mutex::default(),
         }
     }
 }
@@ -112,6 +129,29 @@ impl Browsers {
 
     fn within(&self) -> Duration {
         Duration::from_millis(self.within_ms.load(Ordering::SeqCst))
+    }
+
+    /// The test account `session` signed in last, where it has one.
+    pub(crate) fn signed_of(&self, session: &str) -> Option<crate::requesting::SignedAccount> {
+        self.signed.lock().ok()?.get(session).cloned()
+    }
+
+    pub(crate) fn sign(&self, session: &str, account: crate::requesting::SignedAccount) {
+        if let Ok(mut signed) = self.signed.lock() {
+            signed.insert(session.to_string(), account);
+        }
+    }
+
+    /// The agent typed the password itself: Fleet looks for an ended session again.
+    pub(crate) fn typed_by_hand(&self, session: &str) {
+        if let Some(account) = self.signed.lock().ok().as_mut().and_then(|signed| signed.get_mut(session)) {
+            account.by_hand = false;
+        }
+    }
+
+    pub(crate) fn typing_of(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
+        let mut typing = self.typing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        typing.entry(session.to_string()).or_default().clone()
     }
 
     fn minted(&self) -> String {
@@ -194,6 +234,8 @@ where
     W::Error: std::error::Error + Send + Sync + 'static,
 {
     /// `act` held for Bridge, published as `browser.request`, and answered with what Bridge did.
+    /// **In the profile of the test account the Job signed in**, where it signed one in, and looked
+    /// at for an ended session after.
     pub(crate) async fn browser_driven(
         &self,
         caller: Option<api::Caller>,
@@ -201,14 +243,62 @@ where
         act: BrowserAct,
     ) -> Result<BrowserAnswer, Refusal> {
         let refused = |code: &'static str, why: String| Refusal::Unacceptable(WireError::raised(code, why, self.run_id()));
-        let stuck = |code: &'static str, why: String| Refusal::IllegalMove(WireError::raised(code, why, self.run_id()));
         let session = caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| named.map(|named| named.as_str().trim().to_string()))
             .filter(|id| !id.is_empty())
             .ok_or_else(|| refused(UNPLACED, String::from("Fleet hosts no job on this connection, so name yours with session_id")))?;
+        let signed = self.job_browser().signed_of(&session);
+        // The agent names a secret, never a ticket: Fleet reads the value and issues one.
+        let (act, secrets, typed_password) = match act {
+            BrowserAct::TypeSecret { target, ticket, submit } => {
+                let typed = self.agent_secret_ticket(&session, signed.as_ref(), &ticket).await?;
+                let password = ticket == AGENT_PASSWORD;
+                (BrowserAct::TypeSecret { target: aimed(target).map_err(|why| refused(REFUSED, why))?, ticket: typed.0, submit }, Some(typed.1), password)
+            }
+            BrowserAct::SetCookie { .. } => {
+                return Err(refused(REFUSED, String::from("only Fleet puts a cookie in the Job browser; sign in with sign_in")));
+            }
+            act => (act, None, false),
+        };
         let id = self.job_browser().minted();
         let act = self.act_held(&session, &id, act).map_err(|why| refused(REFUSED, why))?;
+        let profile = signed.as_ref().map(|account| account.profile.clone());
+        let done = {
+            // Waits only while Fleet types a secret into this Job's browser.
+            let typing = self.job_browser().typing_of(&session);
+            let _typing = typing.lock().await;
+            self.browser_act_as(&session, &id, profile, act.clone()).await?
+        };
+        let answer = match done {
+            Ok(answer) => cut(answer),
+            Err(BrowserError::NotFound) => return Err(refused(TARGET_NOT_FOUND, not_found(&act))),
+            Err(BrowserError::TimedOut) => return Err(refused(TIMED_OUT, timed_out(&act))),
+            Err(BrowserError::Failed { why }) => return Err(refused(FAILED, format!("The Job browser could not do that: {}", why.trim()))),
+        };
+        let Some(signed) = signed else { return Ok(answer) };
+        if let Some(secrets) = &secrets {
+            let answer = crate::account_signing::masked(answer, secrets, crate::requesting::epoch_seconds());
+            if typed_password {
+                self.agent_typed_password(&session, &signed).await;
+            }
+            return Ok(answer);
+        }
+        if signed.by_hand {
+            return Ok(answer);
+        }
+        self.agent_page_looked_at(&session, &signed, answer).await
+    }
+
+    /// One act in `session`'s browser, in `profile` where named, minted and held for Bridge. The
+    /// act's own failure is the inner error; Fleet's, such as no Bridge, the outer.
+    pub(crate) async fn browser_act(&self, session: &str, profile: Option<String>, act: BrowserAct) -> Result<Done, Refusal> {
+        let id = self.job_browser().minted();
+        self.browser_act_as(session, &id, profile, act).await
+    }
+
+    async fn browser_act_as(&self, session: &str, id: &str, profile: Option<String>, act: BrowserAct) -> Result<Done, Refusal> {
+        let stuck = |code: &'static str, why: String| Refusal::IllegalMove(WireError::raised(code, why, self.run_id()));
         if self.events().watching() == 0 {
             return Err(stuck(NO_BRIDGE, String::from("Bridge is not open, so nothing can drive the Job browser. Ask the owner to open Bridge.")));
         }
@@ -216,27 +306,22 @@ where
             BrowserAct::WaitFor { timeout_ms, .. } => Duration::from_millis(*timeout_ms),
             _ => Duration::ZERO,
         };
-        let Some(answered) = self.job_browser().hold(&id, &session, act.clone()) else {
+        let Some(answered) = self.job_browser().hold(id, session, act.clone()) else {
             return Err(stuck(UNANSWERED, String::from("Fleet is stopping, so the Job browser was let go.")));
         };
         self.publish(ipc::Event::BrowserRequest(BrowserRequest {
-            session_id: SessionId::carried(&session),
-            request_id: id.clone(),
-            act: act.clone(),
+            session_id: SessionId::carried(session),
+            request_id: id.to_string(),
+            act,
+            profile,
         }));
-        let done = match tokio::time::timeout(self.job_browser().within() + waited, answered).await {
-            Ok(Ok(done)) => done,
-            Ok(Err(_)) => return Err(stuck(UNANSWERED, String::from("Fleet is stopping, so the Job browser was let go."))),
+        match tokio::time::timeout(self.job_browser().within() + waited, answered).await {
+            Ok(Ok(done)) => Ok(done),
+            Ok(Err(_)) => Err(stuck(UNANSWERED, String::from("Fleet is stopping, so the Job browser was let go."))),
             Err(_) => {
-                self.job_browser().withdraw(&id);
-                return Err(stuck(UNANSWERED, String::from(UNANSWERED_SAID)));
+                self.job_browser().withdraw(id);
+                Err(stuck(UNANSWERED, String::from(UNANSWERED_SAID)))
             }
-        };
-        match done {
-            Ok(answer) => Ok(cut(answer)),
-            Err(BrowserError::NotFound) => Err(refused(TARGET_NOT_FOUND, not_found(&act))),
-            Err(BrowserError::TimedOut) => Err(refused(TIMED_OUT, timed_out(&act))),
-            Err(BrowserError::Failed { why }) => Err(refused(FAILED, format!("The Job browser could not do that: {}", why.trim()))),
         }
     }
 
@@ -281,6 +366,8 @@ where
                 }
                 BrowserAct::Evaluate { expression }
             }
+            // Fleet's own, with a ticket it issued.
+            act @ (BrowserAct::TypeSecret { .. } | BrowserAct::SetCookie { .. }) => act,
         })
     }
 
@@ -508,7 +595,7 @@ fn described(target: &WalkTarget) -> String {
 
 fn not_found(act: &BrowserAct) -> String {
     let target = match act {
-        BrowserAct::Click { target } | BrowserAct::Type { target, .. } => Some(target),
+        BrowserAct::Click { target } | BrowserAct::Type { target, .. } | BrowserAct::TypeSecret { target, .. } => Some(target),
         BrowserAct::WaitFor { target, .. } => target.as_ref(),
         _ => None,
     };

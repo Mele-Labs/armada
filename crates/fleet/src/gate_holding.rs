@@ -72,7 +72,7 @@ pub(crate) fn merge_unopened_text(store: &Store, id: &str) -> Option<String> {
     if group.gate.as_deref() != Some("merged") {
         return None;
     }
-    let held = store.attachments_of(&Holder::session(id)).unwrap_or_default();
+    let held = crate::session_host::replacing::held_healed(store, id).unwrap_or_default();
     let on_the_way = if group.own_job {
         crate::gate_merges::handed_pulls(store, &held).iter().any(|one| one.group == group.id && crate::gate_merges::open(&one.row))
     } else {

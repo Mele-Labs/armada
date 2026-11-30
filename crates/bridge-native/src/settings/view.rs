@@ -37,9 +37,9 @@ const COLUMN_MIN: f32 = 420.;
 /// How wide a meter and a choice are drawn, so the figure typed, or the word picked, stays by its title.
 const CONTROL_W: f32 = 320.;
 
-/// Whether a setting is drawn as a meter. Limits draws its own figures, so it is left out.
+/// Whether a setting is drawn as a meter. Limits and Tuning draw their own figures, so they are left out.
 pub fn slides(one: &Setting) -> bool {
-    if super::limits::holds(one) {
+    if super::limits::holds(one) || super::placed::tuning_holds(one) {
         return false;
     }
     match one.kind {
@@ -992,6 +992,9 @@ impl SettingsOverlay {
         if let Some(entry) = shown.filter(|one| matches!(one.body, Body::Schema(["limits"]))) {
             return self.render_limits(entry, look, window, cx);
         }
+        if let Some(entry) = shown.filter(|one| one.body == Body::Tuning) {
+            return self.render_tuning(entry, look, window, cx);
+        }
         if let Some(entry) = shown.filter(|one| matches!(one.body, Body::Schema(_) | Body::Features)) {
             return self.schema_page(entry, look, window, cx);
         }
@@ -1009,6 +1012,9 @@ impl SettingsOverlay {
         }
         if let Some(entry) = shown.filter(|one| one.body == Body::Store) {
             return self.render_store(entry, look, window, cx);
+        }
+        if let Some(entry) = shown.filter(|one| one.body == Body::Operator) {
+            return self.render_operator(entry, look, window, cx);
         }
         if let Some(entry) = shown.filter(|one| one.body == Body::Account) {
             return self.render_account(entry, look, window, cx);
@@ -1035,7 +1041,7 @@ impl SettingsOverlay {
             }
             Some(Body::Layout) => cards.extend(self.render_layout(look, window, cx)),
             Some(Body::Ways) => cards.extend(self.render_ways(look, window, cx)),
-            Some(Body::Models | Body::Workflows | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
+            Some(Body::Models | Body::Workflows | Body::Tuning | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Operator | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
             Some(body @ Body::Mods(_)) => cards.extend(super::mods::page_of(body).and_then(|page| self.render_mods(page, look, window, cx))),
             None => {}
         }
@@ -1086,6 +1092,12 @@ impl SettingsOverlay {
             self.store_keys(cx);
         } else {
             self.store.reopen();
+        }
+        if self.shown(cx).is_some_and(|one| one.body == Body::Operator) {
+            self.operator_keys(cx);
+            self.read_operator(window, cx);
+        } else {
+            self.operator.reopen();
         }
         if self.shown(cx).is_some_and(|one| one.body == Body::Account) {
             self.read_account(window, cx);

@@ -452,7 +452,7 @@ async fn a_job_may_message_any_live_job_and_is_refused_an_ended_or_unknown_one()
         let fleet = Arc::clone(&rig.fleet);
         async move {
             let caller = at(from).expect("an address");
-            fleet.message_reach(caller, ipc::MessageTo { to, message: None }).await.expect("answered")
+            fleet.message_reach(caller, ipc::MessageTo { to, message: None, session_id: None }).await.expect("answered")
         }
     };
     let reach = |from: u16, to: &SessionId| reach_to(from, address_of(to.as_str()));
@@ -481,4 +481,56 @@ async fn a_job_may_message_any_live_job_and_is_refused_an_ended_or_unknown_one()
         ),
         allowed => panic!("an ended Job is refused, and was {allowed:?}"),
     }
+}
+
+#[tokio::test]
+async fn the_job_map_reads_the_children_by_band_with_the_wait_between_them() {
+    let rig = placing_rig();
+    let parent = rig.an_agent().await;
+    let held = rig.started("Held").await;
+    let waiting = rig.waiting_on(&parent, "Waiting").await;
+    let running = rig.started("Running").await;
+    rig.begun(&running).await;
+
+    let map = Arc::clone(&rig.fleet).get_job_map(parent.clone()).await.expect("a map");
+    let seen: Vec<(&str, ipc::JobMapBand, ipc::JobMapState, Option<u32>)> =
+        map.nodes.iter().map(|one| (one.id.as_str(), one.band, one.state, one.order)).collect();
+    assert_eq!(
+        seen,
+        [
+            (held.as_str(), ipc::JobMapBand::Next, ipc::JobMapState::Held, Some(1)),
+            (waiting.as_str(), ipc::JobMapBand::Next, ipc::JobMapState::Queued, Some(2)),
+            (running.as_str(), ipc::JobMapBand::Now, ipc::JobMapState::Working, None),
+        ]
+    );
+    let [edge] = &map.edges[..] else { panic!("one edge: {:?}", map.edges) };
+    assert_eq!((edge.from.as_str(), edge.to.as_str(), edge.condition.clone(), edge.met), (parent.as_str(), waiting.as_str(), StartCondition::PrLands, false));
+    assert!(map.nodes.iter().all(|one| one.parent == parent));
+
+    let nobody = Arc::clone(&rig.fleet).get_job_map(SessionId::carried("nobody")).await;
+    assert!(matches!(nobody, Err(Refusal::NotFound(_))));
+}
+
+#[tokio::test]
+async fn a_child_that_moves_tells_the_job_above_it_to_read_its_map_again() {
+    let rig = placing_rig();
+    let parent = rig.an_agent().await;
+    let told: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let heard = Arc::clone(&told);
+    rig.fleet.events().tap(move |event| {
+        if let ipc::Event::JobMapChanged(moved) = event {
+            heard.lock().unwrap().push(moved.session_id.as_str().to_string());
+        }
+    });
+    crate::job_map::keep_the_job_maps(Arc::clone(&rig.fleet));
+    let child = rig.started("Child").await;
+    rig.begun(&child).await;
+    for _ in 0..500 {
+        if told.lock().unwrap().iter().any(|one| one == parent.as_str()) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(told.lock().unwrap().iter().any(|one| one == parent.as_str()), "the parent was told: {:?}", told.lock().unwrap());
+    assert!(!told.lock().unwrap().iter().any(|one| one == child.as_str()), "the child started nothing, so its own map did not move");
 }

@@ -41,6 +41,11 @@ const MEDIA_DELAY = 800;
 const MEDIA_ADDRESS = "/fixture-media/";
 const typeOfMedia = (file: string) => (file.endsWith(".mp4") ? "video/mp4" : "image/jpeg");
 
+/** Every state's picture of a prototype, as the fixture server sends it. */
+const PROTOTYPE_PICTURE = "landscape.jpg";
+const prototypeKey = (id: string, url: URL) =>
+  `${id} ${url.searchParams.get("artifact") ?? ""} ${url.searchParams.get("part") ?? ""}`;
+
 /** What the fixture was sent, oldest first, for a test to read. */
 export type Posted = {
   path: string;
@@ -112,6 +117,12 @@ export function answer(
         return json(mac.usage);
       case "/api/models":
         return json(mac.models);
+      case "/api/features": {
+        const library = mac.features?.[url.searchParams.get("project") ?? ""];
+        return library === undefined
+          ? said(404, "No project has that id on this Mac.")
+          : json(library);
+      }
       case "/api/sessions/one": {
         const thread = mac.threads[id];
         if (thread === undefined) return said(404, "No Job has that id on this Mac.");
@@ -131,6 +142,10 @@ export function answer(
               }
             : {}),
         });
+      }
+      case "/api/sessions/job_map": {
+        const map = mac.maps?.[id];
+        return map === undefined ? said(404, "No Job has that id on this Mac.") : json(map);
       }
       case "/api/sessions/kept_styles": {
         const styles = mac.kept[url.searchParams.get("hash") ?? ""];
@@ -198,6 +213,30 @@ export function answer(
           type: "text/html",
           body: sealedPage(revision),
         };
+      }
+      case "/api/sessions/artifacts/prototype": {
+        const answers = mac.prototypes?.[prototypeKey(id, url)];
+        if (answers === undefined || answers.length === 0)
+          return json(
+            {
+              code: "fleet.artifact_not_held",
+              message: "that Job holds no such prototype",
+            },
+            422,
+          );
+        return json(answers.length > 1 ? answers.shift() : answers[0]);
+      }
+      case "/api/sessions/artifacts/prototype/picture": {
+        const drawn = mac.prototypes?.[prototypeKey(id, url)]?.[0];
+        return drawn?.drawn === "drawn" &&
+          drawn.states.some((one) => one.id === url.searchParams.get("state"))
+          ? {
+              status: 200,
+              type: typeOfMedia(PROTOTYPE_PICTURE),
+              body: "",
+              file: PROTOTYPE_PICTURE,
+            }
+          : said(404, "That prototype has no picture of that state.");
       }
       case "/api/sessions/thread":
         return mac.threads[id] === undefined

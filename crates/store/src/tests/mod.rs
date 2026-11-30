@@ -5,6 +5,7 @@
 
 mod corrupt;
 mod claims_told;
+mod check_sets;
 mod rows_from_newer;
 mod devices;
 mod job_shells;

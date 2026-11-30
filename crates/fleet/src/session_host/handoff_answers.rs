@@ -8,13 +8,12 @@
 //! rule (`usage_following.rs`) reads the ledger back: a Job's own answer wins over the setting for
 //! that Job.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
-use ipc::{AskedQuestion, HandoffBrief, HandoffPick, QuestionAnswer, SessionAskState, SessionRecord, SessionRow, SessionVoice, WaitingOption};
+use ipc::{AskedQuestion, HandoffBrief, HandoffPick, QuestionAnswer, SessionRecord, SessionRow, WaitingOption};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use crate::daemon::Fleet;
@@ -79,37 +78,9 @@ pub(crate) fn answered_later(questions: &[AskedQuestion], text: &str) -> Vec<Que
         .collect()
 }
 
-/// The questions of every ask that nobody answered in time, that was skipped, or that was kept
-/// (for a walk, or because nobody answered inside the hold), oldest first. A kept one outlasts what
-/// the person says; a skipped one is cleared by anything he says after it; a message answering them
-/// clears all. A question asked again later is left to the later ask. Bridge's `lapsedOf`
-/// (`classic-final:packages/screens/src/sessions-wire.ts`) is the same rule: keep the two in step.
+/// The questions that lapsed, oldest first, as [`super::lapsed_asks::lapsed_asks`] reads them.
 pub(crate) fn lapsed_question(rows: &[SessionRow]) -> Option<Vec<AskedQuestion>> {
-    let mut said = false;
-    let mut later = BTreeSet::new();
-    let mut lapsed: Vec<AskedQuestion> = Vec::new();
-    for row in rows.iter().rev() {
-        match row {
-            SessionRow::Message { from: SessionVoice::You, text, .. } => {
-                if text.starts_with(ANSWERED_LATER) {
-                    break;
-                }
-                said = true;
-            }
-            SessionRow::Ask { ask, state, .. } if !ask.questions.is_empty() => {
-                let kept = *state == SessionAskState::Kept
-                    || (!said && matches!(state, SessionAskState::Unanswered | SessionAskState::Refused));
-                for asked in &ask.questions {
-                    if kept && !later.contains(&asked.question) {
-                        lapsed.push(asked.clone());
-                    }
-                    later.insert(asked.question.clone());
-                }
-            }
-            _ => {}
-        }
-    }
-    lapsed.reverse();
+    let lapsed: Vec<AskedQuestion> = super::lapsed_asks::lapsed_asks(rows).into_iter().map(|one| one.asked).collect();
     (!lapsed.is_empty()).then_some(lapsed)
 }
 

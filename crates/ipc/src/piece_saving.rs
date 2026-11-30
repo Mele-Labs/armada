@@ -46,7 +46,7 @@ pub struct AutonomyToSave {
     #[serde(default = "everywhere")]
     pub scope: PieceScope,
     /// A kind of act (`tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`,
-    /// `tell_agent`, `run_command` or `run_agent`) to `acts`, `asks` or `off`.
+    /// `tell_agent`, `run_command`, `run_agent` or `run_review_tools`) to `acts`, `asks` or `off`.
     pub defaults: BTreeMap<String, String>,
 }
 

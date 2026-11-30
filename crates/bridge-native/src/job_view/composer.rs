@@ -229,6 +229,9 @@ pub(super) struct Catalog {
     pub models_asked: bool,
     pub issues: HashMap<String, Vec<ipc::TrackedIssue>>,
     pub issues_asked: HashSet<String>,
+    /// Each project's features, by project id, as `@` offers them, and the projects asked for.
+    pub features: HashMap<String, Vec<super::offer::Featured>>,
+    pub features_asked: HashSet<String>,
     /// The last file search answered, and the query it answered.
     pub files: Option<(String, Vec<String>)>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
@@ -1540,6 +1543,11 @@ impl JobView {
         let popup = self.composer.popup.as_ref().map(|popup| popup.view.clone());
         let needs = self.render_needs(id, window.viewport_size().height, cx);
         let risen = needs.is_some() && self.needs_up(id, cx);
+        // The Operator's box is outlined in the hue of the Operator his words go to, Bridge's own where Fleet decides whose.
+        let operator_edge = self.is_beside(id).then(|| {
+            let hue = self.beside.as_ref().and_then(|beside| beside.to.as_ref()).map_or_else(|| crate::operator::hue::Hue::own(look), |who| who.hue);
+            if focused { hue.ink } else { hue.edge }
+        });
         div()
             .flex_none()
             .flex()
@@ -1585,13 +1593,16 @@ impl JobView {
                             .flex_col()
                             .rounded(look.length(token::RADIUS_LG))
                             .border(look.length(token::BORDER_WIDTH))
-                            .border_color(look.color(if needs.is_some() {
-                                token::STEP_WAITING
-                            } else if focused {
-                                token::BORDER_DEFAULT
-                            } else {
-                                token::BORDER_SUBTLE
-                            }))
+                            .border_color(match operator_edge {
+                                Some(edge) if needs.is_none() => edge,
+                                _ => look.color(if needs.is_some() {
+                                    token::STEP_WAITING
+                                } else if focused {
+                                    token::BORDER_DEFAULT
+                                } else {
+                                    token::BORDER_SUBTLE
+                                }),
+                            })
                             // The band is the frame's top edge; a drawn one would cross the panel risen over it.
                             .when(needs.is_some(), |frame| frame.border_t(gpui::px(0.)))
                             .when(risen, |frame| frame.rounded_t(gpui::px(0.)))

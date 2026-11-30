@@ -352,6 +352,17 @@ impl Processes for ProcessHost {
                 .map_err(|why| why.to_string())?,
             false => hosted,
         };
+        // A Job's rust-analyzer stops compiling on save; the Operator has no slot to compile in.
+        let hosted = match start.operator.is_none() && adapters::quiet_analyzer::official_enabled(&self.home) {
+            true => {
+                let quiet = adapters::quiet_analyzer::written_in(&crate::runtime::support_dir(&self.home))
+                    .map_err(|why| format!("the quiet rust-analyzer plugin was not written: {why}"))?;
+                hosted
+                    .quieting_rust_analyzer(&quiet.to_string_lossy())
+                    .map_err(|why| why.to_string())?
+            }
+            false => hosted,
+        };
         let launch = self
             .agent
             .render_hosted_session(&hosted)

@@ -186,6 +186,7 @@ The phone asks once more for an address when one lapses, and the video keeps its
 | A video | A video the Job showed, played in the thread, with its place kept | `GET /api/sessions/shown/address?session_id=&path=`, signed, then `GET /shown/<ticket>`, unsigned |
 | A document | A revision the Job kept of its page, as text | `GET /api/sessions/shown?session_id=&path=`, `path` one its record's `revisions` names |
 | This Mac | The name its dot's tooltip and the menu give it: the first label of its address, or its host name | `GET /api/machine` |
+| A project's features | What `@` in a Job's message box offers after the other Jobs: the features of the Job's project, each with its area. A project the phone does not share is asked as one that does not exist | `GET /api/features?project=` |
 
 > **Rule (12 Nov, changed 15 Nov).** The phone sees Jobs in a project he shares, Jobs in no project, and Jobs held from another Mac, which only a shared project sends.
 > A Job in an unshared project is answered on every route as a Job that does not exist, and is in no list, stream or push.
@@ -261,6 +262,14 @@ A proposed workflow change is a draft whose card also offers Dismiss, the second
 A document also opens at its own page, read by the same reader Bridge uses, with Approve and Send back under it.
 A `held_child` is an ask that opens the Job it names, which opens as its start card, and a `fleet_call` is an ask that dismisses it.
 A `walk` and a `window_ask` are a line at the thread's end saying to open it on the Mac, with no answer box, since each points at a page the phone cannot show.
+
+**Only the Job's first ask stands as a card**, as on the Mac ([What he needs first](session/waiting-on-the-person.md#what-he-needs-first)).
+The asks are the cards at the thread's foot that an item stands for: a build to try, an artifact that asks, a question, a command to run, a draft and the plan's changes.
+They go in the item's `order`, and one with no place follows in the order Fleet listed it, so a Mac that sends none keeps its list's order.
+The card heads with its steps: the ask now as a chip in the waiting hue with its kind's glyph, the next, and how many more.
+Under them stand the question and, where the item has one, its `why`, then the ask's own card.
+See all draws the rest in the same order, each answerable as on its own, and answering the first brings the next onto the card.
+A `held_child`, a `fleet_call`, a walk and a `window_ask` keep their own places, and a sketch or document answered from its card in the thread is not one of them.
 
 **A 409 is read by its code.** Fleet's `fleet.sketch_redrawn` and `fleet.document_revised` say the page changed since he read it.
 The phone reads the Job again, shows the new drawing or revision and says the Job changed it, and an answer refused with any other code shows Fleet's own message.

@@ -21,6 +21,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod operator;
+pub mod operator_settings;
 pub mod project_filter;
 pub mod stage;
 pub mod stand_in;
@@ -77,6 +78,9 @@ pub enum Verb {
     /// The wheel turned over the element of this role and name, this many points at a time, until the
     /// target is drawn: for a target whose place below the fold changes with the window's width.
     WheelTo(&'static str, &'static str, i32),
+    /// The wheel turned over the element of this role and name until the target's top stands near that element's
+    /// top, or the element can scroll no further: for a group head that leads its page at any width.
+    Lead(&'static str, &'static str),
     /// A press on the first word of the last element of this role and name drawn, before the target is
     /// ringed: for a link inside words, which carries no label of its own.
     PressStart(&'static str, &'static str),
@@ -792,8 +796,8 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::JobsInApp,
         scenario: "asks-answered",
         steps: &[
-            press_on("Both questions answered from the sheet: each answer is his own card at the thread's foot", "row", "Fix the merge line freshness chip", "region", "You picked: Which colour does the stale chip take?"),
-            step("His words alone answer the second", Verb::Look, "region", "You answered: Where does the chip show how far behind it is?"),
+            press_on("Open the Job; what runs in the background stands at the thread's foot", "row", "Fix the merge line freshness chip", "region", "In the background"),
+            step("Up the thread, both questions answered from the sheet: each answer is his own card, and his words alone answer the second", Verb::WheelTo("region", "Thread", -120), "region", "You answered: Where does the chip show how far behind it is?"),
         ],
     },
     Walk {
@@ -809,7 +813,7 @@ pub static WALKS: &[Walk] = &[
             press_on("Review all opens the sheet on it", "button", "Review all", "dialog", "Review"),
             press_on("Ask for changes opens the box in the bar: the composer's own box", "button", "Ask for changes", "textbox", "Ask for changes"),
             step("A picture pasted into the box is attached above the words", Verb::Answer("sheet-paste-picture"), "group", "Attached"),
-            step("@ lists the Jobs and files to tag", Verb::Typed("Shorter, as the brief says @"), "list", "Tag a Job or a file"),
+            step("@ lists the Jobs, features and files to tag", Verb::Typed("Shorter, as the brief says @"), "list", "Tag a Job, a feature or a file"),
             step("Enter tags the first in the words; ⌘↵ would send the words, the tag and the picture together", Verb::Key("enter"), "textbox", "Ask for changes"),
             part("A settled pick opened in the sheet", Screen::Jobs, "artifact-parts-answered", "row", "Edit the merge line"),
             press_on("Every ask of the artifact is answered", "row", "Edit the merge line", "status", "Step bar for Jobs: Approved"),
@@ -1315,11 +1319,11 @@ pub static WALKS: &[Walk] = &[
             press_on("Plan: each group with its mark, and its tasks under it", "menuitem", "Plan", "list", "Plan"),
             press_on("Groups start folded, as in Armada Classic. A press opens one", "button", "Chip reads the stale state", "list", "Plan"),
             press_on("+ again", "button", "Add tab: Done", "menuitem", "Changes"),
-            press_on("Changes: the pull request's files as a diff. A file with no patch says why", "menuitem", "Changes", "combobox", "Changes from"),
-            press_on("Changes from lists each pull request the Job opened, then those of a Job it started", "combobox", "Changes from", "menuitemcheckbox", "#3391 Merge line tooltip says how far behind"),
-            press_on("Another pull request", "menuitemcheckbox", "#3391 Merge line tooltip says how far behind", "combobox", "Changes from"),
+            press_on("Changes: the Job's branch against the base, edits not yet committed included", "menuitem", "Changes", "combobox", "Changes from"),
+            press_on("Changes from lists the branch, each pull request the Job opened, then those of a Job it started", "combobox", "Changes from", "menuitemcheckbox", "#3391 Merge line tooltip says how far behind"),
+            press_on("A pull request's files as the forge has them. A file with no patch says why", "menuitemcheckbox", "#3391 Merge line tooltip says how far behind", "combobox", "Changes from"),
             press_on("+ again", "button", "Add tab: Done", "menuitem", "Files"),
-            press_on("Files: the repository's files as a tree", "menuitem", "Files", "searchbox", "Search files"),
+            press_on("Files: every file in the Job's worktree as a tree", "menuitem", "Files", "searchbox", "Search files"),
             press_on("A press opens a folder", "treeitem", "src", "treeitem", "job_view"),
             press_on("And the one in it", "treeitem", "job_view", "treeitem", "Open crates/bridge-native/src/job_view/head.rs"),
             press_on("A file opens read-only beside the Job", "treeitem", "Open crates/bridge-native/src/job_view/head.rs", "tab", "Job column: head.rs"),
@@ -1584,17 +1588,17 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "subagent",
         steps: &[
-            press_on("A subagent that came back stands in the thread with how it ended and how long it took", "row", "Brief a reviewer", "button", "Subagent Review the merge line change, finished"),
-            step("One cut off carries the stopped mark, so it never reads as finished", Verb::Look, "button", "Subagent Find the merge line's callers, cut off"),
+            press_on("One cut off carries the stopped mark, so it never reads as finished", "row", "Brief a reviewer", "button", "Subagent Find the merge line's callers, cut off"),
+            step("Up the thread, a subagent that came back stands with how it ended and how long it took", Verb::WheelTo("region", "Thread", -120), "button", "Subagent Review the merge line change, finished"),
             press_on("A press opens its own thread as a tab beside the Job's: what it was asked, its calls and what it said", "button", "Subagent Review the merge line change, finished", "tab", "Job tab: Review the merge line change"),
             step("At the top of the tab, its type and the model it ran on", Verb::Look, "label", "Sonnet 5.5"),
             step("Beside them, how full its context was; the pointer on it gives the tokens", Verb::Hover, "img", "Context 31%"),
             step("Esc shuts the tab and the keys go back", Verb::Key("escape"), "button", "Subagent Review the merge line change, finished"),
             press_on("One still running opens the same way, and its thread reads again while it works", "button", "Subagent Check the stale chip's contrast, running", "tab", "Job tab: Check the stale chip's contrast"),
-            step("Esc shuts it", Verb::Key("escape"), "button", "1 subagent running"),
-            step("The card at the foot lists the subagents running", Verb::Open("button", "1 subagent running"), "button", "Subagent Check the stale chip's contrast"),
-            press_on("A press on one opens its thread too", "button", "Subagent Check the stale chip's contrast", "tab", "Job tab: Check the stale chip's contrast"),
-            step("Esc shuts it", Verb::Key("escape"), "button", "1 subagent running"),
+            step("Esc shuts it", Verb::Key("escape"), "region", "In the background"),
+            step("What runs past the line stands in its own section, a row for each with a Stop that ends only it", Verb::Look, "button", "Stop Check the stale chip's contrast"),
+            press_on("A press on the row's name opens its thread too", "button", "Subagent Check the stale chip's contrast", "tab", "Job tab: Check the stale chip's contrast"),
+            step("Esc shuts it", Verb::Key("escape"), "region", "In the background"),
         ],
     },
     Walk {
@@ -1603,8 +1607,8 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "thread-subagents",
         steps: &[
-            press_on("A Job at work whose agent sent a finished subagent more work. The card at the foot says it is running", "row", "Run the native rebuild", "button", "1 subagent running"),
-            step("The card opens on it", Verb::Open("button", "1 subagent running"), "button", "Subagent Build Needs you take A"),
+            press_on("A Job at work whose agent sent a finished subagent more work. The section under the line says it is running", "row", "Run the native rebuild", "button", "Stop Build Needs you take A"),
+            step("Its row names it, and a press opens its thread", Verb::Look, "button", "Subagent Build Needs you take A"),
             step("Up the thread, the row that first started it reads running again, timed from the message", Verb::WheelTo("region", "Thread", -200), "button", "Subagent Build Needs you take A, running"),
             step("The one that finished stays finished", Verb::Look, "button", "Subagent Build the context handoff card, finished"),
             press_on("The Subagents tab lists it too", "button", "Add tab: Done", "menuitem", "Subagents"),
@@ -2798,7 +2802,7 @@ pub static WALKS: &[Walk] = &[
             step("Read it opens the plan in the review sheet, where it is read whole", Verb::Open("button", "Read it"), "dialog", "Review"),
             step("The plan says what each group gives; the groups stay behind Details", Verb::Look, "button", "Details"),
             step("The Judge's notes stand under the part of the plan they are about", Verb::Key("pageup"), "group", "Finding: Nothing says what the chip shows when the branch has no upstream"),
-            step("The second note rises from under the subagents card", Verb::Wheel("region", "Thread", 250), "group", "Finding: The tooltip names a figure no row carries yet"),
+            step("The second note rises into view", Verb::Wheel("region", "Thread", 250), "group", "Finding: The tooltip names a figure no row carries yet"),
             step("A press on a note gives it the keys", Verb::Press, "group", "Finding: The tooltip names a figure no row carries yet"),
             step("J moves to the next note", Verb::Key("j"), "group", "Finding: behind_by counts commits on a branch with no merge base as zero"),
             step("K moves back", Verb::Key("k"), "group", "Finding: The tooltip names a figure no row carries yet"),
@@ -2823,7 +2827,7 @@ pub static WALKS: &[Walk] = &[
             step("Words selected in a draft are picked", Verb::Select("group", "Words draft:dra-034"), "group", "Words draft:dra-034"),
             step("Shift+F10 on them offers Edit and Add note", Verb::Key("shift-f10"), "menuitem", "Add note"),
             step("Add note opens the note box with the words quoted", Verb::Open("menuitem", "Add note"), "textbox", "What should change?"),
-            step("Down to the draft's keys, from under the subagents card", Verb::Wheel("region", "Thread", 150), "article", "Draft: Comment on #3290"),
+            step("Down to the draft's keys, into view", Verb::Wheel("region", "Thread", 150), "article", "Draft: Comment on #3290"),
             step("Cancel puts the note away", Verb::OpenIn("Draft: Comment on #3290", "Cancel"), "group", "Words draft:dra-034"),
             step("Back up to the draft's keys", Verb::Wheel("region", "Thread", -150), "article", "Draft: Comment on #3290"),
             step("Edit opens the draft's own words in a box", Verb::OpenIn("Draft: Comment on #3290", "Edit"), "textbox", "Draft text"),
@@ -2832,7 +2836,7 @@ pub static WALKS: &[Walk] = &[
             step("Page down reads the drafts after it", Verb::Key("pagedown"), "region", "Thread"),
             step("Down to the workflow draft", Verb::Wheel("region", "Thread", 400), "article", "Workflow: Workflow quick-fix"),
             step("A workflow draft is dismissed from its own row", Verb::OpenIn("Workflow: Workflow quick-fix", "Dismiss"), "status", "Dismissed"),
-            step("Down to the next draft's keys, from under the subagents card", Verb::Wheel("region", "Thread", 200), "article", "Draft: Comment on #3294"),
+            step("Down to the next draft's keys, into view", Verb::Wheel("region", "Thread", 200), "article", "Draft: Comment on #3294"),
             step("Approve on a draft settles it as it stands", Verb::OpenIn("Draft: Comment on #3294", "Approve"), "status", "Approved"),
             step("Page down reads on", Verb::Key("pagedown"), "region", "Thread"),
             step("Ask for changes opens a box for what to send back", Verb::OpenIn("Draft: Comment on #3295", "Ask for changes"), "textbox", "What should change?"),
@@ -2844,7 +2848,6 @@ pub static WALKS: &[Walk] = &[
             press_on("A press on the card puts the keys in the thread", "article", "Draft: Comment on #3295", "article", "Draft: Comment on #3295"),
             step("Home goes to the start of the thread", Verb::Key("home"), "region", "Thread"),
             step("Older items are read from Fleet by a press, or as the top comes near", Verb::Look, "button", "Show earlier"),
-            step("Subagents running stay at the foot of the view while the thread is up", Verb::Look, "button", "1 subagent running"),
             step("The Plan chip says a plan waits below the words in view", Verb::Look, "button", "Plan"),
             step("A press on it goes to the plan", Verb::Open("button", "Plan"), "region", "Thread"),
             step("Home goes back to the start", Verb::Key("home"), "button", "Show earlier"),
@@ -3122,8 +3125,12 @@ pub static WALKS: &[Walk] = &[
             step("It lists the repository's issues and pull requests", Verb::Look, "list", "Tag an issue or pull request"),
             step("Enter makes it one chip in the text", Verb::Key("enter"), "textbox", "Message"),
             step("An at sign", Verb::Type("@nat"), "textbox", "Message"),
-            step("It lists the other Jobs, then files", Verb::Look, "list", "Tag a Job or a file"),
+            step("It lists the other Jobs, then files", Verb::Look, "list", "Tag a Job, a feature or a file"),
             step("Enter makes the Job a chip too", Verb::Key("enter"), "textbox", "Message"),
+            step("An at sign alone", Verb::Typed("@"), "textbox", "Message"),
+            step("It lists the Jobs, then the project's features, each with its area beside it", Verb::Look, "list", "Tag a Job, a feature or a file"),
+            step("A word narrows the list to the one feature whose title, area or slug holds it", Verb::Typed("snooze"), "list", "Tag a Job, a feature or a file"),
+            step("Enter makes the feature a chip", Verb::Key("enter"), "textbox", "Message"),
             step("Shift+Enter puts a new line in the box; Enter alone sends", Verb::Key("shift-enter"), "textbox", "Message"),
             step("A draft of two lines", Verb::Typed("and a second line"), "textbox", "Message"),
             step("A line behind > is drawn as a quote", Verb::Keys(&["shift-enter", ">", "space", "h", "e", "l", "d"]), "textbox", "Message"),
@@ -3564,7 +3571,7 @@ pub static WALKS: &[Walk] = &[
             step("Back down to the newest", Verb::Wheel("region", "Thread", 4000), "region", "Thread"),
             step("The Job's first ask is a card in the thread, with its options and Answer in words", Verb::WheelTo("region", "Thread", -120), "article", "Question: Which colour does the stale chip take?"),
             step("The question keeps the thread's column, lined up with the box", Verb::Fits("group", "Message box"), "article", "Question: Which colour does the stale chip take?"),
-            step("Up to the plan: it asks after the question, so here it is one line", Verb::WheelTo("region", "Thread", -120), "button", "Plan to approve"),
+            step("Up to the plan: it asks after the question, so here it is one line", Verb::WheelTo("region", "Thread", -60), "button", "Plan to approve"),
             step("A press on its line opens it in the review sheet", Verb::Open("button", "Plan to approve"), "dialog", "Review"),
             step("Esc shuts the sheet", Verb::Key("escape"), "button", "Needs you"),
             step("Back to the thread's top", Verb::Wheel("region", "Thread", -4000), "region", "Thread"),
@@ -3604,7 +3611,7 @@ pub static WALKS: &[Walk] = &[
             step("A press on an option answers it in place, and the next question takes its card", Verb::OpenIn("Question: Which colour does the stale chip take?", "Amber"), "article", "Question: Where does the chip show how far behind it is?"),
             step("The next question is answered the same way", Verb::OpenIn("Question: Where does the chip show how far behind it is?", "In the tooltip"), "region", "Thread"),
             step("Both answered, neither has a card left", Verb::Absent("article", "Question: Where does the chip show how far behind it is?"), "region", "Thread"),
-            step("A press in the thread gives it the keys", Verb::Press, "region", "Thread"),
+            step("A press in the thread gives it the keys", Verb::PressStart("region", "Thread"), "region", "Thread"),
             step("Down the thread, the plan is the first ask now, on the card with Read it", Verb::WheelTo("region", "Thread", 120), "button", "Read it"),
             step("Page up reads back", Verb::Key("pageup"), "region", "Thread"),
             step("The wheel goes to the start of the thread", Verb::WheelTo("region", "Thread", -600), "button", "Show earlier"),
@@ -3790,6 +3797,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::STEPS,
     },
     Walk {
+        name: operator_settings::NAME,
+        title: "Settings › Operator: every project's, then one project's own",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: operator_settings::STEPS,
+    },
+    Walk {
         name: crate::settings::walk::NO_FUNNEL,
         title: "Settings › Macs on a Mac without Tailscale Funnel",
         screen: Screen::Settings,
@@ -3837,6 +3851,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "jobs-many",
         steps: crate::settings::walk::LIMITS_STEPS,
+    },
+    Walk {
+        name: crate::settings::walk::TUNING,
+        title: "Settings › Tuning",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::TUNING_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_CLAIM,
@@ -3938,6 +3959,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "jobs-many",
         steps: crate::settings::walk::LANES_ADD_STEPS,
+    },
+    Walk {
+        name: crate::settings::walk::REVIEW_RULE,
+        title: "Review tools that run on every pull request",
+        screen: Screen::Settings,
+        scenario: "pr-checks",
+        steps: crate::settings::walk::REVIEW_RULE_STEPS,
     },
     Walk {
         name: crate::settings::walk::LEARNED_LINKS,
@@ -4280,6 +4308,25 @@ pub static WALKS: &[Walk] = &[
             step("The exception and the frame it faulted in", Verb::Look, "status", "EXC_BAD_ACCESS (SIGSEGV), KERN_INVALID_ADDRESS at 0x0000000000000010, WTF::Detail::CallableWrapper<-[WKContentRuleListStore removeContentRuleListForIdentifier:completionHandler:]::$_4, void, std::__1::error_code>::call(std::__1::error_code) in WebKit"),
             step("The Job gets macOS's report", Verb::Look, "list", "The Job gets"),
             step("Esc is Later: the panel goes", Verb::Key("escape"), "tab", "Job column: Artifacts"),
+        ],
+    },
+    Walk {
+        name: "job-map",
+        title: "Jobs below a Job: one surface that folds to a line, in four situations, and the Child Jobs tab",
+        screen: Screen::JobsInApp,
+        scenario: "job-workflow",
+        steps: &[
+            press_on("A Job that started others: one raised line under its header, with who asks you and a dot for each Job", "row", "Move the review sheet into its own pane", "button", "Jobs it started, folded"),
+            press_on("Two running, one asking you, two queued with what they wait on, two planned, one done: a press on the line opens it downward", "button", "Jobs it started, folded", "button", "Answer Environments"),
+            step("Tab reaches each box, and the arrow keys move between them", Verb::Key("tab"), "button", "Environments, asks you"),
+            press_on("A press on the line folds it again", "button", "Jobs it started, open", "button", "Jobs it started, folded"),
+            press_on("The right column's + offers Child Jobs", "button", "Add tab: Done", "menuitem", "Child Jobs"),
+            press_on("The tab draws the same map in one column", "menuitem", "Child Jobs", "group", "Child Jobs"),
+            press_on("One stuck, one paused with Resume, one held on its start card, one merged, one that ended with nothing to land", "row", "Draw the child rows, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Resume Backoff tuning"),
+            press_on("A cap of three: three running and one queued behind a Job that has not landed", "row", "Fix the child row count, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Redirect rules, queued"),
+            press_on("Only done Jobs: the card is the Done rows alone", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Tax table, merged"),
+            step("A Job that another Job started carries a second line under its own card: Started by, with who asks and its own dot ringed", Verb::Look, "button", "Started by Move the review sheet into its own pane, folded"),
+            press_on("A press opens the Jobs its starter started, with this Job's box marked and its dot ringed", "button", "Started by Move the review sheet into its own pane, folded", "status", "This Job"),
         ],
     },
 ];

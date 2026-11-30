@@ -201,6 +201,13 @@ export type WaitingSource =
   | "agent"
   /** Fleet: the agent's question card is open. */
   | "ask_card"
+  /**
+   * Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+   * read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+   * text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+   * `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+   */
+  | "lapsed_ask"
   /** Fleet: a walk window the session showed has not been approved. */
   | "walk"
   /** Fleet: a permission card is open. */
@@ -421,7 +428,27 @@ export type WaitingSource =
    * away, and `Not yet` (choice 1), which keeps it open until the orchestrator next calls `all_done`. **Neither sends
    * the agent a word.** Dismissing it is refused. Listed only while the Job is live. Since 27 Nov 2026.
    */
-  | "goal_met";
+  | "goal_met"
+  /**
+   * Fleet: a send of the Job's named a command secret of a Requests environment whose commands the
+   * person has not allowed as they read now. Kept in the store, never the agent's: id
+   * `secret_commands:<n>`, text `Allow the commands <environment>'s secrets run?`, an `answer` act whose
+   * `target` is the id, and exactly two options, `Allow` (choice 0), whose description lists each
+   * command, and `Refuse` (choice 1). The agent is told either answer. `Allow` stands until a command
+   * changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
+   * is live. Since 30 Nov 2026.
+   */
+  | "secret_commands"
+  /**
+   * Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+   * Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+   * Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+   * <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+   * options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+   * account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+   * 30 Nov 2026.
+   */
+  | "account_sign_in";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -692,11 +719,41 @@ export type RunningKind =
  */
 export type RunningWork = {
   kind: RunningKind;
+  /**
+   * The agent's own id for it: the subagent's agent id or the background task's id. What
+   * `stop_running` names.
+   */
+  id: string;
+  /**
+   * The process running a background command, where Fleet found the one writing the task's
+   * output. Absent for a subagent, and where none was found.
+   */
+  pid?: number;
   /** What it is: the subagent's description or the task's own title, else its target. */
   what: string;
   /** When it began. */
   since: Instant;
 };
+
+/** `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`. */
+export type StopRunning = {
+  session_id: SessionId;
+  /** A `RunningWork.id` of the Job's record. */
+  id: string;
+};
+
+/** What `stop_running` did. */
+export type RunningStopped =
+  /** Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds. */
+  | {
+      how: "ended";
+      pid: number;
+      command: string;
+    }
+  /** Fleet asked the Job's agent to stop it, as only the agent can stop a subagent. */
+  | {
+      how: "asked";
+    };
 
 /**
  * What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never

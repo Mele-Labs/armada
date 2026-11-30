@@ -1,5 +1,5 @@
 //! Sub project, a tab of an orchestrator's column, put in front once the Job is seen to orchestrate one. Its head is the goal a
-//! line each and Ungroup; its body is the Job's children as Child Jobs draws them, a press on one opening it.
+//! line each and Ungroup; its body is the job map of the Job's children, the card Child Jobs draws, a press on one opening it.
 //! `docs/concepts/feature-catalog.md`, *Sub projects*.
 
 use std::borrow::Cow;
@@ -127,12 +127,12 @@ mod tests {
         assert!(matches!(offer_sub_project(&closed), Cow::Borrowed(_)) && !tree::has_kind(&closed, KIND), "closed, it stays closed");
     }
 
-    /// The Job that started a child, orchestrating a sub project of two lines: its tab draws the goal a line each, the child as a
-    /// row and Ungroup, and Ungroup drops the sub project.
+    /// The Job that started a child, orchestrating a sub project of two lines: its tab draws the goal a line each, the Jobs as
+    /// the job map and Ungroup, and Ungroup drops the sub project.
     #[gpui::test]
     fn the_tab_draws_the_goal_the_jobs_and_ungroup_and_ungroup_drops_the_sub_project(cx: &mut gpui::TestAppContext) {
         use super::super::column_strip::tests::drawn::{fresh, opened};
-        use super::super::parts_fold::{drawn, drawn_like};
+        use super::super::parts_fold::drawn;
         let (view, cx) = opened(cx, "mock-19");
         let list = view.read_with(cx, |view, _| view.list.clone());
         let sub = ipc::SubProject {
@@ -150,7 +150,7 @@ mod tests {
         view.update_in(cx, |view, _, cx| view.open_kind(KIND, cx));
         fresh(cx);
         assert!(drawn(cx, Role::ListItem, "Rows from Fleet") && drawn(cx, Role::ListItem, "The phone reads them"), "a line each, the empty one left out");
-        assert_eq!(drawn_like(cx, Role::Button, "Deliver the child tab").len(), 1, "the child is a row");
+        assert!(drawn(cx, Role::Group, "Child Jobs") && drawn(cx, Role::Button, "Deliver the child tab, working"), "the Jobs are the map Child Jobs draws");
         let at = cx
             .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, "Ungroup").map(|one| one.bounds.center()))
             .expect("Ungroup is drawn");

@@ -441,6 +441,7 @@ impl SessionRow {
             | SessionRow::Linked { at, .. }
             | SessionRow::Waiter { at, .. }
             | SessionRow::Check { at, .. }
+            | SessionRow::PrChecks { at, .. }
             | SessionRow::Ran { at, .. }
             | SessionRow::Requested { at, .. }
             | SessionRow::Saved { at, .. }

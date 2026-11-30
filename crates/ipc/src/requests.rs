@@ -288,9 +288,42 @@ pub struct RequestCollection {
 pub enum RequestVariable {
     Plain { name: String, value: String },
     Secret { name: String },
+    /// A secret Fleet reads by running `command` at the moment of use, and never keeps.
+    Command { name: String, command: SecretCommand },
 }
 
-/// A variable as a file spells it: `{ name, value }`, or `{ name, secret = true }`.
+impl RequestVariable {
+    pub fn name(&self) -> &str {
+        match self {
+            RequestVariable::Plain { name, .. }
+            | RequestVariable::Secret { name }
+            | RequestVariable::Command { name, .. } => name,
+        }
+    }
+}
+
+/// What Fleet runs to read a command secret's value: the printed line is the value. **Runs only
+/// once the person has allowed the environment's commands**, and again after one of them changes.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SecretCommand {
+    /// A command line, run in the person's login shell. Spelled `command`.
+    Shell(String),
+    /// A 1Password `op://` reference, read with its own reader. Spelled `op`.
+    Op(String),
+}
+
+impl SecretCommand {
+    /// What Fleet runs, as the person is shown it when asked to allow it.
+    pub fn shown(&self) -> String {
+        match self {
+            SecretCommand::Shell(command) => command.clone(),
+            SecretCommand::Op(reference) => format!("op read {reference}"),
+        }
+    }
+}
+
+/// A variable as a file spells it: `{ name, value }`, `{ name, secret = true }`, or a command
+/// secret `{ name, secret = true, command = "…" }` or `{ name, secret = true, op = "op://…" }`.
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct VariableAsWritten {
@@ -299,12 +332,50 @@ struct VariableAsWritten {
     secret: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op: Option<String>,
+}
+
+impl VariableAsWritten {
+    fn plain(name: String, value: Option<String>, secret: bool) -> VariableAsWritten {
+        VariableAsWritten { name, secret, value, command: None, op: None }
+    }
+
+    fn command(name: String, command: SecretCommand) -> VariableAsWritten {
+        let (shell, op) = match command {
+            SecretCommand::Shell(command) => (Some(command), None),
+            SecretCommand::Op(reference) => (None, Some(reference)),
+        };
+        VariableAsWritten { name, secret: true, value: None, command: shell, op }
+    }
+
+    /// The command it names, where it names one: never with a `value`, and one of `command` and `op`.
+    fn secret_command(&self) -> Result<Option<SecretCommand>, String> {
+        let name = &self.name;
+        match (&self.command, &self.op) {
+            (None, None) => Ok(None),
+            (Some(_), Some(_)) => Err(format!("`{name}` names both `command` and `op`: keep one")),
+            _ if !self.secret => Err(format!("`{name}` runs a command, so it is `secret = true`")),
+            _ if self.value.is_some() => Err(format!("`{name}` runs a command, so it has no `value`")),
+            (Some(command), None) if command.trim().is_empty() => Err(format!("`{name}`'s command is blank")),
+            (Some(command), None) => Ok(Some(SecretCommand::Shell(command.clone()))),
+            (None, Some(reference)) if !reference.starts_with("op://") => {
+                Err(format!("`{name}`'s `op` is an `op://` reference"))
+            }
+            (None, Some(reference)) => Ok(Some(SecretCommand::Op(reference.clone()))),
+        }
+    }
 }
 
 impl TryFrom<VariableAsWritten> for RequestVariable {
     type Error = String;
 
     fn try_from(written: VariableAsWritten) -> Result<RequestVariable, String> {
+        if let Some(command) = written.secret_command()? {
+            return Ok(RequestVariable::Command { name: written.name, command });
+        }
         let name = written.name;
         match (written.secret, written.value) {
             (false, Some(value)) => Ok(RequestVariable::Plain { name, value }),
@@ -324,21 +395,128 @@ impl TryFrom<VariableAsWritten> for RequestVariable {
 impl From<RequestVariable> for VariableAsWritten {
     fn from(variable: RequestVariable) -> VariableAsWritten {
         match variable {
-            RequestVariable::Plain { name, value } => {
-                VariableAsWritten { name, secret: false, value: Some(value) }
-            }
-            RequestVariable::Secret { name } => VariableAsWritten { name, secret: true, value: None },
+            RequestVariable::Plain { name, value } => VariableAsWritten::plain(name, Some(value), false),
+            RequestVariable::Secret { name } => VariableAsWritten::plain(name, None, true),
+            RequestVariable::Command { name, command } => VariableAsWritten::command(name, command),
         }
     }
 }
 
-/// A named set of variables, as a file keeps it.
+/// A web address a round's cases open, and how Set up reads the version it runs.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnvironmentSite {
+    pub name: String,
+    /// An `http` or `https` address. May hold `{{name}}`s.
+    pub url: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<VersionCheck>,
+}
+
+/// How the version a site runs is read: an address answering it, or a command printing it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum VersionCheck {
+    /// `{ url, pick? }`: `pick` is a JSONPath into the answer, absent where the body is the version.
+    Url {
+        url: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pick: Option<String>,
+    },
+    /// `{ command }`: the line it prints is the version.
+    Command { command: String },
+}
+
+/// A test account a round signs in with. **Its password is a secret variable of the same
+/// environment, by name**, so a request and a browser case read the one secret.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TestAccount {
+    pub name: String,
+    pub username: String,
+    /// A secret variable's name: a Keychain secret or a command secret.
+    pub password: String,
+    /// The site it signs in at, by name. Absent, any of the environment's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    /// A secret variable's name holding its authenticator seed, base32 as an authenticator app is
+    /// given it. Fleet makes each code from it. Absent: it signs in with no code.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
+    /// How Fleet signs it in. **Absent: the person signs it in once**, in its own browser profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<SignInMethod>,
+}
+
+/// How Fleet signs a test account in. `docs/concepts/requests.md`, *Signing in*.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+pub enum SignInMethod {
+    /// `{ form }`: the sign-in page's address. Fleet types the username, the password and the
+    /// code into the form it shows, and through an SSO provider's own pages after it. A page at
+    /// this address later says the session ended.
+    Form { form: String },
+    /// `{ api, cookie, page? }`: Fleet posts `{ "username", "password" }` as JSON to `api` and puts
+    /// the cookie named `cookie` it answers into the profile. `page`, the sign-in page's address,
+    /// tells Fleet when the session ended.
+    Api {
+        api: String,
+        cookie: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        page: Option<String>,
+    },
+}
+
+impl SignInMethod {
+    /// The address a page lands on once the session ended, where the method names one.
+    pub fn page(&self) -> Option<&str> {
+        match self {
+            SignInMethod::Form { form } => Some(form),
+            SignInMethod::Api { page, .. } => page.as_deref(),
+        }
+    }
+}
+
+/// Where the agent searches logs for evidence: a command that prints them, or a file.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum LogSource {
+    Command { command: String },
+    File { file: String },
+}
+
+/// A script or command an agent may run against the environment, **each run asking the person first**.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AllowedCommand {
+    pub name: String,
+    pub command: String,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// A named set of variables, as a file keeps it, and what a UAT round reaches through it: by hand
+/// `[[environment.site]]`, `[[environment.account]]`, `[environment.log]`, `[[environment.allowed]]`
+/// and `production = true`, each absent where it holds nothing.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestEnvironment {
     pub name: String,
+    /// Marked production: never a round's environment.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub production: bool,
     #[serde(default)]
     pub variables: Vec<RequestVariable>,
+    #[serde(default, rename = "site", skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<EnvironmentSite>,
+    #[serde(default, rename = "account", skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<TestAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<LogSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<AllowedCommand>,
 }
 
 /// The requests file whole, at either place. By hand it reads `[[collection]]`,
@@ -360,17 +538,21 @@ impl Default for RequestsFile {
     }
 }
 
-/// A variable as Fleet answers it: a plain one's value, or whether a secret's is kept. **There is
-/// no field for a secret's value.**
+/// A variable as Fleet answers it: a plain one's value, whether a secret's is kept, or what a
+/// command secret runs. **There is no field for a secret's value.**
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "VariableAsRead", into = "VariableAsRead")]
 pub enum VariableRead {
     Plain { name: String, value: String },
     /// `set` says the Keychain holds a value for it.
     Secret { name: String, set: bool },
+    /// A secret Fleet reads by running a command. **`command` is absent through the agent's door**,
+    /// so an agent never learns what to run to read it.
+    Command { name: String, command: Option<SecretCommand> },
 }
 
-/// `{ name, secret: false, value }` or `{ name, secret: true, set }`: serde cannot tag on a bool.
+/// `{ name, secret: false, value }`, `{ name, secret: true, set }`, or a command secret
+/// `{ name, secret: true, runs: true, command? | op? }`: serde cannot tag on a bool.
 #[derive(Clone, Serialize, Deserialize)]
 struct VariableAsRead {
     name: String,
@@ -379,6 +561,12 @@ struct VariableAsRead {
     value: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     set: Option<bool>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    runs: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    op: Option<String>,
 }
 
 impl TryFrom<VariableAsRead> for VariableRead {
@@ -386,6 +574,18 @@ impl TryFrom<VariableAsRead> for VariableRead {
 
     fn try_from(read: VariableAsRead) -> Result<VariableRead, String> {
         let name = read.name;
+        if read.runs {
+            let command = match (read.command, read.op) {
+                (Some(command), None) => Some(SecretCommand::Shell(command)),
+                (None, Some(reference)) => Some(SecretCommand::Op(reference)),
+                (None, None) => None,
+                (Some(_), Some(_)) => return Err(format!("`{name}` carries both `command` and `op`")),
+            };
+            return match (read.secret, read.value, read.set) {
+                (true, None, None) => Ok(VariableRead::Command { name, command }),
+                _ => Err(format!("`{name}` runs a command, so it is secret and carries no `value` or `set`")),
+            };
+        }
         match (read.secret, read.value, read.set) {
             (false, Some(value), None) => Ok(VariableRead::Plain { name, value }),
             (true, None, Some(set)) => Ok(VariableRead::Secret { name, set }),
@@ -397,23 +597,46 @@ impl TryFrom<VariableAsRead> for VariableRead {
 
 impl From<VariableRead> for VariableAsRead {
     fn from(variable: VariableRead) -> VariableAsRead {
+        let empty = |name: String, secret: bool| VariableAsRead {
+            name,
+            secret,
+            value: None,
+            set: None,
+            runs: false,
+            command: None,
+            op: None,
+        };
         match variable {
-            VariableRead::Plain { name, value } => {
-                VariableAsRead { name, secret: false, value: Some(value), set: None }
-            }
-            VariableRead::Secret { name, set } => {
-                VariableAsRead { name, secret: true, value: None, set: Some(set) }
+            VariableRead::Plain { name, value } => VariableAsRead { value: Some(value), ..empty(name, false) },
+            VariableRead::Secret { name, set } => VariableAsRead { set: Some(set), ..empty(name, true) },
+            VariableRead::Command { name, command } => {
+                let (command, op) = match command {
+                    Some(SecretCommand::Shell(command)) => (Some(command), None),
+                    Some(SecretCommand::Op(reference)) => (None, Some(reference)),
+                    None => (None, None),
+                };
+                VariableAsRead { runs: true, command, op, ..empty(name, true) }
             }
         }
     }
 }
 
-/// A named set of variables, as Fleet answers it. A server's is `server:<name>` and holds
-/// [`SERVER_BASE_VARIABLE`] alone.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A named set of variables, as Fleet answers it, with the parts a round reaches through it as the
+/// file keeps them. A server's is `server:<name>` and holds [`SERVER_BASE_VARIABLE`] alone.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RequestEnvironmentRead {
     pub name: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub production: bool,
     pub variables: Vec<VariableRead>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<EnvironmentSite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<TestAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<LogSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<AllowedCommand>,
 }
 
 /// Where a collection or environment is kept.
@@ -463,12 +686,14 @@ pub struct Requests {
 }
 
 /// A variable as Bridge writes it. **A secret's `value` goes once, toward Fleet**, which keeps it
-/// in the Keychain; a secret written with none keeps the one already kept.
+/// in the Keychain; a secret written with none keeps the one already kept. A command secret carries
+/// its command and never a value.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "VariableAsWritten", into = "VariableWritten")]
 pub enum VariableWrite {
     Plain { name: String, value: String },
     Secret { name: String, value: Option<String> },
+    Command { name: String, command: SecretCommand },
 }
 
 /// Written by hand so a log line or a panic cannot print a value, a plain one's included.
@@ -479,24 +704,33 @@ impl std::fmt::Debug for VariableWrite {
             VariableWrite::Secret { name, value } => {
                 ("Secret", name, value.as_ref().map(|_| "[hidden]"))
             }
+            VariableWrite::Command { name, .. } => ("Command", name, None),
         };
         formatter.debug_struct(kind).field("name", name).field("value", &value).finish()
     }
 }
 
-/// `{ name, secret, value? }` as Bridge sends it. Spelled with `secret` always, as the read is.
+/// `{ name, secret, value?, command?, op? }` as Bridge sends it. Spelled with `secret` always, as
+/// the read is.
 #[derive(Clone, Serialize)]
 struct VariableWritten {
     name: String,
     secret: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     value: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    command: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    op: Option<String>,
 }
 
 impl TryFrom<VariableAsWritten> for VariableWrite {
     type Error = String;
 
     fn try_from(written: VariableAsWritten) -> Result<VariableWrite, String> {
+        if let Some(command) = written.secret_command()? {
+            return Ok(VariableWrite::Command { name: written.name, command });
+        }
         let name = written.name;
         match (written.secret, written.value) {
             (false, Some(value)) => Ok(VariableWrite::Plain { name, value }),
@@ -510,20 +744,36 @@ impl From<VariableWrite> for VariableWritten {
     fn from(variable: VariableWrite) -> VariableWritten {
         match variable {
             VariableWrite::Plain { name, value } => {
-                VariableWritten { name, secret: false, value: Some(value) }
+                VariableWritten { name, secret: false, value: Some(value), command: None, op: None }
             }
-            VariableWrite::Secret { name, value } => VariableWritten { name, secret: true, value },
+            VariableWrite::Secret { name, value } => {
+                VariableWritten { name, secret: true, value, command: None, op: None }
+            }
+            VariableWrite::Command { name, command } => {
+                let VariableAsWritten { command, op, .. } = VariableAsWritten::command(name.clone(), command);
+                VariableWritten { name, secret: true, value: None, command, op }
+            }
         }
     }
 }
 
-/// A named set of variables, as Bridge writes it whole.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A named set of variables, as Bridge writes it whole, with the parts a round reaches through it.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RequestEnvironmentWrite {
     pub name: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub production: bool,
     #[serde(default)]
     pub variables: Vec<VariableWrite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<EnvironmentSite>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub accounts: Vec<TestAccount>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub log: Option<LogSource>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub allowed: Vec<AllowedCommand>,
 }
 
 /// `save_request_collection`: one collection whole, into the person's own file.

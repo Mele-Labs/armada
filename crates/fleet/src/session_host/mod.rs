@@ -12,10 +12,12 @@ pub(crate) mod account;
 pub(crate) mod activity;
 pub(crate) mod after;
 mod agent_starting;
+mod branch_patch;
 mod commanding;
 mod annotating;
 mod build_turns;
 mod note_resolving;
+mod check_marking;
 pub(crate) mod asking;
 mod backgrounding;
 mod tailing;
@@ -39,6 +41,7 @@ pub(crate) mod draft_page;
 mod artifact_for;
 pub(crate) mod artifact_parts;
 mod prototyping;
+pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
 mod answering_items;
@@ -49,6 +52,7 @@ pub(crate) mod page_measure;
 pub(crate) mod page_words;
 mod margin;
 mod margin_agent;
+mod margin_plan;
 pub(crate) mod margin_rounds;
 mod page_actions;
 mod page_votes;
@@ -78,6 +82,7 @@ mod gate;
 mod job_of_its_own;
 mod job_piece_keeping;
 mod handing;
+mod carrying;
 pub(crate) mod handoff_answers;
 pub(crate) mod replacing;
 pub(crate) mod linking;
@@ -116,11 +121,14 @@ pub(crate) mod fleet_calls;
 pub(crate) mod needs_you;
 pub(crate) mod to_review;
 pub(crate) mod rule_asks;
+pub(crate) mod secret_command_asks;
+pub(crate) mod account_sign_in_asks;
 pub(crate) mod stopping;
 pub(crate) mod planning;
 mod places;
 mod process;
 pub(crate) mod processes;
+mod running_stop;
 mod system;
 pub(crate) mod proposing;
 pub mod queueing;
@@ -157,6 +165,7 @@ pub(crate) mod readiness;
 pub(crate) mod walking;
 pub(crate) mod pre_pr;
 pub(crate) mod walk_asks;
+pub(crate) mod window_port;
 pub(crate) mod run_macs;
 pub(crate) mod step_skipping;
 pub(crate) mod job_copying;
@@ -185,8 +194,9 @@ pub const SHIPPED_QUIET_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 pub struct Hosts {
     processes: Arc<dyn Processes>,
     quiet: Duration,
-    /// How long a running turn may be heard nothing from before the Session reads as stuck.
-    stuck_after: Mutex<Duration>,
+    /// What a test plants in place of `timeouts.turnStuckMinutes`, so it need not outlive a minute.
+    #[cfg(test)]
+    stuck_after: Mutex<Option<Duration>>,
     /// The Sessions last published as stuck, so a Session that goes quiet, or is heard from again, is
     /// published when it does and not only when something else moves. Memory only.
     stuck: Mutex<std::collections::HashSet<String>>,
@@ -255,7 +265,8 @@ impl Hosts {
         Hosts {
             processes,
             quiet,
-            stuck_after: Mutex::new(standing::STUCK_AFTER),
+            #[cfg(test)]
+            stuck_after: Mutex::new(None),
             stuck: Mutex::new(std::collections::HashSet::new()),
             scene_watch: Mutex::new(None),
             stops_owed: stopping::Owed::default(),
@@ -314,10 +325,12 @@ impl Hosts {
     /// Where a test plants the bound a running turn is stuck past, so it need not outlive ten minutes.
     #[cfg(test)]
     pub(crate) fn plant_stuck_after(&self, stuck_after: Duration) {
-        *self.stuck_after.lock().expect("held across no panic") = stuck_after;
+        *self.stuck_after.lock().expect("held across no panic") = Some(stuck_after);
     }
 
-    pub(crate) fn stuck_after(&self) -> Duration {
+    /// The bound a test planted, if one did. Without it `Fleet::stuck_after` reads the setting.
+    #[cfg(test)]
+    pub(crate) fn planted_stuck_after(&self) -> Option<Duration> {
         *self.stuck_after.lock().expect("held across no panic")
     }
 
@@ -574,7 +587,8 @@ pub(crate) struct State {
     /// `allowed_folders` are.
     pub allowed_kinds: Vec<crate::auto_gate::KindAllowed>,
     pub last_active: Instant,
-    /// A tune arrived while a turn was running: end the process after it.
+    /// A restart onto what the Job names is owed: end the process once its turn is over and nothing
+    /// it left running works.
     pub restart_after_turn: bool,
     /// Where the process runs, so a lease is told from the main checkout.
     pub directory: String,

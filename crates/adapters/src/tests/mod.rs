@@ -119,6 +119,7 @@ mod taught_tracker;
 mod taught_tracker_http;
 mod taught_tracker_links;
 mod taught_tracker_mcp;
+mod taught_tracker_shortcut;
 mod tool_install;
 mod tracker_reads_only;
 mod tracker_writes;

@@ -296,6 +296,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/usage", get(crate::sessions::get_session_usage::<D>))
         .route("/sessions/system", get(crate::sessions::get_session_system::<D>))
         .route("/sessions/stop_process", post(crate::sessions::stop_process::<D>))
+        .route("/sessions/stop_running", post(crate::sessions::stop_running::<D>))
         .route("/usage/summary", get(crate::sessions::get_usage_summary::<D>))
         .route("/usage/spent", get(crate::sessions::get_usage_spent::<D>))
         .route("/usage/waste", get(crate::sessions::get_usage_waste::<D>))
@@ -348,6 +349,9 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/browser/wait_for", post(crate::browsing::browser_wait_for::<D>))
         .route("/sessions/browser/evaluate", post(crate::browsing::browser_evaluate::<D>))
         .route("/sessions/browser/answer", post(crate::browsing::answer_browser_request::<D>))
+        .route("/sessions/browser/sign_in", post(crate::browsing::sign_in::<D>))
+        .route("/sessions/browser/secret", post(crate::browsing::take_browser_secret::<D>))
+        .route("/sessions/browser/sign_ins", get(crate::browsing::get_sign_ins::<D>))
         .route("/sessions/browser/ask", post(crate::browsing::raise_browser_ask::<D>))
         .route("/sessions/browser/ask/end", post(crate::browsing::end_browser_ask::<D>))
         .route(
@@ -453,6 +457,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/ask_held", post(crate::sessions::ask_held::<D>))
         .route("/sessions/withdraw_held", post(crate::sessions::withdraw_held::<D>))
         .route("/sessions/settle_clash", post(crate::sessions::settle_clash::<D>))
+        .route("/sessions/message_job", post(crate::sessions::message_job::<D>))
         .route("/operator/cards", post(crate::sessions::raise_card::<D>))
         .route("/operator/cards/revise", post(crate::sessions::revise_card::<D>))
         .route("/operator/cards/settle", post(crate::sessions::settle_card::<D>))
@@ -469,6 +474,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             "/sessions/pull_request_note_resolved",
             post(crate::sessions::resolve_pull_request_note::<D>),
         )
+        .route("/sessions/check_findings", post(crate::sessions::mark_check_finding::<D>))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting::<D>),
@@ -598,6 +604,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             post(crate::sessions::start_another_session::<D>),
         )
         .route("/sessions/started", get(crate::sessions::list_started_sessions::<D>))
+        .route("/sessions/job_map", get(crate::sessions::get_job_map::<D>))
         .route("/sessions/command_started", post(crate::sessions::command_started_sessions::<D>))
         .route(
             "/sessions/change_waiting",
@@ -767,7 +774,11 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route(
             "/sessions/artifacts/prototype",
-            post(crate::hosted_sessions::show_prototype::<D>),
+            post(crate::hosted_sessions::show_prototype::<D>).get(crate::hosted_sessions::get_prototype_pictures::<D>),
+        )
+        .route(
+            "/sessions/artifacts/prototype/picture",
+            get(crate::hosted_sessions::get_prototype_picture::<D>),
         )
         .route(
             "/sessions/artifacts/part/answer",
@@ -866,6 +877,10 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route(
             "/sessions/repository_file",
             get(crate::hosted_sessions::get_repository_file::<D>),
+        )
+        .route(
+            "/sessions/branch_patch",
+            get(crate::hosted_sessions::get_session_branch_patch::<D>),
         )
         .route(
             "/sessions/file",
@@ -981,6 +996,12 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/features/pictures/add", post(crate::features::add_feature_picture::<D>))
         .route("/features/pictures/remove", post(crate::features::remove_feature_picture::<D>))
         .route("/features/picture", get(crate::features::get_feature_picture::<D>))
+        .route("/features/test_cases", get(crate::features::list_test_cases::<D>))
+        .route("/features/test_case", get(crate::features::get_test_case::<D>))
+        .route("/features/test_cases/draft", post(crate::features::draft_test_cases::<D>))
+        .route("/features/test_cases/import", post(crate::features::import_test_cases::<D>))
+        .route("/features/test_cases/write", post(crate::features::write_test_case::<D>))
+        .route("/features/test_cases/confirm", post(crate::features::confirm_test_case::<D>))
         .route("/features/upsert", post(crate::features::upsert_features::<D>))
         .route("/features/retire", post(crate::features::answer_retire::<D>))
         .route("/features/docs/check", post(crate::features::check_docs::<D>))

@@ -39,6 +39,8 @@ impl Group {
 pub enum Body {
     /// settings.json sections drawn from Fleet's schema, by section id (`limits`, `token-use`).
     Schema(&'static [&'static str]),
+    /// Every number and flag no other page places, as tiles (`tuning.rs`, `placed.rs`).
+    Tuning,
     /// The Features section, then the folders a Job's card always allows or blocks (`ReachFoldersSettings`).
     Features,
     /// One switch per repository for the connectors on his account (`tokens.connectorsOff`).
@@ -71,6 +73,9 @@ pub enum Body {
     Mods(Option<ipc::ModKind>),
     /// The judge types a project sees: Armada's, his own in Kit, and the repository's (`judges.rs`).
     Judges,
+    /// The project's own Operator: its switch, name, accent, role, tools, where it asks, style, model and prompt, each
+    /// with a preview beside it (`operator.rs`).
+    Operator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +99,7 @@ pub enum Side {
 /// A page goes under the project picked where a project layer can set anything it holds: a value of
 /// `ValuesSet`, the project's share switch, or a workflow (a project's own workflows come with #3505).
 pub fn side(entry: &Entry) -> Side {
-    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store);
+    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store | Body::Operator);
     if project {
         Side::Project
     } else {
@@ -161,6 +166,12 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "operator", "tracker", "issues", "linear", "beads", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },
+    Section {
+        id: "operator",
+        label: "Operator",
+        palette: "Project Operator",
+        words: &["Operator", "name", "accent", "colour", "color", "role", "partner", "dispatcher", "reviewer", "tools", "merge", "cards", "chat", "model", "effort", "output style", "prompt", "project"],
+    },
 ];
 
 /// Every entry this build draws, in Classic's order within each group.
@@ -168,6 +179,7 @@ pub const ENTRIES: &[Entry] = &[
     page("values:pull-requests", "Pull requests", Group::Project, Body::Values(super::project::Page::PullRequests), "git-merge", RUNNING),
     page("values:starting-jobs", "Starting Jobs", Group::Project, Body::Values(super::project::Page::StartingJobs), "play", SUCCESS),
     page("values:look", "Look", Group::Project, Body::Values(super::project::Page::Look), "layers", REVIEW),
+    page("project:operator", "Operator", Group::Project, Body::Operator, "bot", token::OPERATOR),
     page("project:claims-store", "Claims store", Group::Project, Body::Store, "database", DELIVERY),
     page("project:shared", "Other Macs", Group::Project, Body::Shared, "globe", RUNNING),
     page("kit:workflows", "Workflows", Group::Kit, Body::Workflows, "git-branch", DELIVERY),
@@ -176,6 +188,7 @@ pub const ENTRIES: &[Entry] = &[
     page("kit:judges", "Judges", Group::Kit, Body::Judges, "scale", REVIEW),
     page("kit:harness", "Harness", Group::Kit, Body::Schema(&["harness"]), "cpu", ESCALATED),
     page("fleet:limits", "Limits", Group::Fleet, Body::Schema(&["limits"]), "gauge", FAILED),
+    page("fleet:tuning", "Tuning", Group::Fleet, Body::Tuning, "sliders-horizontal", ESCALATED),
     page("fleet:timeouts", "Timeouts", Group::Fleet, Body::Schema(&["timeouts"]), "hourglass", FAILED),
     page("fleet:retention", "Retention", Group::Fleet, Body::Schema(&["retention"]), "archive", DELIVERY),
     page("fleet:plan", "Plan", Group::Fleet, Body::Schema(&["plan"]), "calendar", REVIEW),
@@ -238,9 +251,9 @@ pub fn drawn(setting: &Setting) -> bool {
     !matches!(setting.kind, SettingKind::Json) && !operators
 }
 
-/// The settings one schema section holds, in Fleet's order.
+/// The settings one schema section holds, in Fleet's order, less those Tuning draws.
 pub fn settings_in<'a>(list: &'a SettingsList, section: &str) -> Vec<&'a Setting> {
-    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section).collect()
+    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section && !super::placed::tuning_holds(one)).collect()
 }
 
 /// Whether `words` hold every word of `query`, case aside (`holds`, `kit-rows.ts`).
@@ -269,12 +282,18 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Motion => &["motion"],
         Body::Ways => &["ways"],
         Body::Judges => &["judges"],
+        Body::Operator => &["operator"],
         Body::Values(page) => &[page.section()],
-        Body::Repository | Body::Keyboard | Body::Workflows => &[],
+        Body::Repository | Body::Keyboard | Body::Workflows | Body::Tuning => &[],
     };
     let mut words = vec![entry.label.to_string()];
     if let Body::Keyboard = entry.body {
         words.push(super::keyboard::all_words());
+    }
+    if let (Body::Tuning, Some(list)) = (entry.body, list) {
+        for one in super::tuning::held(list) {
+            words.extend([one.title.clone(), one.key.clone(), one.description.clone(), one.section.clone()]);
+        }
     }
     for id in sections {
         if let Some(section) = SECTIONS.iter().find(|one| one.id == *id) {
@@ -335,7 +354,7 @@ mod tests {
     fn a_search_finds_an_entry_by_its_name_its_words_or_a_setting_it_holds() {
         let list = list();
         let ids = |query: &str| visible(query, Some(&list)).iter().map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids("timeouts"), ["fleet:timeouts"]);
+        assert_eq!(ids("timeouts"), ["fleet:tuning", "fleet:timeouts"], "Tuning holds timeouts keys no page places");
         assert!(ids("drones").contains(&"fleet:limits"), "a setting's title finds its entry");
         assert!(ids("limits.memorySparePercent").contains(&"fleet:limits"), "a key finds it too");
         assert!(ids("ghostty").contains(&"bridge:terminal"), "a section's own words");
@@ -347,12 +366,12 @@ mod tests {
     #[test]
     fn the_projects_pages_are_those_a_project_layer_sets_and_this_mac_holds_the_rest_in_order() {
         let ids = |side_of: Side| ENTRIES.iter().filter(|one| side(one) == side_of).map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:claims-store", "project:shared", "kit:workflows"]);
+        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:operator", "project:claims-store", "project:shared", "kit:workflows"]);
         let mac = ids(Side::Mac);
         assert_eq!(
             mac,
             [
-                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
+                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:tuning", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
                 "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
                 "bridge:terminal", "bridge:links",
             ],
@@ -360,6 +379,19 @@ mod tests {
         );
         let all: Vec<&str> = ENTRIES.iter().map(|one| one.id).collect();
         assert_eq!(drawn_order(&ENTRIES.iter().collect::<Vec<_>>()).iter().map(|one| one.id).collect::<Vec<_>>().len(), all.len(), "no page is dropped");
+    }
+
+    #[test]
+    fn the_operator_page_sits_under_the_project_picked_after_look() {
+        let operator = entry("project:operator").expect("an Operator page");
+        assert_eq!(side(operator), Side::Project, "it holds the project's own Operator");
+        let order: Vec<&str> = drawn_order(&ENTRIES.iter().collect::<Vec<_>>()).iter().map(|one| one.id).collect();
+        let at = |id: &str| order.iter().position(|one| *one == id).expect("listed");
+        assert_eq!(at("project:operator"), at("values:look") + 1, "right after Look");
+        let list = list();
+        for word in ["accent", "dispatcher", "output style", "merge"] {
+            assert!(visible(word, Some(&list)).iter().any(|one| one.id == "project:operator"), "{word} finds it");
+        }
     }
 
     #[test]

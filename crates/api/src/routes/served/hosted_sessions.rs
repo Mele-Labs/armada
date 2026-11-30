@@ -196,6 +196,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/artifacts/prototype",
     },
     Route {
+        operation: "get_prototype_pictures",
+        method: "GET",
+        path: "/sessions/artifacts/prototype",
+    },
+    Route {
+        operation: "get_prototype_picture",
+        method: "GET",
+        path: "/sessions/artifacts/prototype/picture",
+    },
+    Route {
         operation: "answer_part",
         method: "POST",
         path: "/sessions/artifacts/part/answer",
@@ -347,6 +357,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/repository_file",
     },
     Route {
+        operation: "get_session_branch_patch",
+        method: "GET",
+        path: "/sessions/branch_patch",
+    },
+    Route {
         operation: "get_session_file",
         method: "GET",
         path: "/sessions/file",
@@ -421,6 +436,11 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "list_started_sessions",
         method: "GET",
         path: "/sessions/started",
+    },
+    Route {
+        operation: "get_job_map",
+        method: "GET",
+        path: "/sessions/job_map",
     },
     Route {
         operation: "command_started_sessions",

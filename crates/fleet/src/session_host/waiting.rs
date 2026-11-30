@@ -62,7 +62,7 @@ use crate::session_host::approval_items::artifact_asks_refusal;
 use crate::session_host::asking_in_window::WINDOW_ASK_PREFIX;
 use crate::session_host::drafting::{self, DRAFT_PREFIX, FIXED_NOT_A_DRAFT};
 use crate::session_host::handoff_answers::{self, lapsed_question, HANDOFF_PREFIX};
-use crate::session_host::lapsed_asks::{lapsed_item_refusal, repeats_lapsed};
+use crate::session_host::lapsed_asks::{lapsed_asks, lapsed_item_refusal, repeats_lapsed, LapsedOne};
 use crate::session_host::look_asks::{look_ask_of, look_item_refusal, pull_of, OwnChange};
 use crate::session_host::merge_waits::{merge_item_refusal, merge_wait_of, merging_of};
 use crate::session_host::run_macs::{on_settled, KnownMac};
@@ -171,6 +171,10 @@ pub(crate) struct WaitingReads {
     held_children: Vec<super::agent_starting::HeldChild>,
     /// The acts its rules planned that wait on the owner.
     rule_acts: Vec<store::KeptRuleAct>,
+    /// The commands a Requests environment's secrets run, asked of him from its sends.
+    secret_commands: Vec<store::KeptSecretCommands>,
+    /// The test accounts it asked him to sign in once, until he answers.
+    sign_in_asks: Vec<store::KeptSignIn>,
     /// The asks it made the Operator that stand on its Needs you, or in Your turn.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
@@ -253,6 +257,8 @@ pub(crate) fn waiting_reads(
         ready_changes: store.ready_workflow_change_ids()?,
         held_children: super::agent_starting::held_children(store, &session.id)?,
         rule_acts: store.rule_acts_asking(&session.id)?,
+        secret_commands: store.secret_command_asks(&session.id)?,
+        sign_in_asks: store.sign_in_asks(&session.id)?,
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
@@ -503,7 +509,7 @@ where
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, sign_in_asks, job_asks, clashes, ready, offered, order, goal } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -573,6 +579,11 @@ where
                 let labels: Vec<&str> = one.options.iter().map(|option| option.label.as_str()).collect();
                 one.source != WaitingSource::Agent || !repeats_lapsed(&one.text, &labels, &lapsed)
             });
+        }
+        // A question nobody answered in time is his still, so it is an item: a list that reads only `waiting_for`,
+        // his phone's To review among them, would lose it. Read from the rows, never kept.
+        if !ended {
+            items.extend(lapsed_asks(&rows).iter().map(LapsedOne::item));
         }
         // The harness's own permission prompt in a terminal. Only the terminal can answer it, so its
         // one act opens the Session and it offers nothing to choose.
@@ -674,7 +685,7 @@ where
         let (standing, resting) = if ended || paused {
             (ipc::SessionStanding::Idle, ipc::SessionStanding::Idle)
         } else {
-            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.hosts().stuck_after()), checks_running);
+            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.stuck_after()), checks_running);
             let background = attachments.iter().any(|one| one.kind == super::backgrounding::KIND && one.state == ipc::AttachmentState::Standing);
             (super::standing::beside_the_turn(resting, background), resting)
         };
@@ -748,6 +759,10 @@ where
             // An act a lifecycle rule planned that is his to say first, while the Job is live.
             if !ended {
                 items.extend(super::rule_asks::rule_act_items(&rule_acts).into_iter().filter(|one| !dismissed.contains(&one.id)));
+                // Whether the commands its sends need may run, until he allows or refuses them.
+                items.extend(super::secret_command_asks::secret_command_items(&secret_commands));
+                // A test account he signs in once, until he says he did or skips it.
+                items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
                 // What it asked the Operator, once it is on his Needs you or in Your turn.
                 // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
@@ -867,6 +882,7 @@ where
                     one.source,
                     WaitingSource::Agent
                         | WaitingSource::AskCard
+                        | WaitingSource::LapsedAsk
                         | WaitingSource::Walk
                         | WaitingSource::Permission
                         | WaitingSource::WindowAsk
@@ -1450,6 +1466,12 @@ where
                 }
                 self.drop_answered(&id, &item.id, None).await
             }
+            // Read from the rows: the message is what clears it, so there is nothing to drop.
+            WaitingSource::LapsedAsk => {
+                let answer = [both.as_deref(), line].into_iter().flatten().collect::<Vec<_>>().join("\n");
+                let body = super::lapsed_asks::answer_line(&item.text, &answer);
+                self.send_known(terminal.then_some(session), message(body)).await
+            }
             // Fleet put his question back to him: his answer is the agent's to hear, and the item goes once it is sent.
             WaitingSource::OperatorUndone => {
                 let body = reply(&item.text, both.as_deref(), line);
@@ -1502,6 +1524,10 @@ where
             WaitingSource::SlotChoice => self.slot_chosen(&id, said.choice).await,
             // Fleet's, so the agent is told nothing: Do it carries the act out, Skip records it skipped.
             WaitingSource::RuleAct => self.rule_act_chosen(&id, &item.id, said.choice).await,
+            // Fleet's: his press allows or refuses the commands, and the agent is told which.
+            WaitingSource::SecretCommands => self.secret_commands_chosen(&id, &item.id, said.choice).await,
+            // Fleet's: his press says he signed the account in, or skips it, and the agent is told which.
+            WaitingSource::AccountSignIn => self.account_sign_in_chosen(&id, &item.id, said.choice).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
             WaitingSource::JobConflict | WaitingSource::JobHeld => self.job_ask_chosen(&id, &item.id, said.choice).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
@@ -1730,6 +1756,14 @@ where
         // Dismissing an act a rule planned is Skip: it is recorded skipped, and the agent is told nothing.
         if item.source == WaitingSource::RuleAct {
             self.rule_act_skipped(&id, &item.id).await?;
+        }
+        // Dismissing the commands a secret runs is Refuse, and the agent is told.
+        if item.source == WaitingSource::SecretCommands {
+            self.secret_commands_skipped(&id, &item.id).await?;
+        }
+        // Dismissing a test account's sign-in is Skip, and the agent is told.
+        if item.source == WaitingSource::AccountSignIn {
+            self.account_sign_in_skipped(&id, &item.id).await?;
         }
         // Settled on its row, as an answer settles it, so the thread says it was withdrawn.
         if item.source == WaitingSource::Draft {

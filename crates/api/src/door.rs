@@ -210,12 +210,19 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_held",
     "withdraw_held",
     "settle_clash",
+    // A message to another Job, which a Job in a repository with no `armada.yml` may send too.
+    "message_job",
     // The feature library a Job reads before it searches and writes into before it ends.
     "get_features_of_path",
     "get_feature_brief",
     "get_glossary",
     "write_feature_sections",
     "add_feature_picture",
+    "draft_test_cases",
+    "import_test_cases",
+    "list_test_cases",
+    "get_test_case",
+    "write_test_case",
     // The Job is placed by its connection, and the new one is held for its person to start.
     "start_another_session",
     // The Jobs it started are read and commanded the same way.
@@ -258,6 +265,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "browser_screenshot",
     "browser_wait_for",
     "browser_evaluate",
+    "sign_in",
+    "get_sign_ins",
     // The machine's mods, read inside no Manifest: a Mod Job in the mods folder makes them.
     "list_mods",
     "scaffold_mod",

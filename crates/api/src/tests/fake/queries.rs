@@ -508,6 +508,7 @@ impl Queries for FakeDaemon {
         _manifest_id: Option<ipc::ManifestId>,
         folders: bool,
         _root: Option<String>,
+        _session_id: Option<ipc::SessionId>,
     ) -> Result<FilesFound, Refusal> {
         let found = shapes::files_found(&query);
         Ok(match folders {

@@ -1,6 +1,6 @@
 //! What Fleet saw happen, one row per thing, for the Cockpit's timeline.
 //!
-//! **Append-only, and pruned on write** to [`KEPT_DAYS`], as `check_runs` is.
+//! **Append-only, and pruned on write** to `retention.timelineDays`, as `check_runs` is.
 //! The row is the fact as it read when it happened — the title included — so a
 //! Job forgotten since still has its history, and nothing here is edited.
 //!
@@ -12,9 +12,6 @@ use rusqlite::Row;
 
 use crate::error::{fault, WriteError};
 use crate::open::Store;
-
-/// How long a row is kept, counted from the one being written.
-const KEPT_DAYS: u32 = 30;
 
 /// One thing that happened, before the store numbers it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -64,7 +61,7 @@ pub struct TimelineWindow {
 
 impl Store {
     /// Keep one entry and answer its number, dropping what is older than
-    /// [`KEPT_DAYS`] before it.
+    /// [`Retention::timeline_days`](crate::Retention::timeline_days) before it.
     pub fn append_timeline(&mut self, entry: &TimelineEntry) -> Result<i64, WriteError> {
         let failed = |why| WriteError::Database(fault("appending to the timeline")(why));
         let kept = self.conn.transaction().map_err(failed)?;
@@ -97,7 +94,7 @@ impl Store {
         kept.execute(
             "DELETE FROM timeline_events
              WHERE at < strftime('%Y-%m-%dT%H:%M:%SZ', ?1, ?2)",
-            rusqlite::params![entry.at, format!("-{KEPT_DAYS} days")],
+            rusqlite::params![entry.at, format!("-{} days", self.retention.timeline_days)],
         )
         .map_err(failed)?;
         kept.commit().map_err(failed)?;

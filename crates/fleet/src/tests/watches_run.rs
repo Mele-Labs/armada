@@ -275,6 +275,7 @@ async fn a_recipes_requests_environment_is_given_and_its_secret_kept_nowhere() {
     let environment = ipc::RequestEnvironmentWrite {
         name: "staging".to_string(),
         variables: vec![ipc::VariableWrite::Secret { name: "token".to_string(), value: Some(TOKEN.to_string()) }],
+        ..Default::default()
     };
     let save = ipc::SaveRequestEnvironment { repository: Some(rig.root.clone()), session_id: None, environment };
     api::Requests::save_request_environment(&*rig.fleet, None, save).await.expect("kept");

@@ -123,6 +123,8 @@ pub enum Picking {
     Run(usize),
     /// The project Judges reads its list for, by its place among the projects.
     JudgeProject,
+    /// One of the Operator page's lists (`operator.rs`).
+    Operator(super::operator::Choice),
 }
 
 pub struct SettingsOverlay {
@@ -169,6 +171,8 @@ pub struct SettingsOverlay {
     pub account: super::account::AccountPage,
     /// Settings › Claims store.
     pub store: super::store::StorePage,
+    /// Settings › Operator: the project's own Operator.
+    pub operator: super::operator::OperatorPage,
     pub sign_in_app: super::sign_in_app::SignInApp,
     /// Settings › Layout and Settings › Time: the preferences they write.
     pub prefs: super::prefs::Prefs,
@@ -179,6 +183,8 @@ pub struct SettingsOverlay {
     pub workflows: super::workflows::WorkflowsPage,
     /// Pull requests › the review tools offered on a new pull request.
     pub review_offer: super::review_offer::ReviewOffer,
+    /// Pull requests › the review tools a rule runs on every pull request.
+    pub review_rule: super::review_rule::ReviewRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
@@ -301,6 +307,7 @@ impl SettingsOverlay {
             macs: super::macs::MacsPage::new(window, cx),
             account: super::account::AccountPage::new(),
             store: super::store::StorePage::new(window, cx),
+            operator: super::operator::OperatorPage::new(window, cx),
             sign_in_app: super::sign_in_app::SignInApp::new(cx),
             prefs: super::prefs::Prefs::new(),
             ways: super::ways::WaysPage::new(cx),
@@ -308,6 +315,7 @@ impl SettingsOverlay {
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
             review_offer: Default::default(),
+            review_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
             keys: None,
@@ -343,6 +351,7 @@ impl SettingsOverlay {
         self.models.reopen();
         self.macs.reopen();
         self.store.reopen();
+        self.operator.reopen();
         self.prefs.reopen();
         self.ways.reopen();
         self.lanes.reopen(cx);
@@ -522,6 +531,7 @@ impl SettingsOverlay {
             // A section this Fleet's settings.json does not hold is left out once it has answered, not drawn blank.
             .filter(|one| match (one.body, &self.list) {
                 (Body::Schema(ids), Some(list)) => ids.iter().any(|id| !entries::settings_in(list, id).is_empty()),
+                (Body::Tuning, Some(list)) => super::tuning::any(list),
                 _ => true,
             })
             .collect();
@@ -743,6 +753,7 @@ impl SettingsOverlay {
             Picking::Cell(key, column) => self.chose_cell((*key, *column), n, window, cx),
             Picking::Run(at) => self.chose_run(*at, n, window, cx),
             Picking::JudgeProject => self.chose_judge_project(n, window, cx),
+            Picking::Operator(choice) => self.chose_operator(*choice, n, window, cx),
         }
     }
 
@@ -780,6 +791,7 @@ impl SettingsOverlay {
                     this.scope.projects = Some(projects);
                     this.read_review_tools(window, cx);
                     this.make_review_stops(cx);
+                    this.read_review_rule(window, cx);
                 }
                 let scope = &mut this.scope;
                 match every {
@@ -959,6 +971,9 @@ impl SettingsOverlay {
         if let Body::Store = shown.body {
             return self.store_stops(cx);
         }
+        if let Body::Operator = shown.body {
+            return self.operator_stops(cx);
+        }
         if let Body::Shared = shown.body {
             return self.grid_stops(cx);
         }
@@ -990,6 +1005,9 @@ impl SettingsOverlay {
         }
         if let (Body::Schema(["limits"]), Some(list)) = (shown.body, &self.list) {
             return super::limits::stops(self, list, cx);
+        }
+        if let (Body::Tuning, Some(list)) = (shown.body, &self.list) {
+            return super::tuning::stops(self, list, cx);
         }
         stops.push(self.file_stop.clone());
         let sections: Vec<&str> = match shown.body {
@@ -1165,6 +1183,9 @@ impl SettingsOverlay {
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Store) && self.store_key(key, window, cx) {
             return true;
         }
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::Operator) && self.operator_key(key, window, cx) {
+            return true;
+        }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Ways) && self.ways_key(key, window, cx) {
             return true;
         }
@@ -1253,7 +1274,7 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(key, "enter" | "space" | "up" | "down") && self.review_tool_key(key, window, cx) {
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };
