@@ -62,6 +62,7 @@ where
                      yours. Start your own server from your slot on a free port, then call show_window again \
                      with its address."
                 ),
+                ipc::Notice::WalkFailed,
             );
         }
     }
