@@ -89,6 +89,8 @@ where
                         },
                     })
                     .await;
+                let (fleet, id, task) = (Arc::clone(self), id.to_string(), task.clone());
+                tokio::spawn(async move { fleet.task_pid_kept(&id, &task).await });
             }
             DroneEvent::TaskEnded { task, status, output, exit } => {
                 self.hosts().of(id).state().check_calls.task_ended(task);

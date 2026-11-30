@@ -18,6 +18,8 @@ import { useNowWhile } from "../../clock";
 import { elapsedWords } from "../SessionRetroRow/SessionRetroRow";
 import { useTeachMenu } from "../TeachPanel/TeachMenu";
 import { MediaFrame, type ShownMedia } from "../MediaRow/MediaRow";
+import type { RunningWork } from "../../../../wire/index";
+import { BackgroundSection } from "./BackgroundSection";
 import { SessionStop } from "./SessionStop";
 import { callLine, callsLine, kindOf, workingOn, type CallKind } from "./calls-line";
 import type { SessionThreadRow, TeachPick } from "./SessionThread";
@@ -213,6 +215,9 @@ export function CallsCard({
   end,
   tails,
   onStop,
+  background = [],
+  onStopRunning,
+  onOpenBackground,
   onTeach,
   onReadPicture,
 }: {
@@ -227,6 +232,10 @@ export function CallsCard({
     lines: readonly string[];
   }[];
   onStop?: () => void;
+  /** What runs in the background, listed under what runs now, each row with a Stop of its own. Only the live card is handed it. */
+  background?: readonly RunningWork[];
+  onStopRunning?: (id: string) => void;
+  onOpenBackground?: (id: string) => void;
   onTeach?: (pick: TeachPick) => void;
   /** Reads a picture a `Read` looked at. Absent, the card draws none. */
   onReadPicture?: (path: string) => Promise<ShownMedia>;
@@ -292,6 +301,21 @@ export function CallsCard({
     .filter((name) => name !== "")
     .join(", ")}`;
   const Chevron = open ? ChevronDown : ChevronRight;
+  const inTheBackground = (
+    <BackgroundSection
+      work={live ? background : []}
+      {...(onStopRunning === undefined
+        ? {}
+        : {
+            onStopRunning,
+          })}
+      {...(onOpenBackground === undefined
+        ? {}
+        : {
+            onOpen: onOpenBackground,
+          })}
+    />
+  );
   const toggle = () => setOpen((was) => !was);
   // What a live card's headline says: the newest thought, else the running call's phrase, else the last call's.
   const last = calls[calls.length - 1];
@@ -362,8 +386,11 @@ export function CallsCard({
               {line}
             </span>
           ))}
+          {inTheBackground}
         </div>
       )}
+      {/* Between calls there is no box to hold it, so it stands under the strip. */}
+      {now === undefined ? inTheBackground : null}
       {/* The pictures the run's `Read`s looked at, on the card's face so they show while it is closed (owner, 28 Nov). */}
       {onReadPicture === undefined
         ? null

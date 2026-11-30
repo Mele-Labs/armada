@@ -176,6 +176,7 @@ async fn the_routes_the_job_screens_use_are_signed_and_reach_fleet_without_api()
     let posts = [
         "/sessions/begin",
         "/sessions/stop",
+        "/sessions/stop_running",
         "/sessions/pause",
         "/sessions/resume",
         "/sessions/close",

@@ -861,7 +861,7 @@ pub use show_file::{ShowFile, ShownText, ShownVideo};
 pub use test_map::{ReachingCheck, ReachingTest, RecordedLap, RecordedLaps, TestsReaching};
 pub use answer_items::{AnswerItems, DismissItems, ItemAnswer, ItemHow, ItemNote, ItemOutcome, ItemRef, ItemSettled, ItemsSettled, NoteOn};
 pub use margin::{
-    ActOnMargin, AnswerThread, CommentMargin, GetMarginThreads, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginRoundKind, MarginState,
+    ActOnMargin, AnswerThread, CommentMargin, GetMarginThreads, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginRoundKind, MarginState, PlanField, PlanSpot, PLAN_DOCUMENT,
     MarginSuggestion, MarginThread, MarginThreads, MarginVoice, SendHeldMargin, SuggestEdit, SuggestionDecided, SuggestionHow, ThreadMargin,
     ThreadMarginNote,
 };
@@ -918,7 +918,7 @@ pub use sessions::{
     PullRequestClaimed, NameSession, RenameSession, TakeMainRed, CallTestFlaky, TestCalledFlaky, SessionFact, SessionId, SessionList,
     SessionOrigin, ProposedField, SessionProposal, SessionFeature, SessionRecord, SessionStarted, ClaimWait, ClaimWaitEnds, StepVisit, SessionReport,
     ConfirmLater, DeferLater, LaterDeferred, LaterHow, LaterSettled, SessionLater, SettleLater,
-    SessionStanding, SessionState, SessionStopped, SessionRepairing, FleetAway, StopReason, StopRepair, StopRestart, ToolMissing, ToolsMissing, RunningKind, RunningWork, SessionRunMessage, SessionRunUnderway, StartSessionRun,
+    SessionStanding, SessionState, SessionStopped, SessionRepairing, FleetAway, StopReason, StopRepair, StopRestart, ToolMissing, ToolsMissing, RunningKind, RunningStopped, RunningWork, StopRunning, SessionRunMessage, SessionRunUnderway, StartSessionRun,
     StopSessionRun, WriteSessionRun, ResizeSessionRun, SessionUsage, SetWaitingFor, AllDone,
     FinishUp, FinishedUp, ShowWindow, SignIn, TakeWindowSignIn, origins_as_detail, WindowSignIn,
     WindowTake, AskInWindow, ProposeDraft, WindowPlace, TerminalCommand, TerminalFacts, WaitingAct,

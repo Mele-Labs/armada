@@ -1480,10 +1480,35 @@ pub enum RunningKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunningWork {
     pub kind: RunningKind,
+    /// The agent's own id for it: the subagent's agent id or the background task's id. What
+    /// `stop_running` names.
+    pub id: String,
+    /// The process running a background command, where Fleet found the one writing the task's
+    /// output. Absent for a subagent, and where none was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
     /// What it is: the subagent's description or the task's own title, else its target.
     pub what: String,
     /// When it began.
     pub since: Instant,
+}
+
+/// `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopRunning {
+    pub session_id: SessionId,
+    /// A `RunningWork.id` of the Job's record.
+    pub id: String,
+}
+
+/// What `stop_running` did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum RunningStopped {
+    /// Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds.
+    Ended { pid: u32, command: String },
+    /// Fleet asked the Job's agent to stop it, as only the agent can stop a subagent.
+    Asked {},
 }
 
 /// What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never

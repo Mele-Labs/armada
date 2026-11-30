@@ -1132,6 +1132,19 @@ pub(crate) async fn stop_process<D: Sessions>(State(served): State<Served<D>>, b
     }
 }
 
+/// One subagent or background command of a Job is stopped. 200 with how; 422 for an id the Job has not
+/// running; 409 for a session that has ended.
+pub(crate) async fn stop_running<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let stop: ipc::StopRunning = match ipc::decode("a running task to stop", &body) {
+        Ok(stop) => stop,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().stop_running(stop).await {
+        Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?since=&until=&tz_offset_minutes=` on `get_usage_summary`.
 #[derive(Deserialize)]
 pub(crate) struct SummaryWindow {

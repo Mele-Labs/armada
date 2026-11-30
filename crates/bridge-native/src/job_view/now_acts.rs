@@ -261,7 +261,7 @@ mod tests {
     }
 
     fn work(kind: RunningKind, what: &str) -> RunningWork {
-        RunningWork { kind, what: what.into(), since: ipc::Instant::carried("2026-11-20T10:00:00Z") }
+        RunningWork { kind, id: what.into(), pid: None, what: what.into(), since: ipc::Instant::carried("2026-11-20T10:00:00Z") }
     }
 
     #[test]
