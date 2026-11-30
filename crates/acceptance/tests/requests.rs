@@ -173,6 +173,7 @@ fn saved(keychain: &Held) -> RequestEnvironment {
             VariableWrite::Plain { name: "host".to_string(), value: "api.example.test".to_string() },
             VariableWrite::Secret { name: "token".to_string(), value: Some(TOKEN.to_string()) },
         ],
+        ..Default::default()
     };
     let (environment, changes) = environment_written(write, None);
     for change in changes {
@@ -192,7 +193,7 @@ fn saved(keychain: &Held) -> RequestEnvironment {
 }
 
 fn filling(environment: RequestEnvironment) -> Filling {
-    Filling { repository: Some(REPOSITORY.to_string()), collections: Vec::new(), environments: vec![environment] }
+    Filling { repository: Some(REPOSITORY.to_string()), collections: Vec::new(), environments: vec![environment], ..Default::default() }
 }
 
 /// The agent's own request: the token in a header and in the address.

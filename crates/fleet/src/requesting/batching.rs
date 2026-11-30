@@ -130,7 +130,8 @@ struct Progress {
     next: usize,
     failed_in_a_row: u32,
     stopped: bool,
-    unkept: Option<String>,
+    /// What stopped the run before it was done: a secret not read, or commands not allowed.
+    unkept: Option<Unsent>,
 }
 
 /// Send `items` with at most `concurrency` in flight, saving each answer under `folder`, and
@@ -190,10 +191,10 @@ pub(crate) fn run(
                         error: Some(super::cut(&why, ERROR_CAP).0),
                         skipped: false,
                     },
-                    Err(Unsent::Unkept(why)) => {
+                    Err(stop @ (Unsent::Unkept(_) | Unsent::Unallowed { .. })) => {
                         let mut now = progress.lock().expect("no worker panics holding it");
                         now.stopped = true;
-                        now.unkept.get_or_insert(why);
+                        now.unkept.get_or_insert(stop);
                         return;
                     }
                 };
@@ -208,8 +209,8 @@ pub(crate) fn run(
         }
     });
     let progress = progress.into_inner().expect("no worker panics holding it");
-    if let Some(why) = progress.unkept {
-        return Err(Unsent::Unkept(why));
+    if let Some(stop) = progress.unkept {
+        return Err(stop);
     }
     let lines: Vec<RequestLine> = lines
         .into_iter()

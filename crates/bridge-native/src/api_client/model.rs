@@ -55,7 +55,7 @@ pub fn names(text: &str) -> Vec<(Range<usize>, String)> {
 
 fn variable_name(variable: &VariableRead) -> &str {
     match variable {
-        VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } => name,
+        VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } | VariableRead::Command { name, .. } => name,
     }
 }
 

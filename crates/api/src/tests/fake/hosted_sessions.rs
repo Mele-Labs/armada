@@ -543,6 +543,10 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn get_session_branch_patch(&self, _id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn get_session_file(&self, _id: SessionId, _file: String) -> Result<StoredFile, Refusal> {
         Err(nothing_hosted())
     }

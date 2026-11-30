@@ -32,6 +32,11 @@ Fleet fills the copy before the launch: from the app's bundle where it is an app
 A person with no sign-in, no Kit and no `armada.yml` has the mod's skills, subagents and hooks in a Job, and the acts its rules name at the door ([A Job that came up without its tools](a-job-that-came-up-without-its-tools.md)).
 What a person's own plugins and a repository's own skills add is theirs and is not carried over.
 A launch Fleet cannot fill starts without the mod.
+
+**Where the person enabled the official rust-analyzer plugin, a Job's process runs a quiet copy of it instead.**
+The official plugin runs `cargo check --workspace` when rust-analyzer starts and on every save the agent makes; one night that cost 6,234 compile CPU seconds for 5 errors handed back.
+Fleet writes `rust-analyzer-quiet` into its support folder, passes it as a second `--plugin-dir`, and turns the official one off in the process's `--settings`; the copy starts rust-analyzer with `checkOnSave: false`, which a `rust-analyzer.toml` does not do (it leaves the compile at start-up).
+A Mac whose `~/.claude/settings.json` does not enable the official plugin gets no new server, and the Operator, the person's own editor and terminal sessions are unchanged.
 A Job that still came up without it is marked and mended once ([A Job that came up without its tools](a-job-that-came-up-without-its-tools.md)).
 A terminal job still loads only an installed copy.
 

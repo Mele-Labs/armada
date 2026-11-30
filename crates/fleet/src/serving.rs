@@ -471,30 +471,38 @@ where
     /// Paths or folders under a checkout narrowed against typed text, for
     /// Bridge's `@` mention popup and the New project sheet. `crate::files`
     /// answers from a kept listing; this names the root, and refuses a
-    /// `root` that is no folder here or that comes with a `manifest_id`.
+    /// `root` that is no folder here or that comes with a `manifest_id`. A
+    /// `session_id` searches that Job's own worktree, its `cwd`, and with
+    /// nothing typed answers every file there for the Files tab's tree.
     async fn search_files(
         &self,
         query: String,
         manifest_id: Option<ipc::ManifestId>,
         folders: bool,
         root: Option<String>,
+        session_id: Option<ipc::SessionId>,
     ) -> Result<ipc::FilesFound, Refusal> {
         use crate::files::Wanted;
         let wanted = if folders { Wanted::Folders } else { Wanted::Files };
-        let found = match root {
-            Some(_) if manifest_id.is_some() => {
-                let why = "`root` and `manifest_id` both name where to search; send one".to_string();
-                return Err(Refusal::Unacceptable(ipc::WireError::raised(
-                    crate::refusing::UNACCEPTABLE,
-                    why,
-                    self.run_id(),
-                )));
+        let named = [manifest_id.is_some(), root.is_some(), session_id.is_some()].iter().filter(|named| **named).count();
+        if named > 1 {
+            let why = "`root`, `manifest_id` and `session_id` each name where to search; send one".to_string();
+            return Err(Refusal::Unacceptable(ipc::WireError::raised(crate::refusing::UNACCEPTABLE, why, self.run_id())));
+        }
+        let found = match (session_id, root) {
+            (Some(id), _) => {
+                let session = self.store().lock().await.session(id.as_str()).map_err(|why| self.ledger_fault(why))?;
+                let Some(session) = session else {
+                    let why = format!("no job is named {}", id.as_str());
+                    return Err(Refusal::NotFound(ipc::WireError::raised(crate::session_host::NO_SUCH_SESSION, why, self.run_id())));
+                };
+                crate::files::search_job(std::path::Path::new(&session.cwd), &query, wanted).await
             }
-            Some(root) => {
+            (None, Some(root)) => {
                 let folder = self.existing_folder(&root)?;
                 crate::files::search_elsewhere(&folder, &query, wanted).await
             }
-            None => {
+            (None, None) => {
                 let served = self.served_named(manifest_id.as_ref())?;
                 crate::files::search(std::path::Path::new(served.root()), &query, wanted).await
             }

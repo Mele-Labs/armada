@@ -129,6 +129,8 @@ pub struct HostedLaunch {
     readable: Vec<String>,
     /// The folder holding the `armada` mod's plugin, loaded for this process alone.
     plugin: Option<String>,
+    /// The folder of the rust-analyzer plugin that does not compile on save, standing in for the official one.
+    quiet_analyzer: Option<String>,
     /// The models this process and its subagents may run on. Empty is no limit.
     models: Vec<String>,
     /// Whether the process may fetch the connectors on the person's claude.ai account.
@@ -205,6 +207,7 @@ impl HostedLaunch {
             gate: gate.to_string(),
             readable,
             plugin: None,
+            quiet_analyzer: None,
             models: Vec::new(),
             connectors: true,
             compaction_window: None,
@@ -257,6 +260,18 @@ impl HostedLaunch {
             });
         }
         self.plugin = Some(directory.to_string());
+        Ok(self)
+    }
+
+    /// Load the rust-analyzer plugin at `directory` in place of the official one, which this process
+    /// turns off: the official one runs `cargo check` on every save the agent makes.
+    pub fn quieting_rust_analyzer(mut self, directory: &str) -> Result<HostedLaunch, HostedRefused> {
+        if !directory.starts_with('/') {
+            return Err(HostedRefused::PluginNotAbsolute {
+                given: directory.to_string(),
+            });
+        }
+        self.quiet_analyzer = Some(directory.to_string());
         Ok(self)
     }
 
@@ -346,6 +361,8 @@ struct Settings<'a> {
     skill_overrides: BTreeMap<&'a str, &'static str>,
     #[serde(rename = "outputStyle", skip_serializing_if = "Option::is_none")]
     output_style: Option<&'a str>,
+    #[serde(rename = "enabledPlugins", skip_serializing_if = "BTreeMap::is_empty")]
+    enabled_plugins: BTreeMap<&'static str, bool>,
     hooks: Hooks<'a>,
 }
 
@@ -398,6 +415,7 @@ impl HeadlessAgent {
             enforce_available_models: !hosted.models.is_empty(),
             skill_overrides: hosted.skills_off.iter().map(|name| (name.as_str(), SKILL_HIDDEN)).collect(),
             output_style: hosted.operator.as_ref().map(|prompt| prompt.style.as_str()),
+            enabled_plugins: hosted.quiet_analyzer.iter().map(|_| (crate::quiet_analyzer::OFFICIAL, false)).collect(),
             hooks: Hooks {
                 pre_tool_use: [Matched {
                     matcher: GATED_TOOLS,
@@ -457,6 +475,10 @@ impl HeadlessAgent {
         if let Some(plugin) = &hosted.plugin {
             args.push("--plugin-dir".into());
             args.push(plugin.clone());
+        }
+        if let Some(quiet) = &hosted.quiet_analyzer {
+            args.push("--plugin-dir".into());
+            args.push(quiet.clone());
         }
         match (&hosted.fork_of, hosted.resuming) {
             (Some(old), false) => {
