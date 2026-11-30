@@ -493,6 +493,12 @@ impl JobView {
         Some(labelled(div().id(SharedString::from(format!("{key}-tests"))).flex().flex_wrap().gap(look.length(token::SPACE_1)).pb(look.length(token::SPACE_1)).children(chips), Role::List, "Tests").into_any_element())
     }
 
+    /// The tests a group's Checks gate names, for its tests failed row on the plan's track.
+    pub(super) fn failed_tests(group: &SessionPlanGroup, key: &str, look: &Look) -> Option<AnyElement> {
+        let gate = Gate { kind: group.gate, closed: group.gate_closed.clone(), checks: group.gate_checks.clone(), held: None };
+        JobView::gate_tests(&read_gate(&gate), key, look)
+    }
+
     /// At the head of a finished stretch in Done: the gate that ended it, the fact Fleet saw close it,
     /// and when (`GateClosed`).
     pub(super) fn gate_closed(&self, gate: Option<&Gate>, key: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
@@ -519,45 +525,6 @@ impl JobView {
                 .children(JobView::gate_tests(&read, key, look).map(|tests| div().pl(look.length(token::SPACE_4) + look.length(token::SPACE_2)).pt(look.length(token::SPACE_1)).child(tests)))
                 .into_any_element(),
         )
-    }
-
-    /// The subagents at work in the live stretch: each one's task, and the group it works on. A press
-    /// opens its thread (`Helpers`).
-    pub(super) fn helpers(&self, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let groups: &[SessionPlanGroup] = job.plan.as_ref().map_or(&[], |plan| plan.groups.as_slice());
-        let rows: Vec<AnyElement> = job
-            .attachments
-            .iter()
-            .filter(|one| one.kind == "subagent" && one.state == ipc::AttachmentState::Standing)
-            .map(|one| {
-                let id = one.target.clone();
-                let task = super::ledger::subagent_of(one).task;
-                let on = one.detail.get("group").and_then(|group| groups.iter().find(|each| each.id == *group)).map(|group| group.title.clone());
-                let open = id.clone();
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("helper:{id}")))
-                        .flex()
-                        .items_start()
-                        .gap(look.length(token::SPACE_2))
-                        .rounded(look.length(token::RADIUS_SM))
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_XS))
-                        .text_color(look.color(token::FG_DEFAULT))
-                        .cursor_pointer()
-                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                        .tab_index(0)
-                        .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                        .child(div().id(SharedString::from(format!("helper-mark:{id}"))).flex_none().w(look.length(token::SPACE_4)).flex().justify_center().tooltip(tip("Subagent".into())).child(glyph(look, "drone", Size::Small, look.color(token::STEP_RUNNING))))
-                        .child(div().flex_1().min_w_0().flex().flex_col().child(SharedString::from(task.clone())).children(on.map(|on| div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(on)))))
-                        .on_click(cx.listener(move |this, _, window, cx| this.open_subagent_tab(&open, window, cx))),
-                    Role::Button,
-                    task,
-                )
-                .into_any_element()
-            })
-            .collect();
-        (!rows.is_empty()).then(|| labelled(div().id("helpers").flex().flex_col().gap(look.length(token::SPACE_1)).children(rows), Role::List, "Subagents at work").into_any_element())
     }
 }
 

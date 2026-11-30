@@ -467,7 +467,8 @@ impl JobView {
     // ---- bodies ------------------------------------------------------------------------------------
 
     /// Plan, which took in Spine, Done and Open: the workflow with its picker at the head, the Brief folded to one line,
-    /// then the plan's track, live once he approved it, or the workflow's steps where the Job has no plan, each row with
+    /// then the plan's track, live once he approved it, or its editor while he has not or has marked it, or the
+    /// workflow's steps where the Job has no plan, each row with
     /// its menu; what has not landed and what Fleet is to do; and Everything made, folded at the foot. A done step opens to
     /// the gate that closed after it and what it made. With neither a plan nor a workflow's steps, the head and the Brief; with
     /// none of them, no body.
@@ -514,7 +515,10 @@ impl JobView {
                     let made = self.made_by(id, group, &done, look, cx);
                     (gate.is_some() || made.is_some()).then(|| div().flex().flex_col().children(gate).children(made).into_any_element())
                 };
-                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under, menu: true }, look, cx);
+                // A plan he has not approved, or one he marked, is edited in place, as the Spine's Now had it.
+                let track = self.now_plan(id, job, look, cx).unwrap_or_else(|| {
+                    self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under, menu: true }, look, cx)
+                });
                 column = column
                     .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
                     .children((!headline.is_empty()).then(|| {

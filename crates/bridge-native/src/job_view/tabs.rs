@@ -150,7 +150,7 @@ impl JobView {
     pub(super) fn add_button(&mut self, pane: &str, look: &Look, cx: &mut Context<Self>) -> impl IntoElement {
         let name = match super::panes_place::slot_of(pane) {
             super::panes_place::Slot::Thread => "Add tab: Thread",
-            super::panes_place::Slot::Top => "Add tab: Done",
+            super::panes_place::Slot::Top => "Add tab: Job column",
             super::panes_place::Slot::Now => "Add tab: Now",
             super::panes_place::Slot::Other => "Add tab",
         };

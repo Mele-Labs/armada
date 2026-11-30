@@ -318,7 +318,7 @@ impl JobView {
                     self.step_row(&track, &hooks, group, stand, done, total, marked.is_some().then_some(against).flatten(), look, cx)
                 }
                 Row::Stop { group, kind, stand, before } => self.stop_row(&track, &hooks, group, kind, stand, before, marked.is_some(), look, cx),
-                Row::Shield { group, tests } => self.shield_row(&track, group, tests, look),
+                Row::Shield { group, tests } => self.shield_row(&track, &hooks, group, tests, look, cx),
                 Row::Landed => self.landed_row(&track, look),
             });
         }
@@ -529,8 +529,12 @@ impl JobView {
         let approved = stand == StopStand::Approved;
         let ink = if approved { token::STEP_ADVANCED } else { token::YOU };
         let open = (hooks.pressed)(&id);
+        // The stop the Job is held on says for how long, where it would say it is next.
+        let held = track.plan.held.as_ref().filter(|held| track.live && !before && held.group == group.id && group.gate_closed.is_none()).and_then(|held| super::now::since(look, &id, held.since.as_str(), "Held on you for"));
         let meta = if approved {
             Some(("Approved", token::STEP_ADVANCED))
+        } else if held.is_some() {
+            None
         } else if stand == StopStand::Next {
             Some(("next for you", token::YOU))
         } else {
@@ -577,7 +581,8 @@ impl JobView {
             })
             .child(slot)
             .child(div().flex_1().min_w_0().text_color(look.color(if approved { token::FG_MUTED } else { token::YOU })).child(kind.word()))
-            .children(right.map(|said| div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(meta_ink)).child(SharedString::from(said))));
+            .children(right.map(|said| div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(meta_ink)).child(SharedString::from(said))))
+            .children(held);
         let flip = hooks.flip.clone();
         let key = id.clone();
         let named = format!("{}: {}", kind.word(), group.title);
@@ -596,8 +601,9 @@ impl JobView {
         div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).into_any_element()
     }
 
-    /// The small shield row after a group whose gate is the tests going green.
-    fn shield_row(&self, track: &Track<'_>, group: &SessionPlanGroup, tests: Tests, look: &Look) -> AnyElement {
+    /// The small shield row after a group whose gate is the tests going green. Failed, it opens on a
+    /// press to the tests that hold the gate, as a step opens.
+    fn shield_row(&self, track: &Track<'_>, hooks: &Hooks<'_>, group: &SessionPlanGroup, tests: Tests, look: &Look, cx: &Context<Self>) -> AnyElement {
         let id = format!("{}:tests:{}", track.scope, group.id);
         let (icon, ink, said) = match tests {
             Tests::Running => ("shield-check", token::FG_SUBTLE, "tests running"),
@@ -631,7 +637,14 @@ impl JobView {
             )
             .child(div().flex_1().text_size(look.length(token::TEXT_2XS)).text_color(look.color(ink)).child(said))
             .when(tests == Tests::Running, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
-        labelled(row, Role::ListItem, said).into_any_element()
+        let Some(list) = (tests == Tests::Failed).then(|| JobView::failed_tests(group, &id, look)).flatten() else {
+            return labelled(row, Role::ListItem, said).into_any_element();
+        };
+        let open = (hooks.pressed)(&id);
+        let flip = hooks.flip.clone();
+        let key = id.clone();
+        let row = labelled(pressed(row, look, cx, move |this, cx| flip(this, &key, cx)), Role::Button, said);
+        div().flex().flex_col().child(row).children(open.then(|| div().pl(text_start(look)).pr(look.length(token::SPACE_2)).child(list))).into_any_element()
     }
 
     /// The end of a track whose last pull request merged.

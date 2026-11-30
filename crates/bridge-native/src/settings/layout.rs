@@ -1,4 +1,4 @@
-//! Settings › Layout (`LayoutSettings`): each Cockpit panel, Job panel and place a layout arranges, with a switch for
+//! Settings › Layout (`LayoutSettings`): each Cockpit panel and place a layout arranges, with a switch for
 //! whether it is drawn, then the layout mods. **His own choice outranks every layout mod**, and Reset to defaults
 //! takes it back and switches every layout mod off. No region is ordered, so Classic draws no moves, and nor does this.
 
@@ -33,8 +33,9 @@ const fn row(id: &'static str, label: &'static str, icon: &'static str, hideable
     Row { id, label, icon, hideable }
 }
 
-/// `LAYOUT` in `classic-final:packages/shell/src/layout.tsx`, in its order; the places are `PLACES`.
-pub const REGIONS: [Region; 3] = [
+/// `LAYOUT` in `classic-final:packages/shell/src/layout.tsx`, in its order; the places are `PLACES`. Classic's Job
+/// panels went: Done and Open into the Plan tab on 30 Nov 2026, leaving only Now, which cannot be hidden.
+pub const REGIONS: [Region; 2] = [
     Region {
         id: "dashboard.panels",
         label: "Cockpit panels",
@@ -49,8 +50,6 @@ pub const REGIONS: [Region; 3] = [
             row("autopilot", "Autopilot", "plane", true),
         ],
     },
-    // Done and Open went into the Plan tab on 30 Nov 2026, so their switches went with them.
-    Region { id: "job.panels", label: "Job panels", rows: &[row("now", "Now", "circle-dot", false)] },
     Region {
         id: "rail",
         label: "Places",
@@ -271,8 +270,7 @@ mod tests {
     #[test]
     fn a_held_choice_hides_only_what_its_region_may_hide() {
         hold(r#"{"version":1,"job.panels":{"hidden":["done","now"]},"dashboard.panels":{"hidden":["merge-line"]}}"#);
-        assert!(!hidden("job.panels", "done"), "Done is no panel of its own now");
-        assert!(!hidden("job.panels", "now"), "Now cannot be hidden");
+        assert!(!hidden("job.panels", "done"), "a Job's panels are no region now");
         assert!(hidden("dashboard.panels", "merge-line"));
         hold("not a layout");
         assert!(!hidden("dashboard.panels", "merge-line"), "text with a problem chooses nothing");
