@@ -120,6 +120,12 @@ async fn a_write_asks_once_a_session_and_a_read_or_a_job_that_is_no_session_neve
     assert_eq!(another.error().code, "fleet.uat_write_unallowed");
     assert_eq!(items(&uat.rig, &job, WaitingSource::UatWrite).await.len(), 1, "asks again");
 
+    let mut unnamed = own("PUT", "https://SHOP.staging.test:443/api/carts/2", &job);
+    unnamed.environment = None;
+    let unnamed = send(&uat, unnamed).await.expect_err("an address on one of the round's sites asks, its environment unnamed");
+    assert_eq!(unnamed.error().code, "fleet.uat_write_unallowed");
+    assert_eq!(items(&uat.rig, &job, WaitingSource::UatWrite).await.len(), 2, "asked for it");
+
     send(&uat, own("GET", orders, &job)).await.expect("a read never asks");
     send(&uat, own("POST", orders, &other)).await.expect("a Job that is no session never asks");
     assert!(items(&uat.rig, &other, WaitingSource::UatWrite).await.is_empty());

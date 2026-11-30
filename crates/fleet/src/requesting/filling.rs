@@ -40,6 +40,8 @@ pub struct RoundWrites {
     pub environment: String,
     /// The requests he allowed for this session, by [`RoundWrite::key`].
     pub allowed: BTreeSet<String>,
+    /// The hosts of the round's sites: a write naming no environment still asks where its address is on one.
+    pub hosts: BTreeSet<String>,
 }
 
 /// A request that writes, sent by a UAT session to its round's environment. **Holds no value**: the address is as
@@ -56,6 +58,21 @@ pub struct RoundWrite {
 
 /// The methods that only read, which a session sends without asking.
 const READS: &[&str] = &["GET", "HEAD", "OPTIONS"];
+
+/// The hosts of `environment`'s sites, each address filled from its plain variables. One still naming a secret, or
+/// no host, is left out.
+pub(crate) fn site_hosts(environment: &RequestEnvironment) -> BTreeSet<String> {
+    let plain: Vec<(&str, &str)> = environment
+        .variables
+        .iter()
+        .filter_map(|variable| match variable {
+            RequestVariable::Plain { name, value } => Some((name.as_str(), value.as_str())),
+            _ => None,
+        })
+        .collect();
+    let filled = |url: &str| plain.iter().fold(url.to_string(), |url, (name, value)| url.replace(&format!("{{{{{name}}}}}"), value));
+    environment.sites.iter().filter_map(|site| crate::requesting::host_of(&filled(&site.url)).ok()).collect()
+}
 
 /// Each command Fleet runs for `environment`, as the person is shown it when asked to allow them: its secrets', then
 /// its sites' version commands, then its log command, in the order written. What an allow is kept against, so a
@@ -175,7 +192,9 @@ impl Filling {
     /// `None` for a read, another environment's, or a send from anything but a session.
     pub(super) fn round_write(&self, environment: Option<&str>, method: &str, asked: &Asked) -> Option<(RoundWrite, bool)> {
         let writes = self.round_writes.as_ref()?;
-        if environment != Some(writes.environment.as_str()) || READS.contains(&method) {
+        let named = environment == Some(writes.environment.as_str());
+        let on_a_site = environment.is_none() && crate::requesting::host_of(asked.url.trim()).is_ok_and(|host| writes.hosts.contains(&host));
+        if !(named || on_a_site) || READS.contains(&method) {
             return None;
         }
         let what = format!("{method} {}", asked.url.trim());

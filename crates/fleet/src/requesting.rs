@@ -34,7 +34,7 @@ pub use copying::{copied, NotCopied};
 pub use files::{
     check, check_collection, check_environment, environment_written, parse, written, SecretChange,
 };
-pub use filling::{commands_of, hidden, round_environment, Filling, RoundWrite, RoundWrites};
+pub use filling::{commands_of, hidden, round_environment, site_hosts, Filling, RoundWrite, RoundWrites};
 pub(crate) use filling::Values;
 pub(crate) use kept::{read_file, IN_REPOSITORY};
 

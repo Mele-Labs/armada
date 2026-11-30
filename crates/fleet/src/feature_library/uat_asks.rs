@@ -166,10 +166,15 @@ where
 
     /// What `job` may write to its round's environment, where it is the newest live session of a round in `root`.
     pub(crate) async fn round_writes_of(&self, root: &str, job: &str) -> Option<RoundWrites> {
-        let store = self.store().lock().await;
-        let round = self.session_round(&store, job).ok().flatten().filter(|round| round.repository == root)?;
-        let allowed = store.uat_writes_allowed(job).ok()?.into_iter().collect();
-        Some(RoundWrites { round: round.id, environment: round.environment, allowed })
+        let (round, allowed) = {
+            let store = self.store().lock().await;
+            let round = self.session_round(&store, job).ok().flatten().filter(|round| round.repository == root)?;
+            let allowed = store.uat_writes_allowed(job).ok()?.into_iter().collect();
+            (round, allowed)
+        };
+        let environments = self.round_environments(root, Some(job)).await.unwrap_or_default();
+        let hosts = environments.iter().find(|one| one.name == round.environment).map(crate::requesting::site_hosts).unwrap_or_default();
+        Some(RoundWrites { round: round.id, environment: round.environment, allowed, hosts })
     }
 
     /// The refusal of a write he has not allowed, asking him on `job`'s Needs you.
