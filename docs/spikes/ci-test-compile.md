@@ -155,6 +155,10 @@ Peak is the macOS *peak memory footprint*, which counts pages the compressor hol
 `-Zno-parallel-llvm`, to run code generation on one thread, is gone from rustc 1.99 (`unknown unstable option`).
 Swap stood at 6.5 to 10 GB through the runs, from the Mac's other work, so the cold times vary more than the peaks; the `debug = 0` cold time is not a cost of the setting.
 
+`-Ztime-passes` on one cold harness build, read as resident memory, put 3.1 GB on the frontend by the end of borrow checking.
+The monomorphization collector then added 1.6 GB in 70 s and generating LLVM IR another 1.4 GB in 56 s, which is `Fleet` built again for the fakes.
+Coherence checking took 36 s, across `Fleet`'s 503 `impl<H, V, W>` blocks.
+
 ## Splitting fleet
 
 Measured on 6 Nov 2026 on the same runner with the shards' settings, runs 42161928164, 42164177926 and 42168375559, from branches never merged.
@@ -179,6 +183,19 @@ So the prototype, `armada/proto-dyn-fleet`, held the adapters as trait objects (
 Trait objects moved 1.6 M generated lines from `armada` into `fleet`'s library, and neither compile moved beyond the 10 to 18 s two runs of one build differ by.
 Moving the suite out took 3.7 M generated lines and 4 s off it.
 The time is in the test code itself, wherever it compiles, and what in it costs most was not counted.
+
+Memory was not measured then.
+On 30 Nov, on the Mac and by the method of *Memory on a developer Mac*, the prototype's largest compile peaked at 5.6 GB against 8.3 GB for the commit it was cut from:
+
+| 30 Nov, owner's Mac | Cold, s | Peak |
+|---|---|---|
+| `aaacebe710`'s harness, its first build | 131 | 8.3 GB |
+| The prototype's `fleet` library | 32 | 2.8 GB |
+| The prototype's `suite` | 188 | 5.6 GB |
+
+A second build of `aaacebe710`'s harness, after removing its incremental folder, took 16 s at 3.8 GB, which no cold build can, so it is left out.
+
+`fleet`'s source has grown from 221,000 lines then to 336,000, and its harness's peak to 14.7 GB.
 Not taken, so `docs/practices/rust.md`'s rule that unit tests live beside their code stands.
 
 ## What was not measured

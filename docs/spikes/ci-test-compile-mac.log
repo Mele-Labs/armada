@@ -62,3 +62,21 @@ quiet 16:15:58 avail=14GB other_rustc=0GB swap=9263.88M
 tok4-edit test wall=37s rss=7413841920 footprint=6343629544 rc=0 at=16:16:36
 tok4-edit cargo rc=0
 done 16:16:36
+# 30 Nov 17:11-17:30: main under -Ztime-passes, then aaacebe710 and the prototype cbe9730709
+quiet 17:11:37 avail=11GB other_rustc=0GB swap=6571.62M
+ptime-cold test wall=273s rss=6832291840 footprint=14691692856 rc=0 at=17:17:38
+ptime-cold cargo rc=0
+ptime-edit test wall=40s rss=5269635072 footprint=6357162728 rc=0 at=17:18:19
+ptime-edit cargo rc=0
+quiet 17:19:03 avail=9GB other_rustc=0GB
+base6-warm test wall=131s rss=7101300736 footprint=8337726976 rc=0 at=17:24:36
+base6-warm cargo rc=0
+base6-cold test wall=16s rss=4451745792 footprint=3756118312 rc=0 at=17:24:56
+base6-cold cargo rc=0
+proto-warm lib wall=36s rss=3077013504 footprint=2824162400 rc=0 at=17:25:37
+proto-warm test wall=80s rss=5483462656 footprint=5774300752 rc=0 at=17:26:57
+proto-warm cargo rc=0
+quiet 17:26:59 avail=12GB other_rustc=0GB
+proto-cold lib wall=32s rss=3073998848 footprint=2821180512 rc=0 at=17:27:32
+proto-cold test wall=188s rss=3611295744 footprint=5647816176 rc=0 at=17:30:40
+proto-cold cargo rc=0
