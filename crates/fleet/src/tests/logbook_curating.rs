@@ -8,7 +8,10 @@ use std::collections::BTreeSet;
 use store::{logbook_words, LogEntry, LogEvidence, LogHow, LogKind, LogRewrite, LogSection, LogState};
 
 use crate::logbook::answer::{Claim, Distilled, Learnt, Titled};
-use crate::logbook::curating::{curate, Distil, Held, FADES_AFTER_MS, FADES_AFTER_SESSIONS};
+use crate::logbook::curating::{curate, Distil, Held, Rules};
+
+const FADES_AFTER_MS: u64 = Rules::SHIPPED.fades_after_ms;
+const FADES_AFTER_SESSIONS: usize = Rules::SHIPPED.fades_after_sessions;
 use crate::logbook::serving::{served, Logged, Source};
 
 const KEY: &str = "acme--shop";
@@ -46,7 +49,7 @@ fn claim(id: i64, text: Option<&str>) -> Claim {
 }
 
 fn distil(session: &str, now: u64) -> Distil<'_> {
-    Distil { session, repository: KEY, now }
+    Distil { session, repository: KEY, now, rules: Rules::SHIPPED }
 }
 
 fn standing(id: i64, text: &str, at: u64) -> LogEntry {
