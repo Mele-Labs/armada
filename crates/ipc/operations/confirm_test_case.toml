@@ -1,5 +1,4 @@
 [operations.confirm_test_case]
-ask_tool = "none"
 kind = "command"
 transport = "HTTP"
 agent_access = "Bridge only"
