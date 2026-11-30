@@ -836,7 +836,13 @@ kept_build=$("$root/scripts/keep-build" make "$src" "$armada_bin" "$kept_source"
 say "Keeping the build in $kept_build"
 # **Rehearse before anything stops**: the new build opens a copy of the store,
 # so one that cannot is turned away while the running Fleet is still up.
-"$kept_build/armada" build rehearse || fail "the new build could not open a copy of the store, so nothing was swapped"
+# Its stderr is captured so the reason reaches the failure line, which is what
+# `restart-build.status` carries to Bridge; stdout still goes to the log.
+if ! rehearsal=$("$kept_build/armada" build rehearse 3>&2 2>&1 >&3 3>&-); then
+  why=$(printf '%s\n' "$rehearsal" | sed '/^[[:space:]]*$/d' | tail -n 1)
+  why=${why#This build could not open a copy of the store: }
+  fail "the new build could not open a copy of the store, so nothing was swapped${why:+: $why}"
+fi
 if $keep_only; then
   # What `armada build swap` moves onto when the person presses Swap.
   printf '%s\n' "$(basename "$kept_build")" >"$support/snapshot.tmp" && mv "$support/snapshot.tmp" "$support/snapshot"
