@@ -17,7 +17,7 @@
       "from": {
        "kind": "you"
       },
-      "text": "Let me pause a Job from its row."
+      "text": "Let me pause a Job from its row. A paused Job keeps its slot for a day, then gives it back, and Resume picks up where it stopped."
      }
     },
     {
