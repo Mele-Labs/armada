@@ -7,7 +7,7 @@ description = "Leave a case out of a UAT round in Pre-flight, or put it back. Gi
 notes = """
 `POST /features/uat_rounds/trim`, body `TrimRoundCase`: `round`, `case`, `trimmed`, and an optional `session_id`. Answered with the `UatRound` as it stands after.
 
-A trimmed case is never run, and sign-off does not wait on it.
+A trimmed case is never run, and sign-off does not wait on it. **A case that has run stays in the round**, so a failure is waived by the person and never trimmed away.
 
-404 `fleet.uat_round_unknown` for a round Fleet does not hold; 422 `fleet.uat_case_unknown` for a case the round does not hold; 409 `fleet.uat_round_signed_off` once the round is signed off.
+404 `fleet.uat_round_unknown` for a round Fleet does not hold; 422 `fleet.uat_case_unknown` for a case the round does not hold; 422 `fleet.uat_case_ran` for a case that has run; 409 `fleet.uat_round_signed_off` once the round is signed off.
 """

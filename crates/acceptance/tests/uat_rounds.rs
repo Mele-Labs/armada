@@ -10,11 +10,12 @@
 //! | The first session runs every case, a retest only the failed or blocked | That Set up reaches a site and reads its version. `fleet::tests::uat_set_up` |
 //! | A result for a case outside the session's is refused | That a command asks him first. `fleet::tests::uat_asks` |
 //! | Sign-off is refused while a case has not passed, and unlocks once it has | |
+//! | A case that ran is not trimmed away, and a waiver gives its reason | |
 //! | A signed-off round takes no session, result or waiver | |
 //! | A production environment is refused for a round | |
 
 use fleet::uat_rounds::{
-    result_kept, round_started, session_begun, sign_off_ready, signed_off, waived, RoundOpened, RoundRefused,
+    result_kept, round_started, session_begun, sign_off_ready, signed_off, trimmed, waived, RoundOpened, RoundRefused,
 };
 use ipc::{
     CaseResult, CaseSource, CheckedBy, Instant, RecordCaseResult, RequestEnvironment, SessionId, SessionKind,
@@ -154,6 +155,11 @@ fn a_waived_case_unlocks_sign_off_and_a_production_environment_starts_no_round()
         let outcome = if number == 3 { CaseResult::Blocked } else { CaseResult::Passed };
         result_kept(&mut round, &result(&format!("case-{number}"), outcome), &session, at(4)).expect("kept");
     }
+    assert_eq!(
+        trimmed(&mut round, "case-3", true).err(),
+        Some(RoundRefused::Ran { case: "case-3".to_string() }),
+        "a case that ran is waived by him, never trimmed away"
+    );
     assert_eq!(waived(&mut round, "case-3", "  ", at(5)).err(), Some(RoundRefused::NoReason), "a waiver gives its reason");
     assert!(matches!(waived(&mut round, "case-1", "fine", at(5)), Err(RoundRefused::Passed { .. })), "a passed case needs none");
     waived(&mut round, "case-3", "Payments sandbox is down this week", at(5)).expect("waived");

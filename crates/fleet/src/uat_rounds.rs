@@ -35,6 +35,8 @@ pub enum RoundRefused {
     Passed { case: String },
     /// A waiver gives its reason.
     NoReason,
+    /// A case that has run stays in the round, so a failure is waived by him and never trimmed away.
+    Ran { case: String },
 }
 
 impl RoundRefused {
@@ -51,6 +53,7 @@ impl RoundRefused {
             RoundRefused::NotReady { .. } => "fleet.uat_not_ready",
             RoundRefused::Passed { .. } => "fleet.uat_case_passed",
             RoundRefused::NoReason => "fleet.uat_no_reason",
+            RoundRefused::Ran { .. } => "fleet.uat_case_ran",
         }
     }
 }
@@ -70,6 +73,7 @@ impl std::fmt::Display for RoundRefused {
             RoundRefused::NotReady { open } => write!(f, "sign-off waits until every case passed or is waived; still open: {}", open.join(", ")),
             RoundRefused::Passed { case } => write!(f, "case `{case}` passed, so it needs no waiver"),
             RoundRefused::NoReason => write!(f, "a waiver gives its reason"),
+            RoundRefused::Ran { case } => write!(f, "case `{case}` has run, so it stays in the round; the person may waive it"),
         }
     }
 }
@@ -180,6 +184,9 @@ pub fn result_kept(round: &mut UatRound, record: &RecordCaseResult, session: &Se
 pub fn trimmed(round: &mut UatRound, case: &str, trimmed: bool) -> Result<(), RoundRefused> {
     unfrozen(round)?;
     let found = round.cases.iter_mut().find(|one| one.case == case).ok_or_else(|| RoundRefused::CaseUnknown(case.to_string()))?;
+    if found.latest.is_some() {
+        return Err(RoundRefused::Ran { case: case.to_string() });
+    }
     found.trimmed = trimmed;
     Ok(())
 }
