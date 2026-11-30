@@ -18,6 +18,10 @@ use super::window::{Next, Take, WalkWindow};
 use super::Walk;
 
 /// Play `walk` to its end. `Ok` says every step was reached and its target drawn.
+/// The folders beside a walk's pictures that hold the copies his card draws: the strip's, and the one in view.
+pub const SMALL: &str = "small";
+pub const VIEW: &str = "view";
+
 pub fn run(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold: Option<u64>, pace: Option<u64>, width: Option<f32>, height: Option<f32>) -> Result<(), String> {
     play(walk, takes, shots, hold, pace, width, height, None)
 }
@@ -116,8 +120,18 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
             }
             let picture = cx.capture_screenshot(handle.into()).map_err(|why| why.to_string())?;
             if let Some(dir) = &shots {
-                let path = dir.join(format!("{}-{:02}.png", walk.name, at + 1));
+                let name = format!("{}-{:02}.png", walk.name, at + 1);
+                let path = dir.join(&name);
                 picture.save(&path).map_err(|why| format!("{}: {why}", path.display()))?;
+                // Smaller copies for his card, which holds every picture it draws for as long as it runs: the strip's
+                // and the one in view. Each is drawn from the picture above where it is missing.
+                for (folder, width) in [(SMALL, 240), (VIEW, 1280)] {
+                    let height = (picture.height() * width).div_ceil(picture.width().max(1));
+                    let into = dir.join(folder);
+                    std::fs::create_dir_all(&into).map_err(|why| format!("{}: {why}", into.display()))?;
+                    let path = into.join(&name);
+                    image::imageops::thumbnail(&picture, width, height).save(&path).map_err(|why| format!("{}: {why}", path.display()))?;
+                }
             }
             if let Some(seen) = seen.as_mut() {
                 seen(at, &picture, walking.read_with(&cx, |walking, _| walking.stage()));

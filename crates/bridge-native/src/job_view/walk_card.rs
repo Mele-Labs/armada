@@ -97,7 +97,7 @@ impl Read {
         match self {
             Read::Changing => "The Job is changing it",
             Read::BuildingChanges => "Building your changes",
-            Read::Building => "Building",
+            Read::Building => "Not ready to walk yet",
             Read::ReadyAgain | Read::NoChange | Read::Ready => "Waiting for you to walk",
             Read::Failed => "Not ready",
         }
@@ -186,9 +186,12 @@ fn card_key(url: &str) -> String {
     format!("walk-card:{url}")
 }
 
-/// A picture of the walk, drawn to fill its box.
-fn picture(shot: &WalkShot) -> gpui::Img {
-    img(PathBuf::from(&shot.picture)).size_full().object_fit(ObjectFit::Contain)
+/// A picture of the walk, drawn to fill its box, from the copy of the size `folder` holds beside it where the build
+/// made one (`walk::check::SMALL`, `VIEW`): every picture drawn stays in memory while the app runs.
+fn picture(shot: &WalkShot, folder: &str) -> gpui::Img {
+    let whole = PathBuf::from(&shot.picture);
+    let sized = whole.parent().zip(whole.file_name()).map(|(dir, name)| dir.join(folder).join(name)).filter(|path| path.is_file());
+    img(sized.unwrap_or(whole)).size_full().object_fit(ObjectFit::Contain)
 }
 
 /// The chip that says where the walk stands: its words on their fill, with a turning mark while it is worked on.
@@ -377,7 +380,7 @@ impl JobView {
         let name = format!("Walk: {}, {}", walk.title, read.word());
 
         if folded {
-            let first = shots.first().map(|shot| div().flex_none().w(look.length(token::SPACE_12) - look.length(token::SPACE_2)).h(look.length(token::SPACE_6) + look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).overflow_hidden().bg(look.color(token::BG_SUNKEN)).child(picture(shot)));
+            let first = shots.first().map(|shot| div().flex_none().w(look.length(token::SPACE_12) - look.length(token::SPACE_2)).h(look.length(token::SPACE_6) + look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).overflow_hidden().bg(look.color(token::BG_SUNKEN)).child(picture(shot, crate::walk::check::SMALL)));
             let steps = (!shots.is_empty()).then(|| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} steps", shots.len()))));
             let ship = (!walk.takes && read.answers()).then(|| ship_it(url));
             let line = div()
@@ -495,7 +498,7 @@ impl JobView {
                 .bg(look.color(token::BG_SUNKEN))
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
-                .child(picture(shot))
+                .child(picture(shot, crate::walk::check::VIEW))
                 .children(before)
                 .child(side("previous", "chevron-left", -1, at > 0))
                 .child(side("next", "chevron-right", 1, at + 1 < shots.len()));
@@ -534,7 +537,7 @@ impl JobView {
                         .cursor_pointer()
                         .hover(|style| style.opacity(1.))
                         .tooltip(tip(said.clone()))
-                        .child(picture(shot))
+                        .child(picture(shot, crate::walk::check::SMALL))
                         .on_click(cx.listener(move |this, _, _, cx| this.walk_show(&target, n as isize, cx))),
                     Role::Button,
                     said,
