@@ -23,6 +23,7 @@ mod reading;
 mod running;
 mod saving;
 mod serving;
+mod signing;
 
 use std::path::Path;
 use std::time::Duration;
@@ -37,6 +38,7 @@ pub use files::{
 pub use filling::{commands_of, hidden, round_environment, site_hosts, Filling, RoundWrite, RoundWrites};
 pub(crate) use filling::Values;
 pub(crate) use kept::{read_file, IN_REPOSITORY};
+pub(crate) use signing::{epoch_seconds, SignedAccount};
 
 /// `settings.request-timeout`: how long a request may take, connecting included.
 pub const TIMEOUT: Duration = Duration::from_secs(30);

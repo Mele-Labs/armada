@@ -97,7 +97,7 @@ pub(crate) fn rail_read(store: &Store, session: &KeptSession, follows: bool, ste
         // Read only where a step is gated on it: the first walks the Jobs this one started, the second the gates kept.
         let jobs_ended = match &plan {
             Some(plan) if steps.iter().any(|step| step.gate == StepGate::JobsEnded) => {
-                let held = store.attachments_of(&Holder::session(&session.id))?;
+                let held = crate::session_host::replacing::held_healed(store, &session.id)?;
                 jobs_have_ended(plan, &rows, &started_of(store, &held))
             }
             _ => false,
@@ -359,6 +359,11 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
+    /// How long a step stays plain after the person last wrote on it: `timeouts.stepQuietMinutes`, in seconds.
+    pub(crate) fn step_quiet_secs(&self) -> i64 {
+        60 * self.machine_settings().now().get(config::settings::STEP_QUIET_MINUTES)
+    }
+
     /// What the column draws for the step the Job is on (`ipc::WorkflowStrip`). Absent where there is nothing to draw.
     /// **Stalled is the step standing past its usual time**, from when its last visit began.
     fn strip_drawn(&self, steps: &[RailStep], at: Option<usize>, facts: &Facts, reads: &RailReads, record: &ipc::SessionRecord) -> Option<ipc::WorkflowStrip> {
@@ -372,7 +377,8 @@ where
             let since = record.workflow_visits.iter().rev().find(|visit| visit.step as usize == at).map(|visit| visit.since.as_str());
             if let (Some(usual), Some(since), false) = (strip.usual_secs, since, reads.unstarted) {
                 let turn_over = matches!(record.standing, Some(ipc::SessionStanding::Idle | ipc::SessionStanding::Replied));
-                strip.stalled = crate::step_stalls::stalled_since(since, usual, reads.you_wrote_last.as_deref(), &self.now()).map(|since| {
+                let quiet_secs = self.step_quiet_secs();
+                strip.stalled = crate::step_stalls::stalled_since(since, usual, reads.you_wrote_last.as_deref(), &self.now(), quiet_secs).map(|since| {
                     ipc::StepStalled { since: Instant::carried(since), cause: crate::step_stalls::cause_of(steps, at, facts, turn_over) }
                 });
             }

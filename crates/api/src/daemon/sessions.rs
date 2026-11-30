@@ -201,6 +201,30 @@ pub trait Sessions: Send + Sync + 'static {
         answer: ipc::AnswerBrowserRequest,
     ) -> impl Future<Output = Result<ipc::BrowserRequestAnswered, Refusal>> + Send;
 
+    /// `sign_in` — sign a Requests environment's test account in, in its own browser profile, which
+    /// the Job's browser acts run in after. Fleet reads and types its secrets; the agent never reads
+    /// one. [`Refusal::NotFound`] for an environment or account the project does not hold,
+    /// [`Refusal::Unacceptable`] for a production environment.
+    fn sign_in_account(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> impl Future<Output = Result<ipc::AccountSignInAnswer, Refusal>> + Send;
+
+    /// `take_browser_secret` — Bridge takes the value a ticket holds, once. [`Refusal::NotFound`]
+    /// for a ticket unknown, taken or stale.
+    fn take_browser_secret(
+        &self,
+        asked: ipc::TakeBrowserSecret,
+    ) -> impl Future<Output = Result<ipc::BrowserSecret, Refusal>> + Send;
+
+    /// `get_sign_ins` — the Job's test-account sign-ins, oldest first, for Review.
+    fn get_sign_ins(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> impl Future<Output = Result<ipc::AccountSignIns, Refusal>> + Send;
+
     /// `raise_browser_ask` — Bridge says a page asks the owner something. Fleet holds it in memory and
     /// lists it in the Job's Needs you; the agent is told nothing. The same `ask_id` replaces it.
     fn raise_browser_ask(
@@ -530,6 +554,10 @@ pub trait Sessions: Send + Sync + 'static {
         &self,
         caller: Option<crate::Caller>,
     ) -> impl Future<Output = Result<ipc::StartedSessions, Refusal>> + Send;
+
+    /// `get_job_map` — the Jobs below one Job as one card draws them: running, queued, planned and done, with the waits between
+    /// them. [`Refusal::NotFound`] (`fleet.no_such_session`).
+    fn get_job_map(&self, session_id: ipc::SessionId) -> impl Future<Output = Result<ipc::JobMap, Refusal>> + Send;
 
     /// `command_started_sessions` — withdraw, end, pause, resume, change or drop the wait of Jobs the
     /// caller started, each as a call of its own would, in order. **A refused command leaves the others

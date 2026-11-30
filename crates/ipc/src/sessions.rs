@@ -983,6 +983,14 @@ pub enum WaitingSource {
     /// that request through for the rest of the session; `Refuse` sends nothing and the next send asks again. The
     /// agent is told either answer. Dismissing it is Refuse. Listed only while the Job is live. Since 30 Nov 2026.
     UatWrite,
+    /// Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+    /// Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+    /// Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+    /// <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+    /// options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+    /// account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+    /// 30 Nov 2026.
+    AccountSignIn,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,

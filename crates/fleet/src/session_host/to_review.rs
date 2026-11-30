@@ -113,7 +113,8 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::JobHeld
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
-        | WaitingSource::UatWrite => match section {
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => match section {
             Section::Questions | Section::ToReview => Kind::Question,
             Section::ToDo => Kind::ToDo,
             Section::Walks => Kind::Walk,
@@ -165,7 +166,8 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         | WaitingSource::GoalMet
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
-        | WaitingSource::UatWrite => Answer::AnswerWaiting,
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => Answer::AnswerWaiting,
     }
 }
 

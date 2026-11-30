@@ -530,6 +530,26 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             }
             Ok(())
         }
+        Verb::Lead(role, on) => {
+            let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
+            let region = cx
+                .try_global::<LabelBook>()
+                .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
+                .ok_or_else(|| Missed(format!("nothing named \"{on}\" to scroll")))?;
+            let target = find(step, window, cx)?;
+            let by = f32::from(target.bounds.top() - region.bounds.top()) - 16.;
+            window.dispatch_event(
+                PlatformInput::Scroll(gpui::ScrollEvent {
+                    position: region.shown.center(),
+                    delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-by))),
+                    modifiers: Modifiers::default(),
+                    touch_phase: gpui::TouchPhase::Moved,
+                    source: gpui::ScrollSource::default(),
+                }),
+                cx,
+            );
+            Ok(())
+        }
         Verb::PressStart(role, on) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
             let drawn = cx

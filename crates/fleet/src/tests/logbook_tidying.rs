@@ -59,7 +59,7 @@ async fn two_near_identical_commands_merge_into_one_that_keeps_both_sessions_evi
     let dir = TempDir::new();
     let (store, ids) = kept(&dir, &[entry(RUN, "s1"), entry(RUN_AGAIN, "s2")]);
     let said = says(&[group(ids[0], MERGED, &[ids[1]])]);
-    let merged = pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000).await.expect("passes");
+    let merged = pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000, 2).await.expect("passes");
     assert_eq!(merged, 1);
     let entries = held(&store).await;
     let (kept, gone) = (&entries[0], &entries[1]);
@@ -85,7 +85,7 @@ async fn a_locked_or_a_persons_entry_is_never_offered_merged_or_rewritten() {
             let said = said.clone();
             async move { Ok(said) }
         };
-        assert!(pass(&store, KEY, ask, 5_000).await.is_err(), "it names an entry that was not offered");
+        assert!(pass(&store, KEY, ask, 5_000, 2).await.is_err(), "it names an entry that was not offered");
     }
     assert_eq!(held(&store).await, before);
     let asked = questions.lock().expect("held").join("\n");
@@ -106,7 +106,7 @@ async fn a_bad_or_partial_answer_changes_nothing() {
         says(&[group(ids[0], MERGED, &[ids[1]]), group(ids[2], "Chrome is missing.", &[])]),
     ];
     for said in bad {
-        let result = pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000).await;
+        let result = pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000, 2).await;
         assert!(result.is_err(), "{said}");
         assert_eq!(held(&store).await, before, "{said}");
     }
@@ -118,7 +118,7 @@ async fn a_repository_is_tidied_at_most_once_a_week_and_only_where_entries_chang
     let dir = TempDir::new();
     let (store, ids) = kept(&dir, &[entry(RUN, "s1"), entry(RUN_AGAIN, "s2")]);
     assert!(due(&store, KEY, 20).await.expect("reads"), "never tidied, and two entries to fold");
-    pass(&store, KEY, |_| async { Ok(says(&[])) }, 1_000).await.expect("passes");
+    pass(&store, KEY, |_| async { Ok(says(&[])) }, 1_000, 2).await.expect("passes");
     assert!(!due(&store, KEY, 8 * DAY).await.expect("reads"), "nothing changed since");
 
     let mut again = store.lock().await.logbook_entry(ids[0]).expect("reads").expect("held");
@@ -134,7 +134,7 @@ async fn the_entry_a_merge_keeps_keeps_its_title() {
     let titled = LogEntry { title: Some("Run desktop tests".into()), ..entry(RUN, "s1") };
     let (store, ids) = kept(&dir, &[titled, entry(RUN_AGAIN, "s2")]);
     let said = says(&[group(ids[0], MERGED, &[ids[1]])]);
-    pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000).await.expect("passes");
+    pass(&store, KEY, |_| async { Ok(said.clone()) }, 5_000, 2).await.expect("passes");
     let entries = held(&store).await;
     assert_eq!((entries[0].text.as_str(), entries[0].title.as_deref()), (MERGED, Some("Run desktop tests")));
 }

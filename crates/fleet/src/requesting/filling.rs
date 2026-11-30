@@ -208,7 +208,7 @@ impl Filling {
 
     /// The values `environment` fills `texts` with: its plain ones, and the secrets they name read
     /// from `secrets`.
-    pub(super) fn values(
+    pub(crate) fn values(
         &self,
         environment: Option<&str>,
         texts: &[&str],
@@ -315,6 +315,11 @@ pub(crate) struct Values {
 }
 
 impl Values {
+    /// The value of `name`, where one is known: a sign-in reads its account's password and seed.
+    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+        self.known.get(name).map(String::as_str)
+    }
+
     /// `text` with each `{{name}}` a value is known for replaced by it.
     pub(super) fn filled(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());

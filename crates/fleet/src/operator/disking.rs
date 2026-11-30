@@ -147,10 +147,11 @@ where
         let served = self.repositories().served().into_iter().find(|served| served.manifest().id().as_str() == manifest).ok_or("that repository is not served now")?;
         let root = PathBuf::from(served.root());
         let base = served.repository().manifest().and_then(|manifest| manifest.base()).unwrap_or("main").to_string();
+        let policy = self.disk_policy();
         let dropped = tokio::task::spawn_blocking(move || {
             let mut folders = inventory(&root, &base, &[]);
             mark_landed(&mut folders, &base);
-            drop_first(&folders, SystemTime::now(), NAMED)
+            drop_first(&folders, SystemTime::now(), &policy, NAMED)
         })
         .await
         .map_err(|_| "the drop did not finish")?;

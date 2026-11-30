@@ -1,7 +1,7 @@
 //! Two Macs left on different builds, as a held toast: a Refresh of both Macs that did not land the same commit on
 //! each. The Settings page draws the build amber; this is what tells him without opening it.
 //!
-//! **It shows for as long as the builds differ and has stood so for [`STANDS_FOR`]**: the Gateway lists each Mac's
+//! **It shows for as long as the builds differ and has stood so for [`crate::dials::builds_differ`]**: the Gateway lists each Mac's
 //! build every half minute, so a Mac that has just restarted onto the new build is still listed on the old one
 //! for a while, and that is not a difference. It is never shown while a restart or a Refresh is under way, nor
 //! while the other Mac is asleep, since a sleeping Mac's build is the one it last said.
@@ -14,8 +14,6 @@ use crate::toasts::FleetNotice;
 
 /// The id the toast is held under.
 pub(super) const ID: &str = "builds-differ";
-/// How long the builds must have differed before he is told. A little over the Gateway's own half minute.
-pub(super) const STANDS_FOR: Duration = Duration::from_secs(45);
 
 /// This Mac and the other, where both say a build and the builds differ.
 fn differing(macs: &[Mac]) -> Option<(&Mac, &Mac)> {
@@ -50,8 +48,9 @@ impl Differing {
         };
         let since = *self.since.get_or_insert(now);
         let stood = now.saturating_duration_since(since);
-        if stood < STANDS_FOR {
-            return (None, Some(STANDS_FOR - stood));
+        let stands_for = crate::dials::builds_differ();
+        if stood < stands_for {
+            return (None, Some(stands_for - stood));
         }
         let (mine, theirs) = (short(this.build.as_deref().unwrap_or_default()), short(other.build.as_deref().unwrap_or_default()));
         let notice = FleetNotice {
@@ -90,7 +89,7 @@ mod tests {
         let apart = [studio("2947ff9aaaaaaaa"), air("4e5fe24bbbbbbbb", MacLink::Linked)];
         let (held, wait) = watch.read(&apart, BuildSource::Preview, false, start);
         assert!(held.is_none(), "the Gateway may only be behind");
-        assert_eq!(wait, Some(STANDS_FOR));
+        assert_eq!(wait, Some(crate::dials::builds_differ()));
         let (held, wait) = watch.read(&apart, BuildSource::Preview, false, after(46, start));
         let held = held.expect("held once it has stood");
         assert_eq!(wait, None);

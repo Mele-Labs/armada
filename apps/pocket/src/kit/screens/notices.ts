@@ -50,6 +50,7 @@ export const NOTICES = [
   "review_checks",
   "secret_commands",
   "uat_asks",
+  "account_sign_in",
 ] as const;
 
 export type Notice = (typeof NOTICES)[number];

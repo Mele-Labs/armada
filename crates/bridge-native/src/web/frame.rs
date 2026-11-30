@@ -41,6 +41,16 @@ pub fn job_browser_store_id() -> [u8; 16] {
     named_store_id("persist:armada-job-browser")
 }
 
+/// The identifier of the store a Job browser profile keeps its sign-ins in: a test account's own, named
+/// `<repository>/<environment>/<account>`. **Its own for each name, and never the Job browser's own store**, so signing one account
+/// in leaves another and the owner's own Job browsing signed out. No profile is the Job browser's own store.
+pub fn job_browser_profile_store_id(profile: Option<&str>) -> [u8; 16] {
+    match profile {
+        Some(name) => named_store_id(&format!("persist:armada-job-browser:{name}")),
+        None => job_browser_store_id(),
+    }
+}
+
 fn named_store_id(name: &str) -> [u8; 16] {
     let hash = |seed: u64| {
         name.bytes().fold(seed, |hash, byte| (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3))
@@ -93,6 +103,20 @@ mod tests {
         assert_ne!(job_browser_store_id(), [0; 16], "never the default store, whose identifier is nil");
         assert_eq!(job_browser_store_id()[6] >> 4, 8);
         assert_eq!(job_browser_store_id()[8] >> 6, 0b10);
+    }
+
+    #[test]
+    fn a_profile_keeps_a_store_of_its_own_apart_from_the_job_browsers_and_from_every_other_profile() {
+        let shop = job_browser_profile_store_id(Some("shop/uat/buyer"));
+        assert_eq!(shop, job_browser_profile_store_id(Some("shop/uat/buyer")), "the same name is always the same store");
+        assert_ne!(shop, job_browser_store_id());
+        assert_ne!(shop, job_browser_profile_store_id(Some("shop/uat/admin")));
+        assert_ne!(shop, job_browser_profile_store_id(Some("shop/staging/buyer")));
+        assert_ne!(shop, store_id(Some("shop/uat/buyer")), "not a walk's store either");
+        assert_ne!(shop, [0; 16]);
+        assert_eq!(shop[6] >> 4, 8);
+        assert_eq!(shop[8] >> 6, 0b10);
+        assert_eq!(job_browser_profile_store_id(None), job_browser_store_id(), "no profile is the Job browser's own");
     }
 
     #[test]

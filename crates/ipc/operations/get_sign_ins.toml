@@ -1,0 +1,9 @@
+[operations.get_sign_ins]
+ask_tool = "browser"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Every test-account sign-in of this Job, oldest first: who signed in (fleet, agent or person), how it ended, and whether it was again because a session ended. Query: optional session_id"
+notes = """
+`GET /sessions/browser/sign_ins?session_id=`, query `GetAccountSignIns` `{ session_id? }`. Answered 200 with `AccountSignIns` `{ sign_ins }`, each an `AccountSignInLogged`: `at`, `session_id`, `environment`, `account`, `by`, `outcome` (`signed_in`, `failed`, `typed` or `asked`), `again` (sent only as `true`) and `why?`. Kept in the store, so Review lists every re-sign-in and a login that fails over and over does not hide behind the retries.
+"""

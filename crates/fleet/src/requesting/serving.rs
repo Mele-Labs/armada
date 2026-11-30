@@ -58,7 +58,7 @@ where
     W::Error: std::error::Error + Send + Sync + 'static,
 {
     /// The Job a call is about: the hosted one holding the connection, else the one named.
-    fn requesting_job(&self, caller: Option<api::Caller>, named: Option<&SessionId>) -> Option<String> {
+    pub(super) fn requesting_job(&self, caller: Option<api::Caller>, named: Option<&SessionId>) -> Option<String> {
         caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| named.map(|named| named.as_str().trim().to_string()))
@@ -79,7 +79,7 @@ where
     }
 
     /// The refusal a send that was not sent is answered with.
-    async fn unsent(&self, unsent: Unsent, job: Option<&str>, repository: Option<&str>) -> Refusal {
+    pub(super) async fn unsent(&self, unsent: Unsent, job: Option<&str>, repository: Option<&str>) -> Refusal {
         match unsent {
             Unsent::Refused(why) => Refusal::Unacceptable(WireError::raised(REQUEST_REFUSED, why, self.run_id())),
             Unsent::Unkept(why) => Refusal::Fault(WireError::raised(SECRET_UNKEPT, why, self.run_id())),
@@ -88,12 +88,12 @@ where
         }
     }
 
-    fn unplaced(&self, why: &str) -> Refusal {
+    pub(super) fn unplaced(&self, why: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(UNPLACED, why.to_string(), self.run_id()))
     }
 
     /// The repository `repository` names, else the one `job` stands in.
-    async fn requests_root(&self, repository: Option<&str>, job: Option<&str>) -> Result<Option<String>, Refusal> {
+    pub(super) async fn requests_root(&self, repository: Option<&str>, job: Option<&str>) -> Result<Option<String>, Refusal> {
         match repository.map(str::trim).filter(|named| !named.is_empty()) {
             Some(named) => self.run_repository(named).map(Some),
             None => match job {

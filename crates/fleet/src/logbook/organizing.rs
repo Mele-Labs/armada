@@ -151,6 +151,7 @@ pub(crate) async fn apply(
     action: OrganizeAction,
     proposals: Vec<OrganizeProposal>,
     now: u64,
+    stands_at: usize,
 ) -> Result<(AppliedOrganizeLogbook, BTreeSet<String>), String> {
     let mut applied = 0u32;
     let mut keys = BTreeSet::new();
@@ -179,7 +180,7 @@ pub(crate) async fn apply(
                 let key = held[0].repository.clone();
                 let kept = held.remove(0);
                 debug_assert_eq!(kept.id, Some(*keep));
-                let folded = fold(&mut store, kept, held, &text, now)?;
+                let folded = fold(&mut store, kept, held, &text, now, stands_at)?;
                 if folded > 0 {
                     applied += u32::try_from(folded).unwrap_or(u32::MAX);
                     keys.insert(key);

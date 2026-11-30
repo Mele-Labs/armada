@@ -91,6 +91,7 @@ mod needs_you;
 mod to_review;
 mod needs_first;
 mod started_jobs;
+mod job_map;
 mod step_waits;
 mod documents;
 mod page_moves;

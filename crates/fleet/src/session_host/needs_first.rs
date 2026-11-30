@@ -70,7 +70,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::GoalMet
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
-        | WaitingSource::UatWrite => Band::Blocks,
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => Band::Blocks,
     }
 }
 

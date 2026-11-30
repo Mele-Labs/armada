@@ -175,6 +175,8 @@ pub(crate) struct WaitingReads {
     secret_commands: Vec<store::KeptSecretCommands>,
     /// A command or a write it asked him for as a UAT round's session.
     uat_asks: Vec<store::KeptUatAsk>,
+    /// The test accounts it asked him to sign in once, until he answers.
+    sign_in_asks: Vec<store::KeptSignIn>,
     /// The asks it made the Operator that stand on its Needs you, or in Your turn.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
@@ -259,6 +261,7 @@ pub(crate) fn waiting_reads(
         rule_acts: store.rule_acts_asking(&session.id)?,
         secret_commands: store.secret_command_asks(&session.id)?,
         uat_asks: store.uat_asks_of(&session.id)?,
+        sign_in_asks: store.sign_in_asks(&session.id)?,
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
@@ -509,7 +512,7 @@ where
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, job_asks, clashes, ready, offered, order, goal } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -685,7 +688,7 @@ where
         let (standing, resting) = if ended || paused {
             (ipc::SessionStanding::Idle, ipc::SessionStanding::Idle)
         } else {
-            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.hosts().stuck_after()), checks_running);
+            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.stuck_after()), checks_running);
             let background = attachments.iter().any(|one| one.kind == super::backgrounding::KIND && one.state == ipc::AttachmentState::Standing);
             (super::standing::beside_the_turn(resting, background), resting)
         };
@@ -763,6 +766,8 @@ where
                 items.extend(super::secret_command_asks::secret_command_items(&secret_commands));
                 // A command or a write its UAT session asked for, until he allows or refuses it.
                 items.extend(crate::feature_library::uat_asks::uat_ask_items(&uat_asks));
+                // A test account he signs in once, until he says he did or skips it.
+                items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
                 // What it asked the Operator, once it is on his Needs you or in Your turn.
                 // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
@@ -1528,6 +1533,8 @@ where
             WaitingSource::SecretCommands => self.secret_commands_chosen(&id, &item.id, said.choice).await,
             // Fleet's: his press runs the command or lets the write through, or refuses it, and the agent is told.
             WaitingSource::UatCommand | WaitingSource::UatWrite => self.uat_ask_chosen(&id, &item.id, said.choice).await,
+            // Fleet's: his press says he signed the account in, or skips it, and the agent is told which.
+            WaitingSource::AccountSignIn => self.account_sign_in_chosen(&id, &item.id, said.choice).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
             WaitingSource::JobConflict | WaitingSource::JobHeld => self.job_ask_chosen(&id, &item.id, said.choice).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
@@ -1764,6 +1771,10 @@ where
         // Dismissing a UAT session's ask is Refuse, and the agent is told.
         if matches!(item.source, WaitingSource::UatCommand | WaitingSource::UatWrite) {
             self.uat_ask_skipped(&id, &item.id).await?;
+        }
+        // Dismissing a test account's sign-in is Skip, and the agent is told.
+        if item.source == WaitingSource::AccountSignIn {
+            self.account_sign_in_skipped(&id, &item.id).await?;
         }
         // Settled on its row, as an answer settles it, so the thread says it was withdrawn.
         if item.source == WaitingSource::Draft {
