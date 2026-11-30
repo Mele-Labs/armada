@@ -25,6 +25,8 @@ fn plan(version: u32, tasks: &[(&str, &str)]) -> KeptPlan {
     KeptPlan {
         sketches: Vec::new(),
         version,
+        headline: Some("You get a page.".to_string()),
+        you_see: Some("A page that shows what is next.".to_string()),
         summary: "You get a page that shows what is next.".to_string(),
         recorded_at: format!("2026-10-16T09:0{version}:00.000Z"),
         approved_at: None,
@@ -42,6 +44,9 @@ fn plan(version: u32, tasks: &[(&str, &str)]) -> KeptPlan {
             sketches: Vec::new(),
             id: "g1".to_string(),
             gives: Some("The page itself.".to_string()),
+            look: Some("The page, under the title.".to_string()),
+            preview: true,
+            rounds: 0,
             lands_in: Some("PR 2".to_string()),
             own_job: false,
             gate: Default::default(),
@@ -248,4 +253,29 @@ fn a_gate_check_run_reads_with_the_first_open_checks_green_group() {
     assert_eq!(on(&store), [None, None, Some(run)], "the next open group of the kind reads the row until it is cleared");
     store.clear_session_gate_checks("s1").unwrap();
     assert_eq!(on(&store), [None, None, None]);
+}
+
+#[test]
+fn an_offer_for_the_preview_is_counted_against_its_group() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keep_session_plan("s1", &plan(1, &[("t1", "One")])).unwrap();
+    assert!(store.add_session_plan_round("s1", "g1").unwrap());
+    assert!(store.add_session_plan_round("s1", "g1").unwrap());
+    assert!(!store.add_session_plan_round("s1", "g9").unwrap(), "no such group");
+    assert!(!store.add_session_plan_round("s2", "g1").unwrap(), "no such job");
+    assert_eq!(store.session_plan("s1").unwrap().unwrap().groups[0].rounds, 2);
+}
+
+#[test]
+fn a_plan_kept_before_the_headline_reads_without_it() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keep_session_plan("s1", &plan(1, &[("t1", "One")])).unwrap();
+    store.conn.execute("UPDATE session_plan SET headline = NULL, you_see = NULL", []).unwrap();
+    store.conn.execute("UPDATE session_plan_groups SET look = NULL, preview = 0, rounds = 0", []).unwrap();
+    let read = store.session_plan("s1").unwrap().expect("a plan");
+    assert_eq!((read.headline, read.you_see), (None, None));
+    let group = &read.groups[0];
+    assert_eq!((group.look.as_deref(), group.preview, group.rounds), (None, false, 0));
 }
