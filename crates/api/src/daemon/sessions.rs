@@ -783,6 +783,17 @@ pub trait Sessions: Send + Sync + 'static {
         resolve: ipc::ResolvePullRequestNote,
     ) -> impl Future<Output = Result<ipc::PullRequestNote, Refusal>> + Send;
 
+    /// `mark_check_finding` — the agent says what it did with a finding of the review tools a rule ran on
+    /// its pull request. `caller` places a hosted session as `finish_up`'s does.
+    /// [`Refusal::Unacceptable`] for a pull request with no set, an unknown finding, a body that names
+    /// neither or both of `fixed` and `for_owner`, or a commit not on the pull request's branch;
+    /// [`Refusal::IllegalMove`] while a tool of the set is still going.
+    fn mark_check_finding(
+        &self,
+        caller: Option<crate::Caller>,
+        mark: ipc::MarkCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
     /// `list_sessions` — the most recently seen first. `manifest_id` absent is
     /// every session on the machine, `text` finds one by title, branch, pull
     /// request, Job or slot, and `state` absent is both.

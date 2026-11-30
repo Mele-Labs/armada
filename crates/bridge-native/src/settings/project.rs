@@ -33,7 +33,7 @@ pub enum Page {
 impl Page {
     pub fn keys(self) -> &'static [Key] {
         match self {
-            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr],
+            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools],
             Page::StartingJobs => &[Key::AgentStarts, Key::Tracker],
             Page::Look => &[Key::Theme, Key::Layout, Key::Density],
         }
@@ -77,6 +77,7 @@ pub enum Key {
     Walks,
     ReviewModel,
     ReviewOnNewPr,
+    RunReviewTools,
     AgentStarts,
     Tracker,
     Theme,
@@ -85,7 +86,7 @@ pub enum Key {
     Shared,
 }
 
-pub const KEYS: [Key; 14] = [Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::AgentStarts, Key::Tracker, Key::Theme, Key::Layout, Key::Density, Key::Shared];
+pub const KEYS: [Key; 15] = [Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools, Key::AgentStarts, Key::Tracker, Key::Theme, Key::Layout, Key::Density, Key::Shared];
 
 /// A cell's column: every project's, or the project picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,6 +109,7 @@ impl Key {
             Key::Walks => "Walks",
             Key::ReviewModel => "Review model",
             Key::ReviewOnNewPr => "Offer review tools on a new pull request",
+            Key::RunReviewTools => "Review tools",
             Key::AgentStarts => "Jobs a Job or the Operator starts",
             Key::Tracker => "Tracker",
             Key::Theme => "Theme",
@@ -127,6 +129,7 @@ impl Key {
             Key::Walks => "How the Operator reviews a walk before you do.",
             Key::ReviewModel => "The model an Operator review runs on.",
             Key::ReviewOnNewPr => "The review tools Armada offers to run when a pull request opens in this project. None on offers nothing.",
+            Key::RunReviewTools => "The review tools that run on every pull request a Job of this project opens.",
             Key::AgentStarts => "Whether Jobs that a Job or the Operator starts begin at once or wait on your start card.",
             Key::Tracker => "The issue tracker this project's Jobs read from. It is set for this project only.",
             Key::Theme => "The colours Bridge is drawn in.",
@@ -138,7 +141,7 @@ impl Key {
 
     /// Whether every project can set it. The tracker and the share switch are a project's alone.
     pub fn every(self) -> bool {
-        !matches!(self, Key::Tracker | Key::Shared | Key::ReviewOnNewPr)
+        !matches!(self, Key::Tracker | Key::Shared | Key::ReviewOnNewPr | Key::RunReviewTools)
     }
 
     /// The words it takes and how each reads, where they are fixed. The review model, the theme and the layout
@@ -153,7 +156,7 @@ impl Key {
             Key::AgentStarts => &[("at_once", "Start at once"), ("ask_me", "Ask me")],
             Key::Tracker => &[("linear", "Linear"), ("beads", "Beads")],
             Key::Density => &[("compact", "Compact"), ("default", "Default"), ("roomy", "Roomy")],
-            Key::ReviewModel | Key::ReviewOnNewPr | Key::Theme | Key::Layout | Key::Shared => &[],
+            Key::ReviewModel | Key::ReviewOnNewPr | Key::RunReviewTools | Key::Theme | Key::Layout | Key::Shared => &[],
         };
         let mut words: Vec<(String, String)> = pairs.iter().map(|(word, said)| (word.to_string(), said.to_string())).collect();
         if self == Key::Delivery {
@@ -188,7 +191,7 @@ pub fn resolved(values: &ResolvedValues, key: Key) -> (Option<String>, ValueLaye
         Key::Theme => one(&values.theme),
         Key::Layout => one(&values.layout),
         Key::Density => one(&values.density),
-        Key::ReviewOnNewPr | Key::Shared => (None, ValueLayer::Default),
+        Key::ReviewOnNewPr | Key::RunReviewTools | Key::Shared => (None, ValueLayer::Default),
     }
 }
 
@@ -217,7 +220,7 @@ pub fn inherited(values: &ResolvedValues, key: Key) -> Option<(Option<String>, V
         Key::Density => Some(&values.density),
         Key::AgentStarts => values.agent_starts.as_ref(),
         Key::Delivery => values.delivery.as_ref(),
-        Key::Plans | Key::PullRequests | Key::Walks | Key::Tracker | Key::ReviewOnNewPr | Key::Shared => None,
+        Key::Plans | Key::PullRequests | Key::Walks | Key::Tracker | Key::ReviewOnNewPr | Key::RunReviewTools | Key::Shared => None,
     }?;
     (plain.from == ValueLayer::Project).then(|| below(plain.inherited.as_ref(), plain.inherited_from))
 }
@@ -265,6 +268,8 @@ pub fn with(own: Option<&ValuesSet>, key: Key, word: Option<&str>) -> ValuesSet 
         }
         // The word is the ids joined by commas (`review_offer::word_of`), and none is off.
         Key::ReviewOnNewPr => set.review_on_new_pr = word.as_deref().map(super::review_offer::ids_of).unwrap_or_default(),
+        // The rule is a piece of its own, kept by `review_rule`, and no key of the block.
+        Key::RunReviewTools => {}
         Key::Shared => {}
     }
     if matches!(key, Key::Plans | Key::PullRequests | Key::Walks) {
@@ -404,6 +409,8 @@ impl SettingsOverlay {
             }
             if cell.0 == Key::ReviewOnNewPr {
                 stops.extend(self.review_stops());
+            } else if cell.0 == Key::RunReviewTools {
+                stops.extend(self.review_rule_stops(cx));
             } else {
                 stops.extend(self.scope.cells.get(&cell).cloned());
             }
@@ -460,7 +467,7 @@ impl SettingsOverlay {
 
     /// Open a cell's choices under it; picking one sets it in that column.
     pub fn open_cell(&mut self, cell: (Key, Column), from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.live || self.scope.saving.is_some() || matches!(cell.0, Key::Shared | Key::ReviewOnNewPr) {
+        if !self.live || self.scope.saving.is_some() || matches!(cell.0, Key::Shared | Key::ReviewOnNewPr | Key::RunReviewTools) {
             return;
         }
         if cell.1 == Column::Every && self.scope.project.is_some() && locked(self.scope.values.as_ref(), cell.0).is_some() {
@@ -659,6 +666,12 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
     let project = this.scope.project.clone();
     let spread = this.spread(look, window, cx);
     let rows = rows(keys, project.is_some()).into_iter().enumerate().map(|(n, key)| {
+        // The review tools are a list as wide as the card, which draws its own title.
+        if key == Key::RunReviewTools {
+            let block = super::review_rule::block(this, look, window, cx);
+            let line = div().id("values-row-RunReviewTools").relative().when(n > 0, |line| line.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE))).child(block);
+            return labelled(line, Role::Row, key.title()).into_any_element();
+        }
         let mut cells = div().flex().flex_wrap().items_start().gap_x(look.length(token::SPACE_6)).gap_y(look.length(token::SPACE_3));
         if key.every() {
             let caption = project.as_ref().map(|_| ("Every project".to_string(), false));

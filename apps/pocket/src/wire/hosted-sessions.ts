@@ -5,6 +5,7 @@ import type { CallAnswer, CallInFlight, CallKind, QuestionAnswer } from "./call"
 import type { DisputeSpotted } from "./disputes";
 import type { Via } from "./enums";
 import type { Instant } from "./ids";
+import type { PrCheckTool, PrChecksState } from "./pr-checks";
 import type { RequestBy, RequestHeader } from "./requests";
 import type { CheckBlame, SessionCheckState } from "./session-checks";
 import type { DeliveryChoice, StartHeld } from "./session-delivery";
@@ -713,6 +714,20 @@ export type SessionRow =
        * a subagent's run, in a terminal Job, and on every row kept before it existed.
        */
       tool_row?: string;
+    }
+  /**
+   * The review tools a rule ran on the Job's pull request when it opened: one row a set, `number` and
+   * `head` naming what they read. **Replaced by id** whenever a tool moves or the Job marks a finding,
+   * so a client holds one row a set. `running` until every tool is done or failed, then `finished`.
+   */
+  | {
+      kind: "pr_checks";
+      id: string;
+      at: Instant;
+      number: number;
+      head: string;
+      state: PrChecksState;
+      tools: PrCheckTool[];
     }
   /**
    * A command the person ran from the thread or the Needs-you band, ended, and what the

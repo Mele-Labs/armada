@@ -15,6 +15,18 @@ use super::session_host::{rig_placing, Rig};
 use crate::lifecycles::wire;
 use crate::piece_saving::{PIECE_EXISTS, PIECE_NOT_KEPT, PIECE_UNFIT};
 
+const RUNS_REVIEW_TOOLS: &str = "version: 1
+rule_id: review_on_pull_request
+name: Review when a pull request opens
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: adversarial, only: { workflow: [feature, bug], files: ['src/billing/**'], feature: [billing] } }
+        - { id: simplify, only: { files: ['**/*.rs'] } }
+";
+
 const TICKET: &str = "version: 1
 lifecycle_id: ticket
 name: Ticket
@@ -198,7 +210,7 @@ async fn the_parsers_own_fixtures_come_back_the_same_through_the_writer() {
         let again = config::parse_lifecycle(Path::new(&saved.file), &written).unwrap_or_else(|why| panic!("{why}\n{written}"));
         assert_eq!(again, read, "{written}");
     }
-    for fixture in [MOVES_TICKETS, EVERYTHING, NUDGE, ON_MERGE, AWKWARD_RULE] {
+    for fixture in [MOVES_TICKETS, EVERYTHING, NUDGE, ON_MERGE, AWKWARD_RULE, RUNS_REVIEW_TOOLS] {
         let (read, piece) = rule_of(fixture);
         let saved = rig.fleet.lifecycle_piece_saved(saving(piece, false)).expect("saved");
         let written = std::fs::read_to_string(&saved.file).expect("a file");
@@ -255,6 +267,18 @@ async fn a_lifecycle_with_states_of_his_own_round_trips_and_reads_as_the_own_lan
     let lane = lanes.lanes.iter().find(|lane| lane.kind == ipc::LaneKind::Lifecycle).expect("the lane");
     assert!(lane.nodes.iter().any(|node| node.kind == ipc::LaneNodeKind::Own), "{lane:?}");
     assert!(lane.nodes.iter().all(|node| node.kind == ipc::LaneNodeKind::Own || node.kind == ipc::LaneNodeKind::Start || node.kind == ipc::LaneNodeKind::End));
+}
+
+/// A tool nothing narrows is written as its bare id, and a narrowed one as the keys a person writes.
+#[tokio::test]
+async fn review_tools_are_written_bare_or_narrowed_and_come_back_the_same() {
+    let rig = rig_placing(None);
+    let (read, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let saved = rig.fleet.lifecycle_piece_saved(saving(piece, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("run_review_tools:\n    tools:\n    - risks\n    - id: adversarial\n      only:\n        workflow:\n        - feature\n        - bug\n        files:\n        - src/billing/**\n        feature:\n        - billing\n"), "{written}");
+    assert!(!written.contains("simplify\n") || written.contains("id: simplify"), "{written}");
+    assert_eq!(config::parse_rule(Path::new(&saved.file), &written).expect("reads"), read, "{written}");
 }
 
 /// What a person opens reads as the keys the parsers take, in the order a hand-written file has them.
