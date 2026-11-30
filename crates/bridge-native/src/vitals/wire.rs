@@ -2,6 +2,8 @@
 //! the port the Fleet connection read. `crates/ipc/operations/get_vitals.toml`, `change_limit.toml` and `clean_disk.toml`; the readings that follow
 //! come as `vitals.changed` on the connection's stream (`fleet.rs`).
 
+use std::time::Duration;
+
 use gpui::{App, Task};
 use ipc::{ChangeLimit, DiskCleanup, LimitChanged, Vitals};
 
@@ -18,7 +20,10 @@ pub fn change(port: u16, ask: &ChangeLimit, cx: &App) -> Task<Result<LimitChange
     request(port, Ask::Post("/limits/change".into(), body(ask)), "LimitChanged", cx)
 }
 
-/// `POST /disk/cleanup`: free disk space now, and what it freed.
+/// How long a cleanup may take: it reads every test binary's symbol table and removes whole folders.
+const CLEANUP_PATIENCE: Duration = Duration::from_secs(15 * 60);
+
+/// `POST /disk/cleanup`: free disk space now, and what it freed. Fleet answers once it is done.
 pub fn cleanup(port: u16, cx: &App) -> Task<Result<DiskCleanup, Refused>> {
-    request(port, Ask::Post("/disk/cleanup".into(), String::new()), "DiskCleanup", cx)
+    request(port, Ask::PostWaiting("/disk/cleanup".into(), String::new(), CLEANUP_PATIENCE), "DiskCleanup", cx)
 }
