@@ -277,6 +277,7 @@ async fn the_orchestrators_done_asks_goal_met_and_agree_folds_the_sub_project_in
     let met = card.goal_met.clone().expect("the goal and what landed");
     assert_eq!((met.sub_project.as_str(), met.goal.as_str()), (kept.id.as_str(), GOAL));
     assert_eq!(met.landed.iter().map(|one| (one.number, one.title.as_str())).collect::<Vec<_>>(), [(412, "Votes rank takes")]);
+    assert_eq!(met.lines.iter().map(|one| (one.text.as_str(), one.pulls.len())).collect::<Vec<_>>(), [(GOAL, 0)], "a line of the goal, met by no pull request named");
 
     Arc::clone(&rig.fleet).answer_waiting(answer(&orchestrator, &card.id, 0)).await.expect("agreed");
     assert!(listed(&rig, Some(&project), false).await.sub_projects.is_empty(), "folded away");
@@ -337,4 +338,11 @@ async fn every_job_ended_asks_goal_met_without_the_orchestrators_word_and_it_is_
     assert_eq!(code(refused).0, "422");
     let words = AnswerWaiting { choice: None, text: Some("done?".into()), ..answer(&orchestrator, &card.id, 0) };
     assert_eq!(code(Arc::clone(&rig.fleet).answer_waiting(words).await.expect_err("a choice only")).0, "422");
+}
+
+#[test]
+fn the_goal_met_card_carries_a_line_for_each_line_of_the_goal_with_words() {
+    let lines = crate::feature_library::sub_projects::goal_lines("Votes rank takes\n\n  on the page  \n");
+    assert_eq!(lines.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["Votes rank takes", "on the page"]);
+    assert!(lines.iter().all(|one| one.pulls.is_empty()), "nothing says which pull request met a line");
 }

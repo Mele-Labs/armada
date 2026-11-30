@@ -7,6 +7,15 @@ export type GoalMet = {
   goal: string;
   /** The pull requests of its Jobs that merged, oldest first. */
   landed?: LandedPull[];
+  /** The goal's lines, one for each line of it that has words, in his order. */
+  lines?: GoalLine[];
+};
+
+/** One line of a sub project's goal, with the pull requests that met it. */
+export type GoalLine = {
+  text: string;
+  /** Empty where nothing says which pull request met the line. */
+  pulls: number[];
 };
 
 /** One pull request that merged. */

@@ -133,7 +133,7 @@ fn a_sub_project_says_its_shape() {
     assert_eq!(shape::of::<crate::StartSubProject>(), "{project: string, name: string, goal: string, jobs: [string]}");
     assert_eq!(shape::of::<crate::TurnIntoOrchestrator>(), "{project: string, session_id: string, goal: string}");
     assert_eq!(shape::of::<crate::UngroupSubProject>(), "{id: string}");
-    assert_eq!(shape::of::<crate::GoalMet>(), "{sub_project: string, goal: string, landed?: [{number: number, title: string}]}");
+    assert_eq!(shape::of::<crate::GoalMet>(), "{sub_project: string, goal: string, landed?: [{number: number, title: string}], lines?: [{text: string, pulls: [number]}]}");
 }
 
 #[test]

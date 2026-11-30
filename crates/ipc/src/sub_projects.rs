@@ -74,6 +74,17 @@ pub struct GoalMet {
     /// The pull requests of its Jobs that merged, oldest first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub landed: Vec<LandedPull>,
+    /// The goal's lines, one for each line of it that has words, in his order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<GoalLine>,
+}
+
+/// One line of a sub project's goal, with the pull requests that met it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GoalLine {
+    pub text: String,
+    /// Empty where nothing says which pull request met the line.
+    pub pulls: Vec<u64>,
 }
 
 /// One pull request that merged.

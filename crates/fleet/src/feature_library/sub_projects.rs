@@ -11,7 +11,7 @@ use std::sync::Arc;
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{
-    CloseSession, GoalMet, Instant, LandedPull, ManifestId, ReleaseSessionHolds, SendSessionMessage, SessionId, SessionRecord, SessionRow,
+    CloseSession, GoalLine, GoalMet, Instant, LandedPull, ManifestId, ReleaseSessionHolds, SendSessionMessage, SessionId, SessionRecord, SessionRow,
     SessionVoice, StartSession, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject, WaitingAct, WaitingActKind,
     WaitingItem, WaitingOption, WaitingSource, WireError,
 };
@@ -103,6 +103,11 @@ pub(crate) fn goal_ask(store: &Store, session: &str) -> Result<Option<GoalAsk>, 
     Ok(Some(GoalAsk { kept, members_done, landed: landed.into_iter().map(|(_, pull)| pull).collect() }))
 }
 
+/// One line for each line of the goal that has words. Nothing says yet which pull request met which line, so none names one.
+pub(crate) fn goal_lines(goal: &str) -> Vec<GoalLine> {
+    goal.lines().map(str::trim).filter(|line| !line.is_empty()).map(|text| GoalLine { text: text.to_string(), pulls: Vec::new() }).collect()
+}
+
 /// The Goal met? item, where it stands: the orchestrator's `done` since `done`, after his last Not yet, or every Job of
 /// the sub project done before he said Not yet at all.
 pub(crate) fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
@@ -130,7 +135,7 @@ pub(crate) fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<Waiting
         create_refused: None,
         operator_read: None,
         artifact: None,
-        goal_met: Some(GoalMet { sub_project: ask.kept.id.clone(), goal: ask.kept.goal.clone(), landed: ask.landed.clone() }),
+        goal_met: Some(GoalMet { sub_project: ask.kept.id.clone(), goal: ask.kept.goal.clone(), landed: ask.landed.clone(), lines: goal_lines(&ask.kept.goal) }),
     })
 }
 
