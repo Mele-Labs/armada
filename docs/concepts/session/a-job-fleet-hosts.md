@@ -418,6 +418,7 @@ is going. The keeper's own stderr, the agent's and how the agent exited go to
 A Job that starts background agents and ends its turn has done what its rules say, so its process stays while a `subagent` row stands whose transcript shows no finished turn, or a `background` row stands.
 A quiet spell waits, and ends the process at the first sweep after they end.
 So does the move into a slot, since a new process cannot carry a subagent and the process cannot change its directory.
+**So does a restart onto what the Job names** (the owner, 30 Nov 2026): a tune, a model switched off and a harness that signed out each end the process once the turn is over and nothing it left running is working, at that turn's end or at the first sweep after (armada-kwoz).
 
 While a move waits, the Job's writes stay refused, and those of its agents, which are told to stop writing.
 The turn that stood down ends as any other, so the Job reads as working from its rows, and a turn begun meanwhile is shown as usual.
@@ -433,9 +434,9 @@ A background task counts from when it started, since it writes nowhere Fleet rea
 What is then cut off is told as below.
 
 **A process Fleet replaces takes its subagents with it.** A subagent runs inside
-its agent's process, so the keeper only carries it across a Fleet restart. A tune
-and a lost keeper end the process whatever is working, and so does a quiet spell or
-a move once an agent has hung. The one that resumes has never heard of the subagents
+its agent's process, so the keeper only carries it across a Fleet restart. A lost
+keeper ends the process whatever is working, and so does a quiet spell, a move or a
+tune once an agent has hung. The one that resumes has never heard of the subagents
 that were working. When Fleet starts a process for a job that has run, every `subagent`
 row still `standing` whose transcript shows no finished turn was cut off. Fleet
 gives those rows back, keeps their type, description and id in the restart's
