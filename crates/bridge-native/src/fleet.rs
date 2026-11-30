@@ -681,12 +681,11 @@ impl Held {
                                 held.tailed(tail);
                             }
                         }
-                        // Further back than a tail carries: a client that holds the item reads again.
+                        // Further back than a tail carries. What is held runs to the thread's end, so it holds
+                        // `from` or only items after it, and either way it reads again.
                         Event::JobThreadChanged(changed) => {
                             if let Some(held) = self.threads.get_mut(changed.session_id.as_str()) {
-                                if held.items.iter().any(|item| item.id() == changed.from) {
-                                    held.stale = true;
-                                }
+                                held.stale = true;
                             }
                         }
                         // The calls arrive whole; the news rides with them and is told once.
@@ -2295,6 +2294,17 @@ mod tests {
         let mut held = Held::new();
         held.fold(vec![tail(None, &["d"])]);
         assert!(held.threads.is_empty());
+    }
+
+    /// armada-nb3l: a change further back than the window held, such as a subagent's row settled, left
+    /// the window's own copy of a later row as it was.
+    #[test]
+    fn a_change_from_before_the_items_held_marks_the_thread_to_be_read_again() {
+        let mut held = Held::new();
+        held.thread_read(thread(&["c", "d"]));
+        let wire = r#"{"message":"event","cursor":6,"event":{"kind":"job_thread.changed","session_id":"job-1","from":"a"}}"#;
+        held.fold(vec![Signal::Stream(crate::frames::decode(wire).expect("a change"))]);
+        assert_eq!(held.stale_threads().into_iter().collect::<Vec<_>>(), ["job-1"]);
     }
 
     #[test]
