@@ -443,7 +443,7 @@ const ROUTES: &[Route] = &[
     },
     Route {
         operation: "get_sign_ins",
-        method: "POST",
+        method: "GET",
         path: "/sessions/browser/sign_ins",
     },
     Route {

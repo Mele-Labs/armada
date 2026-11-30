@@ -2,7 +2,7 @@
 //! Bridge's answer. `docs/practices/protocol/the-job-browser.md`.
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::de::DeserializeOwned;
@@ -128,11 +128,10 @@ pub(crate) async fn take_browser_secret<D: Sessions>(State(served): State<Served
 }
 
 /// 200 with the Job's sign-ins, oldest first.
-pub(crate) async fn get_sign_ins<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
-    let asked: ipc::GetAccountSignIns = match ipc::decode_body("a Job's sign-ins", &body) {
-        Ok(asked) => asked,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
+pub(crate) async fn get_sign_ins<D: Sessions>(
+    State(served): State<Served<D>>,
+    Query(asked): Query<ipc::GetAccountSignIns>,
+) -> Response {
     match served.daemon().get_sign_ins(crate::acting::asking(), asked).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),

@@ -96,7 +96,7 @@ The agent's acts wait while Fleet types a secret, and only that long.
 **After each of the agent's acts, Fleet looks at where the page is.**
 At the account's sign-in address the session ended: Fleet signs in again by the same method, and the act is refused 409 `fleet.browser_signed_in_again` with words telling the agent to rerun its step.
 
-`POST /sessions/browser/sign_ins`, operation `get_sign_ins`, body `GetAccountSignIns` `{ session_id? }`, answers `AccountSignIns` `{ sign_ins }` for Review, oldest first, from the store's `sign_ins` table.
+`GET /sessions/browser/sign_ins?session_id=`, operation `get_sign_ins`, query `GetAccountSignIns` `{ session_id? }`, answers `AccountSignIns` `{ sign_ins }` for Review, oldest first, from the store's `sign_ins` table.
 
 ## A page's ask
 

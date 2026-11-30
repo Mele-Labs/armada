@@ -119,7 +119,7 @@ pub struct AccountSignInLogged {
     pub why: Option<String>,
 }
 
-/// `get_sign_ins`: every sign-in of a Job, oldest first. `POST /sessions/browser/sign_ins`.
+/// `get_sign_ins`: every sign-in of a Job, oldest first. `GET /sessions/browser/sign_ins?session_id=`.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GetAccountSignIns {
