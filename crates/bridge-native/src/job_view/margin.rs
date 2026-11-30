@@ -561,6 +561,22 @@ impl JobView {
         true
     }
 
+    /// ⌘↵ with the caret in a comment or a reply of the sheet's page sends it now, as its Send now does. False where the
+    /// caret is in no box of that margin (his note of 30 Nov: ⌘↵ in a comment approved the page and lost his words).
+    pub(super) fn margin_send_typing(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        use gpui::Focusable as _;
+        let Some((job, name)) = self.sheet_reader(cx) else { return false };
+        let Some(held) = self.reader_of(&job, &name) else { return false };
+        let in_area = |area: &Entity<TextareaState>| area.read(cx).focus_handle(cx).contains_focused(window, cx);
+        if held.margin.new.as_ref().is_some_and(|new| in_area(&new.area)) {
+            self.margin_send_new(&job, &name, false, window, cx);
+            return true;
+        }
+        let Some(thread) = held.margin.replies.iter().find(|(_, (area, _))| in_area(area)).map(|(thread, _)| thread.clone()) else { return false };
+        self.margin_send_reply(&job, &name, &thread, false, window, cx);
+        true
+    }
+
     /// N, J, K and Enter on the margin the review sheet draws, while the sheet's list holds the keys: N comments on the
     /// words selected in the page, J and K go down and up its open threads, and Enter puts the caret in the reply of the
     /// one he is on. False where the sheet shows no page with a margin, a box has the caret, or the key is none of them.
@@ -733,6 +749,28 @@ mod tests {
         redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| held(view)), Some(0), "\u{21e7}\u{2318}\u{21b5} sends what he holds on the sheet's page");
         assert!(view.read_with(cx, |view, _| view.review_open()), "and the sheet stays up");
+    }
+
+    #[gpui::test]
+    fn cmd_enter_in_a_comment_in_the_sheet_sends_the_comment_and_approves_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        let picked = crate::web::reader::Picked { quote: "Whether a merged pull request is worth a notice at all.".into(), ..Default::default() };
+        view.update_in(cx, |view, window, cx| view.margin_begin(&id, &name, picked, window, cx));
+        redraw(cx);
+        let area = view.read_with(cx, |view, _| view.reader_of(&id, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone())).expect("the comment's box");
+        view.update_in(cx, |_, window, cx| area.update(cx, |area, cx| area.set_value("A test comment".to_string(), window, cx)));
+        redraw(cx);
+        // The app's own keys, as main.rs installs them: ⌘↵ is Send everywhere, and the sheet's Send approves its ask.
+        cx.update(|_, cx| crate::keymap::install(&crate::keymap::Rebinding::default(), cx));
+        cx.simulate_keystrokes("cmd-enter");
+        redraw(cx);
+        let sent = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| held.margin.threads.iter().any(|one| one.messages.iter().any(|said| said.text == "A test comment" && !said.held))));
+        assert_eq!(sent, Some(true), "\u{2318}\u{21b5} sends the comment now");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
+        assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.id)), Some("document:quiet".to_string()), "the page still asks: nothing was approved");
     }
 
     fn pressed(key: &'static str) -> gpui::KeyDownEvent {

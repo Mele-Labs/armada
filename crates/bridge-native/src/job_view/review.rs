@@ -1550,7 +1550,8 @@ impl JobView {
         if !self.review_open() {
             return false;
         }
-        // ⌘↵ reaches the sheet as Send: in the bar's box it sends his words, and anywhere else the ask's own answer.
+        // ⌘↵ reaches the sheet as Send: in the bar's box or a margin box it sends his words, and anywhere else the ask's own
+        // answer.
         if act.is("send_message") {
             if self.review_editing(window, cx) {
                 self.review_send_edit(window, cx);
@@ -1559,7 +1560,7 @@ impl JobView {
             } else if let Some(key) = self.focused_card_box(window, cx) {
                 // A part's Ask for changes box in the panel sends as its Send does.
                 self.commit_box(&key, window, cx);
-            } else {
+            } else if !self.margin_send_typing(window, cx) {
                 self.review_primary(window, cx);
             }
             return true;
