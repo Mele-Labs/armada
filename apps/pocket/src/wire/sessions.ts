@@ -709,11 +709,41 @@ export type RunningKind =
  */
 export type RunningWork = {
   kind: RunningKind;
+  /**
+   * The agent's own id for it: the subagent's agent id or the background task's id. What
+   * `stop_running` names.
+   */
+  id: string;
+  /**
+   * The process running a background command, where Fleet found the one writing the task's
+   * output. Absent for a subagent, and where none was found.
+   */
+  pid?: number;
   /** What it is: the subagent's description or the task's own title, else its target. */
   what: string;
   /** When it began. */
   since: Instant;
 };
+
+/** `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`. */
+export type StopRunning = {
+  session_id: SessionId;
+  /** A `RunningWork.id` of the Job's record. */
+  id: string;
+};
+
+/** What `stop_running` did. */
+export type RunningStopped =
+  /** Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds. */
+  | {
+      how: "ended";
+      pid: number;
+      command: string;
+    }
+  /** Fleet asked the Job's agent to stop it, as only the agent can stop a subagent. */
+  | {
+      how: "asked";
+    };
 
 /**
  * What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never

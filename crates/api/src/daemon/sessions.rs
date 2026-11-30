@@ -868,6 +868,14 @@ pub trait Sessions: Send + Sync + 'static {
         stop: ipc::StopProcess,
     ) -> impl Future<Output = Result<ipc::ProcessStopped, Refusal>> + Send;
 
+    /// `stop_running` — stop one subagent or background command of the Job's `running`, by its id:
+    /// its process ended where Fleet finds one, else the agent asked. [`Refusal::Unacceptable`] for an
+    /// id not running; [`Refusal::IllegalMove`] for a session that has ended.
+    fn stop_running(
+        self: std::sync::Arc<Self>,
+        stop: ipc::StopRunning,
+    ) -> impl Future<Output = Result<ipc::RunningStopped, Refusal>> + Send;
+
     /// `get_usage_summary` — the turns in `[since, until)` summed in cost units. `until` is now and
     /// `since` a week before it where left out; `tz_offset_minutes` cuts the local days.
     /// [`Refusal::Unacceptable`] for a bound that is not a time.

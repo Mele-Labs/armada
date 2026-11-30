@@ -25,6 +25,45 @@ pub fn background_form(tool: &str) -> Option<&'static str> {
     }
 }
 
+/// Which of `pids` write background task `task`'s output: the shell the harness started for the
+/// command, and what it started, hold `…/tasks/<task>.output` as their standard output (seen on
+/// claude 2.1, 30 Nov 2026). Blocking: it runs `lsof`. Empty where it cannot run.
+pub fn writing_task_output(pids: &[u32], task: &str) -> Vec<u32> {
+    if pids.is_empty() || task.is_empty() || task.contains('/') {
+        return Vec::new();
+    }
+    let listed: Vec<String> = pids.iter().map(u32::to_string).collect();
+    // `lsof` exits 1 where one pid has gone, and still lists the others.
+    let Ok(said) = std::process::Command::new("lsof").args(["-a", "-p", &listed.join(","), "-d", "1", "-Fn"]).output() else {
+        return Vec::new();
+    };
+    output_writers(&String::from_utf8_lossy(&said.stdout), task)
+}
+
+/// The pids in `lsof -F`'s listing whose file is `task`'s output.
+fn output_writers(listing: &str, task: &str) -> Vec<u32> {
+    let file = format!("/tasks/{task}.output");
+    let mut pid = None;
+    let mut writers = Vec::new();
+    for line in listing.lines() {
+        if let Some(said) = line.strip_prefix('p') {
+            pid = said.parse::<u32>().ok();
+        } else if let (Some(name), Some(at)) = (line.strip_prefix('n'), pid) {
+            if name.ends_with(&file) && !writers.contains(&at) {
+                writers.push(at);
+            }
+        }
+    }
+    writers
+}
+
+/// The words that ask the agent to stop one of its tasks, which only it can stop where it is a
+/// subagent: by the id its own tool takes.
+pub fn asked_to_stop_task(id: &str, subagent: bool, what: &str) -> String {
+    let kind = if subagent { "subagent" } else { "background command" };
+    format!("The person asked you to stop the {kind} \"{what}\" (task {id}). Stop it now with TaskStop, task_id \"{id}\", and carry on with the rest of your work.")
+}
+
 pub(super) fn started(system: SystemLine) -> DroneEvent {
     match (system.task_id, system.tool_use_id) {
         (Some(task), Some(call)) => DroneEvent::TaskStarted {

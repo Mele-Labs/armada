@@ -1139,6 +1139,19 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     : {
                         turnSince: session.turnSince,
                       })}
+                  {...(session.running === undefined
+                    ? {}
+                    : {
+                        background: session.running,
+                      })}
+                  onStopRunning={(running) =>
+                    void run(() =>
+                      acts.stopRunning({
+                        session_id: id,
+                        id: running,
+                      }),
+                    )
+                  }
                   {...(session.activity?.tails === undefined
                     ? {}
                     : {

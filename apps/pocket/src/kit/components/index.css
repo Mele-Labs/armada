@@ -82,7 +82,7 @@
 @import "./compositions/HeldSlots/HeldSlots.css";
 @import "./compositions/SessionThread/thread-keys.css";
 @import "./compositions/SessionThread/SubagentRow.css";
-@import "./compositions/SessionThread/SubagentsCard.css";
+@import "./compositions/SessionThread/BackgroundSection.css";
 @import "./compositions/SessionComposer/QuickBar.css";
 @import "./compositions/ThreadSettings/ThreadSettings.css";
 @import "./compositions/MediaRow/MediaRow.css";

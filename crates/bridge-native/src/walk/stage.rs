@@ -554,7 +554,7 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to select in")))?;
             let drawn = reveal(drawn, window, cx);
             // The last line, or the last in the shown part's upper two thirds, clear of what a pane lays over its
-            // foot (the subagents card) when the words run past the view.
+            // foot (a pinned card) when the words run past the view.
             let line = (drawn.bounds.bottom() - px(16.)).min(drawn.shown.top() + drawn.shown.size.height * (2. / 3.));
             // All of it runs from the first line's start to the last line's end; otherwise the left third of the last line.
             let from = point(drawn.bounds.left() + px(3.), if all { drawn.bounds.top() + px(12.) } else { line });
@@ -991,7 +991,7 @@ fn holds(outer: gpui::Bounds<Pixels>, inner: gpui::Bounds<Pixels>) -> bool {
     outer.left() <= inner.left() && outer.right() >= inner.right() && outer.top() <= inner.top() && outer.bottom() >= inner.bottom()
 }
 
-/// A target drawn under something laid over its pane (the subagents card at the thread's foot) is wheeled up
+/// A target drawn under something laid over its pane (a pinned card at the thread's foot) is wheeled up
 /// clear of it, as a person scrolls a row out from under the card before pressing it. What lies over the
 /// point is anything drawn after it there that is neither around it nor inside it.
 fn uncover(target: Drawn, window: &mut Window, cx: &mut App) -> Drawn {
@@ -1113,7 +1113,7 @@ fn scroll_to(target: Drawn, window: &mut Window, cx: &mut App) -> Drawn {
     let along = |low: Pixels, high: Pixels, from: Pixels, to: Pixels, foot: Pixels| {
         if low < from { from - low + margin } else if high > to { to - high - foot } else { px(0.) }
     };
-    // Up from below, it stops a third of the view above the foot, clear of what a pane lays there (the subagents card).
+    // Up from below, it stops a third of the view above the foot, clear of what a pane lays there (a pinned card).
     let foot = margin.max(view.size.height / 3.);
     let by = point(along(t.left(), t.right(), view.left(), view.right(), margin), along(t.top(), t.bottom(), view.top(), view.bottom(), foot));
     if by == point(px(0.), px(0.)) {
