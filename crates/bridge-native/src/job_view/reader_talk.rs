@@ -21,6 +21,9 @@ const SEND_NOW: &str = "send_message";
 const SEND_HELD: &str = "margin_send_held";
 /// Under a thread he pressed Make this change on, until the agent answers.
 const ASKED: &str = "Asked for the change";
+/// Under a thread whose newest words are his and went, until the agent answers: while its turn runs, and before.
+const REPLYING: &str = "The agent is replying";
+const SENT: &str = "Sent to the agent";
 
 /// The margin's width, where it stands beside the page.
 pub(super) fn margin_width(look: &Look) -> gpui::Pixels {
@@ -467,7 +470,7 @@ impl JobView {
 
         // Fleet's answer to Make this change leaves the thread as it stood, so the thread says the ask went until the agent answers.
         let asked = margin.asked.contains(&one.id);
-        let asked_line = asked.then(|| labelled(small(look, token::FG_MUTED, ASKED).id(SharedString::from(format!("margin-asked:{key}"))), Role::Status, ASKED));
+        let waiting_line = margin.waits(one).then(|| self.margin_waiting(id, name, &one.id, asked, look, cx));
 
         // Make this change and Resolve stand in the same place on every thread.
         let act = |change: bool| {
@@ -510,11 +513,43 @@ impl JobView {
                 .children(gone)
                 .children(lines)
                 .children(suggestion)
-                .children(asked_line)
+                .children(waiting_line)
                 .children(reply)
                 .child(acts),
             Role::Group,
             label,
+        )
+        .into_any_element()
+    }
+
+    /// Under a thread that waits on the agent: the Job's working mark while its turn runs, else the glyph of a thread
+    /// sent and not answered, as the comment is read when the next turn starts.
+    fn margin_waiting(&self, id: &SharedString, name: &str, thread: &str, asked: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let working = self.working(id, cx);
+        let words = match (asked, working) {
+            (true, _) => ASKED,
+            (false, true) => REPLYING,
+            (false, false) => SENT,
+        };
+        let turning = working.then(|| self.kept_frames(&super::margin::working_key(id, name, thread))).flatten();
+        let (mark, tooltip) = match turning {
+            Some(mark) => (mark, "Working"),
+            None => (
+                gpui::svg().path(icon_path("message-square")).flex_none().size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED)).into_any_element(),
+                "The agent reads it when its next turn starts",
+            ),
+        };
+        let key = format!("{name}:{thread}");
+        labelled(
+            div()
+                .id(SharedString::from(format!("margin-waiting:{key}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .child(div().id(SharedString::from(format!("margin-waiting-mark:{key}"))).flex_none().flex().items_center().tooltip(tip(tooltip)).child(mark))
+                .child(small(look, token::FG_MUTED, words)),
+            Role::Status,
+            words,
         )
         .into_any_element()
     }

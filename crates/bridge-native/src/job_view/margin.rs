@@ -8,13 +8,14 @@
 
 use std::collections::HashMap;
 
-use gpui::{AppContext as _, Context, Entity, SharedString, Subscription, Window};
+use gpui::{AppContext as _, Context, Entity, IntoElement as _, SharedString, Subscription, Window};
 use gpui_component::input::{InputEvent, TextareaState};
-use ipc::{ActOnMargin, CommentMargin, MarginAct, MarginAnchor, MarginOn, MarginState, MarginThread, MarginThreads, SendHeldMargin, SessionId, ThreadItem};
+use ipc::{ActOnMargin, CommentMargin, MarginAct, MarginAnchor, MarginOn, MarginState, MarginThread, MarginThreads, MarginVoice, SendHeldMargin, SessionId, ThreadItem};
 use serde::{Deserialize, Serialize};
 
 use super::row_tabs::RowKind;
 use super::JobView;
+use crate::look::{token, ActiveLook as _};
 use crate::web::reader as ask;
 
 /// What one page's margin remembers.
@@ -92,6 +93,11 @@ fn reply_key(job: &str, page: &str, thread: &str) -> String {
     format!("margin-reply:{job}:{page}:{thread}")
 }
 
+/// The view the working mark of a thread that waits turns in (`own_frames`).
+pub(super) fn working_key(job: &str, name: &str, thread: &str) -> String {
+    format!("margin-working:{job}:{name}:{thread}")
+}
+
 /// A page's file name under `.armada/documents/`, as Fleet cuts it (`page_name`). A round of margin talk names its page
 /// so (`ThreadMargin::page`), where the page itself is named by Fleet's copy of it, a path.
 pub(crate) fn page_file(page: &str) -> &str {
@@ -128,6 +134,12 @@ impl Margin {
     /// The threads the Open tab lists.
     pub(super) fn open(&self) -> impl Iterator<Item = &MarginThread> {
         self.threads.iter().filter(|one| one.state != MarginState::Settled)
+    }
+
+    /// Thread `one` waits on the agent: his newest words on it went, or he asked for the change, and nothing came back.
+    /// Read from Fleet's threads, so it holds when the sheet is closed and opened again.
+    pub(super) fn waits(&self, one: &MarginThread) -> bool {
+        one.state == MarginState::Open && (self.asked.contains(&one.id) || one.messages.last().is_some_and(|said| said.by == MarginVoice::You && !said.held))
     }
 
     /// Where thread `thread` stands among what scrolls under the Open tab's head, as `margin_column` lays it out: Fleet's
@@ -294,12 +306,27 @@ impl JobView {
             held.margin.loaded = true;
             held.margin.busy = false;
         }
+        let waiting: Vec<String> = self.reader_of(id, name).map(|held| held.margin.open().filter(|one| held.margin.waits(one)).map(|one| one.id.clone()).collect()).unwrap_or_default();
+        for thread in waiting {
+            self.margin_working_view(id, name, &thread, cx);
+        }
         self.margin_marks(id, name, cx);
         // A thread chosen before the threads came in is brought into view now that they have.
         if first {
             self.margin_reach(id, name, cx);
         }
         cx.notify();
+    }
+
+    /// The view a waiting thread's working mark turns in, made here because the margin is drawn without the means to
+    /// make one. The mark is the Job's thread's own (`working_mark`), so the two always turn alike.
+    fn margin_working_view(&self, id: &str, name: &str, thread: &str, cx: &mut Context<Self>) {
+        let job = cx.weak_entity();
+        let draw = move |_: &mut Window, cx: &mut gpui::App| {
+            let look = cx.look();
+            job.upgrade().map_or_else(|| gpui::div().into_any_element(), |view| view.read(cx).working_mark(look, look.color(token::STATUS_RUNNING)))
+        };
+        self.own_frames(working_key(id, name, thread), draw, cx);
     }
 
     /// The page draws the margin's marks.
@@ -929,6 +956,92 @@ mod tests {
         redraw(cx);
         assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "the edit waits for his Accept");
         assert!(!in_thread(cx, FIRST, Role::Status, "Asked for the change"), "and the thread no longer says it was asked");
+    }
+
+    /// His reply on m1, sent now or held.
+    fn reply_on_first(view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext, hold: bool) {
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        let area = view.read_with(cx, |view, _| view.reader_of(&id, &name).and_then(|held| held.margin.replies.get("m1")).map(|(area, _)| area.clone())).expect("m1 has its reply box");
+        view.update_in(cx, |_, window, cx| area.update(cx, |area, cx| area.set_value("Make it 8:00".to_string(), window, cx)));
+        view.update_in(cx, |view, window, cx| view.margin_send_reply(&id, &name, "m1", hold, window, cx));
+        redraw(cx);
+    }
+
+    const REPLYING: &str = "The agent is replying";
+    const SENT: &str = "Sent to the agent";
+
+    #[gpui::test]
+    fn waiting_line_in_the_sheet_a_comment_sent_now_shows_the_agent_is_replying(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        assert!(!in_thread(cx, FIRST, Role::Status, REPLYING), "the agent answered m1, so nothing waits");
+        reply_on_first(&view, cx, false);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
+        assert!(in_thread(cx, FIRST, Role::Status, REPLYING), "his reply went and the Job is working, so the thread says the agent is replying");
+        assert!(!in_thread(cx, FIRST, Role::Status, SENT), "and only that");
+    }
+
+    #[gpui::test]
+    fn waiting_line_says_sent_to_the_agent_while_the_job_is_not_working(cx: &mut gpui::TestAppContext) {
+        let idle = |jobs: &mut Vec<ipc::SessionRecord>| {
+            for job in jobs.iter_mut().filter(|job| job.id.as_str() == "plan-job") {
+                if let Some(hosted) = job.hosted.as_mut() {
+                    hosted.turn = ipc::SessionTurn::Idle;
+                }
+            }
+        };
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), idle);
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        reply_on_first(&view, cx, false);
+        assert!(in_thread(cx, FIRST, Role::Status, SENT), "the agent reads it on its next turn, so the thread says it went");
+        assert!(!in_thread(cx, FIRST, Role::Status, REPLYING), "and draws no working mark");
+    }
+
+    #[gpui::test]
+    fn waiting_line_goes_once_the_agents_answer_arrives(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        reply_on_first(&view, cx, false);
+        assert!(in_thread(cx, FIRST, Role::Status, REPLYING), "the thread waits on the agent");
+        // The agent's answer, as Fleet keeps it and publishes it: a message on m1, and the round's line moves.
+        view.update(cx, |view, cx| {
+            let kept = view.row_tabs.get_mut("plan-job").and_then(|tabs| tabs.mock_margin.get_mut("quiet")).expect("the mock Fleet holds the page's threads");
+            let m1 = kept.threads.iter_mut().find(|one| one.id == "m1").expect("m1");
+            m1.messages.push(ipc::MarginMessage { by: ipc::MarginVoice::Agent, text: "Done at 8:00 if you accept it".into(), at: ipc::Instant::carried("2026-11-30T10:00:00Z"), held: false });
+            m1.state = ipc::MarginState::Answered;
+            let thread = view.mock.get_mut("plan-job").expect("the Job's thread");
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::Margin(card) = item {
+                    if card.id == "margin:2" {
+                        card.summary = "The agent answered your comment".into();
+                    }
+                }
+            }
+            thread.version += 1;
+            cx.notify();
+        });
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
+        assert!(!in_thread(cx, FIRST, Role::Status, REPLYING), "the answer came, so the thread no longer waits");
+        assert!(!in_thread(cx, FIRST, Role::Status, SENT));
+    }
+
+    #[gpui::test]
+    fn waiting_line_is_not_drawn_under_a_held_comment_until_send_held(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        reply_on_first(&view, cx, true);
+        let held = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).and_then(|held| held.margin.threads.iter().find(|one| one.id == "m1").map(|one| one.messages.last().is_some_and(|said| said.held))));
+        assert_eq!(held, Some(true), "his reply is held");
+        assert!(!in_thread(cx, FIRST, Role::Status, REPLYING) && !in_thread(cx, FIRST, Role::Status, SENT), "a held comment has not gone to the agent");
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        view.update_in(cx, |view, window, cx| view.margin_send_held(&id, &name, window, cx));
+        redraw(cx);
+        assert!(in_thread(cx, FIRST, Role::Status, REPLYING), "Send held sends it, and the thread waits on the agent");
     }
 
     /// Fleet's copy of the quiet hours page, as a real Fleet names it: the page's card and the item that asks name it by
