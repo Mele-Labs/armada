@@ -225,12 +225,36 @@ impl ReviewsScreen {
                 Role::Button,
                 format!("Discard draft on {place}"),
             );
+            // A line in no hunk is one GitHub will not take a comment on: he picks the file, or discards it.
+            let off_diff = draft.off_diff().then(|| {
+                let (on_file, id) = (draft.on_file, draft.id.clone());
+                let said = match on_file {
+                    true => format!("{place} is not in this pull request's diff. It will be posted on the file."),
+                    false => format!("{place} is not in this pull request's diff, so GitHub will not take it on that line."),
+                };
+                let (label, flip) = if on_file { ("Back to the line", false) } else { ("Post on the file", true) };
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(labelled(
+                        div().id(SharedString::from(format!("draft-off-diff-{}", draft.id))).flex_1().min_w_0().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::RUN_FAILED)).child(SharedString::from(said.clone())),
+                        Role::Status,
+                        said,
+                    ))
+                    .child(labelled(
+                        Btn::new(SharedString::from(format!("draft-file-{}", draft.id)), label, Weight::Secondary).draw(look, cx).on_click(cx.listener(move |this, _, _, cx| this.post_draft_on_file(&id, flip, cx))),
+                        Role::Button,
+                        format!("{label} for the draft on {place}"),
+                    ))
+            });
             drafts = drafts.child(
                 div()
                     .flex()
                     .flex_col()
                     .gap(look.length(token::SPACE_1))
                     .child(div().flex().items_center().child(div().flex_1().child(place_line(format!("draft-place-{}", draft.id), place.clone(), look))).child(discard))
+                    .children(off_diff)
                     .child(labelled(
                         div().id(SharedString::from(format!("draft-box-{}", draft.id))).key_context(crate::keymap::TEXT_BOX).w_full().text_size(look.length(token::TEXT_SM)).child(Textarea::new(&boxed.state)),
                         Role::TextInput,

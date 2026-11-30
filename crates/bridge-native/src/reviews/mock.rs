@@ -619,6 +619,7 @@ pub fn drafts() -> Vec<DraftOf> {
         body: "The error says which invoice failed but not which stage. Add the stage name to the error.".into(),
         finding: Some("g1".into()),
         excerpt: model::excerpt(&invoice_page().files, "src/jobs/invoice.rs", 41),
+        on_file: false,
     }]
 }
 

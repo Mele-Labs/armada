@@ -1154,10 +1154,18 @@ impl ReviewsScreen {
         let body = self.suggestions.get(&(number, found.id.clone())).map(|boxed| boxed.state.read(cx).value().to_string()).filter(|said| !said.trim().is_empty()).unwrap_or(found.comment);
         self.let_go(number, &found.id, window, cx);
         let excerpt = self.page().and_then(|page| model::excerpt(&page.files, &found.path, found.line));
-        let draft = DraftOf { id: id.clone(), number, path: found.path, line: found.line, body, finding: Some(found.id), excerpt };
+        let draft = DraftOf { id: id.clone(), number, path: found.path, line: found.line, body, finding: Some(found.id), excerpt, on_file: false };
         let boxed = self.boxed(&format!("reviews:draft:{id}"), Some(&draft.body), 2, 6, window, cx);
         self.boxes.insert(id, boxed);
         self.drafts.push(draft);
+        cx.notify();
+    }
+
+    /// A draft whose line is in no hunk goes as a comment on its file, or back as one on its line.
+    fn post_draft_on_file(&mut self, id: &str, on_file: bool, cx: &mut Context<Self>) {
+        if let Some(draft) = self.drafts.iter_mut().find(|draft| draft.id == id) {
+            draft.on_file = on_file;
+        }
         cx.notify();
     }
 

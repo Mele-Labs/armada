@@ -885,11 +885,18 @@ pub struct DraftOf {
     pub finding: Option<String>,
     /// The diff lines it sits on, as [`excerpt`] cuts them. None when no hunk holds its line.
     pub excerpt: Option<Vec<crate::diff::DiffLine>>,
+    /// He chose to post it on the file as a whole, where its line is in no hunk.
+    pub on_file: bool,
 }
 
 impl DraftOf {
     pub fn place(&self) -> String {
         format!("{}:{}", self.path, self.line)
+    }
+
+    /// No hunk holds its line, so the forge would not take it as a line comment.
+    pub fn off_diff(&self) -> bool {
+        self.excerpt.is_none()
     }
 }
 
@@ -930,6 +937,13 @@ mod tests {
 
     fn flagged(set: &str, kind: FlagKind) -> Flag {
         Flag { id: "f".into(), kind, set: set.into(), title: String::new(), said: String::new(), path: String::new(), line: 0, fix: String::new(), comment: String::new() }
+    }
+
+    #[test]
+    fn a_draft_on_a_line_in_no_hunk_is_off_the_diff() {
+        let draft = |excerpt| DraftOf { id: "d".into(), number: 1, path: "a.rs".into(), line: 76, body: "b".into(), finding: None, excerpt, on_file: false };
+        assert!(draft(None).off_diff(), "no hunk holds the line, so the forge will not take a line comment there");
+        assert!(!draft(Some(Vec::new())).off_diff());
     }
 
     #[test]
