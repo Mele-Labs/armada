@@ -564,6 +564,7 @@ function PartBlock({
   chosen,
   onChoose,
   bare,
+  lone,
   reread,
 }: {
   machine: Machine;
@@ -576,6 +577,8 @@ function PartBlock({
   chosen: string | undefined;
   onChoose: (take: string) => void;
   bare: boolean;
+  /** The artifact's only part: its head already says what it is and that it asks, so no caption repeats it. */
+  lone: boolean;
   reread: () => void;
 }) {
   const [says, setSays] = useState("");
@@ -600,13 +603,15 @@ function PartBlock({
       data-asks={opensAsk(part) ? "true" : undefined}
       aria-label={KIND[part.kind]}
     >
-      <header className="pk-art__caption">
-        <span className="pk-art__kind">{KIND[part.kind]}</span>
-        <span className="pk-art__tag" data-state={opensAsk(part) ? "open" : part.state}>
-          {part.state === "sent_back" ? <Reply size={12} aria-hidden="true" /> : null}
-          {tag}
-        </span>
-      </header>
+      {lone ? null : (
+        <header className="pk-art__caption">
+          <span className="pk-art__kind">{KIND[part.kind]}</span>
+          <span className="pk-art__tag" data-state={opensAsk(part) ? "open" : part.state}>
+            {part.state === "sent_back" ? <Reply size={12} aria-hidden="true" /> : null}
+            {tag}
+          </span>
+        </header>
+      )}
       {part.kind === "words" ? <Prose text={part.text} /> : null}
       {part.kind === "drawing"
         ? (() => {
@@ -746,6 +751,7 @@ export function ArtifactParts({
             }))
           }
           bare={onPick !== undefined}
+          lone={partsOf(artifact).length === 1}
           reread={reread}
         />
       ))}

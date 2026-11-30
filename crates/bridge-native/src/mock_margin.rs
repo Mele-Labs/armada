@@ -43,7 +43,7 @@ pub fn comment(kept: &mut MarginThreads, on: &MarginOn, text: &str, hold: bool) 
                 return Err("a comment is on words of the page: the quote is empty".into());
             }
             let id = format!("m{}", kept.threads.len() + 1);
-            let anchor = MarginAnchor { quote: quote.to_string(), block: anchor.block.clone(), section: anchor.section.clone() };
+            let anchor = MarginAnchor { quote: quote.to_string(), block: anchor.block.clone(), section: anchor.section.clone(), plan: None };
             kept.threads.push(MarginThread { id, document: kept.document.clone(), anchor, messages: Vec::new(), state: MarginState::Held, gone: false, suggestion: None, outcome: None });
             kept.threads.last_mut().ok_or_else(|| "the thread was not kept".to_string())?
         }
@@ -135,7 +135,7 @@ mod tests {
     #[test]
     fn a_held_comment_waits_until_send_held_and_then_goes_with_the_others() {
         let mut kept = threads("plan-job", "quiet");
-        let anchor = MarginAnchor { quote: "grouped by Job".into(), block: Some("b16".into()), section: Some("How it works".into()) };
+        let anchor = MarginAnchor { quote: "grouped by Job".into(), block: Some("b16".into()), section: Some("How it works".into()), plan: None };
         comment(&mut kept, &MarginOn::Passage { anchor }, "Could it group by project?", true).expect("a comment on words of the page");
         assert_eq!(state_of(&kept, "m6"), MarginState::Held);
         send_held(&mut kept).expect("two comments are held");

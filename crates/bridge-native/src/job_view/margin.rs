@@ -213,7 +213,7 @@ impl JobView {
             if let Some(kept) = kept {
                 let (area, typing) = self.margin_area(id, name, Typed::New, &kept.text, window, cx);
                 if let Some(held) = self.reader_mut(id, name) {
-                    held.margin.new = Some(NewComment { anchor: MarginAnchor { quote: kept.quote, block: kept.block, section: kept.section }, area, _typing: typing });
+                    held.margin.new = Some(NewComment { anchor: MarginAnchor { quote: kept.quote, block: kept.block, section: kept.section, plan: None }, area, _typing: typing });
                 }
             }
             if let Some(held) = self.reader_mut(id, name) {
@@ -351,7 +351,7 @@ impl JobView {
     /// N on words selected in the page: a comment begins on them, with the caret in it. Words typed in one begun before
     /// go with it to the new passage.
     pub(super) fn margin_begin(&mut self, id: &SharedString, name: &str, picked: ask::Picked, window: &mut Window, cx: &mut Context<Self>) {
-        let anchor = MarginAnchor { quote: picked.quote.trim().to_string(), block: some(picked.block), section: some(picked.section) };
+        let anchor = MarginAnchor { quote: picked.quote.trim().to_string(), block: some(picked.block), section: some(picked.section), plan: None };
         let text = self.reader_of(id, name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.read(cx).value().to_string()).unwrap_or_default();
         let (area, typing) = self.margin_area(id, name, Typed::New, &text, window, cx);
         let Some(held) = self.reader_mut(id, name) else { return };

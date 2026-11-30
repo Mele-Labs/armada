@@ -24,6 +24,8 @@ pub(super) fn group(id: Option<&str>, title: &str, agent: &str, paths: &[&str], 
         paths: paths.iter().map(|one| one.to_string()).collect(),
         issue: None,
         gives: None,
+        look: None,
+        preview: false,
         lands_in: None,
         own_job: false,
         gate: Default::default(),
@@ -32,7 +34,17 @@ pub(super) fn group(id: Option<&str>, title: &str, agent: &str, paths: &[&str], 
 }
 
 pub(super) fn plan(session: &SessionId, groups: Vec<PlanGroupInput>) -> RecordPlan {
-    RecordPlan { sketches: Vec::new(), summary: "You get a plan.".into(), groups, sketch: None, walk: None, ask_again: false, session_id: Some(session.clone()) }
+    RecordPlan {
+        headline: None,
+        you_see: None,
+        sketches: Vec::new(),
+        summary: "You get a plan.".into(),
+        groups,
+        sketch: None,
+        walk: None,
+        ask_again: false,
+        session_id: Some(session.clone()),
+    }
 }
 
 /// Two groups: the store's and Fleet's.
@@ -74,6 +86,55 @@ pub(super) fn told(rig: &Rig, containing: &str) -> usize {
 
 pub(super) async fn read(rig: &Rig, id: &SessionId) -> SessionRecord {
     Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session
+}
+
+#[tokio::test]
+async fn a_headline_a_you_see_a_look_and_a_preview_mark_reach_the_record_and_one_recorded_without_them_reads_without() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let mut walk = group(None, "Walk", "rust-engineer", &["crates/fleet"], &[(None, "Show it")]);
+    walk.look = Some("The track under the headline".into());
+    walk.preview = true;
+    walk.gate = ipc::PlanGate::YouApproved;
+    let build = group(None, "Build", "rust-engineer", &["crates/store"], &[(None, "Add the tables")]);
+    let with = RecordPlan {
+        headline: Some("  You get a plan card with a track.  ".into()),
+        you_see: Some("The plan card, with your stops between its steps".into()),
+        summary: String::new(),
+        ..plan(&id, vec![walk, build])
+    };
+    let one = recorded(&rig, with).await.plan.expect("a plan");
+    assert_eq!(one.headline.as_deref(), Some("You get a plan card with a track."));
+    assert_eq!(one.you_see.as_deref(), Some("The plan card, with your stops between its steps"));
+    assert_eq!(one.summary, "", "a headline stands for the summary");
+    let looks: Vec<(Option<&str>, bool, u32)> = one.groups.iter().map(|g| (g.look.as_deref(), g.preview, g.rounds)).collect();
+    assert_eq!(looks, [(Some("The track under the headline"), true, 0), (None, false, 0)]);
+
+    let read = read(&rig, &id).await.plan.expect("a plan");
+    assert_eq!((read.headline, read.you_see), (one.headline, one.you_see), "read back as it was kept");
+    assert_eq!(read.groups[0].look.as_deref(), Some("The track under the headline"));
+    assert!(read.groups[0].preview);
+
+    // The next version sends none of them: nothing of the version before is carried.
+    let two = recorded(&rig, first(&id)).await.plan.expect("a plan");
+    assert_eq!((two.headline, two.you_see), (None, None));
+    assert!(two.groups.iter().all(|g| g.look.is_none() && !g.preview && g.rounds == 0));
+    assert_eq!(two.summary, "You get a plan.");
+}
+
+#[tokio::test]
+async fn a_preview_mark_on_a_group_with_another_gate_is_refused_and_nothing_is_recorded() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let mut marked = group(None, "Walk", "rust-engineer", &["crates/fleet"], &[(None, "Show it")]);
+    marked.preview = true;
+    marked.gate = ipc::PlanGate::Merged;
+    let Err(Refusal::Unacceptable(refused)) = rig.fleet.record_plan(None, plan(&id, vec![marked]), false).await else {
+        panic!("a preview mark on another gate is refused");
+    };
+    assert_eq!(refused.code, "fleet.plan_refused");
+    assert!(refused.message.contains("`preview` marks a group gated on you_approved; this one is gated on merged"), "{}", refused.message);
+    assert!(read(&rig, &id).await.plan.is_none());
 }
 
 #[tokio::test]

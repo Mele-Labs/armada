@@ -171,6 +171,10 @@ pub(crate) fn recorded(
             agent: group.agent.clone(),
             title: group.title.clone(),
             gives: group.gives.clone(),
+            look: group.look.clone(),
+            preview: group.preview,
+            // Offers counted against a group stay with it through a new version.
+            rounds: old.map_or(0, |old| old.rounds),
             lands_in: group.lands_in.clone(),
             own_job: group.own_job,
             // The agent's word per group is read beside the plan, and set by its caller.
@@ -207,6 +211,9 @@ pub(crate) fn recorded(
     let version = before.map_or(1, |plan| plan.version + 1);
     KeptPlan {
         version,
+        // The plan's own words are set by its caller, as the agent's word per group is.
+        headline: None,
+        you_see: None,
         summary,
         recorded_at: now.to_string(),
         approved_at: None,
@@ -528,6 +535,8 @@ pub(crate) fn wire(plan: &KeptPlan) -> SessionPlan {
     let renamed = |kind: &'static str| held.iter().filter(move |one| one.kind == kind);
     SessionPlan {
         version: plan.version,
+        headline: plan.headline.clone(),
+        you_see: plan.you_see.clone(),
         summary: plan.summary.clone(),
         recorded_at: Instant::carried(&plan.recorded_at),
         approved: plan.approved_at.is_some(),
@@ -542,6 +551,10 @@ pub(crate) fn wire(plan: &KeptPlan) -> SessionPlan {
                 agent: group.agent.clone(),
                 title: group.title.clone(),
                 gives: group.gives.clone(),
+                look: group.look.clone(),
+                preview: group.preview,
+                // Offers are counted on a group that is the preview, and only there.
+                rounds: if group.preview { group.rounds } else { 0 },
                 paths: group.paths.clone(),
                 issue: group.issue.clone(),
                 lands_in: PlanLandsIn {

@@ -32,7 +32,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::error::{fault, OpenError, WriteError};
 use crate::migrations::{
-    ensure_applied_table, Migration, LEGACY_COUNT, MIGRATIONS, SCHEMA_VERSION_KEY,
+    added_columns, ensure_applied_table, Migration, LEGACY_COUNT, MIGRATIONS, SCHEMA_VERSION_KEY,
 };
 
 /// The database, open and checked.
@@ -140,14 +140,17 @@ impl Store {
             if applied.iter().any(|(name, _)| name == migration.name) {
                 continue;
             }
+            let already_there = self.columns_already_there(migration.sql)?;
             let tx = self
                 .conn
                 .transaction()
                 .map_err(fault("starting a migration"))
                 .map_err(OpenError::Database)?;
-            tx.execute_batch(migration.sql)
-                .map_err(fault("applying a migration"))
-                .map_err(OpenError::Database)?;
+            if !already_there {
+                tx.execute_batch(migration.sql)
+                    .map_err(fault("applying a migration"))
+                    .map_err(OpenError::Database)?;
+            }
             tx.execute(
                 "INSERT INTO armada_migrations (name, additive) VALUES (?1, ?2)",
                 (migration.name, !migration.breaking),
@@ -168,6 +171,30 @@ impl Store {
                 .map_err(OpenError::Database)?;
         }
         Ok(())
+    }
+
+    /// Whether `sql` only adds columns and the file has every one of them
+    /// already, so it is recorded without running. Anything short of all of
+    /// them runs, and fails as it would.
+    fn columns_already_there(&self, sql: &str) -> Result<bool, OpenError> {
+        let Some(added) = added_columns(sql) else {
+            return Ok(false);
+        };
+        for (table, column) in &added {
+            let count: i64 = self
+                .conn
+                .query_row(
+                    "SELECT count(*) FROM pragma_table_info(?1) WHERE name = ?2",
+                    (table, column),
+                    |row| row.get(0),
+                )
+                .map_err(fault("looking for a column"))
+                .map_err(OpenError::Database)?;
+            if count == 0 {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Every name this file has had applied, with whether it was additive.

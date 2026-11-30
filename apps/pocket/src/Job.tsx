@@ -1129,6 +1129,16 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                         approval,
                       })}
                   working={session.turn.state === "working"}
+                  {...(session.activity?.now === undefined
+                    ? {}
+                    : {
+                        doing: session.activity.now,
+                      })}
+                  {...(session.turnSince === undefined
+                    ? {}
+                    : {
+                        turnSince: session.turnSince,
+                      })}
                   {...(session.activity?.tails === undefined
                     ? {}
                     : {
