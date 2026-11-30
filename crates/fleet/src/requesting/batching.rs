@@ -136,6 +136,8 @@ struct Progress {
 
 /// Send `items` with at most `concurrency` in flight, saving each answer under `folder`, and
 /// stop starting new ones after `stop_after` failures in a row. **A secret's value is in no line.**
+/// Fleet calls [`run_writing`], which also answers the writes; this is a test's.
+#[cfg(test)]
 pub(crate) fn run(
     items: &[Item],
     sender: &(dyn RequestSender + Send + Sync),
