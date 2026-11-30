@@ -755,7 +755,8 @@
 
 /* The running turn's line: a pill the busy ring travels, with what the agent does, the turn's time and Stop. */
 .armada-working-pill.pk-ring {
-  border-radius: 999px;
+  /* Half its height: Stop's control height and the block padding around it. */
+  border-radius: calc(var(--h-control-sm) / 2 + var(--space-1));
   max-width: 100%;
   min-width: 0;
   padding-block: var(--space-1);
@@ -781,7 +782,7 @@
 .armada-button[data-stop] {
   flex: none;
   gap: var(--space-1);
-  border-radius: 999px;
+  border-radius: calc(var(--h-control-sm) / 2);
   background: var(--status-completed-failed-bg);
   color: var(--status-completed-failed);
 }
