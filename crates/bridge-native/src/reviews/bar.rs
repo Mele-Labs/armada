@@ -225,12 +225,12 @@ impl ReviewsScreen {
                 Role::Button,
                 format!("Discard draft on {place}"),
             );
-            // A line in no hunk is one GitHub will not take a comment on: he picks the file, or discards it.
+            // A line in no hunk is one the forge will not take a comment on: he picks the file, or discards it.
             let off_diff = draft.off_diff().then(|| {
                 let (on_file, id) = (draft.on_file, draft.id.clone());
                 let said = match on_file {
                     true => format!("{place} is not in this pull request's diff. It will be posted on the file."),
-                    false => format!("{place} is not in this pull request's diff, so GitHub will not take it on that line."),
+                    false => format!("{place} is not in this pull request's diff, so the forge will not take it on that line."),
                 };
                 let (label, flip) = if on_file { ("Back to the line", false) } else { ("Post on the file", true) };
                 div()
