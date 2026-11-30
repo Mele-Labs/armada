@@ -23,13 +23,13 @@ async fn holds_branch(rig: &Rig, id: &SessionId, branch: &str) {
     store.keep_hosting(&hosting).expect("kept");
 }
 
-/// The operation's notes say a 404 `fleet.no_such_session` for a Job Fleet does not host.
+/// A 422 `fleet.no_such_session` for a Job Fleet does not host, as every hosted route answers it.
 #[tokio::test]
 async fn a_job_nobody_started_has_no_branch_patch() {
     let rig = rig();
     let refusal = rig.fleet.get_session_branch_patch(SessionId::carried("bp-nobody")).await.expect_err("refused");
     assert_eq!(refusal.error().code.as_str(), "fleet.no_such_session");
-    assert!(matches!(refusal, Refusal::NotFound(_)), "a 404 as the operation says: {refusal:?}");
+    assert!(matches!(refusal, Refusal::Unacceptable(_)), "a 422 as the operation says: {refusal:?}");
 }
 
 #[tokio::test]

@@ -10,5 +10,5 @@ notes = """
 
 Bounded at the first 20,000 lines or 2 MiB, whole lines, with `cut` set where Fleet cut it: a branch that commits a generated tree is not sent whole.
 
-Refused with a 404 `fleet.no_such_session` for a Job Fleet has never heard of or does not host; a 409 `fleet.session_no_worktree` where the Job holds no worktree now; a 500 `fleet.session_branch_patch_unread` where git would not print the change, with git's words.
+Refused with a 422 `fleet.no_such_session` for a Job Fleet has never heard of or does not host, as every hosted route refuses it; a 409 `fleet.session_no_worktree` where the Job holds no worktree now; a 500 `fleet.session_branch_patch_unread` where git would not print the change, with git's words.
 """
