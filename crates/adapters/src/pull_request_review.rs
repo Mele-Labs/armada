@@ -167,6 +167,16 @@ fn taken(run: &mut Runner<'_>, step: &Step) -> Result<String, String> {
     }
 }
 
+/// A comment the forge would not place says where it was, so the person finds the draft. A line
+/// outside the diff is answered with nothing rather than an error, the likeliest cause.
+fn placed(one: &ReviewComment, said: String) -> String {
+    match one {
+        ReviewComment::Line { path, line, .. } => format!("the comment on {path}:{line} was not placed: {said}. A line outside the pull request's diff is not taken"),
+        ReviewComment::File { path, .. } => format!("the comment on {path} was not placed: {said}"),
+        ReviewComment::Reply { .. } => said,
+    }
+}
+
 /// The whole review through `run`, given the pull request's node id and the commit its branch is
 /// at. `commit` is the one the person read where they said.
 pub(crate) fn post_with(
@@ -181,7 +191,7 @@ pub(crate) fn post_with(
     let review = taken(run, &open(pull_request_id, commit.unwrap_or(head)))?;
     let filled = comments
         .iter()
-        .try_for_each(|one| taken(run, &comment(&review, one)).map(drop))
+        .try_for_each(|one| taken(run, &comment(&review, one)).map(drop).map_err(|said| placed(one, said)))
         .and_then(|()| taken(run, &submit(&review, verdict, body)).map(drop));
     if filled.is_err() {
         // Best effort: the sentence the person reads is the step's, not the clean-up's.
