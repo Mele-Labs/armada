@@ -98,6 +98,7 @@ export const NOTICE_NAMES: Record<SessionNotice, string> = {
   claims: "claims",
   red_streak: "red streak",
   review_checks: "review tool findings",
+  secret_commands: "secret commands",
 };
 
 /**

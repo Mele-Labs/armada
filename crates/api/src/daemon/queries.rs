@@ -478,6 +478,7 @@ pub trait Queries: Send + Sync + 'static {
         manifest_id: Option<ManifestId>,
         folders: bool,
         root: Option<String>,
+        session_id: Option<ipc::SessionId>,
     ) -> impl Future<Output = Result<FilesFound, Refusal>> + Send;
 
     /// `get_tests_reaching` — the tests the repository's test map says reach each of `paths`,

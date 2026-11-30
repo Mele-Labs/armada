@@ -718,6 +718,12 @@ pub trait HostedSessions: Send + Sync + 'static {
         path: String,
     ) -> impl Future<Output = Result<ipc::RepositoryFile, Refusal>> + Send;
 
+    /// `get_session_branch_patch`: the Job's worktree against where its branch met the base.
+    fn get_session_branch_patch(
+        &self,
+        id: SessionId,
+    ) -> impl Future<Output = Result<ipc::SessionBranchPatch, Refusal>> + Send;
+
     /// `get_session_file`: what a message carried.
     fn get_session_file(
         &self,

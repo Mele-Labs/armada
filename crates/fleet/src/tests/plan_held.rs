@@ -19,6 +19,8 @@ const TWO: &str = "http://localhost:5173/two";
 
 fn plan(id: &SessionId, walk: Option<&str>) -> RecordPlan {
     RecordPlan {
+        headline: None,
+        you_see: None,
         sketches: Vec::new(),
         summary: "You get a plan.".into(),
         groups: vec![PlanGroupInput {
@@ -29,6 +31,8 @@ fn plan(id: &SessionId, walk: Option<&str>) -> RecordPlan {
             paths: vec!["crates/store".into()],
             issue: None,
             gives: None,
+            look: None,
+            preview: false,
             lands_in: None,
             own_job: false,
             gate: Default::default(),

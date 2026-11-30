@@ -875,6 +875,10 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             get(crate::hosted_sessions::get_repository_file::<D>),
         )
         .route(
+            "/sessions/branch_patch",
+            get(crate::hosted_sessions::get_session_branch_patch::<D>),
+        )
+        .route(
             "/sessions/file",
             get(crate::hosted_sessions::get_session_file::<D>),
         )

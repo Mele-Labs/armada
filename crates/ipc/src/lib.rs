@@ -112,6 +112,7 @@ pub mod debug_report;
 pub mod log_trouble;
 /// What `search_files` found under the checkout, for the `@` mention popup.
 mod files;
+mod session_branch;
 /// What Fleet can say about its own health, and what it cannot. **Not
 /// Doctor**, whose grid is ten modules and is not built.
 mod health;
@@ -522,6 +523,7 @@ pub use event::{
     Cursor, Delivered, Event, Missed, Resync, SessionRemoved, StreamMessage,
 };
 pub use files::FilesFound;
+pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
     FleetHealth, ActionAuthority, DiskHealth, Probe, ReclaimPass, Unprobed,
@@ -740,7 +742,8 @@ pub use requests::{
     RequestBodySaved, RequestEnvironmentWrite, RequestHeader, RequestPlace, RequestSaved, RequestSent,
     RequestToSave, RequestToSend, RequestVariable, Requests, RequestsFile, RequestsNotRead,
     SaveRequestCollection, SaveRequestEnvironment, SaveRequestToCollection, SavedRequest,
-    SavedRequestNamed, SendRequest, VariableRead, pick as pick_json,
+    SavedRequestNamed, SendRequest, VariableRead, pick as pick_json, AllowedCommand, EnvironmentSite,
+    LogSource, SecretCommand, TestAccount, VersionCheck,
     VariableWrite, REQUESTS_VERSION, SERVER_BASE_VARIABLE, SERVER_ENVIRONMENT_PREFIX,
 };
 pub use repositories::{

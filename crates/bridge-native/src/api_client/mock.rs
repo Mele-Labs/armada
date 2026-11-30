@@ -35,7 +35,7 @@ fn requests() -> Requests {
         }],
         environments: vec![
             Placed {
-                item: RequestEnvironmentRead { name: "server:api".into(), variables: vec![VariableRead::Plain { name: "base".into(), value: "http://localhost:4300".into() }] },
+                item: RequestEnvironmentRead { name: "server:api".into(), variables: vec![VariableRead::Plain { name: "base".into(), value: "http://localhost:4300".into() }], ..Default::default() },
                 place: RequestPlace::Server,
                 hides: false,
             },
@@ -46,6 +46,7 @@ fn requests() -> Requests {
                         VariableRead::Plain { name: "base".into(), value: "https://staging.example.test".into() },
                         VariableRead::Secret { name: "token".into(), set: true },
                     ],
+                    ..Default::default()
                 },
                 place: RequestPlace::Yours,
                 hides: false,
@@ -292,14 +293,14 @@ impl Store {
         let mut variables = Vec::new();
         for (at, variable) in environment.variables.into_iter().enumerate() {
             let name = match &variable {
-                VariableWrite::Plain { name, .. } | VariableWrite::Secret { name, .. } => name.clone(),
+                VariableWrite::Plain { name, .. } | VariableWrite::Secret { name, .. } | VariableWrite::Command { name, .. } => name.clone(),
             };
             blank(&name, &format!("environment.variables[{at}].name"))?;
             if !name.chars().all(|one| one.is_ascii_alphanumeric() || matches!(one, '_' | '.' | '-')) {
                 return Err(format!("environment.variables[{at}].name has a character a name cannot."));
             }
             if variables.iter().any(|one: &VariableRead| match one {
-                VariableRead::Plain { name: other, .. } | VariableRead::Secret { name: other, .. } => *other == name,
+                VariableRead::Plain { name: other, .. } | VariableRead::Secret { name: other, .. } | VariableRead::Command { name: other, .. } => *other == name,
             }) {
                 return Err(format!("environment.variables[{at}].name is used twice."));
             }
@@ -309,9 +310,22 @@ impl Store {
                     let was_set = before.iter().any(|one| matches!(one, VariableRead::Secret { name: other, set: true } if *other == name));
                     VariableRead::Secret { name, set: value.is_some() || was_set }
                 }
+                VariableWrite::Command { name, command } => VariableRead::Command { name, command: Some(command) },
             });
         }
-        let kept = Placed { item: RequestEnvironmentRead { name: environment.name.clone(), variables }, place: RequestPlace::Yours, hides: false };
+        let kept = Placed {
+            item: RequestEnvironmentRead {
+                name: environment.name.clone(),
+                production: environment.production,
+                variables,
+                sites: environment.sites,
+                accounts: environment.accounts,
+                log: environment.log,
+                allowed: environment.allowed,
+            },
+            place: RequestPlace::Yours,
+            hides: false,
+        };
         match self.read.environments.iter().position(|one| one.item.name == environment.name && one.place != RequestPlace::Server) {
             Some(at) => {
                 let hides = self.read.environments[at].place == RequestPlace::Repository || self.read.environments[at].hides;

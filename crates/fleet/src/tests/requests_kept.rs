@@ -58,7 +58,7 @@ fn environment(rig: &Rig, variables: Vec<VariableWrite>) -> SaveRequestEnvironme
     SaveRequestEnvironment {
         repository: Some(rig.root.clone()),
         session_id: None,
-        environment: RequestEnvironmentWrite { name: "staging".to_string(), variables },
+        environment: RequestEnvironmentWrite { name: "staging".to_string(), variables, ..Default::default() },
     }
 }
 
@@ -78,19 +78,19 @@ fn refused(refusal: Refusal) -> (u16, String) {
 #[tokio::test]
 async fn a_collection_saved_is_read_back_from_the_persons_own_file_at_the_repositorys_place() {
     let (rig, _) = rig_holding();
-    let empty = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let empty = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     assert_eq!((empty.place, empty.collections.len(), empty.not_read.len()), (RunPlace::ThisMac, 0, 0));
     let read = rig.fleet.save_request_collection(None, saving(&rig, collection("users", "Users"))).await.expect("saved");
     assert_eq!(read.collections, vec![Placed { item: collection("users", "Users"), place: RequestPlace::Yours, hides: false }]);
     let text = std::fs::read_to_string(own_file(&rig)).expect("written in Kit's folder");
     assert!(text.contains("[[collection]]") && text.contains("[[collection.requests]]"), "{text}");
-    assert_eq!(rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read"), read);
+    assert_eq!(rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read"), read);
 
     let mut broken = collection("users", "Users");
     broken.requests[0].method = "TRACE".to_string();
     let (status, code) = refused(rig.fleet.save_request_collection(None, saving(&rig, broken)).await.expect_err("refused"));
     assert_eq!((status, code.as_str()), (422, "fleet.request_collection_refused"));
-    let (status, code) = refused(rig.fleet.get_requests(None, None, None).await.expect_err("unplaced"));
+    let (status, code) = refused(rig.fleet.get_requests(None, ipc::RequestBy::Owner, None, None).await.expect_err("unplaced"));
     assert_eq!((status, code.as_str()), (422, "fleet.requests_unplaced"));
 }
 
@@ -99,7 +99,7 @@ async fn a_file_that_will_not_read_is_named_and_never_saved_over() {
     let (rig, _) = rig_holding();
     std::fs::create_dir_all(own_file(&rig).parent().unwrap()).unwrap();
     std::fs::write(own_file(&rig), "version = 1\n[[collection]]\nid = \"\"\n").unwrap();
-    let read = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let read = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     assert_eq!(read.not_read.len(), 1, "{read:?}");
     assert_eq!(read.not_read[0].place, RequestPlace::Yours);
     let (status, code) = refused(rig.fleet.save_request_collection(None, saving(&rig, collection("users", "Users"))).await.expect_err("refused"));
@@ -143,7 +143,7 @@ async fn the_repositorys_committed_file_is_listed_beside_and_the_persons_own_hid
     assert_eq!((read.environments[0].item.name.as_str(), read.environments[0].place), ("staging", RequestPlace::Repository));
 
     std::fs::write(PathBuf::from(&rig.root).join(".armada/requests.toml"), "version = 1\n[[environment]]\nname = \"x\"\nvariables = [{ name = \"t\", secret = true, value = \"leaked\" }]\n").unwrap();
-    let read = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let read = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     assert_eq!(read.not_read.iter().map(|one| one.place).collect::<Vec<_>>(), vec![RequestPlace::Repository]);
     assert!(!read.not_read[0].why.contains("leaked"), "{}", read.not_read[0].why);
 }
@@ -198,14 +198,14 @@ async fn a_secret_left_out_of_a_save_leaves_the_list_and_the_keychain() {
     rig.fleet.save_request_environment(None, environment(&rig, vec![base(), secret("token", Some(TOKEN))])).await.expect("saved");
     assert_eq!(held.accounts().len(), 1);
     rig.fleet.save_request_environment(None, environment(&rig, vec![base()])).await.expect("saved");
-    let read = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let read = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     let staging = read.environments.iter().find(|one| one.item.name == "staging").expect("staging listed");
     let names: Vec<&str> = staging
         .item
         .variables
         .iter()
         .map(|one| match one {
-            VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } => name.as_str(),
+            VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } | VariableRead::Command { name, .. } => name.as_str(),
         })
         .collect();
     assert_eq!(names, vec!["base"]);
@@ -227,7 +227,7 @@ async fn deleting_an_environment_forgets_its_secrets_and_leaves_the_list() {
     assert_eq!(held.accounts(), vec![kept_for_test]);
     let test = &read.environments[0].item.variables;
     assert_eq!(test[1], VariableRead::Secret { name: "token".to_string(), set: true });
-    let again = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let again = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     assert_eq!(again, read);
     let text = std::fs::read_to_string(own_file(&rig)).unwrap();
     assert!(!text.contains("name = \"staging\"") && text.contains("name = \"test\""), "{text}");
@@ -287,7 +287,7 @@ async fn an_agents_save_makes_or_copies_a_collection_replaces_by_name_and_writes
 
     let copied = rig.fleet.save_request_to_collection(None, save("Orders", to_save("List", "{{base}}/orders"))).await.expect("saved");
     assert_eq!(copied.collection_id, "orders");
-    let read = rig.fleet.get_requests(None, Some(rig.root.clone()), None).await.expect("read");
+    let read = rig.fleet.get_requests(None, ipc::RequestBy::Owner, Some(rig.root.clone()), None).await.expect("read");
     let orders = read.collections.iter().find(|one| one.item.id == "orders").expect("listed");
     assert_eq!(orders.place, RequestPlace::Yours, "copied into the person's own");
     assert_eq!(orders.item.headers[0].name, "X-Team", "the repository's, copied whole");

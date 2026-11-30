@@ -11,7 +11,7 @@ use std::sync::Arc;
 use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
-    RequestCollection, RequestEnvironmentWrite, RequestPlace, RequestSaved, RequestToSave,
+    RequestBy, RequestCollection, RequestEnvironmentWrite, RequestPlace, RequestSaved, RequestToSave,
     RequestVariable, Requests, RequestsFile, SavedRequest, WireError,
 };
 
@@ -72,7 +72,7 @@ where
             }
             self.own_requests_written(root, &own).await?;
         }
-        self.requests_answer(root, job).await
+        self.requests_answer(root, job, RequestBy::Owner).await
     }
 
     /// `save_request_environment`: one environment whole into the person's own, each secret's
@@ -96,7 +96,7 @@ where
             }
             self.own_requests_written(root, &own).await?;
         }
-        self.requests_answer(root, job).await
+        self.requests_answer(root, job, RequestBy::Owner).await
     }
 
     /// `delete_request_environment`: the environment `name` out of the person's own, each
@@ -123,14 +123,14 @@ where
                 .iter()
                 .filter_map(|variable| match variable {
                     RequestVariable::Secret { name } => Some(SecretChange::Forget { name: name.clone() }),
-                    RequestVariable::Plain { .. } => None,
+                    RequestVariable::Plain { .. } | RequestVariable::Command { .. } => None,
                 })
                 .collect();
             self.secrets_changed(root, name, changes).await?;
             own.environments.remove(at);
             self.own_requests_written(root, &own).await?;
         }
-        self.requests_answer(root, job).await
+        self.requests_answer(root, job, RequestBy::Owner).await
     }
 
     /// Keep and forget in the Keychain, in order, stopping at the first it will not do.
