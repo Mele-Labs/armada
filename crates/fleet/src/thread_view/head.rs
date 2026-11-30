@@ -1,19 +1,16 @@
 //! What stands over a thread rather than in it: the ask, the open call, the lapsed questions, Fleet's acts,
 //! the trail, and the plan and sketch drawn after the last item while they wait on the person.
 
-use std::collections::{BTreeMap, HashSet, VecDeque};
+use std::collections::BTreeMap;
 
 use ipc::{
     AttachmentState, CallInFlight, FleetAct, FleetActKind, FleetActState, Instant, Lapsed, OpenCall, PlanCardState,
-    SessionAskState, SessionRecord, SessionRow, SessionState, SessionThread, SessionVoice, ThreadAsk, ThreadHead,
+    SessionRecord, SessionRow, SessionState, SessionThread, SessionVoice, ThreadAsk, ThreadHead,
     ThreadPlan, ThreadSketch, ThreadTrail, TrailBay, TrailOpened, WaitingSource,
 };
 
 use super::cards::{form_of, revisions_of};
 use super::Revisions;
-
-/// What a person says in place of an answer they did not wait for; a question it answers is no longer lapsed.
-const LAPSE_ANSWER: &str = "Answering your earlier question";
 
 /// The plan put to him, or set aside, which is drawn after the thread. **A pending plan is drawn only
 /// while Fleet puts it to him**: recorded and held, it is not there yet.
@@ -97,38 +94,12 @@ pub(super) fn ask_of(ask: &CallInFlight) -> ThreadAsk {
     ThreadAsk { command, call: ask.clone() }
 }
 
-/// The questions of every ask that nobody answered in time, that was refused, or that was kept (because he
-/// was walking a page, or nobody answered inside the hold), oldest first, under the newest one's id.
-/// **A kept one outlasts what he says**: only a message that answers it clears it. An unanswered or refused
-/// one is cleared by anything he says after it, and a question asked again later is left to the later ask.
+/// The questions that lapsed, oldest first, under the newest one's ask row, as
+/// [`crate::session_host::lapsed_asks::lapsed_asks`] reads them.
 pub(super) fn lapsed_of(rows: &[SessionRow]) -> Option<Lapsed> {
-    let mut said = false;
-    let mut later: HashSet<&str> = HashSet::new();
-    let mut id: Option<&str> = None;
-    let mut lapsed = VecDeque::new();
-    for row in rows.iter().rev() {
-        match row {
-            SessionRow::Message { from: SessionVoice::You, text, .. } => {
-                if text.starts_with(LAPSE_ANSWER) {
-                    break;
-                }
-                said = true;
-            }
-            SessionRow::Ask { id: row_id, ask, state, .. } if !ask.questions.is_empty() => {
-                let kept = *state == SessionAskState::Kept
-                    || (!said && matches!(state, SessionAskState::Unanswered | SessionAskState::Refused));
-                for asked in &ask.questions {
-                    if kept && !later.contains(asked.question.as_str()) {
-                        lapsed.push_front(asked.clone());
-                        id = id.or(Some(row_id.as_str()));
-                    }
-                    later.insert(&asked.question);
-                }
-            }
-            _ => {}
-        }
-    }
-    Some(Lapsed { id: id?.to_string(), questions: lapsed.into() })
+    let lapsed = crate::session_host::lapsed_asks::lapsed_asks(rows);
+    let id = lapsed.last()?.row.clone();
+    Some(Lapsed { id, questions: lapsed.into_iter().map(|one| one.asked).collect() })
 }
 
 /// The kind of act a Fleet word is, by the notice it was sent for. Fleet's background model reads write

@@ -124,7 +124,7 @@ pub(crate) async fn start_waiting_now<D: HostedSessions>(
 }
 
 /// Whether a Job may send its `SendMessage`, asked by the mod before the tool runs. **Placed by
-/// the connection**: the body names only the address.
+/// the connection**, or by the body's `session_id` for a Job in a terminal.
 pub(crate) async fn message_reach<D: HostedSessions>(
     State(served): State<Served<D>>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
@@ -142,13 +142,14 @@ pub(crate) async fn message_reach<D: HostedSessions>(
 }
 
 /// The live Jobs with no process that the CLI's own `ListAgents` leaves out. **Placed by the
-/// connection**, so the asking Job is not among them.
+/// connection**, or by `?session_id=` for a Job in a terminal, so the asking Job is not among them.
 pub(crate) async fn quiet_jobs<D: HostedSessions>(
     State(served): State<Served<D>>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
+    Query(of): Query<ipc::QuietJobsOf>,
 ) -> Response {
     let caller = peer.map_or_else(crate::Caller::unplaceable, |peer| crate::Caller::at(peer.0));
-    match served.shared().quiet_jobs(caller).await {
+    match served.shared().quiet_jobs(caller, of).await {
         Ok(quiet) => answer(StatusCode::OK, &quiet, served.run_id()),
         Err(refusal) => refused(refusal),
     }

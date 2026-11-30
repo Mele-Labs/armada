@@ -81,8 +81,8 @@ pub trait HostedSessions: Send + Sync + 'static {
         read: ipc::ReadSessionWait,
     ) -> impl Future<Output = Result<ipc::WaitReading, Refusal>> + Send;
 
-    /// `message_reach`: whether the Job holding `caller`'s connection may `SendMessage` the address
-    /// `to`. **Allowed by default**, and for any caller that is not a hosted Job.
+    /// `message_reach`: whether the Job holding `caller`'s connection, or the terminal Job `to` names,
+    /// may `SendMessage` the address `to`. **Allowed by default**, and for any caller Fleet cannot place.
     fn message_reach(
         self: Arc<Self>,
         _caller: crate::Caller,
@@ -92,8 +92,8 @@ pub trait HostedSessions: Send + Sync + 'static {
     }
 
     /// `quiet_jobs`: the live Jobs with no process, which the CLI's own `ListAgents` leaves out, for the
-    /// Job holding `caller`'s connection. **None by default.**
-    fn quiet_jobs(self: Arc<Self>, _caller: crate::Caller) -> impl Future<Output = Result<ipc::QuietJobs, Refusal>> + Send {
+    /// Job holding `caller`'s connection or the terminal Job `of` names. **None by default.**
+    fn quiet_jobs(self: Arc<Self>, _caller: crate::Caller, _of: ipc::QuietJobsOf) -> impl Future<Output = Result<ipc::QuietJobs, Refusal>> + Send {
         async { Ok(ipc::QuietJobs::default()) }
     }
 

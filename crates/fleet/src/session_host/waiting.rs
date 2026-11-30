@@ -62,7 +62,7 @@ use crate::session_host::approval_items::artifact_asks_refusal;
 use crate::session_host::asking_in_window::WINDOW_ASK_PREFIX;
 use crate::session_host::drafting::{self, DRAFT_PREFIX, FIXED_NOT_A_DRAFT};
 use crate::session_host::handoff_answers::{self, lapsed_question, HANDOFF_PREFIX};
-use crate::session_host::lapsed_asks::{lapsed_item_refusal, repeats_lapsed};
+use crate::session_host::lapsed_asks::{lapsed_asks, lapsed_item_refusal, repeats_lapsed, LapsedOne};
 use crate::session_host::look_asks::{look_ask_of, look_item_refusal, pull_of, OwnChange};
 use crate::session_host::merge_waits::{merge_item_refusal, merge_wait_of, merging_of};
 use crate::session_host::run_macs::{on_settled, KnownMac};
@@ -577,6 +577,11 @@ where
                 one.source != WaitingSource::Agent || !repeats_lapsed(&one.text, &labels, &lapsed)
             });
         }
+        // A question nobody answered in time is his still, so it is an item: a list that reads only `waiting_for`,
+        // his phone's To review among them, would lose it. Read from the rows, never kept.
+        if !ended {
+            items.extend(lapsed_asks(&rows).iter().map(LapsedOne::item));
+        }
         // The harness's own permission prompt in a terminal. Only the terminal can answer it, so its
         // one act opens the Session and it offers nothing to choose.
         let prompt = (session.origin != "bridge" && asked.is_none() && !ended)
@@ -872,6 +877,7 @@ where
                     one.source,
                     WaitingSource::Agent
                         | WaitingSource::AskCard
+                        | WaitingSource::LapsedAsk
                         | WaitingSource::Walk
                         | WaitingSource::Permission
                         | WaitingSource::WindowAsk
@@ -1454,6 +1460,12 @@ where
                     return self.drop_approved(&id, &approval).await;
                 }
                 self.drop_answered(&id, &item.id, None).await
+            }
+            // Read from the rows: the message is what clears it, so there is nothing to drop.
+            WaitingSource::LapsedAsk => {
+                let answer = [both.as_deref(), line].into_iter().flatten().collect::<Vec<_>>().join("\n");
+                let body = super::lapsed_asks::answer_line(&item.text, &answer);
+                self.send_known(terminal.then_some(session), message(body)).await
             }
             // Fleet put his question back to him: his answer is the agent's to hear, and the item goes once it is sent.
             WaitingSource::OperatorUndone => {

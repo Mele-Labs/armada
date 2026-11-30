@@ -89,6 +89,7 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         WaitingSource::GoalMet => Kind::GoalMet,
         WaitingSource::Agent
         | WaitingSource::AskCard
+        | WaitingSource::LapsedAsk
         | WaitingSource::Walk
         | WaitingSource::Permission
         | WaitingSource::WindowAsk
@@ -142,6 +143,7 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         WaitingSource::Done => Answer::DismissWaiting,
         WaitingSource::PreviewOffer => Answer::Press,
         WaitingSource::AskCard
+        | WaitingSource::LapsedAsk
         | WaitingSource::Permission
         | WaitingSource::WindowAsk
         | WaitingSource::Handoff

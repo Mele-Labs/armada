@@ -787,6 +787,11 @@ pub enum WaitingSource {
     Agent,
     /// Fleet: the agent's question card is open.
     AskCard,
+    /// Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+    /// read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+    /// text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+    /// `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+    LapsedAsk,
     /// Fleet: a walk window the session showed has not been approved.
     Walk,
     /// Fleet: a permission card is open.

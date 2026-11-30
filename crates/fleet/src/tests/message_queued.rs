@@ -9,8 +9,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{CallDetail, DroneEvent};
-use api::HostedSessions;
-use ipc::{MessageReach, QuietWhy, SessionId, SessionMode, SessionRow, SessionTurn, SessionVoice, TuneSession};
+use api::{HostedSessions, Sessions};
+use ipc::{MessageReach, QuietJobsOf, QuietWhy, SessionFact, SessionId, SessionMode, SessionOrigin, SessionReport, SessionRow, SessionTurn, SessionVoice, TuneSession};
 
 use super::session_host::{eventually, rig_placing, Rig};
 use crate::session_host::address_of;
@@ -46,7 +46,7 @@ async fn reader_between_turns(rig: &Rig) -> (SessionId, SessionId) {
 }
 
 async fn asked(rig: &Rig, to: &SessionId, words: &str) -> MessageReach {
-    let to = ipc::MessageTo { to: address_of(to.as_str()), message: Some(words.to_string()) };
+    let to = ipc::MessageTo { to: address_of(to.as_str()), message: Some(words.to_string()), session_id: None };
     Arc::clone(&rig.fleet).message_reach(sender(), to).await.expect("answered")
 }
 
@@ -147,7 +147,7 @@ async fn an_ask_without_the_words_is_only_told_it_may_send() {
     let rig = placed();
     let (_, to) = reader_between_turns(&rig).await;
 
-    let to = ipc::MessageTo { to: address_of(to.as_str()), message: None };
+    let to = ipc::MessageTo { to: address_of(to.as_str()), message: None, session_id: None };
     let reach = Arc::clone(&rig.fleet).message_reach(sender(), to).await.expect("answered");
 
     assert_eq!(reach, MessageReach::Allowed {}, "an older mod sends no words, and Fleet carries the call it reads as before");
@@ -159,13 +159,112 @@ async fn list_agents_is_told_the_jobs_between_turns_and_not_the_asker() {
     let rig = placed();
     let (_, to) = reader_between_turns(&rig).await;
 
-    let quiet = Arc::clone(&rig.fleet).quiet_jobs(sender()).await.expect("answered");
+    let quiet = Arc::clone(&rig.fleet).quiet_jobs(sender(), QuietJobsOf::default()).await.expect("answered");
 
     assert_eq!(quiet.jobs.len(), 1, "the sender's own live Job is not listed: {quiet:?}");
     assert_eq!(quiet.jobs[0].address, address_of(to.as_str()));
     assert_eq!(quiet.jobs[0].title.as_deref(), Some("Reader"));
     assert_eq!(quiet.jobs[0].why, QuietWhy::BetweenTurns);
     let unplaced = api::Caller::at("127.0.0.1:59999".parse().unwrap());
-    let quiet = Arc::clone(&rig.fleet).quiet_jobs(unplaced).await.expect("answered");
+    let quiet = Arc::clone(&rig.fleet).quiet_jobs(unplaced, QuietJobsOf::default()).await.expect("answered");
     assert!(quiet.jobs.is_empty(), "a caller that is no hosted Job, whose messages Fleet does not carry, is told of none");
+}
+
+/// A connection no hosted Job's process holds, as a terminal Job's mod calls from.
+fn unplaced() -> api::Caller {
+    api::Caller::at("127.0.0.1:59999".parse().unwrap())
+}
+
+/// A Job a person runs in a terminal, which Fleet hosts nothing of, as its mod reports it.
+async fn terminal_job(rig: &Rig) -> SessionId {
+    let id = SessionId::carried("terminal-job-1");
+    let cwd = rig.fleet.repositories().first().expect("served").root().to_string();
+    let fact = SessionFact::Started { cwd, title: Some("Terminal".into()), origin: SessionOrigin::Terminal, mod_version: None };
+    rig.fleet.report_session(SessionReport { harness: "a_harness".into(), session_id: id.clone(), fact }).await.expect("kept");
+    id
+}
+
+/// armada-z140: a terminal Job's CLI reaches no Job between turns, and Fleet reads none of its calls, so the
+/// mod's ask carries it. **The id is read only for a terminal Job**: naming a hosted one carries nothing.
+#[tokio::test]
+async fn a_terminal_jobs_message_to_a_job_between_turns_is_queued_and_delivered() {
+    let rig = placed();
+    let (from, to) = reader_between_turns(&rig).await;
+    let terminal = terminal_job(&rig).await;
+    let ask = |words: &str, named: &SessionId| ipc::MessageTo { to: address_of(to.as_str()), message: Some(words.to_string()), session_id: Some(named.clone()) };
+
+    let posing = Arc::clone(&rig.fleet).message_reach(unplaced(), ask("posing as the sender", &from)).await.expect("answered");
+    assert_eq!(posing, MessageReach::Allowed {}, "a hosted Job is placed by its connection, never by a name");
+
+    let reach = Arc::clone(&rig.fleet).message_reach(unplaced(), ask("from the terminal", &terminal)).await.expect("answered");
+    assert!(matches!(&reach, MessageReach::Queued { message } if message.contains("between turns")), "{reach:?}");
+    eventually(|| async { lines_carrying(&rig, "from the terminal") == 1 }).await;
+    let rows = rig.rows(&to).await;
+    let voiced = rows.iter().any(|row| matches!(row, SessionRow::Message { from: SessionVoice::Session { id, .. }, text, .. } if id == terminal.as_str() && text == "from the terminal"));
+    assert!(voiced, "the reader's thread draws it in the terminal Job's voice");
+    assert_eq!(lines_carrying(&rig, "posing as the sender"), 0);
+}
+
+/// armada-fr6j: a terminal Job's `ListAgents` names the Jobs between turns too, so it can write to one.
+#[tokio::test]
+async fn a_terminal_jobs_list_agents_is_told_the_jobs_between_turns() {
+    let rig = placed();
+    let (_, to) = reader_between_turns(&rig).await;
+    let terminal = terminal_job(&rig).await;
+
+    let of = QuietJobsOf { session_id: Some(terminal.clone()) };
+    let quiet = Arc::clone(&rig.fleet).quiet_jobs(unplaced(), of).await.expect("answered");
+
+    let listed: Vec<_> = quiet.jobs.iter().map(|one| one.address.clone()).collect();
+    assert_eq!(listed, [address_of(to.as_str())], "{quiet:?}");
+}
+
+/// What `message_job` answers Job `caller` places, or the terminal Job `named`, writing `words` to `to`.
+async fn message_job(rig: &Rig, caller: api::Caller, named: Option<&SessionId>, to: &str, words: &str) -> Result<String, api::Refusal> {
+    let sent = ipc::MessageJob { to: to.to_string(), message: words.to_string(), session_id: named.cloned() };
+    Sessions::message_job(Arc::clone(&rig.fleet), Some(caller), sent).await.map(|messaged| messaged.message)
+}
+
+/// armada-fr6j: `message_job` reaches a Job between turns from a terminal Job, with no mod in between, and says it
+/// was queued. **It refuses what `SendMessage` is refused**, and the sender's own address.
+#[tokio::test]
+async fn message_job_carries_a_message_to_a_job_between_turns_and_refuses_an_unknown_or_own_address() {
+    let rig = placed();
+    let (from, to) = reader_between_turns(&rig).await;
+    let terminal = terminal_job(&rig).await;
+    let address = address_of(to.as_str());
+
+    let said = message_job(&rig, unplaced(), Some(&terminal), &address, "from the act").await.expect("carried");
+    assert_eq!(said, format!("Queued for job \"Reader\" ({address}). Its agent is between turns, and Fleet starts it with your message."));
+    eventually(|| async { lines_carrying(&rig, "from the act") == 1 }).await;
+    assert!(rig.stand_in.starts()[2].resuming, "the reader is resumed with the message");
+
+    let own = message_job(&rig, sender(), None, &address_of(from.as_str()), "to myself").await.expect_err("refused");
+    assert_eq!(own.error().code, "fleet.message_refused");
+    let nobody = message_job(&rig, sender(), None, "s-00000000", "hello").await.expect_err("refused");
+    assert_eq!(nobody.error().message, "`message_job` to s-00000000 is refused: no Job has that address. ListAgents names the live ones");
+    let empty = message_job(&rig, sender(), None, &address, "  ").await.expect_err("refused");
+    assert_eq!(empty.error().code, "fleet.message_refused");
+}
+
+/// armada-fr6j: an agent that runs is sent `message_job`'s words by Fleet, since no CLI delivers them.
+#[tokio::test]
+async fn message_job_sends_a_running_agent_the_message_as_a_turn() {
+    let rig = placed();
+    let from = rig.start_titled(Some("Sender")).await;
+    let to = rig.start_titled(Some("Reader")).await;
+    rig.send(&from, "go").await;
+    rig.send(&to, "go").await;
+    rig.stand_in.init(0);
+    rig.stand_in.init(1);
+    rig.stand_in.finishes(1, "ready");
+    eventually(|| async { rig.turn(&to).await == SessionTurn::Idle }).await;
+
+    let said = message_job(&rig, sender(), None, to.as_str(), "please review").await.expect("sent");
+
+    let address = address_of(to.as_str());
+    assert_eq!(said, format!("Sent to job \"Reader\" ({address}). Its agent is running, and reads it as its next turn."), "named by its whole id");
+    let carried = || rig.stand_in.process(1).sent.lock().unwrap().iter().filter(|line| line.contains("please review")).count();
+    eventually(|| async { carried() == 1 }).await;
+    assert_eq!(rows_carrying(&rig, &to, "please review").await, 1);
 }

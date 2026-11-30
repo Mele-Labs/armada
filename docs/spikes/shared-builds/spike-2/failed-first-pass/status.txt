@@ -1,0 +1,59 @@
+2026-11-28T06:38:18Z driver started, pid 70352, waiting for the gate
+2026-11-28T11:10:20Z M p4107 r1 start load15=19.77
+2026-11-28T11:10:56Z M p4107 r1 end: M-p4107-r1 build attempt=1 exit=0 M-p4107-r1 test attempt=1 exit=0 
+2026-11-28T11:10:56Z M comb r1 start load15=19.67
+2026-11-28T11:12:38Z M comb r1 end: M-comb-r1 build attempt=1 exit=1 M-comb-r1 test attempt=1 exit=1 
+2026-11-28T11:12:38Z M p4104 r1 start load15=19.25
+2026-11-28T11:14:42Z M p4104 r1 end: M-p4104-r1 build attempt=1 exit=1 M-p4104-r1 test attempt=1 exit=1 
+2026-11-28T11:14:42Z M p4101 r1 start load15=19.00
+2026-11-28T11:16:37Z M p4101 r1 end: M-p4101-r1 build attempt=1 exit=1 M-p4101-r1 test attempt=1 exit=1 
+2026-11-28T11:16:37Z M comb r2 start load15=19.00
+2026-11-28T11:18:38Z M comb r2 end: M-comb-r2 build attempt=1 exit=1 M-comb-r2 test attempt=1 exit=1 
+2026-11-28T11:18:38Z M p4105 r1 start load15=19.49
+2026-11-28T11:18:54Z M p4105 r1 end: M-p4105-r1 build attempt=1 exit=0 M-p4105-r1 test attempt=1 exit=0 
+2026-11-28T11:18:54Z M p4100 r1 start load15=19.46
+2026-11-28T11:20:37Z M p4100 r1 end: M-p4100-r1 build attempt=1 exit=1 M-p4100-r1 test attempt=1 exit=1 
+2026-11-28T11:20:37Z M p4102 r1 start load15=18.94
+2026-11-28T11:22:38Z M p4102 r1 end: M-p4102-r1 build attempt=1 exit=1 M-p4102-r1 test attempt=1 exit=1 
+2026-11-28T11:22:39Z M comb r3 start load15=19.76
+2026-11-28T11:24:39Z M comb r3 end: M-comb-r3 build attempt=1 exit=1 M-comb-r3 test attempt=1 exit=1 
+2026-11-28T11:24:39Z M p4106 r1 start load15=21.07
+2026-11-28T11:26:38Z M p4106 r1 end: M-p4106-r1 build attempt=1 exit=1 M-p4106-r1 test attempt=1 exit=1 
+2026-11-28T11:26:38Z M p4109 r1 start load15=22.10
+2026-11-28T11:28:39Z M p4109 r1 end: M-p4109-r1 build attempt=1 exit=1 M-p4109-r1 test attempt=1 exit=1 
+2026-11-28T11:28:39Z M p4106 r2 start load15=22.10
+2026-11-28T11:30:40Z M p4106 r2 end: M-p4106-r2 build attempt=1 exit=1 M-p4106-r2 test attempt=1 exit=1 
+2026-11-28T11:30:40Z M p4107 r2 start load15=22.24
+2026-11-28T11:31:14Z M p4107 r2 end: M-p4107-r2 build attempt=1 exit=0 M-p4107-r2 test attempt=1 exit=0 
+2026-11-28T11:31:14Z M p4106 r3 start load15=22.38
+2026-11-28T11:32:39Z M p4106 r3 end: M-p4106-r3 build attempt=1 exit=1 M-p4106-r3 test attempt=1 exit=1 
+2026-11-28T11:32:39Z M p4107 r3 start load15=22.41
+2026-11-28T11:33:09Z M p4107 r3 end: M-p4107-r3 build attempt=1 exit=0 M-p4107-r3 test attempt=1 exit=0 
+2026-11-28T11:33:09Z set M done
+2026-11-28T11:33:09Z L base prep start (gated per Check)
+2026-11-28T12:05:34Z L base prep end
+2026-11-28T12:05:34Z L s7 r1 waiting for the gate
+2026-11-28T12:05:35Z L s7 r1 start load15=19.35
+2026-11-28T12:07:40Z L s7 r1 end: L-s7-r1 build attempt=1 exit=1 L-s7-r1 test attempt=1 exit=1 
+2026-11-28T12:07:40Z L s8 r1 waiting for the gate
+2026-11-28T12:13:46Z L s8 r1 start load15=19.47
+2026-11-28T12:15:37Z L s8 r1 end: L-s8-r1 build attempt=1 exit=1 L-s8-r1 test attempt=1 exit=1 
+2026-11-28T12:15:37Z L s10 r1 waiting for the gate
+2026-11-28T12:16:38Z L s10 r1 start load15=19.52
+2026-11-28T12:18:36Z L s10 r1 end: L-s10-r1 build attempt=1 exit=1 L-s10-r1 test attempt=1 exit=1 
+2026-11-28T12:18:36Z L comb6 r1 waiting for the gate
+2026-11-28T12:18:37Z L comb6 r1 start load15=19.45
+2026-11-28T12:20:38Z L comb6 r1 end: L-comb6-r1 build attempt=1 exit=1 L-comb6-r1 test attempt=1 exit=1 
+2026-11-28T12:20:38Z L s11 r1 waiting for the gate
+2026-11-28T12:20:38Z L s11 r1 start load15=19.09
+2026-11-28T12:22:43Z L s11 r1 end: L-s11-r1 build attempt=1 exit=1 L-s11-r1 test attempt=1 exit=1 
+2026-11-28T12:22:43Z L s12 r1 waiting for the gate
+2026-11-28T12:51:00Z L s12 r1 start load15=18.97
+2026-11-28T12:52:36Z L s12 r1 end: L-s12-r1 build attempt=1 exit=1 L-s12-r1 test attempt=1 exit=1 
+2026-11-28T12:52:36Z L s14 r1 waiting for the gate
+2026-11-28T12:52:36Z L s14 r1 start load15=17.52
+2026-11-28T12:54:36Z L s14 r1 end: L-s14-r1 build attempt=1 exit=1 L-s14-r1 test attempt=1 exit=1 
+2026-11-28T12:54:36Z L s22 r1 waiting for the gate
+2026-11-28T12:54:36Z L s22 r1 start load15=16.22
+2026-11-28T12:56:36Z L s22 r1 end: L-s22-r1 build attempt=1 exit=1 L-s22-r1 test attempt=1 exit=1 
+DONE

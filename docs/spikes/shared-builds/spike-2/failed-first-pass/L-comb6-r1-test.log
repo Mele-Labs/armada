@@ -1,0 +1,28 @@
+# load_before  18.16 19.44 19.49 
+# start 1795868375.179 tree=cc19de85eaf7433ba84a5018aff4963b0e20d17d base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795868375.972
+# ended 1795868435.120
+# exit 1
+# load_after  15.09 18.22 19.02 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:graph::tests|job_claims::pass::tests|job_claims::words::tests|logbook::kept::tests|sessioning::wire::link_place_tests|tests|tests::check_run_tool_row|tests::door_receipts|tests::door_sessions|tests::door_without_manifest|tests::fake|tests::fake::graphs|tests::fake::logbook|tests::fake::sessions|tests::graph_wire|tests::graphs|tests::job_asks|tests::job_claims|tests::job_graphs|tests::logbook|tests::logbook_routes|tests::native_walk|tests::needs_you|tests::notice_rules|tests::one_proposal|tests::operator_always_chat|tests::operator_cards|tests::operator_talk|tests::ready_to_try|tests::red_streak|tests::session_activity|tests::session_checking|tests::session_pause_work|tests::session_summaries|tests::session_wire|tests::shape|tests::step_ends|tests::step_skip|tests::teaching_finding|tests::teaching_project|tests::teaching_reading|tests::teaching_saving|tests::thread_view|tests::walk_builds|tests::walk_rail)(::|$)/) -p api -p checks-runner -p fleet -p ipc -p store
+  touched graph::tests job_claims::pass::tests job_claims::words::tests logbook::kept::tests sessioning::wire::link_place_tests tests tests::check_run_tool_row tests::door_receipts tests::door_sessions tests::door_without_manifest tests::fake tests::fake::graphs tests::fake::logbook tests::fake::sessions tests::graph_wire tests::graphs tests::job_asks tests::job_claims tests::job_graphs tests::logbook tests::logbook_routes tests::native_walk tests::needs_you tests::notice_rules tests::one_proposal tests::operator_always_chat tests::operator_cards tests::operator_talk tests::ready_to_try tests::red_streak tests::session_activity tests::session_checking tests::session_pause_work tests::session_summaries tests::session_wire tests::shape tests::step_ends tests::step_skip tests::teaching_finding tests::teaching_project tests::teaching_reading tests::teaching_saving tests::thread_view tests::walk_builds tests::walk_rail in -p api -p checks-runner -p fleet -p ipc -p store
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+test was ended by signal 15
+       59.74 real         0.40 user         0.26 sys
+           101285888  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               27230  page reclaims
+                 415  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   6  messages sent
+                  70  messages received
+                   1  signals received
+                 194  voluntary context switches
+                2153  involuntary context switches
+          1901556878  instructions retired
+           689167922  cycles elapsed
+            23233208  peak memory footprint

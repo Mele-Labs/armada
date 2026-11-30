@@ -210,6 +210,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_held",
     "withdraw_held",
     "settle_clash",
+    // A message to another Job, which a Job in a repository with no `armada.yml` may send too.
+    "message_job",
     // The feature library a Job reads before it searches and writes into before it ends.
     "get_features_of_path",
     "get_feature_brief",

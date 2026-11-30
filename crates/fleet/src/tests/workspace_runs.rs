@@ -190,7 +190,7 @@ async fn a_root_manifests_sheet_lists_its_workspaces_once_walked() {
     assert_eq!(
         dirs,
         ["apps/web"],
-        "`apps/broken` holds no package file Scan finds"
+        "`apps/broken`'s file does not load"
     );
 
     let api = home.path().join("apps/api");

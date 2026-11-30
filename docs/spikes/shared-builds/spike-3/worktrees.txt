@@ -1,0 +1,50 @@
+/Users/nickmele/Development/armada                                                            054be06562 [main]
+/private/tmp/armada-red/main                                                                  bba7cf6813 (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/L/base/src                                           b33fd898eb (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/L/prep                                               cc19de85ea (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/base/src                                           2311602bdd (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/comb-r1/src                                        9b788f7933 (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/dbg/src                                            2311602bdd (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/discarded-p4107-src                                2311602bdd (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/p4107-r1/src                                       2311602bdd (detached HEAD)
+/private/tmp/armada-red/shared-builds/s2/M/prep                                               a6998f87dc (detached HEAD)
+/private/tmp/armada-red/shared-builds/s3/A                                                    bc6018a03f (detached HEAD)
+/private/tmp/armada-red/shared-builds/s3/A0                                                   bc6018a03f (detached HEAD)
+/private/tmp/armada-red/shared-builds/s3/B                                                    bc6018a03f (detached HEAD)
+/private/tmp/armada-red/shared-builds/s3/B0                                                   bc6018a03f (detached HEAD)
+/Users/nickmele/Development/armada/.armada/bases/035e0986c338faf6e22a8a58cc0a6848a5eee1e2     035e0986c3 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/gate-check                                         3c00009d89 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/land/base                                          023d577092 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/land/candidate                                     6e30731a44 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/preview                                            9e5bc0b42e [preview]
+/Users/nickmele/Development/armada/.armada/preview-check                                      609d96f827 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-1                                       57fc7c78ce [armada/sub-project-goal-screens]
+/Users/nickmele/Development/armada/.armada/slots/slot-10                                      e66e0e59be [armada/feature-gallery-walk]
+/Users/nickmele/Development/armada/.armada/slots/slot-11                                      f22eb52014 [armada/session-e26363dd]
+/Users/nickmele/Development/armada/.armada/slots/slot-12                                      72ed34c79a (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-13                                      cb91f28557 [armada/busy-ring-motion]
+/Users/nickmele/Development/armada/.armada/slots/slot-14                                      ee61520f29 [armada/note-claims]
+/Users/nickmele/Development/armada/.armada/slots/slot-15                                      84aa6a45d2 [armada/session-d86a0293]
+/Users/nickmele/Development/armada/.armada/slots/slot-16                                      d4f6c575d6 [armada/session-c31c5acf]
+/Users/nickmele/Development/armada/.armada/slots/slot-17                                      57fc7c78ce (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-18                                      f4140a55c4 [armada/session-3955479a]
+/Users/nickmele/Development/armada/.armada/slots/slot-19                                      c945664639 [armada/session-e10ce3e7]
+/Users/nickmele/Development/armada/.armada/slots/slot-2                                       4d58ac4eb9 [armada/session-99adfb33]
+/Users/nickmele/Development/armada/.armada/slots/slot-20                                      0b11068e40 [armada/session-d3f3b610]
+/Users/nickmele/Development/armada/.armada/slots/slot-21                                      d0964c4573 [armada/session-b9e020a9]
+/Users/nickmele/Development/armada/.armada/slots/slot-22                                      6b7becacd4 [armada/walk-building-visible]
+/Users/nickmele/Development/armada/.armada/slots/slot-23                                      fefd53bdf9 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-24                                      3ab09e20b4 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-3                                       768cc2ac81 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/slots/slot-4                                       405a28cfd3 [armada/session-b63d11c4]
+/Users/nickmele/Development/armada/.armada/slots/slot-5                                       93b97ae0f5 [armada/session-2626afb8]
+/Users/nickmele/Development/armada/.armada/slots/slot-6                                       c4734eef6c [armada/session-86c4b731]
+/Users/nickmele/Development/armada/.armada/slots/slot-7                                       e6685e4e5d [armada/pocket-to-review]
+/Users/nickmele/Development/armada/.armada/slots/slot-8                                       00f80812f5 [armada/session-82e19254]
+/Users/nickmele/Development/armada/.armada/slots/slot-9                                       48a61cb870 (detached HEAD)
+/Users/nickmele/Development/armada/.armada/worktrees/2-show-what-s-running-in-the-drones-stat 9e3157231d [armada/2-show-what-s-running-in-the-drones-stat]
+/Users/nickmele/Development/armada/.armada/worktrees/3-show-what-s-running-in-the-drones-stat 500feb5247 [armada/3-show-what-s-running-in-the-drones-stat]
+/Users/nickmele/Development/armada/.claude/worktrees/context-ring-before-talk                 0ead7fa291 [worktree-context-ring-before-talk]
+/Users/nickmele/Library/Application Support/Armada/walk-builds/armada/tree                    6b7becacd4 (detached HEAD)
+main-minus-30 = 3a4f8b8aad195ee7db7513cc0779800e1d8b3082
+3a4f8b8aad

@@ -1,0 +1,27 @@
+# load_before  25.83 24.27 22.63 
+# start 1795865581.894 tree=2311602bdd8c343f554a1ee531ae3d72f0090714 base=5a0c99c26f attempt=1
+# run_started none
+# ended 1795865582.771
+# exit 0
+# load_after  25.83 24.27 22.63 
+check test — 
+  narrowed to nothing it runs
+test passed
+        0.68 real         0.06 user         0.11 sys
+            45400064  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+                3893  page reclaims
+                   1  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   2  messages sent
+                   3  messages received
+                   0  signals received
+                  10  voluntary context switches
+                 427  involuntary context switches
+          1103973579  instructions retired
+           474328257  cycles elapsed
+            12845728  peak memory footprint

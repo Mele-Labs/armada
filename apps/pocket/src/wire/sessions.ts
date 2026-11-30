@@ -201,6 +201,13 @@ export type WaitingSource =
   | "agent"
   /** Fleet: the agent's question card is open. */
   | "ask_card"
+  /**
+   * Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+   * read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+   * text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+   * `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+   */
+  | "lapsed_ask"
   /** Fleet: a walk window the session showed has not been approved. */
   | "walk"
   /** Fleet: a permission card is open. */

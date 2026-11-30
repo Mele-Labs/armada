@@ -1,0 +1,114 @@
+# load_before  52.20 41.57 34.33 
+# start 1795882042.736 tree=a6998f87dc4aceee93c9f42229c560f19a86da31 base=5a0c99c26f attempt=1
+# run_started 1795882099.168
+# ended 1795882229.384
+# exit 101
+# load_after  18.49 30.73 31.21 
+waiting for a Check slot: a Check started in the last 60 seconds, and one starts at a time so each shows before the next
+check build — cargo build --workspace --locked
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/ipc)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/adapters)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/fleet)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/api)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `across`
+  --> crates/fleet/src/clashing.rs:21:22
+   |
+21 | pub(crate) use all::{across, moved};
+   |                      ^^^^^^
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `context_reading`
+   --> crates/fleet/src/sessioning.rs:122:23
+    |
+122 | pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+    |                       ^^^^^^^^^^^^^^^
+
+error[E0061]: this method takes 1 argument but 2 arguments were supplied
+   --> crates/fleet/src/session_host/to_review.rs:229:46
+    |
+229 |         let subs = self.store().lock().await.sub_projects(project.as_deref(), false).map_err(|why| self.ledger_fault(why))?;
+    |                                              ^^^^^^^^^^^^                     ----- unexpected argument #2 of type `bool`
+    |
+note: method defined here
+   --> crates/store/src/sub_projects.rs:47:12
+    |
+ 47 |     pub fn sub_projects(&self, project: Option<&str>) -> Result<Vec<KeptSubProject>, WriteError> {
+    |            ^^^^^^^^^^^^
+help: remove the extra argument
+    |
+229 -         let subs = self.store().lock().await.sub_projects(project.as_deref(), false).map_err(|why| self.ledger_fault(why))?;
+229 +         let subs = self.store().lock().await.sub_projects(project.as_deref()).map_err(|why| self.ledger_fault(why))?;
+    |
+
+error[E0599]: no variant, associated function, or constant named `GoalMet` found for enum `WaitingSource` in the current scope
+  --> crates/fleet/src/session_host/to_review.rs:41:24
+   |
+41 |         WaitingSource::GoalMet => Kind::GoalMet,
+   |                        ^^^^^^^ variant, associated function, or constant not found in `WaitingSource`
+
+error[E0599]: no variant, associated function, or constant named `GoalMet` found for enum `WaitingSource` in the current scope
+   --> crates/fleet/src/session_host/to_review.rs:111:26
+    |
+111 |         | WaitingSource::GoalMet => Answer::AnswerWaiting,
+    |                          ^^^^^^^ variant, associated function, or constant not found in `WaitingSource`
+
+error[E0609]: no field `orchestrator` on type `&KeptSubProject`
+   --> crates/fleet/src/session_host/to_review.rs:131:36
+    |
+131 |     subs.iter().position(|sub| sub.orchestrator.as_deref() == Some(id) || sub.jobs.iter().any(|one| one == id)).or_else(|| {
+    |                                    ^^^^^^^^^^^^ unknown field
+    |
+    = note: available fields are: `id`, `project`, `name`, `jobs`, `features`, `started_at`
+
+error[E0609]: no field `goal` on type `&KeptSubProject`
+   --> crates/fleet/src/session_host/to_review.rs:138:80
+    |
+138 |     ToReviewSubProject { id: sub.id.clone(), name: sub.name.clone(), goal: sub.goal.clone() }
+    |                                                                                ^^^^ unknown field
+    |
+    = note: available fields are: `id`, `project`, `name`, `jobs`, `features`, `started_at`
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+Some errors have detailed explanations: E0061, E0599, E0609.
+For more information about an error, try `rustc --explain E0061`.
+warning: `fleet` (lib) generated 5 warnings
+error: could not compile `fleet` (lib) due to 5 previous errors; 5 warnings emitted
+build failed, exit 101
+      186.59 real       101.30 user         6.72 sys
+          4180721664  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              763415  page reclaims
+               95014  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   3  messages sent
+                   4  messages received
+                   5  signals received
+                3914  voluntary context switches
+              175801  involuntary context switches
+          1646414442  instructions retired
+           832204763  cycles elapsed
+            13271760  peak memory footprint

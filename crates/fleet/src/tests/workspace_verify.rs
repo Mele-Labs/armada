@@ -246,13 +246,12 @@ async fn a_workspace_outside_the_root_or_without_a_file_is_refused() {
 }
 
 /// A repository with `apps/web/armada.yml` and nothing at its root, served
-/// beside the Fleet's own. Answers its root.
+/// beside the Fleet's own. Answers its root. **No package file beside it**:
+/// the `armada.yml` alone makes `apps/web` a workspace (armada-1027).
 pub(super) fn only_a_workspace(home: &TempDir, fleet: &Fixture) -> String {
     let root = home.path().join("alone");
     std::fs::create_dir_all(root.join("apps/web")).expect("a workspace");
     std::fs::write(root.join("apps/web/armada.yml"), WEB).expect("its Manifest");
-    // Scan finds a workspace by its package file; the sheet lists what Scan finds.
-    std::fs::write(root.join("apps/web/package.json"), "{}").expect("its package");
     let git = |args: &[&str]| {
         let run = Command::new("git")
             .arg("-C")
