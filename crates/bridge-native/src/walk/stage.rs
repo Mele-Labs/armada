@@ -213,6 +213,9 @@ impl Stage {
                 if walk.name == crate::settings::walk::DELETE_PROJECT {
                     over.update(cx, |over, cx| over.with_deletable_projects(cx));
                 }
+                if walk.name == crate::settings::walk::REVIEW_RULE {
+                    over.update(cx, |over, cx| over.with_review_rule(cx));
+                }
                 if walk.name == crate::settings::walk::MERGE_PROJECT {
                     over.update(cx, |over, cx| over.with_mergeable_projects(cx));
                 }

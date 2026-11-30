@@ -327,6 +327,7 @@ impl SettingsOverlay {
                 editor.update(cx, |editor, cx| editor.open_rule_when_read(id, cx));
             }
         }
+        window.focus(&self.side, cx);
         cx.notify();
     }
 

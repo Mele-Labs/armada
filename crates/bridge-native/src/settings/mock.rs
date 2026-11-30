@@ -705,6 +705,28 @@ impl MockFleet {
     }
 
     /// For the walk of deleting a project: Storefront holds four tasks, and Pricing is a copy another Mac keeps.
+    /// For the walk of the review tools a rule runs: the project work-api, and its rule Review my PRs running Risks, Adversarial
+    /// review, which only a change to the billing feature takes, and Simplify. Possible bugs is off.
+    pub fn review_rule_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() } };
+        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])] };
+        let rule = ipc::LifecycleRule {
+            id: "review-my-prs".into(),
+            name: "Review my PRs".into(),
+            scope: ipc::PieceScope::Within { id: "work-api".into() },
+            when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
+            conditions: Vec::new(),
+            does: vec![ipc::RuleDoing { what: act, kind: "run_review_tools".into(), autonomy: "acts".into() }],
+            autonomy: None,
+            on_failure: ipc::RuleOnFailure { retries: 1, then: "tell_agent".into() },
+        };
+        self.drafts.keep_rule(rule);
+        // The tools in the order the sketch lists them.
+        self.resolved_tools.sort_by_key(|tool| ["risks", "adversarial-review", "simplify", "bugs"].iter().position(|id| *id == tool.id).unwrap_or(usize::MAX));
+    }
+
     pub fn deletable_projects(&mut self) {
         let task = |n: usize| ipc::ProjectRow::Task {
             id: format!("task-{n}"),
