@@ -28,10 +28,17 @@ pub struct KeptSessionCheck {
     pub queue_wait_ms: Option<u64>,
     /// User and system time of the run's child processes.
     pub cpu_ms: Option<u64>,
+    /// One `<crate>: <cargo's reason>` line for each crate the run compiled. Empty where it ran no
+    /// cargo, absent on a run kept before this was told.
+    pub compiled: Option<String>,
+    /// `finished`, `out of time`, `stopped by the person`, `stopped when the Job paused` or `stopped`.
+    pub ended_by: Option<String>,
+    /// Whether cargo printed its `Finished` line before the run ended.
+    pub build_finished: Option<bool>,
 }
 
-const COLUMNS: &str =
-    "id, session_id, manifest_id, slot, name, state, started_at, ended_at, took_ms, target, tool_row, tree, queue_wait_ms, cpu_ms";
+const COLUMNS: &str = "id, session_id, manifest_id, slot, name, state, started_at, ended_at, took_ms, target, tool_row, tree, \
+     queue_wait_ms, cpu_ms, compiled, ended_by, build_finished";
 
 fn millis(ms: Option<i64>) -> Option<u64> {
     ms.map(|ms| ms.max(0) as u64)
@@ -53,6 +60,9 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptSessionCheck> {
         tree: row.get(11)?,
         queue_wait_ms: millis(row.get(12)?),
         cpu_ms: millis(row.get(13)?),
+        compiled: row.get(14)?,
+        ended_by: row.get(15)?,
+        build_finished: row.get::<_, Option<i64>>(16)?.map(|finished| finished != 0),
     })
 }
 
@@ -118,6 +128,24 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
+    /// How `run` ended and why it compiled what it did, told as it ends.
+    pub fn explain_session_check(
+        &mut self,
+        run: i64,
+        ended_by: &str,
+        build_finished: bool,
+        compiled: &str,
+    ) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "UPDATE session_check_runs SET ended_by = ?2, build_finished = ?3, compiled = ?4 WHERE id = ?1",
+                params![run, ended_by, build_finished, compiled],
+            )
+            .map(|_| ())
+            .map_err(fault("keeping how a Job's Check run ended"))
+            .map_err(WriteError::Database)
+    }
+
     /// A run ends. **False where it was not running**, so an end is kept once. A `target` told
     /// now replaces the one told at the start, which a `--changed` run cannot know until it is run.
     pub fn end_session_check(
@@ -160,16 +188,20 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
-    /// Every run of `session_id` still running ends as failed, with `log`. Answers those runs.
+    /// Every run of `session_id` still running ends as failed, with `log`, stopped as `ended_by` says.
+    /// Answers those runs.
     pub fn fail_running_session_checks(
         &mut self,
         session_id: &str,
         at: &str,
         log: &str,
+        ended_by: &str,
     ) -> Result<Vec<KeptSessionCheck>, WriteError> {
         let running = self.running_session_checks(session_id)?;
         for run in &running {
-            self.end_session_check(run.id, "failed", at, 0, log, None)?;
+            if self.end_session_check(run.id, "failed", at, 0, log, None)? {
+                self.explain_session_check(run.id, ended_by, false, "")?;
+            }
         }
         Ok(running)
     }

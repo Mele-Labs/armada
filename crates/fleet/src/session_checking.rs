@@ -21,6 +21,7 @@ use ipc::{
 
 use crate::check_output::{windowed, A_READING, MOST};
 use crate::daemon::Fleet;
+use crate::session_check_live::StoppedBy;
 use crate::sessioning::placed;
 use crate::slot_holders::session_in_slot;
 
@@ -67,6 +68,18 @@ pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>) ->
         "`{name}` ended red five runs in a row{failing}. Each run is a full compile. \
          Read the failure and change the code before you run it again."
     )
+}
+
+/// How a run ended, told from the outcome it reported and who, if anyone, asked it to stop. A run
+/// that came out passed finished whatever was asked of it, and one that failed with no stop asked
+/// ended on its own.
+fn ended_by(outcome: SessionCheckState, stopped: Option<StoppedBy>) -> &'static str {
+    match (outcome, stopped) {
+        (SessionCheckState::TimedOut, _) => "out of time",
+        (SessionCheckState::Passed, _) | (_, None) => "finished",
+        (_, Some(StoppedBy::Person)) => "stopped by the person",
+        (_, Some(StoppedBy::Pause)) => "stopped when the Job paused",
+    }
 }
 
 /// The tail of `log` that fits one read, cut at a character.
@@ -170,6 +183,11 @@ where
         }
         let target = call.target.as_deref().map(str::trim).filter(|target| !target.is_empty());
         let log = call.log.unwrap_or_default();
+        // The live log is the whole of what printed; the `end` log is only its tail, which a long
+        // test run leaves without the compile that came first.
+        let (held, stopped) = self.session_check_live().find(run).map(|live| live.printed()).unwrap_or_default();
+        let compiled = checks_runner::compiled_in(if held.is_empty() { &log } else { &held });
+        let build_finished = checks_runner::build_finished_in(&held) || checks_runner::build_finished_in(&log);
         let at = self.clock().now().as_str().to_string();
         let mut store = self.store().lock().await;
         let Some(kept) = store.session_check(run).map_err(|why| self.ledger_fault(why))? else {
@@ -188,6 +206,9 @@ where
         if ended {
             store
                 .measure_session_check(run, call.queue_wait_ms, call.cpu_ms)
+                .map_err(|why| self.ledger_fault(why))?;
+            store
+                .explain_session_check(run, ended_by(outcome, stopped), build_finished, &compiled)
                 .map_err(|why| self.ledger_fault(why))?;
         }
         drop(store);
@@ -284,7 +305,7 @@ where
 
     /// A Session ended: the runs still out will never be ended by their CLI, so they end failed.
     pub(crate) async fn session_checks_ended(&self, session: &str) {
-        self.session_checks_failed(session, "the Job ended").await;
+        self.session_checks_failed(session, "the Job ended", "stopped").await;
     }
 
     /// A Job is being paused: **every Check it has running is stopped, as a person's force stop stops
@@ -297,7 +318,7 @@ where
         };
         for run in &running {
             if let Ok(id) = u64::try_from(run.id) {
-                let _ = self.session_check_stopped(id, true).await;
+                let _ = self.session_check_stopped(id, true, StoppedBy::Pause).await;
             }
         }
         let waited = std::time::Instant::now();
@@ -307,16 +328,16 @@ where
                 _ => return,
             }
         }
-        self.session_checks_failed(session, "the Job was paused").await;
+        self.session_checks_failed(session, "the Job was paused", "stopped when the Job paused").await;
     }
 
-    async fn session_checks_failed(&self, session: &str, why: &str) {
+    async fn session_checks_failed(&self, session: &str, why: &str, ended_by: &str) {
         let at = self.clock().now().as_str().to_string();
         let Ok(runs) = self
             .store()
             .lock()
             .await
-            .fail_running_session_checks(session, &at, why)
+            .fail_running_session_checks(session, &at, why, ended_by)
         else {
             return;
         };
@@ -379,8 +400,13 @@ where
     }
 
     /// `stop_session_check` and `force_stop_session_check`: held for the run's own `armada check`,
-    /// which asks on its next `chunk`.
-    pub(crate) async fn session_check_stopped(&self, run: u64, force: bool) -> Result<SessionCheckAnswer, Refusal> {
+    /// which asks on its next `chunk`. `by` is who asked, kept so the run's end says so.
+    pub(crate) async fn session_check_stopped(
+        &self,
+        run: u64,
+        force: bool,
+        by: StoppedBy,
+    ) -> Result<SessionCheckAnswer, Refusal> {
         let not_running = || self.session_check_refusal(NOT_RUNNING, "that Check is not running");
         let id = i64::try_from(run).map_err(|_| not_running())?;
         let running = self
@@ -394,7 +420,7 @@ where
             return Err(not_running());
         }
         let asked = if force { SessionCheckStop::Force } else { SessionCheckStop::Graceful };
-        let stop = self.session_check_live().run(id).asked(asked);
+        let stop = self.session_check_live().run(id).asked(asked, by);
         Ok(SessionCheckAnswer { run: Some(run), stop })
     }
 
