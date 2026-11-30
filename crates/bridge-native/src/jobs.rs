@@ -3267,11 +3267,12 @@ impl JobsList {
                         Some(cause) => format!("{said}: {cause}").into(),
                         None => said.clone(),
                     };
-                    // A Job with a plan draws its plan's mini track where the workflow's bars stand.
-                    let steps = match &row.plan {
-                        Some(mini) => Some(crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini)),
-                        None => row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)),
-                    };
+                    // A Job with a plan draws its plan's mini track where the workflow's bars and step words stand, the step's
+                    // cause on its ring's hover.
+                    if let Some(mini) = &row.plan {
+                        return line.child(chip(format!("flow-chip-{}", row.id), name, said.clone())).child(crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, cause.as_deref()));
+                    }
+                    let steps = row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said));
                     line.child(chip(format!("flow-chip-{}", row.id), name, said.clone()))
                         .children(steps)
                         .child(
@@ -3297,7 +3298,7 @@ impl JobsList {
                         .child("No workflow")
                         .tooltip(tip("No workflow".into())),
                 )
-                .children(row.plan.as_ref().map(|mini| crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini))),
+                .children(row.plan.as_ref().map(|mini| crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, None))),
             }
         });
         let now = row.ending.clone().or_else(|| row.now.clone().filter(|_| view.on("view:now"))).map(|now| {

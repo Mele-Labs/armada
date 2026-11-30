@@ -97,8 +97,9 @@ fn shown(len: usize, at: usize) -> (usize, usize) {
 
 /// The mini track, as the page's figure draws it: each step the track's ring at a glyph's size, done, open or filling
 /// with its tasks, and each stop its glyph, in the colour of its state, joined by short lines. The step under way and
-/// tests that run carry the busy ring. A long plan folds around the step under way, so the row stays one line.
-pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
+/// tests that run carry the busy ring. A long plan folds around the step under way, so the row stays one line. `stalled`
+/// is Fleet's cause where the step has not moved for longer than its usual time: the step under way says it after its state.
+pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini, stalled: Option<&str>) -> AnyElement {
     let (start, end) = shown(mini.marks.len(), mini.at);
     let side = look.length(token::SPACE_3);
     let slot = |key: String, said: &SharedString| div().id(SharedString::from(key)).flex_none().flex().items_center().justify_center().tooltip(tip(said.clone()));
@@ -117,6 +118,11 @@ pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
     }
     for (at, mark) in mini.marks.iter().enumerate().take(end).skip(start) {
         let key = format!("{id}:{at}");
+        let said: SharedString = match stalled {
+            Some(cause) if at == mini.at => format!("{}\n{cause}", mark.said).into(),
+            _ => mark.said.clone(),
+        };
+        let mark = &Mark { shape: mark.shape.clone(), said };
         let drawn = match mark.shape {
             Shape::Step(stand, share) => {
                 let ring = progress_sized(look, side, if stand == Stand::Open { 0. } else { share }, stand == Stand::Done, token::BG_SUNKEN);
@@ -139,11 +145,11 @@ pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
     if end < mini.marks.len() {
         parts.push(folded(format!("{id}:after"), &mini.marks[end..]));
     }
-    // A short line between each two marks, as the track's hairline joins its rows.
+    // A short line between each two marks, as the track's hairline joins its rows, in the row's own ink so it holds on a selected row's accent.
     let mut joined: Vec<AnyElement> = Vec::new();
     for (at, part) in parts.into_iter().enumerate() {
         if at > 0 {
-            joined.push(div().flex_none().w(look.length(token::SPACE_1) * 1.5).h(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_DEFAULT)).into_any_element());
+            joined.push(div().flex_none().w(look.length(token::SPACE_1) * 1.5).h(look.length(token::BORDER_WIDTH)).bg(look.color(token::FG_DEFAULT).opacity(0.3)).into_any_element());
         }
         joined.push(part);
     }
