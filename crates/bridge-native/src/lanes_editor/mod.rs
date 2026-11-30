@@ -1703,6 +1703,8 @@ mod tests {
         /// Fleet's counter for every change to every draft.
         last: Cell<i64>,
         asked: RefCell<Vec<&'static str>>,
+        /// The reads of a workflow's definition and its draft, kept apart from `asked`, which holds the writes.
+        reads: RefCell<Vec<&'static str>>,
         puts: RefCell<Vec<PutWorkflowDraft>>,
         reverts: RefCell<Vec<RevertWorkflow>>,
         piece_puts: RefCell<Vec<PutPieceDraft>>,
@@ -1770,10 +1772,12 @@ mod tests {
         }
 
         fn definition(&self, _: &Subject, _: &mut gpui::App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
+            self.0.reads.borrow_mut().push("GET definition");
             Task::ready(Ok(WorkflowDefinition { workflow_id: WorkflowId::carried("prototype"), source: "armada".into(), file: "prototype.yml".into(), definition: self.0.definition.borrow().clone(), overridden_by: None, project: None, based_on: None }))
         }
 
         fn workflow_draft(&self, _: &Subject, _: &mut gpui::App) -> Task<Result<WorkflowDraft, Refused>> {
+            self.0.reads.borrow_mut().push("GET workflow draft");
             Task::ready(self.0.draft.borrow().clone().ok_or_else(|| refused("fleet.workflow_draft_none", "No draft")))
         }
 
@@ -1877,6 +1881,10 @@ mod tests {
     }
 
     fn open_as<'a>(cx: &'a mut TestAppContext, shipped: bool, source: &'static str) -> (Entity<LanesEditor>, Rc<Fleet>, Rc<RefCell<Vec<EditorEvent>>>, &'a mut VisualTestContext) {
+        open_on(cx, shipped, source, Some("prototype"))
+    }
+
+    fn open_on<'a>(cx: &'a mut TestAppContext, shipped: bool, source: &'static str, workflow: Option<&str>) -> (Entity<LanesEditor>, Rc<Fleet>, Rc<RefCell<Vec<EditorEvent>>>, &'a mut VisualTestContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
@@ -1887,6 +1895,7 @@ mod tests {
             pieces: RefCell::default(),
             last: Cell::new(0),
             asked: RefCell::default(),
+            reads: RefCell::default(),
             puts: RefCell::default(),
             reverts: RefCell::default(),
             piece_puts: RefCell::default(),
@@ -1900,7 +1909,7 @@ mod tests {
             migrates: RefCell::default(),
             of_change: Cell::new(None),
         });
-        let subject = Subject { workflow: Some("prototype".into()), level: "default".into(), manifest: "armada".into(), held_under: "armada".into(), source, shipped, repository: "armada".into(), project: None };
+        let subject = Subject { workflow: workflow.map(Into::into), level: "default".into(), manifest: "armada".into(), held_under: "armada".into(), source, shipped, repository: "armada".into(), project: None };
         let wire: Rc<dyn EditorWire> = Rc::new(FakeWire(fleet.clone()));
         let (editor, cx) = cx.add_window_view(|window, cx| LanesEditor::new(subject, wire, window, cx));
         let seen = Rc::new(RefCell::new(Vec::new()));
@@ -2306,6 +2315,41 @@ mod tests {
         assert_eq!(fleet.piece_publishes.borrow().iter().map(|one| (one.id.clone(), one.scope.clone())).collect::<Vec<_>>(), [("ticket".to_string(), PieceScope::Everywhere)]);
         assert_eq!(*seen.borrow(), [EditorEvent::AgentPut { change: 3 }, EditorEvent::Published { target: Target::EveryProject }]);
         assert!(!editor.read_with(cx, |editor, _| editor.has_edits()), "the draft is let go once it is written");
+    }
+
+    /// **With no workflow the editor reads neither a definition nor a workflow draft**, though Fleet holds one for a
+    /// workflow of the same name: only the pieces' drafts are read, and a reload reads no more.
+    #[gpui::test]
+    fn an_editor_with_no_workflow_reads_no_workflow_definition_or_draft(cx: &mut TestAppContext) {
+        let (editor, fleet, _, cx) = open_on(cx, false, "armada", None);
+        fleet.put(REVIEWED, DraftBy::You, Some("Add a Review step".into()));
+        editor.update(cx, |editor, cx| editor.reload(cx));
+        cx.run_until_parked();
+
+        assert!(fleet.reads.borrow().is_empty(), "read: {:?}", fleet.reads.borrow());
+        assert!(!editor.read_with(cx, |editor, _| editor.has_edits()), "a workflow's draft is no edit here");
+        assert_eq!(text(&editor, cx), "");
+    }
+
+    /// **Publish with no workflow writes each piece draft and no workflow's**: a state renamed is published as its
+    /// lifecycle, and nothing is asked of a workflow's draft, which Fleet holds one of here, nor put or published.
+    #[gpui::test]
+    fn publish_with_no_workflow_publishes_the_piece_drafts_and_no_workflow_draft(cx: &mut TestAppContext) {
+        let (editor, fleet, seen, cx) = open_on(cx, false, "armada", None);
+        fleet.put(REVIEWED, DraftBy::You, Some("Add a Review step".into()));
+        editor.update(cx, |editor, cx| editor.reload(cx));
+        cx.run_until_parked();
+        editor.update(cx, |editor, cx| editor.edit("Renamed In Progress to Working", Change::StateLabel { lifecycle: "ticket".into(), state: "in_progress".into(), label: "Working".into() }, cx));
+        cx.run_until_parked();
+        assert_eq!(fleet.asked.borrow()[..], ["PUT piece"], "the rename is the piece's draft alone");
+        editor.update(cx, |editor, cx| editor.publish(cx));
+        cx.run_until_parked();
+
+        assert_eq!(fleet.asked.borrow()[..], ["PUT piece", "PUBLISH piece"]);
+        assert!(fleet.puts.borrow().is_empty() && fleet.publishes.borrow().is_empty());
+        assert_eq!(fleet.piece_publishes.borrow().iter().map(|one| (one.id.clone(), one.scope.clone())).collect::<Vec<_>>(), [("ticket".to_string(), PieceScope::Everywhere)]);
+        assert_eq!(*seen.borrow(), [EditorEvent::Published { target: Target::EveryProject }]);
+        assert!(fleet.draft.borrow().is_some(), "the workflow's draft is left as it was");
     }
 
     #[gpui::test]

@@ -612,6 +612,78 @@ fn draws_what_a_keep_draft_would_add_as_proposed_and_waiting_on_approve() {
     assert_eq!(copied, ["held", "plain"], "a proposed rule is no definition yet");
 }
 
+// ---- The lanes with no workflow -----------------------------------------------------------------------------------------------
+
+/// The lanes Settings › Lifecycles draws: no workflow and so no steps, as `get_lifecycle_lanes` asks for them.
+fn drawn_with_no_workflow(read: &PiecesRead, drafts: &Drafts) -> JobLanesView {
+    editor_lanes(&EditorInput { workflow: None, steps: &[], read, drafts, scope: "default" })
+}
+
+/// A rule from the pull request merging to a deploy rolling out, which needs no step to be drawn, naming a
+/// workflow when given one.
+fn merged_deploys(id: &str, workflow: Option<&str>) -> LifecycleRule {
+    let mut one = rule(
+        id,
+        RuleWhen::Enters { lifecycle: "pull_request".into(), state: "merged".into() },
+        vec![RuleAct::StartWatch { recipe: "deploy".into(), values: Default::default(), deploy: Some("production".into()) }],
+    );
+    one.conditions = workflow.map(|workflow| RuleCondition::Workflow { workflow: workflow.into() }).into_iter().collect();
+    one
+}
+
+/// **With no workflow a rule that names one is not drawn, and a rule of none is**: the lifecycles' own rules are
+/// there to edit, and a workflow's are drawn only inside that workflow.
+#[test]
+fn with_no_workflow_a_rule_naming_one_is_left_out_and_a_rule_of_none_is_drawn() {
+    let rules = vec![kits(merged_deploys("of_none", None)), kits(merged_deploys("of_feature", Some("feature")))];
+    let read = PiecesRead { workspaces: vec![web(&["store-api"])], repositories: vec![store_api(&every(), &rules)] };
+
+    let without = drawn_with_no_workflow(&read, &Drafts::default());
+    let within = drawn_from(&read, &Drafts::default());
+
+    assert_eq!(edges(&without), ["pull_request/merged -> deploy/rolling_out"]);
+    let drawn: Vec<&str> = without.rules.iter().map(|edge| edge.rule.as_str()).collect();
+    assert_eq!(drawn, ["of_none"]);
+    let copied: Vec<&str> = without.job.copy.rules.iter().map(|one| one.id.as_str()).collect();
+    assert_eq!(copied, ["of_none"]);
+    let in_feature: Vec<&str> = within.rules.iter().map(|edge| edge.rule.as_str()).collect();
+    assert_eq!(in_feature, ["of_none", "of_feature"], "the workflow's own lanes still draw both");
+}
+
+/// **A rule only a keep draft holds is filtered the same way**: one that names a workflow is not proposed with no
+/// workflow, and one of none is, as proposed.
+#[test]
+fn with_no_workflow_a_drafted_rule_naming_one_is_not_proposed() {
+    let drafts = Drafts {
+        lifecycles: Vec::new(),
+        rules: vec![merged_deploys("drafted_of_none", None), merged_deploys("drafted_of_feature", Some("feature"))],
+        keeps: ["rule:drafted_of_none", "rule:drafted_of_feature"].iter().map(|one| (*one).into()).collect(),
+    };
+    let read = PiecesRead { workspaces: vec![web(&["store-api"])], repositories: vec![store_api(&every(), &[])] };
+
+    let without = drawn_with_no_workflow(&read, &drafts);
+    let within = drawn_from(&read, &drafts);
+
+    let proposed: Vec<(&str, bool, Option<LanePending>)> = without.rules.iter().map(|edge| (edge.rule.as_str(), edge.proposed, edge.pending)).collect();
+    assert_eq!(proposed, [("drafted_of_none", true, Some(LanePending::Keep))]);
+    let in_feature: Vec<&str> = within.rules.iter().map(|edge| edge.rule.as_str()).collect();
+    assert_eq!(in_feature, ["drafted_of_none", "drafted_of_feature"], "the workflow's own lanes still propose both");
+}
+
+/// **With no workflow there is no workflow lane and no step**: the lanes are the lifecycles', and nothing is
+/// titled or held for a workflow.
+#[test]
+fn with_no_workflow_there_is_no_workflow_lane_and_no_step() {
+    let read = PiecesRead { workspaces: vec![web(&["store-api"])], repositories: vec![store_api(&every(), &[])] };
+
+    let view = drawn_with_no_workflow(&read, &Drafts::default());
+
+    assert_eq!(ids(&view), ["ticket", "pull_request", "deploy", "job"]);
+    assert!(view.lanes.iter().all(|lane| lane.kind != LaneKind::Workflow));
+    assert!(view.job.copy.steps.is_empty());
+    assert!(view.workflow.is_empty());
+}
+
 // ---- Each tab at its own level ------------------------------------------------------------------------------------------------
 
 /// Each state of the ticket's lane with its name and the levels its mark names.
@@ -776,4 +848,19 @@ async fn another_level_or_a_workflow_not_run_is_refused() {
     assert_eq!((status, code(&body)), (StatusCode::UNPROCESSABLE_ENTITY, "fleet.no_such_lanes_level".to_string()));
     let (status, body) = call(&app, "GET", "/workflows/lanes?workflow=nowhere", "").await;
     assert_eq!((status, code(&body)), (StatusCode::UNPROCESSABLE_ENTITY, "fleet.no_such_workflow_definition".to_string()));
+}
+
+/// **`get_lifecycle_lanes` serves the lifecycles with no workflow, and refuses a level the lanes do not have**,
+/// as `get_workflow_lanes` does, with the same 422.
+#[tokio::test]
+async fn the_lifecycle_lanes_are_served_with_no_workflow_and_another_level_is_refused() {
+    let (_home, app) = holding().await;
+
+    let (status, body) = call(&app, "GET", "/lifecycles/lanes?scope=default", "").await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let view: JobLanesView = ipc::decode("lanes", &body).expect("the lifecycles' lanes");
+    assert!(view.lanes.iter().all(|lane| lane.kind == LaneKind::Lifecycle), "{:?}", ids(&view));
+    assert!(!view.lanes.is_empty() && view.job.copy.steps.is_empty());
+    let (status, body) = call(&app, "GET", "/lifecycles/lanes?scope=store-api", "").await;
+    assert_eq!((status, code(&body)), (StatusCode::UNPROCESSABLE_ENTITY, "fleet.no_such_lanes_level".to_string()));
 }
