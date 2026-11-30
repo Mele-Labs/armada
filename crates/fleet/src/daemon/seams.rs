@@ -156,6 +156,10 @@ where
     pub(crate) fn capture(&self) -> Arc<dyn crate::picture_capture::Capture> {
         Arc::clone(&self.capture)
     }
+    /// The prototype parts being drawn for the phone now. See [`crate::session_host::prototype_pictures`].
+    pub(crate) fn prototype_drawing(&self) -> &crate::session_host::prototype_pictures::Drawing {
+        &self.prototype_drawing
+    }
     /// What each project's metric recipes last read. See [`crate::project_metrics`].
     pub(crate) fn metrics_held(&self) -> &crate::project_metrics::Readings {
         &self.metric_readings

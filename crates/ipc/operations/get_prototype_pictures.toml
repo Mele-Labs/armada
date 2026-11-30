@@ -1,0 +1,14 @@
+[operations.get_prototype_pictures]
+kind = "query"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Whether one revision of a Job's prototype part is drawn as a picture a state, for a client that cannot draw the scene: the phone. The first ask starts the drawing"
+notes = """
+`GET /sessions/artifacts/prototype?session_id=&artifact=&part=&revision=`. `artifact` is the `JobArtifact` id, `part` the prototype part's id (the scene's file name) and `revision` the part's `revision`. Answered with `PrototypePictures`: `drawn` (`drawing`, `drawn` or `trouble`), `states` in the scene's order, each `id`, `title`, an optional `says`, and the picture's `width` and `height` in pixels, and `trouble`, Fleet's words for why it was not drawn.
+
+**The Mac draws, Fleet keeps.** The first ask of a revision starts the native Bridge in the kept build with `--prototype-pictures`, with no window on his screen, and answers `drawing`. A client asks again every couple of seconds until `drawn` or `trouble`. A revision is drawn at most once at a time and kept under Armada's support folder, so asking again for a drawn one draws nothing. `trouble` says there is no native build on this Mac, that the scene did not parse, or that the drawing took too long; it stands until Fleet restarts.
+
+Refused with 422: `fleet.artifact_not_held` for an artifact the Job does not hold, and `fleet.prototype_part_unknown` for a part it does not hold, one that is not a prototype, or a revision that is not the part's newest and was never drawn; `fleet.session_unnamed` for a Job Fleet does not know.
+
+`agent_access` is `Bridge only`: the agent drew the scene. Since 29 Nov 2026.
+"""
