@@ -250,3 +250,13 @@ async fn a_built_in_tracker_is_used_once_a_try_here_passed_and_a_folder_of_its_n
     let refused = lookup().taught("linear").expect("the folder's").expect_err("the folder's own is untried");
     assert!(refused.contains("has not passed a try"), "{refused}");
 }
+
+/// Shortcut ships: compiled in from `packages/mods/shortcut/`, and a valid tracker.
+#[test]
+fn the_shipped_shortcut_tracker_is_built_in_and_valid() {
+    let compiled = BuiltIns::compiled();
+    let shortcut = compiled.named("built-in:shortcut").expect("shortcut is built in");
+    let checked = crate::mods::examine_built_in(shortcut);
+    assert!(checked.valid(), "{:?}", checked.problems);
+    assert_eq!(checked.manifest.kind, Some(ModKind::Tracker));
+}
