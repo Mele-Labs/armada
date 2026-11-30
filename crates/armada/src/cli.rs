@@ -141,7 +141,7 @@ const VERBS: &[(&str, &str)] = &[
     ),
     (
         DISK,
-        "drop build output now, as Fleet's pass does under limits.diskReclaimFloorGib, with no Fleet",
+        "remove dead object files and drop build output now, as Fleet's pass does under limits.diskReclaimFloorGib, with no Fleet",
     ),
     (
         WATCH_LINE,

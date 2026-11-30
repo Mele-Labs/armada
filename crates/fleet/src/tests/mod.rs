@@ -40,6 +40,7 @@ mod judge_types;
 mod sending_checkout;
 mod sweeping;
 mod vitals;
+mod disk_cleanup;
 mod disk_health;
 mod review_on_new_pr;
 mod check_sets;

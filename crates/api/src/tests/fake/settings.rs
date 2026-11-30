@@ -56,6 +56,10 @@ impl Settings for FakeDaemon {
         Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.not_a_limit", "the fake logs no change".to_string(), crate::tests::shapes::run_id())))
     }
 
+    async fn clean_disk(&self) -> Result<ipc::DiskCleanup, Refusal> {
+        Ok(ipc::DiskCleanup { freed_bytes: 0, free_after_bytes: None, dead_files: 0, folders_removed: 0, at: "2026-11-30T00:00:00Z".to_string() })
+    }
+
     async fn get_phone(&self) -> Result<ipc::PhoneGateway, Refusal> {
         Ok(ipc::PhoneGateway { on: false, port: 8443, listening: false, why: None })
     }

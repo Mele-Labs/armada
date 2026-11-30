@@ -18,9 +18,9 @@ use crate::setup::MANIFEST;
 const FLEET_WITHIN: Duration = Duration::from_secs(5);
 
 /// What `armada disk reclaim --help` prints.
-pub const HELP: &str = "armada disk reclaim: drop build output, in the order Fleet's own pass does, until free space is 20 GiB over limits.diskReclaimFloorGib.\n\
+pub const HELP: &str = "armada disk reclaim: remove the object files no binary needs from every build folder, then drop build output, in the order Fleet's own pass does, until free space is 20 GiB over limits.diskReclaimFloorGib.\n\
     It looks at the repository here and every repository a running Fleet serves, and needs no Fleet.\n\
-    It does nothing while free space is at or over the floor, and a floor of 0 is off.";
+    The object files go whatever the free space. The rest does nothing while free space is at or over the floor, and a floor of 0 is off.";
 
 /// Each repository to look at once, with the branch its slots lease from: the one `cwd` is in, then
 /// each of `served`, none twice.
@@ -42,10 +42,15 @@ pub fn reach(cwd: &Path, served: &[PathBuf]) -> Vec<(PathBuf, String)> {
         .collect()
 }
 
-/// One pass over each of `roots` under `floor`, a line to `said` for each folder removed whole and
-/// one for each pass. `free_at` reads the free bytes on the volume holding a path.
+/// The dead object files of each of `roots` removed, then one pass over each under `floor`, a line
+/// to `said` for each folder removed whole and one for each pass. `free_at` reads the free bytes
+/// on the volume holding a path.
 pub fn reclaim_now(roots: &[(PathBuf, String)], floor: u64, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) {
     for (root, base) in roots {
+        let pruned = adapters::leasing::disk::prune_repository(root, None);
+        if let Some(line) = fleet::sweeping::pruned_line(root, pruned) {
+            said(&line);
+        }
         fleet::sweeping::reclaim_root(root, base, floor, free_at, said);
     }
 }
