@@ -436,7 +436,7 @@ where
                 self.person_changed(&mut store, &id, ipc::ProposedField::Effort);
             }
         }
-        self.restarts_on_what_it_names(&id);
+        self.restarts_on_what_it_names(&id).await;
         self.published_hosted(&id).await
     }
 

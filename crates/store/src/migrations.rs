@@ -89,3 +89,42 @@ pub(crate) fn ensure_applied_table(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute_batch(APPLIED_TABLE)
 }
 
+
+/// The `(table, column)` pairs a migration adds, when every statement in it is
+/// an `ALTER TABLE .. ADD COLUMN`, and `None` for anything else. A file that
+/// already has every one of them ran an interim version of an earlier
+/// migration that made the columns itself, and is recorded as applied rather
+/// than refused. `docs/practices/store-migrations.md`, *A column already there*.
+pub(crate) fn added_columns(sql: &str) -> Option<Vec<(String, String)>> {
+    let code: String = sql
+        .lines()
+        .map(|line| line.split("--").next().unwrap_or(""))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let unquote = |word: &str| word.trim_matches(|c| c == '"' || c == '`').to_string();
+    let mut added = Vec::new();
+    for statement in code.split(';').map(str::trim).filter(|s| !s.is_empty()) {
+        let words: Vec<&str> = statement.split_whitespace().collect();
+        let column_at = match words.as_slice() {
+            [alter, table, _, add, column, ..]
+                if alter.eq_ignore_ascii_case("ALTER")
+                    && table.eq_ignore_ascii_case("TABLE")
+                    && add.eq_ignore_ascii_case("ADD")
+                    && column.eq_ignore_ascii_case("COLUMN") =>
+            {
+                5
+            }
+            [alter, table, _, add, ..]
+                if alter.eq_ignore_ascii_case("ALTER")
+                    && table.eq_ignore_ascii_case("TABLE")
+                    && add.eq_ignore_ascii_case("ADD") =>
+            {
+                4
+            }
+            _ => return None,
+        };
+        let column = words.get(column_at)?;
+        added.push((unquote(words[2]), unquote(column)));
+    }
+    (!added.is_empty()).then_some(added)
+}

@@ -46,13 +46,19 @@ pub struct InProject {
     pub name: SharedString,
 }
 
-/// A row of the picker: a project and one repository of it, or a repository in no project.
+/// A row of the picker: a project once, or a repository in no project.
 #[derive(Clone, Debug)]
 pub struct Chip {
-    /// The repository a Job here starts in.
+    /// The repository a Job here starts in: the project's first, or the one the words name.
     pub name: SharedString,
     /// The project the Job is for; none is a repository in no project.
     pub project: Option<InProject>,
+    /// The repositories of it a Job may start in; a repository in no project is its one.
+    pub repositories: Vec<SharedString>,
+    /// The line under its name: a project's repositories, or the Mac a copy is from.
+    pub under: Option<SharedString>,
+    /// What stands at its right, as the title bar's `Not set up`.
+    pub detail: Option<SharedString>,
     /// The digit of its `dispatch_repository` key: the first nine chips carry one.
     pub key: Option<u8>,
     pub mark: Mark,
@@ -64,9 +70,12 @@ impl Chip {
         self.project.as_ref().map_or(&self.name, |project| &project.name)
     }
 
-    /// The row's own key: a repository may stand in several projects and in none.
+    /// The row's own key: a project's id, else the repository's name.
     pub fn id(&self) -> String {
-        format!("{}/{}", self.project.as_ref().map_or("", |project| project.id.as_ref()), self.name)
+        match &self.project {
+            Some(project) => format!("{}/", project.id),
+            None => format!("/{}", self.name),
+        }
     }
 }
 

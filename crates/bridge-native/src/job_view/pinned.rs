@@ -69,6 +69,7 @@ impl JobView {
     /// Stop: ends what the agent is doing. The Job stays live and its next message resumes it.
     pub(super) fn stop_button(&self, look: &Look, cx: &Context<Self>) -> AnyElement {
         let off = self.off_shown_to("/sessions/stop", cx);
+        let ink = look.color(if off.is_some() { token::FG_SUBTLE } else { token::STATUS_COMPLETED_FAILED });
         labelled(
             div()
                 .id("stop")
@@ -76,11 +77,22 @@ impl JobView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(look.length(token::H_CONTROL_SM))
-                .rounded(look.length(token::RADIUS_MD))
-                .when(off.is_none(), |button| button.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))))
-                .tooltip(tip(off.clone().unwrap_or_else(|| "Stop".into())))
-                .child(glyph(look, "square", Size::Mark, look.color(if off.is_some() { token::FG_SUBTLE } else { token::FG_MUTED })))
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::H_CONTROL_SM) / 2.)
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(ink)
+                .when(off.is_none(), |button| {
+                    button
+                        .bg(look.color(token::STATUS_COMPLETED_FAILED_BG))
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::STATUS_COMPLETED_FAILED).opacity(0.24)))
+                })
+                .when_some(off.clone(), |button, off| button.tooltip(tip(off)))
+                // A filled square and its word, so it never reads as an empty checkbox.
+                .child(div().flex_none().size(look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM) * 0.5).bg(ink))
+                .child("Stop")
                 // The head's Stop, so both answer at once and a refusal is put back in one place.
                 .on_click(cx.listener(|this, _, window, cx| {
                     cx.stop_propagation();
