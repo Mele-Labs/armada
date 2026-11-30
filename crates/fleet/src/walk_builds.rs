@@ -237,8 +237,16 @@ pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
     pruned(bins, just, KEPT);
 }
 
+/// How many builds and trees are kept, and how long one build may take, as the settings say them:
+/// `limits.walkBuildsKept` and `timeouts.walkBuildMinutes`.
+pub(crate) fn limits(settings: &config::settings::Resolved) -> (usize, Duration) {
+    let kept = usize::try_from(settings.get(keys::WALK_BUILDS_KEPT)).unwrap_or(1);
+    let budget = Duration::from_secs(60 * u64::try_from(settings.get(keys::WALK_BUILD_MINUTES)).unwrap_or(0));
+    (kept, budget)
+}
+
 /// Keep the newest `kept` builds or trees of a repository, and `just` whatever its age.
-fn pruned(bins: &Path, just: &str, kept: usize) {
+pub(crate) fn pruned(bins: &Path, just: &str, kept: usize) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
         .filter_map(Result::ok)
@@ -478,9 +486,7 @@ where
             return Ok(binary);
         }
         let root = root_of(&home, &ask.place.key);
-        let settings = self.machine_settings().now();
-        let kept = usize::try_from(settings.get(keys::WALK_BUILDS_KEPT)).unwrap_or(1);
-        let budget = Duration::from_secs(60 * u64::try_from(settings.get(keys::WALK_BUILD_MINUTES)).unwrap_or(0));
+        let (kept, budget) = limits(&self.machine_settings().now());
         let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();

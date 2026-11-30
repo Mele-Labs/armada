@@ -36,7 +36,7 @@ pub(crate) struct Bounds {
 
 impl Bounds {
     /// What the two settings are on this machine now.
-    fn now(settings: &config::settings::Resolved) -> Bounds {
+    pub(crate) fn now(settings: &config::settings::Resolved) -> Bounds {
         Bounds {
             budget: settings.get(keys::PRE_PR_CHECK_SECONDS),
             tail_lines: usize::try_from(settings.get(keys::PRE_PR_TAIL_LINES)).unwrap_or(0),

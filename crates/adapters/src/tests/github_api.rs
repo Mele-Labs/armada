@@ -5,6 +5,7 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
+use std::time::Duration;
 
 use adapter_traits::Secret;
 use serde::{Deserialize, Serialize};
@@ -380,4 +381,20 @@ fn jitter_spreads_a_hold_by_up_to_a_quarter_and_never_more_than_a_minute() {
     assert_eq!(spread(60, 16), 60, "the seed wraps within the spread");
     assert_eq!(spread(900, 60), 960);
     assert_eq!(spread(900, 61), 900);
+}
+
+/// `GitHubApi::timed` is how Fleet hands the client its waits, and the first saying stands: the client is
+/// built once with them in it. The process-wide slot it fills is why this is the only test that says them;
+/// it holds under nextest, which runs each test in a process of its own.
+#[test]
+fn the_waits_fleet_says_are_the_waits_a_client_is_built_with_and_the_first_saying_stands() {
+    let secs = Duration::from_secs;
+    GitHubApi::timed(secs(5), secs(7), secs(9), secs(30), secs(60));
+    let chosen = Timings::chosen();
+    assert_eq!((chosen.connect, chosen.request, chosen.download), (secs(5), secs(7), secs(9)));
+    assert_eq!(hold_for(None, 0, 0, 0, &chosen).as_secs(), 30, "the first unnamed wait is the one said, not three minutes");
+    assert_eq!(hold_for(None, 3, 0, 0, &chosen).as_secs(), 60, "doubled up to the longest said, not fifteen minutes");
+
+    GitHubApi::timed(secs(1), secs(1), secs(1), secs(1), secs(1));
+    assert_eq!(Timings::chosen().connect, secs(5), "a later saying changes nothing");
 }

@@ -90,6 +90,25 @@ async fn the_fifth_red_in_a_row_of_one_check_tells_the_job_once_and_a_new_streak
     assert_eq!(told(&rig, &id).await.len(), 2, "five reds after a pass tell again");
 }
 
+#[tokio::test]
+async fn the_streak_that_tells_the_job_is_the_one_the_setting_says() {
+    let (rig, _home) = super::subagent_cache_ttl::rig_with(r#"{"limits.redStreak": 3}"#);
+    let id = rig.start().await;
+    rig.send(&id, "go").await;
+    rig.stand_in.init(0);
+    let slot = leased(&rig.root, 2, "fleet/topic", By::Job(id.as_str()));
+
+    reds(&rig, &slot, "test", 2).await;
+    assert!(told(&rig, &id).await.is_empty(), "two reds tell nothing");
+
+    reds(&rig, &slot, "test", 1).await;
+    assert_eq!(
+        told(&rig, &id).await,
+        ["`test` ended red three runs in a row, failing `tests::reads_the_last_row`. Each run is a full compile. \
+          Read the failure and change the code before you run it again."],
+    );
+}
+
 /// Past three failing tests the word counts the rest; with none named it says where the log blames.
 #[test]
 fn the_word_names_three_tests_then_counts_the_rest() {

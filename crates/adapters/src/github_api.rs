@@ -47,14 +47,14 @@ const API_VERSION: &str = "2022-11-28";
 /// The settings `timeouts.forgeConnectSeconds` and its four neighbours say them, and carry the arguments.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Timings {
-    connect: Duration,
-    request: Duration,
+    pub(crate) connect: Duration,
+    pub(crate) request: Duration,
     /// A download read as it arrives, a job's log, may run longer than a call to the API.
-    download: Duration,
+    pub(crate) download: Duration,
     /// The wait where GitHub named none, as a secondary limit's refusal may not; it doubles for each
     /// refusal that follows a hold, up to `unnamed_longest`. GitHub asks for at least a minute.
-    unnamed: Duration,
-    unnamed_longest: Duration,
+    pub(crate) unnamed: Duration,
+    pub(crate) unnamed_longest: Duration,
 }
 
 impl Timings {
@@ -66,7 +66,7 @@ impl Timings {
         unnamed_longest: Duration::from_secs(900),
     };
 
-    fn chosen() -> Timings {
+    pub(crate) fn chosen() -> Timings {
         TIMINGS.get().copied().unwrap_or(Timings::SHIPPED)
     }
 }

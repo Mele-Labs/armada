@@ -142,6 +142,22 @@ async fn a_job_that_stops_is_told_once_and_stopping_again_reads_stopped_with_no_
     assert_eq!(nudges(&rig.rows(&id).await), 1, "never a second nudge");
 }
 
+/// `timeouts.stopNoticeSeconds` is the wait before the word and the time the record says it is due by.
+/// Ten minutes saved: a stop two minutes old is not ripe, where the minute it ships at would have told it.
+#[tokio::test]
+async fn a_stop_is_told_after_the_seconds_the_setting_says() {
+    let (rig, _home) = super::subagent_cache_ttl::rig_with(r#"{"timeouts.stopNoticeSeconds": 600}"#);
+    let id = stopped_a_while_ago(&rig).await;
+    let owed = record(&rig, &id).await.stop_told_by.expect("a word is owed");
+    let wait = millis(owed.as_str()) - rig.fleet.now().epoch_millis().unwrap();
+    assert!(wait > 300_000 && wait <= 600_000, "due ten minutes after the stop, not one: {wait} ms from now");
+
+    let stop = rig.fleet.store().lock().await.session(id.as_str()).unwrap().unwrap().last_turn_at.unwrap();
+    rig.fleet.hosts().stops_owed().noted(id.as_str(), Some((&stop, rig.fleet.now().epoch_millis().unwrap() - 120_000)));
+    rig.fleet.stops_told().await;
+    assert_eq!(nudges(&rig.rows(&id).await), 0, "two minutes into ten");
+}
+
 #[tokio::test]
 async fn landing_passes_over_a_stop_and_his_stop_press_leaves_none() {
     let rig = rig_placing(None);

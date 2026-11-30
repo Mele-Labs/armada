@@ -213,3 +213,19 @@ fn a_title_is_given_to_an_untitled_logbook_entry_and_never_replaces_one() {
     assert_eq!(entries[0].title.as_deref(), Some("First write waits for the slot"));
     assert_eq!(entries[1].title.as_deref(), Some("First write waits"));
 }
+
+/// What stands and what fades are the settings': `limits.logbookStandsAt`, `retention.logbookFadeDays` and
+/// `retention.logbookFadeSessions` saved at other values give other rules, and a held entry under them
+/// stands at three Sessions and fades at a week.
+#[test]
+fn the_rules_are_what_the_settings_say() {
+    let home = crate::tests::tmp::TempDir::new();
+    let file = super::settings_json::settings_file_in(&home);
+    std::fs::write(&file, r#"{"limits.logbookStandsAt": 3, "retention.logbookFadeDays": 7, "retention.logbookFadeSessions": 5}"#).unwrap();
+    let settings = crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
+    let rules = Rules::now(&settings.now());
+    assert_eq!(rules, Rules { stands_at: 3, fades_after_ms: 7 * 24 * 60 * 60 * 1000, fades_after_sessions: 5 });
+    assert_ne!(rules, Rules::SHIPPED);
+    let nothing_saved = crate::settings::MachineSettings::at(super::settings_json::settings_file_in(&home).with_file_name("none.json"), super::settings_json::supplied(), config::settings::Env::none());
+    assert_eq!(Rules::now(&nothing_saved.now()), Rules::SHIPPED, "nothing saved ships the rules the tests read");
+}

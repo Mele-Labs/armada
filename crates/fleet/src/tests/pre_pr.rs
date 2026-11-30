@@ -140,3 +140,21 @@ async fn a_dirty_slot_with_no_check_reached_still_passes() {
 
     assert!(ran_in(slot.path().to_path_buf(), Vec::new()).await.passed);
 }
+
+/// `timeouts.prePrCheckSeconds` and `limits.prePrTailLines` as settings.json holds them reach what a Check
+/// is held to: the lines of a hundred a failing Check is read from are the last ten, not the last forty.
+#[tokio::test]
+async fn a_check_is_held_to_the_budget_and_the_tail_the_settings_say() {
+    let home = crate::tests::tmp::TempDir::new();
+    let file = super::settings_json::settings_file_in(&home);
+    std::fs::write(&file, r#"{"timeouts.prePrCheckSeconds": 300, "limits.prePrTailLines": 10}"#).unwrap();
+    let settings = crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
+    let bounds = Bounds::now(&settings.now());
+    assert_eq!((bounds.budget, bounds.tail_lines), (std::time::Duration::from_secs(300), 10));
+
+    let answered = ran_with(vec![check("loud", "seq 1 100", 1)], bounds).await;
+    assert!(answered.says.contains("91\n92"), "{}", answered.says);
+    assert!(!answered.says.contains("90\n91"), "the eleventh line from the end is not told: {}", answered.says);
+    let shipped = ran(vec![check("loud", "seq 1 100", 1)]).await;
+    assert!(shipped.says.contains("90\n91"), "forty lines are told where nothing is saved: {}", shipped.says);
+}

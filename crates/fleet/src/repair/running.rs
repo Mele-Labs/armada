@@ -211,10 +211,15 @@ where
         }
     }
 
+    /// How long a repair runs before it is stopped: `timeouts.repairMinutes`, as it stands when the repair starts.
+    pub(crate) fn repair_limit(&self) -> std::time::Duration {
+        std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::REPAIR_MINUTES)).unwrap_or(0))
+    }
+
     /// Run the repair to its end, then say how it went and, where it put things right, wake the Job.
     async fn repair_run(self: Arc<Self>, prepared: Prepared, running: Arc<Running>) {
         let Prepared { repair, job, broke, directory, told, leased } = prepared;
-        let limit = std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::REPAIR_MINUTES)).unwrap_or(0));
+        let limit = self.repair_limit();
         let ended = self.repairs().host().run(&directory, &told, &running, limit).await;
         // The slot first: while the repair is listed its slot reads as an open holder's, and once it is
         // not, the slot must be back already or it would read as stranded.
