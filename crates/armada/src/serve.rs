@@ -687,9 +687,10 @@ fn assemble(
     let retro_model = model_at(shipped.get(keys::MODELS_RETRO), String::new())?;
     // One client for every forge call Fleet makes, so they share its connections.
     let forge = ApiForge::new();
-    // A provider no tracker here answers to is looked up among the machine's tracker mods.
+    // A provider no tracker here answers to is looked up among the machine's tracker mods, then the built-in ones.
     let mod_switches = fleet::mods::ModSwitches::default();
-    let trackers = forge.trackers().taught_by(Arc::new(fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone())));
+    let tracker_mods = fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone()).with_built_ins(fleet::mods::BuiltIns::compiled());
+    let trackers = forge.trackers().taught_by(Arc::new(tracker_mods));
     let fleet = Fleet::assembled(Fittings {
         store,
         harness: agent,

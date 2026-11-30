@@ -760,6 +760,7 @@ What the merged tree changes against main decides what is compiled:
 All the offers are tried at once.
 Where that fails they are tried one at a time, each on top of main and the offers that passed, and only the offer that breaks is `failed`, with the first compiler error as `why` and the files the errors name.
 Every compile runs at utility priority.
+A merged tree already compiled is answered from what was kept, by its tree id and what was compiled (the `rustc` version too, for the cargo checks), without a checkout or a compile; a compile that was stopped at its time limit, or never started, is not kept.
 
 **The Job is told a result once a (branch, tip, state)**, in `told_news_by_fleet`'s voice and as `build_moved`: on the list at a tip, off it with why and the files, or that its tip moved so it is off it.
 Fleet drops an offer on the sweep when its branch moved (the Job is told), its tip is on main, or its Job has ended (nothing is said).

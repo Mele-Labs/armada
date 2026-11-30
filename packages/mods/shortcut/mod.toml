@@ -1,0 +1,4 @@
+name = "shortcut"
+kind = "tracker"
+version = "0.1.0"
+description = "Shortcut: stories over its REST v3 API, with the token in the Keychain"

@@ -681,7 +681,7 @@ where
     }
 
     async fn stop_session_check(&self, run: u64, force: bool) -> Result<ipc::SessionCheckAnswer, Refusal> {
-        self.session_check_stopped(run, force).await
+        self.session_check_stopped(run, force, crate::session_check_live::StoppedBy::Person).await
     }
 
     async fn show_window(

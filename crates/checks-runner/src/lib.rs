@@ -54,6 +54,7 @@
 //! runner's own printed words, which only this crate captures at all.
 
 mod build_slots;
+mod cargo_lines;
 mod failing;
 mod holding;
 mod matched;
@@ -70,6 +71,7 @@ mod width;
 #[cfg(test)]
 mod tests;
 
+pub use cargo_lines::{build_finished_in, compiled_in};
 pub use build_slots::{build_cap, compiler_running, keep, offer, offered, BuildSlots, CompilerPool, Settled};
 pub use failing::{failing_tests, failing_tests_in};
 pub use matched::{one_test_count, one_test_ran, OneTestRan};

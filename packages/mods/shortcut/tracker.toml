@@ -1,0 +1,76 @@
+# Shortcut's REST v3 API: https://developer.shortcut.com/api/rest/v3
+# The token is read from the Keychain for each call, under the service `shortcut-token`.
+
+[guide]
+language = "Shortcut search"
+guide = """
+Shortcut's search operators, joined by spaces; every one must hold. Free words match titles, descriptions and comments.
+`is:unstarted`, `is:started` and `is:done` are a story's state category; `state:"Ready for Dev"` is one workflow state by name.
+`type:bug`, `type:feature` or `type:chore`. `label:payments`, `epic:"Invoice export"`, `team:Engineering`.
+`owner:jsmith` takes a mention name without the @. `id:123`, `title:checkout`, `has:pr`.
+Put `!` or `-` before an operator to negate it, as in `!is:done`. Quote a value that has spaces.
+Example: `!is:done type:bug label:payments`.
+"""
+open = "!is:done !is:archived"
+assigned_to_me = "!is:done !is:archived owner:me"
+fields = ["Status", "State", "Type", "Estimate"]
+
+[credential]
+argv = ["security", "find-generic-password", "-s", "shortcut-token", "-w"]
+
+# Status is the story's workflow state id, the number `[move]` writes back, so a word taught from a
+# ticket's row moves stories to that state. State is its category, for reading.
+[search]
+transport = "http"
+url = "https://api.app.shortcut.com/api/v3/search/stories?query={query}&entity_types=story&detail=slim&page_size=250"
+map = """
+.data | map({
+  reference: (.id | tostring), title: .name, url: .app_url, closed: (.completed or .archived),
+  labels: [.labels[]?.name], updated_at,
+  fields: [
+    {name: "Status", values: [.workflow_state_id]},
+    {name: "State", values: [if .completed then "Done" elif .started then "Started" else "Unstarted" end]},
+    {name: "Type", values: [.story_type]},
+    {name: "Estimate", values: [.estimate]}
+  ]
+})
+"""
+
+[search.headers]
+Shortcut-Token = "{credential}"
+
+[read]
+transport = "http"
+url = "https://api.app.shortcut.com/api/v3/stories/{reference}"
+map = """
+{
+  reference: (.id | tostring), title: .name, url: .app_url, closed: (.completed or .archived),
+  body: .description, opened_at: .created_at, updated_at, labels: [.labels[]?.name],
+  fields: [
+    {name: "Status", values: [.workflow_state_id]},
+    {name: "State", values: [if .completed then "Done" elif .started then "Started" else "Unstarted" end]},
+    {name: "Type", values: [.story_type]},
+    {name: "Estimate", values: [.estimate]}
+  ],
+  comments: [(.comments // [])[] | select(.deleted | not) | {at: .created_at, body: .text}],
+  linked_pull_requests: [(.pull_requests // [])[] | {number, title, url,
+    state: (if .merged then "merged" elif .closed then "closed" else "open" end)}]
+}
+"""
+
+[read.headers]
+Shortcut-Token = "{credential}"
+
+# A close is this move to the state id the ticket lifecycle gives Closed.
+[move]
+transport = "http"
+method = "PUT"
+url = "https://api.app.shortcut.com/api/v3/stories/{reference}"
+body = '{"workflow_state_id": {status}}'
+
+[move.headers]
+Shortcut-Token = "{credential}"
+Content-Type = "application/json"
+
+[links]
+reference = '(?i)(?:\bsc-|app\.shortcut\.com/[^/\s]+/story/)(\d+)\b'
