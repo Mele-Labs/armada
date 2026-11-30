@@ -308,6 +308,8 @@ fn pending_plan() -> ipc::SessionPlan {
     ipc::SessionPlan {
         sketches: Vec::new(),
         version: 2,
+        headline: None,
+        you_see: None,
         summary: String::new(),
         recorded_at: at(),
         approved: false,
@@ -320,6 +322,9 @@ fn pending_plan() -> ipc::SessionPlan {
             agent: "rust-engineer".to_string(),
             title: "Rotate".to_string(),
             gives: None,
+            look: None,
+            preview: false,
+            rounds: 0,
             paths: vec!["crates/store".to_string()],
             issue: None,
             lands_in: ipc::PlanLandsIn::default(),

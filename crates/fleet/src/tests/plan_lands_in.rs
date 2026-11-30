@@ -18,6 +18,8 @@ fn group(title: &str, lands_in: Option<&str>) -> PlanGroupInput {
         paths: Vec::new(),
         issue: None,
         gives: None,
+        look: None,
+        preview: false,
         lands_in: lands_in.map(String::from),
         own_job: false,
         gate: Default::default(),

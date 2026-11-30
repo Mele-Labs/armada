@@ -1713,6 +1713,15 @@ describe("a draft Job, and the acts on a Job", {
       expect(host.querySelector(`[aria-label="Ready to try: ${BUILD.slice(5)}"]`)).toBeNull();
     });
 
+    it("draws an artifact of one part with no caption or tag, since its head says what it is", async () => {
+      const bar = macs[STUDIO]!.artifacts![PARTS_JOB]!.find((one) => one.id === STEP_BAR)!;
+      bar.parts = bar.parts!.slice(0, 1);
+      expect(bar.parts[0]!.kind).toBe("words");
+      await open(READER);
+      await vi.waitFor(() => expect(part("words")).toBeTruthy());
+      expect(part("words")!.querySelector(".pk-art__caption")).toBeNull();
+    });
+
     it("unfolds the other asks in the Job's order under See all, and folds them again", async () => {
       await open(F2);
       await vi.waitFor(() => expect(button("See all 3 asks")).toBeTruthy());
@@ -4409,7 +4418,8 @@ describe("To review", {
         ],
       ]);
       expect(table.parentElement!.classList.contains("pk-table")).toBe(true);
-      expect(card.querySelector(".pk-art__tag")?.textContent).toBe("To read");
+      // Its only part: the card's head says what it is, so no caption or tag repeats it.
+      expect(card.querySelector(".pk-art__caption")).toBeNull();
       await press(inItem(TABLE, "Both"));
       await vi.waitFor(() => expect(operatorSent()).toHaveLength(1));
       expect(operatorSent()[0]!.body).toEqual({

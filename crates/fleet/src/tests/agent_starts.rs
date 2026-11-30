@@ -485,12 +485,16 @@ pub(super) fn two_groups(agent: &SessionId) -> RecordPlan {
         paths: vec!["crates/store".into()],
         issue: None,
         gives: None,
+        look: None,
+        preview: false,
         lands_in: None,
         own_job: false,
         gate: Default::default(),
         tasks: tasks.iter().map(|one| PlanTaskInput { id: None, title: (*one).into() }).collect(),
     };
     RecordPlan {
+        headline: None,
+        you_see: None,
         sketches: Vec::new(),
         summary: "You get a plan.".into(),
         groups: vec![

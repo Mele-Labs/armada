@@ -12,6 +12,7 @@ pub(crate) mod account;
 pub(crate) mod activity;
 pub(crate) mod after;
 mod agent_starting;
+mod branch_patch;
 mod commanding;
 mod annotating;
 mod build_turns;
@@ -161,6 +162,7 @@ pub(crate) mod readiness;
 pub(crate) mod walking;
 pub(crate) mod pre_pr;
 pub(crate) mod walk_asks;
+pub(crate) mod window_port;
 pub(crate) mod run_macs;
 pub(crate) mod step_skipping;
 pub(crate) mod job_copying;
@@ -578,7 +580,8 @@ pub(crate) struct State {
     /// `allowed_folders` are.
     pub allowed_kinds: Vec<crate::auto_gate::KindAllowed>,
     pub last_active: Instant,
-    /// A tune arrived while a turn was running: end the process after it.
+    /// A restart onto what the Job names is owed: end the process once its turn is over and nothing
+    /// it left running works.
     pub restart_after_turn: bool,
     /// Where the process runs, so a lease is told from the main checkout.
     pub directory: String,

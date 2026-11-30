@@ -436,7 +436,7 @@ where
                 self.person_changed(&mut store, &id, ipc::ProposedField::Effort);
             }
         }
-        self.restarts_on_what_it_names(&id);
+        self.restarts_on_what_it_names(&id).await;
         self.published_hosted(&id).await
     }
 
@@ -836,6 +836,10 @@ where
 
     async fn get_repository_file(&self, id: SessionId, path: String) -> Result<ipc::RepositoryFile, Refusal> {
         self.repository_file_served(id, path).await
+    }
+
+    async fn get_session_branch_patch(&self, id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
+        self.branch_patch_served(id).await
     }
 
     async fn get_session_file(&self, id: SessionId, file: String) -> Result<StoredFile, Refusal> {

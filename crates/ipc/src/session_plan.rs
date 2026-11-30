@@ -30,6 +30,10 @@ pub const MOST_ID_CHARS: usize = 40;
 /// Characters in the plan's `summary` and in a group's `gives`: what the person reads first.
 pub const MOST_SUMMARY_CHARS: usize = 600;
 pub const MOST_GIVES_CHARS: usize = 160;
+/// Characters in the plan's `headline` and `you_see`, and in a group's `look`: one line each.
+pub const MOST_HEADLINE_CHARS: usize = 90;
+pub const MOST_YOU_SEE_CHARS: usize = 120;
+pub const MOST_LOOK_CHARS: usize = 160;
 /// Characters in a group's `lands_in` label, such as `PR 1`.
 pub const MOST_LANDS_IN_CHARS: usize = 24;
 /// The pull request a group lands in where it names none.
@@ -81,6 +85,14 @@ pub struct PlanGroupInput {
     /// One line, in the person's own words, of what this group gives him.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gives: Option<String>,
+    /// One line of what the person will look at when this group stops for him. Absent where the group
+    /// does not stop for him.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+    /// This group's `you_approved` gate is the Ready to try preview, not an Approve item. Refused on a
+    /// group whose gate is anything else. Absent is false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preview: bool,
     /// A short label for the pull request the group lands in, such as `PR 1`. Groups that ship in one
     /// pull request share a label. Absent is `PR 1`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -176,8 +188,17 @@ pub struct PlanSketchInput {
 /// `record_plan`: a Session records its plan. Recording again replaces the plan as a new version.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecordPlan {
-    /// A few plain lines in the person's own words: what he gets. No file names or types. A plan
-    /// without one is refused, which a missing field reaches as blank.
+    /// One sentence in the person's own words: what he gets. At most 90 characters, on one line. Blank
+    /// reads as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
+    /// One line of what he will see change, or for a change he will not see, what changes for him. At
+    /// most 120 characters. Blank reads as absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you_see: Option<String>,
+    /// A few plain lines in the person's own words: what he gets. No file names or types. **Read only
+    /// by an agent that sends no `headline`**: a plan with neither is refused, which a missing field
+    /// reaches as blank.
     #[serde(default)]
     pub summary: String,
     pub groups: Vec<PlanGroupInput>,
@@ -205,6 +226,8 @@ pub struct RecordPlan {
 /// A plan that passed every rule: trimmed, with the sketch checked.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CheckedPlan {
+    pub headline: Option<String>,
+    pub you_see: Option<String>,
     pub summary: String,
     pub groups: Vec<PlanGroupInput>,
     pub sketch: Option<crate::Sketch>,
@@ -241,6 +264,19 @@ fn sketch_titles(place: &str, named: &[String], problems: &mut Vec<String>) -> V
     titles
 }
 
+/// `text` trimmed, absent where blank, with a problem where it is over `most` characters or on more than
+/// one line.
+fn one_line(place: &str, field: &str, text: Option<&str>, most: usize, problems: &mut Vec<String>) -> Option<String> {
+    let text = text.map(str::trim).filter(|one| !one.is_empty())?;
+    if text.chars().count() > most {
+        problems.push(format!("{place}`{field}` is longer than {most} characters"));
+    }
+    if text.contains('\n') {
+        problems.push(format!("{place}`{field}` is on more than one line. Write it on one"));
+    }
+    Some(text.to_string())
+}
+
 fn slug(word: &str) -> bool {
     !word.is_empty() && word.chars().all(|c| c.is_ascii_alphanumeric() || "-_".contains(c))
 }
@@ -257,9 +293,13 @@ impl RecordPlan {
     /// The plan, or every reason it is refused in one message an agent can act on.
     pub fn checked(&self) -> Result<CheckedPlan, String> {
         let mut problems: Vec<String> = Vec::new();
+        let headline = one_line("", "headline", self.headline.as_deref(), MOST_HEADLINE_CHARS, &mut problems);
+        let you_see = one_line("", "you_see", self.you_see.as_deref(), MOST_YOU_SEE_CHARS, &mut problems);
         let summary = self.summary.trim().to_string();
         if summary.is_empty() {
-            problems.push(String::from("`summary` is blank. Write a few plain lines saying what the person gets"));
+            if headline.is_none() {
+                problems.push(String::from("`headline` is blank. Write one sentence saying what the person gets"));
+            }
         } else if summary.chars().count() > MOST_SUMMARY_CHARS {
             problems.push(format!("`summary` is longer than {MOST_SUMMARY_CHARS} characters"));
         }
@@ -345,6 +385,13 @@ impl RecordPlan {
             if gives.as_deref().is_some_and(|one| one.chars().count() > MOST_GIVES_CHARS) {
                 problems.push(format!("{place} `gives` is longer than {MOST_GIVES_CHARS} characters"));
             }
+            let look = one_line(&format!("{place} "), "look", group.look.as_deref(), MOST_LOOK_CHARS, &mut problems);
+            if group.preview && group.gate != PlanGate::YouApproved {
+                problems.push(format!(
+                    "{place} `preview` marks a group gated on you_approved; this one is gated on {}",
+                    group.gate.word()
+                ));
+            }
             let lands_in = group.lands_in.as_deref().map(str::trim).filter(|one| !one.is_empty()).map(str::to_string);
             if lands_in.as_deref().is_some_and(|one| one.chars().count() > MOST_LANDS_IN_CHARS) {
                 problems.push(format!("{place} `lands_in` is longer than {MOST_LANDS_IN_CHARS} characters"));
@@ -357,6 +404,8 @@ impl RecordPlan {
                 paths,
                 issue,
                 gives,
+                look,
+                preview: group.preview,
                 lands_in,
                 own_job: group.own_job,
                 gate: group.gate,
@@ -402,7 +451,7 @@ impl RecordPlan {
             };
             return Err(format!("the plan was not recorded: {}{more}. Fix these and call record_plan again", said.join("; ")));
         }
-        Ok(CheckedPlan { summary, groups, sketch, sketches, walk })
+        Ok(CheckedPlan { headline, you_see, summary, groups, sketch, sketches, walk })
     }
 }
 
@@ -460,6 +509,19 @@ pub struct SessionPlanGroup {
     /// One line of what the group gives the person. Absent where the agent wrote none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gives: Option<String>,
+    /// One line of what the person will look at when the group stops for him, as the agent wrote it.
+    /// Absent where it wrote none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub look: Option<String>,
+    /// The group's `you_approved` gate is the Ready to try preview, not an Approve item, as the agent
+    /// wrote it. Absent is false.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub preview: bool,
+    /// How many times this Job offered its branch for the preview (an accepted `offer_preview`) while
+    /// this group was the first, in plan order, whose gate was open. Only on a group with `preview`.
+    /// Absent is 0.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rounds: u32,
     pub paths: Vec<String>,
     pub tasks: Vec<SessionPlanTask>,
     /// The issue the group works, as the ledger's `issue` row names it: digits or a tracker's key.
@@ -495,6 +557,10 @@ pub struct SessionPlanGroup {
     /// The sketches shown beside this group's section, as `record_plan` named them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketches: Vec<PlanSketch>,
+}
+
+fn is_zero(count: &u32) -> bool {
+    *count == 0
 }
 
 /// Where the Checks Fleet runs for a `checks_green` gate stand while the gate is open.
@@ -612,6 +678,13 @@ pub struct PlanSketch {
 pub struct SessionPlan {
     /// One for the first recording, and one more for each that replaces it.
     pub version: u32,
+    /// One sentence of what the person gets, as the agent wrote it. Absent for a plan recorded before
+    /// there was one, or where the agent sent none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub headline: Option<String>,
+    /// One line of what he will see change, as the agent wrote it. Absent where it wrote none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub you_see: Option<String>,
     /// A few plain lines in the agent's words of what the person gets. Empty for a plan recorded
     /// before there was one.
     #[serde(default)]
