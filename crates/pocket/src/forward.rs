@@ -33,6 +33,7 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/message"),
     (Method::POST, "/api/sessions/begin"),
     (Method::POST, "/api/sessions/stop"),
+    (Method::POST, "/api/sessions/stop_running"),
     (Method::POST, "/api/sessions/pause"),
     (Method::POST, "/api/sessions/resume"),
     (Method::POST, "/api/sessions/close"),
