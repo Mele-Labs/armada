@@ -124,6 +124,19 @@ A workflow change waiting on Approve carries a workflow's text and no rule, so i
 - A move a left-out state is stepped over by is drawn once, where the TypeScript could draw it twice.
 - A step names no level that differs: the pieces carry no step layers, so Classic marks none either.
 
+## The lifecycles with no workflow: `get_lifecycle_lanes`
+
+For native Settings › Lifecycles, which draws the Deploy, Job and Pull request lifecycles and the rules that belong to no workflow.
+
+| Operation | Route | Side | Carries |
+| --- | --- | --- | --- |
+| `get_lifecycle_lanes` | `GET /lifecycles/lanes?scope=&manifest_id=` | Fleet answers | `JobLanesView`, with no workflow lane and no steps |
+
+It answers as `get_workflow_lanes` does, from the same reading, with two differences.
+There is no workflow lane, `workflow` is empty and `job.copy.steps` is empty.
+**The only rules drawn are those whose `workflow` condition is absent**: a rule that names a workflow is drawn on that workflow's tabs and not here, proposed rules included.
+`scope` takes the same levels and refuses another with the same `fleet.no_such_lanes_level`.
+
 | Code | Where |
 | --- | --- |
 | `fleet.no_such_lanes_level` | a `scope` that is not `default`, a Workspace that holds the repository, or a repository read with it |

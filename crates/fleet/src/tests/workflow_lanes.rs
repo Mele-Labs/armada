@@ -142,7 +142,7 @@ fn drawn_from(read: &PiecesRead, drafts: &Drafts) -> JobLanesView {
 }
 
 fn drawn_at(read: &PiecesRead, drafts: &Drafts, scope: &str) -> JobLanesView {
-    editor_lanes(&EditorInput { workflow: "feature", steps: &steps(), read, drafts, scope })
+    editor_lanes(&EditorInput { workflow: Some("feature"), steps: &steps(), read, drafts, scope })
 }
 
 fn lanes_of(lifecycles: &[AppliedLifecycle], rules: &[AppliedRule]) -> JobLanesView {
@@ -217,7 +217,7 @@ fn holds_the_definitions_and_no_job() {
 /// **A workflow with no step still has its lane**, empty, as the editor draws it, so a first step can be added to it.
 #[test]
 fn draws_a_workflow_with_no_step_as_an_empty_lane() {
-    let view = editor_lanes(&EditorInput { workflow: "empty", steps: &[], read: &PiecesRead::default(), drafts: &Drafts::default(), scope: "default" });
+    let view = editor_lanes(&EditorInput { workflow: Some("empty"), steps: &[], read: &PiecesRead::default(), drafts: &Drafts::default(), scope: "default" });
 
     assert_eq!(ids(&view), ["workflow"]);
     assert!(view.lanes[0].nodes.is_empty() && view.lanes[0].moves.is_empty());

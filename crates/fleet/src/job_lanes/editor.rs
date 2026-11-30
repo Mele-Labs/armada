@@ -1,6 +1,6 @@
 //! A workflow's lanes as the Workflows page's editor draws them: `editorLanes` in `LaneCanvas/build.ts`, over the
 //! Workspace `workspace.rs` reads off the pieces as `workspaceOf` and `placesOf` in Bridge's
-//! `lifecycle-editing/` do. Served by `get_workflow_lanes`.
+//! `lifecycle-editing/` do. Served by `get_workflow_lanes`, and with no workflow by `get_lifecycle_lanes`.
 //!
 //! **Each tab reads its own level**: the default's, a Workspace's (`workspace:<id>`) or one repository's. A state
 //! is named, a rule is drawn and a state left out as that level runs them. A node and an edge say which levels
@@ -25,8 +25,8 @@ use super::workspace::{workspace_of, Drafts, Drawn, LifecycleDef, RuleDef, State
 
 /// What a workflow's editor lanes are read from.
 pub(crate) struct EditorInput<'a> {
-    /// The workflow's id, which titles its lane.
-    pub workflow: &'a str,
+    /// The workflow's id, which titles its lane. None draws no workflow lane, and only the rules of no workflow.
+    pub workflow: Option<&'a str>,
     /// Each step's id and label, in order.
     pub steps: &'a [(String, String)],
     /// The pieces of the repository asked about and of the other repositories of its Workspaces.
@@ -169,13 +169,13 @@ fn lane_rule((rule, drawn): &(&RuleDef, Drawn)) -> LaneRule {
 }
 
 /// The rules the tab draws, each as it reads at the tab's level: those of this workflow or of none, with both
-/// ends drawn, that apply here.
-fn rules_drawn<'a>(rules: &'a [RuleDef], workflow: &str, drawn: &HashSet<String>, scope: &str, read: &PiecesRead) -> Vec<(&'a RuleDef, Drawn)> {
+/// ends drawn, that apply here. With no workflow, only those of none.
+fn rules_drawn<'a>(rules: &'a [RuleDef], workflow: Option<&str>, drawn: &HashSet<String>, scope: &str, read: &PiecesRead) -> Vec<(&'a RuleDef, Drawn)> {
     rules
         .iter()
         .map(|rule| (rule, rule_at(rule, scope, read)))
         .filter(|(rule, at)| {
-            at.workflow.as_deref().is_none_or(|one| one == workflow)
+            at.workflow.as_deref().is_none_or(|one| workflow == Some(one))
                 && drawn.contains(&node_id(&at.from.lane, &at.from.item))
                 && drawn.contains(&node_id(&at.to.lane, &at.to.item))
                 && applies_here(rule, scope, read)
@@ -210,10 +210,10 @@ pub(crate) fn editor_lanes(input: &EditorInput<'_>) -> JobLanesView {
         .collect();
     let pairs = steps.windows(2).map(|two| (node_id("workflow", &two[0].id), node_id("workflow", &two[1].id))).collect();
     let (nodes, moves) = with_ends(step_nodes, pairs, false, false);
-    let flow = LaneView {
+    let flow = input.workflow.map(|workflow| LaneView {
         id: "workflow".into(),
         kind: LaneKind::Workflow,
-        title: input.workflow.to_string(),
+        title: workflow.to_string(),
         source: "Workflow".into(),
         what: None,
         note: None,
@@ -223,8 +223,9 @@ pub(crate) fn editor_lanes(input: &EditorInput<'_>) -> JobLanesView {
         pending: None,
         nodes,
         moves,
-    };
-    let lanes = std::iter::once(flow)
+    });
+    let lanes = flow
+        .into_iter()
         .chain(placed.iter().map(|(_, one)| {
             let lane = &one.lane;
             let nodes = lane
@@ -264,7 +265,7 @@ pub(crate) fn editor_lanes(input: &EditorInput<'_>) -> JobLanesView {
     };
     let edges = held.iter().map(|rule| edge(rule, false)).chain(proposed.iter().map(|rule| edge(rule, true))).collect();
     JobLanesView {
-        workflow: input.workflow.to_string(),
+        workflow: input.workflow.unwrap_or_default().to_string(),
         at: -1,
         working: false,
         skipped: Vec::new(),
