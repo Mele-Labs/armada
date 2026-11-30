@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use crate::leasing::disk::{
     build_folders_in, drop_first, every_checkout, inventory, pressure_plan, reclaim, shed_free_slots,
-    staged_plan, Act, BuildFolder, How, Role, MARGIN,
+    staged_plan, Act, BuildFolder, How, Policy, Role, MARGIN,
 };
 use crate::leasing::{Holder, Leased, Pool};
 use crate::tests::repo::TempRepo;
@@ -151,7 +151,7 @@ fn a_free_slot_unbuilt_for_three_hours_loses_its_incremental_caches_and_nothing_
     built(&root.join("target"), 3);
 
     let folders = inventory(root, "main", &[]);
-    shed_free_slots(&folders, SystemTime::now(), &mut |_| {});
+    shed_free_slots(&folders, SystemTime::now(), &Policy::default(), &mut |_| {});
 
     assert!(!free.join("target/debug/incremental").exists());
     assert!(free.join("target/debug/deps/libfleet-1.rlib").exists());
@@ -173,7 +173,7 @@ fn a_free_slot_unbuilt_for_a_day_loses_its_whole_build_folder_and_says_so() {
 
     let mut lines = Vec::new();
     let folders = inventory(root, "main", &[]);
-    shed_free_slots(&folders, SystemTime::now(), &mut said_into(&mut lines));
+    shed_free_slots(&folders, SystemTime::now(), &Policy::default(), &mut said_into(&mut lines));
 
     assert!(!free.join("target").exists());
     assert!(held.join("target").exists());
@@ -192,8 +192,8 @@ fn a_folder_a_person_holds_is_left_by_every_pass() {
     built(&free.join("target"), 25);
 
     let folders = inventory(root, "main", &[free.clone()]);
-    shed_free_slots(&folders, SystemTime::now(), &mut |_| {});
-    reclaim(&folders, SystemTime::now(), 100 * GIB, &mut || Some(1), &mut |_| {});
+    shed_free_slots(&folders, SystemTime::now(), &Policy::default(), &mut |_| {});
+    reclaim(&folders, SystemTime::now(), 100 * GIB, &Policy::default(), &mut || Some(1), &mut |_| {});
 
     assert!(free.join("target/debug/incremental").exists());
 }
@@ -241,7 +241,7 @@ fn a_short_disk_is_reclaimed_incremental_first_then_landed_then_free_then_idle_h
         folder("job-no-cache", Role::Other, 200.0, false, false),
     ];
 
-    let plan = plan_of(&pressure_plan(&folders, SystemTime::now()));
+    let plan = plan_of(&pressure_plan(&folders, SystemTime::now(), &Policy::default()));
 
     assert_eq!(
         plan,
@@ -275,10 +275,10 @@ fn the_main_checkout_and_the_preview_are_never_removed_whole() {
         folder("preview", Role::Preview, 500.0, true, true),
     ];
 
-    let plan = plan_of(&pressure_plan(&folders, SystemTime::now()));
+    let plan = plan_of(&pressure_plan(&folders, SystemTime::now(), &Policy::default()));
 
     assert_eq!(plan, vec![incremental("main"), incremental("preview")]);
-    assert!(staged_plan(&folders, SystemTime::now()).is_empty());
+    assert!(staged_plan(&folders, SystemTime::now(), &Policy::default()).is_empty());
 }
 
 #[test]
@@ -306,6 +306,7 @@ fn a_pass_stops_at_the_floor_plus_twenty_gibibytes_and_not_before() {
         &folders,
         SystemTime::now(),
         100 * GIB,
+        &Policy::default(),
         &mut || script.next(),
         &mut said_into(&mut lines),
     );
@@ -333,7 +334,7 @@ fn a_disk_above_the_floor_loses_nothing() {
         landed: true,
     }];
 
-    reclaim(&folders, SystemTime::now(), 100 * GIB, &mut || Some(100 * GIB), &mut |_| {});
+    reclaim(&folders, SystemTime::now(), 100 * GIB, &Policy::default(), &mut || Some(100 * GIB), &mut |_| {});
 
     assert!(target.join("debug/incremental").exists());
 }
@@ -364,6 +365,7 @@ fn a_whole_removal_under_pressure_says_which_folder_and_a_building_one_is_never_
         &[busy.clone(), idle.clone()],
         SystemTime::now(),
         100 * GIB,
+        &Policy::default(),
         &mut || script.next(),
         &mut said_into(&mut lines),
     );
@@ -398,7 +400,7 @@ fn a_pass_says_what_it_gained_and_names_the_folders_it_left_in_the_order_the_nex
     let folders = [a_landed_worktree(&root, "oldest", 90), a_landed_worktree(&root, "older", 80), a_landed_worktree(&root, "old", 70)];
     let mut script = vec![90 * GIB, 95 * GIB, 100 * GIB + MARGIN].into_iter();
 
-    let passed = reclaim(&folders, SystemTime::now(), 100 * GIB, &mut || script.next(), &mut |_| {}).expect("a pass ran");
+    let passed = reclaim(&folders, SystemTime::now(), 100 * GIB, &Policy::default(), &mut || script.next(), &mut |_| {}).expect("a pass ran");
 
     assert_eq!((passed.acts, passed.freed), (2, 10 * GIB + MARGIN));
     let names = |folders: &[BuildFolder]| folders.iter().map(|folder| folder.path.clone()).collect::<Vec<_>>();
@@ -411,7 +413,7 @@ fn a_disk_with_room_has_no_pass_to_report() {
     let repo = TempRepo::with_a_commit();
     let folders = [a_landed_worktree(&repo.root(), "a", 90)];
 
-    assert_eq!(reclaim(&folders, SystemTime::now(), 100 * GIB, &mut || Some(150 * GIB), &mut |_| {}), None);
+    assert_eq!(reclaim(&folders, SystemTime::now(), 100 * GIB, &Policy::default(), &mut || Some(150 * GIB), &mut |_| {}), None);
 }
 
 #[test]
@@ -420,7 +422,7 @@ fn dropping_the_first_folders_of_the_plan_takes_what_a_pass_would_and_leaves_the
     let root = repo.root();
     let folders = [a_landed_worktree(&root, "oldest", 90), a_landed_worktree(&root, "older", 80)];
 
-    let dropped = drop_first(&folders, SystemTime::now(), 1);
+    let dropped = drop_first(&folders, SystemTime::now(), &Policy::default(), 1);
 
     assert_eq!(dropped, vec![folders[0].path.clone()]);
     assert!(!folders[0].path.join("debug/incremental").exists(), "the plan's first act on it was its caches");
@@ -434,6 +436,6 @@ fn dropping_leaves_a_folder_a_build_holds() {
     let busy = a_landed_worktree(&repo.root(), "busy", 90);
     let _lock = building_in(&busy.path);
 
-    assert!(drop_first(std::slice::from_ref(&busy), SystemTime::now(), 3).is_empty());
+    assert!(drop_first(std::slice::from_ref(&busy), SystemTime::now(), &Policy::default(), 3).is_empty());
     assert!(busy.path.join("debug/incremental").exists());
 }
