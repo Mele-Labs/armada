@@ -98,6 +98,22 @@ pub(super) fn working_key(job: &str, name: &str, thread: &str) -> String {
     format!("margin-working:{job}:{name}:{thread}")
 }
 
+/// The turning ring that says the agent is working on a thread: the registry's `loader-circle` at the spin token's pace.
+fn turning_ring(look: &crate::look::Look) -> gpui::AnyElement {
+    use gpui::{AnimationExt as _, Styled as _};
+    gpui::svg()
+        .path(crate::assets::icon_path("loader-circle"))
+        .flex_none()
+        .size(look.length(token::SPACE_4))
+        .text_color(look.color(token::STATUS_RUNNING))
+        .with_animation(
+            "margin-working-turn",
+            gpui::Animation::new(look.duration(token::DURATION_SPIN)).repeat(),
+            |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
+        )
+        .into_any_element()
+}
+
 /// A page's file name under `.armada/documents/`, as Fleet cuts it (`page_name`). A round of margin talk names its page
 /// so (`ThreadMargin::page`), where the page itself is named by Fleet's copy of it, a path.
 pub(crate) fn page_file(page: &str) -> &str {
@@ -319,13 +335,9 @@ impl JobView {
     }
 
     /// The view a waiting thread's working mark turns in, made here because the margin is drawn without the means to
-    /// make one. The mark is the Job's thread's own (`working_mark`), so the two always turn alike.
+    /// make one. The margin turns its own ring: the Job's working line is being redrawn as a pill elsewhere.
     fn margin_working_view(&self, id: &str, name: &str, thread: &str, cx: &mut Context<Self>) {
-        let job = cx.weak_entity();
-        let draw = move |_: &mut Window, cx: &mut gpui::App| {
-            let look = cx.look();
-            job.upgrade().map_or_else(|| gpui::div().into_any_element(), |view| view.read(cx).working_mark(look, look.color(token::STATUS_RUNNING)))
-        };
+        let draw = move |_: &mut Window, cx: &mut gpui::App| turning_ring(cx.look());
         self.own_frames(working_key(id, name, thread), draw, cx);
     }
 
