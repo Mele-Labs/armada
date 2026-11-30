@@ -340,20 +340,33 @@ fn the_group_folds_round_trip_through_the_folds_file_and_a_file_from_before_them
 }
 
 #[test]
-fn a_folded_group_draws_its_heading_and_none_of_its_jobs_and_a_card_is_never_folded() {
+fn a_folded_group_draws_its_heading_and_none_of_its_jobs() {
+    let lines = ledger(&two(), &built::Builds::default(), Group::State, false);
+    let mut folds = Folds::default();
+    let shut = fold_groups(lines.clone(), &folds);
+    assert_eq!(heads(&shut), ["Ready to try", "Idle"]);
+    assert!(under(&shut, "Idle").is_empty(), "Idle starts folded");
+    assert_eq!(under(&shut, "Ready to try"), ["mock-02"], "Ready to try starts open");
+    folds.fold_group(&Stand::Idle.key(), false);
+    let open = fold_groups(lines, &folds);
+    assert_eq!(under(&open, "Idle"), ["mock-09"]);
+}
+
+#[test]
+fn the_starting_folds_never_shut_every_group_the_list_draws_and_a_card_is_never_folded() {
     let mut all = two();
     done(&mut all, "mock-02");
     let lines = ledger(&all, &built::Builds::default(), Group::State, false);
     let mut folds = Folds::default();
-    let shut = fold_groups(lines.clone(), &folds);
-    assert_eq!(heads(&shut), ["Idle"]);
-    assert!(under(&shut, "Idle").is_empty(), "Idle starts folded");
-    assert!(matches!(shut.iter().find(|line| matches!(line, Line::Group(_))), Some(Line::Group(head)) if head.folded && head.foldable()));
-    assert_eq!(pinned(&shut, CardKind::Done), ["mock-02"], "the Done card stands outside every group");
-    folds.fold_group(&Stand::Idle.key(), false);
-    let open = fold_groups(lines, &folds);
-    assert_eq!(under(&open, "Idle"), ["mock-09"]);
-    assert!(matches!(open.iter().find(|line| matches!(line, Line::Group(_))), Some(Line::Group(head)) if !head.folded));
+    let drawn = fold_groups(lines.clone(), &folds);
+    assert_eq!(heads(&drawn), ["Idle"]);
+    assert_eq!(under(&drawn, "Idle"), ["mock-09"], "Idle is the only group, so it starts open");
+    assert!(matches!(drawn.iter().find(|line| matches!(line, Line::Group(_))), Some(Line::Group(head)) if !head.folded));
+    assert_eq!(pinned(&drawn, CardKind::Done), ["mock-02"], "the Done card stands outside every group");
+    folds.fold_group(&Stand::Idle.key(), true);
+    let shut = fold_groups(lines, &folds);
+    assert!(under(&shut, "Idle").is_empty(), "his own fold still shuts it");
+    assert_eq!(pinned(&shut, CardKind::Done), ["mock-02"]);
 }
 
 #[gpui::test]

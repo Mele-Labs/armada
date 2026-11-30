@@ -328,10 +328,15 @@ impl Folds {
 
     /// Whether the group stands folded: his last say on it, else where it starts.
     fn group_folded(&self, key: &str) -> bool {
+        self.group_folded_by(key, true)
+    }
+
+    /// The same, with the starting folds left out where `defaults` is false.
+    fn group_folded_by(&self, key: &str, defaults: bool) -> bool {
         if self.groups_open.contains(key) {
             false
         } else {
-            self.groups_folded.contains(key) || default_folded(key)
+            self.groups_folded.contains(key) || (defaults && default_folded(key))
         }
     }
 
@@ -1362,13 +1367,15 @@ fn fold_lines(lines: Vec<Line>, folds: &Folds) -> Vec<Line> {
 
 /// `lines` with each group's Jobs out of sight where `folds` shuts the group. A card, a Mac's fold and a sub project's heading
 /// stand outside any group, so none of them is folded and each ends the group before it.
+/// The starting folds never shut every group the list draws, as the Ended scope would draw one closed heading and nothing.
 fn fold_groups(lines: Vec<Line>, folds: &Folds) -> Vec<Line> {
+    let defaults = lines.iter().any(|line| matches!(line, Line::Group(head) if !(head.foldable() && folds.group_folded(&head.key))));
     let mut hidden = false;
     lines
         .into_iter()
         .filter_map(|line| match line {
             Line::Group(mut head) => {
-                head.folded = head.foldable() && folds.group_folded(&head.key);
+                head.folded = head.foldable() && folds.group_folded_by(&head.key, defaults);
                 hidden = head.folded;
                 Some(Line::Group(head))
             }
