@@ -1397,9 +1397,9 @@ pub(crate) async fn start_another_session<D: Sessions>(
         };
         undecodable(&why.to_string(), served.run_id())
     };
-    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, kind, jobs } = starts;
+    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, jobs } = starts;
     if !jobs.is_empty() {
-        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || kind.is_some() {
+        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() {
             return unreadable("one Job's fields and `jobs` together; give one Job at the top or every Job in `jobs`");
         }
         // Placement is the caller's, not a Job's: a first Job refused unplaced means none would start,
@@ -1423,7 +1423,7 @@ pub(crate) async fn start_another_session<D: Sessions>(
         return answer(StatusCode::OK, &ipc::SessionsHeld { jobs }, served.run_id());
     }
     let start = match (title, message) {
-        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, kind },
+        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind },
         (None, _) => return unreadable("missing field `title`"),
         (_, None) => return unreadable("missing field `message`"),
     };
@@ -1498,6 +1498,23 @@ pub(crate) async fn change_waiting<D: Sessions>(
     };
     match served.shared().change_waiting(crate::acting::asking(), change).await {
         Ok(wait) => answer(StatusCode::OK, &wait, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A Job's agent, or the person, sets how many Jobs run at once below a Job. 200 with `PlacesChanged`; 422
+/// for an unplaced call that names no Job, another Job's number or one out of range; 404 for a Job Fleet
+/// does not host.
+pub(crate) async fn change_places<D: Sessions>(
+    State(served): State<Served<D>>,
+    body: Bytes,
+) -> Response {
+    let change: ipc::ChangePlaces = match ipc::decode_body("a change to the places below a job", &body) {
+        Ok(change) => change,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().change_places(crate::acting::asking(), change).await {
+        Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

@@ -989,6 +989,11 @@ export type SessionRecord = {
    */
   waits?: SessionWait;
   /**
+   * The waits after the first, for a Job that waits on several Jobs: it starts when `waits` and each of
+   * these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
+   */
+  also_waits?: SessionWait[];
+  /**
    * The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
    * `all_done` is refused while any is open.
    */

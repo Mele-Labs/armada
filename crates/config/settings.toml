@@ -1221,6 +1221,25 @@ How many live watches one Job may hold. **Enforced** at `start_watch`: one more 
 **The value lives in settings.json under `limits.watchesPerJob`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.started-jobs-at-once]
+name = "Jobs a Job runs at once"
+scope = "Machine"
+default = "2"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+How many of the Jobs one Job started run at the same time, for every Job on the machine that started any. **Enforced**, `fleet::started_places`: a Job whose waits all hold, and which the person has approved to start alone, stays `queued` while that many of the Jobs below its starter run, and Fleet begins it in the order the Jobs were started when one ends, merges or pauses. **Only a begun Job takes a place**: one still held on its start card takes none, and neither does one still waiting. Two is the owner's number of 30 Nov 2026, the width `limits.dronesAtOnce` ships at.
+
+**A Job may set its own** with `change_places`, which Bridge's minus and plus call too. That number is kept for the Job and read ahead of this one. Lowering either stops nothing that runs.
+
+**One number for the machine.** A project's own would be the same read with its value in front of this one.
+
+**The value lives in settings.json under `limits.startedJobsAtOnce`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.watch-run-timeout]
 name = "Watch run timeout"
 scope = "Machine"

@@ -580,6 +580,16 @@ pub trait Sessions: Send + Sync + 'static {
         change: ipc::ChangeWaiting,
     ) -> impl Future<Output = Result<ipc::SessionWait, Refusal>> + Send;
 
+    /// `change_places` — how many Jobs run at once below a Job. **A Job's agent sets its own; the person
+    /// (no `caller`) names the Job and sets any.** [`Refusal::Unacceptable`] for a call that places no Job
+    /// and names none, another Job's number, or a number out of 1 to 8; [`Refusal::NotFound`] for a Job
+    /// Fleet does not host.
+    fn change_places(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> impl Future<Output = Result<ipc::PlacesChanged, Refusal>> + Send;
+
     /// `fork_this_session` — a hosted Session's agent forks its own conversation, whole or at a message,
     /// with a first message held for the person. [`Refusal::Unacceptable`] as `start_another_session`'s,
     /// and for a message the conversation does not hold.

@@ -151,7 +151,9 @@ pub struct JobMapEdge {
 pub struct JobMap {
     /// The Job the map is of.
     pub session_id: SessionId,
-    /// How many Jobs run at once under it: the most `now` is meant to hold. Not enforced by the map.
+    /// How many Jobs run at once under it: the most `now` is meant to hold. **Fleet holds a Job whose waits
+    /// all hold as `queued` while this many below the Job run**, so it is the number now in force: the one the
+    /// Job set for itself with `change_places`, else the machine's `limits.startedJobsAtOnce`.
     pub places: u8,
     /// Every Job below it and every plan group waiting for a Job, in the order the Jobs were started: a
     /// child, then its own descendants. A client sorts them into `band`s. Empty where it started none.
@@ -164,4 +166,25 @@ pub struct JobMap {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobMapChanged {
     pub session_id: SessionId,
+}
+
+/// `change_places`: how many Jobs run at once below a Job, set for that Job alone. Answered with
+/// [`PlacesChanged`].
+///
+/// **From the Job's own agent, placed by its connection, or from the person.** An agent's call names no
+/// Job, and `session_id` there must be absent or its own; the person's names the Job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChangePlaces {
+    /// The Job whose places change. The person's call names it; an agent's leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+    /// How many Jobs below it may run at once, from 1 to 8.
+    pub places: u8,
+}
+
+/// What `change_places` answers: the Job and the number now in force for it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacesChanged {
+    pub session_id: SessionId,
+    pub places: u8,
 }

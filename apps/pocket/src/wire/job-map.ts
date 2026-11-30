@@ -123,7 +123,11 @@ export type JobMapEdge = {
 export type JobMap = {
   /** The Job the map is of. */
   session_id: SessionId;
-  /** How many Jobs run at once under it: the most `now` is meant to hold. Not enforced by the map. */
+  /**
+   * How many Jobs run at once under it: the most `now` is meant to hold. **Fleet holds a Job whose waits
+   * all hold as `queued` while this many below the Job run**, so it is the number now in force: the one the
+   * Job set for itself with `change_places`, else the machine's `limits.startedJobsAtOnce`.
+   */
   places: number;
   /**
    * Every Job below it and every plan group waiting for a Job, in the order the Jobs were started: a
