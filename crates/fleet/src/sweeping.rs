@@ -13,7 +13,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
 use adapter_traits::{Delivery, Vcs, WorkProduct, AgentHarness};
-use adapters::leasing::disk::{inventory, mark_landed, prune_repository, reclaim, reclaim_anyway, shed_free_slots, PruneMemory, Pruned, Reclaimed};
+use adapters::leasing::disk::{inventory, mark_landed, prune_repository, reclaim, reclaim_anyway, shed_free_slots, Policy, PruneMemory, Pruned, Reclaimed};
 use adapters::leasing::{sweep_repository, Trim, Trimmed};
 use tokio::task::JoinHandle;
 
@@ -23,11 +23,12 @@ use crate::headroom::{Bytes, Machine};
 /// How often free space is read. It is `df`, and cheap.
 const LOOK_EVERY: Duration = Duration::from_secs(60);
 
-/// What one look covers: each served root with the branch its slots lease from, and the free
-/// space under which to reclaim (zero never reclaims).
+/// What one look covers: each served root with the branch its slots lease from, the free
+/// space under which to reclaim (zero never reclaims), and the margin and ages a pass is made with.
 pub struct Reach {
     pub roots: Vec<(PathBuf, String)>,
     pub floor: u64,
+    pub policy: Policy,
 }
 
 /// How many build folders a look keeps of what a pass would drop next.
@@ -63,13 +64,13 @@ pub(crate) struct DiskState {
 
 /// One pass under pressure over `root`, whose slots lease from `base`: nothing unless free is
 /// under `floor`, and a floor of zero is off. `armada disk reclaim` runs it with no Fleet.
-pub fn reclaim_root(root: &Path, base: &str, floor: u64, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) -> Option<Reclaimed> {
+pub fn reclaim_root(root: &Path, base: &str, floor: u64, policy: &Policy, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) -> Option<Reclaimed> {
     if floor == 0 || !free_at(root).is_some_and(|free| free < floor) {
         return None;
     }
     let mut folders = inventory(root, base, &[]);
     mark_landed(&mut folders, base);
-    reclaim(&folders, SystemTime::now(), floor, &mut || free_at(root), said)
+    reclaim(&folders, SystemTime::now(), floor, policy, &mut || free_at(root), said)
 }
 
 /// What the Vitals page's Cleanup did over every root.
@@ -82,11 +83,11 @@ pub struct Cleaned {
 
 /// One root cleaned by hand: its dead objects removed, then the pass under pressure run **whether
 /// or not free is under `floor`**, stopping at the floor plus the margin as any pass does.
-pub fn clean_root(root: &Path, base: &str, floor: u64, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) -> Cleaned {
+pub fn clean_root(root: &Path, base: &str, floor: u64, policy: &Policy, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) -> Cleaned {
     let pruned = prune_repository(root, None);
     let mut folders = inventory(root, base, &[]);
     mark_landed(&mut folders, base);
-    let passed = reclaim_anyway(&folders, SystemTime::now(), floor, &mut || free_at(root), said);
+    let passed = reclaim_anyway(&folders, SystemTime::now(), floor, policy, &mut || free_at(root), said);
     Cleaned { pruned, folders_removed: passed.map_or(0, |passed| passed.whole) }
 }
 
@@ -112,9 +113,9 @@ pub(crate) fn look(reach: &Reach, trim_due: bool, trim: Trim, pruned: &mut Prune
         let short = reach.floor > 0 && free_at(root).is_some_and(|free| free < reach.floor);
         let dead = if trim_due || short { prune_repository(root, Some(pruned)) } else { Pruned::default() };
         lines.extend(pruned_line(root, dead));
-        let passed = reclaim_root(root, base, reach.floor, free_at, &mut |line| lines.push(line.to_string()));
+        let passed = reclaim_root(root, base, reach.floor, &reach.policy, free_at, &mut |line| lines.push(line.to_string()));
         if trim_due {
-            shed_free_slots(&inventory(root, base, &[]), SystemTime::now(), &mut |line| {
+            shed_free_slots(&inventory(root, base, &[]), SystemTime::now(), &reach.policy, &mut |line| {
                 lines.push(line.to_string());
             });
             lines.extend(
@@ -213,7 +214,7 @@ where
             let before = first.as_deref().and_then(free_at);
             let mut done = Cleaned::default();
             for (root, base) in &reach.roots {
-                let one = clean_root(root, base, reach.floor, &free_at, &mut |_| {});
+                let one = clean_root(root, base, reach.floor, &reach.policy, &free_at, &mut |_| {});
                 done.pruned += one.pruned;
                 done.folders_removed += one.folders_removed;
             }
@@ -257,6 +258,20 @@ where
         Bytes::gibibytes(u64::try_from(floor).unwrap_or(0)).count()
     }
 
+    /// The margin a pass stops at and the ages a free or held slot's build goes at, as settings.json holds
+    /// them now: `limits.diskReclaimMarginGib` and the three `retention` hours.
+    pub(crate) fn disk_policy(&self) -> Policy {
+        let settings = self.machine_settings().now();
+        let whole = |n: i64| u64::try_from(n).unwrap_or(0);
+        let hours = |key: config::settings::Integer| Duration::from_secs(whole(settings.get(key)) * 60 * 60);
+        Policy {
+            margin: Bytes::gibibytes(whole(settings.get(config::settings::DISK_RECLAIM_MARGIN_GIB))).count(),
+            incremental_after: hours(config::settings::FREE_SLOT_CACHE_HOURS),
+            whole_after: hours(config::settings::FREE_SLOT_FOLDER_HOURS),
+            held_idle: hours(config::settings::HELD_SLOT_IDLE_HOURS),
+        }
+    }
+
     /// How often the sweep trims, and the age and size it trims to, as settings.json holds them now.
     pub(crate) fn sweep_tuned(&self) -> (Duration, Trim) {
         let settings = self.machine_settings().now();
@@ -271,6 +286,7 @@ where
     fn sweep_reach(&self) -> Reach {
         Reach {
             floor: self.reclaim_floor(),
+            policy: self.disk_policy(),
             roots: self
                 .repositories()
                 .every()

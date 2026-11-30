@@ -461,3 +461,7 @@ naming its thread, such as `m1`, the section and the quoted passage.
   revision, and Fleet tells you which one. Build on that revision.
 - When he settles a thread, add its outcome to the page's Decisions section
   and write the page again.
+- A comment on a line of your plan is a margin thread too, naming the group
+  and the line. Answer it the same way. `suggest_edit` works only while the
+  plan waits on his approval, and his Accept records the plan's next version.
+  Once he has approved, record a new version with `ask_again` instead.

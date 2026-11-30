@@ -51,7 +51,7 @@ pub fn reclaim_now(roots: &[(PathBuf, String)], floor: u64, free_at: &dyn Fn(&Pa
         if let Some(line) = fleet::sweeping::pruned_line(root, pruned) {
             said(&line);
         }
-        fleet::sweeping::reclaim_root(root, base, floor, free_at, said);
+        fleet::sweeping::reclaim_root(root, base, floor, &adapters::leasing::disk::Policy::default(), free_at, said);
     }
 }
 

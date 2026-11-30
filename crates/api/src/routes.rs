@@ -296,6 +296,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/usage", get(crate::sessions::get_session_usage::<D>))
         .route("/sessions/system", get(crate::sessions::get_session_system::<D>))
         .route("/sessions/stop_process", post(crate::sessions::stop_process::<D>))
+        .route("/sessions/stop_running", post(crate::sessions::stop_running::<D>))
         .route("/usage/summary", get(crate::sessions::get_usage_summary::<D>))
         .route("/usage/spent", get(crate::sessions::get_usage_spent::<D>))
         .route("/usage/waste", get(crate::sessions::get_usage_waste::<D>))
@@ -348,6 +349,9 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/browser/wait_for", post(crate::browsing::browser_wait_for::<D>))
         .route("/sessions/browser/evaluate", post(crate::browsing::browser_evaluate::<D>))
         .route("/sessions/browser/answer", post(crate::browsing::answer_browser_request::<D>))
+        .route("/sessions/browser/sign_in", post(crate::browsing::sign_in::<D>))
+        .route("/sessions/browser/secret", post(crate::browsing::take_browser_secret::<D>))
+        .route("/sessions/browser/sign_ins", get(crate::browsing::get_sign_ins::<D>))
         .route("/sessions/browser/ask", post(crate::browsing::raise_browser_ask::<D>))
         .route("/sessions/browser/ask/end", post(crate::browsing::end_browser_ask::<D>))
         .route(
@@ -600,6 +604,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             post(crate::sessions::start_another_session::<D>),
         )
         .route("/sessions/started", get(crate::sessions::list_started_sessions::<D>))
+        .route("/sessions/job_map", get(crate::sessions::get_job_map::<D>))
         .route("/sessions/command_started", post(crate::sessions::command_started_sessions::<D>))
         .route(
             "/sessions/change_waiting",

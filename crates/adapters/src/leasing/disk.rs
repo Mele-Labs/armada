@@ -25,6 +25,28 @@ const BUILDING_LATELY: Duration = Duration::from_secs(60 * 60);
 /// Under pressure a held slot's folder goes whole only once unbuilt this long.
 const HELD_IDLE: Duration = Duration::from_secs(6 * 60 * 60);
 
+/// The numbers a plan is made with. **Fleet says them**, from `limits.diskReclaimMarginGib` and
+/// `retention.freeSlotCacheHours`, `retention.freeSlotFolderHours` and `retention.heldSlotIdleHours`;
+/// this crate reads no settings file, so `Default` is the shipped values, which is what `armada disk
+/// reclaim` and a test get.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Policy {
+    /// A pass under pressure stops this far above the floor.
+    pub margin: u64,
+    /// A free slot unbuilt this long loses its incremental caches.
+    pub incremental_after: Duration,
+    /// A free slot unbuilt this long loses the folder.
+    pub whole_after: Duration,
+    /// A held slot's folder goes whole under pressure only once unbuilt this long.
+    pub held_idle: Duration,
+}
+
+impl Default for Policy {
+    fn default() -> Policy {
+        Policy { margin: MARGIN, incremental_after: INCREMENTAL_AFTER, whole_after: WHOLE_AFTER, held_idle: HELD_IDLE }
+    }
+}
+
 /// Whose build folder it is, which decides what may be done to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Role {
@@ -90,14 +112,14 @@ fn act(folder: &BuildFolder, how: How) -> Act {
 }
 
 /// What a free slot sheds on the regular sweep: incremental caches after
-/// [`INCREMENTAL_AFTER`], the whole folder after [`WHOLE_AFTER`]. Nothing else sheds by age.
-pub fn staged_plan(folders: &[BuildFolder], now: SystemTime) -> Vec<Act> {
+/// `policy.incremental_after`, the whole folder after `policy.whole_after`. Nothing else sheds by age.
+pub fn staged_plan(folders: &[BuildFolder], now: SystemTime, policy: &Policy) -> Vec<Act> {
     folders
         .iter()
         .filter(|folder| folder.role == Role::FreeSlot)
         .filter_map(|folder| match idle(folder, now) {
-            quiet if quiet > WHOLE_AFTER => Some(act(folder, How::Whole)),
-            quiet if quiet > INCREMENTAL_AFTER && folder.has_incremental => {
+            quiet if quiet > policy.whole_after => Some(act(folder, How::Whole)),
+            quiet if quiet > policy.incremental_after && folder.has_incremental => {
                 Some(act(folder, How::Incremental))
             }
             _ => None,
@@ -111,11 +133,11 @@ pub fn staged_plan(folders: &[BuildFolder], now: SystemTime) -> Vec<Act> {
 /// 2. Whole folders of checkouts whose HEAD the base has, oldest first. **Not a held slot's**: its
 ///    Job has not ended and a branch with no commits yet is trivially in the base.
 /// 3. Whole folders of free slots, least recently built first.
-/// 4. Whole folders of held slots idle for six hours, least recently built first.
+/// 4. Whole folders of held slots idle for `policy.held_idle`, least recently built first.
 /// 5. Incremental caches of main and the preview, on the same terms as step 1.
 ///
 /// Main and the preview appear in step 5 only: every refresh builds on them (armada-nk57).
-pub fn pressure_plan(folders: &[BuildFolder], now: SystemTime) -> Vec<Act> {
+pub fn pressure_plan(folders: &[BuildFolder], now: SystemTime, policy: &Policy) -> Vec<Act> {
     let all = || folders.iter();
     let warm = |folder: &&BuildFolder| matches!(folder.role, Role::Main | Role::Preview);
     let cache = |folder: &&BuildFolder| folder.has_incremental && idle(folder, now) > BUILDING_LATELY;
@@ -133,7 +155,7 @@ pub fn pressure_plan(folders: &[BuildFolder], now: SystemTime) -> Vec<Act> {
     );
     let held = oldest_first(
         all()
-            .filter(|folder| folder.role == Role::HeldSlot && idle(folder, now) > HELD_IDLE)
+            .filter(|folder| folder.role == Role::HeldSlot && idle(folder, now) > policy.held_idle)
             .collect(),
     );
     incremental

@@ -486,7 +486,7 @@ where
 
     async fn apply_organize_logbook(&self, apply: ApplyOrganizeLogbook) -> Result<AppliedOrganizeLogbook, Refusal> {
         let taken: Vec<String> = apply.proposals.iter().map(|one| one.id.clone()).collect();
-        let (applied, keys) = organizing::apply(self.store(), apply.action, apply.proposals, self.logbook_now())
+        let (applied, keys) = organizing::apply(self.store(), apply.action, apply.proposals, self.logbook_now(), usize::try_from(self.machine_settings().now().get(config::settings::LOGBOOK_STANDS_AT)).unwrap_or(0))
             .await
             .map_err(|why| self.logbook_fault(why))?;
         for key in keys {

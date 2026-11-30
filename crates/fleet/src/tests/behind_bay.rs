@@ -179,10 +179,21 @@ async fn slots_behind_in_one_pass_are_told_in_one_message() {
 
 /// A hosted Session, and the pool with its slot 20 commits behind.
 async fn behind_with_a_holder() -> (TempDir, Arc<Rescued>, String, WorktreesHeld, WorktreeSlot) {
+    behind_with_a_holder_under(None).await
+}
+
+/// As [`behind_with_a_holder`], over a settings.json holding `contents` where one is given.
+async fn behind_with_a_holder_under(contents: Option<&str>) -> (TempDir, Arc<Rescued>, String, WorktreesHeld, WorktreeSlot) {
     let home = TempDir::new();
     let stand_in = Arc::new(StandIn::default());
+    let mut fitted = fittings(&home, FakeWorkProduct::changed(&[]));
+    if let Some(contents) = contents {
+        let file = crate::tests::settings_json::settings_file_in(&home);
+        std::fs::write(&file, contents).unwrap();
+        fitted.settings = crate::settings::MachineSettings::at(file, crate::tests::settings_json::supplied(), config::settings::Env::none());
+    }
     let fleet = Arc::new(
-        rescuing_on(&home, fittings(&home, FakeWorkProduct::changed(&[])))
+        rescuing_on(&home, fitted)
             .hosting_sessions_on(Arc::new(Shared(stand_in)), Duration::from_secs(600)),
     );
     let manifest = fleet.repositories().first().expect("served").manifest().id().as_str().to_string();
@@ -211,6 +222,20 @@ async fn behind_with_a_holder() -> (TempDir, Arc<Rescued>, String, WorktreesHeld
     let held = SlotHolding::HostedSession { session_id: session.clone(), session_title: None };
     let (pool, slot) = pool_with(&fleet, held, Some(20)).await;
     (home, fleet, session, pool, slot)
+}
+
+/// **`limits.slotBehindCommits` is where a holder is told.** Saved at 100, a slot 99 behind is left and
+/// one 100 behind is told; the twenty it shipped from would have told both.
+#[tokio::test]
+async fn a_session_is_told_from_the_commits_behind_the_setting_says() {
+    let (_home, fleet, session, _, slot) = behind_with_a_holder_under(Some(r#"{"limits.slotBehindCommits": 100}"#)).await;
+    let pool = |behind| WorktreesHeld { slots: vec![WorktreeSlot { behind: Some(behind), ..slot.clone() }] };
+    fleet.behind_bays_told(&pool(99)).await;
+    assert_eq!(thread_of(&fleet, &session).await.len(), 0, "99 is under the 100 saved");
+    fleet.behind_bays_told(&pool(100)).await;
+    let said = thread_of(&fleet, &session).await;
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(said[0].contains("100 commits behind"), "{said:?}");
 }
 
 /// **The notice names the branch checked out in the slot**, where `behind` was counted, not the one

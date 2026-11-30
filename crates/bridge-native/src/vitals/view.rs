@@ -47,7 +47,7 @@ fn undo_width(look: &Look) -> Pixels {
 }
 
 /// What Cleanup does, said on the button.
-const CLEANUP_DOES: &str = "Removes build files no build uses, then idle builds until free space is 20 GiB over the reclaim floor";
+const CLEANUP_DOES: &str = "Removes build files no build uses, then idle builds until free space is the reclaim margin over the reclaim floor";
 
 fn press_keys(event: &KeyDownEvent) -> bool {
     matches!(event.keystroke.key.as_str(), "enter" | "space")

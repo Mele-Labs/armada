@@ -12,15 +12,15 @@
 //! Session, so it is an item too. So is the first reply after a Fleet tell that the language model reads
 //! as turning it down ([`Seen::tell`]): `refused:<tell sent at>`, with the sentence that says no.
 //!
-//! **The stuck threshold is its own** ([`STUCK_AFTER`]), not `settings.session-quiet-timeout`, which
+//! **The stuck threshold is its own** (`timeouts.turnStuckMinutes`), not `timeouts.sessionQuietSeconds`, which
 //! is how long an idle process is kept and says nothing about a turn that went quiet.
 
 use std::time::Duration;
 
 use ipc::{Instant, SessionStanding, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 
-/// A running turn that nothing has been heard from for this long is stuck. Ten minutes, and nothing
-/// measured it; carried as a constant until a user setting reads it.
+/// The shipped `timeouts.turnStuckMinutes`, for the tests of [`standing`], which is handed the bound.
+#[cfg(test)]
 pub(crate) const STUCK_AFTER: Duration = Duration::from_secs(10 * 60);
 
 /// The facts a Session's standing is read from.

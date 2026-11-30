@@ -128,7 +128,7 @@ async fn merge_proposals_change_nothing_until_they_are_applied() {
     assert_eq!((proposals[0].text.as_str(), proposals[0].note.as_str()), (MERGED, ""));
     assert_eq!(held(&store).await, before, "a proposal is not a change");
 
-    let (done, keys) = apply(&store, OrganizeAction::Merge, proposals, NOW).await.expect("applies");
+    let (done, keys) = apply(&store, OrganizeAction::Merge, proposals, NOW, 2).await.expect("applies");
     assert_eq!(done.applied, 1);
     assert_eq!(keys.into_iter().collect::<Vec<_>>(), vec![KEY.to_string()]);
     let entries = held(&store).await;
@@ -147,7 +147,7 @@ async fn a_merge_over_an_entry_locked_since_is_skipped_and_a_wrong_merge_answer_
     let said = format!(r#"{{"groups":[{{"keep":{},"text":"{MERGED}","absorb":[{}]}}]}}"#, ids[0], ids[1]);
     let proposals = merges(&entries, |_| async { Ok(said.clone()) }).await.expect("proposes");
     store.lock().await.lock_logbook_entry(ids[1], true).expect("locks");
-    let (done, _) = apply(&store, OrganizeAction::Merge, proposals, NOW).await.expect("applies");
+    let (done, _) = apply(&store, OrganizeAction::Merge, proposals, NOW, 2).await.expect("applies");
     assert_eq!(done.applied, 0);
     let now = held(&store).await;
     assert_eq!((now[0].text.as_str(), now[1].state), (RUN, LogState::Standing));
@@ -163,7 +163,7 @@ async fn applying_stale_archives_the_named_entries_and_skips_one_confirmed_since
     let mut again = store.lock().await.logbook_entry(ids[1]).expect("reads").expect("held");
     again.last_confirmed = NOW - DAY;
     store.lock().await.save_logbook_entry(&again).expect("keeps");
-    let (done, _) = apply(&store, OrganizeAction::Stale, proposals, NOW).await.expect("applies");
+    let (done, _) = apply(&store, OrganizeAction::Stale, proposals, NOW, 2).await.expect("applies");
     assert_eq!(done.applied, 1);
     let states: Vec<LogState> = held(&store).await.iter().map(|one| one.state).collect();
     assert_eq!(states, vec![LogState::Faded, LogState::Standing]);
@@ -179,7 +179,7 @@ async fn bugs_come_back_with_a_fault_each_and_reporting_writes_nothing() {
     assert_eq!((found.len(), found[0].note.as_str()), (1, "The test runner matches nothing on a short name"));
     let wrong = format!(r#"{{"faults":[{{"id":{},"fault":"one"}},{{"id":999,"fault":"two"}}]}}"#, ids[0]);
     assert!(bugs(&before, |_| async { Ok(wrong.clone()) }).await.is_err());
-    let (done, _) = apply(&store, OrganizeAction::Bugs, found.clone(), NOW).await.expect("reports");
+    let (done, _) = apply(&store, OrganizeAction::Bugs, found.clone(), NOW, 2).await.expect("reports");
     assert_eq!((done.applied, done.reported), (0, found));
     assert_eq!(held(&store).await, before);
 }

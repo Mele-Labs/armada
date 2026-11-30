@@ -649,4 +649,23 @@ mod tests {
         let said: Vec<String> = super::super::face::projects_of(&served, &read).iter().filter_map(|one| one.kept.as_ref().map(|place| place.phrase())).collect();
         assert_eq!(said, vec!["in iCloud Drive", "in s3://b/p", "in cloud storage"]);
     }
+
+    #[gpui::test]
+    fn the_palette_lists_the_pickers_projects_and_a_row_scopes_the_window_as_the_picker_does(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));
+        let served = served();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &read_with_a_copy(), cx);
+        });
+        let rows = cx.update(|_, cx| crate::palette::project_entries(cx));
+        let ids: Vec<&str> = rows.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(&ids[..3], ["nav:project:0", "nav:project:1", "nav:project:2"], "his own, then the copy");
+        assert!(rows.iter().all(|row| row.typed_only), "found only while typing");
+        assert_eq!(rows[2].label, "Pricing");
+        assert_eq!(rows[2].value.as_deref(), Some("from another Mac"), "the copy says its Mac as the picker does");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(2), None, cx));
+        assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped_project().map(str::to_string)), Some("pricing-pro".to_string()));
+    }
 }

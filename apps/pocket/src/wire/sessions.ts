@@ -438,7 +438,17 @@ export type WaitingSource =
    * changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
    * is live. Since 30 Nov 2026.
    */
-  | "secret_commands";
+  | "secret_commands"
+  /**
+   * Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+   * Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+   * Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+   * <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+   * options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+   * account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+   * 30 Nov 2026.
+   */
+  | "account_sign_in";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -709,11 +719,41 @@ export type RunningKind =
  */
 export type RunningWork = {
   kind: RunningKind;
+  /**
+   * The agent's own id for it: the subagent's agent id or the background task's id. What
+   * `stop_running` names.
+   */
+  id: string;
+  /**
+   * The process running a background command, where Fleet found the one writing the task's
+   * output. Absent for a subagent, and where none was found.
+   */
+  pid?: number;
   /** What it is: the subagent's description or the task's own title, else its target. */
   what: string;
   /** When it began. */
   since: Instant;
 };
+
+/** `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`. */
+export type StopRunning = {
+  session_id: SessionId;
+  /** A `RunningWork.id` of the Job's record. */
+  id: string;
+};
+
+/** What `stop_running` did. */
+export type RunningStopped =
+  /** Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds. */
+  | {
+      how: "ended";
+      pid: number;
+      command: string;
+    }
+  /** Fleet asked the Job's agent to stop it, as only the agent can stop a subagent. */
+  | {
+      how: "asked";
+    };
 
 /**
  * What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never

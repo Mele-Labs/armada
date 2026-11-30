@@ -13,7 +13,7 @@ fn on_wide(job: &ipc::SessionId, text: &str) -> CommentMargin {
     CommentMargin {
         session_id: job.clone(),
         document: "layouts.html".into(),
-        on: MarginOn::Passage { anchor: MarginAnchor { quote: "Wide".into(), block: None, section: None } },
+        on: MarginOn::Passage { anchor: MarginAnchor { quote: "Wide".into(), block: None, section: None, plan: None } },
         text: text.into(),
         hold: true,
     }

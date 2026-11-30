@@ -131,6 +131,7 @@ where
             | Event::BuildNotesChanged(_)
             | Event::SessionAside(_)
             | Event::SessionStory(_)
+            | Event::JobMapChanged(_)
             | Event::CallsChanged(_)
             | Event::ModsChanged(_)
             | Event::SettingsChanged(_)
