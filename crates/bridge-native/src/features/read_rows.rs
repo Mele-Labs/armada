@@ -4,7 +4,7 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Div, ElementId, FontWeight, Role, SharedString, Stateful};
 
-use super::asks::{frame, Spot};
+use super::asks::{frame, Spot, CLAMP};
 use super::dossier::{pill, pill_quiet};
 use super::page_model::{DecisionRow, ReadRow};
 use crate::labels::labelled;
@@ -50,7 +50,7 @@ pub fn read(look: &Look, id: impl Into<ElementId>, row: &ReadRow, spot: Spot, un
     let key = format!("{id}");
     let ink = if row.gone { look.color(token::FG_SUBTLE) } else { look.color(hue_of(row.glyph)) };
     let title_ink = look.color(if row.gone { token::FG_SUBTLE } else { token::FG_DEFAULT });
-    let mut title = div().min_w_0().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(title_ink).child(SharedString::from(row.title.clone()));
+    let mut title = div().min_w_0().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(title_ink).line_clamp(CLAMP).text_ellipsis().child(SharedString::from(row.title.clone()));
     if row.gone {
         title = title.line_through();
     }
@@ -76,7 +76,7 @@ pub fn read(look: &Look, id: impl Into<ElementId>, row: &ReadRow, spot: Spot, un
                 "Job's words",
             )
         });
-        line(look).text_color(look.color(token::FG_MUTED)).child(div().min_w_0().child(SharedString::from(row.gist.clone()))).children(tag)
+        line(look).text_color(look.color(token::FG_MUTED)).child(div().min_w_0().line_clamp(CLAMP).text_ellipsis().child(SharedString::from(row.gist.clone()))).children(tag)
     });
     let drift = (!row.drifted.is_empty()).then(|| {
         let mut names = line(look).gap_y(look.length(token::SPACE_1)).child(div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child("Names the code no longer has:"));
@@ -107,13 +107,13 @@ pub fn read(look: &Look, id: impl Into<ElementId>, row: &ReadRow, spot: Spot, un
 pub fn decision(look: &Look, id: impl Into<ElementId>, row: &DecisionRow, spot: Spot) -> Stateful<Div> {
     let id: ElementId = id.into();
     let key = format!("{id}");
-    let choice = line(look).child(pill(look, token::STATUS_COMPLETED_SUCCESS, row.choice.clone())).children(row.note.as_ref().map(|note| div().min_w_0().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("\"{note}\"")))));
+    let choice = line(look).child(pill(look, token::STATUS_COMPLETED_SUCCESS, row.choice.clone())).children(row.note.as_ref().map(|note| div().min_w_0().text_color(look.color(token::FG_MUTED)).line_clamp(CLAMP).text_ellipsis().child(SharedString::from(format!("\"{note}\"")))));
     let body = div()
         .flex_1()
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(row.question.clone())))
+        .child(div().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).line_clamp(CLAMP).text_ellipsis().child(SharedString::from(row.question.clone())))
         .child(choice)
         .children((!row.last.is_empty()).then(|| last(look, &row.last)));
     frame(look, id, spot).child(mark(look, SharedString::from(format!("{key}-kind")), "check", look.color(token::STATUS_COMPLETED_SUCCESS), "Settled by you")).child(body)

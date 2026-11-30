@@ -333,6 +333,47 @@ pub fn page(slug: &str) -> FeaturePage {
     }
 }
 
+/// The page of `start-a-job` with more on its cards than they show, for the walk of Show more: ten decisions, one of them
+/// long, and eight designs, each made in a Job. Its two tickets stay two, so that card shows no Show more.
+pub fn crowded() -> FeaturePage {
+    let mut page = page("start-a-job");
+    let decision = |question: &str, choice: &str, note: Option<&str>, job: &str, day: u32| FeatureDecision { question: question.into(), choice: choice.into(), note: note.map(str::to_string), job: job.into(), at: at(day) };
+    page.decisions = vec![
+        decision("Where does the model picker go on the start card?", "Beside the workflow", None, "job-start-card", 28),
+        decision(
+            CROWDED_LONG,
+            "Take the machine's model",
+            Some("A picker that remembers is a second setting nobody sees. Keep one model, and show it on the card before the Job starts."),
+            "job-start-card",
+            27,
+        ),
+        decision("Does the proposed title come from the first line or from the whole request?", "The first line", None, "job-card-title", 25),
+        decision("Sketch: Start card with the model picker", "Approved", Some("Keep the picker one line."), "job-start-card", 23),
+        decision("Which workflow does a request with no repository get?", "The last one used", None, "job-card-workflow", 21),
+        decision("Does Return start the Job when the card has the keys?", "Yes", None, "job-card-title", 19),
+        decision("Is the model picker a menu or a row of chips?", "A menu", None, "job-start-card", 17),
+        decision("Walk of the start card", "Looks good", None, "job-start-card", 14),
+        decision("Does a retry keep what he typed?", "Keep it", None, "job-card-title", 11),
+        decision("Page: How a Job starts", "Approved", None, "job-card-workflow", 8),
+    ];
+    let made = |kind: FeatureLinkKind, target: &str, title: &str, job: &str, day: u32| FeatureLink { job: Some(job.into()), ..link(kind, target, title, "", day) };
+    page.links.retain(|link| !super::page_model::DESIGN_KINDS.contains(&link.kind));
+    page.links.extend([
+        made(FeatureLinkKind::Sketch, "sketches/picker-menu", "Model picker as a menu", "job-start-card", 17),
+        made(FeatureLinkKind::Sketch, "sketches/picker-chips", "Model picker as chips", "job-start-card", 16),
+        made(FeatureLinkKind::Draft, "drafts/start-card-note", "Release note for the start card", "job-start-card", 15),
+        made(FeatureLinkKind::Walk, "walks/start-card", "Walk of the start card", "job-start-card", 13),
+        made(FeatureLinkKind::Page, "documents/start-card-states", "Start card states", "job-card-title", 12),
+        made(FeatureLinkKind::Sketch, "sketches/start-card", "Start card with the model picker", "job-start-card", 11),
+        made(FeatureLinkKind::Walk, "walks/retry", "Walk of the retry path", "job-card-title", 9),
+        made(FeatureLinkKind::Page, "documents/start-flow", "How a Job starts", "job-card-workflow", 7),
+    ]);
+    page
+}
+
+/// The long decision of [`crowded`], which its card stops at three lines.
+pub const CROWDED_LONG: &str = "Should the start card keep the model he picked last for each repository, or take the machine's Job model on every start? A repository with a heavy build wants the larger model and a docs repository does not, but a picker that remembers per repository has to say so on the card, so that a start never surprises him with a model he did not see.";
+
 /// The code map of the mock's repository: twelve modules sized as Armada's are, the four the feature has files in lit, with their
 /// files as Fleet lists them on a read with `files=true`, and four doors, three of them contracts.
 fn floor_plan() -> FloorPlan {

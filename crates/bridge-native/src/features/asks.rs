@@ -11,6 +11,9 @@ use crate::look::{token, Look, Token};
 use crate::settings::view::tip;
 use crate::titlebar::parts::glyph;
 
+/// The lines a row's words stop at, with an ellipsis: on a card and in a section opened on its own alike.
+pub const CLAMP: usize = 3;
+
 /// Where a row stands in its card.
 #[derive(Clone, Copy, Default)]
 pub struct Spot {
@@ -83,7 +86,7 @@ fn text(look: &Look, title: &str, weight: Token, under: Option<String>) -> Div {
         .min_w_0()
         .flex()
         .flex_col()
-        .child(div().font_weight(FontWeight(look.number(weight))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(title.to_string())))
+        .child(div().font_weight(FontWeight(look.number(weight))).text_color(look.color(token::FG_DEFAULT)).line_clamp(CLAMP).text_ellipsis().child(SharedString::from(title.to_string())))
         .children(under.filter(|under| !under.is_empty()).map(|under| sub(look, under)))
 }
 

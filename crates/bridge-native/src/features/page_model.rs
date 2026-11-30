@@ -105,6 +105,11 @@ impl Section {
         matches!(self, Section::Bugs | Section::Changes | Section::Ideas)
     }
 
+    /// Whether the section's card stops at [`SHOWN`] rows, with Show more under them where it holds more.
+    pub fn capped(self) -> bool {
+        matches!(self, Section::Designs | Section::Decisions | Section::Docs | Section::Tickets | Section::Code | Section::Test | Section::Runs | Section::Observe | Section::Debt)
+    }
+
     /// The written section a Job keeps under this one, where it is one.
     fn written(self) -> Option<FeatureSectionKind> {
         match self {
@@ -293,6 +298,8 @@ pub struct ReadRow {
     pub flag: Option<ipc::DocDisagreement>,
     /// `Checked 24 Nov: agrees with the code`, where the last check found them agreeing.
     pub checked: Option<String>,
+    /// The Job that read it, by its id.
+    pub job: String,
 }
 
 /// One thing he settled, as the Decisions card draws it.
@@ -302,6 +309,8 @@ pub struct DecisionRow {
     pub choice: String,
     pub note: Option<String>,
     pub last: String,
+    /// The Job he settled it in, by its id.
+    pub job: String,
 }
 
 /// What the open section holds.
@@ -354,6 +363,9 @@ pub enum Item {
 /// The places of a list of `count` rows. An ask section past [`SHOWN`] rows has the fold line after the fifth, and the
 /// rest after it only while `unfolded`.
 pub fn items(section: Section, count: usize, unfolded: bool) -> Vec<Item> {
+    if section.capped() {
+        return (0..count.min(SHOWN)).map(Item::Row).collect();
+    }
     if !section.is_asks() || count <= SHOWN {
         return (0..count).map(Item::Row).collect();
     }
@@ -362,6 +374,99 @@ pub fn items(section: Section, count: usize, unfolded: bool) -> Vec<Item> {
     items.push(Item::Fold);
     items.extend((SHOWN..shown).map(Item::Row));
     items
+}
+
+// ---- Show more -------------------------------------------------------------------------------
+
+/// Whether a card of `section` holding `count` rows has Show more under the first [`SHOWN`].
+pub fn has_more(section: Section, count: usize) -> bool {
+    section.capped() && count > SHOWN
+}
+
+/// The rows a section holds, however many its card shows: a Code card's paths and a written card's paragraphs and commands count.
+pub fn row_total(body: &Body) -> usize {
+    match body {
+        Body::Rows(rows) => rows.len(),
+        Body::Reads(rows) => rows.len(),
+        Body::Decisions(rows) => rows.len(),
+        Body::Code(code) => code.entry_points.len() + code.files.len() + code.paths.len(),
+        Body::Written(Some(written)) => written.blocks.len(),
+        Body::Written(None) => 0,
+    }
+}
+
+/// What a line of the Code card is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CodeTag {
+    Entry,
+    /// A file, and the Jobs that wrote it.
+    File(u32),
+    Path,
+}
+
+/// The Code card's lines in the order it draws them: entry points, files, then prefixes.
+pub fn code_lines(code: &Code) -> Vec<(&str, CodeTag)> {
+    let entries = code.entry_points.iter().map(|point| (point.as_str(), CodeTag::Entry));
+    let files = code.files.iter().map(|(file, jobs)| (file.as_str(), CodeTag::File(*jobs)));
+    let paths = code.paths.iter().map(|prefix| (prefix.as_str(), CodeTag::Path));
+    entries.chain(files).chain(paths).collect()
+}
+
+/// What the row `at` of a section says, each part whole: what Find reads, and what the row opened shows.
+pub fn row_words(body: &Body, at: usize) -> Vec<String> {
+    let mut words = match body {
+        Body::Rows(rows) => rows.get(at).map(|row| vec![row.title.clone(), [row.said.as_str(), row.meta.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ")]).unwrap_or_default(),
+        Body::Reads(rows) => rows
+            .get(at)
+            .map(|row| {
+                let drift = (!row.drifted.is_empty()).then(|| format!("Names the code no longer has: {}", row.drifted.join(", ")));
+                let target = (!row.title.contains(row.target.as_str())).then(|| row.target.clone());
+                [Some(row.title.clone()), target, Some(row.gist.clone()), drift, Some(row.last.clone())].into_iter().flatten().collect()
+            })
+            .unwrap_or_default(),
+        Body::Decisions(rows) => rows.get(at).map(|row| [Some(row.question.clone()), Some(row.choice.clone()), row.note.as_ref().map(|note| format!("\"{note}\"")), Some(row.last.clone())].into_iter().flatten().collect()).unwrap_or_default(),
+        Body::Code(code) => code_lines(code)
+            .get(at)
+            .map(|(path, tag)| {
+                let what = match tag {
+                    CodeTag::Entry => "Entry point".to_string(),
+                    CodeTag::File(1) => "A file. Jobs that wrote it: 1".to_string(),
+                    CodeTag::File(jobs) => format!("A file. Jobs that wrote it: {jobs}"),
+                    CodeTag::Path => "A path the feature's files are under".to_string(),
+                };
+                vec![path.to_string(), what]
+            })
+            .unwrap_or_default(),
+        Body::Written(Some(written)) => written.blocks.get(at).map(|block| vec![block.text.clone()]).unwrap_or_default(),
+        Body::Written(None) => Vec::new(),
+    };
+    words.retain(|part| !part.is_empty());
+    words
+}
+
+/// The rows of a section Find keeps for `find`, by their place among all of them: each whose words hold it, whatever the case.
+pub fn found(body: &Body, find: &str) -> Vec<usize> {
+    let find = find.trim().to_lowercase();
+    (0..row_total(body)).filter(|at| find.is_empty() || row_words(body, *at).iter().any(|part| part.to_lowercase().contains(&find))).collect()
+}
+
+/// Where a row came from, which the row opened offers a press to open.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Source {
+    /// The Job, by its id.
+    Job(String),
+    /// The design, by the row's key: the page finds the Job that made it.
+    Design(String),
+}
+
+/// Where the row `at` of a section came from, where it says.
+pub fn source(body: &Body, at: usize) -> Option<Source> {
+    match body {
+        Body::Rows(rows) => rows.get(at).map(|row| Source::Design(row.key.clone())),
+        Body::Reads(rows) => rows.get(at).map(|row| row.job.clone()).filter(|job| !job.is_empty()).map(Source::Job),
+        Body::Decisions(rows) => rows.get(at).map(|row| row.job.clone()).filter(|job| !job.is_empty()).map(Source::Job),
+        _ => None,
+    }
 }
 
 // ---- time ------------------------------------------------------------------------------------
@@ -715,6 +820,7 @@ fn reads(list: &[ipc::FeatureRead], ticket: bool, titles: &Titles) -> Vec<ReadRo
             last: by_line(&read.job, &read.at, titles),
             flag: read.check.as_ref().filter(|check| !check.dismissed).and_then(|check| check.disagrees.clone()),
             checked: read.check.as_ref().filter(|check| check.disagrees.is_none()).map(|check| checked_line(&check.at)),
+            job: read.job.clone(),
         })
         .collect()
 }
@@ -728,6 +834,7 @@ fn decisions(page: &FeaturePage, titles: &Titles) -> Vec<DecisionRow> {
             choice: decision.choice.clone(),
             note: decision.note.as_deref().map(str::trim).filter(|note| !note.is_empty()).map(str::to_string),
             last: by_line(&decision.job, &decision.at, titles),
+            job: decision.job.clone(),
         })
         .collect()
 }

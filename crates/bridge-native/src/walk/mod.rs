@@ -16,6 +16,7 @@ pub mod bar;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
+pub mod feature_card_more;
 pub mod fleet;
 pub mod move_to_project;
 pub mod new_project;
@@ -247,6 +248,8 @@ pub enum Screen {
     Reviews,
     /// The Cockpit as the app opens it: the Jobs list with the Operator's page at its right until a Job is opened.
     Cockpit,
+    /// A feature's page alone, on `features::mock::crowded`, whose cards hold more than they show.
+    FeaturePage,
 }
 
 /// The Operator's precedent walk: the follows line on the first card, Ruled's first row, and its Undo.
@@ -416,6 +419,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: "feature-card-more",
+        title: "A feature's cards stop at five rows, and Show more opens the section on its own",
+        screen: Screen::FeaturePage,
+        scenario: "feature-card-more",
+        steps: &feature_card_more::STEPS,
+    },
     Walk {
         name: "usage",
         title: "Usage: where the burn was wasted, kind by kind",

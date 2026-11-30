@@ -234,6 +234,13 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
+            Screen::FeaturePage => {
+                super::strip_marks::leave(cx);
+                let page = cx.new(|cx| crate::features::page::FeaturePageView::mock_crowded(window, cx));
+                let focus = Focus { keys: gpui::Focusable::focus_handle(page.read(cx), cx), within: page.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: page.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);

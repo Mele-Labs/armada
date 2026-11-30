@@ -8,7 +8,7 @@ use super::read_rows;
 use super::dossier::{button, hue_of_name, pill, pill_area, tint};
 use super::page::{FeaturePageView, Load, Region, Retiring};
 use super::floor_map::{Ink, Laid, HEIGHT, WIDTH};
-use super::page_model::{Body, Chip, Code, DecisionRow, Floor, Item, ReadRow, Row, Section, Written};
+use super::page_model::{Block, Body, Chip, Code, CodeTag, Floor, Item, Row, Section, Written, SHOWN};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
 use crate::reviews::{card_inner_radius, panel_inner_radius};
@@ -553,95 +553,40 @@ impl FeaturePageView {
             return empty_card(look, "designs", Section::Designs.title());
         }
         let ring = self.under_keys(&[Section::Designs], window);
-        let card = shell(look, "feature-card-designs", ring, false).child(head(look, "designs", Section::Designs.title(), false, true)).child(self.render_rows(Section::Designs, rows, None, look, cx));
+        let card = shell(look, "feature-card-designs", ring, false).child(head(look, "designs", Section::Designs.title(), false, true)).child(self.render_rows(Section::Designs, rows, None, look, cx)).children(self.render_footer(Section::Designs, look, cx));
         labelled(card, Role::Region, Section::Designs.title()).into_any_element()
     }
 
-    /// The entry points, files and prefixes of the feature as mono rows with a hairline between them (`.path`). A file's figure is
-    /// the Jobs that wrote it, in a column of its own.
-    fn render_code(&self, code: &Code, look: &Look, window: &Window) -> AnyElement {
+    /// The entry points, files and prefixes of the feature as mono rows with a hairline between them (`.path`), the first five of
+    /// them. A file's figure is the Jobs that wrote it, in a column of its own.
+    fn render_code(&self, code: &Code, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let ring = self.under_keys(&[Section::Code], window);
-        let path = |at: usize, text: &str, tag: AnyElement| {
-            div()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_1) + px(2.))
-                .when(at > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
-                .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(text.to_string())))
-                .child(tag)
-        };
-        let word = |text: &'static str| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(text).into_any_element();
-        let mut at = 0;
         let mut rows = div().flex().flex_col();
-        for point in &code.entry_points {
-            rows = rows.child(path(at, point, word("entry")));
-            at += 1;
+        for (at, (path, tag)) in super::page_model::code_lines(code).into_iter().take(SHOWN).enumerate() {
+            rows = rows.child(code_line(look, "feature-file", at, path, tag).when(at > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE))));
         }
-        for (file, jobs) in &code.files {
-            let figure = div()
-                .id(SharedString::from(format!("feature-file-jobs-{at}")))
-                .flex_none()
-                .font_family(mono(look))
-                .text_size(look.length(token::TEXT_2XS))
-                .text_color(look.color(token::FG_SUBTLE))
-                .tooltip(tip(if *jobs == 1 { "Jobs that wrote this file: 1".to_string() } else { format!("Jobs that wrote this file: {jobs}") }))
-                .child(SharedString::from(jobs.to_string()));
-            rows = rows.child(path(at, file, labelled(figure, Role::Image, format!("Jobs that wrote {file}: {jobs}")).into_any_element()));
-            at += 1;
-        }
-        for prefix in &code.paths {
-            rows = rows.child(path(at, prefix, word("path")));
-            at += 1;
-        }
-        let card = shell(look, "feature-card-code", ring, false).child(head(look, "code", Section::Code.title(), false, true)).child(div().px(look.length(token::SPACE_3) + px(2.)).py(look.length(token::SPACE_1)).child(rows));
+        let card = shell(look, "feature-card-code", ring, false)
+            .child(head(look, "code", Section::Code.title(), false, true))
+            .child(div().px(look.length(token::SPACE_3) + px(2.)).py(look.length(token::SPACE_1)).child(rows))
+            .children(self.render_footer(Section::Code, look, cx));
         labelled(card, Role::Region, Section::Code.title()).into_any_element()
     }
 
     /// A written section: a command in a well with Copy at its right (`.well`), the rest as a paragraph, and who wrote it. A stale
     /// one has a band over its title in the awaiting review hue (`.stale-band`).
-    fn render_written(&self, section: Section, written: &Written, look: &Look, window: &Window) -> AnyElement {
+    fn render_written(&self, section: Section, written: &Written, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let ring = self.under_keys(&[section], window);
         let mut body = inner(look).id(SharedString::from(format!("feature-body-{}", section.id())));
         if self.section == section && !self.wells().is_empty() {
             body = body.track_focus(&self.well);
         }
         let mut well = 0;
-        for (at, block) in written.blocks.iter().enumerate() {
-            body = body.child(if block.command {
-                let keys = self.section == section && self.well.is_focused(window) && self.well_at == well;
+        for (at, block) in written.blocks.iter().take(SHOWN).enumerate() {
+            let keys = block.command && self.section == section && self.well.is_focused(window) && self.well_at == well;
+            if block.command {
                 well += 1;
-                let text = block.text.clone();
-                let copy = labelled(
-                    div()
-                        .id(SharedString::from(format!("feature-copy-{}-{at}", section.id())))
-                        .flex_none()
-                        .text_size(look.length(token::TEXT_2XS))
-                        .line_height(look.length(token::LEADING_2XS))
-                        .text_color(look.color(token::FG_SUBTLE))
-                        .cursor_pointer()
-                        .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-                        .tooltip(tip("Copy the command"))
-                        .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())))
-                        .child("Copy"),
-                    Role::Button,
-                    "Copy",
-                );
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_3) - px(2.))
-                    .px(look.length(token::SPACE_3) - px(1.))
-                    .py(look.length(token::SPACE_2) + px(1.))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .bg(look.color(token::BG_SUNKEN))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(if keys { ring_colour(look) } else { look.color(token::BORDER_SUBTLE) })
-                    .child(div().flex_1().min_w_0().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(block.text.clone())))
-                    .child(copy)
-            } else {
-                div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(block.text.clone()))
-            });
+            }
+            body = body.child(written_block(look, section, at, block, keys));
         }
         body = body.child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(written.by.clone())));
         let band = written.stale.clone().map(|stale| {
@@ -665,8 +610,40 @@ impl FeaturePageView {
             )
         });
         let first = band.is_none();
-        let card = shell(look, SharedString::from(format!("feature-card-{}", section.id())), ring, false).children(band).child(head(look, section.id(), section.title(), false, first)).child(body);
+        let card = shell(look, SharedString::from(format!("feature-card-{}", section.id())), ring, false).children(band).child(head(look, section.id(), section.title(), false, first)).child(body).children(self.render_footer(section, look, cx));
         labelled(card, Role::Region, section.title()).into_any_element()
+    }
+
+    /// The band across the foot of a card that holds more rows than it shows, a little lighter than the card, with Show more,
+    /// which opens the section on its own. A card that shows every row it holds has none.
+    pub(super) fn render_footer(&self, section: Section, look: &Look, cx: &mut gpui::Context<Self>) -> Option<AnyElement> {
+        if !self.has_footer(section) {
+            return None;
+        }
+        let name = format!("Show more: {}", section.title());
+        let more = labelled(
+            button(look, SharedString::from(format!("feature-more-{}", section.id())), "Show more", false, false, false, (self.section == section).then_some(&self.footer))
+                .tooltip(tip(format!("Open {} on its own, every row", section.title())))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    this.select(section, cx);
+                    this.open_more(section, window, cx);
+                })),
+            Role::Button,
+            name,
+        );
+        let band = div()
+            .id(SharedString::from(format!("feature-footer-{}", section.id())))
+            .flex_none()
+            .w_full()
+            .flex()
+            .items_center()
+            .px(look.length(token::SPACE_3) + px(2.))
+            .py(look.length(token::SPACE_2))
+            .border_t(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .bg(look.color(token::BG_RAISED))
+            .child(more);
+        Some(band.into_any_element())
     }
 
     /// The docs or tickets a Job read, or the decisions he settled, as rows of a card. With none, the card says why.
@@ -684,7 +661,7 @@ impl FeaturePageView {
         if self.section == section {
             list = list.track_focus(&self.rows);
         }
-        for at in 0..count {
+        for at in 0..count.min(SHOWN) {
             let picked = self.section == section && self.row_at == Some(at);
             let id = SharedString::from(format!("feature-row-{}-{at}", section.id()));
             let spot = Spot { picked, first: at == 0, bug: false, divider: None };
@@ -704,7 +681,7 @@ impl FeaturePageView {
             list = list.child(labelled(row, Role::ListBoxOption, name));
         }
         let title = if section == Section::Docs { self.docs_head(look, cx) } else { head(look, section.id(), section.title(), false, true).into_any_element() };
-        let card = shell(look, SharedString::from(format!("feature-card-{}", section.id())), ring, false).child(title).child(labelled(list, Role::ListBox, section.title()));
+        let card = shell(look, SharedString::from(format!("feature-card-{}", section.id())), ring, false).child(title).child(labelled(list, Role::ListBox, section.title())).children(self.render_footer(section, look, cx));
         labelled(card, Role::Region, section.title()).into_any_element()
     }
 
@@ -732,8 +709,8 @@ impl FeaturePageView {
             Card::Section(Section::Designs) => self.render_designs(look, window, cx),
             Card::Section(section @ (Section::Docs | Section::Tickets | Section::Decisions)) => self.render_plain(section, look, window, cx),
             Card::Section(section) => match self.cards.get(&section) {
-                Some(Body::Code(code)) if self.present(section) => self.render_code(code, look, window),
-                Some(Body::Written(Some(written))) => self.render_written(section, written, look, window),
+                Some(Body::Code(code)) if self.present(section) => self.render_code(code, look, window, cx),
+                Some(Body::Written(Some(written))) => self.render_written(section, written, look, window, cx),
                 _ => empty_card(look, section.id(), section.title()),
             },
         }
@@ -777,14 +754,7 @@ impl FeaturePageView {
 impl Render for FeaturePageView {
     fn render(&mut self, window: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
-        let top = self.render_top(&look, cx);
-        let retire = self.render_retire(&look, cx);
-        let content = match &self.page {
-            Load::Reading => self.render_loading(&look),
-            Load::Failed(why) => shell(&look, "feature-not-read", false, false).child(self.not_read(&look, why)).into_any_element(),
-            Load::Read(_) => self.render_cards(&look, window, cx),
-        };
-        div()
+        let root = div()
             .id("feature-page-view")
             .key_context(crate::generated::actions::ActionScope::Features.key_context().unwrap_or_default())
             .track_focus(&self.within)
@@ -795,22 +765,97 @@ impl Render for FeaturePageView {
             .flex()
             .flex_col()
             .font_family(sans(&look))
-            .text_color(look.color(token::FG_DEFAULT))
-            .child(top)
-            .child(
-                div()
-                    .id("feature-cards")
-                    .track_focus(&self.rail)
-                    .flex_1()
-                    .min_h_0()
-                    .overflow_y_scroll()
-                    .px(side(&look))
-                    .pt(look.length(token::SPACE_4) + px(2.))
-                    .pb(look.length(token::SPACE_6))
-                    .children(retire)
-                    .child(content),
-            )
+            .text_color(look.color(token::FG_DEFAULT));
+        // Show more puts the section in place of the whole page, the band too, until Esc.
+        if self.more.is_some() {
+            return root.child(self.render_more(&look, window, cx));
+        }
+        let top = self.render_top(&look, cx);
+        let retire = self.render_retire(&look, cx);
+        let content = match &self.page {
+            Load::Reading => self.render_loading(&look),
+            Load::Failed(why) => shell(&look, "feature-not-read", false, false).child(self.not_read(&look, why)).into_any_element(),
+            Load::Read(_) => self.render_cards(&look, window, cx),
+        };
+        root.child(top).child(
+            div()
+                .id("feature-cards")
+                .track_focus(&self.rail)
+                .track_scroll(&self.scroll)
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(side(&look))
+                .pt(look.length(token::SPACE_4) + px(2.))
+                .pb(look.length(token::SPACE_6))
+                .children(retire)
+                .child(content),
+        )
     }
+}
+
+/// A line of the Code card (`.path`): the path in mono, cut to one line, and at its right what it is, or for a file the Jobs that
+/// wrote it. `key` names its elements, so the card and the section opened on its own draw it alike.
+pub(super) fn code_line(look: &Look, key: &str, at: usize, path: &str, tag: CodeTag) -> Div {
+    let word = |text: &'static str| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(text).into_any_element();
+    let tag = match tag {
+        CodeTag::Entry => word("entry"),
+        CodeTag::Path => word("path"),
+        CodeTag::File(jobs) => {
+            let figure = div()
+                .id(SharedString::from(format!("{key}-jobs-{at}")))
+                .flex_none()
+                .font_family(mono(look))
+                .text_size(look.length(token::TEXT_2XS))
+                .text_color(look.color(token::FG_SUBTLE))
+                .tooltip(tip(if jobs == 1 { "Jobs that wrote this file: 1".to_string() } else { format!("Jobs that wrote this file: {jobs}") }))
+                .child(SharedString::from(jobs.to_string()));
+            labelled(figure, Role::Image, format!("Jobs that wrote {path}: {jobs}")).into_any_element()
+        }
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_2))
+        .py(look.length(token::SPACE_1) + px(2.))
+        .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(path.to_string())))
+        .child(tag)
+}
+
+/// A block of a written card: a command in a well with Copy at its right (`.well`), ringed where `keys` are on it, or a paragraph.
+/// Either stops at three lines.
+pub(super) fn written_block(look: &Look, section: Section, at: usize, block: &Block, keys: bool) -> Div {
+    if !block.command {
+        return div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).line_clamp(asks::CLAMP).text_ellipsis().child(SharedString::from(block.text.clone()));
+    }
+    let text = block.text.clone();
+    let copy = labelled(
+        div()
+            .id(SharedString::from(format!("feature-copy-{}-{at}", section.id())))
+            .flex_none()
+            .text_size(look.length(token::TEXT_2XS))
+            .line_height(look.length(token::LEADING_2XS))
+            .text_color(look.color(token::FG_SUBTLE))
+            .cursor_pointer()
+            .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+            .tooltip(tip("Copy the command"))
+            .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(text.clone())))
+            .child("Copy"),
+        Role::Button,
+        "Copy",
+    );
+    div()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_3) - px(2.))
+        .px(look.length(token::SPACE_3) - px(1.))
+        .py(look.length(token::SPACE_2) + px(1.))
+        .rounded(look.length(token::RADIUS_MD))
+        .bg(look.color(token::BG_SUNKEN))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(if keys { ring_colour(look) } else { look.color(token::BORDER_SUBTLE) })
+        .child(div().flex_1().min_w_0().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).line_clamp(asks::CLAMP).text_ellipsis().child(SharedString::from(block.text.clone())))
+        .child(copy)
 }
 
 /// A chip in the band with a glyph before its word, filled with its state's wash: Watch, Poor, Planned. Its tooltip says why.

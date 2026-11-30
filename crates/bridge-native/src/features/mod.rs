@@ -19,6 +19,7 @@ mod librarian;
 pub(crate) mod looked;
 pub(crate) mod mock;
 mod model;
+mod more;
 pub mod of_path;
 pub mod overlay;
 pub mod page;

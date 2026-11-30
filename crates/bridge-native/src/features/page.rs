@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
-use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ListAlignment, ListState, Pixels, Subscription, Task, Window};
+use gpui::{App, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, ListAlignment, ListState, Pixels, ScrollHandle, Subscription, Task, Window};
 use ipc::{FeatureAsks, FeaturePage, SessionId};
 
 use super::page_model::{self, Body, Chip, Entry, Item, Section, Titles};
@@ -77,6 +77,8 @@ pub(super) enum Region {
     FlagStart,
     /// The Dismiss button of the same flag.
     FlagDismiss,
+    /// The Show more button in the footer of the card the keys are on.
+    Footer,
 }
 
 pub struct FeaturePageView {
@@ -91,6 +93,12 @@ pub struct FeaturePageView {
     pub(super) check: FocusHandle,
     pub(super) flag_start: FocusHandle,
     pub(super) flag_dismiss: FocusHandle,
+    /// The Show more button of the card the keys are on.
+    pub(super) footer: FocusHandle,
+    /// The section opened on its own by Show more, in place of the page. None while the page shows.
+    pub(super) more: Option<super::more::More>,
+    /// Where the cards are scrolled to, kept while a section is opened on its own.
+    pub(super) scroll: ScrollHandle,
     /// Where the press of Check on the docs stands.
     pub(super) checking: super::doc_checks::Checking,
     /// Where his answer to a doc's flag stands.
@@ -188,6 +196,14 @@ impl FeaturePageView {
         this
     }
 
+    /// On the mock page whose cards hold more than they show, `mock::crowded`.
+    pub fn mock_crowded(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::mock("start-a-job".to_string(), window, cx);
+        this.page = Load::Read(mock::crowded());
+        this.rebuild(cx);
+        this
+    }
+
     fn new(source: Source, project: String, slug: String, cx: &mut Context<Self>) -> Self {
         let looked = looked::before(&project, &slug, cx);
         FeaturePageView {
@@ -202,6 +218,9 @@ impl FeaturePageView {
             check: cx.focus_handle(),
             flag_start: cx.focus_handle(),
             flag_dismiss: cx.focus_handle(),
+            footer: cx.focus_handle(),
+            more: None,
+            scroll: ScrollHandle::new(),
             checking: Default::default(),
             flag_answer: Default::default(),
             flag_at: 0,
@@ -387,6 +406,7 @@ impl FeaturePageView {
             self.body = Body::Rows(Vec::new());
         }
         self.refold(cx);
+        self.refind(cx);
     }
 
     /// The places of the list from the rows and the fold, and the list drawn again.
@@ -545,10 +565,29 @@ impl FeaturePageView {
         if self.section != Section::Designs {
             return;
         }
-        let (Some(Item::Row(row)), Body::Rows(rows), Load::Read(page)) = (self.items.get(at), &self.body, &self.page) else { return };
-        let Some(key) = rows.get(*row).map(|row| row.key.as_str()) else { return };
-        let Some(job) = page.links.iter().filter(|link| page_model::DESIGN_KINDS.contains(&link.kind) && link.target == key).find_map(|link| link.job.clone()) else { return };
+        let (Some(Item::Row(row)), Body::Rows(rows)) = (self.items.get(at), &self.body) else { return };
+        let Some(key) = rows.get(*row).map(|row| row.key.clone()) else { return };
+        self.open_design_of(&key, cx);
+    }
+
+    /// The Job that made the design whose link is `key`, where Fleet names one.
+    pub(super) fn design_job(&self, key: &str) -> Option<String> {
+        let Load::Read(page) = &self.page else { return None };
+        page.links.iter().filter(|link| page_model::DESIGN_KINDS.contains(&link.kind) && link.target == key).find_map(|link| link.job.clone())
+    }
+
+    /// Open the design whose link is `key` in the Job that made it.
+    pub(super) fn open_design_of(&mut self, key: &str, cx: &mut Context<Self>) {
+        let Some(job) = self.design_job(key) else { return };
         cx.emit(FeaturePageEvent::Design { job, artifact: key.to_string() });
+    }
+
+    /// Open the Job `job` on the Jobs screen, as any screen opens one.
+    pub(super) fn open_job(&mut self, job: String, cx: &mut Context<Self>) {
+        if let Some(sink) = cx.try_global::<crate::titlebar::AskedSink>().cloned() {
+            (sink.0)(&crate::titlebar::Asked::OpenJob(job), cx);
+        }
+        crate::palette::show_jobs(cx);
     }
 
     /// Enter on the place the keys are on: a Designs row opens its artifact, another row its Story, and the fold line folds or opens.
@@ -564,9 +603,14 @@ impl FeaturePageView {
     /// The commands of the open card, one for each well it draws.
     pub(super) fn wells(&self) -> Vec<String> {
         match self.cards.get(&self.section) {
-            Some(Body::Written(Some(written))) => written.blocks.iter().filter(|block| block.command).map(|block| block.text.clone()).collect(),
+            Some(Body::Written(Some(written))) => written.blocks.iter().take(page_model::SHOWN).filter(|block| block.command).map(|block| block.text.clone()).collect(),
             _ => Vec::new(),
         }
+    }
+
+    /// Whether the card of `section` holds more rows than it shows, and so has Show more in its footer.
+    pub(super) fn has_footer(&self, section: Section) -> bool {
+        self.cards.get(&section).is_some_and(|body| page_model::has_more(section, page_model::row_total(body)))
     }
 
     /// Put the command of the well the keys are on on the clipboard.
@@ -671,6 +715,9 @@ impl FeaturePageView {
             regions.push(Region::FlagStart);
             regions.push(Region::FlagDismiss);
         }
+        if self.has_footer(self.section) {
+            regions.push(Region::Footer);
+        }
         if self.proposes_retire() {
             regions.push(Region::Retire);
             regions.push(Region::Keep);
@@ -700,6 +747,8 @@ impl FeaturePageView {
             Region::FlagStart
         } else if self.flag_dismiss.is_focused(window) {
             Region::FlagDismiss
+        } else if self.footer.is_focused(window) {
+            Region::Footer
         } else {
             Region::Rail
         }
@@ -725,6 +774,7 @@ impl FeaturePageView {
             Region::Check => &self.check,
             Region::FlagStart => &self.flag_start,
             Region::FlagDismiss => &self.flag_dismiss,
+            Region::Footer => &self.footer,
         };
         window.focus(handle, cx);
         cx.notify();
@@ -740,6 +790,11 @@ impl FeaturePageView {
     // ---- keys --------------------------------------------------------------------------------
 
     pub(super) fn on_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.more.is_some() {
+            self.more_escape(window, cx);
+            cx.stop_propagation();
+            return;
+        }
         if event.keystroke.key == "escape" {
             // The older asks fold before the keys leave the page.
             if self.region_in(window) == Region::Rows && self.is_unfolded() {
@@ -754,6 +809,10 @@ impl FeaturePageView {
     /// The registry's `features` acts, pressed while the keys are on the page. All of them stop here except
     /// the filter, the project chips and the librarian's Catch up, which are the list's: a page is never opened again by the list's own Enter.
     pub(super) fn on_act(&mut self, act: &Act, window: &mut Window, cx: &mut Context<Self>) {
+        if self.more.is_some() && act.id.starts_with("features_") {
+            self.more_act(act, window, cx);
+            return;
+        }
         if !act.id.starts_with("features_") || ["features_filter", "features_project", "features_catch_up"].contains(&act.id) {
             cx.propagate();
             return;
@@ -775,7 +834,7 @@ impl FeaturePageView {
                         cx.notify();
                     }
                     Region::FlagStart | Region::FlagDismiss => self.step_flag(by, cx),
-                    Region::Chips | Region::Retire | Region::Keep | Region::Start | Region::Check => {}
+                    Region::Chips | Region::Retire | Region::Keep | Region::Start | Region::Check | Region::Footer => {}
                 }
             }
             "features_chip" if region == Region::Chips => self.step_chip(if act.slot == 0 { -1 } else { 1 }, cx),
@@ -790,6 +849,7 @@ impl FeaturePageView {
                 Region::Check => self.check_docs(window, cx),
                 Region::FlagStart => self.start_doc_job(window, cx),
                 Region::FlagDismiss => self.dismiss_doc_flag(window, cx),
+                Region::Footer => self.open_more(self.section, window, cx),
             },
             "features_story" if region == Region::Rows => {
                 if let Some(at) = self.row_at {

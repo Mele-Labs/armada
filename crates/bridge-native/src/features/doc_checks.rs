@@ -58,9 +58,9 @@ impl FeaturePageView {
         matches!(self.page, Load::Read(_)) && self.doc_rows().iter().any(|row| row.glyph == "file-text" && !row.gone)
     }
 
-    /// The places in the Docs card of the docs that carry a flag.
+    /// The places in the Docs card of the docs that carry a flag, among the rows the card shows.
     pub(super) fn flagged(&self) -> Vec<usize> {
-        self.doc_rows().iter().enumerate().filter(|(_, row)| row.flag.is_some()).map(|(at, _)| at).collect()
+        self.doc_rows().iter().take(super::page_model::SHOWN).enumerate().filter(|(_, row)| row.flag.is_some()).map(|(at, _)| at).collect()
     }
 
     /// The doc whose flag the keys are on, by its target.
