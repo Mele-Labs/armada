@@ -10,7 +10,7 @@ use std::rc::Rc;
 
 use gpui::{anchored, canvas, deferred, div, point, prelude::*, px, svg, Anchor, AnyElement, Bounds, Context, Entity, Focusable, FocusHandle, FontWeight, Keystroke, MouseButton, Pixels, Role, SharedString, Subscription, Window};
 use gpui_component::input::{Input, InputEvent, InputState};
-use ipc::{LifecyclePieceKind, LifecycleRule, PieceScope, RuleAct, RuleCondition, RuleWhen};
+use ipc::{LifecyclePieceKind, LifecycleRule, PieceScope, RuleAct, RuleCondition, RuleReviewTool, RuleWhen};
 
 use super::in_place::unique_id;
 use super::patch::RuleChange;
@@ -34,6 +34,14 @@ pub(super) enum Slot {
     AddIf,
     Do(usize),
     Ask,
+    /// A review tool a Do runs, by the Do and the tool: a press takes it out.
+    Tool(usize, usize),
+    /// Add tool, by the Do.
+    AddTool(usize),
+    /// An entry that narrows a tool, by the Do, the tool and its place among the tool's chips: a press takes it out.
+    Narrow(usize, usize, usize),
+    /// Add workflow, files or feature, by the Do and the tool.
+    AddNarrow(usize, usize),
 }
 
 struct Handles {
@@ -42,6 +50,8 @@ struct Handles {
     add_if: FocusHandle,
     dos: Vec<FocusHandle>,
     ask: FocusHandle,
+    /// The stops a review tools act adds, kept in step with the acts by `Sentence::sync`.
+    extras: Vec<(Slot, FocusHandle)>,
 }
 
 /// Words typed in a menu, which make the field's value.
@@ -76,6 +86,8 @@ pub(super) struct Sentence {
     autonomy: Option<String>,
     handles: Handles,
     menu: Option<Menu>,
+    /// The ids of the review tools the repository has: Add tool is a stop only while one is left to add.
+    tool_ids: Vec<String>,
 }
 
 fn name_of(slot: Slot) -> String {
@@ -87,18 +99,23 @@ fn name_of(slot: Slot) -> String {
         Slot::Do(0) => "Do".into(),
         Slot::Do(at) => format!("Do {}", at + 1),
         Slot::Ask => "Ask me first".into(),
+        Slot::Tool(at, tool) => format!("Review tool {}{}", tool + 1, if at == 0 { String::new() } else { format!(" of Do {}", at + 1) }),
+        Slot::AddTool(0) => "Add review tool".into(),
+        Slot::AddTool(at) => format!("Add review tool to Do {}", at + 1),
+        Slot::Narrow(at, tool, one) => format!("Only if {} of tool {}{}", one + 1, tool + 1, if at == 0 { String::new() } else { format!(" of Do {}", at + 1) }),
+        Slot::AddNarrow(at, tool) => format!("Add workflow, files or feature to tool {}{}", tool + 1, if at == 0 { String::new() } else { format!(" of Do {}", at + 1) }),
     }
 }
 
 impl Sentence {
     fn handles(ifs: usize, dos: usize, cx: &mut Context<LanesEditor>) -> Handles {
         let stop = |cx: &mut Context<LanesEditor>| cx.focus_handle().tab_stop(true);
-        Handles { when: stop(cx), ifs: (0..ifs).map(|_| stop(cx)).collect(), add_if: stop(cx), dos: (0..dos).map(|_| stop(cx)).collect(), ask: stop(cx) }
+        Handles { when: stop(cx), ifs: (0..ifs).map(|_| stop(cx)).collect(), add_if: stop(cx), dos: (0..dos).map(|_| stop(cx)).collect(), ask: stop(cx), extras: Vec::new() }
     }
 
     /// The sentence of a rule that is there.
-    fn of(rule: LifecycleRule, cx: &mut Context<LanesEditor>) -> Sentence {
-        Sentence {
+    fn of(rule: LifecycleRule, vocab: &Vocab, cx: &mut Context<LanesEditor>) -> Sentence {
+        let mut sentence = Sentence {
             id: Some(rule.id.clone()),
             when: Some(rule.when.clone()),
             ifs: rule.conditions.iter().cloned().map(Some).collect(),
@@ -107,27 +124,82 @@ impl Sentence {
             handles: Sentence::handles(rule.conditions.len(), rule.does.len(), cx),
             base: rule,
             menu: None,
-        }
+            tool_ids: Vec::new(),
+        };
+        sentence.sync(vocab, cx);
+        sentence
     }
 
     /// A sentence with nothing said.
     fn blank(cx: &mut Context<LanesEditor>) -> Sentence {
         let base = rule::blank("", "", PieceScope::Everywhere, RuleWhen::Job { event: "started".into() }, Vec::new());
-        Sentence { id: None, base, when: None, ifs: Vec::new(), dos: vec![None], autonomy: None, handles: Sentence::handles(0, 1, cx), menu: None }
+        Sentence { id: None, base, when: None, ifs: Vec::new(), dos: vec![None], autonomy: None, handles: Sentence::handles(0, 1, cx), menu: None, tool_ids: Vec::new() }
     }
 
-    /// Every stop, in the order they are drawn.
+    /// What a stop is called for the keys and for what reads it: its menu is anchored by it.
+    fn name(&self, slot: Slot, vocab: &Vocab) -> String {
+        match slot {
+            Slot::AddNarrow(at, tool) => match self.picks(at).get(tool) {
+                Some(pick) => format!("Add workflow, files or feature to {}", vocab.review_tool_name(&pick.id)),
+                None => name_of(slot),
+            },
+            _ => name_of(slot),
+        }
+    }
+
+    /// The tools a Do runs, where it runs review tools.
+    fn picks(&self, at: usize) -> &[RuleReviewTool] {
+        self.dos.get(at).and_then(Option::as_ref).and_then(rule::review_picks).unwrap_or_default()
+    }
+
+    /// Whether Add tool has a tool left to add.
+    fn can_add_tool(&self, at: usize) -> bool {
+        self.tool_ids.iter().any(|id| !self.picks(at).iter().any(|one| one.id == *id))
+    }
+
+    /// Every stop, in the order they are drawn: the fields, each review tools act's tools right after its field, then Ask me
+    /// first, then the rows of what narrows each tool.
     fn slots(&self) -> Vec<Slot> {
         let mut out = vec![Slot::When];
         out.extend((0..self.ifs.len()).map(Slot::If));
         out.push(Slot::AddIf);
-        out.extend((0..self.dos.len()).map(Slot::Do));
+        for at in 0..self.dos.len() {
+            out.push(Slot::Do(at));
+            let picks = self.picks(at);
+            if picks.len() > 1 {
+                out.extend((0..picks.len()).map(|tool| Slot::Tool(at, tool)));
+            }
+            if !picks.is_empty() && self.can_add_tool(at) {
+                out.push(Slot::AddTool(at));
+            }
+        }
         out.push(Slot::Ask);
+        for at in 0..self.dos.len() {
+            for (tool, pick) in self.picks(at).iter().enumerate() {
+                out.extend((0..rule::narrowing_count(&pick.only)).map(|one| Slot::Narrow(at, tool, one)));
+                out.push(Slot::AddNarrow(at, tool));
+            }
+        }
         out
+    }
+
+    /// A key for each stop a review tools act has, kept where one is still wanted and made where it is new.
+    fn sync(&mut self, vocab: &Vocab, cx: &mut Context<LanesEditor>) {
+        self.tool_ids = vocab.review_tools.iter().map(|(id, _)| id.clone()).collect();
+        let wanted: Vec<Slot> = self.slots().into_iter().filter(|slot| matches!(slot, Slot::Tool(..) | Slot::AddTool(_) | Slot::Narrow(..) | Slot::AddNarrow(..))).collect();
+        let mut held = std::mem::take(&mut self.handles.extras);
+        self.handles.extras = wanted
+            .into_iter()
+            .map(|slot| match held.iter().position(|(one, _)| *one == slot) {
+                Some(at) => held.swap_remove(at),
+                None => (slot, cx.focus_handle().tab_stop(true)),
+            })
+            .collect();
     }
 
     fn handle(&self, slot: Slot) -> &FocusHandle {
         match slot {
+            Slot::Tool(..) | Slot::AddTool(_) | Slot::Narrow(..) | Slot::AddNarrow(..) => self.handles.extras.iter().find(|(one, _)| *one == slot).map_or(&self.handles.ask, |(_, handle)| handle),
             Slot::When => &self.handles.when,
             Slot::If(at) => &self.handles.ifs[at],
             Slot::AddIf => &self.handles.add_if,
@@ -175,8 +247,10 @@ impl Sentence {
         match slot {
             Slot::When => self.when.as_ref().map(|when| rule::when_phrase(vocab, when)),
             Slot::If(at) => self.ifs[at].as_ref().map(|one| rule::condition_phrase(vocab, one)),
-            Slot::Do(at) => self.dos[at].as_ref().map(|act| rule::act_phrase(vocab, act)),
-            Slot::AddIf | Slot::Ask => None,
+            Slot::Do(at) => self.dos[at].as_ref().map(|act| if rule::review_picks(act).is_some() { "run review tools".to_string() } else { rule::act_phrase(vocab, act) }),
+            Slot::Tool(at, tool) => self.picks(at).get(tool).map(|pick| vocab.review_tool_name(&pick.id)),
+            Slot::Narrow(at, tool, one) => self.picks(at).get(tool).and_then(|pick| rule::narrowing_chips(vocab, &pick.only).into_iter().nth(one)).map(|(_, _, said)| said),
+            Slot::AddIf | Slot::Ask | Slot::AddTool(_) | Slot::AddNarrow(..) => None,
         }
     }
 }
@@ -190,6 +264,7 @@ impl LanesEditor {
             workflows: self.workflows.clone(),
             recipes: self.recipes.clone(),
             defaults: self.defaults.clone(),
+            review_tools: self.review_tools.clone(),
         }
     }
 
@@ -248,7 +323,8 @@ impl LanesEditor {
         self.settle(window, cx);
         self.in_place = None;
         if !self.sentence.as_ref().is_some_and(|one| one.is_rule(id)) {
-            self.sentence = self.effective_rule(id).map(|rule| Sentence::of(rule, cx));
+            let vocab = self.vocab();
+            self.sentence = self.effective_rule(id).map(|rule| Sentence::of(rule, &vocab, cx));
             self.reveal.set(true);
         }
         if keyed {
@@ -387,7 +463,9 @@ impl LanesEditor {
             Slot::When => rule::when_options(&vocab),
             Slot::If(_) => rule::condition_options(&vocab),
             Slot::Do(_) => rule::act_options(&vocab, sentence.when.as_ref()),
-            Slot::AddIf | Slot::Ask => return,
+            Slot::AddTool(at) => rule::add_tool_options(&vocab, sentence.picks(at)),
+            Slot::AddNarrow(at, tool) => rule::add_narrowing_options(&vocab, sentence.picks(at), tool),
+            Slot::AddIf | Slot::Ask | Slot::Tool(..) | Slot::Narrow(..) => return,
         };
         sentence.menu = Some(Menu { slot, shown, back: Vec::new(), title: None, at: 0, typed: None });
         window.focus(sentence.handle(slot), cx);
@@ -451,12 +529,41 @@ impl LanesEditor {
             (Slot::Do(at), Set::Act(act)) => {
                 let said = format!("Changed the act of {} to {}", named(sentence), rule::act_phrase(&vocab, &act));
                 sentence.dos[at] = Some(act);
+                sentence.sync(&vocab, cx);
+                said
+            }
+            (Slot::AddTool(at) | Slot::AddNarrow(at, _), Set::Act(act)) => {
+                let said = format!("Changed the review tools of {} to {}", named(sentence), rule::act_phrase(&vocab, &act));
+                sentence.dos[at] = Some(act);
+                sentence.sync(&vocab, cx);
                 said
             }
             _ => return,
         };
         self.close_menu(window, cx);
         self.land(said, window, cx);
+    }
+
+    /// A review tool taken out of its act, or one entry that narrows it, where the act is left running at least one tool.
+    fn remove_review(&mut self, slot: Slot, window: &mut Window, cx: &mut Context<Self>) {
+        let vocab = self.vocab();
+        let Some(sentence) = self.sentence.as_mut() else { return };
+        let (at, act, back) = match slot {
+            Slot::Tool(at, tool) => (at, rule::without_tool(sentence.picks(at), tool), Slot::AddTool(at)),
+            Slot::Narrow(at, tool, one) => (at, rule::without_narrowing(sentence.picks(at), tool, one), Slot::AddNarrow(at, tool)),
+            _ => return,
+        };
+        let Some(act) = act else { return };
+        let name = if sentence.base.name.is_empty() { "the rule".to_string() } else { sentence.base.name.clone() };
+        let said = match slot {
+            Slot::Tool(..) => format!("Took a review tool out of {name}"),
+            _ => format!("Took a narrowing off a review tool of {name}"),
+        };
+        sentence.dos[at] = Some(act);
+        sentence.sync(&vocab, cx);
+        window.focus(sentence.handle(back), cx);
+        self.land(said, window, cx);
+        cx.notify();
     }
 
     /// The sentence as the rule's draft: put once it has a moment and an act, and from then on after each field set. A new
@@ -618,7 +725,8 @@ impl LanesEditor {
             ("escape", _) => self.close_sentence(window, cx),
             ("enter" | "space", Some(Slot::Ask)) => self.flip_ask(window, cx),
             ("enter" | "space", Some(Slot::AddIf)) => self.add_condition(window, cx),
-            ("enter" | "space" | "down", Some(slot @ (Slot::When | Slot::If(_) | Slot::Do(_)))) => self.open_menu(slot, window, cx),
+            ("enter" | "space" | "down", Some(slot @ (Slot::When | Slot::If(_) | Slot::Do(_) | Slot::AddTool(_) | Slot::AddNarrow(..)))) => self.open_menu(slot, window, cx),
+            ("enter" | "space" | "backspace" | "delete", Some(slot @ (Slot::Tool(..) | Slot::Narrow(..)))) => self.remove_review(slot, window, cx),
             ("backspace" | "delete", Some(Slot::If(at))) => self.drop_condition(at, window, cx),
             _ => return false,
         }
@@ -636,6 +744,10 @@ impl LanesEditor {
             let wide = match slot {
                 Slot::AddIf => 16,
                 Slot::Ask => 22,
+                Slot::AddTool(_) => 10,
+                // The rows under the sentence are counted below.
+                Slot::Narrow(..) | Slot::AddNarrow(..) => continue,
+                Slot::Tool(..) => 6 + sentence.text(slot, vocab).map_or(8, |said| said.chars().count()),
                 _ => 10 + sentence.text(slot, vocab).map_or(12, |said| rule::short(&said, FIELD_CHARS).chars().count()),
             };
             if used > 0 && used + wide + 2 > room {
@@ -644,7 +756,9 @@ impl LanesEditor {
             }
             used += wide + 2;
         }
-        lines as f32
+        // One row under the sentence for each tool a review tools act runs, which says what narrows it.
+        let rows: usize = (0..sentence.dos.len()).map(|at| sentence.picks(at).len()).sum();
+        (lines + rows) as f32
     }
 
     /// The panel's height, worked out from the room its words take at this width, where `place` stands it.
@@ -734,6 +848,94 @@ impl LanesEditor {
         labelled(field, Role::ComboBox, name).into_any_element()
     }
 
+    /// A review tool, or one entry that narrows it, as a chip. Where it can be taken out it is a stop with a ✕ in it; the
+    /// last tool of an act is a name alone.
+    fn review_chip(&self, look: &Look, slot: Slot, said: String, removable: bool, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(sentence) = &self.sentence else { return div().into_any_element() };
+        let chip = div()
+            .id(SharedString::from(format!("rule-chip:{}", name_of(slot))))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .h(look.length(token::H_CONTROL_SM))
+            .px(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_STRONG))
+            .bg(look.color(token::BG_SUNKEN))
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .text_color(look.color(token::FG_DEFAULT))
+            .whitespace_nowrap()
+            .child(SharedString::from(said.clone()))
+            .when(removable, |chip| chip.child(svg().flex_none().path(icon_path("x")).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_SUBTLE))));
+        if !removable {
+            return labelled(chip, Role::Label, said).into_any_element();
+        }
+        let handle = sentence.handle(slot).clone();
+        let chip = ringed(look, chip.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))), &handle, window)
+            .track_focus(&handle)
+            .tooltip(tip(format!("Take out {said}")))
+            .on_click(cx.listener(move |this, _, window, cx| this.remove_review(slot, window, cx)));
+        labelled(chip, Role::Button, format!("Remove {said}")).into_any_element()
+    }
+
+    /// Add tool, or Add workflow, files or feature: a press opens its choices under it.
+    fn review_add(&self, look: &Look, slot: Slot, said: &str, vocab: &Vocab, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some(sentence) = &self.sentence else { return div().into_any_element() };
+        let name = sentence.name(slot, vocab);
+        let button = crate::settings::view::ghost_with(look, SharedString::from(format!("rule-add:{}", name_of(slot))), Some("plus"), said, false);
+        let handle = sentence.handle(slot).clone();
+        let button = ringed(look, button, &handle, window).track_focus(&handle).on_click(cx.listener(move |this, _, window, cx| {
+            if this.sentence.as_ref().and_then(|sentence| sentence.menu.as_ref()).is_some_and(|menu| menu.slot == slot) {
+                this.close_menu(window, cx);
+            } else {
+                this.open_menu(slot, window, cx);
+            }
+        }));
+        labelled(button, Role::ComboBox, name).into_any_element()
+    }
+
+    /// What a Do that runs review tools draws after its field: each tool as a chip, then Add tool.
+    fn review_tools_inline(&self, look: &Look, sentence: &Sentence, at: usize, vocab: &Vocab, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+        let picks = sentence.picks(at);
+        if picks.is_empty() {
+            return Vec::new();
+        }
+        let mut out: Vec<AnyElement> = picks.iter().enumerate().map(|(tool, pick)| self.review_chip(look, Slot::Tool(at, tool), vocab.review_tool_name(&pick.id), picks.len() > 1, window, cx)).collect();
+        if sentence.can_add_tool(at) {
+            out.push(self.review_add(look, Slot::AddTool(at), "tool", vocab, window, cx));
+        }
+        out
+    }
+
+    /// The row under the sentence for each tool of a review tools act: its name, what narrows it, and Add workflow, files or
+    /// feature.
+    fn review_only_rows(&self, look: &Look, sentence: &Sentence, vocab: &Vocab, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+        let mut rows = Vec::new();
+        for at in 0..sentence.dos.len() {
+            for (tool, pick) in sentence.picks(at).iter().enumerate() {
+                let name = vocab.review_tool_name(&pick.id);
+                let chips = rule::narrowing_chips(vocab, &pick.only);
+                let word = |said: String| div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said));
+                let row = div()
+                    .id(SharedString::from(format!("rule-only:{at}:{tool}")))
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .pl(look.length(token::SPACE_12))
+                    .child(div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(name.clone())))
+                    .child(word(if chips.is_empty() { "always".into() } else { "only if".into() }))
+                    .children(chips.into_iter().enumerate().map(|(one, (_, _, said))| self.review_chip(look, Slot::Narrow(at, tool, one), said, true, window, cx)))
+                    .child(self.review_add(look, Slot::AddNarrow(at, tool), "workflow, files or feature", vocab, window, cx));
+                rows.push(labelled(row, Role::Group, format!("{name} runs")).into_any_element());
+            }
+        }
+        rows
+    }
+
     fn word(&self, look: &Look, said: &'static str) -> AnyElement {
         div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(said).into_any_element()
     }
@@ -742,7 +944,7 @@ impl LanesEditor {
     fn render_menu(&self, look: &Look, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let sentence = self.sentence.as_ref()?;
         let menu = sentence.menu.as_ref()?;
-        let name = name_of(menu.slot);
+        let name = sentence.name(menu.slot, &self.vocab());
         let Some(field) = crate::settings::view::bounds_of(window, cx, Role::ComboBox, &name) else {
             // The field is drawn this frame for the first time: the menu follows on the next one.
             window.on_next_frame(|window, _| window.refresh());
@@ -862,6 +1064,7 @@ impl LanesEditor {
         row = row.child(add);
         for at in 0..sentence.dos.len() {
             row = row.child(pair(self.word(look, if at == 0 { "do" } else { "then" }), self.field(look, Slot::Do(at), sentence.text(Slot::Do(at), &vocab), window, cx)));
+            row = row.children(self.review_tools_inline(look, sentence, at, &vocab, window, cx));
         }
         let on = sentence.asking(&vocab);
         let ask = {
@@ -906,6 +1109,7 @@ impl LanesEditor {
             .occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(row)
+            .children(self.review_only_rows(look, sentence, &vocab, window, cx))
             .children(refused)
             .children(menu);
         let name = if sentence.base.name.is_empty() { "New rule".to_string() } else { sentence.base.name.clone() };

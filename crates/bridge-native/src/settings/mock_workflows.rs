@@ -101,6 +101,18 @@ impl Drafts {
         &self.rules
     }
 
+    /// A rule written directly, as `save_lifecycle_piece` does: whether it took the place of one of its id.
+    pub fn keep_rule(&mut self, rule: ipc::LifecycleRule) -> bool {
+        let had = self.rules.iter().any(|one| one.id == rule.id);
+        self.rules.retain(|one| one.id != rule.id);
+        self.rules.push(rule);
+        had
+    }
+
+    pub fn drop_rule(&mut self, id: &str) {
+        self.rules.retain(|one| one.id != id);
+    }
+
     pub fn published_lifecycles(&self) -> &[ipc::LifecycleDefinition] {
         &self.lifecycles
     }
@@ -481,6 +493,9 @@ impl MockFleet {
     pub fn delete_lifecycle_piece(&mut self, delete: DeleteLifecyclePiece) -> Result<LifecyclePieceDeleted, Refused> {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
+        }
+        if delete.kind == LifecyclePieceKind::Rule {
+            self.drafts.drop_rule(&delete.id);
         }
         Ok(LifecyclePieceDeleted { kind: delete.kind, file: format!("~/.armada/kit/{}s/{}.yml", delete.kind.as_wire(), delete.id), id: delete.id, scope: delete.scope })
     }

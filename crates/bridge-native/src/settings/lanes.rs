@@ -158,6 +158,11 @@ impl EditorWire for SettingsWire {
         self.with(cx, move |this, cx| this.wire.watch_recipes(cx))
     }
 
+    fn review_tools(&self, manifest: &str, cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        let manifest = manifest.to_string();
+        self.with(cx, move |this, cx| this.wire.review_tools_resolved(&manifest, cx))
+    }
+
     fn workflow_names(&self, cx: &mut App) -> Vec<(String, String)> {
         self.0.update(cx, |this, cx| this.wire.workflows(cx).unwrap_or_default().into_iter().map(|one| (one.id.as_str().to_string(), one.name)).collect()).unwrap_or_default()
     }

@@ -58,6 +58,8 @@ pub struct MockFleet {
     pub accounts: super::mock_account::MockAccounts,
     /// The review tools every repository defines, as `GET /review_tools/:repository` lists them.
     pub review_tools: Vec<crate::reviews::model::ReviewTool>,
+    /// The same definitions as `GET /review_tools/:repository` resolves them: kind, and where each was read from.
+    pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
     /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
@@ -121,6 +123,17 @@ fn with_models(mut list: SettingsList) -> SettingsList {
     list
 }
 
+/// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
+fn resolved_tools() -> Vec<ipc::ReviewTool> {
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), source, replaces: None, hides: None };
+    vec![
+        one("risks", "Risks", ipc::ReviewToolSource::Armada),
+        one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
+        one("adversarial-review", "Adversarial review", ipc::ReviewToolSource::Repository),
+        one("simplify", "Simplify", ipc::ReviewToolSource::Kit),
+    ]
+}
+
 pub fn settings() -> SettingsList {
     ipc::decode("SettingsList", include_bytes!("mock-settings.json")).unwrap_or_else(|why| panic!("the mock settings do not decode: {why}"))
 }
@@ -151,6 +164,7 @@ impl MockFleet {
         let mut fleet = MockFleet {
             judge_types: crate::mock::judge_types_kept(),
             review_tools: vec![tool("bugs", "Possible bugs"), tool("risks", "Risks"), tool("user-impact", "User impact")],
+            resolved_tools: resolved_tools(),
             kit, list: with_models(settings()), models: kit_models(), workflows: settings_workflows(), definitions: super::mock_workflows::definitions(), changes: Vec::new(), drafts: Default::default(), versions: Default::default(), repositories: crate::mock::repositories(), projects, connected: true, opened: 0, saves: Vec::new(),
             preferences: ipc::Preferences::default(),
             refuses: Vec::new(),
@@ -632,6 +646,25 @@ impl MockFleet {
         let at = self.judge_types.iter().position(|one| one.id == delete.id && one.source == source && one.project == project).ok_or_else(|| Refused::said(format!("There is no {} to delete", delete.id)))?;
         self.judge_types.remove(at);
         Ok(())
+    }
+
+    /// `GET /review_tools/:repository` as Fleet resolves it, the same for every repository.
+    pub fn review_tools_resolved(&self) -> Result<ipc::ReviewTools, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// `POST /lifecycles/pieces/save`: a rule is kept as a published rule, so the next read of the rules has it.
+    pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece) -> Result<ipc::LifecyclePieceSaved, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let ipc::LifecyclePiece::Rule { rule } = save.piece else { return Err(Refused::said("The mock keeps rules only")) };
+        let (id, scope) = (rule.id.clone(), rule.scope.clone());
+        let replaced = self.drafts.keep_rule(rule);
+        Ok(ipc::LifecyclePieceSaved { kind: ipc::LifecyclePieceKind::Rule, file: format!("~/.armada/kit/rules/{id}.yml"), id, scope, replaced })
     }
 
     /// `GET /review_tools/:repository`, the same for every repository.
