@@ -64,6 +64,15 @@ impl SettingsScreen {
         });
     }
 
+    /// For the walk of the review tools a rule runs: work-api, and its rule.
+    pub fn with_review_rule(&mut self, cx: &mut Context<Self>) {
+        self.overlay.update(cx, |overlay, _| {
+            if let Wire::Mock(mock) = &mut overlay.wire {
+                mock.review_rule_project();
+            }
+        });
+    }
+
     /// For the walk of merging two projects of one name: this Mac's Pricing, and mac-air's copy of it.
     pub fn with_mergeable_projects(&mut self, cx: &mut Context<Self>) {
         self.overlay.update(cx, |overlay, _| {

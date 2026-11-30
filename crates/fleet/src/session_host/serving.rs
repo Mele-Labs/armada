@@ -34,6 +34,7 @@ mod telling;
 
 pub(crate) use batching::NoticeBatches;
 pub(crate) use starting::SideStart;
+pub(crate) use telling::Told;
 
 /// A session id that names nothing. A 422.
 pub(crate) const NO_SUCH_SESSION: &str = "fleet.no_such_session";
@@ -606,6 +607,14 @@ where
             return self.artifact_page_from_other_mac(&mac, &id, &artifact, revision, false).await;
         }
         self.artifact_page(id.as_str(), &artifact, revision).await
+    }
+
+    async fn get_prototype_pictures(&self, id: SessionId, artifact: String, part: String, revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        self.prototype_pictures(id.as_str(), &artifact, &part, revision).await
+    }
+
+    async fn get_prototype_picture(&self, id: SessionId, artifact: String, part: String, revision: u32, state: String) -> Result<Vec<u8>, Refusal> {
+        self.prototype_picture(id.as_str(), &artifact, &part, revision, &state).await
     }
 
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {

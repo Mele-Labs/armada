@@ -1,0 +1,15 @@
+[operations.list_test_cases]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "List the test cases of a feature or a sub project's goal, by number, each at its newest version with the version a round runs. Give `feature` (a slug) or `sub_project` (an id), and `runnable` for only the ones the person confirmed"
+notes = """
+`GET /features/test_cases?project=&feature=&sub_project=&runnable=`, answered with `TestCases`: `cases`, each a `TestCase` by `number`. A `TestCase` is `id`, `number`, `feature` or `sub_project`, `latest` (a `TestCaseVersion`: `version`, `words`, `source` one of `drafted`, `imported` or `written`, `from`, `job`, `written_at` and `confirmed_at`) and `runnable`, the newest version he confirmed, absent while he has confirmed none.
+
+**`runnable` keeps only the cases with a confirmed version**: what a round may run.
+
+**`project` is optional** for a Job, placed as `list_features`' is; Bridge names it.
+
+422 `fleet.test_case_suite` and `fleet.feature_unknown` as `draft_test_cases`.
+"""

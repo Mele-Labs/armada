@@ -54,6 +54,24 @@ where
         }
         Ok(FeaturesOfPath { path, features })
     }
+
+    /// The slugs of the features `paths` belong to, in the projects the Job works in, each once. A rule's review
+    /// tool narrowed by feature asks this of the paths its pull request changed.
+    pub(crate) async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
+        let store = self.store().lock().await;
+        let mut slugs = Vec::new();
+        for project in self.projects_of_job_in(&store, job) {
+            let Ok(loaded) = Loaded::read(&store, &project) else { continue };
+            for path in paths {
+                for owner in loaded.map.owners(Some(manifest), path.trim_start_matches("./")) {
+                    if !slugs.contains(&owner.feature.slug) {
+                        slugs.push(owner.feature.slug.clone());
+                    }
+                }
+            }
+        }
+        slugs
+    }
 }
 
 impl<H, V, W> Features for Fleet<H, V, W>
@@ -122,6 +140,30 @@ where
 
     async fn get_feature_picture(&self, id: String) -> Result<Vec<u8>, Refusal> {
         self.feature_picture_bytes(id).await
+    }
+
+    async fn draft_test_cases(&self, caller: Option<api::Caller>, draft: ipc::DraftTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_drafted(caller, draft).await
+    }
+
+    async fn import_test_cases(&self, caller: Option<api::Caller>, import: ipc::ImportTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_imported(caller, import).await
+    }
+
+    async fn list_test_cases(&self, caller: Option<api::Caller>, list: ipc::ListTestCases) -> Result<ipc::TestCases, Refusal> {
+        self.test_cases_listed(caller, list).await
+    }
+
+    async fn get_test_case(&self, _caller: Option<api::Caller>, case: String) -> Result<ipc::TestCaseHistory, Refusal> {
+        self.test_case_read(case).await
+    }
+
+    async fn write_test_case(&self, caller: Option<api::Caller>, write: ipc::WriteTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_written(caller, write).await
+    }
+
+    async fn confirm_test_case(&self, caller: Option<api::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_confirmed(caller, confirm).await
     }
 
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {

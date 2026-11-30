@@ -11,6 +11,7 @@ use crate::lifecycle::StateId;
 
 use super::autonomy::Autonomy;
 use super::ids::Words;
+use super::narrowing::ReviewToolPick;
 use super::select::Target;
 
 /// The kind of an act, which is the unit an autonomy default is set for.
@@ -32,6 +33,8 @@ pub enum ActKind {
     RunCommand,
     /// Run a skill, or a Drone with a prompt.
     RunAgent,
+    /// Run the project's review tools on the Job's pull request.
+    RunReviewTools,
 }
 
 impl ActKind {
@@ -44,6 +47,7 @@ impl ActKind {
         ActKind::TellAgent,
         ActKind::RunCommand,
         ActKind::RunAgent,
+        ActKind::RunReviewTools,
     ];
 
     pub fn as_wire(self) -> &'static str {
@@ -56,6 +60,7 @@ impl ActKind {
             ActKind::TellAgent => "tell_agent",
             ActKind::RunCommand => "run_command",
             ActKind::RunAgent => "run_agent",
+            ActKind::RunReviewTools => "run_review_tools",
         }
     }
 
@@ -68,7 +73,7 @@ impl ActKind {
     pub fn default_autonomy(self) -> Autonomy {
         match self {
             ActKind::TrackerWrite | ActKind::ForgeWrite | ActKind::Draft | ActKind::StartJob => Autonomy::Asks,
-            ActKind::StartWatch | ActKind::TellAgent | ActKind::RunCommand | ActKind::RunAgent => Autonomy::Acts,
+            ActKind::StartWatch | ActKind::TellAgent | ActKind::RunCommand | ActKind::RunAgent | ActKind::RunReviewTools => Autonomy::Acts,
         }
     }
 }
@@ -115,6 +120,10 @@ pub enum Act {
     RunCommand { command: Words },
     RunSkill { skill: Words },
     RunDrone { prompt: Words },
+    /// Run these review tools, each by its id and narrowed as its pick says, on the Job's pull
+    /// request. At least one. **A tool whose narrowing does not admit the Job is skipped**
+    /// ([`Narrowing::admits`](super::Narrowing::admits)), not failed.
+    RunReviewTools { tools: Vec<ReviewToolPick> },
 }
 
 impl Act {
@@ -128,6 +137,7 @@ impl Act {
             Act::Tell { .. } | Act::Wake => ActKind::TellAgent,
             Act::RunCommand { .. } => ActKind::RunCommand,
             Act::RunSkill { .. } | Act::RunDrone { .. } => ActKind::RunAgent,
+            Act::RunReviewTools { .. } => ActKind::RunReviewTools,
         }
     }
 

@@ -108,7 +108,7 @@ fn read_source(path: &Path, fixtures_dir: Option<&Path>) -> Result<(Source, Scen
     Ok((Source { scene: name, markup, fixtures, state: None, trouble: None }, scene))
 }
 
-fn headless() -> HeadlessAppContext {
+pub(crate) fn headless() -> HeadlessAppContext {
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(platform.text_system(), Arc::new(crate::assets::Assets), || gpui_platform::current_headless_renderer());
     cx.update(crate::init_app);
@@ -174,7 +174,7 @@ fn write_pair(out: &Path, stem: &str, left: &RgbaImage, right: &RgbaImage) -> Re
     Ok((both, gap))
 }
 
-fn slug(state: &str) -> String {
+pub(crate) fn slug(state: &str) -> String {
     state.chars().map(|one| if one.is_ascii_alphanumeric() || one == '-' || one == '_' { one } else { '_' }).collect()
 }
 

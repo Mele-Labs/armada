@@ -181,7 +181,8 @@ export type SessionNotice =
   | "gate_closed"
   | "gate_hold"
   | "claims"
-  | "red_streak";
+  | "red_streak"
+  | "review_checks";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */
@@ -491,6 +492,8 @@ type SessionThreadKinds =
       revisions?: readonly Scene[];
       /** **Pocket's**: what the artifact list says of it, for the card's band. */
       facts?: RowFacts;
+      /** **Pocket's**: the well it draws in place of the scene, as a prototype's pictures. */
+      well?: ReactNode;
     }
   /**
    * A page the Job wrote under `.armada/documents/`, as its newest revision, at the time Fleet kept it. `page` is the ledger's id
@@ -2078,6 +2081,11 @@ function Row({
           ? {}
           : {
               onWithdraw: onWithdrawSketch,
+            })}
+        {...(row.well === undefined
+          ? {}
+          : {
+              well: row.well,
             })}
       />
     );

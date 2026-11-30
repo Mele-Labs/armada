@@ -654,6 +654,24 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| cx.background_spawn(async move { crate::reviews::read_tools(port, &manifest).map_err(Refused::said) }))
     }
 
+    /// `GET /review_tools/:repository`: the definitions as Fleet resolves them, with each one's kind and where it was read from.
+    pub fn review_tools_resolved(&mut self, manifest: &str, cx: &App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.review_tools_resolved());
+        }
+        let path = format!("/review_tools/{}", crate::link::percent_encoded(manifest));
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "ReviewTools", cx))
+    }
+
+    /// `POST /lifecycles/pieces/save`: one piece written in Kit's folder.
+    pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece, cx: &App) -> Task<Result<ipc::LifecyclePieceSaved, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.save_lifecycle_piece(save));
+        }
+        let said = body(&save);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/lifecycles/pieces/save".into(), said), "LifecyclePieceSaved", cx))
+    }
+
     /// The root of the repository a Manifest names, which `commit_to_repository` is asked in.
     pub fn repository_root(&self, manifest: &str, cx: &App) -> Option<String> {
         let held = match self {

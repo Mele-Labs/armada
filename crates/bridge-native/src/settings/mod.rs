@@ -30,6 +30,7 @@ mod prefs;
 pub mod overlay;
 mod project;
 mod review_offer;
+mod review_rule;
 pub mod screen;
 mod theme;
 pub mod time;

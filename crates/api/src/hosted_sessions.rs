@@ -1103,6 +1103,43 @@ pub(crate) async fn get_artifact_page<D: HostedSessions>(
     }
 }
 
+/// `?session_id=`, `?artifact=`, `?part=`, `?revision=` and, for one picture, `?state=` on `get_prototype_pictures` and
+/// `get_prototype_picture`.
+#[derive(Deserialize)]
+pub(crate) struct WhichPrototype {
+    session_id: String,
+    artifact: String,
+    part: String,
+    revision: u32,
+    #[serde(default)]
+    state: Option<String>,
+}
+
+/// Whether a prototype part's revision is drawn, which the first ask starts.
+pub(crate) async fn get_prototype_pictures<D: HostedSessions>(
+    State(served): State<Served<D>>,
+    Query(which): Query<WhichPrototype>,
+) -> Response {
+    let id = ipc::SessionId::carried(which.session_id);
+    match served.daemon().get_prototype_pictures(id, which.artifact, which.part, which.revision).await {
+        Ok(pictures) => answer(StatusCode::OK, &pictures, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// One state of a drawn prototype part, as a PNG.
+pub(crate) async fn get_prototype_picture<D: HostedSessions>(
+    State(served): State<Served<D>>,
+    Query(which): Query<WhichPrototype>,
+) -> Response {
+    let id = ipc::SessionId::carried(which.session_id);
+    let state = which.state.unwrap_or_default();
+    match served.daemon().get_prototype_picture(id, which.artifact, which.part, which.revision, state).await {
+        Ok(bytes) => crate::answers::file("picture.png", bytes),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn act_on_session_mcp<D: HostedSessions>(
     State(served): State<Served<D>>,
     body: Bytes,

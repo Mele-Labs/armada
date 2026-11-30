@@ -3,8 +3,8 @@
 use std::path::Path;
 
 use core_model::rule::{
-    Act, Among, Autonomy, Condition, ForgeWrite, Gate, JobCondition, JobEvent, OnFailure, Quantity, Retries, Rule, Target,
-    Then, TrackerWrite, When, Words,
+    Act, Among, Autonomy, Condition, ForgeWrite, Gate, JobCondition, JobEvent, Narrowing, OnFailure, Quantity, Retries, ReviewToolPick,
+    Rule, Target, Then, TrackerWrite, When, Words,
 };
 use core_model::{LifecycleId, LifecycleScope, ScopeId, StateId, StepId};
 
@@ -231,4 +231,53 @@ fn keys_that_are_right_but_make_a_rule_that_is_not_come_back_as_the_rules_own_re
         Err(RuleError::Malformed { .. })
     ));
     assert!(said.starts_with("rule.yml speaks of the instance that entered a state"), "{said}");
+}
+
+const REVIEW_RULE: &str = "version: 1
+rule_id: review
+name: Review
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: adversarial, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
+        - { id: simplify, only: { files: ['**/*.rs'] } }
+";
+
+#[test]
+fn a_rule_runs_review_tools_each_bare_or_narrowed() {
+    let rule = parsed(REVIEW_RULE);
+    let pick = |id: &str, only: Narrowing| ReviewToolPick { id: words(id), only };
+    assert_eq!(
+        rule.does(),
+        [Act::RunReviewTools {
+            tools: vec![
+                pick("risks", Narrowing::default()),
+                pick(
+                    "adversarial",
+                    Narrowing { workflows: vec![words("feature")], paths: vec![words("src/billing/**")], features: vec![words("billing")] }
+                ),
+                pick("simplify", Narrowing { paths: vec![words("**/*.rs")], ..Narrowing::default() }),
+            ]
+        }]
+    );
+    assert_eq!(rule.does()[0].kind().as_wire(), "run_review_tools");
+}
+
+#[test]
+fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
+    let file = |does: &str| format!("version: 1\nrule_id: r\nname: R\nwhen: {{ job: ended }}\ndo:\n  - run_review_tools:{does}\n");
+    for (does, expected) in [
+        (" {}", "`do[0].run_review_tools.tools` is required"),
+        (" { tools: [] }", "`do[0].run_review_tools.tools` is empty"),
+        (" { tools: [risks], when: always }", "`do[0].run_review_tools.when` is not a key Armada reads"),
+        (" { tools: [{ only: {} }] }", "`do[0].run_review_tools.tools[0].id` is required"),
+        (" { tools: [{ id: risks, extra: 1 }] }", "`do[0].run_review_tools.tools[0].extra` is not a key Armada reads"),
+        (" { tools: [{ id: risks, only: { paths: [a] } }] }", "`do[0].run_review_tools.tools[0].only.paths` is not a key Armada reads"),
+        (" { tools: [{ id: risks, only: { files: [] } }] }", "`do[0].run_review_tools.tools[0].only.files` is empty"),
+    ] {
+        let said = said(&file(does));
+        assert!(said.contains(expected), "{expected:?} is not in:\n{said}");
+    }
 }

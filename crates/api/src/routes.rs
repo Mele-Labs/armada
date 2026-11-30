@@ -469,6 +469,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             "/sessions/pull_request_note_resolved",
             post(crate::sessions::resolve_pull_request_note::<D>),
         )
+        .route("/sessions/check_findings", post(crate::sessions::mark_check_finding::<D>))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting::<D>),
@@ -767,7 +768,11 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route(
             "/sessions/artifacts/prototype",
-            post(crate::hosted_sessions::show_prototype::<D>),
+            post(crate::hosted_sessions::show_prototype::<D>).get(crate::hosted_sessions::get_prototype_pictures::<D>),
+        )
+        .route(
+            "/sessions/artifacts/prototype/picture",
+            get(crate::hosted_sessions::get_prototype_picture::<D>),
         )
         .route(
             "/sessions/artifacts/part/answer",
@@ -981,6 +986,12 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/features/pictures/add", post(crate::features::add_feature_picture::<D>))
         .route("/features/pictures/remove", post(crate::features::remove_feature_picture::<D>))
         .route("/features/picture", get(crate::features::get_feature_picture::<D>))
+        .route("/features/test_cases", get(crate::features::list_test_cases::<D>))
+        .route("/features/test_case", get(crate::features::get_test_case::<D>))
+        .route("/features/test_cases/draft", post(crate::features::draft_test_cases::<D>))
+        .route("/features/test_cases/import", post(crate::features::import_test_cases::<D>))
+        .route("/features/test_cases/write", post(crate::features::write_test_case::<D>))
+        .route("/features/test_cases/confirm", post(crate::features::confirm_test_case::<D>))
         .route("/features/upsert", post(crate::features::upsert_features::<D>))
         .route("/features/retire", post(crate::features::answer_retire::<D>))
         .route("/features/docs/check", post(crate::features::check_docs::<D>))

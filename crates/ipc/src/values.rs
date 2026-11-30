@@ -176,7 +176,7 @@ pub struct ResolvedReviews {
 /// `repository` where a piece sets it, else `default`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedAutonomy {
-    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command` or `run_agent`.
+    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`.
     pub kind: String,
     pub value: String,
     pub from: ValueLayer,

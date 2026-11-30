@@ -158,6 +158,11 @@ impl EditorWire for SettingsWire {
         self.with(cx, move |this, cx| this.wire.watch_recipes(cx))
     }
 
+    fn review_tools(&self, manifest: &str, cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        let manifest = manifest.to_string();
+        self.with(cx, move |this, cx| this.wire.review_tools_resolved(&manifest, cx))
+    }
+
     fn workflow_names(&self, cx: &mut App) -> Vec<(String, String)> {
         self.0.update(cx, |this, cx| this.wire.workflows(cx).unwrap_or_default().into_iter().map(|one| (one.id.as_str().to_string(), one.name)).collect()).unwrap_or_default()
     }
@@ -305,6 +310,25 @@ impl SettingsOverlay {
             return false;
         }
         editor.update(cx, |editor, cx| editor.key(key, window, cx))
+    }
+
+    /// Settings › Workflows with a workflow picked and the rule `id` open as a sentence in its editor: the workflow the page has
+    /// picked, else its first.
+    pub(super) fn open_rule_in_editor(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(entry) = super::entries::ENTRIES.iter().find(|one| matches!(one.body, super::entries::Body::Workflows)) else { return };
+        self.picked = entry.id;
+        let (rows, picked) = self.shown_workflows(cx);
+        if let Some(key) = picked.map(|one| one.key()).or_else(|| rows.first().map(|(one, _)| one.key())) {
+            self.pick_workflow(&key, window, cx);
+        }
+        self.read_lanes(window, cx);
+        if let (_, Some(one)) = self.shown_workflows(cx) {
+            if let Some(editor) = self.editor_of(&one) {
+                editor.update(cx, |editor, cx| editor.open_rule_when_read(id, cx));
+            }
+        }
+        window.focus(&self.side, cx);
+        cx.notify();
     }
 
     /// "Add rule" opens an empty sentence on the picked row's canvas, which stays out of the draft until it has a moment and an act.

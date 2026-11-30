@@ -901,6 +901,42 @@ async fn typed(app: &App, method: Method, path: &str, body: &str) -> (StatusCode
     (status, kind, String::from_utf8(body.to_vec()).unwrap())
 }
 
+/// A prototype's picture is a PNG, whose bytes are no UTF-8: they reach the phone as Fleet sent them, `image/png`.
+#[tokio::test]
+async fn a_prototype_picture_reaches_the_phone_byte_for_byte_as_a_png() {
+    use tower::ServiceExt;
+    let png: Vec<u8> = b"\x89PNG\r\n\x1a\n\x00\xff\xfe\x80 not utf-8 \x00\x00\xc3\x28".to_vec();
+    let sent = png.clone();
+    let fleet = Router::new().fallback(move |uri: axum::http::Uri| {
+        let sent = sent.clone();
+        async move {
+            match uri.path() {
+                "/sessions/artifacts/prototype/picture" => (StatusCode::OK, [("content-type", "image/png")], sent),
+                _ => (StatusCode::OK, [("content-type", "application/json")], br#"{"drawn":"drawing","states":[]}"#.to_vec()),
+            }
+        }
+    });
+    let listener = crate::bind(0).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, fleet).await });
+    let app = on(port).await;
+
+    for (path, kind, body) in [
+        ("/api/sessions/artifacts/prototype/picture?session_id=s1&artifact=a1&part=ready.html&revision=2&state=full", "image/png", png.clone()),
+        ("/api/sessions/artifacts/prototype?session_id=s1&artifact=a1&part=ready.html&revision=2", "application/json", br#"{"drawn":"drawing","states":[]}"#.to_vec()),
+    ] {
+        let time = app.rig.now.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut request = axum::http::Request::builder().method(Method::GET).uri(path);
+        for (name, value) in signed(&app.device, "GET", path, time, "") {
+            request = request.header(name, value);
+        }
+        let answer = app.rig.app.clone().oneshot(request.body(axum::body::Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK, "{path}");
+        assert_eq!(answer.headers().get("content-type").and_then(|value| value.to_str().ok()), Some(kind), "{path}");
+        assert_eq!(axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap().to_vec(), body, "{path}");
+    }
+}
+
 #[tokio::test]
 async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_gateway_as_listed() {
     let calls = Seen::default();
