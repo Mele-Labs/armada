@@ -38,6 +38,7 @@ pub const BANNER_BATCH_MS: Integer = Integer("timeouts.bannerBatchMs");
 pub const BUILDS_DIFFER_SECONDS: Seconds = Seconds("timeouts.buildsDifferSeconds");
 pub const MERGE_CLAIM_STALE_MINUTES: Integer = Integer("timeouts.mergeClaimStaleMinutes");
 pub const MERGE_LINE_ROTATE_SECONDS: Seconds = Seconds("timeouts.mergeLineRotateSeconds");
+pub const TURN_STUCK_MINUTES: Integer = Integer("timeouts.turnStuckMinutes");
 
 pub const RUN_LOG_DAYS: Integer = Integer("retention.runLogDays");
 pub const FEATURE_UNUSED_DAYS: Integer = Integer("retention.featureUnusedDays");
@@ -503,6 +504,20 @@ pub(super) const TIMEOUTS: &[Entry] = &[
         description: "How long the stacked merge line rests on one repository before it moves to the next.",
         kind: Kind::Seconds { min: 5, max: 120 },
         shipped: Shipped::Seconds(15),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Ten minutes, and nothing measured it. It is not `timeouts.sessionQuietSeconds`, which is how long
+    // an idle process is kept and says nothing about a turn that went quiet.
+    Entry {
+        key: TURN_STUCK_MINUTES.0,
+        section: Section::Timeouts,
+        title: "Turn counts as stuck",
+        description: "How long a running turn may show nothing before it is called stuck.",
+        kind: Kind::Integer { min: 1, max: 120, unit: "minutes" },
+        shipped: Shipped::Integer(10),
         applies: Applies::Live,
         row: None,
         env: None,

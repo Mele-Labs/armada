@@ -401,12 +401,12 @@
    "group": "Fleet",
    "section": "Timeouts",
    "title": "Turn counts as stuck",
-   "description": "Silence before a running turn is called stuck.",
+   "description": "How long a running turn may show nothing before it is called stuck.",
    "tip": null,
    "kind": {
     "kind": "integer",
     "min": 1,
-    "max": 240,
+    "max": 120,
     "unit": "minutes"
    },
    "default": 10,

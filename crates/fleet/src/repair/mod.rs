@@ -22,7 +22,7 @@ pub(crate) use hosting::REPAIR_LIMIT;
 pub(crate) enum RepairBreak {
     /// It stopped twice with nothing asked, its agent alive.
     Quiet,
-    /// A turn running with nothing heard for `STUCK_AFTER`.
+    /// A turn running with nothing heard for `timeouts.turnStuckMinutes`.
     Hung,
     /// Its process died and Fleet's one restart is spent.
     Died,

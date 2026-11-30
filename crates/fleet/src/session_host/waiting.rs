@@ -682,7 +682,7 @@ where
         let (standing, resting) = if ended || paused {
             (ipc::SessionStanding::Idle, ipc::SessionStanding::Idle)
         } else {
-            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.hosts().stuck_after()), checks_running);
+            let resting = super::standing::beside_the_turn(super::standing::standing(&seen, self.stuck_after()), checks_running);
             let background = attachments.iter().any(|one| one.kind == super::backgrounding::KIND && one.state == ipc::AttachmentState::Standing);
             (super::standing::beside_the_turn(resting, background), resting)
         };
