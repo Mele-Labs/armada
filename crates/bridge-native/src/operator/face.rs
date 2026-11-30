@@ -90,6 +90,9 @@ pub fn feed_kind(kind: OperatorFeedKind) -> (&'static str, Token, &'static str) 
     }
 }
 
+/// A native walk: the chip of its viewer card in a Job's thread and of its row in Needs you.
+pub const WALK_KIND: Kind = kind("Walk", "eye", WALK);
+
 /// A question: an Operator card's chip, and a Job's own question as Needs you draws it on the same card.
 pub const QUESTION: Kind = kind("Question", "message-circle-question-mark", REVIEW);
 
@@ -112,7 +115,7 @@ pub fn kind_of(turn: &OperatorTurnItem) -> Kind {
     let item = &turn.item;
     match (item.source, item.act.as_ref().map(|act| act.kind)) {
         (WaitingSource::Plan, _) => kind("Plan", "list-checks", REVIEW),
-        (WaitingSource::Walk, _) | (_, Some(WaitingActKind::Walk)) => kind("Walk", "eye", WALK),
+        (WaitingSource::Walk, _) | (_, Some(WaitingActKind::Walk)) => WALK_KIND,
         (_, Some(WaitingActKind::ApprovePr)) => kind("Pull request", "git-pull-request", PULL),
         (WaitingSource::Sketch, _) => kind("Sketch", "pencil-ruler", REVIEW),
         (WaitingSource::Document, _) => kind("Document", "file-text", REVIEW),

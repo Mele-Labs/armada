@@ -14,7 +14,7 @@ use crate::look::{token, ActiveLook, Look, Token};
 use crate::titlebar::parts::{glyph, kbd, sans, tip};
 
 /// The card's corners: rounder than a control's, as the native screens draw cards.
-pub(super) fn round(look: &Look) -> Pixels {
+pub(crate) fn round(look: &Look) -> Pixels {
     look.length(token::RADIUS_LG) * 1.5
 }
 

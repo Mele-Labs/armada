@@ -857,6 +857,7 @@ impl JobView {
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
             Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),
+            Extra::Walk(url, _) => return self.walk_card(url, page, look, now, cx),
             Extra::WaitsFor => return self.waits_for_card(&self.shown.clone()?, look, cx),
             Extra::ClaimWaits => return self.claim_waits_card(&self.shown.clone()?, look, cx),
             Extra::Moving => return self.moving_card(&self.shown.clone()?, look, cx),

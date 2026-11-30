@@ -214,7 +214,7 @@ struct ShownWalk {
 }
 
 /// Whether a walk is of a native screen, which Fleet starts in a window of its own, and not of a web page.
-fn is_native(url: &str) -> bool {
+pub(super) fn is_native(url: &str) -> bool {
     url.starts_with(NATIVE_WALK)
 }
 

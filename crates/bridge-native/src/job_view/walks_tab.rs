@@ -30,6 +30,10 @@ pub(super) struct Walked {
     pub(super) stand: Stand,
     /// Where the build of a native walk from the Job's branch stands; none for a web page.
     pub(super) build: Option<WalkBuild>,
+    /// What the Job said the walk shows and what to look at, where it said.
+    pub(super) brief: Option<String>,
+    /// The walk holds takes: he picks one in its window, so its card answers nothing.
+    pub(super) takes: bool,
 }
 
 /// What a walk's row draws and does: the mark with its tooltip, the words, and whether a press opens the walk.
@@ -82,8 +86,13 @@ fn same_walk(one: &str, other: &str) -> bool {
 /// The walks the thread shows, in the order they were first shown. A walk shown again keeps its place and takes the
 /// newest row's title and state.
 pub(super) fn walks_of(rows: &[SessionRow]) -> Vec<Walked> {
+    walks_in(rows.iter())
+}
+
+/// [`walks_of`] over rows a thread holds, with none of them copied.
+pub(super) fn walks_in<'a>(rows: impl Iterator<Item = &'a SessionRow> + Clone) -> Vec<Walked> {
     let approved: Vec<&str> = rows
-        .iter()
+        .clone()
         .filter_map(|row| match row {
             SessionRow::Message { from: SessionVoice::You, text, .. } => approved_address(text),
             _ => None,
@@ -91,13 +100,13 @@ pub(super) fn walks_of(rows: &[SessionRow]) -> Vec<Walked> {
         .collect();
     let mut out: Vec<Walked> = Vec::new();
     for row in rows {
-        let SessionRow::Window { url, title, ended_at, build, .. } = row else { continue };
+        let SessionRow::Window { url, title, ended_at, build, brief, variations, .. } = row else { continue };
         let stand = match ended_at {
             None => Stand::Waits,
             Some(at) if approved.iter().any(|address| same_walk(address, url)) => Stand::Approved(at.clone()),
             Some(at) => Stand::Closed(at.clone()),
         };
-        let walked = Walked { url: url.clone(), title: title.clone(), stand, build: build.clone() };
+        let walked = Walked { url: url.clone(), title: title.clone(), stand, build: build.clone(), brief: brief.clone().filter(|brief| !brief.trim().is_empty()), takes: !variations.is_empty() };
         match out.iter_mut().find(|one| same_walk(&one.url, url)) {
             Some(one) => *one = walked,
             None => out.push(walked),

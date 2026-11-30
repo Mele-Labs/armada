@@ -29,7 +29,7 @@ pub(super) fn option_name(label: &SharedString, cost: Option<&SharedString>) -> 
 }
 
 /// The card's frame: the Operator's hue on its edge, a raised ground, rounded corners. `inset` indents it under a line of the talk.
-pub(super) fn card_frame(id: &str, inset: bool, look: &Look) -> Stateful<Div> {
+pub(crate) fn card_frame(id: &str, inset: bool, look: &Look) -> Stateful<Div> {
     div()
         .id(SharedString::from(format!("card-{id}")))
         .flex_none()
@@ -42,7 +42,7 @@ pub(super) fn card_frame(id: &str, inset: bool, look: &Look) -> Stateful<Div> {
 }
 
 /// The card's head band: its kind chip and its title, with room after them for the chips that name its Jobs.
-pub(super) fn card_head(kind: Kind, title: SharedString, look: &Look) -> Div {
+pub(crate) fn card_head(kind: Kind, title: SharedString, look: &Look) -> Div {
     div()
         .flex()
         .flex_wrap()

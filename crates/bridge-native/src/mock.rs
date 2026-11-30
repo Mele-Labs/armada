@@ -358,12 +358,18 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
     }
     // The Job's native walks that Fleet is building or has built are owed him as they are shown, each with the artifact that
-    // names it; the one whose build failed is not, as Fleet raises no item for it.
+    // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on.
     if scenario == "walk-builds" {
-        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-edit") {
-            for (title, name, text) in [("Walk bar buttons", "walkBarButtons", "Walk the bar buttons"), ("Strip marks", "stripMarks", "Walk the strip marks")] {
+        for (job, walks) in [
+            ("tool-edit", &[("Walk bar buttons", "walkBarButtons", "Walk the bar buttons"), ("Strip marks", "stripMarks", "Walk the strip marks")][..]),
+            ("tool-search", &[("Queue search", "queueSearch", "Walk the queue search")][..]),
+            ("tool-run", &[("Docs check", "docsCheck", "Walk the docs check")][..]),
+            ("tool-read", &[("Router map", "routerMap", "Walk the router map")][..]),
+        ] {
+            let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == job) else { continue };
+            for (title, name, text) in walks {
                 let url = format!("armada://walk/{name}");
-                let artifact = format!(r#"{{"kind":"artifact","target":"{url}","state":"standing","detail":{{"form":"window","title":"{title}","brief":"The bar's buttons stand in one row."}},"since":"2026-11-15T14:25:00Z","changed_at":"2026-11-15T14:25:00Z"}}"#);
+                let artifact = format!(r#"{{"kind":"artifact","target":"{url}","state":"standing","detail":{{"form":"window","title":"{title}","brief":"{WALK_BRIEF}"}},"since":"2026-11-15T14:25:00Z","changed_at":"2026-11-15T14:25:00Z"}}"#);
                 one.attachments.push(ipc::decode::<ipc::Attachment>("walk artifact", artifact.as_bytes()).map_err(|why| why.to_string())?);
                 let item = format!(r#"{{"id":"walk:{url}","text":"{text}","since":"2026-11-15T14:25:00Z","source":"walk","act":{{"kind":"walk","target":"{url}"}}}}"#);
                 one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("walk item", item.as_bytes()).map_err(|why| why.to_string())?);
@@ -924,15 +930,29 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         ready_cards(&mut all)?;
     }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
-    // and one whose build failed, so the Job was told and he was not.
+    // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on: one the Job is
+    // still changing, one built again with his changes, one being built again.
     if scenario == "walk-builds" {
-        if let Some(thread) = all.get_mut("tool-edit") {
-            for (id, title, name, state) in [("win-wb-1", "Walk bar buttons", "walkBarButtons", "building"), ("win-wb-2", "Strip marks", "stripMarks", "ready"), ("win-wb-3", "Toast pile", "toastPile", "failed")] {
-                let wire = format!(
-                    r#"{{"kind":"row","row":{{"kind":"window","id":"{id}","at":"2026-11-15T14:25:00Z","title":"{title}","url":"armada://walk/{name}","build":{{"state":"{state}","commit":"3f9c2ab","at":"2026-11-15T14:26:00Z"}}}}}}"#
-                );
-                thread.items.push(ipc::decode::<ipc::ThreadItem>("walk row", wire.as_bytes()).map_err(|why| why.to_string())?);
-            }
+        let shots = walk_shots();
+        let noted = |on: &str, changing: bool| {
+            let at = (chrono::Local::now().date_naive().and_hms_opt(14, 2, 0).and_then(|at| at.and_local_timezone(chrono::Local).single())).map_or_else(|| "2026-11-15T14:02:00Z".to_string(), |at| at.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            format!(r#","noted":{{"at":"{at}","on":"{on}","changing":{changing}}}"#)
+        };
+        let walks: [(&str, &str, &str, &str, &str, String, &str); 6] = [
+            ("tool-edit", "win-wb-1", "Walk bar buttons", "walkBarButtons", "building", String::new(), ""),
+            ("tool-edit", "win-wb-2", "Strip marks", "stripMarks", "ready", String::new(), shots.as_str()),
+            ("tool-edit", "win-wb-3", "Toast pile", "toastPile", "failed", String::new(), ""),
+            ("tool-search", "win-wq-1", "Queue search", "queueSearch", "ready", noted("3f9c2ab", true), shots.as_str()),
+            ("tool-run", "win-dc-1", "Docs check", "docsCheck", "ready", noted("1a2b3c4", false), shots.as_str()),
+            ("tool-read", "win-rm-1", "Router map", "routerMap", "building", noted("1a2b3c4", false), ""),
+        ];
+        for (job, id, title, name, state, noted, shots) in walks {
+            let Some(thread) = all.get_mut(job) else { continue };
+            let shots = if shots.is_empty() { String::new() } else { format!(r#","shots":{shots}"#) };
+            let wire = format!(
+                r#"{{"kind":"row","row":{{"kind":"window","id":"{id}","at":"2026-11-15T14:25:00Z","title":"{title}","url":"armada://walk/{name}","brief":"{WALK_BRIEF}","build":{{"state":"{state}","commit":"3f9c2ab","at":"2026-11-15T14:26:00Z"{noted}{shots}}}}}}}"#
+            );
+            thread.items.push(ipc::decode::<ipc::ThreadItem>("walk row", wire.as_bytes()).map_err(|why| why.to_string())?);
         }
     }
     // The build to try was offered as long ago as its ask has waited.
@@ -956,6 +976,17 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         all.insert("mock-03".to_string(), empty);
     }
     Ok(all)
+}
+
+/// What the Job says of every walk of the `walk-builds` scenario.
+const WALK_BRIEF: &str = "The bar's buttons stand in one row. Look at the spacing between them and at the focus ring.";
+
+/// A picture of each step of a walk, as Fleet's headless play of it leaves them, with the words the walk's bar had: a JSON list,
+/// the paths absolute on this Mac.
+fn walk_shots() -> String {
+    let says = ["Open the Jobs list", "Press a Job that is building", "Its walk waits behind the thread", "Open the walk card", "Step through the pictures", "Ship it from the card"];
+    let listed: Vec<String> = says.iter().enumerate().map(|(n, say)| format!(r#"{{"say":"{say}","picture":"{}/fixtures/walk-shots/step-{:02}.png"}}"#, env!("CARGO_MANIFEST_DIR"), n + 1)).collect();
+    format!("[{}]", listed.join(","))
 }
 
 /// The tip a card of the `ready-to-try` scenario is offered at: forty hexadecimal digits, one per branch.
