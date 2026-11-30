@@ -89,3 +89,68 @@ fn a_store_at_version_forty_four_migrates_forward_to_port_claims() {
         Some(claim)
     );
 }
+
+const FROM_SAVED: &str = "limit_changes_from_saved.table";
+
+/// A current file with `from_saved`'s migration taken off the record, and the
+/// column dropped too unless `keep_column`.
+fn without_from_saved_recorded(dir: &TempDir, keep_column: bool) {
+    drop(Store::open(&dir.db()).expect("a fresh store"));
+    let conn = Connection::open(dir.db()).expect("the file");
+    conn.execute("DELETE FROM armada_migrations WHERE name = ?1", (FROM_SAVED,))
+        .expect("the record removed");
+    if !keep_column {
+        conn.execute_batch("ALTER TABLE limit_changes DROP COLUMN from_saved")
+            .expect("the column dropped");
+    }
+}
+
+fn has_from_saved(store: &Store) -> bool {
+    store
+        .conn
+        .query_row(
+            "SELECT count(*) FROM pragma_table_info('limit_changes') WHERE name = 'from_saved'",
+            [],
+            |row| row.get::<_, i64>(0),
+        )
+        .expect("the columns")
+        == 1
+}
+
+/// The vitals migration briefly made `from_saved` itself, so a file that ran
+/// it has the column without the migration that adds it on record.
+#[test]
+fn a_store_that_already_has_from_saved_opens_and_records_its_migration() {
+    let dir = TempDir::new();
+    without_from_saved_recorded(&dir, true);
+
+    let store = Store::open(&dir.db()).expect("the column already there is not a refusal");
+    assert!(has_from_saved(&store));
+    assert_eq!(recorded_version(&store), KNOWN_SCHEMA_VERSION.to_string());
+}
+
+#[test]
+fn a_store_without_from_saved_still_gets_it() {
+    let dir = TempDir::new();
+    without_from_saved_recorded(&dir, false);
+
+    let store = Store::open(&dir.db()).expect("the column is added");
+    assert!(has_from_saved(&store));
+    assert_eq!(recorded_version(&store), KNOWN_SCHEMA_VERSION.to_string());
+}
+
+#[test]
+fn only_a_migration_of_nothing_but_added_columns_is_read_as_one() {
+    use crate::migrations::added_columns;
+    let pair = |t: &str, c: &str| (t.to_string(), c.to_string());
+    assert_eq!(
+        added_columns("-- why\nALTER TABLE t ADD COLUMN a INTEGER;\nalter table \"u\" add b TEXT;"),
+        Some(vec![pair("t", "a"), pair("u", "b")])
+    );
+    assert_eq!(
+        added_columns("ALTER TABLE t ADD COLUMN a INTEGER; CREATE TABLE v (x INTEGER);"),
+        None
+    );
+    assert_eq!(added_columns("ALTER TABLE t RENAME COLUMN a TO b;"), None);
+    assert_eq!(added_columns("-- nothing"), None);
+}
