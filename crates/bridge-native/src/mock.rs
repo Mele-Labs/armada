@@ -439,6 +439,8 @@ pub const SUB_PROJECT_GOAL: &str = "sub-project-goal";
 /// The walk's sub project: its id, its goal, its orchestrator and the two Jobs he picked.
 const SUB_ID: &str = "mock-sub-goal";
 pub const SUB_GOAL: &str = "Bridge draws its thread rows from Fleet";
+/// What VoiceOver and a walk call the sub project's head card: its goal, then Orchestrator.
+pub const SUB_HEAD: &str = "Bridge draws its thread rows from Fleet, Orchestrator";
 const SUB_ORCHESTRATOR: &str = "mock-04";
 const SUB_JOBS: [&str; 2] = ["mock-02", "mock-03"];
 

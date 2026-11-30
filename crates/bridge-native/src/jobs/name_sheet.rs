@@ -1,10 +1,12 @@
 //! Start a sub project: the sheet the row menu's Start a sub project (⇧S) opens, centred over the window on a scrim as Quick
 //! dispatch's is. A header band names it; one compact row each for the Jobs selected or the row alone; one box, Goal, in his
-//! words, which names the sub project too; the features those Jobs write to now; and Start it. Turn into orchestrator (⇧O)
-//! opens the same sheet for one running Job. Esc or a press on the scrim leaves. A refusal is said in the sheet.
+//! words over several lines, which names the sub project too; the features those Jobs write to now; and Start it. ↵ adds a
+//! line and ⌘↵ starts it. Turn into orchestrator (⇧O) opens the same sheet for one running Job. Esc or a press on the scrim
+//! leaves. A refusal is said in the sheet.
 
 use super::*;
 use crate::titlebar::parts::{kbd, Btn, Weight};
+use gpui_component::input::{Textarea, TextareaState};
 
 /// The draft's place, so a goal typed and left is there when the sheet opens again.
 const KEEP: &str = "jobs:sub-project-goal";
@@ -46,7 +48,7 @@ impl For {
 pub(crate) struct NameSheet {
     list: gpui::WeakEntity<JobsList>,
     purpose: For,
-    field: Entity<InputState>,
+    field: Entity<TextareaState>,
     frame: FocusHandle,
     refused: Option<SharedString>,
     sending: bool,
@@ -57,7 +59,8 @@ impl gpui::EventEmitter<DismissEvent> for NameSheet {}
 
 impl NameSheet {
     pub(super) fn new(list: gpui::WeakEntity<JobsList>, purpose: For, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let field = cx.new(|cx| InputState::new(window, cx).placeholder("Goal"));
+        // Four lines tall, growing to eight, then it scrolls.
+        let field = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 8).placeholder("Goal"));
         let keep = purpose.keep();
         if let Some(kept) = crate::drafts::kept(&keep, cx) {
             field.update(cx, |input, cx| input.set_value(kept, window, cx));
@@ -70,7 +73,8 @@ impl NameSheet {
                     cx.notify();
                 }
             }
-            InputEvent::PressEnter { .. } => this.start(window, cx),
+            // ↵ adds a line; ⌘↵ starts it.
+            InputEvent::PressEnter { secondary: true, .. } => this.start(window, cx),
             _ => {}
         });
         // Esc leaves before the text box can take it.
@@ -103,7 +107,7 @@ impl NameSheet {
         self.field.update(cx, |input, cx| input.set_value(goal.to_string(), window, cx));
     }
 
-    /// Enter or Start it: Fleet keeps the sub project and the sheet goes, or says why not and stays.
+    /// ⌘↵ or Start it: Fleet keeps the sub project and the sheet goes, or says why not and stays.
     pub(super) fn start(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.sending {
             return;
@@ -165,18 +169,18 @@ impl Render for NameSheet {
             div()
                 .id("sub-project-goal")
                 .flex_none()
-                .h(look.length(token::H_CONTROL))
+                .py(look.length(token::SPACE_2))
                 .px(look.length(token::SPACE_3))
                 .flex()
-                .items_center()
+                .items_start()
                 .gap(look.length(token::SPACE_2))
                 .rounded(look.length(token::RADIUS_MD))
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(if focused { accent } else { look.color(token::BORDER_DEFAULT) })
                 .bg(look.color(token::BG_SUNKEN))
                 .text_size(look.length(token::TEXT_SM))
-                .child(svg().path(icon_path(glyph_of_sheet)).flex_none().size(glyph).text_color(look.color(token::FG_SUBTLE)))
-                .child(div().flex_1().min_w_0().key_context(crate::keymap::TEXT_BOX).child(Input::new(&self.field).appearance(false))),
+                .child(svg().path(icon_path(glyph_of_sheet)).flex_none().mt(look.length(token::SPACE_2)).size(glyph).text_color(look.color(token::FG_SUBTLE)))
+                .child(div().flex_1().min_w_0().key_context(crate::keymap::TEXT_BOX).child(Textarea::new(&self.field).appearance(false).bordered(false))),
             Role::TextInput,
             "Goal",
         );
@@ -220,7 +224,7 @@ impl Render for NameSheet {
             .pending(self.sending)
             .draw(look, cx)
             .on_click(cx.listener(|this, _, window, cx| this.start(window, cx)))
-            .child(kbd("\u{21a9}", look));
+            .child(kbd(crate::keymap::shown("send_message"), look));
         let foot = div()
             .flex_none()
             .flex()

@@ -777,8 +777,13 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Typed(text) => {
             for ch in text.chars() {
-                let key = if ch == ' ' { "space".to_string() } else { ch.to_string() };
-                let keystroke = Keystroke { modifiers: Modifiers::default(), key, key_char: Some(ch.to_string()) };
+                // A line break is ↵, as a person starts a new line.
+                let (key, key_char) = match ch {
+                    ' ' => ("space".to_string(), Some(ch.to_string())),
+                    '\n' => ("enter".to_string(), None),
+                    _ => (ch.to_string(), Some(ch.to_string())),
+                };
+                let keystroke = Keystroke { modifiers: Modifiers::default(), key, key_char };
                 window.dispatch_keystroke(keystroke, cx);
             }
             Ok(())

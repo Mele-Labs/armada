@@ -265,8 +265,19 @@ struct Row {
     aside: Option<SharedString>,
     /// The Job is drawn above already, under another heading: the keys pass this row by.
     again: bool,
-    /// The first row under a sub project's heading: the Job that coordinates it, marked with `tower-control`.
-    orchestrator: bool,
+    /// The Job that coordinates a sub project, drawn as the sub project's head: a card in place of its heading.
+    orchestrator: Option<Heads>,
+}
+
+/// What a sub project's head card draws beyond its orchestrator's row.
+#[derive(Clone, Debug, PartialEq)]
+struct Heads {
+    /// The sub project, by id: a press on the card opens its board.
+    sub: String,
+    /// His goal, the card's first line.
+    goal: SharedString,
+    /// The orchestrator asks him Goal met? now.
+    asks: bool,
 }
 
 /// A parent's sub-Jobs as its row knows them.
@@ -1047,7 +1058,7 @@ fn lines_led(
         ending: None,
         aside: None,
         again: false,
-        orchestrator: false,
+        orchestrator: None,
     };
     fn under<'a>(
         parent: &str,
@@ -1065,21 +1076,28 @@ fn lines_led(
             under(child.id.as_str(), depth + 1, &on, held, row_of, lines);
         }
     }
-    // Each sub project of the listed Jobs heads them on top, in every grouping, under its goal: its orchestrator first, then
-    // its Jobs nested under it, as sub-Jobs are, and each still in its own group below. One with no Job listed is not drawn,
-    // nor one his Agree folded away.
+    // Each sub project of the listed Jobs heads them on top, in every grouping: its orchestrator's card, else a heading of its
+    // goal, then its Jobs nested under it, as sub-Jobs are, and each still in its own group below. One with no Job listed is
+    // not drawn, nor one his Agree folded away.
     let mut lines = Vec::new();
     for sub in leads.subs.iter().filter(|sub| sub.ended_at.is_none()) {
-        let members = leads.members(sub, &shown);
         let orchestrator = leads::orchestrator_of(sub, &shown);
+        let members: Vec<_> = leads.members(sub, &shown).into_iter().filter(|(job, _)| !orchestrator.is_some_and(|one| one.id == job.id)).collect();
         if members.is_empty() && orchestrator.is_none() {
             continue;
         }
-        lines.push(Line::Group(Head { name: leads::heading_of(sub), count: members.len(), stand: None, lead: Some(leads::Lead::SubProject { id: sub.id.clone() }) }));
-        if let Some(job) = orchestrator {
-            let mut row = row_of(job, 1, &[], members.is_empty());
-            row.orchestrator = true;
-            lines.push(Line::Job(row));
+        match orchestrator {
+            Some(job) => {
+                let mut row = row_of(job, 0, &[], true);
+                let asks = leads::asks_goal_met(sub, job);
+                if asks {
+                    // The Goal met? chip says what it asks, so the card's second line says what it is doing.
+                    row.now = leads::doing_of(job).map(Into::into);
+                }
+                row.orchestrator = Some(Heads { sub: sub.id.clone(), goal: leads::heading_of(sub), asks });
+                lines.push(Line::Job(row));
+            }
+            None => lines.push(Line::Group(Head { name: leads::heading_of(sub), count: members.len(), stand: None, lead: Some(leads::Lead::SubProject { id: sub.id.clone() }) })),
         }
         let held: Vec<&SessionRecord> = members.iter().map(|(job, _)| *job).collect();
         let roots: Vec<&SessionRecord> = held.iter().copied().filter(|job| !starter_of(job).is_some_and(|id| held.iter().any(|one| one.id.as_str() == id))).collect();
@@ -1140,7 +1158,7 @@ fn lines_led(
                 ending: None,
                 aside: None,
                 again: false,
-                orchestrator: false,
+                orchestrator: None,
             }));
         }
         let listed = |id: &str| held.iter().any(|job| job.id.as_str() == id);
@@ -1172,7 +1190,7 @@ fn lines_led(
 /// The key of the No feature heading, by feature and by area.
 const NO_FEATURE: &str = "no-feature";
 
-/// The registry's mark for a sub project's orchestrator, on its row and on its board, and what its tooltip says.
+/// The registry's mark for a sub project's orchestrator, on its head card and on its board, and what its tooltip says.
 pub(crate) const ORCHESTRATOR_GLYPH: &str = "tower-control";
 pub(crate) const ORCHESTRATOR_SAID: &str = "Orchestrator: it coordinates this sub project";
 
@@ -1190,7 +1208,8 @@ fn fold_lines(lines: Vec<Line>, folds: &Folds) -> Vec<Line> {
         };
         let below = lines[at + 1..].iter().take_while(|line| matches!(line, Line::Job(down) if down.depth > row.depth)).count();
         at += 1;
-        if row.place || row.queued.is_some() || below == 0 {
+        // A sub project's head card never folds: the Jobs under it are its sub project's, not its own.
+        if row.place || row.queued.is_some() || row.orchestrator.is_some() || below == 0 {
             out.push(Line::Job(row.clone()));
             continue;
         }
@@ -2456,7 +2475,7 @@ impl JobsList {
         for line in &self.lines {
             match line {
                 Line::Group(_) | Line::Asleep(_) => section += 1,
-                Line::Job(row) if !row.place && row.depth == 0 && !row.ended && row.queued.is_none() => held.push((section, row)),
+                Line::Job(row) if !row.place && row.depth == 0 && !row.ended && row.queued.is_none() && row.orchestrator.is_none() => held.push((section, row)),
                 Line::Job(_) => {}
             }
         }
@@ -2478,7 +2497,7 @@ impl JobsList {
     fn shove(&mut self, by: isize, cx: &mut Context<Self>) {
         let Some(id) = self.focused.clone() else { return };
         let Some(row) = self.rows().find(|row| row.id == id).cloned() else { return };
-        if row.depth > 0 || row.ended || row.queued.is_some() {
+        if row.depth > 0 || row.ended || row.queued.is_some() || row.orchestrator.is_some() {
             return;
         }
         let peers = self.peers_of(&id);
@@ -2900,6 +2919,11 @@ impl JobsList {
             entries.extend(Self::fold_entries(row_folded, all_unfold));
         }
         entries.extend(self.view.entries());
+        // A sub project's head card: ↵ opens its orchestrator, so its board is first here, the keys' way to it.
+        let board = row.orchestrator.as_ref().map(|heads| leads::Lead::SubProject { id: heads.sub.clone() });
+        if board.is_some() {
+            entries.splice(0..0, [Entry::Act { id: "board", label: "Open the board".into(), icon: Some("boxes"), danger: false }, Entry::Rule]);
+        }
         let menu = cx.new(|cx| Dropdown::new("Job", entries, at, Anchor::TopLeft, from_keys, cx).at_point(window, cx));
         let job = id.clone();
         let title = row.title.clone();
@@ -2933,6 +2957,11 @@ impl JobsList {
                 "orchestrate" => {
                     let job = job.clone();
                     cx.defer_in(window, move |this, window, cx| this.open_goal_sheet(job, window, cx));
+                }
+                "board" => {
+                    if let Some(lead) = board.clone() {
+                        cx.defer_in(window, move |this, window, cx| this.open_board(lead, window, cx));
+                    }
                 }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
@@ -3230,6 +3259,9 @@ impl JobsList {
     fn render_job(&self, at: usize, row: &Row, cx: &mut Context<Self>) -> gpui::AnyElement {
         if let Some(idea) = row.queued.clone() {
             return self.render_queued(at, row, &idea, cx);
+        }
+        if let Some(heads) = row.orchestrator.clone() {
+            return self.render_head(at, row, &heads, cx);
         }
         let look = cx.look();
         let view = self.view;
@@ -3603,17 +3635,6 @@ impl JobsList {
                             .flex_none()
                             .child(svg().path(icon_path("link")).size(mark_glyph).text_color(look.color(token::FG_SUBTLE)))
                             .tooltip(tip(said))
-                    }))
-                    .children(row.orchestrator.then(|| {
-                        labelled(
-                            div()
-                                .id(SharedString::from(format!("orchestrator-{}", row.id)))
-                                .flex_none()
-                                .child(svg().path(icon_path(ORCHESTRATOR_GLYPH)).size(mark_glyph).text_color(look.color(token::ACCENT)))
-                                .tooltip(tip(ORCHESTRATOR_SAID.into())),
-                            Role::Image,
-                            ORCHESTRATOR_SAID,
-                        )
                     }))
                     .child(
                         div()

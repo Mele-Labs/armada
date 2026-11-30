@@ -137,6 +137,17 @@ pub(super) fn goal_met_of<'a>(sub: &ipc::SubProject, jobs: &'a [SessionRecord]) 
     })
 }
 
+/// Whether a sub project's orchestrator asks him Goal met? now.
+pub(super) fn asks_goal_met(sub: &ipc::SubProject, orchestrator: &SessionRecord) -> bool {
+    orchestrator.waiting_for.iter().any(|item| item.source == WaitingSource::GoalMet && item.goal_met.as_ref().is_some_and(|met| met.sub_project == sub.id))
+}
+
+/// What an orchestrator is doing, past what it asks him: what it says it is doing, else what it has done so far.
+pub(super) fn doing_of(job: &SessionRecord) -> Option<String> {
+    let line = job.activity.as_ref().and_then(|activity| activity.now.clone().or_else(|| activity.said.clone())).or_else(|| job.so_far.clone())?;
+    Some(crate::job_view::plain_of(&line)).filter(|line| !line.is_empty())
+}
+
 /// The muted line of a joined row: the feature that brought it in.
 pub(super) fn joined(title: &str) -> SharedString {
     format!("Joined: it writes to {title}").into()
@@ -263,6 +274,119 @@ impl JobsList {
             None => line,
         };
         labelled(line, Role::Heading, name).into_any_element()
+    }
+
+    /// A sub project's head where its orchestrator is listed: a card in the accent's tint with a hairline all round. The tower
+    /// and his goal; Orchestrator and what it is doing; its state, and Goal met? in amber while it asks. The keys reach it as a
+    /// row, ↵ opens the orchestrator and a right press opens its menu; a press opens the sub project's board.
+    pub(super) fn render_head(&self, at: usize, row: &Row, heads: &Heads, cx: &mut Context<Self>) -> gpui::AnyElement {
+        let look = cx.look();
+        let tip = crate::titlebar::parts::tip;
+        let accent = look.color(token::ACCENT);
+        let small = look.length(token::SPACE_3);
+        let focused = self.focused.as_ref() == Some(&row.id) && !row.again;
+        let lit = focused || self.opened.as_ref() == Some(&row.id) || self.selected.contains(&row.id);
+        let chip = |id: String, hue: gpui::Hsla, glyph: Option<&'static str>, said: SharedString, tooltip: SharedString| {
+            labelled(
+                div()
+                    .id(SharedString::from(id))
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .h(look.length(token::H_BADGE))
+                    .px(look.length(token::SPACE_2))
+                    .rounded(look.length(token::RADIUS_SM))
+                    .bg(hue.opacity(HULL * 2.))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(hue)
+                    .children(glyph.map(|glyph| svg().path(icon_path(glyph)).flex_none().size(small).text_color(hue)))
+                    .child(said.clone())
+                    .tooltip(tip(tooltip)),
+                Role::Status,
+                said,
+            )
+        };
+        let state = match row.mark {
+            _ if row.paused => Some(("circle-pause", SharedString::from("Paused"), token::FG_MUTED)),
+            Some(mark) => {
+                let (glyph, said) = glyph_of(mark.state, row.pr.as_deref());
+                Some((glyph, said, hue_of(mark.state)))
+            }
+            None => None,
+        };
+        let state = state.map(|(glyph, said, hue)| chip(format!("head-state-{}", row.id), look.color(hue), Some(glyph), said.clone(), said));
+        let asks = heads.asks.then(|| chip(format!("head-goal-met-{}", row.id), look.color(token::STATUS_AWAITING_REVIEW), None, "Goal met?".into(), "Waits on you: Goal met?".into()));
+        let tower = labelled(
+            div().id(SharedString::from(format!("orchestrator-{}", row.id))).flex_none().child(svg().path(icon_path(ORCHESTRATOR_GLYPH)).size(look.length(token::SPACE_4)).text_color(accent)).tooltip(crate::titlebar::parts::tip(ORCHESTRATOR_SAID)),
+            Role::Image,
+            ORCHESTRATOR_SAID,
+        );
+        let store = Rc::clone(&self.bounds);
+        let kept = row.id.clone();
+        let (pressed, menu_on) = (row.id.clone(), row.id.clone());
+        let lead = Lead::SubProject { id: heads.sub.clone() };
+        let ground = look.color(if lit { token::ACCENT_MUTED } else { token::ACCENT_FAINT });
+        let hovered = look.color(token::ACCENT_MUTED);
+        let card = div()
+            .id(SharedString::from(format!("head-{}", row.id)))
+            .relative()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .py(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(accent)
+            .bg(ground)
+            .cursor_pointer()
+            .hover(move |style| style.bg(hovered))
+            .when(!row.again, |card| card.child(canvas(move |bounds, _, _| { store.borrow_mut().insert(kept, bounds); }, |_, _, _, _| {}).absolute().top_0().left_0().size_full()))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(tower)
+                    .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight::SEMIBOLD).text_color(look.color(token::FG_DEFAULT)).child(heads.goal.clone())),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(accent).child("Orchestrator"))
+                    .children(row.now.clone().map(|now| div().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(now))),
+            )
+            .when(state.is_some() || asks.is_some(), |card| card.child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_1)).children(state).children(asks)))
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
+                this.focused = Some(menu_on.clone());
+                this.open_menu(menu_on.clone(), event.position, false, window, cx);
+            }))
+            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                this.focused = Some(pressed.clone());
+                window.focus(&this.focus, cx);
+                let keys = event.modifiers();
+                // ⌘ and ⇧ pick, as on a row; a plain press opens the board, as the heading's did.
+                if keys.platform {
+                    this.toggle_selected(&pressed, cx);
+                } else if keys.shift {
+                    this.select_range(&pressed, cx);
+                } else {
+                    this.clear_selection(cx);
+                    this.anchor = Some(pressed.clone());
+                    this.open_board(lead.clone(), window, cx);
+                }
+                cx.notify();
+            }));
+        let name: SharedString = format!("{}, Orchestrator", heads.goal).into();
+        div().flex_none().flex().when(at > 0, |line| line.mt(look.length(token::SPACE_4))).child(labelled(card, Role::Row, name)).into_any_element()
     }
 }
 
@@ -489,6 +613,15 @@ impl JobsList {
         })
     }
 
+    /// Where the keys stand for a heading: a sub project's head card, by its orchestrator's id, else the heading itself.
+    fn stop_of(&self, lead: &Lead) -> Option<SharedString> {
+        let card = self.lines.iter().find_map(|line| match (line, lead) {
+            (Line::Job(row), Lead::SubProject { id }) if row.orchestrator.as_ref().is_some_and(|heads| heads.sub == *id) => Some(row.id.clone()),
+            _ => None,
+        });
+        card.or_else(|| lead.stop())
+    }
+
     /// The board standing in the right column, where no Job was opened since it opened.
     pub(crate) fn board(&self) -> Option<Entity<board::LeadBoard>> {
         self.board.as_ref().filter(|(_, at)| *at == self.picks).map(|(board, _)| board.clone())
@@ -496,11 +629,12 @@ impl JobsList {
 
     /// Open a feature's or a sub project's board where a Job opens, with the keys on it and its heading under the list's keys.
     pub(super) fn open_board(&mut self, lead: Lead, window: &mut Window, cx: &mut Context<Self>) {
-        self.focused = lead.stop();
+        self.focused = self.stop_of(&lead);
         self.card = None;
         let me = cx.entity();
         let title = self.lines.iter().find_map(|line| match line {
             Line::Group(head) if head.lead.as_ref() == Some(&lead) => Some(head.name.clone()),
+            Line::Job(row) => row.orchestrator.as_ref().filter(|heads| matches!(&lead, Lead::SubProject { id } if *id == heads.sub)).map(|heads| heads.goal.clone()),
             _ => None,
         });
         let board = cx.new(|cx| board::LeadBoard::new(&me, lead, title.unwrap_or_default(), cx));
