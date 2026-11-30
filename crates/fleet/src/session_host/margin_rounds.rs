@@ -70,7 +70,7 @@ pub(crate) fn thread_of(kept: &KeptMarginThread) -> MarginThread {
     MarginThread {
         id: kept.id.clone(),
         document: kept.document.clone(),
-        anchor: MarginAnchor { quote: kept.quote.clone(), block: kept.block.clone(), section: kept.section.clone() },
+        anchor: MarginAnchor { quote: kept.quote.clone(), block: kept.block.clone(), section: kept.section.clone(), plan: None },
         messages: kept
             .messages
             .iter()
