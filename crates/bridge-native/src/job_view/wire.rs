@@ -81,6 +81,12 @@ impl JobView {
         if self.fleet.is_none() {
             #[cfg(test)]
             self.mock_posted.push((path.clone(), body.clone().unwrap_or_default()));
+            #[cfg(test)]
+            if let Some((_, why)) = self.mock_refusing.iter().find(|(needle, _)| body.as_deref().is_some_and(|body| body.contains(needle.as_str()))) {
+                let why = why.clone();
+                done(self, Err(why), window, cx);
+                return;
+            }
             if let (Some(id), Some(body)) = (self.shown.clone(), body.as_deref()) {
                 self.mock_keep(&id, &path, body, cx);
             }
