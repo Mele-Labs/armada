@@ -99,7 +99,9 @@ where
         let projects = self.projects_held();
         let written = self.pieces_written(&served, &projects, RULES);
         let running: Vec<&Lifecycle> = lifecycles.running().collect();
-        Ok(Rules::applying_to(served.manifest().id(), &projects, &running, written))
+        let tools = self.review_tools_resolved(served.root());
+        let tools: Vec<&str> = tools.defs.iter().map(|def| def.id.as_str()).collect();
+        Ok(Rules::applying_with_tools(served.manifest().id(), &projects, &running, Some(&tools), written))
     }
 
     /// The autonomy defaults that apply to one repository: Kit's and the repository's own, and those
@@ -148,7 +150,9 @@ where
 
         let written = self.pieces_written(&served, &projects, RULES);
         let running: Vec<&Lifecycle> = lifecycles.running().collect();
-        let rules = Rules::applying_to(id, &projects, &running, written.clone());
+        let tools = self.review_tools_resolved(served.root());
+        let tools: Vec<&str> = tools.defs.iter().map(|def| def.id.as_str()).collect();
+        let rules = Rules::applying_with_tools(id, &projects, &running, Some(&tools), written.clone());
         for file in rules.files().iter().filter(|file| file.overridden_by().is_none()) {
             pieces.push(KeptPiece {
                 kind: PieceKind::Rule,

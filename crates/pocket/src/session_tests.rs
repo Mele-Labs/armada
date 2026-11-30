@@ -440,6 +440,15 @@ async fn dispatch_starts_a_session_on_the_manifest_the_label_maps_to() {
 }
 
 #[tokio::test]
+async fn a_dispatch_starts_its_job_on_the_mode_model_and_effort_the_phone_picked() {
+    let (app, seen) = rig().await;
+    let (status, body) = send(&app, Method::POST, "/api/sessions", r#"{"text":"Fix the thing","repository":"notes","model":"sonnet","effort":"high","mode":"plan"}"#).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0], ("/sessions/start".to_string(), r#"{"manifest_id":"m2","model":"sonnet","effort":"high","mode":"plan","request":"Fix the thing","project":"shop"}"#.to_string()));
+}
+
+#[tokio::test]
 async fn a_screenshot_past_two_megabytes_reaches_the_job_from_dispatch_and_from_its_message_box() {
     let (app, seen) = rig().await;
     // A phone screenshot in base64 runs past axum's 2 MB default.

@@ -559,6 +559,7 @@ where
     pub(crate) async fn review_run_moved(&self, run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) {
         let _ = self.store().lock().await.keep_review_run(&row_of(run, label, bay));
         self.publish(ipc::Event::ReviewRunChanged { run: run.clone() });
+        self.check_sets_drawn_for(run).await;
     }
 
     /// Rows the store says are going that no task of this process holds died with the process
@@ -605,6 +606,7 @@ where
         run.finished_at = Some(self.clock().now().as_str().to_string());
         self.review_run_moved(&run, &plan.label, None).await;
         self.review_going().lock().await.remove(&key);
+        self.check_sets_settled_by(&run).await;
     }
 
     /// The answer and what it cost, or why there is none and what was spent anyway.

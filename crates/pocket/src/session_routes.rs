@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use ipc::{
     AnswerSessionAsk, ForkFrom, CallAnswer, DispatchJob, DispatchKind, DispatchMessage, DispatchOn, DispatchThen, JobDispatched,
     ManifestId, ManifestSummary, QuestionAnswer, Queued, SendSessionMessage, SessionList, SessionOrigin, SessionRecord,
-    SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
+    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -212,6 +212,13 @@ struct Dispatching {
     /// The pictures and files sent with the words, which go with them as the Job's first message.
     #[serde(default)]
     attachments: Vec<SessionUpload>,
+    /// What the Job's first turn runs on, as the phone's composer picked it; absent, the Mac's own default.
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
+    #[serde(default)]
+    mode: Option<SessionMode>,
 }
 
 pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
@@ -235,6 +242,9 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     let start = StartSession {
         request: Some(dispatching.text.clone()),
         project: Some(project),
+        model: dispatching.model,
+        effort: dispatching.effort,
+        mode: dispatching.mode,
         ..starting(manifest.id.clone())
     };
     let record = match started(&gateway, &start).await {

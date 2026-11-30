@@ -180,6 +180,7 @@ enum ActText<'a> {
     Tell { tell_agent: TellText<'a> },
     Command { run_command: CommandText<'a> },
     Agent { run_agent: AgentText<'a> },
+    ReviewTools { run_review_tools: ReviewToolsText<'a> },
 }
 
 #[derive(Serialize)]
@@ -250,6 +251,29 @@ struct AgentText<'a> {
 }
 
 #[derive(Serialize)]
+struct ReviewToolsText<'a> {
+    tools: Vec<ReviewToolText<'a>>,
+}
+
+/// A tool nothing narrows is its bare id, as the file reads it.
+#[derive(Serialize)]
+#[serde(untagged)]
+enum ReviewToolText<'a> {
+    Bare(&'a str),
+    Narrowed { id: &'a str, only: NarrowingText<'a> },
+}
+
+#[derive(Serialize)]
+struct NarrowingText<'a> {
+    #[serde(rename = "workflow", skip_serializing_if = "<[String]>::is_empty")]
+    workflows: &'a [String],
+    #[serde(rename = "files", skip_serializing_if = "<[String]>::is_empty")]
+    paths: &'a [String],
+    #[serde(rename = "feature", skip_serializing_if = "<[String]>::is_empty")]
+    features: &'a [String],
+}
+
+#[derive(Serialize)]
 struct FailureText<'a> {
     retries: u8,
     then: &'a str,
@@ -284,6 +308,20 @@ fn act_of(act: &RuleAct) -> ActText<'_> {
         RuleAct::RunCommand { command } => ActText::Command { run_command: CommandText { command } },
         RuleAct::RunSkill { skill } => ActText::Agent { run_agent: AgentText { skill: Some(skill), drone: None } },
         RuleAct::RunDrone { prompt } => ActText::Agent { run_agent: AgentText { skill: None, drone: Some(prompt) } },
+        RuleAct::RunReviewTools { tools } => ActText::ReviewTools {
+            run_review_tools: ReviewToolsText {
+                tools: tools
+                    .iter()
+                    .map(|tool| match tool.only.is_empty() {
+                        true => ReviewToolText::Bare(&tool.id),
+                        false => ReviewToolText::Narrowed {
+                            id: &tool.id,
+                            only: NarrowingText { workflows: &tool.only.workflows, paths: &tool.only.paths, features: &tool.only.features },
+                        },
+                    })
+                    .collect(),
+            },
+        },
     }
 }
 

@@ -1,17 +1,17 @@
 // Dispatch: a line of text, the pictures and files attached, and a repository, sent to the Mac that serves that
 // repository. With more than one Mac paired, each repository names its Mac.
 
-import { type ClipboardEvent, useEffect, useRef, useState } from "react";
-import { Paperclip } from "lucide-react";
-import { AttachmentTray } from "./kit/components/compositions/SessionComposer/AttachmentTray";
-import type { ComposerFile } from "./kit/components/compositions/SessionComposer/SessionComposer";
-import { Button } from "./kit/components/primitives/Button/Button";
-import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
+import { useEffect, useState } from "react";
+import {
+  type ComposerMode,
+  SessionComposer,
+} from "./kit/components/compositions/SessionComposer/SessionComposer";
 import { forgetKept } from "./kit/components/keep";
 
 import { call, getJson, refusal } from "./client";
 import { loadLists, start, useFleet } from "./fleet";
 import type { DispatchBody, RepositoriesBody } from "./gateway";
+import { effortsOf, useModels } from "./Job";
 import type { Machine } from "./machines";
 import { go } from "./router";
 import { Band, Trouble } from "./ui";
@@ -23,42 +23,18 @@ type Choice = {
 };
 
 const KEEP = "pocket:dispatch";
-const NOTHING_DRAWN: readonly never[] = [];
+const NONE: readonly never[] = [];
+const NOBODY = () => undefined;
 
 export function Dispatch() {
   const fleet = useFleet();
   const [choices, setChoices] = useState<Choice[]>([]);
   const [picked, setPicked] = useState<Choice | undefined>(undefined);
-  const [line, setLine] = useState("");
   const [trouble, setTrouble] = useState("");
-  const [files, setFiles] = useState<ComposerFile[]>([]);
-  const picker = useRef<HTMLInputElement>(null);
-  const counter = useRef(0);
-  const attach = (picked: readonly File[]) => {
-    if (picked.length === 0) return;
-    setFiles((was) => [
-      ...was,
-      ...picked.map((file) => ({
-        id: `f${String((counter.current += 1))}`,
-        name: file.name === "" ? "Pasted file" : file.name,
-        file,
-        ...(file.type.startsWith("image/")
-          ? {
-              src: URL.createObjectURL(file),
-            }
-          : {}),
-      })),
-    ]);
-  };
-  // A pasted screenshot is attached; pasted words go into the box as they would.
-  const onPaste = (event: ClipboardEvent) => {
-    const pasted = [
-      ...event.clipboardData.files,
-    ];
-    if (pasted.length === 0) return;
-    event.preventDefault();
-    attach(pasted);
-  };
+  const [mode, setMode] = useState<ComposerMode>("auto");
+  const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<string | null>(null);
+  const models = useModels(picked?.machine);
   const paired = fleet.macs.filter((mac) => mac.paired);
   const several = fleet.macs.length > 1;
   useEffect(() => void start(), []);
@@ -87,14 +63,26 @@ export function Dispatch() {
   }, [
     paired.map((mac) => mac.machine.origin).join(" "),
   ]);
-  const send = async () => {
-    if (picked === undefined) return;
+  // Resolving to false gives the box its words and files back, so a refusal loses nothing.
+  const send = async (text: string, files: Parameters<typeof uploadsOf>[0]) => {
+    if (picked === undefined) return false;
     setTrouble("");
     try {
       const attachments = await uploadsOf(files);
       const body: DispatchBody = {
-        text: line.trim(),
+        text: text.trim(),
         repository: picked.repository,
+        mode,
+        ...(model === null
+          ? {}
+          : {
+              model,
+            }),
+        ...(effort === null
+          ? {}
+          : {
+              effort,
+            }),
         ...(attachments.length === 0
           ? {}
           : {
@@ -107,54 +95,17 @@ export function Dispatch() {
       });
     } catch (why) {
       setTrouble(refusal(why, picked.machine));
-      return;
+      return false;
     }
-    // Leaving unmounts the box in this same batch, before an emptied value could forget the text.
     forgetKept(KEEP);
     void loadLists(picked.machine.origin);
     go("/");
+    return true;
   };
   return (
     <section className="pk-screen" aria-label="Dispatch">
       <Band title="Dispatch" onBack={() => go("/")} back="Home" />
       <div className="pk-body">
-        <Textarea
-          keep={KEEP}
-          rows={3}
-          aria-label="Job"
-          placeholder="Job"
-          value={line}
-          autoCapitalize="sentences"
-          onChange={(event) => setLine(event.target.value)}
-          onPaste={onPaste}
-        />
-        <div className="pk-attach">
-          <input
-            ref={picker}
-            type="file"
-            multiple
-            hidden
-            aria-label="Files to attach"
-            onChange={(event) => {
-              attach([
-                ...(event.target.files ?? []),
-              ]);
-              event.target.value = "";
-            }}
-          />
-          <Button variant="secondary" size="sm" onClick={() => picker.current?.click()}>
-            <Paperclip size={14} aria-hidden="true" />
-            Attach
-          </Button>
-          {files.length === 0 ? null : (
-            <AttachmentTray
-              files={files}
-              drawn={NOTHING_DRAWN}
-              onRemoveFile={(id) => setFiles((was) => was.filter((one) => one.id !== id))}
-              onRemoveDrawn={() => undefined}
-            />
-          )}
-        </div>
         <div className="pk-choices" role="radiogroup" aria-label="Repository">
           {choices.map((choice) => (
             <button
@@ -171,16 +122,48 @@ export function Dispatch() {
         </div>
         <Trouble says={trouble} />
       </div>
-      <footer className="pk-bar">
-        <Button
-          variant="primary"
-          className="pk-big"
-          disabled={line.trim() === "" || picked === undefined}
-          onClick={() => void send()}
-        >
-          Dispatch
-        </Button>
-      </footer>
+      <div className="pk-dock">
+        <SessionComposer
+          compact
+          slim
+          sketchless
+          enterBreaks
+          working={false}
+          label="Job"
+          disabled={picked === undefined}
+          mode={mode}
+          onMode={setMode}
+          model={model}
+          effort={effort}
+          {...(models === undefined
+            ? {}
+            : {
+                defaultModel: models.session,
+              })}
+          models={models?.models ?? NONE}
+          efforts={effortsOf(
+            model === null
+              ? {}
+              : {
+                  model,
+                },
+            models,
+          )}
+          onTune={(next) => {
+            setModel(next.model);
+            setEffort(next.effort);
+          }}
+          commands={NONE}
+          taggable={NONE}
+          tags={NONE}
+          onTags={NOBODY}
+          drawn={NONE}
+          onDraw={NOBODY}
+          onRemoveDrawn={NOBODY}
+          draftKey={KEEP}
+          onSend={(sent) => send(sent.text, sent.files)}
+        />
+      </div>
     </section>
   );
 }

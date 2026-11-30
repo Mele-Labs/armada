@@ -57,6 +57,14 @@ pub(super) fn card_head(kind: Kind, title: SharedString, look: &Look) -> Div {
         .child(div().flex_1().min_w(gpui::relative(0.5)).text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(title))
 }
 
+/// A head band in the hue of the Operator whose card it is: a tint across its whole top, and its rule in the hue.
+fn tinted(head: Div, hue: Option<super::hue::Hue>) -> Div {
+    match hue {
+        Some(hue) => head.bg(hue.muted).border_color(hue.edge),
+        None => head,
+    }
+}
+
 /// The read under the title: a small heading with its glyph, and the words, on the Operator's muted ground.
 pub(super) fn read_block(head: &'static str, mark: &'static str, words: SharedString, look: &Look) -> Div {
     div()
@@ -233,15 +241,19 @@ pub(crate) struct Card<V> {
     pub foot: Vec<AnyElement>,
     /// Drawn under the line that raised it, set in.
     pub inset: bool,
+    /// Whose Operator the card is: its head band takes a tint of its hue, its edge a hairline of it, and the band names it.
+    pub who: Option<super::hue::Who>,
 }
 
 impl<V: 'static> Card<V> {
     /// The card whole.
     pub(crate) fn draw(self, look: &Look, cx: &Context<V>) -> AnyElement {
-        let Card { id, kind, title, names, stepper, asks, read, returned, form, offers, keyed, focus, lifted, pending, refused, foot, inset } = self;
+        let Card { id, kind, title, names, stepper, asks, read, returned, form, offers, keyed, focus, lifted, pending, refused, foot, inset, who } = self;
         let danger = look.color(token::STATUS_COMPLETED_FAILED);
         let back = returned.is_some();
-        let head = card_head(kind, title.clone(), look).when(back, |head| head.border_color(danger)).children(names).children(stepper);
+        let hue = who.as_ref().map(|who| who.hue);
+        let signed = who.as_ref().map(|who| who.signed(&format!("card:{id}"), look));
+        let head = tinted(card_head(kind, title.clone(), look), hue).when(back, |head| head.border_color(danger)).children(names).children(stepper).children(signed);
         let (asks, read) = (asks.map(|asks| asks_line(asks, look)), read_section(&id, returned, read, look));
         // A form whose takes are the options stands in their place.
         let offered = form.is_none() || !offers.is_empty();
@@ -271,7 +283,7 @@ impl<V: 'static> Card<V> {
             .children(foot);
         // The card is drawn whole wherever it stands: nothing inside it scrolls, and the talk under it gives up its room.
         let body = div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4)).py(look.length(token::SPACE_4)).children(asks).children(read).children(form).children(options).children(refused);
-        let card = card_frame(&id, inset, look).when(back, |card| card.border_color(danger)).child(head).child(body).child(foot);
+        let card = card_frame(&id, inset, look).when_some(hue, |card, hue| card.border_color(hue.edge)).when(back, |card| card.border_color(danger)).child(head).child(body).child(foot);
         labelled(card, Role::Article, title).into_any_element()
     }
 }
@@ -387,6 +399,7 @@ impl OperatorPageView {
             refused: self.refused.as_ref().filter(|(id, _)| *id == turn.id).map(|(_, why)| why.clone()),
             foot: self.card_foot(target, look, cx),
             inset,
+            who: self.who_of(turn.operator.as_ref(), look),
         }
         .draw(look, cx)
     }
@@ -395,7 +408,9 @@ impl OperatorPageView {
     /// to press, and what the Operator did on it. It has no Snooze and no Discuss.
     pub(super) fn working_card(&self, turn: &OperatorTurnItem, look: &Look, cx: &Context<Self>) -> AnyElement {
         let title = face::card_title(turn);
-        let head = card_head(face::kind_of(turn), title.clone(), look).children(self.names(turn, true, look, cx));
+        let who = self.who_of(turn.operator.as_ref(), look);
+        let hue = who.as_ref().map(|who| who.hue);
+        let head = tinted(card_head(face::kind_of(turn), title.clone(), look), hue).children(self.names(turn, true, look, cx)).children(who.map(|who| who.signed(&format!("card:{}", turn.id), look)));
         let body = div()
             .flex()
             .flex_col()
@@ -406,7 +421,7 @@ impl OperatorPageView {
             .children(read_section(&turn.id, face::returned_lead(turn), turn.read.as_ref().map(|read| read.read.clone().into()), look))
             .child(self.options_picked(turn, look))
             .children(self.steps_list("card", turn, look, cx).map(|steps| div().mt(look.length(token::SPACE_1)).child(steps)));
-        labelled(card_frame(&turn.id, false, look).child(head).child(body), Role::Article, title).into_any_element()
+        labelled(card_frame(&turn.id, false, look).when_some(hue, |card, hue| card.border_color(hue.edge)).child(head).child(body), Role::Article, title).into_any_element()
     }
 
     /// Fleet's refusal of his last press on the card, in red.

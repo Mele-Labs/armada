@@ -999,18 +999,70 @@ describe("a draft Job, and the acts on a Job", {
     expect(localStorage.getItem(kept)).toBeNull();
   });
 
+  /** Dispatch's box: the same composer as a Job's, so its words are typed as a keyboard types them there. */
+  const dispatchBox = () =>
+    host.querySelector<HTMLElement>('.pk-dock [role="textbox"][aria-label="Job"]');
+  const typeDispatch = async (words: string) => {
+    const box = dispatchBox()!;
+    await act(async () => {
+      box.focus();
+      box.textContent = words;
+      box.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+        }),
+      );
+    });
+  };
+
   it("opens the next Dispatch empty once one is sent, and its key does not say send", async () => {
     await open("/dispatch");
     await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
-    expect(field("Job")!.getAttribute("enterkeyhint")).toBeNull();
-    await typeInto(field("Job"), "Old message");
-    await press(button("Dispatch"));
+    expect(dispatchBox()!.getAttribute("enterkeyhint")).toBeNull();
+    await typeDispatch("Old message");
+    await press(button("Send"));
     await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
-    expect(localStorage.getItem("armada:kept:pocket:dispatch")).toBeNull();
     await act(async () => root?.unmount());
     await open("/dispatch");
-    await vi.waitFor(() => expect(field("Job")).toBeTruthy());
-    expect(field("Job")!.value).toBe("");
+    await vi.waitFor(() => expect(dispatchBox()).toBeTruthy());
+    expect(dispatchBox()!.textContent).toBe("");
+  });
+
+  it("starts a Dispatch on the mode, model and effort picked under its box, as a Job's box picks them", async () => {
+    await open("/dispatch");
+    await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    await pick("Model", "sonnet");
+    await pick("Permission mode", "plan");
+    await typeDispatch("Split the pool crate");
+    await press(button("Send"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+    const dispatched = Object.values(posted)
+      .flat()
+      .filter((one) => one.path === "/api/sessions");
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]!.body).toMatchObject({
+      text: "Split the pool crate",
+      model: "sonnet",
+      mode: "plan",
+    });
   });
 
   describe("pictures attached on the phone", () => {
@@ -1051,10 +1103,10 @@ describe("a draft Job, and the acts on a Job", {
     it("sends a screenshot attached on Dispatch with the words that start the Job", async () => {
       await open("/dispatch");
       await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
-      await typeInto(field("Job"), "The takes overflow");
-      await attach(host.querySelector('input[aria-label="Files to attach"]'));
-      await vi.waitFor(() => expect(host.querySelector('img[alt="IMG_0001.png"]')).toBeTruthy());
-      await press(button("Dispatch"));
+      await typeDispatch("The takes overflow");
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
       await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
       const dispatched = Object.values(posted)
         .flat()
@@ -1082,6 +1134,43 @@ describe("a draft Job, and the acts on a Job", {
           sent,
         ],
       });
+    });
+  });
+
+  it("tunes the next turn from the mode, model and effort menus under a Job's box, as the Mac's bar does", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(menu("Permission mode")).toBeTruthy();
+    expect(menu("Effort")).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    const tunes = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/tune");
+    await pick("Model", "sonnet");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(1));
+    expect(tunes()[0]!.body).toMatchObject({
+      session_id: "a2",
+      model: "sonnet",
+    });
+    await pick("Permission mode", "plan");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(2));
+    expect(tunes()[1]!.body).toMatchObject({
+      session_id: "a2",
+      mode: "plan",
     });
   });
 

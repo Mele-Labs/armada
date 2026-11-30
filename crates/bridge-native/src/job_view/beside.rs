@@ -69,6 +69,10 @@ pub(super) struct Beside {
     said: HashMap<u64, TalkToOperator>,
     /// The room its rows are given before the card above gives up any.
     room: Pixels,
+    /// Whose thread it is: its replies stand under this name, in this hue.
+    pub who: Option<crate::operator::hue::Who>,
+    /// The Operator the box talks to: its outline is in its hue and its placeholder names it. None where Fleet decides whose.
+    pub to: Option<crate::operator::hue::Who>,
     view: Entity<BesideView>,
     _subs: Vec<Subscription>,
 }
@@ -85,6 +89,10 @@ pub struct OperatorPane {
     pub say: Say,
     pub leave: Leave,
     pub room: Pixels,
+    /// Whose thread it is, where the page knows.
+    pub who: Option<crate::operator::hue::Who>,
+    /// The Operator his words go to, where one is in front of him.
+    pub to: Option<crate::operator::hue::Who>,
 }
 
 /// The Operator's thread and box as a view of its own, so the Job view's changes draw it again.
@@ -193,7 +201,12 @@ impl JobView {
     /// The Operator's session as the page has it now. A new session, after a restart, is a new thread and box.
     pub(super) fn pin_beside(&mut self, pane: OperatorPane, window: &mut Window, cx: &mut Context<Self>) -> Entity<BesideView> {
         self.beside_leave();
-        if self.beside.as_ref().is_some_and(|beside| beside.id != pane.session) {
+        if let Some(was) = self.beside.as_ref().filter(|beside| beside.id != pane.session).map(|beside| beside.id.clone()) {
+            // On All Fleet may have routed his last words to another Operator, whose thread is drawn now: what this one never
+            // echoed is not left waiting in it.
+            if let Some(page) = self.pages.get_mut(&was) {
+                page.pending.retain(|one| one.failed);
+            }
             self.beside = None;
         }
         let id = pane.session.clone();
@@ -232,6 +245,14 @@ impl JobView {
         beside.say = Some(pane.say);
         beside.leave = Some(pane.leave);
         beside.room = pane.room;
+        moved |= beside.who != pane.who;
+        beside.who = pane.who;
+        let placeholder = beside.to.as_ref() != pane.to.as_ref() || made;
+        beside.to = pane.to;
+        if placeholder {
+            let said = placeholder_of(beside.to.as_ref());
+            beside.held.input.update(cx, |input, cx| input.set_placeholder(said, window, cx));
+        }
         let view = beside.view.clone();
         self.pages.entry(id.clone()).or_insert_with(Page::new);
         if made {
@@ -287,6 +308,8 @@ impl JobView {
             leave: None,
             said: HashMap::new(),
             room: gpui::px(0.),
+            who: None,
+            to: None,
             view,
             _subs: vec![typed],
         }
@@ -658,6 +681,14 @@ impl JobView {
         });
         self.post("/settings/save".into(), ipc::encode(&ipc::SaveSettings { changes }), window, cx, saved);
         self.ask_tune(id, window, cx);
+    }
+}
+
+/// What the Operator's box says while it is empty: whose Operator hears his words, or that Fleet decides on All.
+pub(super) fn placeholder_of(to: Option<&crate::operator::hue::Who>) -> SharedString {
+    match to {
+        Some(who) => format!("Talk to {}", who.name).into(),
+        None => "Talk to an Operator".into(),
     }
 }
 

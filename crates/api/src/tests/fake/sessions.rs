@@ -753,6 +753,14 @@ impl Sessions for FakeDaemon {
         Ok(ipc::NoteClaimed { note_id: claim.note_id, session_id: ipc::SessionId::carried("s-1"), title: "A Job".to_string(), given: false })
     }
 
+    async fn mark_check_finding(&self, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        let mark_of = match mark.fixed {
+            Some(commit) => ipc::FindingMark::Fixed { commit },
+            None => ipc::FindingMark::ForOwner,
+        };
+        Ok(ipc::CheckFindingMarked { number: mark.number, finding: mark.finding, mark: mark_of })
+    }
+
     async fn resolve_pull_request_note(
         &self,
         _caller: Option<crate::Caller>,

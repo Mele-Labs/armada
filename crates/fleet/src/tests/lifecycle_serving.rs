@@ -331,6 +331,7 @@ async fn the_autonomy_defaults_are_served_layer_by_layer_with_where_each_was_kep
         [
             ("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"),
             ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"),
+            ("run_review_tools", "acts"),
         ],
         "Armada's own default for every kind"
     );

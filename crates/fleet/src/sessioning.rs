@@ -1234,6 +1234,10 @@ where
         self.note_claimed(caller, claim).await
     }
 
+    async fn mark_check_finding(&self, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        self.check_finding_marked(caller, mark).await
+    }
+
     async fn resolve_pull_request_note(
         &self,
         caller: Option<api::Caller>,
