@@ -9,7 +9,7 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
-use ipc::{AnswerReadyToTry, ChangeFleetBuild, MarkBuildNoteLookedAt, PickFleetBuildJob, SendBuildNoteFeedback, SkipPreviewRefresh, UpdateMac};
+use ipc::{AnswerReadyToTry, ChangeFleetBuild, MarkBuildNoteLookedAt, PickFleetBuildJob, SendBuildNoteFeedback, SkipPreviewRefresh, TryReadyToTry, UpdateMac};
 
 use crate::answers::{answer, refused, undecodable};
 use crate::daemon::{Commands, OtherMacs, Queries};
@@ -84,13 +84,29 @@ pub(crate) async fn answer_ready_to_try<D: Commands + OtherMacs>(State(served): 
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     if let Some(mac) = served.daemon().mac_holding_job(asked.session_id.as_str()).await {
-        if let Err(refusal) = served.daemon().ready_in_this_build(&asked) {
-            return refused(refusal);
-        }
-        return crate::mac_acts::across(&served, mac, ipc::JobAct::ReadyAnswer(asked)).await;
+        let act = match served.daemon().ready_in_this_build(&mac, &asked).await {
+            Ok(false) => ipc::JobAct::ReadyAnswer(asked),
+            Ok(true) => ipc::JobAct::ReadyAnswerUnread(asked),
+            Err(refusal) => return refused(refusal),
+        };
+        return crate::mac_acts::across(&served, mac, act).await;
     }
     match served.shared().answer_ready_to_try(asked).await {
         Ok(card) => answer(StatusCode::OK, &card, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// His press of Try it on a Ready to try card, answered once its steps have begun. **Served only by the Fleet that
+/// holds the Job**: a card of a Job another Mac holds is tried there, so no Mac is forwarded to. The route is his
+/// alone, so no Job's call reaches this.
+pub(crate) async fn try_ready_to_try<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let asked: TryReadyToTry = match ipc::decode_body("a press of Try it on a ready to try card", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().try_ready_to_try(asked).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

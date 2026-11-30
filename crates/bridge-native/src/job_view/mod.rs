@@ -343,7 +343,7 @@ struct Page {
     /// The whole Job's Judge pane, while it is open.
     judge: Option<judge_tab::JudgePane>,
     /// What Fleet last said of each build to try, and where its item stands, so the thread measures again where one changed.
-    ready: Vec<(usize, String, ipc::ReadyState)>,
+    ready: Vec<ready_compact::Signed>,
     /// His bubble open for new words.
     editing: Option<edit::Editing>,
     /// New words saved on his messages, by row id, drawn until Fleet's row reads them.

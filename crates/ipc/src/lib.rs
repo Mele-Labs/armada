@@ -474,7 +474,7 @@ pub use preview::{
     BuildNote, BuildNoteFeedbackSent, BuildNotes, MarkBuildNoteLookedAt, NoteVerdict, SendBuildNoteFeedback, PreviewStep,
     OfferPreview, PreviewKept, PreviewOfferRow, PreviewOffered, PreviewOffers, PreviewRefresh, PreviewRefreshSkipped, PreviewState,
     PreviewWithdrawn, SkipPreviewRefresh, WithdrawPreview, OfferApproved, PICTURES_AT_MOST, ThreadReadyToTry, ReadyApproved,
-    ReadyState, TryStep, TryStepState, AnswerReadyToTry, ReadyAnswer, OtherMacPreviewOffers, PreviewLeftOut,
+    ReadyState, TryStep, TryStepState, AnswerReadyToTry, ReadyAnswer, TryReadyToTry, ReadyTryStarted, OtherMacPreviewOffers, PreviewLeftOut,
 };
 pub use capturing::{
     CaptureBounds, CaptureElement, CaptureFrame, CaptureServed, CaptureStudioNote,

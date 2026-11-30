@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, ReadyAnswer,
-    ReadyState, SessionId, ShowSketch, SketchHow, ThreadItem, ThreadReadyToTry, WithdrawPreview,
+    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewStep, ReadyAnswer,
+    ReadyState, SessionId, ShowSketch, SketchHow, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState, WithdrawPreview,
 };
 
 use super::build_notices::{a_rig, Rig};
@@ -606,4 +606,132 @@ async fn the_rail_reads_an_offer_once_made_and_a_withdrawal_does_not_take_it_bac
 
     Arc::clone(&rig.fleet).withdraw_preview(None, WithdrawPreview { session_id: Some(SessionId::carried(session.as_str())), branch: None }).await.expect("withdrawn");
     assert!(offered_as_the_rail_reads_it(&rig, &session).await, "withdrawn: the note is kept, so the step stays held");
+}
+
+// ---- Try it, on a card that runs in the Job's own slot -----------------------------------------------------
+
+/// A step that does the one thing `change` sets.
+fn doing(say: &str, change: impl FnOnce(&mut PreviewStep)) -> PreviewStep {
+    let mut one = step(say, None);
+    change(&mut one);
+    one
+}
+
+fn running(line: String) -> PreviewStep {
+    doing("Run it", |one| one.run = Some(line))
+}
+
+/// A Job in a repository with no `scripts/preview` that has offered its branch with `steps`, and its tip.
+async fn a_try_in_the_slot(rig: &Rig, steps: Vec<PreviewStep>) -> (String, String) {
+    let (session, tip) = a_job_offering(rig, BRANCH, "crates/x/one.rs", "1").await;
+    offer(rig, OfferPreview { steps: Some(steps), ..offered(&session) }).await.expect("offered");
+    (session, tip)
+}
+
+async fn try_it(rig: &Rig, session: &str, tip: &str) -> Result<ipc::ReadyTryStarted, Refusal> {
+    let asked = TryReadyToTry { session_id: SessionId::carried(session), branch: BRANCH.into(), tip: tip.into() };
+    api::Commands::try_ready_to_try(Arc::clone(&rig.fleet), asked).await
+}
+
+/// Where each step of the card stands once a press has run as far as it will: every step that does something is done, or one failed.
+async fn tried(rig: &Rig, session: &str, tip: &str) -> Vec<TryStepState> {
+    for _ in 0..6000 {
+        let one = card(rig, session, tip).await;
+        let does = |at: usize| one.steps[at].run.is_some() || one.steps[at].open.is_some() || one.steps[at].server.is_some() || one.steps[at].request.is_some();
+        let states = one.step_states.clone();
+        let over = states.iter().all(|state| state.state != TryStep::Running)
+            && (states.iter().any(|state| state.state == TryStep::Failed) || (0..states.len()).filter(|at| does(*at)).all(|at| states[at].state == TryStep::Done));
+        if over {
+            return states;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the steps never settled");
+}
+
+fn standing(states: &[TryStepState]) -> Vec<TryStep> {
+    states.iter().map(|one| one.state).collect()
+}
+
+#[tokio::test]
+async fn a_try_in_the_slot_is_an_open_card_ready_at_once_with_every_step_waiting() {
+    let rig = a_rig();
+    let steps = vec![running("pnpm seed:declined".into()), step("Look at the page", None), doing("Read the notes", |one| one.open = Some("docs/notes.md".into()))];
+    fs::create_dir_all(rig.home.path().join("docs")).unwrap();
+    fs::write(rig.home.path().join("docs/notes.md"), "notes").unwrap();
+    let (session, tip) = a_try_in_the_slot(&rig, steps).await;
+
+    let one = card(&rig, &session, &tip).await;
+
+    assert_eq!((one.state, one.in_slot, one.in_build), (ReadyState::Open, true, false), "ready at once, with no preview build to hold it");
+    assert_eq!(standing(&one.step_states), [TryStep::Waiting; 3], "one a step, waiting until a press");
+    assert_eq!((one.steps[0].run.as_deref(), one.steps[2].open.as_deref()), (Some("pnpm seed:declined"), Some("docs/notes.md")));
+    assert!(rig.fleet.preview_offers_read().await.refresh.is_none(), "it is never on a Refresh row");
+}
+
+#[tokio::test]
+async fn a_card_in_the_preview_runs_no_steps_and_is_not_in_the_slot() {
+    let rig = a_rig();
+    let (session, tip) = an_offered_job(&rig).await;
+
+    let one = card(&rig, &session, &tip).await;
+    assert_eq!((one.in_slot, one.step_states.len()), (false, 0));
+    assert_eq!(code(try_it(&rig, &session, &tip).await), "fleet.ready_to_try_not_in_slot");
+}
+
+#[tokio::test]
+async fn try_it_refuses_a_card_nobody_offered_one_he_answered_and_one_whose_steps_are_running() {
+    let rig = a_rig();
+    let marker = rig.home.path().join("never");
+    let (session, tip) = a_try_in_the_slot(&rig, vec![running(format!("sleep 30; touch {}", marker.display()))]).await;
+
+    assert_eq!(code(try_it(&rig, &session, "0000000").await), "fleet.ready_to_try_unknown");
+    try_it(&rig, &session, &tip).await.expect("begun");
+    assert_eq!(code(try_it(&rig, &session, &tip).await), "fleet.ready_to_try_running", "a second press while the first runs");
+    answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
+    assert_eq!(code(try_it(&rig, &session, &tip).await), "fleet.ready_to_try_settled", "an answered card");
+}
+
+#[tokio::test]
+async fn one_press_runs_the_steps_in_order_stops_at_the_one_that_fails_and_the_next_starts_from_it() {
+    let rig = a_rig();
+    let (log, gate) = (rig.home.path().join("try.log"), rig.home.path().join("gate"));
+    let steps = vec![
+        running(format!("echo one >> {}", log.display())),
+        step("Check the gate", None),
+        running(format!("test -f {}", gate.display())),
+        running(format!("echo three >> {}", log.display())),
+    ];
+    let (session, tip) = a_try_in_the_slot(&rig, steps).await;
+
+    assert_eq!(try_it(&rig, &session, &tip).await.expect("begun"), ipc::ReadyTryStarted { started: true });
+    let first = tried(&rig, &session, &tip).await;
+
+    assert_eq!(standing(&first), [TryStep::Done, TryStep::Waiting, TryStep::Failed, TryStep::Waiting], "it stopped at the failure, a step with only a say was left");
+    let why = first[2].why.clone().expect("a why");
+    assert!(why.contains("exited 1"), "{why}");
+    assert_eq!(fs::read_to_string(&log).unwrap(), "one\n", "the step after it never ran");
+
+    fs::write(&gate, "").unwrap();
+    try_it(&rig, &session, &tip).await.expect("begun again");
+    let second = tried(&rig, &session, &tip).await;
+
+    assert_eq!(standing(&second), [TryStep::Done, TryStep::Waiting, TryStep::Done, TryStep::Done]);
+    assert_eq!(fs::read_to_string(&log).unwrap(), "one\nthree\n", "the step that was done is not run again");
+}
+
+#[tokio::test]
+async fn an_open_step_is_done_once_it_is_opened_and_a_step_with_only_a_say_is_skipped() {
+    let rig = a_rig();
+    fs::create_dir_all(rig.home.path().join("docs")).unwrap();
+    fs::write(rig.home.path().join("docs/notes.md"), "notes").unwrap();
+    let steps = vec![step("Read what changed", None), doing("Open the notes", |one| one.open = Some("docs/notes.md".into()))];
+    let (session, tip) = a_try_in_the_slot(&rig, steps).await;
+
+    try_it(&rig, &session, &tip).await.expect("begun");
+    let states = tried(&rig, &session, &tip).await;
+
+    assert_eq!(standing(&states), [TryStep::Waiting, TryStep::Done]);
+    let held = rig.fleet.store().lock().await.attachments_of(&store::Holder::session(&session)).unwrap();
+    assert!(held.iter().any(|one| one.kind == "artifact" && one.target.ends_with("docs/notes.md")), "it is a tab of the Job");
 }

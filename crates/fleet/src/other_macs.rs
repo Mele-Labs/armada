@@ -317,8 +317,12 @@ where
         self.pull_held_by_other_mac(repository, number).await
     }
 
-    fn ready_in_this_build(&self, asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
-        self.ready_in_build_here(asked)
+    async fn ready_in_this_build(&self, mac: &str, asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
+        self.ready_in_build_here(mac, asked).await
+    }
+
+    async fn ready_tried_in_slot(&self, asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
+        self.ready_tried_in_slot_here(asked).await
     }
 
     async fn act_on_other_mac(self: Arc<Self>, mac: String, act: JobAct) -> Result<ActAnswered, Refusal> {

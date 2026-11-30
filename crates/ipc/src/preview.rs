@@ -383,6 +383,22 @@ pub struct AnswerReadyToTry {
     pub answer: ReadyAnswer,
 }
 
+/// `try_ready_to_try`'s body: he pressed Try it on the card of this (branch, tip) in this Job's thread.
+/// Since 30 Nov 2026.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TryReadyToTry {
+    pub session_id: SessionId,
+    pub branch: String,
+    pub tip: String,
+}
+
+/// `try_ready_to_try`'s answer: the run of the card's steps has begun. Where each stands arrives as the
+/// card's `step_states`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyTryStarted {
+    pub started: bool,
+}
+
 /// What he pressed on a Ready to try card.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

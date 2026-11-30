@@ -122,12 +122,11 @@ async fn an_offer_naming_no_branch_is_the_branch_of_the_slot_the_job_holds() {
 }
 
 #[tokio::test]
-async fn an_offer_is_refused_for_a_job_with_no_branch_an_unknown_one_one_not_ahead_of_main_and_a_repository_with_no_preview_script() {
+async fn an_offer_is_refused_for_a_job_with_no_branch_an_unknown_one_and_one_not_ahead_of_main() {
     let rig = a_rig();
     let session = rig.a_hosted_session().await;
     let code = |refused: Result<ipc::PreviewOffered, Refusal>| refused.expect_err("refused").error().code.clone();
 
-    assert_eq!(code(offer(&rig, &session, Some("armada/work"), Some("x")).await), "fleet.preview_unavailable", "no scripts/preview yet");
     a_previewable_repository(&rig);
     assert_eq!(code(offer(&rig, &session, None, Some("x")).await), "fleet.preview_no_branch", "it holds none and names none");
     assert_eq!(code(offer(&rig, &session, Some("armada/missing"), Some("x")).await), "fleet.preview_branch_unknown");
@@ -813,4 +812,190 @@ async fn a_kept_ask_to_try_the_change_leaves_needs_you_once_the_branch_is_offere
     checked(&rig).await;
 
     assert_eq!(waiting_ids(&rig, &session).await, ["restart"]);
+}
+
+// ---- a repository with no `scripts/preview` tries in the Job's own slot ------------------------------------
+
+/// A step that does one thing, and says it.
+fn doing(say: &str, change: impl FnOnce(&mut PreviewStep)) -> PreviewStep {
+    let mut one = step(say, None);
+    change(&mut one);
+    one
+}
+
+#[tokio::test]
+async fn an_offer_from_a_repository_with_no_preview_script_is_kept_ready_at_once_and_is_never_on_the_refresh() {
+    let rig = a_rig();
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+
+    let offered = offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+
+    assert_eq!((offered.branch.as_str(), offered.tip.as_str(), offered.state), ("armada/one", tip.as_str(), PreviewState::Ready), "no check is asked for");
+    assert!(rig.fleet.previewing().idle(), "nothing was queued to check");
+    let kept = offer_kept(&rig, &session).await;
+    assert_eq!((kept.state.as_str(), kept.tip.as_str()), ("ready", tip.as_str()));
+    let read = offers(&rig).await;
+    assert!(read.offers.is_empty() && read.refresh.is_none(), "the preview list and its Refresh row are the preview's: {read:?}");
+    assert_eq!(offered_file(&rig), "", "scripts/preview reads nothing of it");
+    rig.fleet.previews_watched().await;
+    assert_eq!(offer_kept(&rig, &session).await.state, "ready", "a sweep of the preview leaves it as it was");
+}
+
+#[tokio::test]
+async fn an_in_slot_offer_is_swept_in_its_own_checkout_and_a_preview_repository_keeps_its_own_path() {
+    let rig = a_rig();
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    let newer = branch_with(&rig, "armada/one", "armada/one", "crates/x/more.rs", "2");
+
+    rig.fleet.previews_watched().await;
+
+    assert!(rig.fleet.store().lock().await.preview_offered_of(&session, "armada/one").unwrap().is_none(), "a branch that moved is off the list at {newer}");
+    assert!(rig.thread_of(&session).await.iter().any(|said| said.contains("moved to")), "and its Job is told");
+
+    a_previewable_repository(&rig);
+    let (other, _) = a_job_offering(&rig, "armada/two", "crates/x/two.rs", "2").await;
+    assert_eq!(offer(&rig, &other, None, Some("Keeps another thing")).await.expect("offered").state, PreviewState::Checking, "where the preview is the repository's, it checks as before");
+    checked(&rig).await;
+}
+
+/// The repository has no remote copy of `main`, so its own `main` is the base, as the clash checks read it.
+fn main_is_only_local(rig: &Rig, at: &str) {
+    git(&root(rig), &["update-ref", "refs/heads/main", at]);
+    git(&root(rig), &["update-ref", "-d", "refs/remotes/origin/main"]);
+}
+
+#[tokio::test]
+async fn an_in_slot_offer_is_measured_against_its_repositorys_own_base_and_not_a_fixed_origin_main() {
+    let rig = a_rig();
+    let session = rig.a_hosted_session().await;
+    let level = base(&rig);
+    git(&root(&rig), &["branch", "-f", "armada/level", &level]);
+    main_is_only_local(&rig, &level);
+    let code = |refused: Result<ipc::PreviewOffered, Refusal>| refused.expect_err("refused").error().code.clone();
+
+    assert_eq!(code(offer(&rig, &session, Some("armada/level"), Some("x")).await), "fleet.preview_not_ahead", "level with the base it has, though there is no origin/main");
+
+    let ahead = branch_with(&rig, "armada/one", &level, "crates/x/one.rs", "1");
+    assert_ne!(ahead, level);
+    assert_eq!(offer(&rig, &session, Some("armada/one"), Some("Keeps one thing")).await.expect("offered").state, PreviewState::Ready, "ahead of it");
+}
+
+#[tokio::test]
+async fn an_in_slot_offer_that_merged_into_its_repositorys_own_base_is_swept() {
+    let rig = a_rig();
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    rig.fleet.previews_watched().await;
+    assert!(rig.fleet.store().lock().await.preview_offered_of(&session, "armada/one").unwrap().is_some(), "ahead of its base, so it stays");
+
+    main_is_only_local(&rig, &tip);
+    rig.fleet.previews_watched().await;
+
+    assert!(rig.fleet.store().lock().await.preview_offered_of(&session, "armada/one").unwrap().is_none(), "its tip is in the base, so it is over");
+}
+
+#[tokio::test]
+async fn a_step_that_names_an_act_is_refused_in_the_slot_with_a_sentence_saying_acts_are_bridges() {
+    let rig = a_rig();
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    let refused = offer_noting(&rig, &session, Some("Keeps one thing"), Some("Look"), Some(vec![step("Open Settings", Some("open_settings"))])).await.expect_err("refused");
+
+    assert_eq!(refused.error().code, "fleet.preview_step_act_in_slot");
+    assert!(refused.error().message.contains("acts are Bridge's and only Armada has them"), "{}", refused.error().message);
+    assert!(rig.fleet.store().lock().await.preview_offered_of(&session, "armada/one").unwrap().is_none(), "nothing was kept");
+}
+
+#[tokio::test]
+async fn each_bad_shape_of_a_step_is_refused_naming_the_step_and_what_was_wrong() {
+    let rig = a_rig();
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    std::fs::create_dir_all(root(&rig).join("docs")).unwrap();
+    std::fs::write(root(&rig).join("docs/page.md"), "# page\n").unwrap();
+    std::fs::create_dir_all(root(&rig).join(".armada")).unwrap();
+    std::fs::write(
+        root(&rig).join(".armada/requests.toml"),
+        "version = 1\n[[collection]]\nid = \"orders\"\nname = \"Orders\"\n[[collection.requests]]\nid = \"create\"\nname = \"Create\"\nmethod = \"GET\"\nurl = \"http://localhost:3000/orders\"\n",
+    )
+    .unwrap();
+    let about = Some("Keeps one thing");
+    let one = |step: PreviewStep| offer_noting(&rig, &session, about, Some("Look"), Some(vec![step]));
+    let refused = |step: PreviewStep| async move { one(step).await.expect_err("refused") };
+
+    let two = refused(doing("Seed and open", |one| {
+        one.run = Some("pnpm seed".into());
+        one.open = Some("http://localhost:3000".into());
+    }))
+    .await;
+    assert_eq!(two.error().code, "fleet.preview_steps_invalid");
+    assert!(two.error().message.contains("step 1") && two.error().message.contains("run and open"), "{}", two.error().message);
+
+    assert_eq!(code(one(doing("Seed", |one| one.run = Some("pnpm seed\npnpm more".into()))).await), "fleet.preview_step_run_invalid", "a run is one line");
+    assert_eq!(code(one(doing("Seed", |one| one.run = Some("x".repeat(501)))).await), "fleet.preview_step_run_invalid", "of at most 500");
+    assert_eq!(code(one(doing("Open", |one| one.open = Some("ftp://host/file".into()))).await), "fleet.preview_step_open_invalid");
+    assert_eq!(code(one(doing("Open", |one| one.open = Some("docs/missing.md".into()))).await), "fleet.preview_step_open_invalid", "a file that is not there");
+    assert_eq!(code(one(doing("Open", |one| one.open = Some("/etc/hosts".into()))).await), "fleet.preview_step_open_invalid", "a file outside the slot");
+    let server = refused(doing("Start it", |one| one.server = Some("web".into()))).await;
+    assert_eq!(server.error().code, "fleet.preview_step_server_unknown");
+    assert!(server.error().message.contains("step 1") && server.error().message.contains("`web`"), "{}", server.error().message);
+    assert_eq!(code(one(doing("Send", |one| one.request = Some("Orders / Missing".into()))).await), "fleet.preview_step_request_unknown");
+    assert_eq!(code(one(doing("Send", |one| one.request = Some("Orders".into()))).await), "fleet.preview_step_request_unknown", "named Collection / Name");
+    assert!(rig.fleet.store().lock().await.preview_offered_of(&session, "armada/one").unwrap().is_none(), "a refused offer keeps nothing");
+
+    let good = vec![
+        doing("Seed", |one| one.run = Some("x".repeat(500))),
+        doing("Open the page", |one| one.open = Some("http://localhost:3000/orders".into())),
+        doing("Read the notes", |one| one.open = Some("docs/page.md".into())),
+        doing("Send", |one| one.request = Some("Orders / Create".into())),
+        step("Look at it", None),
+    ];
+    offer_noting(&rig, &session, about, Some("Look"), Some(good)).await.expect("each good shape is kept");
+    let kept = offer_kept(&rig, &session).await;
+    assert_eq!(kept.steps.len(), 5);
+    assert_eq!(kept.steps[1].open.as_deref(), Some("http://localhost:3000/orders"));
+    assert_eq!(kept.steps[3].request.as_deref(), Some("Orders / Create"));
+}
+
+#[tokio::test]
+async fn a_run_line_the_shell_cannot_read_is_refused_in_the_slot_naming_the_step_and_one_it_can_is_kept() {
+    let rig = a_rig();
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    let about = Some("Keeps one thing");
+    let one = |line: &str| {
+        let line = line.to_string();
+        offer_noting(&rig, &session, about, Some("Look"), Some(vec![step("Look", None), doing("Seed", move |one| one.run = Some(line))]))
+    };
+
+    for broken in ["echo 'open", "pnpm seed \\", "cat <<EOF"] {
+        let refused = one(broken).await.expect_err("refused");
+        assert_eq!(refused.error().code, "fleet.preview_step_run_invalid", "{broken}");
+        assert!(refused.error().message.contains("step 2"), "{}", refused.error().message);
+    }
+    assert!(one("pnpm seed;").await.is_ok(), "a line that ends in a `;` reads through, and the marker has its own line");
+}
+
+#[tokio::test]
+async fn the_features_an_offer_names_are_kept_a_re_offer_leaves_them_and_an_empty_list_clears_them() {
+    let rig = a_rig();
+    let (session, _) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    let featured = |feature: Option<Vec<&str>>| OfferPreview {
+        session_id: Some(SessionId::carried(session.as_str())),
+        branch: None,
+        about: Some("Keeps one thing".into()),
+        look: Some("Look".into()),
+        steps: None,
+        approved: None,
+        pictures: None,
+        words: None,
+        feature: feature.map(|slugs| slugs.into_iter().map(str::to_string).collect()),
+    };
+    let kept = || async { rig.fleet.store().lock().await.build_note_newest(&session, "armada/one").unwrap().expect("a note").card.features };
+
+    Arc::clone(&rig.fleet).offer_preview(None, featured(Some(vec!["orders", " orders ", "billing"]))).await.expect("offered");
+    assert_eq!(kept().await, ["orders", "billing"], "trimmed, and each once");
+    Arc::clone(&rig.fleet).offer_preview(None, featured(None)).await.expect("offered again");
+    assert_eq!(kept().await, ["orders", "billing"], "none given keeps them");
+    assert_eq!(code(Arc::clone(&rig.fleet).offer_preview(None, featured(Some(vec!["two words"]))).await), "fleet.preview_feature_invalid");
+    Arc::clone(&rig.fleet).offer_preview(None, featured(Some(Vec::new()))).await.expect("offered again");
+    assert!(kept().await.is_empty(), "an empty list clears them");
 }

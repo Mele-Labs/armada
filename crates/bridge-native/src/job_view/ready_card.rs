@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use chrono::{DateTime, Local};
 use gpui::{canvas, div, prelude::*, px, size, AnyElement, App, Context, FontWeight, Role, SharedString, Window};
-use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TryStep};
+use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep};
 
 use super::acts::{kbd, refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
@@ -50,6 +50,9 @@ pub(super) fn card_named(items: &[ThreadItem], id: &str) -> Option<(usize, Strin
 
 /// Where Fleet takes his answer to a card.
 pub(super) const ANSWER_READY: &str = "/sessions/ready_to_try/answer";
+
+/// Where Fleet takes his press of Try it on a card that runs in the Job's slot. Only the Fleet that holds the Job serves it.
+pub(super) const TRY_READY: &str = "/sessions/ready_to_try/try";
 
 /// The tab's two pictures each get at least this many points across, or the two stand one to a row.
 pub(super) const PICTURE_LEAST: f32 = 520.;
@@ -1228,7 +1231,7 @@ impl JobView {
             button
         } else {
             let id = key.to_string();
-            button.tab_index(0).on_click(cx.listener(move |this, _, _, cx| this.try_it(&id, cx)))
+            button.tab_index(0).on_click(cx.listener(move |this, _, window, cx| this.try_it(&id, window, cx)))
         };
         let button = button.when(!off, |one| one.child(kbd(look, TRY_KEY)));
         let rows: Vec<AnyElement> = card
@@ -1243,10 +1246,10 @@ impl JobView {
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_2))
-            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
                 if !event.keystroke.modifiers.modified() && event.keystroke.key == TRY_KEY {
                     cx.stop_propagation();
-                    this.try_it(&keyed, cx);
+                    this.try_it(&keyed, window, cx);
                 }
             }))
             .child(labelled(
@@ -1333,13 +1336,17 @@ impl JobView {
             .into_any_element()
     }
 
-    /// Try it, from its button or its key: Fleet runs every step in order from the first that has not been done. **No route runs the
-    /// steps yet**, so only the mock Fleet answers, as the walk shows it.
-    pub(super) fn try_it(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// Try it, from its button or its key: Fleet runs every step in order from the first that has not been done. **On a live Fleet
+    /// the press is posted and the steps come back as the card's `step_states`**; the mock Fleet answers as the walk shows it.
+    pub(super) fn try_it(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.try_elsewhere(cx).is_some() {
             return;
         }
         let Some(job) = self.shown.clone() else { return };
+        if self.fleet.is_some() {
+            self.try_on_fleet(&job, id, window, cx);
+            return;
+        }
         let Some(held) = self.mock.get_mut(job.as_str()) else { return };
         let Some(at) = held.items.iter().position(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.id == id)) else { return };
         let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return };
@@ -1354,10 +1361,28 @@ impl JobView {
         self.mock_try_moved(&job, at, cx);
     }
 
+    /// The press goes to Fleet off the main thread, and a refusal says Fleet's sentence on the build's row. What the steps do arrives
+    /// as the thread moves, so nothing is drawn here until Fleet says it.
+    fn try_on_fleet(&mut self, job: &SharedString, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(held) = self.thread(job, cx) else { return };
+        let Some((at, card)) = held.items.iter().enumerate().find_map(|(at, item)| match item {
+            ThreadItem::ReadyToTry(card) if card.id == id => Some((at, card.clone())),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !card.in_slot || try_running(&card) {
+            return;
+        }
+        let body = ipc::encode(&TryReadyToTry { session_id: SessionId::carried(job.to_string()), branch: card.branch.clone(), tip: card.tip.clone() }).map_err(|why| format!("{why:?}"));
+        let (shown, key) = (job.clone(), card.id.clone());
+        self.post_with(job.clone(), TRY_READY, body, move |this, why, cx| this.undo(&shown, at, &key, why, cx), window, cx);
+    }
+
     /// Try it's key on a row: it runs the build opened under the rows, where that one runs in the Job's slot.
-    pub(super) fn ready_try_key(&mut self, job: &str, cx: &mut Context<Self>) {
+    pub(super) fn ready_try_key(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(pick) = self.pages.get(job).and_then(|page| page.cards.ready_pick.clone()) else { return };
-        self.try_it(&pick, cx);
+        self.try_it(&pick, window, cx);
     }
 
     /// The step that runs fails, as Fleet would say it: the mock's one scene past Try it.

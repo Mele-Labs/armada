@@ -65,14 +65,22 @@ pub(super) fn until(card: &ThreadReadyToTry, answers: &HashMap<String, Answer>) 
     }
 }
 
-/// What Fleet says of each build and where its item stands, so the thread measures again where one changed.
-pub(super) fn signature(items: &[ThreadItem]) -> Vec<(usize, String, ReadyState)> {
-    items.iter().enumerate().filter_map(|(at, item)| if let ThreadItem::ReadyToTry(card) = item { Some((at, card.id.clone(), card.state)) } else { None }).collect()
+/// What Fleet says of one build: the item it is, its id, where it stands, and where each of its steps stands.
+pub(super) type Signed = (usize, String, ReadyState, Vec<ipc::TryStepState>);
+
+/// What Fleet says of each build and where its item stands, so the thread measures again where one changed. **The steps are in
+/// it**: a step that runs, fails or is done changes the rows the card draws, and so its height.
+pub(super) fn signature(items: &[ThreadItem]) -> Vec<Signed> {
+    items
+        .iter()
+        .enumerate()
+        .filter_map(|(at, item)| if let ThreadItem::ReadyToTry(card) = item { Some((at, card.id.clone(), card.state, card.step_states.clone())) } else { None })
+        .collect()
 }
 
 /// The first thread item whose build differs between two signatures.
-pub(super) fn first_change(was: &[(usize, String, ReadyState)], now: &[(usize, String, ReadyState)]) -> Option<usize> {
-    let apart = |one: &&(usize, String, ReadyState), other: &[(usize, String, ReadyState)]| !other.contains(one);
+pub(super) fn first_change(was: &[Signed], now: &[Signed]) -> Option<usize> {
+    let apart = |one: &&Signed, other: &[Signed]| !other.contains(one);
     was.iter().filter(|one| apart(one, now)).chain(now.iter().filter(|one| apart(one, was))).map(|(at, ..)| *at).min()
 }
 
@@ -240,7 +248,7 @@ impl JobView {
                                 this.ready_close(&neighbours, cx);
                             }
                             digit @ ("1" | "2" | "3" | "4") => this.ready_digit(&neighbours, digit, window, cx),
-                            super::ready_card::TRY_KEY => this.ready_try_key(&neighbours, cx),
+                            super::ready_card::TRY_KEY => this.ready_try_key(&neighbours, window, cx),
                             key @ ("up" | "down") => {
                                 cx.stop_propagation();
                                 let to = if key == "down" { (at + 1).min(ids.len() - 1) } else { at.saturating_sub(1) };
@@ -412,6 +420,21 @@ mod tests {
         }
         assert_eq!(first_change(&was, &signature(&later)), Some(3));
         assert_eq!(first_change(&was, &signature(&held[..3])), Some(3), "the builds the thread no longer holds");
+    }
+
+    #[test]
+    fn a_step_that_moves_measures_its_builds_item_again() {
+        let held = mixed();
+        let was = signature(&held);
+        let mut later = held.clone();
+        if let ThreadItem::ReadyToTry(card) = &mut later[3] {
+            card.step_states = vec![ipc::TryStepState { state: ipc::TryStep::Running, why: None }];
+        }
+        assert_eq!(first_change(&was, &signature(&later)), Some(3), "a step running changes the rows the card draws");
+        if let ThreadItem::ReadyToTry(card) = &mut later[3] {
+            card.step_states = vec![ipc::TryStepState { state: ipc::TryStep::Failed, why: Some("pnpm seed exited 1".into()) }];
+        }
+        assert_ne!(signature(&later), signature(&held), "and so does one that failed, with the why it says");
     }
 
     // ---- drawn, on the mock Fleet's `ready-to-try` scenario ---------------------------------------

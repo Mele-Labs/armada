@@ -121,6 +121,11 @@ impl Commands for FakeDaemon {
         Err(Refusal::NotFound(ipc::WireError::raised("fleet.ready_to_try_unknown", "no card", crate::tests::shapes::run_id())))
     }
 
+    /// Refused as no card: the fake holds no thread.
+    async fn try_ready_to_try(self: std::sync::Arc<Self>, _asked: ipc::TryReadyToTry) -> Result<ipc::ReadyTryStarted, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.ready_to_try_unknown", "no card", crate::tests::shapes::run_id())))
+    }
+
     /// Counted and answered; nothing swaps.
     async fn swap_fleet_build(&self) -> Result<ipc::FleetBuildSwapping, Refusal> {
         *self.swaps.lock().expect("not poisoned") += 1;

@@ -28,20 +28,37 @@ pub struct KeptPreviewOffered {
     pub steps: Vec<KeptStep>,
 }
 
-/// One step of a note: what the owner does, and the act that takes him there.
-#[derive(Clone, Debug, PartialEq, Eq)]
+/// One step of a note: what the owner does, and at most one thing that takes him there.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct KeptStep {
     pub say: String,
     pub act: Option<String>,
+    pub run: Option<String>,
+    pub open: Option<String>,
+    pub server: Option<String>,
+    pub request: Option<String>,
+}
+
+impl KeptStep {
+    /// The one thing the step does, as the column names it: `act`, `run`, `open`, `server` or `request`.
+    fn does(&self) -> [(&'static str, &Option<String>); 5] {
+        [("act", &self.act), ("run", &self.run), ("open", &self.open), ("server", &self.server), ("request", &self.request)]
+    }
 }
 
 /// `steps` as the one JSON column keeps them. Written by hand: the store holds no serde derives.
 pub(crate) fn steps_text(steps: &[KeptStep]) -> String {
     let rows: Vec<serde_json::Value> = steps
         .iter()
-        .map(|step| match &step.act {
-            Some(act) => serde_json::json!({ "say": step.say, "act": act }),
-            None => serde_json::json!({ "say": step.say }),
+        .map(|step| {
+            let mut row = serde_json::Map::new();
+            row.insert("say".to_string(), serde_json::Value::String(step.say.clone()));
+            for (name, value) in step.does() {
+                if let Some(value) = value {
+                    row.insert(name.to_string(), serde_json::Value::String(value.clone()));
+                }
+            }
+            serde_json::Value::Object(row)
         })
         .collect();
     serde_json::Value::Array(rows).to_string()
@@ -55,7 +72,8 @@ pub(crate) fn steps_read(text: &str) -> Vec<KeptStep> {
     rows.iter()
         .filter_map(|row| {
             let say = row.get("say")?.as_str()?.to_string();
-            Some(KeptStep { say, act: row.get("act").and_then(|act| act.as_str()).map(str::to_string) })
+            let text = |name: &str| row.get(name).and_then(|value| value.as_str()).map(str::to_string);
+            Some(KeptStep { say, act: text("act"), run: text("run"), open: text("open"), server: text("server"), request: text("request") })
         })
         .collect()
 }

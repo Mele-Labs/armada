@@ -385,7 +385,7 @@ where
     pub(crate) async fn preview_pushes_told(self: &Arc<Self>) {
         let macs = &self.previewing().macs;
         let failed: Vec<((String, String), String)> = macs.push_failed.lock().expect("not poisoned").iter().map(|(key, why)| (key.clone(), why.clone())).collect();
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         for ((branch, tip), why) in failed {
             if macs.push_told.lock().expect("not poisoned").contains(&(branch.clone(), tip.clone())) {
                 continue;

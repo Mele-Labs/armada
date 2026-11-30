@@ -2,6 +2,7 @@
 //! the offer back. What Fleet does with an offer is `crate::previewing`.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
@@ -10,7 +11,7 @@ use ipc::{OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep
 use store::{Holder, KeptApproved, KeptCard, KeptStep};
 
 use crate::daemon::Fleet;
-use crate::previewing::MAIN;
+use crate::previewing::{base_ref_of, MAIN, READY};
 use crate::repositories::Served;
 
 const NO_BRANCH: &str = "fleet.preview_no_branch";
@@ -18,11 +19,15 @@ const BRANCH_UNKNOWN: &str = "fleet.preview_branch_unknown";
 const NOT_AHEAD: &str = "fleet.preview_not_ahead";
 const ABOUT_NEEDED: &str = "fleet.preview_about_needed";
 const ABOUT_INVALID: &str = "fleet.preview_about_invalid";
-const UNAVAILABLE: &str = "fleet.preview_unavailable";
 const NOT_OFFERED: &str = "fleet.preview_not_offered";
 const LOOK_INVALID: &str = "fleet.preview_look_invalid";
 const STEPS_INVALID: &str = "fleet.preview_steps_invalid";
 const STEP_ACT_UNKNOWN: &str = "fleet.preview_step_act_unknown";
+const STEP_ACT_IN_SLOT: &str = "fleet.preview_step_act_in_slot";
+const STEP_RUN_INVALID: &str = "fleet.preview_step_run_invalid";
+const STEP_OPEN_INVALID: &str = "fleet.preview_step_open_invalid";
+const STEP_SERVER_UNKNOWN: &str = "fleet.preview_step_server_unknown";
+const STEP_REQUEST_UNKNOWN: &str = "fleet.preview_step_request_unknown";
 const APPROVED_REVISION: &str = "fleet.preview_approved_revision_unknown";
 const PICTURES_INVALID: &str = "fleet.preview_pictures_invalid";
 const WORDS_INVALID: &str = "fleet.preview_words_invalid";
@@ -40,11 +45,21 @@ const LOOK_AT_MOST: usize = 300;
 const STEPS_AT_MOST: usize = 9;
 /// The most a step says.
 const STEP_AT_MOST: usize = 120;
+/// The most a `run` line is.
+const RUN_AT_MOST: usize = 500;
+/// The most features an offer names, each a slug as long as a slug is.
+const FEATURES_AT_MOST: usize = 12;
+const FEATURE_AT_MOST: usize = 80;
+const FEATURES_INVALID: &str = "fleet.preview_feature_invalid";
 
 /// What a Job is told when it offers a branch with no `look`.
-fn look_wanted(branch: &str) -> String {
+fn look_wanted(branch: &str, in_slot: bool) -> String {
+    let takes = match in_slot {
+        true => "at most one of `run`, `open`, `server` or `request` that takes him there, which his Try it runs".to_string(),
+        false => format!("the `act` id from {REGISTRY} that takes him there"),
+    };
     format!(
-        "Your offer of {branch} has no look, so his preview note says nothing on where to look. Offer it again with `look`, one line on what he should look at, and `steps`, each a `say` and the `act` id from {REGISTRY} that takes him there. The preview-app skill has an example."
+        "Your offer of {branch} has no look, so his preview note says nothing on where to look. Offer it again with `look`, one line on what he should look at, and `steps`, each a `say` and {takes}. The preview-app skill has an example."
     )
 }
 
@@ -67,6 +82,18 @@ fn act_ids_in(registry: &str) -> BTreeSet<String> {
         .collect()
 }
 
+/// Whether `target` is an http or https address, or a file under the slot `cwd`: what a step's `open` may be.
+pub(crate) fn opens_in(cwd: &str, target: &str) -> bool {
+    if target.starts_with("http://") || target.starts_with("https://") {
+        return !target.contains(char::is_whitespace);
+    }
+    let joined = if Path::new(target).is_absolute() { Path::new(target).to_path_buf() } else { Path::new(cwd).join(target) };
+    match (std::fs::canonicalize(&joined), std::fs::canonicalize(cwd)) {
+        (Ok(file), Ok(slot)) => file.is_file() && file.starts_with(slot),
+        _ => false,
+    }
+}
+
 impl<H, V, W> Fleet<H, V, W>
 where
     H: AgentHarness + Send + Sync + 'static,
@@ -79,12 +106,20 @@ where
 {
     /// `offer_preview`: keep the Job's offer of a branch at the tip it stands at, and ask for a check.
     /// **The answer is that the check has begun**: what it found reaches the Job as a notice.
+    ///
+    /// **A Job of another repository than the one whose preview this Fleet builds offers into its own slot**: the
+    /// tip is read in its checkout, there is no registry of acts to read, and the offer is `ready` at once, with
+    /// no check and no Refresh. Its steps may carry no `act`.
     pub(crate) async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
         let id = self.waiting_session(caller, offer.session_id.as_ref())?;
-        let Some((checkout, served)) = self.preview_place() else {
-            return Err(self.hosted_refusal(UNAVAILABLE, "the repository this Fleet serves has no scripts/preview to offer a branch to"));
+        let manifest = self.store().lock().await.session(&id).ok().flatten().and_then(|session| session.manifest_id);
+        let in_slot = self.runs_in_slot(manifest.as_deref());
+        let place = self.preview_place().filter(|_| !in_slot);
+        let served = match &place {
+            Some((_, served)) => Some(served.clone()),
+            None => manifest.as_deref().and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok()),
         };
-        let held = self.preview_branch(&id, offer.branch.as_deref(), Some(&served)).await?;
+        let held = self.preview_branch(&id, offer.branch.as_deref(), served.as_ref()).await?;
         let cwd = {
             let store = self.store().lock().await;
             let session = store
@@ -94,60 +129,84 @@ where
             if session.state == store::SessionState::Ended {
                 return Err(self.closed(&id));
             }
-            if session.manifest_id.as_deref() != Some(served.manifest().id().as_str()) {
-                return Err(self.hosted_refusal(UNAVAILABLE, "a job of the repository whose preview this is"));
-            }
             session.cwd
         };
-        let (root, branch) = (checkout, held.clone());
-        let (tip, ahead, acts) = tokio::task::spawn_blocking(move || {
-            let tip = adapters::branch_tip(&root.to_string_lossy(), &branch)?;
-            let ahead = !adapters::onto_base::is_ancestor(&root, &tip, MAIN);
-            // The registry as the branch holds it, since that is the tree his preview build runs.
-            let acts = adapters::territory::text_at(&root, &tip, REGISTRY, REGISTRY_AT_MOST)
-                .ok()
-                .flatten()
-                .filter(|read| !read.cut)
-                .map(|read| act_ids_in(&read.text));
-            Some((tip, ahead, acts))
-        })
-        .await
-        .ok()
-        .flatten()
-        .ok_or_else(|| self.hosted_refusal(BRANCH_UNKNOWN, &format!("a branch this repository holds: {held} is not one")))?;
+        // A try in the slot is read where the Job works, which is its slot and not the folder it was started in.
+        let cwd = match in_slot {
+            true => self.job_dir(&id).await.unwrap_or(cwd),
+            false => cwd,
+        };
+        let root = match &place {
+            Some((checkout, _)) => checkout.clone(),
+            None => std::path::PathBuf::from(&cwd),
+        };
+        let (tip, ahead, acts) = {
+            let (root, branch, read_acts) = (root, held.clone(), place.is_some());
+            // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
+            let own = served.clone().filter(|_| in_slot);
+            tokio::task::spawn_blocking(move || {
+                let tip = adapters::branch_tip(&root.to_string_lossy(), &branch)?;
+                let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
+                let ahead = !adapters::onto_base::is_ancestor(&root, &tip, &base);
+                // The registry as the branch holds it, since that is the tree his preview build runs.
+                let acts = read_acts
+                    .then(|| adapters::territory::text_at(&root, &tip, REGISTRY, REGISTRY_AT_MOST).ok().flatten().filter(|read| !read.cut).map(|read| act_ids_in(&read.text)))
+                    .flatten();
+                Some((tip, ahead, acts))
+            })
+            .await
+            .ok()
+            .flatten()
+            .ok_or_else(|| self.hosted_refusal(BRANCH_UNKNOWN, &format!("a branch this repository holds: {held} is not one")))?
+        };
         if !ahead {
             return Err(self.hosted_refusal(NOT_AHEAD, &format!("a branch with commits main lacks: {held} has none past main")));
         }
         let about = self.preview_about(&id, &held, offer.about.as_deref()).await?;
-        let acts = acts.unwrap_or_else(|| act_ids().clone());
-        let (look, steps) = self.preview_note(&id, &held, offer.look.as_deref(), offer.steps.as_deref(), &acts).await?;
+        // The acts a step may name: the registry's at the tip. None where the try runs in the slot, which has none.
+        let acts = place.is_some().then(|| acts.unwrap_or_else(|| act_ids().clone()));
+        let (look, steps) = self.preview_note(&id, &held, &cwd, served.as_ref(), offer.look.as_deref(), offer.steps.as_deref(), acts.as_ref()).await?;
         let card = self.preview_card(&id, &held, &cwd, &offer).await?;
         let at = self.now().as_str().to_string();
         {
             let mut store = self.store().lock().await;
             store.keep_preview_offered(&id, &held, &tip, &about, look.as_deref(), &steps, &at).map_err(|why| self.ledger_fault(why))?;
+            // Nothing checks it: it is ready as it stands.
+            if in_slot {
+                store.keep_preview_checked(&id, &held, &tip, READY, None, &[], &at).map_err(|why| self.ledger_fault(why))?;
+            }
             store.keep_build_note_card(&held, &tip, &card).map_err(|why| self.ledger_fault(why))?;
             // The round of a preview stop in the Job's plan, which the plan card counts.
             crate::plan_keeping::round_offered(&mut store, &id).map_err(|why| self.ledger_fault(why))?;
         }
         // An offer with nothing to look at leaves his preview note empty: the Job is asked for one.
         if look.is_none() {
-            let _ = self.told_by_fleet(&id, &look_wanted(&held), ipc::Notice::BuildMoved).await;
+            let _ = self.told_by_fleet(&id, &look_wanted(&held, in_slot), ipc::Notice::BuildMoved).await;
         }
-        self.preview_moved().await;
+        if !in_slot {
+            self.preview_moved().await;
+        }
         self.ready_cards_moved(&id).await;
-        self.preview_check_wanted();
-        Ok(PreviewOffered { branch: held, tip, state: PreviewState::Checking })
+        if !in_slot {
+            self.preview_check_wanted();
+        }
+        Ok(PreviewOffered { branch: held, tip, state: if in_slot { PreviewState::Ready } else { PreviewState::Checking } })
     }
 
     /// `withdraw_preview`: take the Job's offer of a branch away and check the rest again.
     pub(crate) async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
         let id = self.waiting_session(caller, withdraw.session_id.as_ref())?;
-        let served = self.preview_place().map(|(_, served)| served);
+        let manifest = self.store().lock().await.session(&id).ok().flatten().and_then(|session| session.manifest_id);
+        let served = manifest.as_deref().and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
         let branch = self.preview_branch(&id, withdraw.branch.as_deref(), served.as_ref()).await?;
         let at = self.now().as_str().to_string();
-        // The tip the running build holds the branch at, which the next refresh would otherwise carry forward.
-        let held = self.preview_build().and_then(|(_, tips)| tips.get(&branch).cloned());
+        // The tip the running build holds the branch at, which the next refresh would otherwise carry forward. **A Job that
+        // tries in its own slot has none**: the build is the preview repository's, and a branch of the same name there is
+        // not this Job's, so its tip is never withdrawn from here.
+        let held = match self.runs_in_slot(manifest.as_deref()) {
+            true => None,
+            false => self.preview_build().and_then(|(_, tips)| tips.get(&branch).cloned()),
+        };
         let removed = {
             let mut store = self.store().lock().await;
             let offered = store.preview_offered_of(&id, &branch).map_err(|why| self.ledger_fault(why))?;
@@ -193,14 +252,27 @@ where
 
     /// What to look at and the steps there: the ones given, checked, else the ones the last offer kept. **An empty
     /// `look` clears it and an empty list of steps clears them**; none given keeps.
-    async fn preview_note(&self, id: &str, branch: &str, look: Option<&str>, steps: Option<&[PreviewStep]>, acts: &BTreeSet<String>) -> Result<(Option<String>, Vec<KeptStep>), Refusal> {
+    #[allow(clippy::too_many_arguments)]
+    async fn preview_note(
+        &self,
+        id: &str,
+        branch: &str,
+        cwd: &str,
+        served: Option<&Served>,
+        look: Option<&str>,
+        steps: Option<&[PreviewStep]>,
+        acts: Option<&BTreeSet<String>>,
+    ) -> Result<(Option<String>, Vec<KeptStep>), Refusal> {
         let look = match look.map(str::trim) {
             Some(look) if look.chars().count() > LOOK_AT_MOST || look.contains(['\n', '\r']) => {
                 return Err(self.hosted_refusal(LOOK_INVALID, &format!("look as one line of at most {LOOK_AT_MOST} characters")));
             }
             given => given,
         };
-        let given = steps.map(|steps| self.preview_steps(steps, acts)).transpose()?;
+        let given = match steps {
+            Some(steps) => Some(self.preview_steps(id, cwd, served, steps, acts).await?),
+            None => None,
+        };
         let kept = self.store().lock().await.preview_offered_of(id, branch).map_err(|why| self.ledger_fault(why))?;
         let look = match look {
             Some(look) => Some(look.to_string()).filter(|look| !look.is_empty()),
@@ -210,24 +282,95 @@ where
         Ok((look, steps))
     }
 
-    /// `steps` as kept, or the refusal naming what is wrong with them. `acts` are the registry's ids at the offered tip.
-    fn preview_steps(&self, steps: &[PreviewStep], acts: &BTreeSet<String>) -> Result<Vec<KeptStep>, Refusal> {
+    /// `steps` as kept, or the refusal naming what is wrong with them. `acts` are the registry's ids at the offered
+    /// tip, and none where the try runs in the Job's slot, which has no acts. **A step does at most one thing**:
+    /// `act`, `run`, `open`, `server` or `request`, and each is checked as it will be used.
+    async fn preview_steps(&self, id: &str, cwd: &str, served: Option<&Served>, steps: &[PreviewStep], acts: Option<&BTreeSet<String>>) -> Result<Vec<KeptStep>, Refusal> {
         if steps.len() > STEPS_AT_MOST {
             return Err(self.hosted_refusal(STEPS_INVALID, &format!("at most {STEPS_AT_MOST} steps: {} were given", steps.len())));
         }
         let mut kept = Vec::new();
         for (at, step) in steps.iter().enumerate() {
+            let number = at + 1;
             let say = step.say.trim();
             if say.is_empty() || say.chars().count() > STEP_AT_MOST || say.contains(['\n', '\r']) {
-                return Err(self.hosted_refusal(STEPS_INVALID, &format!("step {} with a `say` of one line of at most {STEP_AT_MOST} characters", at + 1)));
+                return Err(self.hosted_refusal(STEPS_INVALID, &format!("step {number} with a `say` of one line of at most {STEP_AT_MOST} characters")));
             }
-            let act = step.act.as_deref().map(str::trim).filter(|act| !act.is_empty());
-            if let Some(act) = act.filter(|act| !acts.contains(*act)) {
-                return Err(self.hosted_refusal(STEP_ACT_UNKNOWN, &format!("an act id from {REGISTRY} on the offered branch: step {} names `{act}`", at + 1)));
+            let given = |value: &Option<String>| value.as_deref().map(str::trim).filter(|value| !value.is_empty()).map(str::to_string);
+            let (act, run, open, server, request) = (given(&step.act), given(&step.run), given(&step.open), given(&step.server), given(&step.request));
+            let named: Vec<&str> =
+                [("act", &act), ("run", &run), ("open", &open), ("server", &server), ("request", &request)].into_iter().filter(|(_, value)| value.is_some()).map(|(name, _)| name).collect();
+            if named.len() > 1 {
+                return Err(self.hosted_refusal(STEPS_INVALID, &format!("step {number} with at most one of act, run, open, server and request: it names {}", named.join(" and "))));
             }
-            kept.push(KeptStep { say: say.to_string(), act: act.map(str::to_string) });
+            if let Some(act) = &act {
+                match acts {
+                    None => {
+                        return Err(self.hosted_refusal(
+                            STEP_ACT_IN_SLOT,
+                            &format!("a step with no act, since acts are Bridge's and only Armada has them: step {number} names `{act}`. Use `run`, `open`, `server` or `request`"),
+                        ));
+                    }
+                    Some(acts) if !acts.contains(act.as_str()) => {
+                        return Err(self.hosted_refusal(STEP_ACT_UNKNOWN, &format!("an act id from {REGISTRY} on the offered branch: step {number} names `{act}`")));
+                    }
+                    Some(_) => {}
+                }
+            }
+            if let Some(run) = &run {
+                if run.chars().count() > RUN_AT_MOST || run.contains(['\n', '\r']) {
+                    return Err(self.hosted_refusal(STEP_RUN_INVALID, &format!("step {number} with a `run` of one line of at most {RUN_AT_MOST} characters")));
+                }
+                // Only a try in the slot runs it, and a line the shell cannot read would never print its exit code.
+                if acts.is_none() {
+                    let line = run.clone();
+                    if let Some(why) = tokio::task::spawn_blocking(move || crate::session_running::job_line::syntax_refused(&line)).await.ok().flatten() {
+                        return Err(self.hosted_refusal(STEP_RUN_INVALID, &format!("step {number} with a `run` the shell reads through: {why}")));
+                    }
+                }
+            }
+            if let Some(open) = &open {
+                if !opens_in(cwd, open) {
+                    return Err(self.hosted_refusal(
+                        STEP_OPEN_INVALID,
+                        &format!("step {number} with an `open` that is an http or https address or a file in the slot: `{open}` is neither"),
+                    ));
+                }
+            }
+            if let Some(server) = &server {
+                let declared = served.map(|served| served.manifest().server_names()).unwrap_or_default();
+                if !declared.contains(server) {
+                    let held = if declared.is_empty() { "it declares none".to_string() } else { format!("it declares {}", declared.join(", ")) };
+                    return Err(self.hosted_refusal(STEP_SERVER_UNKNOWN, &format!("a server the repository's Manifest declares: step {number} names `{server}` and {held}")));
+                }
+            }
+            if let Some(request) = &request {
+                if !self.request_saved(id, request).await {
+                    return Err(self.hosted_refusal(
+                        STEP_REQUEST_UNKNOWN,
+                        &format!("a saved request named `Collection / Name`: step {number} names `{request}`, which get_requests does not list"),
+                    ));
+                }
+            }
+            kept.push(KeptStep { say: say.to_string(), act, run, open, server, request });
         }
         Ok(kept)
+    }
+
+    /// Whether the Job's repository holds a saved request `Collection / Name`: the collection by its id or name, and
+    /// the request by its id or name, as a send names one.
+    async fn request_saved(&self, id: &str, named: &str) -> bool {
+        let Some((collection, request)) = named.split_once(" / ") else {
+            return false;
+        };
+        let (collection, request) = (collection.trim(), request.trim());
+        let Ok(read) = api::Requests::get_requests(self, None, ipc::RequestBy::Owner, None, Some(ipc::SessionId::carried(id))).await else {
+            return false;
+        };
+        read.collections
+            .iter()
+            .filter(|one| one.item.id == collection || one.item.name == collection)
+            .any(|one| one.item.requests.iter().any(|saved| saved.id == request || saved.name == request))
     }
 
     /// What the offer gives its Ready to try card: each part given, checked, else the one the Job's last offer of
@@ -249,7 +392,11 @@ where
             Some(words) => Some(words.to_string()).filter(|words| !words.is_empty()),
             None => kept.words,
         };
-        Ok(KeptCard { approved, pictures, words })
+        let features = match &offer.feature {
+            Some(given) => self.preview_features(given)?,
+            None => kept.features,
+        };
+        Ok(KeptCard { approved, pictures, words, features })
     }
 
     /// The artifact the Job names as the one he approved, as it reads now: refused where the Job holds none by
@@ -277,6 +424,24 @@ where
             ipc::ArtifactForm::Page => "page",
         };
         Ok(KeptApproved { artifact: artifact.id, title: artifact.title, form: form.to_string(), revision, approved_at })
+    }
+
+    /// The features the offer serves, each a slug as `list_features` names it, once. **A slug the project does not
+    /// hold is kept**, as `show_window`'s `feature` keeps one, for the Operator to confirm.
+    fn preview_features(&self, given: &[String]) -> Result<Vec<String>, Refusal> {
+        let mut slugs: Vec<String> = Vec::new();
+        for slug in given.iter().map(|slug| slug.trim()).filter(|slug| !slug.is_empty()) {
+            if slug.chars().count() > FEATURE_AT_MOST || slug.contains(char::is_whitespace) {
+                return Err(self.hosted_refusal(FEATURES_INVALID, &format!("feature slugs of at most {FEATURE_AT_MOST} characters with no space: `{slug}` is not one")));
+            }
+            if !slugs.iter().any(|kept| kept == slug) {
+                slugs.push(slug.to_string());
+            }
+        }
+        if slugs.len() > FEATURES_AT_MOST {
+            return Err(self.hosted_refusal(FEATURES_INVALID, &format!("at most {FEATURES_AT_MOST} features: {} were given", slugs.len())));
+        }
+        Ok(slugs)
     }
 
     /// The pictures, each a picture file, resolved against the Job's checkout where relative.

@@ -329,7 +329,7 @@ where
     /// The slot the calling Job holds, as `run_checkout` finds a Job's: **from Fleet's record of its
     /// lease, never from the body**, so the server is stopped with the slot. `None` where the call
     /// is from no hosted Job, or from one that holds no slot yet.
-    async fn slot_of_caller(&self, session: Option<&str>) -> Result<Option<Checkout>, Refusal> {
+    pub(crate) async fn slot_of_caller(&self, session: Option<&str>) -> Result<Option<Checkout>, Refusal> {
         let Some(id) = session else { return Ok(None) };
         let Ok((_, hosting)) = self.session_and_hosting(id).await else { return Ok(None) };
         if hosting.lease_slot.is_none() {

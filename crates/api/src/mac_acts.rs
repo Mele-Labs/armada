@@ -90,6 +90,13 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
         JobAct::Stop(body) => through!(hosted::stop_session, &body),
         JobAct::Close(body) => through!(hosted::close_session, &body),
         JobAct::ReadyAnswer(body) => through!(crate::building::answer_ready_to_try, &body),
+        // Sent without the build gate: this Mac holds the Job, so it knows whether the card has a build to hold.
+        JobAct::ReadyAnswerUnread(body) => {
+            if let Err(refusal) = served.daemon().ready_tried_in_slot(&body).await {
+                return refused(refusal);
+            }
+            through!(crate::building::answer_ready_to_try, &body)
+        }
         JobAct::MarginComment(body) => through!(crate::margins::comment_margin, &body),
         JobAct::MarginSendHeld(body) => through!(crate::margins::send_held_margin, &body),
         JobAct::MarginAct(body) => through!(crate::margins::act_on_margin_thread, &body),
