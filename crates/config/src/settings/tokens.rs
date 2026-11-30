@@ -111,7 +111,7 @@ pub(super) const TOKENS: &[Entry] = &[
     Entry {
         key: COMPACT_FROM_KTOKENS.0,
         section: Section::TokenUse,
-        title: "Smallest Job worth compacting",
+        title: "Compact from",
         description: "A Job waiting on you is compacted only once its context is at least this many thousand tokens. Under it, starting again from the whole context costs too little to be worth a compaction.",
         kind: Kind::Integer { min: 20, max: 500, unit: "thousand tokens" },
         shipped: Shipped::Integer(100),

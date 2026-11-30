@@ -420,7 +420,7 @@
    "key": "timeouts.workHungMinutes",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Quiet work held",
+   "title": "Subagent counts as hung",
    "description": "How long a subagent or background task may show nothing before it stops holding its Job's process.",
    "tip": null,
    "kind": {
@@ -440,7 +440,7 @@
    "key": "timeouts.stopNoticeSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Stop notice",
+   "title": "Stopped Job nudge",
    "description": "How long a Job whose turn ended stands before Fleet nudges it, and how long the nudge has to start a turn before the Job counts as stopped.",
    "tip": null,
    "kind": {
@@ -459,7 +459,7 @@
    "key": "timeouts.repairMinutes",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Repair",
+   "title": "Repair time limit",
    "description": "How long one repair may run before Fleet stops it.",
    "tip": null,
    "kind": {
@@ -499,7 +499,7 @@
    "key": "timeouts.pullSafetyReadMinutes",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Pull request full read",
+   "title": "Live pull request re-read",
    "description": "How often a pull request Fleet hears about live is still read in full, for what no event says, such as a plain comment. Read when Fleet starts.",
    "tip": null,
    "kind": {
@@ -519,7 +519,7 @@
    "key": "timeouts.autopilotGraceSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Autopilot waits",
+   "title": "Autopilot grace",
    "description": "How long an item waits before Autopilot answers it, so the Job's agent can carry on by itself first.",
    "tip": null,
    "kind": {
@@ -597,8 +597,8 @@
    "key": "timeouts.forgeConnectSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Forge connection",
-   "description": "How long Fleet waits to open a connection to the forge. Read when Fleet starts.",
+   "title": "GitHub connect",
+   "description": "How long Fleet waits to open a connection to GitHub. Read when Fleet starts.",
    "tip": null,
    "kind": {
     "kind": "seconds",
@@ -616,8 +616,8 @@
    "key": "timeouts.forgeRequestSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Forge request",
-   "description": "How long one call to the forge may take before it fails. Read when Fleet starts.",
+   "title": "GitHub request",
+   "description": "How long one call to GitHub may take before it fails. Read when Fleet starts.",
    "tip": null,
    "kind": {
     "kind": "seconds",
@@ -635,8 +635,8 @@
    "key": "timeouts.forgeDownloadSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Forge download",
-   "description": "How long a download from the forge, such as a job log, may take. Read when Fleet starts.",
+   "title": "GitHub download",
+   "description": "How long a download from GitHub, such as a job log, may take. Read when Fleet starts.",
    "tip": null,
    "kind": {
     "kind": "seconds",
@@ -654,8 +654,8 @@
    "key": "timeouts.forgeBackoffSeconds",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Forge wait after a refusal",
-   "description": "How long Fleet holds its calls to the forge after a rate limit refusal that names no wait. It doubles for each refusal that follows. Read when Fleet starts.",
+   "title": "GitHub rate-limit wait",
+   "description": "How long Fleet holds its calls to GitHub after a rate limit refusal that names no wait. It doubles for each refusal that follows. Read when Fleet starts.",
    "tip": null,
    "kind": {
     "kind": "seconds",
@@ -673,8 +673,8 @@
    "key": "timeouts.forgeBackoffMaxMinutes",
    "group": "Fleet",
    "section": "Timeouts",
-   "title": "Forge longest wait",
-   "description": "The longest the doubled wait after a rate limit refusal grows to when the forge names no wait. Read when Fleet starts.",
+   "title": "GitHub longest rate-limit wait",
+   "description": "The longest the doubled wait after a rate limit refusal grows to when GitHub names no wait. Read when Fleet starts.",
    "tip": null,
    "kind": {
     "kind": "integer",
@@ -693,7 +693,7 @@
    "key": "limits.redStreak",
    "group": "Fleet",
    "section": "Limits",
-   "title": "Reds before a Job is told",
+   "title": "Red runs before the Job is told",
    "description": "How many runs of one Check in a row may end red before Fleet tells the Job to read the failure and not run it again.",
    "tip": null,
    "kind": {
@@ -753,7 +753,7 @@
    "key": "limits.prePrTailLines",
    "group": "Fleet",
    "section": "Limits",
-   "title": "Check output told to a Job",
+   "title": "Check output lines a Job sees",
    "description": "How many of the last lines of a Check's output a Job is told when a Check run before its pull request fails.",
    "tip": null,
    "kind": {
@@ -833,7 +833,7 @@
    "key": "tokens.compactFromKtokens",
    "group": "Fleet",
    "section": "Token use",
-   "title": "Smallest Job worth compacting",
+   "title": "Compact from",
    "description": "A Job waiting on you is compacted only once its context is at least this many thousand tokens. Under it, starting again from the whole context costs too little to be worth a compaction.",
    "tip": null,
    "kind": {
@@ -993,7 +993,7 @@
    "key": "retention.macActRunDays",
    "group": "Fleet",
    "section": "Retention",
-   "title": "Acts run for another Mac",
+   "title": "Other Macs' acts kept",
    "description": "How long Fleet remembers an act it ran for another Mac, so a retry of it is answered and not run twice. Read when Fleet starts.",
    "tip": null,
    "kind": {
@@ -1013,7 +1013,7 @@
    "key": "retention.vitalsHours",
    "group": "Fleet",
    "section": "Retention",
-   "title": "Machine readings",
+   "title": "Vitals readings kept",
    "description": "How long the Vitals page keeps its readings of the machine. The page draws at most a day. Read when Fleet starts.",
    "tip": null,
    "kind": {

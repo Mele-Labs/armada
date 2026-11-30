@@ -320,7 +320,7 @@ pub(super) const LIMITS: &[Entry] = &[
     Entry {
         key: RED_STREAK.0,
         section: Section::Limits,
-        title: "Reds before a Job is told",
+        title: "Red runs before the Job is told",
         description: "How many runs of one Check in a row may end red before Fleet tells the Job to read the failure and not run it again.",
         kind: Kind::Integer { min: 2, max: 20, unit: "runs" },
         shipped: Shipped::Integer(5),
@@ -360,7 +360,7 @@ pub(super) const LIMITS: &[Entry] = &[
     Entry {
         key: PRE_PR_TAIL_LINES.0,
         section: Section::Limits,
-        title: "Check output told to a Job",
+        title: "Check output lines a Job sees",
         description: "How many of the last lines of a Check's output a Job is told when a Check run before its pull request fails.",
         kind: Kind::Integer { min: 10, max: 400, unit: "lines" },
         shipped: Shipped::Integer(40),

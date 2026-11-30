@@ -279,7 +279,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: WORK_HUNG_MINUTES.0,
         section: Section::Timeouts,
-        title: "Quiet work held",
+        title: "Subagent counts as hung",
         description: "How long a subagent or background task may show nothing before it stops holding its Job's process.",
         kind: Kind::Integer { min: 10, max: 480, unit: "minutes" },
         shipped: Shipped::Integer(60),
@@ -292,7 +292,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: STOP_NOTICE_SECONDS.0,
         section: Section::Timeouts,
-        title: "Stop notice",
+        title: "Stopped Job nudge",
         description: "How long a Job whose turn ended stands before Fleet nudges it, and how long the nudge has to start a turn before the Job counts as stopped.",
         kind: Kind::Seconds { min: 10, max: 600 },
         shipped: Shipped::Seconds(60),
@@ -305,7 +305,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: REPAIR_MINUTES.0,
         section: Section::Timeouts,
-        title: "Repair",
+        title: "Repair time limit",
         description: "How long one repair may run before Fleet stops it.",
         kind: Kind::Integer { min: 5, max: 120, unit: "minutes" },
         shipped: Shipped::Integer(20),
@@ -332,7 +332,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: PULL_SAFETY_READ_MINUTES.0,
         section: Section::Timeouts,
-        title: "Pull request full read",
+        title: "Live pull request re-read",
         description: "How often a pull request Fleet hears about live is still read in full, for what no event says, such as a plain comment. Read when Fleet starts.",
         kind: Kind::Integer { min: 1, max: 60, unit: "minutes" },
         shipped: Shipped::Integer(10),
@@ -344,7 +344,7 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: AUTOPILOT_GRACE_SECONDS.0,
         section: Section::Timeouts,
-        title: "Autopilot waits",
+        title: "Autopilot grace",
         description: "How long an item waits before Autopilot answers it, so the Job's agent can carry on by itself first.",
         kind: Kind::Seconds { min: 0, max: 1800 },
         shipped: Shipped::Seconds(120),
@@ -397,8 +397,8 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: FORGE_CONNECT_SECONDS.0,
         section: Section::Timeouts,
-        title: "Forge connection",
-        description: "How long Fleet waits to open a connection to the forge. Read when Fleet starts.",
+        title: "GitHub connect",
+        description: "How long Fleet waits to open a connection to GitHub. Read when Fleet starts.",
         kind: Kind::Seconds { min: 5, max: 120 },
         shipped: Shipped::Seconds(10),
         applies: Applies::AtRestart,
@@ -409,8 +409,8 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: FORGE_REQUEST_SECONDS.0,
         section: Section::Timeouts,
-        title: "Forge request",
-        description: "How long one call to the forge may take before it fails. Read when Fleet starts.",
+        title: "GitHub request",
+        description: "How long one call to GitHub may take before it fails. Read when Fleet starts.",
         kind: Kind::Seconds { min: 10, max: 300 },
         shipped: Shipped::Seconds(30),
         applies: Applies::AtRestart,
@@ -422,8 +422,8 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: FORGE_DOWNLOAD_SECONDS.0,
         section: Section::Timeouts,
-        title: "Forge download",
-        description: "How long a download from the forge, such as a job log, may take. Read when Fleet starts.",
+        title: "GitHub download",
+        description: "How long a download from GitHub, such as a job log, may take. Read when Fleet starts.",
         kind: Kind::Seconds { min: 30, max: 1800 },
         shipped: Shipped::Seconds(120),
         applies: Applies::AtRestart,
@@ -435,8 +435,8 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: FORGE_BACKOFF_SECONDS.0,
         section: Section::Timeouts,
-        title: "Forge wait after a refusal",
-        description: "How long Fleet holds its calls to the forge after a rate limit refusal that names no wait. It doubles for each refusal that follows. Read when Fleet starts.",
+        title: "GitHub rate-limit wait",
+        description: "How long Fleet holds its calls to GitHub after a rate limit refusal that names no wait. It doubles for each refusal that follows. Read when Fleet starts.",
         kind: Kind::Seconds { min: 30, max: 1800 },
         shipped: Shipped::Seconds(180),
         applies: Applies::AtRestart,
@@ -447,8 +447,8 @@ pub(super) const TIMEOUTS: &[Entry] = &[
     Entry {
         key: FORGE_BACKOFF_MAX_MINUTES.0,
         section: Section::Timeouts,
-        title: "Forge longest wait",
-        description: "The longest the doubled wait after a rate limit refusal grows to when the forge names no wait. Read when Fleet starts.",
+        title: "GitHub longest rate-limit wait",
+        description: "The longest the doubled wait after a rate limit refusal grows to when GitHub names no wait. Read when Fleet starts.",
         kind: Kind::Integer { min: 1, max: 60, unit: "minutes" },
         shipped: Shipped::Integer(15),
         applies: Applies::AtRestart,
@@ -622,7 +622,7 @@ pub(super) const RETENTION: &[Entry] = &[
     Entry {
         key: MAC_ACT_RUN_DAYS.0,
         section: Section::Retention,
-        title: "Acts run for another Mac",
+        title: "Other Macs' acts kept",
         description: "How long Fleet remembers an act it ran for another Mac, so a retry of it is answered and not run twice. Read when Fleet starts.",
         kind: Kind::Integer { min: 1, max: 90, unit: "days" },
         shipped: Shipped::Integer(7),
@@ -635,7 +635,7 @@ pub(super) const RETENTION: &[Entry] = &[
     Entry {
         key: VITALS_HOURS.0,
         section: Section::Retention,
-        title: "Machine readings",
+        title: "Vitals readings kept",
         description: "How long the Vitals page keeps its readings of the machine. The page draws at most a day. Read when Fleet starts.",
         kind: Kind::Integer { min: 1, max: 168, unit: "hours" },
         shipped: Shipped::Integer(24),
