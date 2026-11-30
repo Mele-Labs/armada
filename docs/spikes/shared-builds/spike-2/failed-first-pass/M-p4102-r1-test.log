@@ -1,0 +1,28 @@
+# load_before  17.20 18.02 18.86 
+# start 1795864895.155 tree=32a506fbad27df07cc3f96a7f1cb3cdd016691fe base=5a0c99c26f attempt=1
+# run_started 1795864896.043
+# ended 1795864955.022
+# exit 1
+# load_after  26.25 20.39 19.68 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:event::tests|session_host::tailing::tests|tests::background_task|tests::session_activity)(::|$)/) -p adapter-traits -p adapters -p fleet -p ipc
+  touched event::tests session_host::tailing::tests tests::background_task tests::session_activity in -p adapter-traits -p adapters -p fleet -p ipc
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/ipc)
+test was ended by signal 15
+       59.74 real         0.34 user         0.27 sys
+           102629376  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26761  page reclaims
+                 380  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  24  messages received
+                   1  signals received
+                 125  voluntary context switches
+                1733  involuntary context switches
+          1165347351  instructions retired
+           522205674  cycles elapsed
+            14484128  peak memory footprint

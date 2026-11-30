@@ -1,0 +1,697 @@
+mine: 91255:Sat_Nov_28_08:01:52_2026
+--- t=1 1795873751
+--- t=2 1795873752
+--- t=3 1795873754
+--- t=4 1795873755
+--- t=5 1795873756
+--- t=6 1795873758
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=7 1795873759
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=8 1795873760
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=9 1795873761
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=10 1795873762
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=11 1795873764
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=12 1795873765
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=13 1795873766
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=14 1795873768
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=15 1795873769
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=16 1795873770
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=17 1795873772
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=18 1795873773
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=19 1795873774
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=20 1795873776
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=21 1795873777
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=22 1795873778
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=23 1795873780
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=24 1795873781
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=25 1795873782
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=26 1795873783
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=27 1795873785
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=28 1795873786
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=29 1795873787
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=30 1795873788
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=31 1795873790
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=32 1795873791
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=33 1795873792
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=34 1795873793
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=35 1795873795
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=36 1795873796
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=37 1795873797
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=38 1795873798
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=39 1795873800
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=40 1795873801
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=41 1795873802
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 RN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=42 1795873804
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=43 1795873805
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=44 1795873806
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=45 1795873808
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=46 1795873809
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=47 1795873811
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=48 1795873812
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=49 1795873814
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=50 1795873816
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=51 1795873817
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=52 1795873819
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 RN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=53 1795873821
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=54 1795873823
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=55 1795873824
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=56 1795873826
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=57 1795873827
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=58 1795873829
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=59 1795873830
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=60 1795873832
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=61 1795873833
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=62 1795873834
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=63 1795873836
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=64 1795873837
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=65 1795873839
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=66 1795873840
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=67 1795873841
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=68 1795873843
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=69 1795873844
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=70 1795873846
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=71 1795873847
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=72 1795873848
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=73 1795873849
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=74 1795873850
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=75 1795873852
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+96472 94588 94540 SN   /usr/bin/time -l armada check build
+96475 96472 94540 SN   armada check build
+96545 96475 96545 SN   /opt/homebrew/bin/cargo build --workspace --locked
+--- t=76 1795873853
+M-p4104-r1 build attempt=1 exit=0
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=77 1795873854
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+run finished 1795873855
+--- t=78 1795873856
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=79 1795873857
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=80 1795873858
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=81 1795873859
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=82 1795873861
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=83 1795873862
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=84 1795873863
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=85 1795873865
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=86 1795873866
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=87 1795873867
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=88 1795873868
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=89 1795873869
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=90 1795873870
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=91 1795873871
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=92 1795873873
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=93 1795873874
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=94 1795873875
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=95 1795873876
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=96 1795873877
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=97 1795873878
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=98 1795873880
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=99 1795873881
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=100 1795873882
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=101 1795873883
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=102 1795873884
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=103 1795873885
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=104 1795873886
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=105 1795873888
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=106 1795873889
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=107 1795873890
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=108 1795873891
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=109 1795873892
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=110 1795873893
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=111 1795873894
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=112 1795873895
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=113 1795873897
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+--- t=114 1795873898
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 RN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=115 1795873899
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=116 1795873900
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=117 1795873902
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=118 1795873903
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=119 1795873904
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026
+--- t=120 1795873905
+12944 12158 10732 SN   /usr/bin/time -l armada check build
+12946 12944 10732 SN   armada check build
+12974 12946 12974 SN   /opt/homebrew/bin/cargo build --workspace --locked
+95678 75264 75255 SN   /bin/zsh /tmp/armada-red/shared-builds/s3/bin/run2.sh E5a-patched-B-fleet-edit-on-clone-of-base 1
+95704 95678 75255 SN   /usr/bin/time -l nice -n 10 cargo build --workspace --locked -v
+95706 95704 75255 SN   cargo build --workspace --locked -v
+ARMADA_SPAWNED_BY=91255:Sat_Nov_28_08:01:52_2026

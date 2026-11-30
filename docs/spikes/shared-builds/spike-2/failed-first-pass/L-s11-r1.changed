@@ -1,0 +1,16 @@
+crates/adapters/src/snapshot.rs
+crates/armada/src/declared.rs
+crates/armada/src/main.rs
+crates/armada/src/session_checks.rs
+crates/checks-runner/src/lib.rs
+crates/checks-runner/src/run.rs
+crates/checks-runner/src/tests.rs
+crates/fleet/src/session_checking.rs
+crates/fleet/src/tests/check_run_tool_row.rs
+crates/fleet/src/tests/red_streak.rs
+crates/fleet/src/tests/session_checking.rs
+crates/fleet/src/tests/session_pause_work.rs
+crates/ipc/src/session_checks.rs
+crates/store/migrations/20261127T2000Z-session_check_runs.measures.sql
+crates/store/src/session_checks.rs
+docs/practices/protocol/protocol-23-75-a-jobs-checks.md

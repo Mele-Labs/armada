@@ -1,0 +1,13 @@
+.armada/workflows/annotations.json
+.armada/workflows/bug.json
+.armada/workflows/feature.json
+.armada/workflows/prototype.json
+crates/adapters/src/session_rules.md
+crates/fleet/src/previewing.rs
+crates/fleet/src/session_host/asks.rs
+crates/fleet/src/session_host/extracting.rs
+crates/fleet/src/session_host/waiting.rs
+crates/fleet/src/tests/job_mark.rs
+crates/fleet/src/tests/preview_offering.rs
+crates/fleet/src/tests/reply_asks.rs
+plugins/armada/output-styles/armada.md
