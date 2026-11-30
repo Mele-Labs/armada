@@ -216,6 +216,11 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "get_glossary",
     "write_feature_sections",
     "add_feature_picture",
+    "draft_test_cases",
+    "import_test_cases",
+    "list_test_cases",
+    "get_test_case",
+    "write_test_case",
     // The Job is placed by its connection, and the new one is held for its person to start.
     "start_another_session",
     // The Jobs it started are read and commanded the same way.

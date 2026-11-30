@@ -35,6 +35,7 @@ mod of_job;
 mod pending;
 mod pictures;
 mod picture_taking;
+mod test_cases;
 mod project_pages;
 pub(crate) mod ranking;
 mod reading;
