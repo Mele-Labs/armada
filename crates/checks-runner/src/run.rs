@@ -18,12 +18,12 @@
 //! this failure: the Job ends, the machine does not notice, and the next Job is
 //! slower for reasons nobody connects.
 //!
-//! **Nothing here reads the output** but to drop one line shape. It is captured
+//! **Nothing here reads the output** but to drop two line shapes. It is captured
 //! so a person can read it and returned to the caller; no branch in this file
 //! decides on a byte of it. Deciding which lines were the failure is a Judge's
 //! question answered by reading the diff, and a runner that grepped stdout
-//! would answer it badly. The one line dropped is cargo's `Running \`rustc ...\``
-//! (`crate::cargo_lines`), which every run's `CARGO_TERM_VERBOSE` makes cargo print.
+//! would answer it badly. The lines dropped are cargo's `Running \`rustc ...\`` and
+//! `Fresh <crate>` (`crate::cargo_lines`), which every run's `CARGO_TERM_VERBOSE` makes cargo print.
 
 use std::io::Write;
 use std::path::Path;

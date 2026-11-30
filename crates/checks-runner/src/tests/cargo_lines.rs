@@ -1,5 +1,5 @@
 //! What cargo's `-v` leaves in a Check's output: the `Dirty` reasons are kept and read, the
-//! `Running \`rustc ...\`` lines are dropped, and the run's own environment asks cargo for both.
+//! `Running \`rustc ...\`` and `Fresh` lines are dropped, and the run's own environment asks cargo for both.
 
 use std::time::Duration;
 
@@ -7,6 +7,7 @@ use crate::cargo_lines::WithoutRunning;
 use crate::{build_finished_in, compiled_in, run};
 
 const VERBOSE: &str = "\
+       Fresh unicode-ident v1.0.12
    Compiling serde v1.0.0
        Dirty store v0.1.0 (/w/crates/store): the file `src/lib.rs` has changed (1.0s, 2s after last build at 0s)
    Compiling store v0.1.0 (/w/crates/store)
@@ -30,6 +31,7 @@ async fn a_run_keeps_the_dirty_and_compiling_lines_and_drops_the_running_ones() 
 
     let kept = ran.output.stdout;
     assert!(!kept.contains("Running `"), "rustc's command lines are not kept: {kept}");
+    assert!(!kept.contains("Fresh "), "nor a line for each crate cargo did not rebuild: {kept}");
     assert!(kept.contains("Running unittests src/lib.rs"), "a harness's own line is");
     assert!(kept.contains("Dirty store v0.1.0 (/w/crates/store): the file `src/lib.rs` has changed"));
     assert!(kept.contains("Compiling serde v1.0.0"));

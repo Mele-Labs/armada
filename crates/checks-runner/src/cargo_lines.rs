@@ -2,12 +2,13 @@
 //!
 //! Every Check runs with `CARGO_TERM_VERBOSE=true` so cargo says *why* it rebuilds a crate: a
 //! `Dirty <crate> v<ver> (<path>): <reason>` line beside each `Compiling` one. The same switch prints
-//! a `Running \`rustc ...\`` line per compile, hundreds of characters each, which would crowd the
-//! kept tail of the output out; those are dropped as they arrive and nothing else is.
+//! a `Running \`rustc ...\`` line per compile, hundreds of characters each, and a `Fresh <crate>` line
+//! for each of the hundreds of crates it did not rebuild, which would crowd the kept tail of the output
+//! out; those are dropped as they arrive and nothing else is.
 
-/// What opens a line cargo prints for each compiler it starts. A test harness's own
-/// `Running unittests ...` has no backtick, so it is never matched.
-const RUNNING: &[u8] = b"Running `";
+/// What opens the lines `-v` adds that are dropped: one per compiler cargo starts, and one per crate
+/// it found up to date. A test harness's own `Running unittests ...` has no backtick, so it is kept.
+const DROPPED: [&[u8]; 2] = [b"Running `", b"Fresh "];
 
 /// What cargo says of a crate that has no `Dirty` line: it was never built in this target directory.
 const NOT_BUILT: &str = "not built before in this target";
@@ -80,9 +81,9 @@ enum Opening {
 fn opening(line: &[u8]) -> Opening {
     let from = line.iter().take_while(|byte| matches!(**byte, b' ' | b'\t')).count();
     let words = &line[from..];
-    if words.starts_with(RUNNING) {
+    if DROPPED.iter().any(|opening| words.starts_with(opening)) {
         Opening::Running
-    } else if RUNNING.starts_with(words) {
+    } else if DROPPED.iter().any(|opening| opening.starts_with(words)) {
         Opening::Unknown
     } else {
         Opening::Other
