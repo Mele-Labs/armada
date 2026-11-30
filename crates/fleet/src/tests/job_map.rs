@@ -175,6 +175,9 @@ fn group(id: &str, title: &str, own_job: bool, tasks: &[PlanTaskState]) -> Sessi
         gate_closed: None,
         gate_checks: None,
         sketches: Vec::new(),
+        look: None,
+        preview: false,
+        rounds: 0,
     }
 }
 
@@ -194,6 +197,8 @@ fn plan(groups: Vec<SessionPlanGroup>) -> SessionPlan {
         held_by: Vec::new(),
         held: None,
         other_macs: Vec::new(),
+        headline: None,
+        you_see: None,
     }
 }
 
