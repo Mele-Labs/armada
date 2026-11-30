@@ -49,6 +49,7 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/artifacts/vote"),
     (Method::POST, "/api/sessions/artifacts/seen"),
     (Method::GET, "/api/sessions/thread"),
+    (Method::GET, "/api/sessions/job_map"),
     (Method::GET, "/api/sessions/repository_file"),
     (Method::POST, "/api/sessions/ready_to_try/answer"),
     // To review: every Job's asks in one list, and the two answers no other phone route carries.
