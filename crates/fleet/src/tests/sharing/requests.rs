@@ -20,6 +20,7 @@ impl Mac {
                 VariableWrite::Plain { name: "base".into(), value: "https://staging.example.test".into() },
                 VariableWrite::Secret { name: "token".into(), value: Some(TOKEN.into()) },
             ],
+            ..Default::default()
         };
         let save = SaveRequestEnvironment { repository: Some(self.root.clone()), session_id: None, environment };
         self.fleet.save_request_environment(None, save).await.expect("kept");
@@ -51,7 +52,7 @@ async fn requests_are_shared_with_a_secrets_name_and_added_to_the_colleagues_own
     assert_eq!((piece.kind, piece.name.as_str(), piece.exists), (PieceKind::Requests, "Users, staging", false));
     let added = theirs.fleet.package_added(adding(&made.text, false)).await.expect("added");
     assert_eq!(added.pieces[0].landed, Landed::Added);
-    let listed = theirs.fleet.get_requests(None, Some(theirs.root.clone()), None).await.expect("read");
+    let listed = theirs.fleet.get_requests(None, ipc::RequestBy::Owner, Some(theirs.root.clone()), None).await.expect("read");
     assert_eq!(listed.collections[0].item.id, "users");
     assert_eq!(listed.environments[0].item.variables[1], VariableRead::Secret { name: "token".into(), set: false }, "the value stayed behind");
 

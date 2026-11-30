@@ -28,6 +28,24 @@ const REQUEST_REFUSED: &str = "fleet.request_refused";
 const REQUEST_UNSENT: &str = "fleet.request_unsent";
 /// Nothing names a repository, or a Job for an agent's save. A 422.
 const UNPLACED: &str = "fleet.requests_unplaced";
+/// The send names a command secret whose environment's commands the person has not allowed. A 409.
+const COMMANDS_UNALLOWED: &str = "fleet.request_commands_unallowed";
+
+/// Why a send naming a command secret of `environment` was not sent, `asked` where a Job's Needs you
+/// now holds the ask.
+pub(super) fn unallowed_words(environment: &str, commands: &[String], asked: bool) -> String {
+    let listed = commands.iter().map(|one| format!("`{one}`")).collect::<Vec<_>>().join(", ");
+    match asked {
+        true => format!(
+            "{environment}'s secrets run commands the owner has not allowed: {listed}. Nothing ran and nothing was sent. \
+             Fleet asked him on this Job's Needs you, and tells you his answer."
+        ),
+        false => format!(
+            "{environment}'s secrets run commands the owner has not allowed: {listed}. Nothing ran and nothing was sent. \
+             A send from a Job asks him to allow them."
+        ),
+    }
+}
 
 impl<H, V, W> Fleet<H, V, W>
 where
@@ -45,6 +63,28 @@ where
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| named.map(|named| named.as_str().trim().to_string()))
             .filter(|id| !id.is_empty())
+    }
+
+    /// The refusal of a send whose environment's commands are not allowed, asking the person on
+    /// `job`'s Needs you where there is a Job and a repository.
+    async fn unallowed(&self, job: Option<&str>, repository: Option<&str>, environment: &str, commands: &[String]) -> Refusal {
+        let asked = match (job, repository) {
+            (Some(job), Some(repository)) => {
+                self.secret_commands_asked(job, repository, environment, commands).await;
+                true
+            }
+            _ => false,
+        };
+        Refusal::IllegalMove(WireError::raised(COMMANDS_UNALLOWED, unallowed_words(environment, commands, asked), self.run_id()))
+    }
+
+    /// The refusal a send that was not sent is answered with.
+    async fn unsent(&self, unsent: Unsent, job: Option<&str>, repository: Option<&str>) -> Refusal {
+        match unsent {
+            Unsent::Refused(why) => Refusal::Unacceptable(WireError::raised(REQUEST_REFUSED, why, self.run_id())),
+            Unsent::Unkept(why) => Refusal::Fault(WireError::raised(SECRET_UNKEPT, why, self.run_id())),
+            Unsent::Unallowed { environment, commands } => self.unallowed(job, repository, &environment, &commands).await,
+        }
     }
 
     fn unplaced(&self, why: &str) -> Refusal {
@@ -99,6 +139,7 @@ where
                         name: SERVER_BASE_VARIABLE.to_string(),
                         value: format!("http://localhost:{port}"),
                     }],
+                    ..RequestEnvironment::default()
                 })
             })
             .collect()
@@ -160,6 +201,7 @@ where
         let job = self.requesting_job(caller, send.session_id.as_ref());
         let root = self.requests_root(send.repository.as_deref(), job.as_deref()).await?;
         let filling = self.filling_for(root.as_deref(), job.as_deref()).await?;
+        let repository = filling.repository.clone();
         let places = match send.body_file {
             Some(_) => self.body_places(job.as_deref()).await,
             None => Vec::new(),
@@ -171,7 +213,7 @@ where
             (RequestBy::Agent, Some(job), Some(id)) if self.thread_open(job).await => Some((self.scratch_of(job), id)),
             _ => None,
         };
-        let mut done = tokio::task::spawn_blocking(move || {
+        let done = tokio::task::spawn_blocking(move || {
             if let Some(file) = send.body_file.take() {
                 send.body = Some(read_body(&file, &places, REQUEST_BODY_CAP).map_err(Unsent::Refused)?);
             }
@@ -182,11 +224,11 @@ where
             Ok::<Sent, Unsent>(done)
         })
         .await
-        .map_err(|why| Refusal::Fault(WireError::raised(REQUEST_UNSENT, why.to_string(), self.run_id())))?
-        .map_err(|unsent| match unsent {
-            Unsent::Refused(why) => Refusal::Unacceptable(WireError::raised(REQUEST_REFUSED, why, self.run_id())),
-            Unsent::Unkept(why) => Refusal::Fault(WireError::raised(SECRET_UNKEPT, why, self.run_id())),
-        })?;
+        .map_err(|why| Refusal::Fault(WireError::raised(REQUEST_UNSENT, why.to_string(), self.run_id())))?;
+        let mut done = match done {
+            Ok(done) => done,
+            Err(unsent) => return Err(self.unsent(unsent, job.as_deref(), repository.as_deref()).await),
+        };
         if let Some(why) = self.run_kept(root.as_deref(), job.as_deref(), &done).await {
             done.noted(&why);
         }
@@ -205,10 +247,11 @@ where
         }
         let root = self.requests_root(send.repository.as_deref(), Some(&job)).await?;
         let filling = self.filling_for(root.as_deref(), Some(&job)).await?;
+        let repository = filling.repository.clone();
         let places = self.body_places(Some(&job)).await;
         let folder = self.scratch_of(&job);
         let requests = self.requests().clone();
-        tokio::task::spawn_blocking(move || {
+        let sent = tokio::task::spawn_blocking(move || {
             let mut files = Vec::with_capacity(send.body_files.len());
             for named in &send.body_files {
                 let text = read_body(named, &places, REQUEST_BODY_CAP).map_err(Unsent::Refused)?;
@@ -219,21 +262,22 @@ where
             batching::run(&items, &*requests.sender, &*requests.secrets, &filling, &Bounds::shipped(), &send, &folder)
         })
         .await
-        .map_err(|why| Refusal::Fault(WireError::raised(REQUEST_UNSENT, why.to_string(), self.run_id())))?
-        .map_err(|unsent| match unsent {
-            Unsent::Refused(why) => Refusal::Unacceptable(WireError::raised(REQUEST_REFUSED, why, self.run_id())),
-            Unsent::Unkept(why) => Refusal::Fault(WireError::raised(SECRET_UNKEPT, why, self.run_id())),
-        })
+        .map_err(|why| Refusal::Fault(WireError::raised(REQUEST_UNSENT, why.to_string(), self.run_id())))?;
+        match sent {
+            Ok(sent) => Ok(sent),
+            Err(unsent) => Err(self.unsent(unsent, Some(&job), repository.as_deref()).await),
+        }
     }
 
     async fn get_requests(
         &self,
         caller: Option<api::Caller>,
+        reader: RequestBy,
         repository: Option<String>,
         session_id: Option<SessionId>,
     ) -> Result<RequestsRead, Refusal> {
         let (root, job) = self.requests_placed(caller, repository.as_deref(), session_id.as_ref()).await?;
-        self.requests_answer(&root, job.as_deref()).await
+        self.requests_answer(&root, job.as_deref(), reader).await
     }
 
     async fn list_request_runs(

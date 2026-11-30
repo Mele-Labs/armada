@@ -67,6 +67,7 @@ impl Requests for FakeDaemon {
     async fn get_requests(
         &self,
         _caller: Option<Caller>,
+        _reader: RequestBy,
         repository: Option<String>,
         _session_id: Option<SessionId>,
     ) -> Result<RequestsRead, Refusal> {
