@@ -373,7 +373,7 @@ function Card({
   const header = (
     <header className="pk-map__head-band">
       <GitBranch size={14} strokeWidth={2} aria-hidden="true" />
-      <h2 className="pk-map__heading">Jobs below this one</h2>
+      <h2 className="pk-map__heading">Jobs it started</h2>
     </header>
   );
   if (map === undefined)
@@ -564,7 +564,7 @@ export function JobMapLine({
           className="pk-map__toggle"
           aria-expanded={open}
           aria-controls={`pk-map-${id}`}
-          aria-label="Jobs below this one"
+          aria-label="Jobs it started"
         >
           <GitBranch className="pk-map__branch" size={14} strokeWidth={2} aria-hidden="true" />
           {folded.asking === undefined ? null : (

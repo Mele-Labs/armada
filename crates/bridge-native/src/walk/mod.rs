@@ -4292,10 +4292,10 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::JobsInApp,
         scenario: "job-workflow",
         steps: &[
-            press_on("A Job that started others: one folded line under its header, with who asks and the newest step", "row", "Move the review sheet into its own pane", "button", "Jobs below this one, folded"),
-            press_on("A press opens the card: the places that run, the queue, the plan, and what is done", "button", "Jobs below this one, folded", "button", "Answer Environments"),
+            press_on("A Job that started others: one folded line under its header, with who asks and the newest step", "row", "Move the review sheet into its own pane", "button", "Jobs it started, folded"),
+            press_on("A press opens the card: the places that run, the queue, the plan, and what is done", "button", "Jobs it started, folded", "button", "Answer Environments"),
             step("Tab reaches each box, and the arrow keys move between them", Verb::Key("tab"), "button", "Environments, asks you"),
-            press_on("A press on the line folds it again", "button", "Jobs below this one, open", "button", "Jobs below this one, folded"),
+            press_on("A press on the line folds it again", "button", "Jobs it started, open", "button", "Jobs it started, folded"),
             press_on("The right column's + offers Child Jobs", "button", "Add tab: Done", "menuitem", "Child Jobs"),
             press_on("The tab draws the same map as the card's body", "menuitem", "Child Jobs", "group", "Child Jobs"),
         ],

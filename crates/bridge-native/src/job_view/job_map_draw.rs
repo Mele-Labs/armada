@@ -123,7 +123,7 @@ impl JobView {
                 .hover(|style| style.bg(look.color(token::BG_HOVER)))
                 .tab_index(0)
                 .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                .tooltip(tip(if open { "Fold the Jobs below this one" } else { "Open the Jobs below this one" }))
+                .tooltip(tip(if open { "Fold the Jobs it started" } else { "Open the Jobs it started" }))
                 .child(glyph(look, "git-branch", Size::Large, look.color(token::FG_MUTED)))
                 .children(pill)
                 .child(step)
@@ -137,7 +137,7 @@ impl JobView {
                 }))
                 .on_click(cx.listener(move |this, _, _, cx| this.toggle_map(&press, cx))),
             Role::Button,
-            format!("Jobs below this one, {}", if open { "open" } else { "folded" }),
+            format!("Jobs it started, {}", if open { "open" } else { "folded" }),
         )
         .into_any_element();
         let card = open.then(|| {
@@ -166,7 +166,7 @@ impl JobView {
                         .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                         .text_color(look.color(token::FG_DEFAULT))
                         .child(glyph(look, "git-branch", Size::Large, look.color(token::FG_MUTED)))
-                        .child("Jobs below this one"),
+                        .child("Jobs it started"),
                 )
                 .child(div().p(look.length(token::SPACE_4)).child(self.map_body("pin", map, now, look, cx)))
                 .into_any_element()
@@ -732,34 +732,34 @@ mod tests {
     #[gpui::test]
     fn a_job_that_started_others_pins_one_folded_line_that_opens_to_the_card_and_folds_again(cx: &mut gpui::TestAppContext) {
         let (_, cx) = opened(cx, "mock-19");
-        assert!(drawn(cx, Role::Button, "Jobs below this one, folded"));
+        assert!(drawn(cx, Role::Button, "Jobs it started, folded"));
         assert!(drawn(cx, Role::Status, "Environments asks you"), "who asks the person is named on the line");
         assert!(drawn_like(cx, Role::Button, "Answer").is_empty(), "folded, the card is not drawn");
-        press(cx, Role::Button, "Jobs below this one, folded");
-        assert!(drawn(cx, Role::Button, "Jobs below this one, open"));
+        press(cx, Role::Button, "Jobs it started, folded");
+        assert!(drawn(cx, Role::Button, "Jobs it started, open"));
         assert!(drawn(cx, Role::Button, "Answer Environments"), "an asking Job is amber with its question and an Answer");
         assert!(drawn(cx, Role::Button, "Vault probe · Build, working"), "a grandchild is a row inside its starter's box");
         assert!(drawn(cx, Role::Button, "Schema cleanup, merged"), "what is done stands in the Done strip");
-        press(cx, Role::Button, "Jobs below this one, open");
-        assert!(drawn(cx, Role::Button, "Jobs below this one, folded"));
+        press(cx, Role::Button, "Jobs it started, open");
+        assert!(drawn(cx, Role::Button, "Jobs it started, folded"));
         assert!(drawn_like(cx, Role::Button, "Answer").is_empty());
     }
 
     #[gpui::test]
     fn a_job_with_no_map_pins_nothing(cx: &mut gpui::TestAppContext) {
         let (_, cx) = opened(cx, "mock-18");
-        assert!(drawn_like(cx, Role::Button, "Jobs below this one").is_empty());
+        assert!(drawn_like(cx, Role::Button, "Jobs it started").is_empty());
     }
 
     #[gpui::test]
     fn the_open_card_is_remembered_for_its_job_and_the_answer_opens_the_child(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened(cx, "mock-19");
-        press(cx, Role::Button, "Jobs below this one, folded");
+        press(cx, Role::Button, "Jobs it started, folded");
         press(cx, Role::Button, "Answer Environments");
         assert_eq!(view.read_with(cx, |view, cx| view.list.read(cx).opened_id()).as_deref(), Some("env-job"), "the child is opened on its question");
         view.update_in(cx, |view, _, cx| view.open_job("mock-19".into(), cx));
         fresh(cx);
-        assert!(drawn(cx, Role::Button, "Jobs below this one, open"), "the card stays open for the Job");
+        assert!(drawn(cx, Role::Button, "Jobs it started, open"), "the card stays open for the Job");
     }
 
     #[gpui::test]
