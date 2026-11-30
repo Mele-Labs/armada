@@ -14,7 +14,7 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use ipc::{CheckOutput, PullRequestFilePatches, SessionCheckState, SessionRow, ThreadItem};
 
 use super::head::{below_left, drawn};
-use super::plan::task_look as task_state_look;
+use super::plan_track::{first_sentence, rows_of, Hooks, Row, Track};
 use super::rows::{age, clock, glyph, mono, tip, Size};
 use super::{JobView, ViewPane, ViewTab};
 use crate::assets::icon_path;
@@ -166,22 +166,6 @@ fn branch_sections(patch: &str) -> Vec<&str> {
         starts.insert(0, 0);
     }
     starts.iter().enumerate().map(|(ix, start)| &patch[*start..starts.get(ix + 1).copied().unwrap_or(patch.len())]).filter(|section| !section.trim().is_empty()).collect()
-}
-
-/// A plan group's mark, from its tasks (`groupState`).
-fn group_state(tasks: &[ipc::SessionPlanTask]) -> ipc::PlanTaskState {
-    use ipc::PlanTaskState::*;
-    if tasks.iter().all(|task| task.state == Done) {
-        Done
-    } else if tasks.iter().any(|task| task.state == Failed) {
-        Failed
-    } else if tasks.iter().any(|task| task.state == Working) {
-        Working
-    } else if tasks.iter().all(|task| matches!(task.state, Done | HandedIn)) {
-        HandedIn
-    } else {
-        Open
-    }
 }
 
 /// One entry of the Files tree: a folder holds children, a file none.
@@ -481,63 +465,58 @@ impl JobView {
 
     // ---- bodies ------------------------------------------------------------------------------------
 
-    /// Plan: each group a line that unfolds to its tasks (`PlanBody` over `PlanRevisionView`, with no
-    /// earlier version, so every group is quiet). No plan, no body.
+    /// Plan: the track of the plan, live once he approved it. No plan, no body.
     pub(super) fn pane_plan(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let plan = self.record(id, cx)?.plan.as_ref()?;
         if plan.groups.is_empty() {
             return None;
         }
-        let groups = plan.groups.iter().map(|group| {
-            let key = format!("{id}/{}", group.id);
-            let open = self.panes.plan_open.contains(&key);
-            let (mark, ink, said) = task_state_look(group_state(&group.tasks));
-            let row = labelled(
+        let landed = plan.approved && rows_of(plan, true).iter().any(|row| matches!(row, Row::Landed));
+        let (said, ink) = match (plan.approved, landed) {
+            (false, _) => ("Plan to approve", token::STEP_WAITING),
+            (true, false) => ("Plan approved \u{b7} working", token::STEP_RUNNING),
+            (true, true) => ("Landed", token::STEP_ADVANCED),
+        };
+        let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+        let pressed = |key: &str| self.panes.plan_open.contains(key);
+        let track = self.plan_track(
+            Track { scope: format!("pane:{id}"), plan, live: plan.approved, changes: None, ground: token::BG_BASE },
+            Hooks {
+                pressed: &pressed,
+                flip: Rc::new(|this, key, cx| {
+                    if !this.panes.plan_open.remove(key) {
+                        this.panes.plan_open.insert(key.to_string());
+                    }
+                    cx.notify();
+                }),
+                under: &|_| None,
+            },
+            look,
+            cx,
+        );
+        Some(
+            labelled(
                 div()
-                    .id(SharedString::from(format!("pane-plan:{}", group.id)))
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .px(look.length(token::SPACE_2))
-                    .py(look.length(token::SPACE_1))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .cursor_pointer()
-                    .text_color(look.color(token::FG_MUTED))
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
-                    .tooltip(tip(if open { "Hide tasks" } else { "Show tasks" }))
-                    .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)))
-                    .child(div().id(SharedString::from(format!("pane-plan-mark:{}", group.id))).flex_none().child(glyph(look, mark, Size::Small, look.color(ink))).tooltip(tip(said)))
-                    .child(div().flex_1().min_w_0().child(SharedString::from(group.title.clone())))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if !this.panes.plan_open.remove(&key) {
-                            this.panes.plan_open.insert(key.clone());
-                        }
-                        cx.notify();
-                    })),
-                Role::Button,
-                group.title.clone(),
-            );
-            let tasks = open.then(|| {
-                div()
+                    .id("pane-plan")
                     .flex()
                     .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .pl(look.length(token::SPACE_6) + look.length(token::SPACE_2))
-                    .line_height(look.length(token::LEADING_XS))
-                    .children(group.tasks.iter().map(|task| {
-                        let (icon, ink, said) = task_state_look(task.state);
+                    .gap(look.length(token::SPACE_2))
+                    .text_size(look.length(token::TEXT_XS))
+                    .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
+                    .children((!headline.is_empty()).then(|| {
                         div()
-                            .flex()
-                            .items_start()
-                            .gap(look.length(token::SPACE_2))
-                            .text_color(look.color(token::FG_MUTED))
-                            .child(div().id(SharedString::from(format!("pane-task:{}", task.id))).flex_none().pt(look.length(token::SPACE_1) / 2.).child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said)))
-                            .child(div().flex_1().min_w_0().child(SharedString::from(task.text.clone())))
+                            .text_size(look.length(token::TEXT_BASE))
+                            .line_height(look.length(token::LEADING_BASE))
+                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                            .text_color(look.color(token::FG_DEFAULT))
+                            .child(SharedString::from(headline))
                     }))
-            });
-            div().flex().flex_col().gap(look.length(token::SPACE_1)).child(row).children(tasks)
-        });
-        Some(labelled(div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).children(groups), Role::List, "Plan").into_any_element())
+                    .child(track),
+                Role::Region,
+                "Plan",
+            )
+            .into_any_element(),
+        )
     }
 
     /// Checks: the runs of Checks the agent ran, newest first, each opening its Check (`ChecksLayer`).
@@ -1350,17 +1329,6 @@ mod tests {
     fn an_empty_branch_patch_has_no_sections() {
         assert!(branch_sections("").is_empty());
         assert!(branch_sections("\n").is_empty());
-    }
-
-    #[test]
-    fn a_group_mark_reads_its_tasks() {
-        use ipc::PlanTaskState::*;
-        let task = |state| ipc::SessionPlanTask { id: "t".into(), text: "x".into(), state, seen: false, marked: None, stale: None, changed_at: None };
-        assert_eq!(group_state(&[task(Done), task(Done)]), Done);
-        assert_eq!(group_state(&[task(Done), task(Failed), task(Working)]), Failed);
-        assert_eq!(group_state(&[task(Open), task(Working)]), Working);
-        assert_eq!(group_state(&[task(Done), task(HandedIn)]), HandedIn);
-        assert_eq!(group_state(&[task(Open), task(Done)]), Open);
     }
 
     #[test]

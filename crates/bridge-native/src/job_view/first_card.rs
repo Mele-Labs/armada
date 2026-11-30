@@ -175,12 +175,18 @@ impl JobView {
             .px(look.length(token::SPACE_4))
             .pt(look.length(token::SPACE_4))
             .child(labelled(
+                // A plan's name is a small label in the waiting hue: the plan's own headline under it is the card's title.
                 div()
                     .id(SharedString::from(format!("first-question:{}", first.id)))
-                    .text_size(look.length(token::TEXT_LG))
-                    .line_height(look.length(token::LEADING_LG))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(token::FG_DEFAULT))
+                    .when(first.kind != Kind::Plan, |name| {
+                        name.text_size(look.length(token::TEXT_LG))
+                            .line_height(look.length(token::LEADING_LG))
+                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                            .text_color(look.color(token::FG_DEFAULT))
+                    })
+                    .when(first.kind == Kind::Plan, |name| {
+                        name.text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING))
+                    })
                     .child(SharedString::from(first.name.clone())),
                 Role::Heading,
                 first.name.clone(),
@@ -213,7 +219,7 @@ impl JobView {
                 let body = card.as_ref().zip(plan).map(|(card, plan)| {
                     let (reading, earlier) = plan_readings(record, plan.version);
                     let pinned = Pinned::on_card(ix, &card.id, reading, &earlier, plan);
-                    self.plan_body(ix, &card.id, plan, false, &pinned, page, look, cx)
+                    self.plan_body(ix, &card.id, plan, &pinned, page, look, cx)
                 });
                 let own = card.as_ref().map(|card| (ix, card.id.clone(), card.version));
                 padded(body.into_iter().chain([self.first_answers(&first, own, cx)]).collect())
@@ -483,7 +489,7 @@ mod tests {
         assert!(!drawn(cx, Role::Article, "Plan to approve"), "nothing else draws the plan as a card");
         assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the plan stands once, as the first card");
         assert!(drawn(cx, Role::ListItem, "Now: Approve the plan"), "its bar names it now");
-        assert!(drawn(cx, Role::List, "What each group gives"), "the card shows the plan itself, as its own card did");
+        assert!(drawn(cx, Role::List, "Plan"), "the card shows the plan itself, as its own card did");
         assert!(drawn(cx, Role::Button, "Read it"), "and Read it still opens it whole");
         // His note of 27 Nov: Approve on the plan did nothing.
         press(cx, Role::Button, "Approve");

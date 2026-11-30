@@ -73,6 +73,7 @@ mod plan;
 mod plan_edit;
 mod plan_marks;
 mod plan_sketches;
+mod plan_track;
 mod pop;
 mod quick;
 mod ready_card;

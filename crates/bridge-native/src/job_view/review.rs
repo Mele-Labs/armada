@@ -2349,7 +2349,7 @@ impl JobView {
                         let pinned = Pinned::of_plan(SHEET, &card.id, record, plan);
                         // A plan being revised keeps the card's body, which marks what changed; else the sheet's own reading.
                         if plan.version >= 2 && plan.changes.as_ref().is_some_and(|changes| !changes.is_empty()) {
-                            div().w_full().child(self.plan_body(SHEET, &card.id, plan, false, &pinned, page, look, cx)).into_any_element()
+                            div().w_full().child(self.plan_body(SHEET, &card.id, plan, &pinned, page, look, cx)).into_any_element()
                         } else {
                             // Its own key, so its sketches' width is not the thread's drawing of the same plan (it flickered).
                             self.review_plan(&format!("{}@sheet", card.id), plan, &pinned, page, look, cx)
