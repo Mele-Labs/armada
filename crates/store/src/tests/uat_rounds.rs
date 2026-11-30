@@ -61,8 +61,8 @@ fn a_round_is_kept_whole_with_each_cases_newest_run_and_every_run_stays() {
     let retest = KeptRoundSession { session_id: "j2".to_string(), kind: "retest".to_string(), cases: vec!["c1".to_string()], started_at: "2026-11-30T11:00:00Z".to_string() };
     store.keep_uat_session("r1", &retest).unwrap();
     store.keep_case_run(&run("r1", "c1", "j2", "passed", "2026-11-30T11:01:00Z")).unwrap();
-    let change = KeptEnvironmentChange { session_id: "j2".to_string(), what: "Cleared the cache".to_string(), ran: String::new(), put_back: String::new(), at: "2026-11-30T11:02:00Z".to_string() };
-    store.keep_environment_change("r1", &change).unwrap();
+    let mut change = KeptEnvironmentChange { id: 0, session_id: "j2".to_string(), what: "Cleared the cache".to_string(), ran: String::new(), put_back: String::new(), at: "2026-11-30T11:02:00Z".to_string() };
+    change.id = store.keep_environment_change("r1", &change).unwrap();
     drop(store);
 
     let store = open(&dir);

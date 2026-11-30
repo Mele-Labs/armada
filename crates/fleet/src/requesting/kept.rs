@@ -294,6 +294,7 @@ where
         match read {
             Ok(values) => Ok(Some(values)),
             Err(super::Unsent::Refused(why) | super::Unsent::Unkept(why)) => Err(format!("Its Requests environment: {why}.")),
+            Err(super::Unsent::WriteUnallowed { write, .. }) => Err(format!("Its Requests environment: {} asks the owner first.", write.what)),
             Err(super::Unsent::Unallowed { environment, commands }) => {
                 if let Some(repository) = &repository {
                     self.secret_commands_asked(job, repository, &environment, &commands).await;
@@ -313,7 +314,7 @@ where
 
     /// What a send for `root` is filled from: both files, the person's own over the repository's,
     /// and `job`'s servers. A file that will not read lends nothing.
-    pub(super) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
+    pub(crate) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
         let mut filling = Filling::default();
         if let Some(root) = root {
             let own = self.own_requests(root).await?.1.unwrap_or_default();
@@ -333,6 +334,9 @@ where
                 .map(|one| one.name.clone())
                 .collect();
             filling.repository = Some(repository);
+            if let Some(job) = job {
+                filling.round_writes = self.round_writes_of(root, job).await;
+            }
         }
         filling.environments.extend(self.server_environments(job).await);
         Ok(filling)

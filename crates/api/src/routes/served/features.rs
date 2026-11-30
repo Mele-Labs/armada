@@ -140,6 +140,21 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/features/uat_rounds/sign_off",
     },
     Route {
+        operation: "set_up_uat_round",
+        method: "POST",
+        path: "/features/uat_rounds/set_up",
+    },
+    Route {
+        operation: "run_allowed_command",
+        method: "POST",
+        path: "/features/uat_rounds/command",
+    },
+    Route {
+        operation: "record_environment_change",
+        method: "POST",
+        path: "/features/uat_rounds/change",
+    },
+    Route {
         operation: "upsert_features",
         method: "POST",
         path: "/features/upsert",

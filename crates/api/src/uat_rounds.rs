@@ -105,3 +105,39 @@ pub(crate) async fn sign_off_uat_round<D: Features>(State(served): State<Served<
         Err(refusal) => refused(refusal),
     }
 }
+
+/// What the round's environment answers. **It only reads.**
+pub(crate) async fn set_up_uat_round<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let set: ipc::SetUpUatRound = match ipc::decode_body("a round to set up", &body) {
+        Ok(set) => set,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().set_up_uat_round(crate::acting::asking(), set).await {
+        Ok(set_up) => answer(StatusCode::OK, &set_up, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A session Job asks the person to run an allowed command. **The session is placed by the connection.**
+pub(crate) async fn run_allowed_command<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let run: ipc::RunAllowedCommand = match ipc::decode_body("an allowed command to run", &body) {
+        Ok(run) => run,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().run_allowed_command(crate::acting::asking(), run).await {
+        Ok(asked) => answer(StatusCode::OK, &asked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A session Job's word on a change to the environment. **The session is placed by the connection.**
+pub(crate) async fn record_environment_change<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let record: ipc::RecordEnvironmentChange = match ipc::decode_body("an environment change", &body) {
+        Ok(record) => record,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().record_environment_change(crate::acting::asking(), record).await {
+        Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}

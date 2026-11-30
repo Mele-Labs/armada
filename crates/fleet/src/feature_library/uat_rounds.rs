@@ -8,10 +8,10 @@
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
-    CaseResult, CaseRun, EnvironmentChange, Instant, ListUatRounds, RecordCaseResult, RoundCase, RoundSession, SessionId, SessionKind, SignOffUatRound, StartUatRound, StepEvidence,
-    TestCaseHistory, TrimRoundCase, UatRound, UatRounds, Waiver, WaiveRoundCase, WireError,
+    CaseResult, CaseRun, EnvironmentChange, Instant, ListUatRounds, RecordCaseResult, RoundCase, RoundSession, SessionId, SessionKind, SetUpCheck, SignOffUatRound, StartUatRound,
+    StepEvidence, TestCaseHistory, TrimRoundCase, UatRound, UatRounds, UatSetUp, Waiver, WaiveRoundCase, WireError,
 };
-use store::{KeptCaseRun, KeptRound, KeptRoundCase, KeptRoundSession, Store};
+use store::{KeptCaseRun, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp, Store};
 
 use super::reading::Loaded;
 use super::test_cases::{history_of, Suite, Writer};
@@ -80,12 +80,19 @@ fn case_on_the_wire(case: KeptRoundCase) -> RoundCase {
     }
 }
 
+/// A kept Set up as the wire carries it. Checks that will not read are left out.
+fn set_up_on_the_wire(kept: KeptSetUp) -> UatSetUp {
+    let checks: Vec<SetUpCheck> = ipc::decode("a Set up's checks", kept.checks.as_bytes()).unwrap_or_default();
+    UatSetUp { at: Instant::carried(kept.at), session: some(kept.session_id).map(SessionId::carried), checks }
+}
+
 /// A kept round as the wire carries it: its feature by slug.
 pub(super) fn round_on_the_wire(store: &Store, kept: KeptRound) -> Result<UatRound, store::WriteError> {
     let feature = match kept.feature_id.is_empty() {
         true => None,
         false => store.feature_by_id(&kept.feature_id)?.map(|feature| feature.slug),
     };
+    let set_up = store.uat_set_up(&kept.id)?.map(set_up_on_the_wire);
     Ok(UatRound {
         id: kept.id,
         project: kept.project,
@@ -106,8 +113,9 @@ pub(super) fn round_on_the_wire(store: &Store, kept: KeptRound) -> Result<UatRou
         changes: kept
             .changes
             .into_iter()
-            .map(|one| EnvironmentChange { session: SessionId::carried(one.session_id), what: one.what, ran: some(one.ran), put_back: one.put_back, at: Instant::carried(one.at) })
+            .map(|one| EnvironmentChange { id: one.id, session: SessionId::carried(one.session_id), what: one.what, ran: some(one.ran), put_back: one.put_back, at: Instant::carried(one.at) })
             .collect(),
+        set_up,
         signed_off_at: kept.signed_off_at.map(Instant::carried),
     })
 }

@@ -34,7 +34,7 @@ pub use copying::{copied, NotCopied};
 pub use files::{
     check, check_collection, check_environment, environment_written, parse, written, SecretChange,
 };
-pub use filling::{commands_of, hidden, round_environment, Filling};
+pub use filling::{commands_of, hidden, round_environment, Filling, RoundWrite, RoundWrites};
 pub(crate) use filling::Values;
 pub(crate) use kept::{read_file, IN_REPOSITORY};
 
@@ -55,12 +55,13 @@ pub const FILE_CAP: usize = 16 * 1024 * 1024;
 /// The methods a request may use.
 pub(crate) const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-/// What sends a request and what holds the secrets. **A seam so a test plants both**: the shipped
-/// pair opens sockets and asks the Keychain.
+/// What sends a request, what holds the secrets, and the shell a UAT environment's commands run in. **A seam so a
+/// test plants all three**: the shipped ones open sockets, ask the Keychain and start processes.
 #[derive(Clone)]
 pub struct Requesting {
     pub sender: std::sync::Arc<dyn RequestSender + Send + Sync>,
     pub secrets: std::sync::Arc<dyn RequestSecrets + Send + Sync>,
+    pub shell: std::sync::Arc<dyn adapter_traits::EnvironmentShell + Send + Sync>,
 }
 
 /// How much of what is sent and answered is kept, in bytes.
@@ -96,6 +97,9 @@ pub enum Unsent {
     /// The send names a command secret of `environment`, whose commands the person has not allowed
     /// as they stand. Nothing was run and nothing sent. `commands` are all of them, as he is shown them.
     Unallowed { environment: String, commands: Vec<String> },
+    /// A UAT session's write to its round's environment that the person has not allowed for this session. Nothing was
+    /// sent. A 409.
+    WriteUnallowed { round: String, environment: String, write: RoundWrite },
 }
 
 /// A request sent, and what is kept of it. **Holds no secret's value**.
@@ -103,6 +107,8 @@ pub enum Unsent {
 pub struct Sent {
     pub by: RequestBy,
     pub answer: RequestSent,
+    /// The write it was, where a UAT session sent its round's environment one: what the round logs as a change.
+    pub write: Option<(String, RoundWrite)>,
     method: String,
     environment: Option<String>,
     headers: Vec<RequestHeader>,
@@ -264,7 +270,7 @@ pub fn host_of(url: &str) -> Result<String, String> {
 }
 
 /// `text` cut to at most `most` bytes on a character's edge, and whether it was.
-fn cut(text: &str, most: usize) -> (String, bool) {
+pub(crate) fn cut(text: &str, most: usize) -> (String, bool) {
     if text.len() <= most {
         return (text.to_string(), false);
     }
@@ -311,6 +317,15 @@ pub fn sent(
         return Err(Unsent::Refused(format!("{:?} is not one of {}", asked.method, METHODS.join(", "))));
     }
     let environment = send.environment.as_deref().map(str::trim).filter(|name| !name.is_empty());
+    // Asked before anything runs or is filled, so a write he has not allowed reads no secret.
+    let write = match filling.round_write(environment, &method, &asked) {
+        Some((write, false)) => {
+            let round = filling.round_writes.as_ref().map(|one| one.round.clone()).unwrap_or_default();
+            return Err(Unsent::WriteUnallowed { round, environment: environment.unwrap_or_default().to_string(), write });
+        }
+        Some((write, true)) => filling.round_writes.as_ref().map(|one| (one.round.clone(), write)),
+        None => None,
+    };
     let values = filling.values(environment, &asked.texts(), secrets)?;
     let refused = |why: String| Unsent::Refused(values.hidden(&why));
     let url = values.filled(asked.url.trim());
@@ -409,6 +424,7 @@ pub fn sent(
     }
     Ok(Sent {
         by,
+        write,
         method,
         environment: environment.map(str::to_string),
         headers: row_headers,

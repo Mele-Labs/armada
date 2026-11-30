@@ -4,7 +4,7 @@
 //!
 //! **A signed-off round is frozen**: every rule here that changes a round refuses one with a sign-off.
 
-use ipc::{CaseResult, CaseRun, Instant, RecordCaseResult, RequestEnvironment, RoundCase, RoundSession, SessionId, SessionKind, TestCaseHistory, UatRound, Waiver};
+use ipc::{CaseResult, CaseRun, Instant, RecordCaseResult, RecordEnvironmentChange, RequestEnvironment, RoundCase, RoundSession, SessionId, SessionKind, TestCaseHistory, UatRound, Waiver};
 
 use crate::requesting::round_environment;
 
@@ -37,6 +37,12 @@ pub enum RoundRefused {
     NoReason,
     /// A case that has run stays in the round, so a failure is waived by him and never trimmed away.
     Ran { case: String },
+    /// No change of the round has this id.
+    ChangeUnknown(i64),
+    /// A put-back says how.
+    NoPutBack,
+    /// A change of the session's own says what changed.
+    NoChange,
 }
 
 impl RoundRefused {
@@ -54,6 +60,9 @@ impl RoundRefused {
             RoundRefused::Passed { .. } => "fleet.uat_case_passed",
             RoundRefused::NoReason => "fleet.uat_no_reason",
             RoundRefused::Ran { .. } => "fleet.uat_case_ran",
+            RoundRefused::ChangeUnknown(_) => "fleet.uat_change_unknown",
+            RoundRefused::NoPutBack => "fleet.uat_no_put_back",
+            RoundRefused::NoChange => "fleet.uat_no_change",
         }
     }
 }
@@ -74,6 +83,9 @@ impl std::fmt::Display for RoundRefused {
             RoundRefused::Passed { case } => write!(f, "case `{case}` passed, so it needs no waiver"),
             RoundRefused::NoReason => write!(f, "a waiver gives its reason"),
             RoundRefused::Ran { case } => write!(f, "case `{case}` has run, so it stays in the round; the person may waive it"),
+            RoundRefused::ChangeUnknown(id) => write!(f, "the round has no change {id}"),
+            RoundRefused::NoPutBack => write!(f, "a put-back says how the change was put back, in `put_back`"),
+            RoundRefused::NoChange => write!(f, "a change says what changed, in `what`, or names one Fleet logged in `change`"),
         }
     }
 }
@@ -123,6 +135,7 @@ pub fn round_started(opened: RoundOpened, cases: &[TestCaseHistory], environment
         cases: pinned,
         sessions: Vec::new(),
         changes: Vec::new(),
+        set_up: None,
         signed_off_at: None,
     })
 }
@@ -229,4 +242,29 @@ pub fn signed_off(round: &mut UatRound, at: Instant) -> Result<(), RoundRefused>
     }
     round.signed_off_at = Some(at);
     Ok(())
+}
+
+/// What a session said of a change to the environment.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ChangeSaid {
+    /// How a change the round logged was put back.
+    PutBack { id: i64, put_back: String },
+    /// A change it made outside the app's screens, and how it was put back where it says.
+    Own { what: String, put_back: String },
+}
+
+/// A session's word on a change: any session of the round may say it, until he signs the round off.
+pub fn change_said(round: &UatRound, session: &SessionId, record: &RecordEnvironmentChange) -> Result<ChangeSaid, RoundRefused> {
+    unfrozen(round)?;
+    if !round.sessions.iter().any(|one| &one.session == session) {
+        return Err(RoundRefused::SessionUnknown(session.as_str().to_string()));
+    }
+    let put_back = record.put_back.trim().to_string();
+    match record.change {
+        Some(id) if !round.changes.iter().any(|one| one.id == id) => Err(RoundRefused::ChangeUnknown(id)),
+        Some(_) if put_back.is_empty() => Err(RoundRefused::NoPutBack),
+        Some(id) => Ok(ChangeSaid::PutBack { id, put_back }),
+        None if record.what.trim().is_empty() => Err(RoundRefused::NoChange),
+        None => Ok(ChangeSaid::Own { what: record.what.trim().to_string(), put_back }),
+    }
 }

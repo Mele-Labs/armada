@@ -167,6 +167,20 @@ pub trait Features: Send + Sync + 'static {
     /// (`fleet.uat_not_ready`) while a case has not passed or been waived.
     fn sign_off_uat_round(&self, caller: Option<crate::Caller>, sign: ipc::SignOffUatRound) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
 
+    /// `set_up_uat_round` — what the round's environment answers, read and never changed, kept as the round's newest Set
+    /// up. From Bridge or a session Job of the round: [`Refusal::Unacceptable`] (`fleet.uat_session_not_running`) from any
+    /// other Job, [`Refusal::IllegalMove`] for a signed-off round.
+    fn set_up_uat_round(&self, caller: Option<crate::Caller>, set: ipc::SetUpUatRound) -> impl Future<Output = Result<ipc::UatSetUp, Refusal>> + Send;
+
+    /// `run_allowed_command` — the newest session Job of a round not signed off asks the person to run one of its
+    /// environment's allowed commands, by name; answered at once. [`Refusal::Unacceptable`] from any other caller
+    /// (`fleet.uat_session_not_running`) or for a name the environment does not allow (`fleet.uat_command_unknown`).
+    fn run_allowed_command(&self, caller: Option<crate::Caller>, run: ipc::RunAllowedCommand) -> impl Future<Output = Result<ipc::UatAsked, Refusal>> + Send;
+
+    /// `record_environment_change` — a session Job's word on what it changed outside the app's screens, or on how a
+    /// change Fleet logged was put back. Refused with the round rules' codes.
+    fn record_environment_change(&self, caller: Option<crate::Caller>, record: ipc::RecordEnvironmentChange) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
     /// `upsert_features` — areas and features kept by slug, for the Operator's seeding and for the owner's confirming and
     /// splitting from Bridge. [`Refusal::Unacceptable`] for a call through the door from any session but the Operator's
     /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`) or a

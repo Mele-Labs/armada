@@ -49,6 +49,7 @@ export const NOTICES = [
   "red_streak",
   "review_checks",
   "secret_commands",
+  "uat_asks",
 ] as const;
 
 export type Notice = (typeof NOTICES)[number];

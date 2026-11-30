@@ -107,6 +107,9 @@ pub struct RoundSession {
 /// A change made to the environment during a session, and how it was put back.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EnvironmentChange {
+    /// What a put-back names it by.
+    #[serde(default)]
+    pub id: i64,
     pub session: SessionId,
     /// What was changed, in plain words, or the command that ran.
     pub what: String,
@@ -147,6 +150,9 @@ pub struct UatRound {
     pub sessions: Vec<RoundSession>,
     #[serde(default)]
     pub changes: Vec<EnvironmentChange>,
+    /// The newest Set up. Absent until one runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_up: Option<UatSetUp>,
     /// His sign-off. **The round is frozen from then**: no session, result, trim or waiver.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signed_off_at: Option<Instant>,
@@ -247,4 +253,109 @@ pub struct WaiveRoundCase {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SignOffUatRound {
     pub round: String,
+}
+
+/// The part of a round's environment a Set up check looked at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetUpPart {
+    /// A site answers.
+    Site,
+    /// A site runs the version the round expects.
+    Version,
+    /// The log source gives a recent line.
+    Log,
+    /// An allowed command exists.
+    Command,
+    /// A test account's sign-in.
+    Account,
+}
+
+/// How a Set up check came out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SetUpOutcome {
+    Ready,
+    NotReady,
+    /// It waits on the person: his Allow of the environment's commands, or an account he signs in.
+    Waiting,
+}
+
+/// How a test account stands for signing in. armada-90r5.4 answers it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "standing", rename_all = "snake_case")]
+pub enum SignInStanding {
+    /// Fleet signed it in.
+    SignedIn,
+    /// He signed it in himself, and it holds.
+    ByHand,
+    /// He signs it in himself once, for the reason in `why`. Its cases wait until he has.
+    Yours { why: String },
+}
+
+/// One Set up check.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetUpCheck {
+    pub part: SetUpPart,
+    /// The site's, the command's or the account's name; `log` for the log source.
+    pub name: String,
+    pub outcome: SetUpOutcome,
+    /// What was found, in plain words.
+    pub said: String,
+    /// An account's standing. Absent for every other part.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_in: Option<SignInStanding>,
+}
+
+/// What a Set up found. **It only reads**: Armada never deploys.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UatSetUp {
+    pub at: Instant,
+    /// The session Job that ran it. Absent where he ran it from Bridge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<SessionId>,
+    pub checks: Vec<SetUpCheck>,
+}
+
+/// `set_up_uat_round`: check the round's environment.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetUpUatRound {
+    pub round: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// `run_allowed_command`: ask the person to run one of the environment's allowed commands, by name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunAllowedCommand {
+    pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// What `run_allowed_command` answers at once: it asked, and Fleet tells the Job his answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UatAsked {
+    pub round: String,
+    /// The Needs you item that asks.
+    pub item: String,
+    pub said: String,
+}
+
+/// `record_environment_change`: what a session changed outside the app's screens and how it put it back, or how it
+/// put back a change Fleet logged.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RecordEnvironmentChange {
+    pub round: String,
+    /// A change Fleet logged, by its `id`. Absent for a change the session made itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub change: Option<i64>,
+    /// What it changed. Given where `change` is absent.
+    #[serde(default)]
+    pub what: String,
+    /// How it was put back.
+    #[serde(default)]
+    pub put_back: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
 }

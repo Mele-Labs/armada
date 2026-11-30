@@ -61,6 +61,7 @@ fn uat_round(id: &str) -> ipc::UatRound {
         cases: Vec::new(),
         sessions: Vec::new(),
         changes: Vec::new(),
+        set_up: None,
         signed_off_at: None,
     }
 }
@@ -206,6 +207,19 @@ impl Features for FakeDaemon {
 
     async fn sign_off_uat_round(&self, _caller: Option<crate::Caller>, sign: ipc::SignOffUatRound) -> Result<ipc::UatRound, Refusal> {
         Ok(ipc::UatRound { signed_off_at: Some(ipc::Instant::carried("2026-11-30T09:00:00.000Z")), ..uat_round(&sign.round) })
+    }
+
+    async fn set_up_uat_round(&self, _caller: Option<crate::Caller>, set: ipc::SetUpUatRound) -> Result<ipc::UatSetUp, Refusal> {
+        let _ = set;
+        Ok(ipc::UatSetUp { at: ipc::Instant::carried("2026-11-30T09:00:00.000Z"), session: None, checks: Vec::new() })
+    }
+
+    async fn run_allowed_command(&self, _caller: Option<crate::Caller>, run: ipc::RunAllowedCommand) -> Result<ipc::UatAsked, Refusal> {
+        Ok(ipc::UatAsked { round: String::from("round-1"), item: String::from("uat_command:1"), said: format!("asked to run {}", run.name) })
+    }
+
+    async fn record_environment_change(&self, _caller: Option<crate::Caller>, record: ipc::RecordEnvironmentChange) -> Result<ipc::UatRound, Refusal> {
+        Ok(uat_round(&record.round))
     }
 
     async fn upsert_features(&self, _caller: Option<crate::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {

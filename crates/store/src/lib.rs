@@ -421,7 +421,9 @@ pub use feature_pictures::{picture_by, KeptPicture};
 mod test_cases;
 pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
 mod uat_rounds;
-pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession};
+pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
+mod uat_asks;
+pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
 pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};

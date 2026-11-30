@@ -68,7 +68,7 @@ where
     W::Error: std::error::Error + Send + Sync + 'static,
 {
     /// Whether the round's newest session's Job has not ended.
-    fn session_live(&self, store: &Store, round: &UatRound) -> Result<Option<String>, Refusal> {
+    pub(super) fn session_live(&self, store: &Store, round: &UatRound) -> Result<Option<String>, Refusal> {
         let Some(newest) = round.sessions.last() else { return Ok(None) };
         let session = store.session(newest.session.as_str()).map_err(|why| self.ledger_fault(why))?;
         Ok(session.filter(|one| one.state != SessionState::Ended).map(|one| one.id))

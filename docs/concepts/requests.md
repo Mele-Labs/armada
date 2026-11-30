@@ -59,9 +59,13 @@ A `server:` environment exists only with a Job open.
 | `command = "…"` | What the command prints, run in the person's login shell |
 
 Fleet keeps nothing a command prints, and the value is hidden in everything answered as a Keychain secret's is.
+The one Allow covers every command Fleet runs for the environment: its secrets', each site's version command and its log command, which a round's Set up runs.
+An allowed command is not among them, since each of its runs asks.
 The first send naming one asks the person on that Job's Needs you: *Allow the commands staging's secrets run?*, with each command listed.
+A Set up that needs a version or log command asks the same.
 The send is answered at once as not sent, and the agent is told his answer.
 Allow stands until one of the environment's commands changes, and Refuse asks again at the next send.
+An allow kept before the list took in version and log commands asks again for an environment that has one.
 A send from Bridge with no Job open is refused with the commands named, and asks nothing.
 An agent sees that a secret runs a command, and never the command.
 
@@ -80,6 +84,8 @@ An agent sees that a secret runs a command, and never the command.
 
 Each is absent from the file where it holds nothing, so a file written before reads unchanged.
 Set up's checks and the round itself are armada-90r5.3; signing in is armada-90r5.4.
+Set up only reads: [UAT rounds](../practices/protocol/uat-rounds.md).
+A write a round's session sends this environment, any method but `GET`, `HEAD` and `OPTIONS`, asks the person once per request per session, and is logged on the round.
 
 ## What an agent sees and never reads
 

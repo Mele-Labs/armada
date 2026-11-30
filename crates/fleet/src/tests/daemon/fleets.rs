@@ -231,6 +231,7 @@ pub fn fitted_over<V>(
         requests: crate::requesting::Requesting {
             sender: Arc::new(adapters::HttpRequests::within(Duration::from_secs(5))),
             secrets: Arc::new(crate::tests::requesting::Held::default()),
+            shell: Arc::new(crate::tests::uat_set_up::Shell::default()),
         },
         metric_tokens: Arc::new(crate::tests::requesting::Held::default()),
         capture: Arc::new(crate::tests::feature_pictures::Unseen),

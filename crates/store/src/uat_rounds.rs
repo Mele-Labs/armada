@@ -37,6 +37,17 @@ pub struct KeptRound {
     pub changes: Vec<KeptEnvironmentChange>,
 }
 
+/// One Set up of a round.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptSetUp {
+    pub round: String,
+    /// The session Job that ran it, empty where he did from Bridge.
+    pub session_id: String,
+    pub at: String,
+    /// Each check, as the wire writes it. Opaque here.
+    pub checks: String,
+}
+
 /// A case as a round pinned it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptRoundCase {
@@ -82,6 +93,8 @@ pub struct KeptCaseRun {
 /// A change a session made to the environment.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptEnvironmentChange {
+    /// The row's id, what a put-back names. Ignored where a change is kept.
+    pub id: i64,
     pub session_id: String,
     pub what: String,
     /// The allowed command or saved request Fleet ran, empty otherwise.
@@ -220,9 +233,9 @@ impl Store {
             Ok(KeptRoundSession { session_id: row.get(0)?, kind: row.get(1)?, cases: cases_of(&row.get::<_, String>(2)?), started_at: row.get(3)? })
         });
         round.sessions = sessions.map_err(failed(doing))?.collect::<Result<_, _>>().map_err(failed(doing))?;
-        let mut statement = self.conn.prepare("SELECT session_id, what, ran, put_back, at FROM uat_environment_changes WHERE round = ?1 ORDER BY id").map_err(failed(doing))?;
+        let mut statement = self.conn.prepare("SELECT id, session_id, what, ran, put_back, at FROM uat_environment_changes WHERE round = ?1 ORDER BY id").map_err(failed(doing))?;
         let changes = statement.query_map([&round.id], |row| {
-            Ok(KeptEnvironmentChange { session_id: row.get(0)?, what: row.get(1)?, ran: row.get(2)?, put_back: row.get(3)?, at: row.get(4)? })
+            Ok(KeptEnvironmentChange { id: row.get(0)?, session_id: row.get(1)?, what: row.get(2)?, ran: row.get(3)?, put_back: row.get(4)?, at: row.get(5)? })
         });
         round.changes = changes.map_err(failed(doing))?.collect::<Result<_, _>>().map_err(failed(doing))?;
         Ok(round)
@@ -250,15 +263,61 @@ impl Store {
             .map_err(failed("keeping a case's run"))
     }
 
-    /// Keep a change a session made to the round's environment.
-    pub fn keep_environment_change(&mut self, round: &str, change: &KeptEnvironmentChange) -> Result<(), WriteError> {
+    /// Keep a change a session made to the round's environment. Answers its id.
+    pub fn keep_environment_change(&mut self, round: &str, change: &KeptEnvironmentChange) -> Result<i64, WriteError> {
         self.conn
             .execute(
                 "INSERT INTO uat_environment_changes (round, session_id, what, ran, put_back, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![round, change.session_id, change.what, change.ran, change.put_back, change.at],
             )
-            .map(|_| ())
+            .map(|_| self.conn.last_insert_rowid())
             .map_err(failed("keeping an environment change"))
+    }
+
+    /// How change `id` of `round` was put back. Whether the round holds the change.
+    pub fn put_back_environment_change(&mut self, round: &str, id: i64, put_back: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute("UPDATE uat_environment_changes SET put_back = ?3 WHERE round = ?1 AND id = ?2", params![round, id, put_back])
+            .map(|changed| changed > 0)
+            .map_err(failed("keeping how a change was put back"))
+    }
+
+    /// Keep a Set up of a round. The newest is the round's.
+    pub fn keep_uat_set_up(&mut self, set_up: &KeptSetUp) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO uat_set_ups (round, session_id, at, checks) VALUES (?1, ?2, ?3, ?4)",
+                params![set_up.round, set_up.session_id, set_up.at, set_up.checks],
+            )
+            .map(|_| ())
+            .map_err(failed("keeping a UAT round's Set up"))
+    }
+
+    /// The round's newest Set up.
+    pub fn uat_set_up(&self, round: &str) -> Result<Option<KeptSetUp>, WriteError> {
+        self.conn
+            .query_row(
+                "SELECT round, session_id, at, checks FROM uat_set_ups WHERE round = ?1 ORDER BY id DESC LIMIT 1",
+                [round],
+                |row| Ok(KeptSetUp { round: row.get(0)?, session_id: row.get(1)?, at: row.get(2)?, checks: row.get(3)? }),
+            )
+            .optional()
+            .map_err(failed("reading a UAT round's Set up"))
+    }
+
+    /// The round `session` is the newest session of, where that round is not signed off.
+    pub fn uat_round_of_newest_session(&self, session: &str) -> Result<Option<String>, WriteError> {
+        self.conn
+            .query_row(
+                "SELECT s.round FROM uat_round_sessions s JOIN uat_rounds r ON r.id = s.round
+                 WHERE s.session_id = ?1 AND r.signed_off_at IS NULL
+                   AND s.rowid = (SELECT MAX(rowid) FROM uat_round_sessions WHERE round = s.round)
+                 ORDER BY s.rowid DESC LIMIT 1",
+                [session],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed("reading the round of a session"))
     }
 
     /// Every run of a case, in every round, oldest first.

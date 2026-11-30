@@ -198,6 +198,18 @@ where
         self.uat_round_signed_off(caller, sign).await
     }
 
+    async fn set_up_uat_round(&self, caller: Option<api::Caller>, set: ipc::SetUpUatRound) -> Result<ipc::UatSetUp, Refusal> {
+        self.uat_round_set_up(caller, set).await
+    }
+
+    async fn run_allowed_command(&self, caller: Option<api::Caller>, run: ipc::RunAllowedCommand) -> Result<ipc::UatAsked, Refusal> {
+        self.allowed_command_asked(caller, run).await
+    }
+
+    async fn record_environment_change(&self, caller: Option<api::Caller>, record: ipc::RecordEnvironmentChange) -> Result<ipc::UatRound, Refusal> {
+        self.environment_change_recorded(caller, record).await
+    }
+
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
         self.owner_or_operator_called(caller)?;
         self.features_upserted(upsert).await
