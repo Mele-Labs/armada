@@ -11,6 +11,7 @@
 mod all;
 mod checking;
 mod file_change;
+pub(crate) use file_change::NO_WORKTREE;
 mod file_read;
 mod index;
 mod serving;

@@ -1567,6 +1567,16 @@ pub(crate) async fn get_repository_file<D: HostedSessions>(
     }
 }
 
+pub(crate) async fn get_session_branch_patch<D: HostedSessions>(
+    State(served): State<Served<D>>,
+    Query(which): Query<Which>,
+) -> Response {
+    match served.daemon().get_session_branch_patch(ipc::SessionId::carried(which.session_id)).await {
+        Ok(patch) => answer(StatusCode::OK, &patch, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?session_id=` and `?file=` on `get_session_file`.
 #[derive(Deserialize)]
 pub(crate) struct WhichFile {

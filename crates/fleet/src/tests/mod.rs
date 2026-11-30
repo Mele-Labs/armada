@@ -311,6 +311,8 @@ mod tell_refusal;
 mod session_standing;
 mod repairing;
 mod repository_file;
+mod job_files;
+mod session_branch_patch;
 mod session_stops;
 pub(crate) mod slot_leases;
 mod slot_reclaim;
