@@ -523,6 +523,9 @@ mod build_slots;
 /// At what priority a Check runs, read back from `ps`. `src/tests/priority.rs`.
 mod priority;
 
+/// What cargo's `-v` leaves in the output, dropped and read. `src/tests/cargo_lines.rs`.
+mod cargo_lines;
+
 /// Running only the members a name is in and the tests a change touched.
 /// `src/tests/touching.rs`.
 mod touching;

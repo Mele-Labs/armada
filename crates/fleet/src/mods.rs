@@ -381,7 +381,14 @@ pub(crate) fn scan(mods_dir: &Path, switches: &BTreeMap<String, bool>, built_in:
         .map(|entry| entry.file_name().to_string_lossy().into_owned())
         .filter(|name| !name.starts_with('.'))
         .map(|name| examine(mods_dir, &name));
-    let shipped: Vec<Examined> = built_in.iter().map(examine_built_in).collect();
+    let shipped: Vec<Examined> = built_in
+        .iter()
+        .map(|one| {
+            let mut found = examine_built_in(one);
+            tracker::with_built_in_try(mods_dir, one, &mut found);
+            found
+        })
+        .collect();
     let folded = |found: &Examined| {
         let Some(files) = &found.files else { return false };
         shipped.iter().filter_map(|one| one.files.as_ref().map(|held| (one, held))).any(|(one, held)| {
