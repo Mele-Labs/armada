@@ -114,11 +114,15 @@ fn scope_of(face: &titlebar::Face) -> Option<(Option<SharedString>, Vec<SharedSt
     Some((Some(project.id.clone()), names))
 }
 
-/// His projects as the title bar holds them, each with its repositories, for the sheet's picker.
-fn projects(cx: &App) -> Vec<live::ProjectRepositories> {
+/// His projects as the title bar's picker lists them, each with its repositories, for the sheet's picker: his own,
+/// then the copies of another Mac's, each saying the Mac it is from.
+fn projects(cx: &App) -> Vec<live::Listed> {
     titlebar::live(cx).map_or_else(Vec::new, |bar| {
         let face = &bar.read(cx).face;
-        live::projects_of(&face.projects, &face.repositories)
+        let macs = crate::pairing::macs(cx);
+        let own = live::projects_of(&face.projects, &face.repositories).into_iter().map(|one| (one, None));
+        let copies = face.copies.iter().map(|copy| (live::project_repositories(&copy.project, &face.repositories), Some(titlebar::from_said(macs, &copy.mac).into())));
+        own.chain(copies).collect()
     })
 }
 
@@ -1367,7 +1371,7 @@ mod tests {
             first_message(words.clone(), first_mentions(None, [sheet.tools_held(), sheet.features_held(&words)].concat()), Vec::new(), &[])
         };
         let held = sheet.update_in(cx, |sheet, window, cx| {
-            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(2)).expect("a keyed row").id();
             sheet.face.pick(&row);
             let project = sheet.project().expect("the row's project is chosen");
             let catalog = vec![crate::dispatch::story::FeatureChoice { title: "Feature catalog".into(), area: "Library".into(), summary: Default::default(), slug: "feature-catalog".into(), kind: crate::dispatch::story::Kind::Feature }];
