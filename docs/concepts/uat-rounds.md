@@ -61,7 +61,7 @@ Every run of a case is kept, and the round reads the newest, so a case's history
 
 Set up checks that each site answers and runs the expected version, that the log source gives a recent line, that each allowed command exists without running it, and how each test account signs in.
 A version or log command runs only once he has allowed the environment's commands, the same Allow its command secrets ask for.
-Signing an account in is armada-90r5.4's; until it lands, Set up answers that he signs the account in once himself.
+Set up signs each account in for the session, as `requests.md`, *Signing in*, says; an account naming no way to sign in is his to sign in once, and only its cases wait.
 
 ## Asking first
 
@@ -94,7 +94,6 @@ After it, a round takes no session, result, trim, waiver or change.
 
 | Follow-up | Issue |
 |---|---|
-| Signing test accounts in | armada-90r5.4 |
 | The round's Google Sheet, and masking evidence before it uploads | armada-90r5.5 |
 | Bridge's round board, case evidence, Review and sign-off | armada-90r5.6 |
 | A hook that refuses an agent's own terminal commands in a `uat` Job | armada-90r5.9 |

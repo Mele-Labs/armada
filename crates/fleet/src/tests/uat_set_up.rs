@@ -187,8 +187,9 @@ async fn set_up_reads_each_part_of_the_environment_and_runs_nothing_he_has_not_a
     assert_eq!(outcome(SetUpPart::Command, "reset-db").0, SetUpOutcome::Ready);
     assert_eq!(outcome(SetUpPart::Command, "flush-cache"), (SetUpOutcome::NotReady, "`flush-cache` is no command in your login shell and no file.".to_string()));
     let account = found(checks, SetUpPart::Account, "tester-a");
-    let yours = SignInStanding::Yours { why: "Fleet signs test accounts in from armada-90r5.4; sign this one in yourself once".to_string() };
-    assert_eq!((account.outcome, account.sign_in.clone()), (SetUpOutcome::Waiting, Some(yours)));
+    assert_eq!(account.outcome, SetUpOutcome::Waiting, "an account naming no way to sign in is his to sign in once");
+    assert!(matches!(account.sign_in, Some(SignInStanding::Yours { .. })), "{:?}", account.sign_in);
+    assert_eq!(items(&uat.rig, &job, WaitingSource::AccountSignIn).await.len(), 1, "and he is asked on the session's Needs you");
 
     assert!(uat.shell.ran.lock().unwrap().is_empty(), "nothing ran: the version command waits on him, and an allowed command is only looked up");
     let sent = uat.sites.0.lock().unwrap().clone();

@@ -211,8 +211,8 @@ fn tail_of(path: &Path) -> Result<String, String> {
 
 fn account_check(name: &str, standing: SignInStanding) -> SetUpCheck {
     let (outcome, said) = match &standing {
-        SignInStanding::SignedIn => (SetUpOutcome::Ready, String::from("Fleet signed it in.")),
-        SignInStanding::ByHand => (SetUpOutcome::Ready, String::from("You signed it in.")),
+        SignInStanding::SignedIn { .. } => (SetUpOutcome::Ready, String::from("Fleet signed it in.")),
+        SignInStanding::ByHand => (SetUpOutcome::Waiting, String::from("Its sign-in page is open for the session to finish.")),
         SignInStanding::Yours { why } => (SetUpOutcome::Waiting, why.clone()),
     };
     SetUpCheck { part: SetUpPart::Account, name: name.to_string(), outcome, said, sign_in: Some(standing) }

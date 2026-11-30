@@ -28,7 +28,7 @@ A `CaseRun` is `session`, `result` (`passed`, `failed` or `blocked`), `note`, `s
 A `StepEvidence` is `step`, `checked_by`, `checked`, `result` and `artefact`, one of `screenshot`, `log`, `request` and `command`.
 A `RoundSession` is `session`, `kind` (`full` or `retest`), `cases` and `started_at`.
 An `EnvironmentChange` is `id`, `session`, `what`, `ran` (the allowed command or saved request Fleet ran), `put_back` and `at`.
-A `UatSetUp` is `at`, `session` and `checks`; a `SetUpCheck` is `part` (`site`, `version`, `log`, `command` or `account`), `name`, `outcome` (`ready`, `not_ready` or `waiting`), `said` and, for an account, `sign_in`, whose `standing` is `signed_in`, `by_hand` or `yours` with its `why`.
+A `UatSetUp` is `at`, `session` and `checks`; a `SetUpCheck` is `part` (`site`, `version`, `log`, `command` or `account`), `name`, `outcome` (`ready`, `not_ready` or `waiting`), `said` and, for an account, `sign_in`, whose `standing` is `signed_in` with its `profile`, `by_hand` or `yours` with its `why`, as `account_signed_in` answered it; with no session live, `yours`.
 
 **The rules.** Fleet reads the round from its store, applies one of `fleet::uat_rounds`' rules, and keeps what changed.
 A round pins each case of the suite at the newest version he confirmed, and leaves out a case he has confirmed none of.

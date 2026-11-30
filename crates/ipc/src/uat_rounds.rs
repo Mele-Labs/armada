@@ -285,9 +285,9 @@ pub enum SetUpOutcome {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "standing", rename_all = "snake_case")]
 pub enum SignInStanding {
-    /// Fleet signed it in.
-    SignedIn,
-    /// He signed it in himself, and it holds.
+    /// Fleet signed it in, in the browser profile the session's acts now run in.
+    SignedIn { profile: String },
+    /// Its sign-in page is open in its profile for the session's agent to finish.
     ByHand,
     /// He signs it in himself once, for the reason in `why`. Its cases wait until he has.
     Yours { why: String },
