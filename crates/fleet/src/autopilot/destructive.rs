@@ -2,15 +2,7 @@
 //! words and its options. **Decided before any call, and again on the answer the call chose.**
 //! There is no wire value for it and no box.
 
-#[cfg(test)]
-use std::time::Duration;
-
 use ipc::WaitingItem;
-
-/// How long an item waits before Autopilot answers it, so an agent can carry on by itself first, as
-/// `timeouts.autopilotGraceSeconds` ships it. A test reads it here; Fleet reads the setting.
-#[cfg(test)]
-pub const GRACE: Duration = Duration::from_secs(120);
 
 const RECOMMENDED: &str = "(recommended)";
 
