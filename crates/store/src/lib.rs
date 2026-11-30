@@ -232,6 +232,8 @@ mod job_shells;
 /// A Session dispatched to wait on another, until its condition is met.
 mod run_memory;
 mod session_waits;
+/// How many Jobs run at once below a Job that started Jobs, where it set its own number.
+mod started_places;
 /// What Fleet learnt from every Session of a repository.
 mod logbook;
 /// What Fleet told the owner of a pull request, so it is told once.
