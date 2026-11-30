@@ -260,7 +260,7 @@ where
             .unwrap_or_default()
             .into_iter()
             .find(|one| one.kind == STARTED_BY && one.state != store::AttachmentState::GivenBack)
-            .map(|one| one.target)
+            .map(|one| crate::session_host::replacing::handed_to(&store, &one.target).unwrap_or(one.target))
         {
             if parent == id || above.contains(&parent) {
                 break;

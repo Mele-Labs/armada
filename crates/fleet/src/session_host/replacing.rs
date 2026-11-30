@@ -95,6 +95,49 @@ pub(crate) fn handed_to(store: &store::Store, on: &str) -> Option<String> {
     last
 }
 
+/// The Jobs `id` took the place of, the nearest first, down the whole chain of hands. Empty for a Job that took nobody's.
+pub(crate) fn took_the_place_of(store: &store::Store, id: &str) -> Vec<String> {
+    took_the_place_after(store, id, store.attachments_of(&Holder::session(id)).unwrap_or_default())
+}
+
+/// [`took_the_place_of`] where `held`, the Job's own attachments, are already read.
+fn took_the_place_after(store: &store::Store, id: &str, held: Vec<KeptAttachment>) -> Vec<String> {
+    let mut chain: Vec<String> = Vec::new();
+    let mut rows = held;
+    while let Some(old) = rows.into_iter().find(|one| one.kind == REPLACES && one.state == AttachmentState::Spent).map(|one| one.target) {
+        if old == id || chain.contains(&old) {
+            break;
+        }
+        rows = store.attachments_of(&Holder::session(&old)).unwrap_or_default();
+        chain.push(old);
+    }
+    chain
+}
+
+/// What `id` holds, with the links of a hand read through. **The Jobs a Job started follow it when it hands on**: the
+/// `started_to` rows of every Job it took the place of count as its own, and a `started_by` row that names a Job
+/// since handed on names the Job that took its place. Read, not moved, so a hand made before this heals too. Every
+/// reader of who started whom takes the ledger from here and not from the store.
+pub(crate) fn held_healed(store: &store::Store, id: &str) -> Result<Vec<KeptAttachment>, store::WriteError> {
+    let mut held = store.attachments_of(&Holder::session(id))?;
+    for old in took_the_place_after(store, id, held.clone()) {
+        for link in store.attachments_of(&Holder::session(&old))? {
+            if link.kind == crate::started_jobs::STARTED_TO
+                && link.state != AttachmentState::GivenBack
+                && !held.iter().any(|one| one.kind == link.kind && one.target == link.target)
+            {
+                held.push(link);
+            }
+        }
+    }
+    for by in held.iter_mut().filter(|one| one.kind == super::agent_starting::STARTED_BY) {
+        if let Some(next) = handed_to(store, &by.target) {
+            by.target = next;
+        }
+    }
+    Ok(held)
+}
+
 /// What a successor's agent is told it is: bare facts, and what came with it.
 pub(crate) fn replace_note(old_title: Option<&str>, old: &str, when: &str, context: &str) -> String {
     let title = old_title
@@ -105,8 +148,9 @@ pub(crate) fn replace_note(old_title: Option<&str>, old: &str, when: &str, conte
     format!(
         "This job took the place of {title}({old}) at {when}, and that job has ended. You are a new job: \
          you start without its conversation, and what it left for you is below. The slots, branches, \
-         pull requests, pages and plan it held were handed to you and are yours: carry on in them. Nothing else it started \
-         is yours: its subagents, background tasks and shells, windows and peer jobs stay its own. A \
+         pull requests, pages and plan it held were handed to you and are yours: carry on in them. The \
+         jobs it started are yours too, and you read and command them as it did. Nothing else is yours: its \
+         subagents, background tasks and shells, windows and peer jobs stay its own. A \
          task-notification about its background work belongs to it: do not act on it, relaunch that work, \
          or report it to the owner as yours. If it held no slot, your first write leases one.\n\n{context}"
     )
@@ -354,6 +398,10 @@ where
             return Err(why);
         }
         self.parent_handed(old, &new).await;
+        // The Jobs it started read as the successor's from here: each is published, so a client draws it under the successor.
+        for child in self.started_ids(&new).await.unwrap_or_default() {
+            let _ = self.published_hosted(&child).await;
+        }
         // Its first process reads the links, so it is told the handoff and the brief.
         let _ = self.told_by_fleet(&new, CARRY_ON, ipc::Notice::ContextHandoff).await;
         let _ = self.published_hosted(&new).await;

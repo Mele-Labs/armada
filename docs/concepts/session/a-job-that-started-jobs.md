@@ -29,5 +29,10 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 The link from the issue to the Job stays, so a merge of the child's pull request can still close the issue it was for.
 A backlog that would not take the release is said in the caller's thread, and the end stands.
 
+**`get_job_map` reads the same tree as one card.**
+It sorts each Job into Now, Next, Later or Done, gives it its step track, its activity line, its pull request and the question it asks, and draws an edge from the Job waited on to the Job that waits, amber where the Job waited on waits on the person.
+A plan group written for a Job of its own and not yet handed to one is a Later node.
+The map is worked out on every read, and `job_map.changed` says to read it again.
+
 Nothing is drawn in Bridge.
 The thread of a child that was ended this way reads *ended by its starter* where Fleet told it why.

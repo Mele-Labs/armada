@@ -69,13 +69,18 @@ A new Job usually pushes a fix in its first turn, and the reading a minute old s
 On 6 Nov 2026 that started a "Rest of" Job 18 seconds after the fix was pushed, and that second Job was what he saw. A stall is now only raised to him (*Operator*).
 
 **The new Job carries on by itself.** Its first turn is Fleet's word to carry on; the owner need not write.
-Every process of it has a replace note in its system prompt, ending in the handoff and the brief: it is a new Job that continues the old one's work, the slots, branches, pull requests and pages came to it, and nothing else the old Job started did.
+Every process of it has a replace note in its system prompt, ending in the handoff and the brief: it is a new Job that continues the old one's work, the slots, branches, pull requests and pages came to it, and so did the Jobs the old Job started, but not its subagents, background tasks, shells, windows or peer jobs.
 The old Job's thread stays reachable behind the new one through `replaces` and `replaced_by`.
 A hand the setting runs with no brief carries the handoff alone.
 
 **A Job another Job started passes its link on.** Once the old Job has ended, the new one gets `started_by` naming the same parent and the parent gets `started_to` naming the new one, each with the old link's `detail.group`.
 The parent is told the old Job was handed on and to which Job, in place of hearing that it ended, and follows the new Job's merges and its end from then on (*Linked Jobs*).
 The link waits for the end because a hand undone before then closes the new Job, which the parent would hear as an end.
+
+**The Jobs the old Job started follow it, and are read rather than moved.**
+A Job's `started_to` links include those of every Job it took the place of, a child's `started_by` names the Job that took its parent's place, and the Job that was handed on lists none (`held_healed`).
+`list_started_sessions`, `command_started_sessions`, the plan's gates, the start-card items and `get_job_map` all read it so, and a hand made before this reads the same, with no migration.
+After a hand Fleet publishes each child, so Bridge draws it under the new Job at once.
 A Fleet that stopped after the old Job ended writes the link at its next start.
 
 **A wait on the old Job moves to the new one**, once the old Job has ended and the new one has its first word.

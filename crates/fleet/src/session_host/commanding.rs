@@ -46,6 +46,10 @@ where
             .session(parent)
             .map_err(|why| self.ledger_fault(why))?
             .ok_or_else(|| self.hosted_refusal(ipc::STARTED_UNPLACED, "this Job is not one Fleet knows"))?;
+        // A Job that was handed on started nothing now: its children are its successor's, which reads them.
+        if super::replacing::handed_to(&store, parent).is_some() {
+            return Ok(Vec::new());
+        }
         Ok(started_jobs::children_in(&self.ledger_row(&store, &session)?.attachments))
     }
 

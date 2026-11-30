@@ -159,7 +159,7 @@ where
         forecasts: &mut Forecasts,
     ) -> Result<LedgerReads, Refusal> {
         let fault = |why| self.ledger_fault(why);
-        let held = store.attachments_of(&Holder::session(&session.id)).map_err(fault)?;
+        let held = crate::session_host::replacing::held_healed(store, &session.id).map_err(fault)?;
         let build = build_read(store, session, &held, forecasts).map_err(fault)?;
         let hosting = if session.origin == "bridge" { store.hosting(&session.id).map_err(fault)? } else { None };
         let start = match &hosting {
