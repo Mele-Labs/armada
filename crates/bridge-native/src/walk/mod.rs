@@ -3416,6 +3416,22 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "plan-tab",
+        title: "One Plan tab: the live track, what each step made, and a workflow's steps where there is no plan",
+        screen: Screen::Jobs,
+        scenario: "plan-tab",
+        steps: &[
+            press_on("A Job under way opens on its Plan tab: the workflow and its picker at the head, then the same live track as the card", "row", "Pause a Job, on its Plan tab", "region", "Plan"),
+            step("A done step opens to what it made: the issue it closed, its pull request, its commits and the page it wrote", Verb::PressOn("button", "Pause and Resume on the row"), "list", "Made by Pause and Resume on the row"),
+            step("Everything made sits folded at the foot; a press opens it", Verb::PressOn("button", "Everything made"), "button", "Everything made"),
+            step("Under it, Done's list, By step or By kind as Done had it", Verb::Wheel("region", "Plan", 1600), "group", "Everything made"),
+            press_on("A Job on a workflow with no plan, kept with the old Workflow tab: it opens on Plan, and the workflow's steps are the track", "row", "Ship the Paused list", "list", "Plan"),
+            step("\u{2325}W puts the keys on the workflow picker. Steps to come offer Jump here and Skip, a skipped step Undo", Verb::Key("alt-w"), "button", "Workflow Ship a screen"),
+            step("Skip pressed on a step to come: it reads Skipped, with Undo in Skip's place", Verb::PressOn("button", "Skip step: Present the walk"), "button", "Undo skip: Present the walk"),
+            press_on("A Job kept with Spine, Done and Open beside Deferred opens with one Plan tab in their place, and Deferred stays", "row", "Pause a Job, kept layout", "tab", "Job column: Plan"),
+        ],
+    },
+    Walk {
         name: "native-ways-buttons",
         title: "Answering with buttons: a question in Needs you is one line, answered in the review sheet with a press or 1 to 9",
         screen: Screen::Jobs,

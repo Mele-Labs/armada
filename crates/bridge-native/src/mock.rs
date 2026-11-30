@@ -180,6 +180,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches.json"),
         // The plan track: one plan waiting, the same plan live, tests running, landed, and a second version marked against the first.
         "plan-track" => include_bytes!("../fixtures/plan-track.json"),
+        "plan-tab" => include_bytes!("../fixtures/plan-tab.json"),
         // One Job asking two questions, answered in buttons: the first has three options, one the Job's pick.
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons.json"),
         // One Job with four things waiting on him, taken in as pictures: a question asked in three pictures, a sketch, a walk of
@@ -260,7 +261,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     // Every other walk was drawn before a workflow's steps were zones: their Jobs follow none, but for
     // the made walk's Job on a workflow that lands in a report.
-    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks") {
+    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks" | "plan-tab") {
         for one in sessions.iter_mut().filter(|one| !(scenario == "job-made" && one.id.as_str() == "mock-04")) {
             one.workflow = None;
             one.workflow_step = None;
@@ -811,6 +812,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
         "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
+        "plan-tab" => include_bytes!("../fixtures/plan-tab-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),

@@ -38,6 +38,7 @@ impl Stage {
         crate::pairing::begin_mock(walk.scenario, cx);
         crate::graph::mock::begin(walk.scenario, cx);
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
+        crate::job_view::keep_walk_arrangements(walk.scenario, cx);
         match walk.screen {
             Screen::Dispatch => {
                 super::strip_marks::leave(cx);

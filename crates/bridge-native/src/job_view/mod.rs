@@ -210,6 +210,23 @@ pub fn keep_arrangements(cx: &mut App) {
     }
 }
 
+/// A walk's Jobs kept with layouts of their own, as an earlier run left them: in the `plan-tab` walk one Job on its Plan
+/// tab, and two kept with tabs the Plan tab took in, Workflow, and Spine, Done and Open beside Deferred. Held in memory.
+pub fn keep_walk_arrangements(scenario: &str, cx: &mut App) {
+    if scenario != "plan-tab" {
+        return;
+    }
+    let kept = |column: &[&str]| {
+        let mut arrangement = pane_tree::build(&pane_tree::Shape::split(pane_tree::Dir::Row, 0.62, pane_tree::Shape::pane(&["thread"]), pane_tree::Shape::pane(column)), Some(column[0]), &[]);
+        // Placed already, so Story, Artifacts and the bands' moves leave it as kept.
+        arrangement.offered.extend(["story", "story_column", "artifacts", "made", "bands", "children"].map(String::from));
+        arrangement
+    };
+    pane_store::write(&pane_store::job_key("plan-tab-1"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-2"), &kept(&["workflow", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-3"), &kept(&["spine", "done", "open", "deferred", "changes"]), cx);
+}
+
 /// The thread's own keys, which the registry does not carry: Electron lets the browser scroll a
 /// focused scroller on these (`SessionThread.tsx`, A1.5).
 pub fn bind(cx: &mut App) {
