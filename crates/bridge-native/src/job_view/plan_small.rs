@@ -4,7 +4,7 @@
 use gpui::{div, prelude::*, AnyElement, Context, KeyDownEvent, Role, SharedString};
 use ipc::SessionPlan;
 
-use super::plan_track::{progress, rows_of, Row, Stand, StopKind, StopStand, Tests};
+use super::plan_track::{progress, progress_sized, rows_of, Row, Stand, StopKind, StopStand, Tests};
 use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
@@ -12,7 +12,7 @@ use crate::look::{token, ActiveLook, Look};
 use crate::parts::ring::ring_overlay;
 
 /// The most marks a row's track draws before it folds around the step under way.
-const SHOWN: usize = 9;
+const SHOWN: usize = 7;
 
 /// The row the plan is at: the step being worked, tests that hold a gate, the end, or else the first step to come.
 fn under_way(rows: &[Row<'_>]) -> Option<usize> {
@@ -26,7 +26,8 @@ fn under_way(rows: &[Row<'_>]) -> Option<usize> {
 /// What one mark of the mini track is.
 #[derive(Clone, Debug, PartialEq)]
 enum Shape {
-    Step(Stand),
+    /// A step, and the share of its tasks done.
+    Step(Stand, f32),
     Stop(StopKind, StopStand),
     Tests(Tests),
     Landed,
@@ -42,13 +43,14 @@ struct Mark {
 impl Mark {
     fn of(row: &Row<'_>) -> Mark {
         let (shape, said) = match row {
-            Row::Step { group, stand, .. } => {
+            Row::Step { group, stand, done, total } => {
                 let state = match stand {
                     Stand::Open => "not started",
                     Stand::Now => "working",
                     Stand::Done => "done",
                 };
-                (Shape::Step(*stand), format!("{}: {state}", group.title))
+                let share = if *total == 0 { 0. } else { *done as f32 / *total as f32 };
+                (Shape::Step(*stand, share), format!("{}: {state}", group.title))
             }
             Row::Stop { group, kind, stand, .. } => {
                 let state = match stand {
@@ -93,12 +95,18 @@ fn shown(len: usize, at: usize) -> (usize, usize) {
     (start, start + keep)
 }
 
-/// The mini track: each step a short bar and each stop its glyph, in the colour of its state. The step under way and
+/// The mini track, as the page's figure draws it: each step the track's ring at a glyph's size, done, open or filling
+/// with its tasks, and each stop its glyph, in the colour of its state, joined by short lines. The step under way and
 /// tests that run carry the busy ring. A long plan folds around the step under way, so the row stays one line.
 pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
     let (start, end) = shown(mini.marks.len(), mini.at);
-    let slot = |key: String, said: &SharedString| div().id(SharedString::from(key)).flex_none().h(look.length(token::SPACE_3)).flex().items_center().tooltip(tip(said.clone()));
-    let ring = |key: String| ring_overlay(look, SharedString::from(key), look.length(token::RADIUS_SM), look.color(token::STEP_RUNNING));
+    let side = look.length(token::SPACE_3);
+    let slot = |key: String, said: &SharedString| div().id(SharedString::from(key)).flex_none().flex().items_center().justify_center().tooltip(tip(said.clone()));
+    // The busy ring turns round a slot a little wider than the glyph, so it clears the glyph's own ring.
+    let ringed = |slot: gpui::Stateful<gpui::Div>, key: &str| {
+        let round = look.length(token::SPACE_4);
+        slot.relative().size(round).rounded_full().child(ring_overlay(look, SharedString::from(format!("{key}:busy")), round / 2., look.color(token::STEP_RUNNING)))
+    };
     let folded = |key: String, marks: &[Mark]| {
         let said: SharedString = marks.iter().map(|mark| mark.said.as_ref()).collect::<Vec<_>>().join("\n").into();
         labelled(slot(key, &said).child(glyph(look, "ellipsis", Size::Small, look.color(token::FG_SUBTLE))), Role::Image, said).into_any_element()
@@ -110,16 +118,10 @@ pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
     for (at, mark) in mini.marks.iter().enumerate().take(end).skip(start) {
         let key = format!("{id}:{at}");
         let drawn = match mark.shape {
-            Shape::Step(stand) => {
-                let hue = match stand {
-                    Stand::Done => token::STEP_ADVANCED,
-                    Stand::Now => token::STEP_RUNNING,
-                    Stand::Open => token::FG_SUBTLE,
-                };
-                let bar = div().flex_none().w(look.length(token::SPACE_4)).h(look.length(token::SPACE_1)).rounded_full().bg(look.color(hue));
-                slot(key.clone(), &mark.said)
-                    .when(stand == Stand::Now, |slot| slot.relative().px(look.length(token::SPACE_1)).rounded(look.length(token::RADIUS_SM)).child(ring(format!("{key}:busy"))))
-                    .child(bar)
+            Shape::Step(stand, share) => {
+                let ring = progress_sized(look, side, if stand == Stand::Open { 0. } else { share }, stand == Stand::Done, token::BG_SUNKEN);
+                let slot = slot(key.clone(), &mark.said).child(ring);
+                if stand == Stand::Now { ringed(slot, &key) } else { slot }
             }
             Shape::Stop(kind, stand) => {
                 let hue = if stand == StopStand::Approved { token::STEP_ADVANCED } else { token::YOU };
@@ -127,9 +129,8 @@ pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
             }
             Shape::Tests(tests) => {
                 let (icon, hue, _) = tests.look();
-                slot(key.clone(), &mark.said)
-                    .when(tests == Tests::Running, |slot| slot.relative().px(look.length(token::SPACE_1) / 2.).rounded(look.length(token::RADIUS_SM)).child(ring(format!("{key}:busy"))))
-                    .child(glyph(look, icon, Size::Small, look.color(hue)))
+                let slot = slot(key.clone(), &mark.said).child(glyph(look, icon, Size::Small, look.color(hue)));
+                if tests == Tests::Running { ringed(slot, &key) } else { slot }
             }
             Shape::Landed => slot(key, &mark.said).child(glyph(look, "git-merge", Size::Small, look.color(token::STEP_ADVANCED))),
         };
@@ -138,7 +139,15 @@ pub(crate) fn mini_track(look: &Look, id: &str, mini: &Mini) -> AnyElement {
     if end < mini.marks.len() {
         parts.push(folded(format!("{id}:after"), &mini.marks[end..]));
     }
-    labelled(div().id(SharedString::from(id.to_string())).flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(parts), Role::Group, "Plan").into_any_element()
+    // A short line between each two marks, as the track's hairline joins its rows.
+    let mut joined: Vec<AnyElement> = Vec::new();
+    for (at, part) in parts.into_iter().enumerate() {
+        if at > 0 {
+            joined.push(div().flex_none().w(look.length(token::SPACE_1) * 1.5).h(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_DEFAULT)).into_any_element());
+        }
+        joined.push(part);
+    }
+    labelled(div().id(SharedString::from(id.to_string())).flex_none().flex().items_center().gap(look.length(token::SPACE_1) / 2.).children(joined), Role::Group, "Plan").into_any_element()
 }
 
 impl JobView {

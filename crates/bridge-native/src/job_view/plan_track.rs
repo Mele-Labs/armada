@@ -243,7 +243,11 @@ pub(super) fn first_sentence(text: &str) -> String {
 
 /// A step's progress as a 16 px ring: an outline, an arc of what is done, or the disc of a finished step.
 pub(super) fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
-    let side = look.length(token::SPACE_4);
+    progress_sized(look, look.length(token::SPACE_4), share, done, ground)
+}
+
+/// The same ring at another size: the mini track on a Job's row draws it at a glyph's.
+pub(super) fn progress_sized(look: &Look, side: Pixels, share: f32, done: bool, ground: Token) -> AnyElement {
     if done {
         return div()
             .flex_none()
@@ -253,7 +257,7 @@ pub(super) fn progress(look: &Look, share: f32, done: bool, ground: Token) -> An
             .flex()
             .items_center()
             .justify_center()
-            .child(glyph(look, "check", Size::Small, look.color(ground)))
+            .child(glyph(look, "check", Size::Small, look.color(ground)).size(side * 0.75))
             .into_any_element();
     }
     let (outline, arc): (Hsla, Hsla) = (look.color(token::FG_SUBTLE), look.color(token::STEP_RUNNING));
