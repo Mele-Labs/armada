@@ -1,0 +1,28 @@
+# load_before  18.62 19.15 19.39 
+# start 1795868255.201 tree=704ec5a95ea555064320971f7cec2dd54af6a2e8 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795868255.957
+# ended 1795868314.966
+# exit 1
+# load_after  21.12 19.42 19.45 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:job_claims::pass::tests|job_claims::words::tests|sessioning::wire::link_place_tests|tests::door_receipts|tests::door_sessions|tests::door_without_manifest|tests::fake::sessions|tests::job_asks|tests::job_claims|tests::needs_you|tests::session_activity|tests::session_summaries|tests::session_wire|tests::shape)(::|$)/) -p api -p fleet -p ipc
+  touched job_claims::pass::tests job_claims::words::tests sessioning::wire::link_place_tests tests::door_receipts tests::door_sessions tests::door_without_manifest tests::fake::sessions tests::job_asks tests::job_claims tests::needs_you tests::session_activity tests::session_summaries tests::session_wire tests::shape in -p api -p fleet -p ipc
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+test was ended by signal 15
+       59.72 real         0.31 user         0.25 sys
+           101613568  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26766  page reclaims
+                 450  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  39  messages received
+                   1  signals received
+                 280  voluntary context switches
+                2292  involuntary context switches
+          1374197716  instructions retired
+           554975756  cycles elapsed
+            16122552  peak memory footprint

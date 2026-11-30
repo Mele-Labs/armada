@@ -1,0 +1,28 @@
+# load_before  33.64 23.53 20.90 
+# start 1795865015.400 tree=9b788f79336040d6ce47af70826157c4d31a9a1f base=5a0c99c26f attempt=1
+# run_started 1795865016.620
+# ended 1795865075.066
+# exit 1
+# load_after  26.85 23.49 21.07 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:event::tests|pull_waits::tests|session_host::tailing::tests|tests|tests::agent_sign_in|tests::autopilot_decisions|tests::background_task|tests::calls|tests::door_receipts|tests::fake::features|tests::fake::sessions|tests::features|tests::job_mark|tests::misreads|tests::needs_first|tests::needs_you|tests::operator_session|tests::preview_offering|tests::reply_asks|tests::session_activity|tests::settings|tests::sub_projects|tests::to_review|tests::transcript)(::|$)/) -p adapter-traits -p adapters -p api -p config -p fleet -p ipc
+  touched event::tests pull_waits::tests session_host::tailing::tests tests tests::agent_sign_in tests::autopilot_decisions tests::background_task tests::calls tests::door_receipts tests::fake::features tests::fake::sessions tests::features tests::job_mark tests::misreads tests::needs_first tests::needs_you tests::operator_session tests::preview_offering tests::reply_asks tests::session_activity tests::settings tests::sub_projects tests::to_review tests::transcript in -p adapter-traits -p adapters -p api -p config -p fleet -p ipc
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/ipc)
+test was ended by signal 15
+       59.51 real         0.42 user         0.31 sys
+           100974592  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26670  page reclaims
+                 411  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   5  messages sent
+                  35  messages received
+                   1  signals received
+                  98  voluntary context switches
+                1901  involuntary context switches
+          1652183260  instructions retired
+           664046439  cycles elapsed
+            16335520  peak memory footprint
