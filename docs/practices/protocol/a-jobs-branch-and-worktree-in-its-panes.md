@@ -2,7 +2,9 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-Since 30 Nov 2026. `armada-ttau` and `armada-tuvu`. A Job's Files tab listed the checkout at rest, cut to 50 paths, and its Changes tab had nothing to show until the Job opened a pull request. Both now read the Job's own worktree.
+Since 30 Nov 2026. `armada-ttau` and `armada-tuvu`.
+A Job's Files tab listed the checkout at rest, cut to 50 paths, and its Changes tab had nothing to show until the Job opened a pull request.
+Both now read the Job's own worktree.
 The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
 
 | Where | Side | Change |
