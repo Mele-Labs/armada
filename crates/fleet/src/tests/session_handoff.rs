@@ -883,3 +883,110 @@ async fn a_linked_job_handed_on_passes_its_link_and_the_parent_follows_the_succe
     let events = row_of(rig.linked_rows(&parent, 3).await, &new);
     assert!(events.contains(&ipc::LinkedEvent::Merged) && events.contains(&ipc::LinkedEvent::Done), "{events:?}");
 }
+
+/// A sketch of two boxes that asks `question`, shown for Job `id` under `title`.
+fn sketch_shown(id: &SessionId, title: &str, question: &str) -> ipc::ShowSketch {
+    let scene = r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0,"title":"Bridge"},{"id":"b","kind":"box","x":300,"y":0,"title":"Fleet"}],"edges":[{"id":"e1","from":"a","to":"b"}]}"#;
+    ipc::decode(
+        "a sketch to show",
+        format!(r#"{{"title":"{title}","question":"{question}","session_id":"{}","scene":{scene}}}"#, id.as_str()).as_bytes(),
+    )
+    .unwrap()
+}
+
+fn waiting_ids(record: &ipc::SessionRecord) -> Vec<&str> {
+    record.waiting_for.iter().map(|one| one.id.as_str()).collect()
+}
+
+/// The claim of armada-g7ql: **to him a hand is one Job, so the sketches he was deciding on go with it.**
+/// A sketch he approved stays approved and stops asking; one still open keeps asking on the new Job; and
+/// each sketch's revisions are copied under the new Job's own folder, where the next one follows them.
+#[tokio::test]
+async fn a_handed_on_job_keeps_an_answered_sketch_answered_and_an_open_one_asking() {
+    let rig = rig(None);
+    let (old, _) = rig.an_agent_that_has_spoken().await;
+    let (settled, open) = ("Request flow", "Data path");
+    let shown = rig.fleet.show_sketch(None, sketch_shown(&old, settled, "Does the flow read right?")).await.unwrap();
+    rig.fleet.show_sketch(None, sketch_shown(&old, open, "Is the path the right one?")).await.unwrap();
+    let drawn = shown.attachments.iter().find(|one| one.target == format!("sketch:{settled}")).unwrap().detail.get("drawn").cloned().expect("a drawing");
+    let answer = ipc::AnswerSketch {
+        session_id: old.clone(),
+        sketch: format!("sketch:{settled}"),
+        drawn,
+        how: ipc::SketchHow::Approved,
+        words: None,
+        extras: Default::default(),
+    };
+    Arc::clone(&rig.fleet).answer_sketch(answer).await.unwrap();
+    let before = rig.record(&old).await;
+    assert_eq!(waiting_ids(&before), [format!("sketch:{open}")], "only the open sketch asks on the old Job");
+
+    asked_and_answered(&rig, &old, HANDOFF_YES).await;
+
+    let new = others(&rig, &old).await.remove(0);
+    let new = rig.record(&new.id).await;
+    let held = |title: &str| {
+        new.attachments.iter().find(|one| one.kind == "artifact" && one.target == format!("sketch:{title}")).unwrap_or_else(|| panic!("no sketch {title} on the new Job: {:?}", new.attachments))
+    };
+    assert_eq!(held(settled).detail.get("settled").map(String::as_str), Some("approved"), "{:?}", held(settled).detail);
+    assert!(!held(open).detail.contains_key("settled"), "{:?}", held(open).detail);
+    assert_eq!(waiting_ids(&new), [format!("sketch:{open}")], "the open sketch asks on the new Job, the approved one does not");
+    for title in [settled, open] {
+        let said = held(title).detail.get("revisions").unwrap_or_else(|| panic!("{title} kept no revisions"));
+        let revisions: Vec<String> = ipc::decode("revisions", said.as_bytes()).unwrap();
+        assert!(!revisions.is_empty(), "{title}: {said}");
+        for path in revisions {
+            assert!(path.contains(new.id.as_str()) && !path.contains(old.as_str()), "{title}: under the new Job's folder: {path}");
+            assert!(std::path::Path::new(&path).exists(), "{title}: copied: {path}");
+        }
+    }
+    let old_record = rig.record(&old).await;
+    assert!(old_record.attachments.iter().any(|one| one.target == format!("sketch:{settled}")), "the old Job keeps its own");
+}
+
+const WALK_DONE: &str = "http://localhost:5173/done";
+const WALK_OPEN: &str = "http://localhost:5173/open";
+
+/// A walk he approved and a draft he answered stay settled on the Job that took over; a walk and a draft
+/// still open keep asking. Both are read from the thread, so their rows come with the artifacts.
+#[tokio::test]
+async fn an_approved_walk_and_an_answered_draft_stay_settled_and_open_ones_still_ask() {
+    let rig = rig(None);
+    let (old, _) = rig.an_agent_that_has_spoken().await;
+    for url in [WALK_DONE, WALK_OPEN] {
+        let shown = ipc::ShowWindow { url: url.into(), title: None, session_id: Some(old.clone()), variations: Vec::new(), ..Default::default() };
+        rig.fleet.show_window(None, shown).await.expect("shown");
+    }
+    rig.send(&old, &format!("Approved: {WALK_DONE}")).await;
+    let mut items = Vec::new();
+    for title in ["Description for #41", "Title for #41"] {
+        let draft = ipc::ProposeDraft { title: title.into(), text: format!("{title}, as written."), session_id: Some(old.clone()), ..Default::default() };
+        let record = rig.fleet.propose_draft(None, draft).await.expect("proposed");
+        items.push(record.waiting_for.iter().find(|one| one.source == WaitingSource::Draft && one.text.contains(title)).unwrap_or_else(|| panic!("{title} waits: {:?}", record.waiting_for)).id.clone());
+    }
+    let [answered, open] = &items[..] else { unreachable!() };
+    let said = AnswerWaiting { session_id: old.clone(), item_id: answered.clone(), choice: Some(0), text: None, mode: None, fixed: None, extras: Default::default() };
+    Arc::clone(&rig.fleet).answer_waiting(said).await.expect("answered");
+    let before = rig.record(&old).await;
+    let asks = waiting_ids(&before);
+    assert!(asks.contains(&format!("walk:{WALK_OPEN}").as_str()) && asks.contains(&open.as_str()), "open ones ask on the old Job: {asks:?}");
+    assert!(!asks.contains(&format!("walk:{WALK_DONE}").as_str()) && !asks.contains(&answered.as_str()), "settled ones do not: {asks:?}");
+
+    asked_and_answered(&rig, &old, HANDOFF_YES).await;
+
+    let new = others(&rig, &old).await.remove(0);
+    let new = rig.record(&new.id).await;
+    let asks = waiting_ids(&new);
+    assert!(asks.contains(&format!("walk:{WALK_OPEN}").as_str()), "the open walk asks on the new Job: {asks:?}");
+    assert!(asks.contains(&open.as_str()), "the open draft asks on the new Job: {asks:?}");
+    assert!(!asks.contains(&format!("walk:{WALK_DONE}").as_str()), "the approved walk does not ask again: {asks:?}");
+    assert!(!asks.contains(&answered.as_str()), "the answered draft does not ask again: {asks:?}");
+    let rows = rig.rows(&new.id).await;
+    for url in [WALK_DONE, WALK_OPEN] {
+        assert!(rows.iter().any(|row| matches!(row, ipc::SessionRow::Window { url: shown, .. } if shown == url)), "the window row of {url}: {rows:?}");
+    }
+    for item in &items {
+        let row = item.strip_prefix("draft:").unwrap();
+        assert!(rows.iter().any(|one| matches!(one, ipc::SessionRow::Draft { id, .. } if id == row)), "the draft row {row}: {rows:?}");
+    }
+}

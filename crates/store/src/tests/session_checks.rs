@@ -68,3 +68,31 @@ fn the_running_runs_of_one_job_are_listed_and_an_ended_one_is_not() {
     let running: Vec<i64> = store.running_session_checks("s1").expect("reads").iter().map(|run| run.id).collect();
     assert_eq!(running, vec![first]);
 }
+
+#[test]
+fn how_a_run_ended_and_what_it_compiled_are_written_and_read_back() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let run = store.start_session_check("s1", "armada", 6, "test", None, "t1").expect("begins");
+    let before = store.session_check(run).expect("reads").expect("kept");
+    assert_eq!((before.compiled, before.ended_by, before.build_finished), (None, None, None));
+
+    store.end_session_check(run, "failed", "t2", 1, "", None).expect("ends");
+    store
+        .explain_session_check(run, "stopped by the person", false, "store: the file `a.rs` has changed")
+        .expect("explains");
+    let after = store.session_check(run).expect("reads").expect("kept");
+    assert_eq!(after.compiled.as_deref(), Some("store: the file `a.rs` has changed"));
+    assert_eq!(after.ended_by.as_deref(), Some("stopped by the person"));
+    assert_eq!(after.build_finished, Some(false));
+}
+
+#[test]
+fn a_run_failed_with_its_job_says_it_was_stopped() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let run = store.start_session_check("s1", "armada", 6, "test", None, "t1").expect("begins");
+    store.fail_running_session_checks("s1", "t2", "the Job ended", "stopped").expect("fails");
+    let kept = store.session_check(run).expect("reads").expect("kept");
+    assert_eq!((kept.ended_by.as_deref(), kept.build_finished, kept.compiled.as_deref()), (Some("stopped"), Some(false), Some("")));
+}

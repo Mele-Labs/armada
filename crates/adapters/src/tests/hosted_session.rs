@@ -935,3 +935,77 @@ fn a_chat_projects_prompt_gains_the_paragraph_for_decisions_in_the_talk_after_th
     assert!(chat.contains("two to four numbered options, your pick first, a cost on each") && chat.contains("never call it"), "{chat}");
     assert!(!told_with(ipc::OperatorDecisions::Cards).contains("Decisions in the talk."), "cards say nothing of it");
 }
+
+/// rust-analyzer compiles the workspace on every save the agent makes; a Job's process swaps the
+/// official plugin for one that does not.
+#[test]
+fn a_launch_that_quiets_rust_analyzer_turns_the_official_plugin_off_and_loads_the_quiet_one() {
+    for resuming in [false, true] {
+        let launch = launching(resuming, SessionMode::Auto)
+            .loading_mod("/var/armada/mod/armada")
+            .and_then(|launch| launch.quieting_rust_analyzer("/var/armada/rust-analyzer-quiet"))
+            .expect("absolute");
+        let args = rendered(&launch);
+        let folders: Vec<&String> = args.iter().zip(args.iter().skip(1)).filter(|(flag, _)| *flag == "--plugin-dir").map(|(_, folder)| folder).collect();
+        assert_eq!(folders, ["/var/armada/mod/armada", "/var/armada/rust-analyzer-quiet"], "{args:?}");
+        let settings = value_after(&args, "--settings").expect("settings");
+        assert!(settings.contains(r#""enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":false}"#), "{settings}");
+    }
+}
+
+#[test]
+fn a_launch_that_does_not_quiet_rust_analyzer_leaves_the_plugins_alone() {
+    let args = rendered(&launching(false, SessionMode::Auto));
+    assert!(!args.iter().any(|arg| arg.contains("rust-analyzer")), "{args:?}");
+}
+
+#[test]
+fn a_relative_quiet_folder_is_refused_before_it_starts() {
+    let refused = launching(false, SessionMode::Auto).quieting_rust_analyzer("rust-analyzer-quiet").err();
+    assert_eq!(refused, Some(HostedRefused::PluginNotAbsolute { given: String::from("rust-analyzer-quiet") }));
+}
+
+#[test]
+fn the_quiet_plugin_is_written_with_check_on_save_off() {
+    let support = std::env::temp_dir().join(format!("quiet-analyzer-{}", std::process::id()));
+    let folder = crate::quiet_analyzer::written_in(&support).expect("written");
+    let text = std::fs::read_to_string(folder.join(".claude-plugin/plugin.json")).expect("a manifest");
+    #[derive(serde::Deserialize)]
+    struct Options {
+        #[serde(rename = "checkOnSave")]
+        check_on_save: bool,
+    }
+    #[derive(serde::Deserialize)]
+    struct Server {
+        command: String,
+        #[serde(rename = "initializationOptions")]
+        options: Options,
+    }
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        name: String,
+        #[serde(rename = "lspServers")]
+        servers: std::collections::BTreeMap<String, Server>,
+    }
+    let manifest: Manifest = ipc::decode("the quiet plugin", text.as_bytes()).expect("a manifest");
+    let server = &manifest.servers["rust-analyzer"];
+    assert!(!server.options.check_on_save);
+    assert_eq!(server.command, "rust-analyzer");
+    assert_eq!(manifest.name, "rust-analyzer-quiet");
+    assert_eq!(crate::quiet_analyzer::written_in(&support).expect("again"), folder);
+    std::fs::remove_dir_all(&support).ok();
+}
+
+#[test]
+fn the_official_plugin_counts_as_enabled_only_where_the_person_turned_it_on() {
+    use crate::quiet_analyzer::official_enabled_in;
+    let on = br#"{"enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":true}}"#;
+    let off = br#"{"enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":false}}"#;
+    let other = br#"{"enabledPlugins":{"armada@armada":true,"x@y":["1"]}}"#;
+    assert!(official_enabled_in(on));
+    assert!(!official_enabled_in(off));
+    assert!(!official_enabled_in(other));
+    assert!(!official_enabled_in(b"{}"));
+    assert!(!official_enabled_in(b"{not json"));
+    assert!(!crate::quiet_analyzer::official_enabled("/nonexistent/home"));
+}

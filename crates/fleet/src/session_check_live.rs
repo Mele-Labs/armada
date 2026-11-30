@@ -13,10 +13,20 @@ use ipc::SessionCheckStop;
 /// How much of a run's output is held live. Past it the live view stops and `end` carries the log.
 const HELD: usize = 8 * 1024 * 1024;
 
+/// Who asked a run to stop. It is how a stopped run is told apart from one that failed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum StoppedBy {
+    Person,
+    /// Fleet, as the Job paused.
+    Pause,
+}
+
 #[derive(Default)]
 struct State {
     log: Vec<u8>,
     stop: Option<SessionCheckStop>,
+    /// Who asked first, so a pause that follows a person's Stop does not take the stop from them.
+    by: Option<StoppedBy>,
     ended: bool,
 }
 
@@ -60,13 +70,20 @@ impl Run {
         state.stop
     }
 
-    /// A person asked for `stop`. **Force outranks graceful and nothing goes back.** `None` where the
+    /// What the run has printed, as far as it is held, and who asked it to stop, if anyone.
+    pub(crate) fn printed(&self) -> (String, Option<StoppedBy>) {
+        let state = self.state.lock().expect("not poisoned");
+        (String::from_utf8_lossy(&state.log).into_owned(), state.by)
+    }
+
+    /// `by` asked for `stop`. **Force outranks graceful and nothing goes back.** `None` where the
     /// run has already ended.
-    pub(crate) fn asked(&self, stop: SessionCheckStop) -> Option<SessionCheckStop> {
+    pub(crate) fn asked(&self, stop: SessionCheckStop, by: StoppedBy) -> Option<SessionCheckStop> {
         let mut state = self.state.lock().expect("not poisoned");
         if state.ended {
             return None;
         }
+        state.by.get_or_insert(by);
         let standing = state.stop.map_or(stop, |held| held.max(stop));
         state.stop = Some(standing);
         Some(standing)
