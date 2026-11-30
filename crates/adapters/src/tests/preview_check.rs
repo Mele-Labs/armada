@@ -52,7 +52,7 @@ impl Compiler for Planted {
     fn compile(&self, tree: &Path, what: Compile) -> Result<(), Broke> {
         self.asked.lock().expect("not poisoned").push(what);
         if tree.join("crates/x/broken.rs").exists() {
-            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()] });
+            return Err(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()], stopped: false });
         }
         Ok(())
     }
@@ -94,7 +94,7 @@ fn a_set_that_does_not_compile_is_tried_one_at_a_time_and_only_the_breaking_tip_
         verdicts,
         [
             Verdict::Ready,
-            Verdict::Failed(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()] }),
+            Verdict::Failed(Broke { why: "error[E0308]: mismatched types".into(), files: vec!["crates/x/broken.rs".into()], stopped: false }),
             Verdict::Ready,
         ]
     );
@@ -113,7 +113,7 @@ fn a_tip_that_conflicts_with_an_earlier_one_fails_naming_the_files_and_the_rest_
     let verdicts = check(repo.root(), &base, &[first, second, third], &compiler).expect("checked");
 
     assert_eq!(verdicts[0], Verdict::Ready);
-    assert_eq!(verdicts[1], Verdict::Failed(Broke { why: format!("{CONFLICTS} crates/x/shared.rs"), files: vec!["crates/x/shared.rs".into()] }));
+    assert_eq!(verdicts[1], Verdict::Failed(Broke { why: format!("{CONFLICTS} crates/x/shared.rs"), files: vec!["crates/x/shared.rs".into()], stopped: false }));
     assert_eq!(verdicts[2], Verdict::Ready);
 }
 
@@ -129,4 +129,78 @@ fn the_kept_worktree_is_made_once_and_the_next_check_reuses_it() {
 
     let listed = repo.git(&["worktree", "list", "--porcelain"]);
     assert_eq!(listed.matches("preview-check").count(), 1, "{listed}");
+}
+
+/// How many times the planted compiler was asked.
+fn asked(compiler: &Planted) -> usize {
+    compiler.asked.lock().expect("not poisoned").len()
+}
+
+#[test]
+fn the_same_tips_checked_twice_compile_once() {
+    let repo = TempRepo::with_a_commit();
+    let base = repo.head_str();
+    let one = branch_with(&repo, &base, "armada/one", "crates/x/one.rs", "1");
+    let compiler = Planted::default();
+
+    let first = check(repo.root(), &base, &[one.clone()], &compiler).expect("checked");
+    let again = check(repo.root(), &base, &[one], &compiler).expect("checked again");
+
+    assert_eq!((first, again), (vec![Verdict::Ready], vec![Verdict::Ready]));
+    assert_eq!(asked(&compiler), 1);
+}
+
+#[test]
+fn a_broken_tree_is_kept_too_with_its_why_and_files() {
+    let repo = TempRepo::with_a_commit();
+    let base = repo.head_str();
+    let bad = branch_with(&repo, &base, "armada/bad", "crates/x/broken.rs", "2");
+    let compiler = Planted::default();
+
+    let first = check(repo.root(), &base, &[bad.clone()], &compiler).expect("checked");
+    let again = check(repo.root(), &base, &[bad], &compiler).expect("checked again");
+
+    assert_eq!(first, again);
+    assert!(matches!(&again[0], Verdict::Failed(broke) if broke.files == ["crates/x/broken.rs"]), "{again:?}");
+    assert_eq!(asked(&compiler), 1);
+}
+
+#[test]
+fn two_orders_of_the_same_tips_make_one_merged_tree_and_compile_once() {
+    let repo = TempRepo::with_a_commit();
+    let base = repo.head_str();
+    let one = branch_with(&repo, &base, "armada/one", "crates/x/one.rs", "1");
+    let two = branch_with(&repo, &base, "armada/two", "crates/x/two.rs", "2");
+    let compiler = Planted::default();
+
+    check(repo.root(), &base, &[one.clone(), two.clone()], &compiler).expect("checked");
+    check(repo.root(), &base, &[two, one], &compiler).expect("checked the other way round");
+
+    assert_eq!(asked(&compiler), 1);
+}
+
+/// A compiler that is stopped before it says anything about the tree.
+#[derive(Default)]
+struct Stopped {
+    asked: Mutex<usize>,
+}
+
+impl Compiler for Stopped {
+    fn compile(&self, _tree: &Path, _what: Compile) -> Result<(), Broke> {
+        *self.asked.lock().expect("not poisoned") += 1;
+        Err(Broke { why: "cargo took longer than 45 minutes".into(), files: Vec::new(), stopped: true })
+    }
+}
+
+#[test]
+fn a_compile_the_budget_stopped_is_not_kept_so_the_next_check_compiles_again() {
+    let repo = TempRepo::with_a_commit();
+    let base = repo.head_str();
+    let one = branch_with(&repo, &base, "armada/one", "crates/x/one.rs", "1");
+    let compiler = Stopped::default();
+
+    check(repo.root(), &base, &[one.clone()], &compiler).expect("checked");
+    check(repo.root(), &base, &[one], &compiler).expect("checked again");
+
+    assert_eq!(*compiler.asked.lock().expect("not poisoned"), 2);
 }
