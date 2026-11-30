@@ -90,13 +90,15 @@ pub(super) const HELD_CHILD_SETTLED_BY: &str = "a held Job is settled by pressin
 pub(crate) const APPROVE: &str = "Approve";
 pub(crate) const ASK_FOR_CHANGES: &str = "Ask for changes";
 
-/// Who pressed an answer: an Approve closes a `you_approved` gate only when it was him.
+/// Who pressed an answer: an Approve closes a `you_approved` gate when it was him or a Job above the one asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Answerer {
+pub(crate) enum Answerer<'a> {
     /// The person, through a client's route.
     Him,
     /// The Operator or Autopilot, answering in his place.
     InHisPlace,
+    /// A Job above the one asked, through `command_started_sessions`. Kept as that Job's answer, not his.
+    Job(&'a str),
 }
 
 /// The pictures a list of options is offered as, the way the store keeps them: the JSON of an array as long as
@@ -1207,7 +1209,7 @@ where
     pub(crate) async fn settle_answer(
         self: Arc<Self>,
         said: AnswerWaiting,
-        by: Answerer,
+        by: Answerer<'_>,
     ) -> Result<SessionRecord, Refusal> {
         // Boxed: the settling's future is near a megabyte in a debug build, and inline it overflows a test thread's stack.
         Box::pin(self.settle_answer_picking(said, by, &[], false)).await
@@ -1236,7 +1238,7 @@ where
     async fn settle_answer_picking(
         self: Arc<Self>,
         said: AnswerWaiting,
-        by: Answerer,
+        by: Answerer<'_>,
         parts: &[ipc::PartPicked],
         walk_approved: bool,
     ) -> Result<SessionRecord, Refusal> {
@@ -1348,20 +1350,25 @@ where
             (_, _, Some(_), _) => Some(ipc::AnswerHow::Picked),
             _ => Some(ipc::AnswerHow::Answered),
         }
-        .filter(|_| by == Answerer::Him && item.source != WaitingSource::Permission);
+        .filter(|_| by != Answerer::InHisPlace && item.source != WaitingSource::Permission);
+        let by_job = match by {
+            Answerer::Job(job) => Some(job.to_string()),
+            _ => None,
+        };
         let kept_answer = how.map(|how| {
             let pick = picked.clone().filter(|_| how == ipc::AnswerHow::Picked);
-            (item.id.clone(), item.text.clone(), how, words.map(str::to_string), pick, item.artifact.clone(), said.extras.clone())
+            (item.id.clone(), item.text.clone(), how, words.map(str::to_string), pick, item.artifact.clone(), said.extras.clone(), by_job.clone())
         });
         let keep_answer = |fleet: Arc<Self>, id: String| {
             let kept = kept_answer.clone();
             async move {
-                if let Some((item, question, how, words, pick, artifact, extras)) = kept {
+                if let Some((item, question, how, words, pick, artifact, extras, by_job)) = kept {
                     let answered = super::answers_kept::Answered {
                         words: words.as_deref(),
                         pick: pick.as_deref(),
                         artifact: artifact.as_deref(),
                         extras: &extras,
+                        by_job: by_job.as_deref(),
                         ..super::answers_kept::Answered::to(&item, &question, how)
                     };
                     fleet.answer_kept(&id, answered).await;
@@ -1448,6 +1455,10 @@ where
             }
             WaitingSource::Agent => {
                 let mut body = reply(&item.text, both.as_deref(), line);
+                if let Answerer::Job(job) = by {
+                    let title = self.started_title(job).await;
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                }
                 body.push('\n');
                 body.push_str(TAKEN_OFF);
                 Arc::clone(&self).send_known(terminal.then_some(session), message(body)).await?;
@@ -1460,9 +1471,15 @@ where
                     }
                 }
                 // Delivered, so the item goes now: a failed send above leaves it standing.
-                if item.approves && by == Answerer::Him && picked.as_deref() == Some(APPROVE) {
+                if item.approves && by != Answerer::InHisPlace && picked.as_deref() == Some(APPROVE) {
                     let approval = KeptApproval { item_id: item.id.clone(), text: item.text.clone(), at: self.clock().now().as_str().to_string() };
-                    return self.drop_approved(&id, &approval).await;
+                    let dropped = self.drop_approved(&id, &approval).await;
+                    // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
+                    if dropped.is_ok() && by_job.is_some() {
+                        keep_answer(Arc::clone(&fleet), id.clone()).await;
+                        return fleet.published_hosted(&id).await;
+                    }
+                    return dropped;
                 }
                 self.drop_answered(&id, &item.id, None).await
             }
@@ -1568,7 +1585,7 @@ where
             WaitingSource::WordsAddress => self.words_address_chosen(&id, &item, picked.as_deref(), words).await,
             // Fleet's card: his press is the whole answer, and the Job is told nothing.
             WaitingSource::Handoff => {
-                if by == Answerer::InHisPlace {
+                if by != Answerer::Him {
                     return Err(self.hosted_refusal(SESSION_WAITING_UNHELD, "whether a Job carries on in a new one is his to answer"));
                 }
                 let row = item.id.strip_prefix(HANDOFF_PREFIX).unwrap_or_default();

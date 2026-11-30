@@ -3,8 +3,8 @@
 //! **Neither call names the Job it is for.** Fleet places the caller by its connection, as
 //! `start_another_session` does, and a Job's children are the Jobs its `started_to` attachments
 //! name. **A read answers the whole tree below the caller**, each Job with `started_by`, the Job that
-//! started it; **a command is for a direct child only**, so a call that places no hosted Job is refused,
-//! and so is an entry naming a Job the caller did not start, a grandchild included.
+//! started it; **a command is for any Job in that tree**, so a call that places no hosted Job is refused,
+//! and so is an entry naming a Job that is not below the caller.
 
 use serde::{Deserialize, Serialize};
 
@@ -103,7 +103,7 @@ pub struct StartedSessions {
     pub jobs: Vec<StartedJob>,
 }
 
-/// What a Job does to a child.
+/// What a Job does to a Job below it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StartedAct {
@@ -120,6 +120,16 @@ pub enum StartedAct {
     Change,
     /// Drop a waiting child's wait: its card stays held for the person and waits on nothing.
     Drop,
+    /// Press Start on a Job still held on its start card, as the person's press does.
+    Start,
+    /// Stop the Job's current turn, as Bridge's Stop does. The Job stays live.
+    Stop,
+    /// Set the Job's `model`, `effort` and `workflow`, each as the person's own pick does.
+    Set,
+    /// Answer an item in the Job's `waiting_for` that asks a question. The answer is marked as the caller's.
+    Answer,
+    /// Approve an item the Job raised with `approves: true`, as the person's Approve does. Marked as the caller's.
+    Approve,
 }
 
 impl StartedAct {
@@ -132,14 +142,19 @@ impl StartedAct {
             StartedAct::Resume => "resume",
             StartedAct::Change => "change",
             StartedAct::Drop => "drop",
+            StartedAct::Start => "start",
+            StartedAct::Stop => "stop",
+            StartedAct::Set => "set",
+            StartedAct::Answer => "answer",
+            StartedAct::Approve => "approve",
         }
     }
 }
 
-/// One entry of `command_started_sessions`: an act on one child.
+/// One entry of `command_started_sessions`: an act on one Job below the caller.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartedCommand {
-    /// The child. Refused where the caller did not start it.
+    /// The Job. Refused where it is not below the caller.
     pub session_id: SessionId,
     pub act: StartedAct,
     /// Why, for `end`: the child is told it. Required there and ignored elsewhere.
@@ -151,6 +166,27 @@ pub struct StartedCommand {
     /// For `change`: where the child starts from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<StartBase>,
+    /// For `answer` and `approve`: the id of the item in the Job's `waiting_for`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item_id: Option<String>,
+    /// For `answer`: an index into the item's options, as `answer_waiting`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<u32>,
+    /// For `answer`: the answer in words, as `answer_waiting`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// For `set`: the model the Job's next turn runs on. An empty string clears the pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// For `set`: the effort the Job's next turn runs on. An empty string clears the pick.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// For `set`: a workflow id the Job's repository holds. An empty string clears it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    /// For `start`: how the work lands, read where the Job's workflow asks.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delivery: Option<crate::DeliveryChoice>,
 }
 
 /// `command_started_sessions`' body: the entries, each done as a call of its own would be, in order.
