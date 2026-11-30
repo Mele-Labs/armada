@@ -170,6 +170,8 @@ mod leads;
 mod leads_tests;
 mod name_sheet;
 mod pinned;
+#[cfg(test)]
+mod pinned_tests;
 mod built;
 #[cfg(test)]
 mod built_tests;
