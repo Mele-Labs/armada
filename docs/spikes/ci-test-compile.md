@@ -7,6 +7,7 @@ What it did find: a pull request's `test_compile` never restored `main`'s cache,
 What did pay, on 6 Nov: type-checking Armada's own crates on four threads with no debug info takes 31% off `fleet`'s test harness (*Four threads and no debug info*).
 The four threads were dropped on 28 Nov: with them the compile ran the 16 GB runner out of memory and the runner died (*Memory*).
 What did not, on 6 Nov: splitting `fleet`, measured as a prototype that took 13 s off a shard's 265 s compile (*Splitting fleet*).
+On a developer Mac on 30 Nov, a cold `fleet` test harness compile peaked at 13.3 to 19 GB whatever the profile or thread count, and at 6.3 GB after a one-line edit (*Memory on a developer Mac*).
 
 Measured on 5 Nov 2026 on a 4-core, 16 GB `ubuntu-latest` runner, run 42111453908, from a branch that was never merged.
 The job was named `test` so rust-cache restored `main`'s own entry, `ci1-test-test-Linux-x64-0fb4cc59-4b1d9d8e`, as a queue shard does.
@@ -125,6 +126,39 @@ A trace of every TERM, KILL, INT, HUP and QUIT signal found none sent to the run
 `CARGO_BUILD_JOBS` is not a ceiling under `armada check`, which sets it to the runner's width (`crates/checks-runner/src/build_slots.rs`), so the two-job rows are not what a Check would do without a change to the runner.
 That one-thread `fleet` read 9.9 GB with two jobs and 7.7 GB without is not explained; a 5 s sample may catch a different moment of the same compile.
 
+## Memory on a developer Mac
+
+**No profile setting and no thread count takes a cold `fleet` test harness compile under 8 GB on a Mac: the least was 13.3 GB.**
+After a one-line edit, with incremental on, every variant peaked at 6.2 to 6.3 GB, so the memory is the size of the one compile and not how many threads run it.
+
+Measured on 30 Nov 2026 on the owner's 12-core, 32 GB Mac, rustc 1.99.1, one build at a time, from a branch never merged.
+Each variant touched `crates/fleet/src/lib.rs`, removed `fleet`'s incremental folder, and ran `cargo test -p fleet --lib --no-run` with every dependency warm (*cold*); then added one function to `crates/fleet/src/daemon.rs` and ran it again (*edit*).
+Profile variants were passed as `--config profile.test.package.fleet.<key>=<value>`.
+A `RUSTC_WORKSPACE_WRAPPER` timed only `fleet`'s compiles with `/usr/bin/time -l`, and before each build waited until no other rustc held 2 GB and at least 8 GB was free or reclaimable.
+Builds took tokens from Fleet's compiler pool of 8, except the thread rows, which gave the harness's rustc a jobserver of its own with that many tokens.
+Peak is the macOS *peak memory footprint*, which counts pages the compressor holds; resident memory read 5 to 10 GB for the same builds, because the compressor was squeezing them.
+`ci-test-compile-mac.log` beside this holds every line the wrapper wrote.
+
+| `fleet`'s test harness | Cold, s | Cold peak | Edit, s | Edit peak |
+|---|---|---|---|---|
+| As `main` builds it | 282 | 14.7 GB | 37 | 6.3 GB |
+| As `main` builds it, again | 258 | 14.9 GB | 37 | 6.3 GB |
+| `incremental = false` | 202 | 14.3 GB | 276 | 14.1 GB |
+| `codegen-units = 16` | 311 | 15.0 GB | 41 | 6.3 GB |
+| `codegen-units = 1` | 550 | 19.0 GB | 77 | 6.3 GB |
+| `debug = 0` | 473 | 13.7 GB | 72 | 6.2 GB |
+| One thread | 912 | 13.3 GB | 76 | 6.3 GB |
+| Two threads | 303 | 13.7 GB | 35 | 6.3 GB |
+| Four threads | 297 | 14.6 GB | 37 | 6.3 GB |
+
+`fleet`'s library alone, not its tests, compiled in 72 s at a 3.8 GB peak.
+`-Zno-parallel-llvm`, to run code generation on one thread, is gone from rustc 1.99 (`unknown unstable option`).
+Swap stood at 6.5 to 10 GB through the runs, from the Mac's other work, so the cold times vary more than the peaks; the `debug = 0` cold time is not a cost of the setting.
+
+`-Ztime-passes` on one cold harness build, read as resident memory, put 3.1 GB on the frontend by the end of borrow checking.
+The monomorphization collector then added 1.6 GB in 70 s and generating LLVM IR another 1.4 GB in 56 s, which is `Fleet` built again for the fakes.
+Coherence checking took 36 s, across `Fleet`'s 503 `impl<H, V, W>` blocks.
+
 ## Splitting fleet
 
 Measured on 6 Nov 2026 on the same runner with the shards' settings, runs 42161928164, 42164177926 and 42168375559, from branches never merged.
@@ -149,6 +183,19 @@ So the prototype, `armada/proto-dyn-fleet`, held the adapters as trait objects (
 Trait objects moved 1.6 M generated lines from `armada` into `fleet`'s library, and neither compile moved beyond the 10 to 18 s two runs of one build differ by.
 Moving the suite out took 3.7 M generated lines and 4 s off it.
 The time is in the test code itself, wherever it compiles, and what in it costs most was not counted.
+
+Memory was not measured then.
+On 30 Nov, on the Mac and by the method of *Memory on a developer Mac*, the prototype's largest compile peaked at 5.6 GB against 8.3 GB for the commit it was cut from:
+
+| 30 Nov, owner's Mac | Cold, s | Peak |
+|---|---|---|
+| `aaacebe710`'s harness, its first build | 131 | 8.3 GB |
+| The prototype's `fleet` library | 32 | 2.8 GB |
+| The prototype's `suite` | 188 | 5.6 GB |
+
+A second build of `aaacebe710`'s harness, after removing its incremental folder, took 16 s at 3.8 GB, which no cold build can, so it is left out.
+
+`fleet`'s source has grown from 221,000 lines then to 336,000, and its harness's peak to 14.7 GB.
 Not taken, so `docs/practices/rust.md`'s rule that unit tests live beside their code stands.
 
 ## What was not measured
