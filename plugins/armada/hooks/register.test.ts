@@ -29,6 +29,7 @@ function world(
   const prePrAsks: Posted[] = []
   const questions: any[] = []
   const reached: { to?: string }[] = []
+  const quietAsks: string[] = []
   const ran: { command: string; args?: string }[] = []
   // What reached the engine, submits and commands alike, in the order they did.
   const order: string[] = []
@@ -71,7 +72,8 @@ function world(
       if (options.reach === undefined) throw new Error('connection refused')
       return { value: { status: 200, ok: true, headers: {}, text: options.reach } }
     }
-    if (e.url.endsWith('/sessions/quiet_jobs')) {
+    if (e.url.includes('/sessions/quiet_jobs')) {
+      quietAsks.push(e.url)
       if (options.quiet === undefined) throw new Error('connection refused')
       return { value: { status: 200, ok: true, headers: {}, text: options.quiet } }
     }
@@ -184,7 +186,7 @@ function world(
   on('classic.SessionStart', () => ({}))
   on('classic.Stop', () => (options.stopBlock === undefined ? {} : { block: options.stopBlock }))
   on('tool.call', { tool: 'mcp__armada-fleet__waiting_for' }, () => ({ result: {}, text: '{}' }))
-  return { posts, attempts, clock, submitted, asked, ran, questions, order, usages, processes, logbookAsks, handoffAsks, commitAsks, contexts, prePrAsks, reached }
+  return { posts, attempts, clock, submitted, asked, ran, questions, order, usages, processes, logbookAsks, handoffAsks, commitAsks, contexts, prePrAsks, reached, quietAsks }
 }
 
 const facts = (posts: Posted[]) => posts.map(one => one.body.fact)
@@ -2370,7 +2372,7 @@ test('a message Fleet refuses is denied before it is sent', async ($, on) => {
 
   expect(out.deny).toBe(ENDED)
   expect(sent).toBe(false)
-  expect(reached).toEqual([{ to: 's-0badc0de', message: 'Finish the operator' }])
+  expect(reached).toEqual([{ to: 's-0badc0de', message: 'Finish the operator', session_id: 'S1' }])
 })
 
 test('a message Fleet allows is sent', async ($, on) => {
@@ -2396,15 +2398,17 @@ test('a message Fleet queues for a Job between turns is answered with Fleet\'s w
   expect(sent).toBe(false)
   expect(out.deny).toBeUndefined()
   expect(out.result).toEqual({ success: true, message: QUEUED })
-  expect(reached).toEqual([{ to: 's-1234abcd', message: 'are you there' }])
+  expect(reached).toEqual([{ to: 's-1234abcd', message: 'are you there', session_id: 'S1' }])
 })
 
 test('ListAgents names the Jobs between turns that the CLI leaves out', async ($, on) => {
   const quiet = { jobs: [{ address: 's-e43bc397', title: 'Native review fixes', why: 'between_turns' }, { address: 's-0badc0de', title: null, why: 'paused' }] }
-  world(on, { quiet: JSON.stringify(quiet) })
+  const { quietAsks } = world(on, { quiet: JSON.stringify(quiet) })
   on('tool.call', { tool: 'ListAgents' }, () => ({ result: 'peers' }))
   const out = await $.tool.call({ tool: 'ListAgents' })
 
+  // The Job's own id, which places one in a terminal that no connection places (armada-fr6j).
+  expect(quietAsks).toEqual([expect.stringMatching(/\/sessions\/quiet_jobs\?session_id=S1$/)])
   expect(out.result).toBe('peers')
   expect(out.context).toEqual([
     [
