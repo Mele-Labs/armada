@@ -506,6 +506,7 @@ When no merged branch changed a file the errors name, the rustc errors are read 
 A module file the errors say is not found (`file not found for module`, and the paths in its `create file` help) is blamed on a merged branch that deleted it.
 An item a crate path no longer has (`unresolved import`, `cannot find <kind> ... in crate`, `no ... named ... found for enum`) is blamed on a merged branch that removed the name from that crate's `crates/<dir>` and added it nowhere in it.
 The table says `skipped (does not build: removed <thing> that <file> still uses)`.
+When that names none either, each merged branch is checked alone on main with `ARMADA_PREVIEW_CHECK` (default `cargo check --workspace --locked`, in `.armada/preview-check`), and one that fails is dropped: `skipped (does not build alone: <first error>)`.
 It stops when a restart takes, or when a failure names no branch still merged; that
 failure stands as it was.
 Each round drops at least one branch, so it ends.
