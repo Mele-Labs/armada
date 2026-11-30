@@ -62,7 +62,7 @@ pub fn speak() -> ExitCode {
                 eprintln!("armada mcp: {said}");
             }
             let said = said_at_handshake(reached.adopted.as_deref(), |name| std::env::var(name).ok());
-            carried(&reached.fleet, &reached.door, said.as_deref())
+            carried(&reached.fleet, &reached.door, said.as_deref(), hosted)
         }
         Err(why) => {
             // Said on stderr as well, once: the person who started the session
@@ -468,9 +468,10 @@ const PING: &str = r#"{"jsonrpc":"2.0","id":0,"method":"ping"}"#;
 ///
 /// `said` is the one thing this adds to what Fleet said, at the handshake and nowhere else:
 /// [`said_at_handshake`].
-fn carried(fleet: &Loopback, door: &str, said: Option<&str>) -> ExitCode {
+fn carried(fleet: &Loopback, door: &str, said: Option<&str>, hosted: bool) -> ExitCode {
+    let placed = if hosted { PLACED_PATIENCE } else { std::time::Duration::ZERO };
     each_message(|message| {
-        match posted_patiently(fleet, door, message) {
+        match listed_once_placed(message, placed, PLACED_POLL, || posted_patiently(fleet, door, message)) {
             // A notification: acknowledged with 202 and no body, because
             // answering one is what JSON-RPC forbids.
             Ok(answer) if answer.status == 202 => None,
@@ -559,6 +560,32 @@ pub(crate) fn posted_patiently(
             }
             answered => return answered,
         }
+    }
+}
+
+/// How long a hosted Job's relay waits for Fleet to place it as the Job's, and how often it asks.
+const PLACED_PATIENCE: std::time::Duration = std::time::Duration::from_secs(15);
+const PLACED_POLL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// `post`, asked again every `poll` until `patience` has passed, while it answers a `tools/list`
+/// without the permission tool. **A hosted Job's list is read once**, as the agent boots, and one
+/// without the tool its `--permission-prompt-tool` names exits the agent at its first command: a
+/// Fleet that has not yet placed the process as the Job's must not be its last word.
+pub(crate) fn listed_once_placed<E>(
+    message: &[u8],
+    patience: std::time::Duration,
+    poll: std::time::Duration,
+    mut post: impl FnMut() -> Result<crate::loopback::Answer, E>,
+) -> Result<crate::loopback::Answer, E> {
+    let listing = matches!(ipc::door::read(message, &[]), Asked::Tools { .. });
+    let began = std::time::Instant::now();
+    loop {
+        let answer = post()?;
+        let unplaced = listing && answer.status == 200 && !ipc::door::offers_asking(&answer.body);
+        if !unplaced || began.elapsed() >= patience {
+            return Ok(answer);
+        }
+        std::thread::sleep(poll);
     }
 }
 

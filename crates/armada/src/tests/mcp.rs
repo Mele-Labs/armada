@@ -12,7 +12,7 @@ use fleet::process::StartedAt;
 use fleet::runtime::{Presence, RuntimeFile, Staleness};
 use ipc::{ManifestId, ManifestSummary, ProtocolId};
 
-use crate::mcp::{door_for, found_in, posted_patiently, reached_patiently, said_at_handshake, served_at, Door, listening, noting, publish, refused, standing_in, stands_in};
+use crate::mcp::{door_for, found_in, listed_once_placed, posted_patiently, reached_patiently, said_at_handshake, served_at, Door, listening, noting, publish, refused, standing_in, stands_in};
 use crate::tests::{repository, TempDir};
 
 fn file(id: ProtocolId) -> RuntimeFile {
@@ -493,4 +493,49 @@ fn a_door_with_no_patience_tries_exactly_once() {
         Err("miss".to_string())
     });
     assert_eq!((tries, reached), (1, Err("miss".to_string())));
+}
+
+const LISTING: &[u8] = br#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#;
+
+fn listed(names: &[&str]) -> crate::loopback::Answer {
+    let tools: Vec<String> = names.iter().map(|name| format!(r#"{{"name":"{name}"}}"#)).collect();
+    let body = format!(r#"{{"jsonrpc":"2.0","id":1,"result":{{"tools":[{}]}}}}"#, tools.join(","));
+    crate::loopback::Answer { status: 200, body: body.into_bytes() }
+}
+
+/// A Job resumed on a busy Fleet asked for its tools before Fleet placed it, came up without the
+/// permission tool and exited at its first command (30 Nov 2026). Its relay asks again until it is placed.
+#[test]
+fn a_hosted_list_without_the_permission_tool_is_asked_again_until_fleet_places_the_job() {
+    let mut asked = 0;
+    let answer = listed_once_placed::<String>(LISTING, Duration::from_secs(5), Duration::from_millis(1), || {
+        asked += 1;
+        Ok(if asked < 3 { listed(&["who_owns"]) } else { listed(&["who_owns", "ask_the_person"]) })
+    })
+    .expect("a list");
+    assert_eq!(asked, 3);
+    assert!(ipc::door::offers_asking(&answer.body), "the list the agent reads holds the permission tool");
+}
+
+#[test]
+fn a_list_still_unplaced_when_the_wait_runs_out_is_answered_as_it_is() {
+    let mut asked = 0;
+    let answer = listed_once_placed::<String>(LISTING, Duration::ZERO, Duration::from_millis(1), || {
+        asked += 1;
+        Ok(listed(&["who_owns"]))
+    })
+    .expect("a list");
+    assert_eq!(asked, 1, "a relay that is not a hosted Job's waits for nothing");
+    assert!(!ipc::door::offers_asking(&answer.body));
+}
+
+#[test]
+fn only_a_tools_list_is_asked_again() {
+    let mut asked = 0;
+    let call = br#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"who_owns","arguments":{}}}"#;
+    let _ = listed_once_placed::<String>(call, Duration::from_secs(5), Duration::from_millis(1), || {
+        asked += 1;
+        Ok(listed(&["who_owns"]))
+    });
+    assert_eq!(asked, 1, "a call may have run, so it is never sent twice");
 }
