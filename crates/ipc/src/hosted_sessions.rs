@@ -1344,6 +1344,37 @@ pub struct MessageTo {
     pub to: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub message: Option<String>,
+    /// The sender's own id, as the mod reads it. **Read only where no hosted process holds the
+    /// connection**, and only for a live Job a person runs in a terminal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// `message_job`: a Job writes to another live Job, carried by Fleet whatever runs. The act beside
+/// `SendMessage`, for a Job whose call the mod cannot ask Fleet about.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MessageJob {
+    /// The Job's address, `s-` and the first eight of its id, or its whole id.
+    pub to: String,
+    /// The words.
+    pub message: String,
+    /// Which session. **Read only where the connection places no hosted session**, as `AllDone`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+/// What `message_job` answers: the sentence the sender reads, naming the Job and whether its agent was
+/// sent the message or it was queued, and why.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JobMessaged {
+    pub message: String,
+}
+
+/// `quiet_jobs`'s query: the asking Job's own id, read as `MessageTo.session_id` is.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuietJobsOf {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
 }
 
 /// Whether the Job holding the connection may send to that address. `Refused` carries the
