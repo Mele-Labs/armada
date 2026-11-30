@@ -95,12 +95,8 @@ pub(crate) fn handed_to(store: &store::Store, on: &str) -> Option<String> {
     last
 }
 
-/// The Jobs `id` took the place of, the nearest first, down the whole chain of hands. Empty for a Job that took nobody's.
-pub(crate) fn took_the_place_of(store: &store::Store, id: &str) -> Vec<String> {
-    took_the_place_after(store, id, store.attachments_of(&Holder::session(id)).unwrap_or_default())
-}
-
-/// [`took_the_place_of`] where `held`, the Job's own attachments, are already read.
+/// The Jobs `id` took the place of, the nearest first, down the whole chain of hands, from `held`, its own attachments.
+/// Empty for a Job that took nobody's.
 fn took_the_place_after(store: &store::Store, id: &str, held: Vec<KeptAttachment>) -> Vec<String> {
     let mut chain: Vec<String> = Vec::new();
     let mut rows = held;
