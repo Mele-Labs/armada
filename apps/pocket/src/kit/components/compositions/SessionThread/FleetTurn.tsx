@@ -97,6 +97,7 @@ export const NOTICE_NAMES: Record<SessionNotice, string> = {
   gate_hold: "a gate holds",
   claims: "claims",
   red_streak: "red streak",
+  review_checks: "review tool findings",
 };
 
 /**

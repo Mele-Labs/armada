@@ -196,7 +196,7 @@ where
             Act::Forge { write, .. } => self.rule_forge_written(row, write).await,
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
-            Act::RunReviewTools { .. } => Err(String::from("review tools are run by group 2")),
+            Act::RunReviewTools { tools } => self.rule_review_tools_run(row, tools).await,
         }
     }
 
