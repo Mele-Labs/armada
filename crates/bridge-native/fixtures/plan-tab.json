@@ -117,7 +117,17 @@
       "lands_in": {
        "label": "PR 1"
       },
-      "gate": "none"
+      "gate": "checks_green",
+      "gate_checks": {
+       "commit": "8c41d07",
+       "state": "red",
+       "failed": [
+        "fleet::paused_job_keeps_its_slot"
+       ],
+       "already_red": [
+        "fleet::slot_pool_is_not_flaky"
+       ]
+      }
      },
      {
       "id": "g3",
