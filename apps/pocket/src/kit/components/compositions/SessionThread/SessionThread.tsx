@@ -70,7 +70,7 @@ import { ProseRunner, type CodeRunner } from "../../primitives/Prose/RunnableBlo
 import { ProseCommand } from "../../primitives/Prose/SlashCommand";
 import { FleetTurn, type TurnReply, noticeEntries } from "./FleetTurn";
 import { SubagentRow } from "./SubagentRow";
-import { SessionStop } from "./SessionStop";
+import { WorkingPill } from "./WorkingPill";
 import { SubagentsCard } from "./SubagentsCard";
 import { type ComposerTag, titleWithoutReference, InlineTag } from "../SessionComposer/InlineTag";
 import { type SentTarget, SentTo } from "./SentTo";
@@ -867,6 +867,10 @@ export type SessionThreadProps = {
   working?: boolean;
   /** Ends the running turn: a Stop sits beside the working mark. Absent, none is drawn. */
   onStop?: () => void;
+  /** What Fleet says the agent is doing now, for the working line. Absent, it says Thinking. */
+  doing?: string;
+  /** When the running turn began, as ISO: the working line counts from it. */
+  turnSince?: string;
   /** The newest lines each running background command wrote, by the id of the call that started it: the live card's box draws them. */
   tails?: readonly {
     call: string;
@@ -3419,6 +3423,8 @@ export function SessionThread({
   sessionId,
   working,
   onStop,
+  doing,
+  turnSince,
   agentName,
   runner,
   onCommand,
@@ -4115,13 +4121,23 @@ export function SessionThread({
                           ) : null}
                           {working === true && running.length === 0 && (!endsInCalls || asking) ? (
                             <li className="armada-session-thread__working">
-                              <SessionMark state="working" said="Working" />
-                              {spacious ? (
-                                <span className="armada-session-thread__working-said">
-                                  Thinking
-                                </span>
-                              ) : null}
-                              {onStop === undefined ? null : <SessionStop onStop={onStop} />}
+                              <WorkingPill
+                                {...(doing === undefined
+                                  ? {}
+                                  : {
+                                      doing,
+                                    })}
+                                {...(turnSince === undefined
+                                  ? {}
+                                  : {
+                                      turnSince,
+                                    })}
+                                {...(onStop === undefined
+                                  ? {}
+                                  : {
+                                      onStop,
+                                    })}
+                              />
                             </li>
                           ) : null}
                           {running.length === 0 ? null : (
