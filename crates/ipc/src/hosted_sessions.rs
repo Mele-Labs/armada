@@ -145,6 +145,9 @@ pub enum TagKind {
     /// name. New: `id` is `new`, which has no slash and so is never a saved one, `title` `New request`.
     /// An `id` with a slash that leaves either half empty adds nothing to the line.
     Request,
+    /// A feature of a project's catalog. `id` is `<project id>/<slug>`, as `get_feature_brief` takes the two,
+    /// `title` its title. An `id` with a slash that leaves either half empty adds nothing to the line.
+    Feature,
 }
 
 /// Something a message names: another session, a pull request, an issue, a reported bug, a
@@ -979,6 +982,17 @@ pub enum SessionRow {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         tool_row: Option<String>,
     },
+    /// The review tools a rule ran on the Job's pull request when it opened: one row a set, `number` and
+    /// `head` naming what they read. **Replaced by id** whenever a tool moves or the Job marks a finding,
+    /// so a client holds one row a set. `running` until every tool is done or failed, then `finished`.
+    PrChecks {
+        id: String,
+        at: Instant,
+        number: u64,
+        head: String,
+        state: crate::PrChecksState,
+        tools: Vec<crate::PrCheckTool>,
+    },
     /// A command the person ran from the thread or the Needs-you band, ended, and what the
     /// session was told of it. `code` is absent where the run was stopped or a signal ended it;
     /// `tail` is the last lines it printed as plain text, the same Fleet sent the agent. Written
@@ -1145,6 +1159,7 @@ impl SessionRow {
             | SessionRow::Linked { id, .. }
             | SessionRow::Waiter { id, .. }
             | SessionRow::Check { id, .. }
+            | SessionRow::PrChecks { id, .. }
             | SessionRow::Ran { id, .. }
             | SessionRow::Requested { id, .. }
             | SessionRow::Saved { id, .. }

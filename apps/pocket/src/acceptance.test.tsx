@@ -112,6 +112,7 @@ async function world() {
     machines: async () => held,
     keepMachine: async () => undefined,
     forgetMachine: async () => undefined,
+    storeSignIn: async () => undefined,
   }));
   vi.stubGlobal(
     "fetch",
@@ -280,6 +281,8 @@ beforeEach(async () => {
       IS_REACT_ACT_ENVIRONMENT?: boolean;
     }
   ).IS_REACT_ACT_ENVIRONMENT = true;
+  // Each test opens on the address it names, not on the list an earlier test stood on.
+  localStorage.removeItem("pocket.list");
   await world();
 });
 
@@ -513,6 +516,43 @@ describe("Pocket v2 with two Macs", {
     expect(post.origin).toBe(STUDIO);
     expect(post.device).toBe("phone-on-studio");
     expect(await verifies(post, STUDIO)).toBe(true);
+  });
+
+  it("opens on To review when the app launches on Pair for Macs it already holds, so Pair never stands first", async () => {
+    // iOS reopens a Home Screen app at the address it kept, such as the pairing link it was added from.
+    for (const kept of [
+      "/pair",
+      `/pair?origin=${encodeURIComponent(STUDIO)}`,
+    ]) {
+      await open(kept);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      expect(host.querySelector('section[aria-label="To review"]')).toBeTruthy();
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("opens on the list he last stood on, Jobs, when launched at / or kept on Pair", async () => {
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+    await act(async () => root?.unmount());
+    for (const launched of [
+      "/",
+      "/pair",
+    ]) {
+      await world();
+      await open(launched);
+      expect(host.querySelector('section[aria-label="Pair"]')).toBeNull();
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/jobs"));
+      await vi.waitFor(() => expect(jobs().length).toBeGreaterThan(0));
+      await act(async () => root?.unmount());
+    }
+  });
+
+  it("stays on Pair at launch for a Mac it does not hold", async () => {
+    await open(`/pair?origin=${encodeURIComponent("https://desk.tail0.ts.net")}`);
+    await vi.waitFor(() => expect(host.querySelector('section[aria-label="Pair"]')).toBeTruthy());
+    expect(window.location.pathname).toBe("/pair");
   });
 
   it("opens the Job a push was about when it is tapped, never home", async () => {
@@ -959,18 +999,179 @@ describe("a draft Job, and the acts on a Job", {
     expect(localStorage.getItem(kept)).toBeNull();
   });
 
+  /** Dispatch's box: the same composer as a Job's, so its words are typed as a keyboard types them there. */
+  const dispatchBox = () =>
+    host.querySelector<HTMLElement>('.pk-dock [role="textbox"][aria-label="Job"]');
+  const typeDispatch = async (words: string) => {
+    const box = dispatchBox()!;
+    await act(async () => {
+      box.focus();
+      box.textContent = words;
+      box.dispatchEvent(
+        new InputEvent("input", {
+          bubbles: true,
+        }),
+      );
+    });
+  };
+
   it("opens the next Dispatch empty once one is sent, and its key does not say send", async () => {
     await open("/dispatch");
     await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
-    expect(field("Job")!.getAttribute("enterkeyhint")).toBeNull();
-    await typeInto(field("Job"), "Old message");
-    await press(button("Dispatch"));
+    expect(dispatchBox()!.getAttribute("enterkeyhint")).toBeNull();
+    await typeDispatch("Old message");
+    await press(button("Send"));
     await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
-    expect(localStorage.getItem("armada:kept:pocket:dispatch")).toBeNull();
     await act(async () => root?.unmount());
     await open("/dispatch");
-    await vi.waitFor(() => expect(field("Job")).toBeTruthy());
-    expect(field("Job")!.value).toBe("");
+    await vi.waitFor(() => expect(dispatchBox()).toBeTruthy());
+    expect(dispatchBox()!.textContent).toBe("");
+  });
+
+  it("starts a Dispatch on the mode, model and effort picked under its box, as a Job's box picks them", async () => {
+    await open("/dispatch");
+    await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    await pick("Model", "sonnet");
+    await pick("Permission mode", "plan");
+    await typeDispatch("Split the pool crate");
+    await press(button("Send"));
+    await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+    const dispatched = Object.values(posted)
+      .flat()
+      .filter((one) => one.path === "/api/sessions");
+    expect(dispatched).toHaveLength(1);
+    expect(dispatched[0]!.body).toMatchObject({
+      text: "Split the pool crate",
+      model: "sonnet",
+      mode: "plan",
+    });
+  });
+
+  describe("pictures attached on the phone", () => {
+    const PIXEL =
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+    const screenshot = () =>
+      new File(
+        [
+          Uint8Array.from(atob(PIXEL), (one) => one.charCodeAt(0)),
+        ],
+        "IMG_0001.png",
+        {
+          type: "image/png",
+        },
+      );
+    const attach = async (input: Element | null) => {
+      expect(input).toBeTruthy();
+      Object.defineProperty(input, "files", {
+        configurable: true,
+        value: [
+          screenshot(),
+        ],
+      });
+      await act(async () => {
+        input!.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    };
+    const sent = {
+      name: "IMG_0001.png",
+      media_type: "image/png",
+      data: PIXEL,
+    };
+
+    it("sends a screenshot attached on Dispatch with the words that start the Job", async () => {
+      await open("/dispatch");
+      await vi.waitFor(() => expect(host.querySelector('[role="radio"]')).toBeTruthy());
+      await typeDispatch("The takes overflow");
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
+      await vi.waitFor(() => expect(window.location.pathname).toBe("/"));
+      const dispatched = Object.values(posted)
+        .flat()
+        .filter((one) => one.path === "/api/sessions");
+      expect(dispatched).toHaveLength(1);
+      expect(dispatched[0]!.body).toMatchObject({
+        text: "The takes overflow",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+
+    it("sends a screenshot attached in a Job's box with its message", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector(".pk-dock")).toBeTruthy());
+      await attach(host.querySelector('.pk-dock input[aria-label="Files to attach"]'));
+      await vi.waitFor(() => expect(button("Send")?.hasAttribute("disabled")).toBe(false));
+      await press(button("Send"));
+      const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        attachments: [
+          sent,
+        ],
+      });
+    });
+  });
+
+  it("tunes the next turn from the mode, model and effort menus under a Job's box, as the Mac's bar does", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+    const menu = (label: string) =>
+      host.querySelector<HTMLSelectElement>(`.pk-dock select[aria-label="${label}"]`);
+    await vi.waitFor(() => expect(menu("Model")?.options.length).toBeGreaterThan(1));
+    expect(menu("Permission mode")).toBeTruthy();
+    expect(menu("Effort")).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Attach file"]')).toBeTruthy();
+    expect(host.querySelector('.pk-dock [aria-label="Draw sketch"]')).toBeNull();
+    const pick = async (label: string, value: string) =>
+      act(async () => {
+        const select = menu(label)!;
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          select,
+          value,
+        );
+        select.dispatchEvent(
+          new Event("change", {
+            bubbles: true,
+          }),
+        );
+      });
+    const tunes = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/tune");
+    await pick("Model", "sonnet");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(1));
+    expect(tunes()[0]!.body).toMatchObject({
+      session_id: "a2",
+      model: "sonnet",
+    });
+    await pick("Permission mode", "plan");
+    await vi.waitFor(() => expect(tunes()).toHaveLength(2));
+    expect(tunes()[1]!.body).toMatchObject({
+      session_id: "a2",
+      mode: "plan",
+    });
   });
 
   it("breaks the line on Enter in a Job's box, and only Send sends", async () => {
@@ -1002,6 +1203,113 @@ describe("a draft Job, and the acts on a Job", {
     expect(messages()[0]!.body).toMatchObject({
       session_id: "a2",
       text: "first",
+    });
+  });
+
+  describe("@ in a Job's message box", () => {
+    /** Types `words` into the box with the caret after them, as a keyboard would. */
+    const typeAt = async (words: string) => {
+      const box = host.querySelector<HTMLElement>('.pk-dock [role="textbox"]')!;
+      await act(async () => {
+        box.focus();
+        box.textContent = words;
+        box.dispatchEvent(
+          new InputEvent("input", {
+            bubbles: true,
+          }),
+        );
+      });
+      // The caret ends after what was typed, and a browser says it moved: the typeahead follows it.
+      await act(async () => {
+        const range = document.createRange();
+        range.setStart(box.firstChild!, words.length);
+        range.collapse(true);
+        window.getSelection()!.removeAllRanges();
+        window.getSelection()!.addRange(range);
+        document.dispatchEvent(new Event("selectionchange"));
+      });
+    };
+    const offered = () =>
+      Array.from(host.querySelectorAll('[role="listbox"] [role="group"]')).map((group) => ({
+        group: group.getAttribute("aria-label"),
+        rows: Array.from(group.querySelectorAll('[role="option"]')).map(
+          (row) => row.textContent ?? "",
+        ),
+      }));
+    const messages = () => posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message");
+
+    it("lists the other live Jobs, then the project's features with each area beside it, and leaves a pending feature out", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@");
+      await vi.waitFor(() =>
+        expect(offered().map((one) => one.group)).toEqual([
+          "Jobs",
+          "Features",
+        ]),
+      );
+      const [jobsOffered, featuresOffered] = offered();
+      expect(jobsOffered!.rows).toHaveLength(5);
+      expect(jobsOffered!.rows.join("|")).not.toContain("Redraw the Needs you band");
+      expect(featuresOffered!.rows).toEqual([
+        "Phone homePocket",
+        "Job message boxPocket",
+        "Slot poolFleet",
+        "Restart previewFleet",
+      ]);
+    });
+
+    it("matches a typed word against a feature's title, area or slug, ignoring case", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@FLEET");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+          "Restart previewFleet",
+        ]),
+      );
+      await typeAt("@message-box");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Job message boxPocket",
+        ]),
+      );
+    });
+
+    it("sends a picked feature as a feature mention on the project and slug", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@slot");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Features")?.rows).toEqual([
+          "Slot poolFleet",
+        ]),
+      );
+      const row = Array.from(host.querySelectorAll('[role="option"]')).find((one) =>
+        one.textContent?.startsWith("Slot pool"),
+      )!;
+      await act(async () => {
+        row.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await press(button("Send"));
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        text: "@Slot pool",
+        mentions: [
+          {
+            kind: "feature",
+            id: "armada/slot-pool",
+            title: "Slot pool",
+          },
+        ],
+      });
     });
   });
 
@@ -3312,6 +3620,58 @@ describe("To review", {
     expect(items()).not.toContain("Does the Try step look right?");
   });
 
+  it("takes an artifact off the list once his pick settles it, though Fleet no longer names its item", async () => {
+    const studio = macs[STUDIO]!;
+    const parts = partsJob(NOW);
+    studio.live.unshift(parts.listed);
+    studio.threads[PARTS_JOB] = parts.thread;
+    studio.artifacts = {
+      [PARTS_JOB]: parts.artifacts,
+    };
+    // Every other part is answered already, so the pick is the last thing it asks.
+    const bar = parts.artifacts.find((one) => one.id === STEP_BAR)!;
+    for (const one of bar.parts ?? []) {
+      if (one.asks && one.kind !== "takes") one.state = "approved";
+    }
+    await shown();
+    const label = parts.thread.session.waiting_for?.find((one) => one.id === STEP_BAR)?.text ?? "";
+    await vi.waitFor(() => expect(items()).toContain(label));
+    // The list is not read again, so the row leaves on Fleet's answer alone.
+    const served = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: unknown) => {
+      if (String(url).includes("/api/sessions/to_review")) await new Promise<void>(() => undefined);
+      return served(url, init as never);
+    });
+    await vi.waitFor(() => expect(item(label)?.querySelector(".pk-art__take button")).toBeTruthy());
+    await press(
+      Array.from(item(label)!.querySelectorAll<HTMLElement>(".pk-art__take button")).find(
+        (one) => one.textContent?.trim() === "Pick",
+      ),
+    );
+    await press(inItem(label, "Send pick"));
+    await vi.waitFor(() => expect(sentTo("/api/sessions/artifacts/part/answer")).toHaveLength(1));
+    await vi.waitFor(() => expect(items()).not.toContain(label));
+  });
+
+  it("says Refreshing on a Job's restart item from the press on, once Fleet takes it", async () => {
+    await shown();
+    const label = "Restart Fleet onto the preview";
+    await vi.waitFor(() => expect(inItem(label, "Refresh preview")).toBeTruthy());
+    await press(inItem(label, "Refresh preview"));
+    await vi.waitFor(() =>
+      expect(sentTo("/api/fleet/build/change")[0]?.body).toEqual({
+        build: "preview",
+        adopt: true,
+      }),
+    );
+    // Fleet answered at once, and the build takes minutes: the key keeps saying so.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const going = inItem(label, "Refreshing") as HTMLButtonElement | undefined;
+    expect(going).toBeTruthy();
+    expect(going!.disabled).toBe(true);
+    expect(inItem(label, "Refresh preview")).toBeUndefined();
+  });
+
   it("sends an item back with his note through answer_items", async () => {
     await shown();
     await press(inItem("Does the Try step look right?", "Ask for changes"));
@@ -3558,6 +3918,34 @@ describe("To review", {
         ),
       ).toBeUndefined(),
     );
+  });
+
+  it("says Building on every Ready to try row while the Mac restarts, never Not in preview", async () => {
+    const studio = macs[STUDIO]!;
+    const second = toReviewTry(NOW);
+    studio.threads["rv"]!.session.waiting_for?.unshift(second.item);
+    const ours = {
+      ...second.card,
+      in_build: false,
+    };
+    studio.tries = {
+      rv: [
+        ours,
+      ],
+    };
+    await shown();
+    const built = () =>
+      host.querySelector<HTMLElement>(".pk-rv-try__job .pk-rv-try__built") ?? undefined;
+    const band = () =>
+      Array.from(host.querySelectorAll<HTMLButtonElement>(".pk-rv-try .pk-try__band button"))[0];
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Not in preview"));
+    // Fleet takes the Refresh and restarts: no build is known to hold anything until it ends.
+    studio.restarting = true;
+    await press(band());
+    await vi.waitFor(() => expect(built()?.textContent).toBe("Building"));
+    expect(built()?.dataset["built"]).toBe("building");
+    expect(band()?.textContent?.trim()).toBe("Refreshing");
+    expect(band()?.disabled).toBe(true);
   });
 
   it("goes to the Jobs list and back with the switch", async () => {

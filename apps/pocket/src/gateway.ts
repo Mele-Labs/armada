@@ -3,6 +3,7 @@
 // `SessionRecord` in `./wire`, and nothing here is generated.
 
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
+import type { SessionMode, SessionUpload } from "./wire";
 
 /**
  * One `data:` line of GET /api/live. `resync` means read the lists again. `operator` is what the Operator did with
@@ -175,6 +176,24 @@ export type AnswerBody = {
 /** GET /api/plan_usage: Fleet's `PlanUsage` as it is. */
 export type { PlanUsage as PlanUsageBody } from "./wire";
 
+/**
+ * GET /api/features?project=<id>: Fleet's `FeatureLibrary`, the fields the `@` offer reads. A feature's `area` is its
+ * area's slug, and the area's own `title` is the one beside it. `pending` is named by a Job and not yet in the catalog.
+ */
+export type FeaturesBody = {
+  project: string;
+  areas: {
+    slug: string;
+    title: string;
+    features: {
+      slug: string;
+      area: string;
+      title: string;
+      state: "seeded" | "confirmed" | "pending";
+    }[];
+  }[];
+};
+
 /** GET /api/models: Fleet's `ModelChoices` as it is. */
 export type { ModelChoices as ModelsBody } from "./wire";
 
@@ -197,10 +216,18 @@ export type ForkedBody = {
 /** GET /api/repositories: the labels `DispatchBody.repository` may be. */
 export type RepositoriesBody = string[];
 
-/** POST /api/sessions. 201 with the Session the text started; 400 for an unknown repository. */
+/**
+ * POST /api/sessions. 201 with the Session the text started; 400 for an unknown repository. `attachments` go with the
+ * words as the Job's first message, and `model`, `effort` and `mode` start the Job on what the phone picked.
+ */
 export type DispatchBody = {
   text: string;
   repository: string;
+  attachments?: SessionUpload[];
+  /** What the Job's first turn runs on; absent, the Mac's own default. */
+  model?: string;
+  effort?: string;
+  mode?: SessionMode;
 };
 export type DispatchedBody = {
   session: PhoneSession;

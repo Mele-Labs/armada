@@ -78,6 +78,12 @@ Fleet links the artifact to each feature the project holds, as a link of kind `s
 
 Fleet makes such a name a pending feature of the first project of the Job that holds features, and links the artifact to it, as it does a trailer's unknown slug.
 
+## A feature tagged in a message
+
+A feature can be tagged with `@` in any composer that tags a Job or a file.
+Fleet adds a line ahead of the message, which the thread never shows: it names the feature and says to read its page with `get_feature_brief`, by project and slug.
+A tag whose id is not `<project>/<slug>` adds no line, and the person's words still say what they meant.
+
 ## Decisions
 
 A decision is something the owner settled in a Job.

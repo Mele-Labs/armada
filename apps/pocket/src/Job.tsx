@@ -28,7 +28,7 @@ import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import type { DropdownMenuEntry } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { tokensSaid } from "./kit/components/compositions/SessionFrame/ContextFigure";
 import type { CallAnswer, QuestionAnswer, StartCondition } from "./wire";
-import type { Session, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
+import type { Session, SessionMode, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
 import {
   START_WHEN,
   conditionOfWhen,
@@ -42,6 +42,7 @@ import { documentAnswerOf, sketchAnswerOf } from "./kit/screens/thread-cards";
 
 import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
+import { jobTags, mentionsOf, useFeatureTags } from "./taggable";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
 import {
@@ -95,6 +96,7 @@ import {
   type OpenDraft,
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
+import { uploadsOf } from "./uploads";
 
 const NONE: readonly never[] = [];
 const NOBODY = () => undefined;
@@ -241,10 +243,11 @@ const EFFORTS: readonly string[] = [
 ];
 
 /** The models this Mac's Fleet offers, read once per Job opened. */
-function useModels(machine: Machine): ModelsBody | undefined {
+export function useModels(machine: Machine | undefined): ModelsBody | undefined {
   const [models, setModels] = useState<ModelsBody | undefined>(undefined);
   useEffect(() => {
     let gone = false;
+    if (machine === undefined) return;
     getJson<ModelsBody>(machine, "/api/models").then(
       (read) => !gone && setModels(read),
       () => undefined,
@@ -253,7 +256,7 @@ function useModels(machine: Machine): ModelsBody | undefined {
       gone = true;
     };
   }, [
-    machine.origin,
+    machine?.origin,
   ]);
   return models;
 }
@@ -280,6 +283,15 @@ const ARTIFACTS_ENTRY = {
   label: "Artifacts",
   icon: Files,
 } as const;
+
+/** The efforts the Job's model takes, or every effort where the Mac has not said. */
+export function effortsOf(
+  session: Pick<Session, "model">,
+  models: ModelsBody | undefined,
+): readonly string[] {
+  const model = session.model ?? models?.session;
+  return models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+}
 
 /** The header's ⋯ menu: Stop while a turn runs, Pause or Resume, Fork, Judge…, Artifacts where the Job showed any, the model and effort, and End. An ended Job keeps Fork, Judge… and Artifacts, and a waiting one, which runs nothing, End and Artifacts. */
 function menuOf(
@@ -320,7 +332,7 @@ function menuOf(
       REFRESH_ENTRY,
     ];
   const model = session.model ?? models?.session;
-  const efforts = models?.offered?.find((one) => one.name === model)?.efforts ?? EFFORTS;
+  const efforts = effortsOf(session, models);
   return [
     ...(session.turn.state === "working"
       ? [
@@ -512,6 +524,8 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
   const acts: Acts = actsOn(machine, reread);
   const models = useModels(machine);
+  const fleet = useFleet();
+  const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
   const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
@@ -617,6 +631,27 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   const onMac = onMacOf(session);
   const links = linksOf(read.thread);
   const openJob = (other: string) => go(jobPath(machine.origin, other));
+  /** The menu and the composer's pickers both tune the next turn: what is not named stays as the Job has it. */
+  const tune = (next: { model?: string; effort?: string; mode?: SessionMode }) => {
+    const model = "model" in next ? next.model : session.model;
+    const effort = "effort" in next ? next.effort : session.effort;
+    void run(() =>
+      acts.tune({
+        session_id: id,
+        ...(model === undefined
+          ? {}
+          : {
+              model,
+            }),
+        ...(effort === undefined
+          ? {}
+          : {
+              effort,
+            }),
+        mode: next.mode ?? session.mode ?? "auto",
+      }),
+    );
+  };
   const onMenu = (entry: string) => {
     const job = {
       session_id: id,
@@ -629,26 +664,14 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
     else if (entry === "artifacts") go(artifactsPath(machine.origin, id));
     else if (entry === "judge") go(judgePath(machine.origin, id));
     else if (entry === "refresh") void run(() => refreshPreview(machine));
-    else if (entry.startsWith("model:") || entry.startsWith("effort:")) {
-      const model = entry.startsWith("model:") ? entry.slice("model:".length) : session.model;
-      const effort = entry.startsWith("effort:") ? entry.slice("effort:".length) : session.effort;
-      void run(() =>
-        acts.tune({
-          session_id: id,
-          ...(model === undefined
-            ? {}
-            : {
-                model,
-              }),
-          ...(effort === undefined
-            ? {}
-            : {
-                effort,
-              }),
-          mode: session.mode ?? "auto",
-        }),
-      );
-    }
+    else if (entry.startsWith("model:"))
+      tune({
+        model: entry.slice("model:".length),
+      });
+    else if (entry.startsWith("effort:"))
+      tune({
+        effort: entry.slice("effort:".length),
+      });
   };
   const doneSince =
     read.thread.session.state === "live" ? read.thread.session.done_since : undefined;
@@ -1004,16 +1027,41 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
               {session.dead !== undefined ? null : (
                 <div className="pk-dock">
                   <SessionComposer
-                    bare
+                    compact
+                    slim
+                    sketchless
                     enterBreaks
                     working={session.turn.state === "working"}
-                    model={null}
-                    effort={null}
-                    models={NONE}
-                    efforts={NONE}
-                    onTune={NOBODY}
+                    mode={session.mode ?? "auto"}
+                    onMode={(mode) =>
+                      tune({
+                        mode,
+                      })
+                    }
+                    model={session.model ?? null}
+                    effort={session.effort ?? null}
+                    {...(models === undefined
+                      ? {}
+                      : {
+                          defaultModel: models.session,
+                        })}
+                    models={models?.models ?? NONE}
+                    efforts={effortsOf(session, models)}
+                    onTune={(next) =>
+                      tune({
+                        model: next.model ?? models?.session,
+                        effort: next.effort ?? undefined,
+                      })
+                    }
                     commands={NONE}
-                    taggable={NONE}
+                    taggable={[
+                      ...jobTags(
+                        fleet.macs.find((mac) => mac.machine.origin === machine.origin)?.live ??
+                          NONE,
+                        id,
+                      ),
+                      ...features,
+                    ]}
                     tags={NONE}
                     onTags={NOBODY}
                     drawn={NONE}
@@ -1021,12 +1069,23 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     onRemoveDrawn={NOBODY}
                     draftKey={keep("message")}
                     onSend={(sent) =>
-                      run(() =>
-                        acts.message({
+                      run(async () => {
+                        const attachments = await uploadsOf(sent.files);
+                        await acts.message({
                           session_id: id,
                           text: sent.text.trim(),
-                        }),
-                      )
+                          ...(attachments.length === 0
+                            ? {}
+                            : {
+                                attachments,
+                              }),
+                          ...(sent.tags.length === 0
+                            ? {}
+                            : {
+                                mentions: mentionsOf(sent.tags),
+                              }),
+                        });
+                      })
                     }
                   />
                 </div>

@@ -181,7 +181,8 @@ export type SessionNotice =
   | "gate_closed"
   | "gate_hold"
   | "claims"
-  | "red_streak";
+  | "red_streak"
+  | "review_checks";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */
@@ -988,6 +989,7 @@ const TAG_KIND = {
   issue: "Issue",
   report: "Reported bug",
   terminal: "Terminal",
+  feature: "Feature",
 } as const;
 
 /**
@@ -1639,7 +1641,10 @@ export function YourMessage({
     refs === null
       ? undefined
       : (tag: ComposerTag): void =>
-          tag.kind === "branch" || tag.kind === "report" || tag.kind === "terminal"
+          tag.kind === "branch" ||
+          tag.kind === "report" ||
+          tag.kind === "terminal" ||
+          tag.kind === "feature"
             ? undefined
             : refs.open({
                 kind: tag.kind,
@@ -1930,7 +1935,10 @@ function Row({
     refs === null
       ? undefined
       : (tag: ComposerTag): void =>
-          tag.kind === "branch" || tag.kind === "report" || tag.kind === "terminal"
+          tag.kind === "branch" ||
+          tag.kind === "report" ||
+          tag.kind === "terminal" ||
+          tag.kind === "feature"
             ? undefined
             : refs.open({
                 kind: tag.kind,

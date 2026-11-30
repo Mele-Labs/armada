@@ -9,7 +9,7 @@ use adapter_traits::{AgentHarness, Delivery, SetupKind, Vcs, WhatWasRead, WorkPr
 use api::Refusal;
 use config::settings as keys;
 use ipc::{
-    ManifestId, OperatorActs, OperatorDecisions, OperatorRole, OperatorSettings, OperatorTag, OperatorSettingsList, OperatorSettingsSet, OperatorStyle, OperatorToolsSet,
+    ManifestId, OperatorActs, OperatorDecisions, OperatorRole, OperatorRoleWords, OperatorSettings, OperatorTag, OperatorSettingsList, OperatorSettingsSet, OperatorStyle, OperatorToolsSet,
     ProjectOperatorSettings, SessionId, SetOperatorSettings, StartSession,
 };
 
@@ -179,31 +179,42 @@ where
     }
 
     /// The output styles he may pick: the mod's `armada:Operator` first, then each one the harness finds, each with its
-    /// file's own words for it where the file has them.
+    /// file's own words for it and sample reply where the file has them.
     async fn operator_styles(&self) -> Vec<OperatorStyle> {
         let setup = self.setup();
         let read = tokio::task::spawn_blocking(move || setup.read()).await;
-        let mut styles = vec![OperatorStyle { name: adapters::OPERATOR_STYLE.to_string(), description: None }];
+        let mut styles = vec![OperatorStyle { name: adapters::OPERATOR_STYLE.to_string(), description: None, sample: None }];
         let Ok(inventory) = read else { return styles };
         if let Some(WhatWasRead::Read { items, .. }) = inventory.kind(SetupKind::OutputStyles) {
             for item in items {
-                let name = match &item.plugin {
+                // A style carries its plugin in its own facts, not on the item.
+                let plugin = item.plugin.as_ref().or_else(|| item.style.as_ref().and_then(|style| style.plugin.as_ref()));
+                let name = match plugin {
                     Some(plugin) => format!("{plugin}:{}", item.name),
                     None => item.name.clone(),
                 };
+                let sample = item.style.as_ref().and_then(|style| style.sample.clone());
                 match styles.iter_mut().find(|one| one.name == name) {
                     // The mod's own is listed first whatever the harness found; its words come from its file.
-                    Some(one) => one.description = one.description.take().or_else(|| item.says.clone()),
-                    None => styles.push(OperatorStyle { name, description: item.says.clone() }),
+                    Some(one) => {
+                        one.description = one.description.take().or_else(|| item.says.clone());
+                        one.sample = one.sample.take().or_else(|| sample.clone());
+                    }
+                    None => styles.push(OperatorStyle { name, description: item.says.clone(), sample }),
                 }
             }
         }
         styles
     }
 
-    /// `list_operator_settings`: each project of his own, and the styles.
+    /// What each role puts at the top of the Operator's prompt, in `OperatorRole::ALL`'s order.
+    fn operator_role_words() -> Vec<OperatorRoleWords> {
+        OperatorRole::ALL.into_iter().map(|role| OperatorRoleWords { role, words: adapters::role_rules(role).to_string() }).collect()
+    }
+
+    /// `list_operator_settings`: each project of his own, the styles and the words each role starts with.
     pub(crate) async fn operator_settings_listed(&self) -> Result<OperatorSettingsList, Refusal> {
-        Ok(OperatorSettingsList { projects: self.operator_settings_projects().await, styles: self.operator_styles().await })
+        Ok(OperatorSettingsList { projects: self.operator_settings_projects().await, styles: self.operator_styles().await, roles: Self::operator_role_words() })
     }
 
     /// Each project of his own with its Operator's settings and session, as the page carries them.

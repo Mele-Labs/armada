@@ -1,17 +1,21 @@
-// Dispatch: a line of text and a repository, sent to the Mac that serves that repository. With more
-// than one Mac paired, each repository names its Mac.
+// Dispatch: a line of text, the pictures and files attached, and a repository, sent to the Mac that serves that
+// repository. With more than one Mac paired, each repository names its Mac.
 
 import { useEffect, useState } from "react";
-import { Button } from "./kit/components/primitives/Button/Button";
-import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
+import {
+  type ComposerMode,
+  SessionComposer,
+} from "./kit/components/compositions/SessionComposer/SessionComposer";
 import { forgetKept } from "./kit/components/keep";
 
 import { call, getJson, refusal } from "./client";
 import { loadLists, start, useFleet } from "./fleet";
 import type { DispatchBody, RepositoriesBody } from "./gateway";
+import { effortsOf, useModels } from "./Job";
 import type { Machine } from "./machines";
 import { go } from "./router";
 import { Band, Trouble } from "./ui";
+import { uploadsOf } from "./uploads";
 
 type Choice = {
   machine: Machine;
@@ -19,13 +23,18 @@ type Choice = {
 };
 
 const KEEP = "pocket:dispatch";
+const NONE: readonly never[] = [];
+const NOBODY = () => undefined;
 
 export function Dispatch() {
   const fleet = useFleet();
   const [choices, setChoices] = useState<Choice[]>([]);
   const [picked, setPicked] = useState<Choice | undefined>(undefined);
-  const [line, setLine] = useState("");
   const [trouble, setTrouble] = useState("");
+  const [mode, setMode] = useState<ComposerMode>("auto");
+  const [model, setModel] = useState<string | null>(null);
+  const [effort, setEffort] = useState<string | null>(null);
+  const models = useModels(picked?.machine);
   const paired = fleet.macs.filter((mac) => mac.paired);
   const several = fleet.macs.length > 1;
   useEffect(() => void start(), []);
@@ -54,40 +63,49 @@ export function Dispatch() {
   }, [
     paired.map((mac) => mac.machine.origin).join(" "),
   ]);
-  const send = async () => {
-    if (picked === undefined) return;
+  // Resolving to false gives the box its words and files back, so a refusal loses nothing.
+  const send = async (text: string, files: Parameters<typeof uploadsOf>[0]) => {
+    if (picked === undefined) return false;
     setTrouble("");
-    const body: DispatchBody = {
-      text: line.trim(),
-      repository: picked.repository,
-    };
     try {
+      const attachments = await uploadsOf(files);
+      const body: DispatchBody = {
+        text: text.trim(),
+        repository: picked.repository,
+        mode,
+        ...(model === null
+          ? {}
+          : {
+              model,
+            }),
+        ...(effort === null
+          ? {}
+          : {
+              effort,
+            }),
+        ...(attachments.length === 0
+          ? {}
+          : {
+              attachments,
+            }),
+      };
       await call(picked.machine, "/api/sessions", {
         method: "POST",
         body,
       });
     } catch (why) {
       setTrouble(refusal(why, picked.machine));
-      return;
+      return false;
     }
-    // Leaving unmounts the box in this same batch, before an emptied value could forget the text.
     forgetKept(KEEP);
     void loadLists(picked.machine.origin);
     go("/");
+    return true;
   };
   return (
     <section className="pk-screen" aria-label="Dispatch">
       <Band title="Dispatch" onBack={() => go("/")} back="Home" />
       <div className="pk-body">
-        <Textarea
-          keep={KEEP}
-          rows={3}
-          aria-label="Job"
-          placeholder="Job"
-          value={line}
-          autoCapitalize="sentences"
-          onChange={(event) => setLine(event.target.value)}
-        />
         <div className="pk-choices" role="radiogroup" aria-label="Repository">
           {choices.map((choice) => (
             <button
@@ -104,16 +122,48 @@ export function Dispatch() {
         </div>
         <Trouble says={trouble} />
       </div>
-      <footer className="pk-bar">
-        <Button
-          variant="primary"
-          className="pk-big"
-          disabled={line.trim() === "" || picked === undefined}
-          onClick={() => void send()}
-        >
-          Dispatch
-        </Button>
-      </footer>
+      <div className="pk-dock">
+        <SessionComposer
+          compact
+          slim
+          sketchless
+          enterBreaks
+          working={false}
+          label="Job"
+          disabled={picked === undefined}
+          mode={mode}
+          onMode={setMode}
+          model={model}
+          effort={effort}
+          {...(models === undefined
+            ? {}
+            : {
+                defaultModel: models.session,
+              })}
+          models={models?.models ?? NONE}
+          efforts={effortsOf(
+            model === null
+              ? {}
+              : {
+                  model,
+                },
+            models,
+          )}
+          onTune={(next) => {
+            setModel(next.model);
+            setEffort(next.effort);
+          }}
+          commands={NONE}
+          taggable={NONE}
+          tags={NONE}
+          onTags={NOBODY}
+          drawn={NONE}
+          onDraw={NOBODY}
+          onRemoveDrawn={NOBODY}
+          draftKey={KEEP}
+          onSend={(sent) => send(sent.text, sent.files)}
+        />
+      </div>
     </section>
   );
 }

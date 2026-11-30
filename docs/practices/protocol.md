@@ -157,6 +157,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job's window: origins and a sign-in](protocol/a-jobs-window-origins-and-a-sign-in.md) |
 | [The Reviews tab: the lists waiting on a person, a page's threads and a review's comments](protocol/the-reviews-tab-the-lists-waiting-on-a-person-a-pages-threads-and-a.md) |
 | [The Reviews tab: agent runs and review tools](protocol/the-reviews-tab-agent-runs-and-review-tools.md) |
+| [The review tools a rule runs on a pull request: `mark_check_finding`, the `pr_checks` row and `review_checks`](protocol/the-checks-a-rule-runs-on-a-pull-request.md) |
 | [A comment on several lines, and a fix for a finding](protocol/a-comment-on-several-lines-and-a-fix-for-a-finding.md) |
 | [Change sets, an overview and practices: three run kinds and a catalogue](protocol/change-sets-an-overview-and-practices.md) |
 | [A Job's running Check: its log live, and a stop](protocol/a-jobs-running-check-its-log-live-and-a-stop.md) |
@@ -248,6 +249,7 @@ If your change touches `crates/ipc`, the route table in
 | [A question and the reply that answers it: `list_job_questions`, `mark_answer_read`, `SessionRecord.answer_unread`](protocol/a-question-and-the-reply-that-answers-it.md) |
 | [A message asks for one of Armada's tools: `TagKind::Tool`](protocol/a-message-asks-for-one-of-armadas-tools.md) |
 | [A message tags a request: `TagKind::Request`](protocol/a-message-tags-a-request.md) |
+| [A message tags a feature: `TagKind::Feature`](protocol/a-message-tags-a-feature.md) |
 | [A check of a feature's docs against its code: `check_docs`, `dismiss_doc_flag`, `start_doc_job` and `check` on `FeatureRead`](protocol/a-check-of-a-features-docs.md) |
 | [A project starts its library: `get_library_start` and `draft_module_features`](protocol/a-project-starts-its-library.md) |
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
@@ -2290,3 +2292,16 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 `VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## A restart says it is under way: `PreviewOffers.restarting`
+
+Since 28 Nov 2026. `crates/ipc/src/preview.rs`, `crates/fleet/src/previewing.rs`.
+**Additive only**: one field on an existing type; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `PreviewOffers` (`get_preview_offers`, `GET /fleet/build/offers`) | Fleet writes, Bridge and Pocket read | Gains `restarting`, absent when false: a restart is under way, so every row says `in_build` false until it ends |
+
+**Why.** No build is known while the Mac restarts, so every offer read as not in the preview the moment he pressed Refresh. Pocket now says Building on those rows.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket reads an older Fleet's answer as no restart.

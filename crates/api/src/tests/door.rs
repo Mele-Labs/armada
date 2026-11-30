@@ -255,6 +255,23 @@ async fn the_resolve_tool_reaches_its_route_with_its_body() {
     assert!(!body.contains("undecodable"), "the body did not decode: {body}");
 }
 
+/// The agent's mark tool reaches its route with its body decoded: the fake answers the finding it was
+/// handed with the mark it was given.
+#[tokio::test]
+async fn the_mark_check_finding_tool_reaches_its_route_with_its_body() {
+    let app = wired(holding_one());
+    let (status, body) = call(
+        &app,
+        r#"{"jsonrpc":"2.0","id":7,"method":"tools/call",
+            "params":{"name":"mark_check_finding","arguments":
+            {"body":{"number":12,"finding":"risks-2","fixed":"9a8b7c6"}}}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("risks-2") && body.contains("9a8b7c6"), "{body}");
+    assert!(!body.contains("undecodable"), "the body did not decode: {body}");
+}
+
 /// The handshake says which Manifest the session is inside and what stands in
 /// for the stream it does not get.
 #[tokio::test]

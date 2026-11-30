@@ -24,6 +24,7 @@ import {
   takesWords,
   withEarlier,
 } from "./thread";
+import { jobTags } from "./taggable";
 import { jobStateOf } from "./kit/screens/session-state";
 import { sketchAnswerOf, documentAnswerOf } from "./kit/screens/thread-cards";
 import { call, Refused } from "./client";
@@ -1152,6 +1153,9 @@ describe("the headers and the thread's width", () => {
       /min-height:\s*calc\(var\(--h-title-bar\) \+ env\(safe-area-inset-top\)\)/,
     );
   });
+  it("keeps a picture opened full screen within the screen, so a long take's title cannot push its close off it", () => {
+    expect(rule(".pk-pictures")).toMatch(/grid-template-columns:\s*minmax\(0,\s*1fr\)/);
+  });
   it("stops every column of the thread's end at the screen, so a long line cannot pan it", () => {
     for (const one of [
       ".pk-trailing",
@@ -2218,5 +2222,34 @@ describe("waiting for Confirm on the Mac", () => {
 
   it("lapses while the Mac keeps answering 401", async () => {
     expect(await waiting(401)).toBe("lapsed");
+  });
+});
+
+describe("jobTags", () => {
+  const live = (id: string, title: string): PhoneSession => ({
+    id,
+    title,
+    repository: "armada",
+    kind: "hosted",
+    waiting: false,
+    working: false,
+    held: false,
+    started_at: "2026-10-08T10:00:00Z",
+  });
+
+  it("offers a Job once where the list holds its id twice", () => {
+    const tags = jobTags(
+      [
+        live("m1", "Draw shown pictures in the thread"),
+        live("a1", "Trim the Drone pool"),
+        live("m1", "Pick the retry budget for pushes"),
+      ],
+      "a2",
+    );
+    expect(tags.map((one) => one.id)).toEqual([
+      "m1",
+      "a1",
+    ]);
+    expect(tags[0]!.title).toBe("Draw shown pictures in the thread");
   });
 });

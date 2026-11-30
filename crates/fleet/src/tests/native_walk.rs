@@ -81,13 +81,15 @@ pub(super) fn commit(slot: &Path, name: &str) -> String {
 }
 
 /// What a build writes as the native Bridge: it plays `walks`, records where and how each walk was
-/// started, then stays up.
+/// started, then stays up. A headless play (`--check`, as his approval takes a look) is no start: it
+/// runs off the send, so a line of its own would race the press counted after it.
 fn script(walks: &[&str]) -> String {
     let said: String = walks.iter().map(|walk| format!("echo {walk}; ")).collect();
     format!(
         "mkdir -p crates/bridge-native/target/release && cat > crates/bridge-native/target/release/bridge-native <<'EOF'\n\
          #!/bin/sh\n\
          if [ \"$1\" = --list-walks ]; then {said}exit 0; fi\n\
+         case \" $* \" in *' --check '*) exit 0;; esac\n\
          echo \"$$ $(pwd -P) $@\" >> starts.txt\n\
          exec sleep 60\n\
          EOF\n\
@@ -661,7 +663,7 @@ fn ship_it_and_approve_both_name_the_address_in_the_two_shapes_the_bar_sends() {
 }
 
 const MESSAGE: &str = "{session_id: string, text: string, attachments?: [{name: string, media_type: string, data: string}], \
-mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request, id: string, title: string, url?: string}], \
+mentions?: [{kind: session|pull_request|branch|issue|report|terminal|tool|request|feature, id: string, title: string, url?: string}], \
 sketches?: [{id: string, title: string}]}";
 
 /// One note, as `send_session_note` takes it beside its `session_id` and `send_session_notes` takes a list of them.

@@ -78,6 +78,7 @@ pub fn preview_offers() -> ipc::PreviewOffers {
         }],
         refresh: Some(ipc::PreviewRefresh { id: String::from("p-1"), branches: vec![String::from("armada/kept-builds")], keeps: Vec::new() }),
         left_out: Vec::new(),
+        restarting: false,
     }
 }
 

@@ -346,6 +346,10 @@ approximations.
   — where a CI test shard's compile goes: 278 s, 212 of it `fleet`'s test harness, so neither sccache
   nor a nextest archive shortens a landing; `test_compile` never restored `main`'s cache, and restoring
   it saved no time; the push, plan and queue times either side of #3308 and #3310.
+- [`spikes/core-cap.md`](spikes/core-cap.md)
+  — what holds runnable work to one six-core cluster under load: a machine-wide cap of about 7 to 11
+  of 18 cores at loads of 15 to 30, all 18 on a quiet Mac, Fleet's coalition getting 2.4 to 4.6 times
+  less of it, and the cluster-power test not run.
 - [`spikes/shared-builds-duplicate-compiles.md`](spikes/shared-builds-duplicate-compiles.md)
   — how often two Jobs compile the same crate at the same state, over a 9-hour night: 1% of compile CPU
   across slots, 38% rebuilt inside a slot, most of it a check-only `cargo check` before `armada check`'s

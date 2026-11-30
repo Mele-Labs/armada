@@ -88,6 +88,8 @@ pub(super) fn staged<'a>(cx: &'a mut TestAppContext, projects: &[(&str, &str, Op
             say: Rc::new(|_, _, _, _| {}),
             leave: Rc::new(|_, _| {}),
             room: gpui::px(200.),
+            who: None,
+            to: None,
         };
         view.pin_beside(pane, window, cx);
     });

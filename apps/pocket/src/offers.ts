@@ -56,7 +56,7 @@ export function useOffers(machines: readonly Machine[]): Record<string, PreviewO
 }
 
 /** Where one Job's offer stands against the running preview, as native's Jobs list says it. */
-export type Built = "in" | "not_in" | "checking" | "off";
+export type Built = "in" | "not_in" | "building" | "checking" | "off";
 
 /** The offer of `branch`, its state against the build, and Fleet's reason where its check failed it. */
 export function builtOf(
@@ -92,6 +92,11 @@ export function builtOf(
             why: offer.why,
           }),
     };
+  // No build is known to hold it while the Mac restarts, which is most likely bringing it in.
+  if (offers?.restarting === true)
+    return {
+      built: "building",
+    };
   return {
     built: "not_in",
   };
@@ -104,6 +109,8 @@ export function builtSaid(built: Built, why?: string): string {
       return "In your preview: waits on your Looks good";
     case "not_in":
       return "Not in your preview yet: Refresh preview brings it in";
+    case "building":
+      return "Your Mac is building the preview";
     case "checking":
       return "Checking that the build will work";
     case "off":

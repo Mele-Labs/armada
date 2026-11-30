@@ -240,6 +240,8 @@ mod repositories;
 mod retro;
 /// What an agent said about one pull request, kept for the commit it read.
 mod review_runs;
+mod check_sets;
+pub use check_sets::{KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
 mod practice_catalogue;
 mod walk_places;

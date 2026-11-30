@@ -71,6 +71,9 @@ pub enum Body {
     Mods(Option<ipc::ModKind>),
     /// The judge types a project sees: Armada's, his own in Kit, and the repository's (`judges.rs`).
     Judges,
+    /// The project's own Operator: its switch, name, accent, role, tools, where it asks, style, model and prompt, each
+    /// with a preview beside it (`operator.rs`).
+    Operator,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +97,7 @@ pub enum Side {
 /// A page goes under the project picked where a project layer can set anything it holds: a value of
 /// `ValuesSet`, the project's share switch, or a workflow (a project's own workflows come with #3505).
 pub fn side(entry: &Entry) -> Side {
-    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store);
+    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store | Body::Operator);
     if project {
         Side::Project
     } else {
@@ -161,6 +164,12 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "operator", "tracker", "issues", "linear", "beads", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },
+    Section {
+        id: "operator",
+        label: "Operator",
+        palette: "Project Operator",
+        words: &["Operator", "name", "accent", "colour", "color", "role", "partner", "dispatcher", "reviewer", "tools", "merge", "cards", "chat", "model", "effort", "output style", "prompt", "project"],
+    },
 ];
 
 /// Every entry this build draws, in Classic's order within each group.
@@ -168,6 +177,7 @@ pub const ENTRIES: &[Entry] = &[
     page("values:pull-requests", "Pull requests", Group::Project, Body::Values(super::project::Page::PullRequests), "git-merge", RUNNING),
     page("values:starting-jobs", "Starting Jobs", Group::Project, Body::Values(super::project::Page::StartingJobs), "play", SUCCESS),
     page("values:look", "Look", Group::Project, Body::Values(super::project::Page::Look), "layers", REVIEW),
+    page("project:operator", "Operator", Group::Project, Body::Operator, "bot", token::OPERATOR),
     page("project:claims-store", "Claims store", Group::Project, Body::Store, "database", DELIVERY),
     page("project:shared", "Other Macs", Group::Project, Body::Shared, "globe", RUNNING),
     page("kit:workflows", "Workflows", Group::Kit, Body::Workflows, "git-branch", DELIVERY),
@@ -269,6 +279,7 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Motion => &["motion"],
         Body::Ways => &["ways"],
         Body::Judges => &["judges"],
+        Body::Operator => &["operator"],
         Body::Values(page) => &[page.section()],
         Body::Repository | Body::Keyboard | Body::Workflows => &[],
     };
@@ -347,7 +358,7 @@ mod tests {
     #[test]
     fn the_projects_pages_are_those_a_project_layer_sets_and_this_mac_holds_the_rest_in_order() {
         let ids = |side_of: Side| ENTRIES.iter().filter(|one| side(one) == side_of).map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:claims-store", "project:shared", "kit:workflows"]);
+        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:operator", "project:claims-store", "project:shared", "kit:workflows"]);
         let mac = ids(Side::Mac);
         assert_eq!(
             mac,
@@ -360,6 +371,19 @@ mod tests {
         );
         let all: Vec<&str> = ENTRIES.iter().map(|one| one.id).collect();
         assert_eq!(drawn_order(&ENTRIES.iter().collect::<Vec<_>>()).iter().map(|one| one.id).collect::<Vec<_>>().len(), all.len(), "no page is dropped");
+    }
+
+    #[test]
+    fn the_operator_page_sits_under_the_project_picked_after_look() {
+        let operator = entry("project:operator").expect("an Operator page");
+        assert_eq!(side(operator), Side::Project, "it holds the project's own Operator");
+        let order: Vec<&str> = drawn_order(&ENTRIES.iter().collect::<Vec<_>>()).iter().map(|one| one.id).collect();
+        let at = |id: &str| order.iter().position(|one| *one == id).expect("listed");
+        assert_eq!(at("project:operator"), at("values:look") + 1, "right after Look");
+        let list = list();
+        for word in ["accent", "dispatcher", "output style", "merge"] {
+            assert!(visible(word, Some(&list)).iter().any(|one| one.id == "project:operator"), "{word} finds it");
+        }
     }
 
     #[test]

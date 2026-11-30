@@ -24,7 +24,7 @@ mod draft;
 mod in_place;
 mod lane;
 mod patch;
-mod rule;
+pub mod rule;
 mod sentence;
 mod side;
 mod wire;
@@ -379,8 +379,12 @@ pub struct LanesEditor {
     defaults: Vec<(String, String)>,
     recipes: Vec<String>,
     workflows: Vec<(String, String)>,
+    /// The review tools a rule may run, `(id, name)`.
+    review_tools: Vec<(String, String)>,
     /// The rule opened as a sentence where it stands.
     sentence: Option<sentence::Sentence>,
+    /// A rule the host asked to have open once the rules are read.
+    want_rule: Option<String>,
     /// A rule's edits waiting for where the draft applies.
     waiting_rules: Vec<draft::WaitingRule>,
     /// A new lane's edits waiting for where the draft applies.
@@ -467,6 +471,8 @@ impl LanesEditor {
             rules: Vec::new(),
             defaults: Vec::new(),
             recipes: Vec::new(),
+            review_tools: Vec::new(),
+            want_rule: None,
             workflows: Vec::new(),
             sentence: None,
             waiting_rules: Vec::new(),
@@ -617,7 +623,8 @@ impl LanesEditor {
             let (lanes, definition, lifecycles, draft) = cx.update(|app| (wire.lanes(&subject, app), wire.definition(&subject, app), wire.lifecycles(&subject.repository, app), wire.workflow_draft(&subject, app)));
             let (lanes, definition, lifecycles, draft) = (lanes.await, definition.await, lifecycles.await, draft.await);
             // Without them a state is read and not renamed, and a rule is read and not opened.
-            let (rules, defaults, recipes) = cx.update(|app| (wire.lifecycle_rules(&subject.repository, app), wire.autonomy_defaults(&subject.repository, app), wire.watch_recipes(app)));
+            let (rules, defaults, recipes, tools) = cx.update(|app| (wire.lifecycle_rules(&subject.repository, app), wire.autonomy_defaults(&subject.repository, app), wire.watch_recipes(app), wire.review_tools(&subject.repository, app)));
+            let review_tools: Vec<(String, String)> = tools.await.map(|read| read.tools.into_iter().filter(|one| one.kind == ipc::ReviewToolKind::Tool).map(|one| (one.id, one.name)).collect()).unwrap_or_default();
             let rules = rules.await.map(|read| read.rules).unwrap_or_default();
             let defaults = defaults.await.map(|read| autonomy_laid(read)).unwrap_or_default();
             let workflows = cx.update(|app| wire.workflow_names(app));
@@ -658,6 +665,7 @@ impl LanesEditor {
                 this.defaults = defaults;
                 this.recipes = recipes;
                 this.workflows = workflows;
+                this.review_tools = review_tools;
                 this.loaded(lanes, definition.map(|read| read.definition).ok(), draft, pieces, cx)
             });
         }));
@@ -682,6 +690,7 @@ impl LanesEditor {
             self.text = self.draft.as_ref().map(|draft| draft.text.clone()).or_else(|| self.saved.clone()).unwrap_or_default();
             self.sync_added();
         }
+        self.show_wanted_rule(cx);
         self.refresh(cx);
         cx.notify();
     }
