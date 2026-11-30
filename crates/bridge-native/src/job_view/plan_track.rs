@@ -842,3 +842,176 @@ fn text_start(look: &Look) -> Pixels {
 fn slot_centre(look: &Look) -> Pixels {
     look.length(token::SPACE_1) + look.length(token::BORDER_WIDTH) + slot_side(look) / 2.
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job_view::parts_fold::{drawn, drawn_like, redraw, rooted_job, rooted_job_with};
+    use gpui::size;
+
+    fn plan_of(job: &str) -> SessionPlan {
+        crate::mock::jobs("plan-track").expect("the fixture decodes").into_iter().find(|one| one.id.as_str() == job).and_then(|one| one.plan).expect("the Job holds a plan")
+    }
+
+    /// Each row as one word: what it is, which group, where it stands.
+    fn shape(plan: &SessionPlan, live: bool) -> Vec<String> {
+        rows_of(plan, live)
+            .into_iter()
+            .map(|row| match row {
+                Row::Step { group, stand, done, total } => format!("step:{}:{stand:?}:{done}/{total}", group.id),
+                Row::Stop { group, kind, stand, before } => format!("{}:{kind:?}:{}:{stand:?}", if before { "before" } else { "stop" }, group.id),
+                Row::Shield { group, tests } => format!("tests:{}:{tests:?}", group.id),
+                Row::Landed => "landed".to_string(),
+            })
+            .collect()
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds.center()))
+            .unwrap_or_else(|| panic!("{name} was not drawn"));
+        cx.simulate_click(at, gpui::Modifiers::none());
+        redraw(cx);
+    }
+
+    fn open_sheet(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open_review(window, cx)));
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet is open");
+    }
+
+    /// Whether the window drew `name` with `role` inside the dialog `Review`.
+    fn in_sheet(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(sheet) = book.find(id, Role::Dialog, "Review").map(|one| one.bounds) else { return false };
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()))
+        })
+    }
+
+    #[test]
+    fn a_groups_sketches_stand_as_a_stop_before_it_and_its_gate_as_a_stop_after() {
+        assert_eq!(
+            shape(&plan_of("plan-tr-1"), false),
+            [
+                "before:Sketch:g1:Waiting",
+                "step:g1:Open:0/4",
+                "stop:Walk:g1:Waiting",
+                "step:g2:Open:0/3",
+                "step:g3:Open:0/2",
+                "stop:Preview:g3:Waiting",
+            ],
+            "the sketches ahead of their group, its walk gate after it, and no stop for a gate that waits on nobody"
+        );
+    }
+
+    #[test]
+    fn a_live_plan_rings_what_is_done_marks_the_step_under_way_and_names_the_next_stop_for_him() {
+        assert_eq!(
+            shape(&plan_of("plan-tr-2"), true),
+            [
+                "before:Sketch:g1:Approved",
+                "step:g1:Done:4/4",
+                "stop:Walk:g1:Approved",
+                "step:g2:Now:2/3",
+                "step:g3:Open:0/2",
+                "stop:Preview:g3:Next",
+            ],
+            "a finished group is Done, the one with a task working is Now, and the first gate still open is next for him"
+        );
+        let shields = shape(&plan_of("plan-tr-3"), true);
+        assert_eq!(shields.iter().filter(|row| row.starts_with("tests:")).count(), 2, "a Checks gate draws its tests: {shields:?}");
+        assert_eq!(shape(&plan_of("plan-tr-4"), true).last().map(String::as_str), Some("landed"), "a merged pull request ends the track");
+    }
+
+    #[test]
+    fn a_new_version_marks_the_groups_it_changed_and_leaves_the_rest_to_dim() {
+        let plan = plan_of("plan-tr-5");
+        let changes = plan.changes.clone().expect("the second version carries what changed");
+        let all = revised(&plan, &changes);
+        let by = |id: &str| all.iter().find(|one| one.group.id == id).unwrap_or_else(|| panic!("no group {id}"));
+        assert!(by("g1").changed() && by("g2").changed(), "the groups with a renamed, removed or added task are marked");
+        assert!(!by("g3").changed(), "a group it left alone is not, and so draws dimmed");
+        assert_eq!(by("g2").added, ["t10"], "an added task");
+        assert_eq!(by("g1").renamed, [("t2", "Add Resume to paused rows")], "a renamed task keeps what it was called");
+        assert_eq!(by("g1").gone, ["Keep a paused row in its place"], "a removed task stands struck in its group");
+    }
+
+    #[gpui::test]
+    fn a_group_the_new_version_took_out_stands_struck_in_the_track(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == "plan-tr-5").expect("the fixture has it");
+            let changes = job.plan.as_mut().and_then(|plan| plan.changes.as_mut()).expect("changes");
+            changes.removed.push(ipc::PlanRemoved { group: "g9".into(), text: "Docs for the Paused list".into() });
+        });
+        assert!(drawn(cx, Role::ListItem, "Removed: Docs for the Paused list"), "the removed group stands in the track: {:?}", drawn_like(cx, Role::ListItem, ""));
+        assert!(drawn(cx, Role::Button, "Pause and Resume on the row"), "beside the groups that stay");
+    }
+
+    #[gpui::test]
+    fn an_approved_plan_folds_to_one_line_whose_press_opens_the_plan_tab(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-2", size(px(1440.), px(900.)), |_| {});
+        assert!(drawn(cx, Role::Button, "Open plan"), "the card is one line");
+        assert!(!drawn(cx, Role::Button, "Approve") && !drawn(cx, Role::Button, "Suggest") && !drawn(cx, Role::Button, "Not yet"), "with no answer left on it");
+        assert!(!drawn(cx, Role::Button, "Fleet keeps a paused Job's slot"), "and the steps are not drawn in the thread");
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::List, "Plan"), "the Plan tab holds the track");
+        assert!(drawn(cx, Role::Button, "Fleet keeps a paused Job's slot"), "its steps are in it");
+        assert!(view.read_with(cx, |view, cx| view.record("plan-tr-2", cx).and_then(|record| record.plan.as_ref().map(|plan| plan.approved))).unwrap_or(false));
+    }
+
+    #[gpui::test]
+    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_its_card_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
+            assert!(drawn(cx, Role::Button, answer), "the card offers {answer}");
+        }
+        for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
+            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}");
+        }
+        open_sheet(&view, cx);
+        for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
+            assert!(in_sheet(cx, Role::Button, answer), "the sheet offers {answer} on the plan");
+        }
+        for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
+            assert!(!in_sheet(cx, Role::Button, gone), "the sheet has no {gone} on the plan");
+        }
+        assert!(in_sheet(cx, Role::List, "Plan"), "and it draws the same track as the card");
+    }
+
+    #[gpui::test]
+    fn a_stop_names_the_sketches_the_walks_and_the_open_build_made_for_it(cx: &mut gpui::TestAppContext) {
+        // The waiting plan: the sketch ahead of its group and the walk shown for it.
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        assert!(drawn(cx, Role::Button, "Open sketch: Pause button on a row"), "a chip for the sketch the group names");
+        assert!(drawn(cx, Role::Button, "Open walk: Paused row and the Paused list"), "a chip for the walk shown for the group");
+        assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "no build is open on a plan that waits");
+    }
+
+    #[gpui::test]
+    fn the_open_ready_to_try_stands_on_the_preview_stop_next_for_him(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-2", size(px(1440.), px(900.)), |_| {});
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::Button, "Open build: Pause a running Job from its row and resume it from the Paused list"), "a chip for the offer on the stop next for him: {:?}", drawn_like(cx, Role::Button, "Open"));
+    }
+
+    #[gpui::test]
+    fn a_preview_stop_has_no_chip_without_an_offer(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job_with(
+            cx,
+            "plan-track",
+            "plan-tr-2",
+            size(px(1440.), px(900.)),
+            |_| {},
+            |threads| {
+                if let Some(held) = threads.get_mut("plan-tr-2") {
+                    held.items.retain(|item| !matches!(item, ThreadItem::ReadyToTry(_)));
+                }
+            },
+        );
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::Button, "Preview: Tests for pause and resume"), "the stop itself stands");
+        assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "with no offer there is no chip");
+    }
+}

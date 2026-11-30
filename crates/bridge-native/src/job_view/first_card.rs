@@ -495,9 +495,10 @@ mod tests {
         assert_eq!(extras.iter().filter(|extra| matches!(extra, crate::job_view::Extra::First(_))).count(), 1, "the first card does: {extras:?}");
         assert!(!drawn(cx, Role::Article, "Plan to approve"), "nothing else draws the plan as a card");
         assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the plan stands once, as the first card");
-        assert!(drawn(cx, Role::ListItem, "Now: Approve the plan"), "its bar names it now");
-        assert!(drawn(cx, Role::List, "Plan"), "the card shows the plan itself, as its own card did");
-        assert!(drawn(cx, Role::Button, "Read it"), "and Read it still opens it whole");
+        assert!(!drawn(cx, Role::ListItem, "Now: Approve the plan"), "no bar stands over the plan: its card is whole");
+        assert!(drawn(cx, Role::List, "Plan"), "the card shows the plan itself, as its own track");
+        assert!(drawn(cx, Role::Button, "Suggest") && drawn(cx, Role::Button, "Not yet"), "its answers are Approve, Suggest and Not yet");
+        assert!(!drawn(cx, Role::Button, "Read it") && !drawn(cx, Role::Button, "Ask for changes"), "and no Read it or Ask for changes: the card is already whole");
         // His note of 27 Nov: Approve on the plan did nothing.
         press(cx, Role::Button, "Approve");
         let after = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx));
@@ -551,7 +552,7 @@ mod tests {
         redraw(cx);
         let first = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).expect("the plan asks again");
         assert_eq!(first.kind, Kind::Plan, "Fleet's list wins over the answer held here");
-        assert!(drawn(cx, Role::ListItem, "Now: Approve the plan"), "the first card stands for it");
+        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the first card stands for it");
         assert!(!drawn(cx, Role::ListItem, "Done: Approve the plan"), "his changes finished nothing, so the plan is not also a step done");
         assert!(drawn(cx, Role::Button, "Approve"), "with its Approve");
     }
