@@ -335,6 +335,25 @@ impl LanesEditor {
         cx.notify();
     }
 
+    /// Have the rule `id` open as a sentence: now where its rules are read, else once they are.
+    pub fn open_rule_when_read(&mut self, id: &str, cx: &mut Context<Self>) {
+        self.want_rule = Some(id.to_string());
+        self.show_wanted_rule(cx);
+        cx.notify();
+    }
+
+    /// The rule the host asked for, opened where it is among the rules that apply. The keys stay where they were.
+    pub(super) fn show_wanted_rule(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.want_rule.clone() else { return };
+        let vocab = self.vocab();
+        let Some(rule) = self.effective_rule(&id) else { return };
+        self.want_rule = None;
+        self.state.pick(&self.id, None);
+        self.picked = Some(Pick::Rule(id));
+        self.sentence = Some(Sentence::of(rule, &vocab, cx));
+        self.reveal.set(true);
+    }
+
     /// The rules the canvas draws no edge for, as the draft has them: one a gate or the Job sets off, or whose act names no
     /// state. Their chips stand in a row at the top of the canvas.
     pub(super) fn edgeless(&self) -> Vec<LifecycleRule> {

@@ -24,7 +24,7 @@ mod draft;
 mod in_place;
 mod lane;
 mod patch;
-mod rule;
+pub mod rule;
 mod sentence;
 mod side;
 mod wire;
@@ -383,6 +383,8 @@ pub struct LanesEditor {
     review_tools: Vec<(String, String)>,
     /// The rule opened as a sentence where it stands.
     sentence: Option<sentence::Sentence>,
+    /// A rule the host asked to have open once the rules are read.
+    want_rule: Option<String>,
     /// A rule's edits waiting for where the draft applies.
     waiting_rules: Vec<draft::WaitingRule>,
     /// A new lane's edits waiting for where the draft applies.
@@ -470,6 +472,7 @@ impl LanesEditor {
             defaults: Vec::new(),
             recipes: Vec::new(),
             review_tools: Vec::new(),
+            want_rule: None,
             workflows: Vec::new(),
             sentence: None,
             waiting_rules: Vec::new(),
@@ -687,6 +690,7 @@ impl LanesEditor {
             self.text = self.draft.as_ref().map(|draft| draft.text.clone()).or_else(|| self.saved.clone()).unwrap_or_default();
             self.sync_added();
         }
+        self.show_wanted_rule(cx);
         self.refresh(cx);
         cx.notify();
     }
