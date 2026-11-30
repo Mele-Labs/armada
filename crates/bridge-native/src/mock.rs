@@ -1408,6 +1408,26 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches)
 }
 
+/// A Job's branch as `GET /sessions/branch_patch?session_id=` answers it, by the Job's id.
+pub fn branch_patch(job: &str) -> Option<ipc::SessionBranchPatch> {
+    #[derive(Deserialize)]
+    struct One {
+        job: String,
+        #[serde(flatten)]
+        patch: ipc::SessionBranchPatch,
+    }
+    #[derive(Deserialize)]
+    struct Branches {
+        branches: Vec<One>,
+    }
+    if !panes_named() {
+        return None;
+    }
+    let branches = ipc::decode::<Branches>("branch patches", include_bytes!("../fixtures/panes-patches.json"))
+        .unwrap_or_else(|why| panic!("the branch patches fixture does not decode: {why}"));
+    branches.branches.into_iter().find(|one| one.job == job).map(|one| one.patch)
+}
+
 /// One commit's files as `GET /pull_request_commit_patches/:repository/:number/:commit` answers them, by
 /// `manifest#number@commit`.
 pub fn commit_patches(key: &str) -> Option<ipc::PullRequestFilePatches> {

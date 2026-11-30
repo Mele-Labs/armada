@@ -303,6 +303,8 @@ pub(super) async fn on_the_rail(rig: &Rig) -> SessionId {
 
 pub(super) fn plan(id: &SessionId) -> RecordPlan {
     RecordPlan {
+        headline: None,
+        you_see: None,
         sketches: Vec::new(),
         summary: "You get a plan.".into(),
         groups: vec![PlanGroupInput {
@@ -313,6 +315,8 @@ pub(super) fn plan(id: &SessionId) -> RecordPlan {
             paths: vec!["crates/reader".into()],
             issue: None,
             gives: None,
+            look: None,
+            preview: false,
             lands_in: None,
             own_job: false,
             gate: Default::default(),

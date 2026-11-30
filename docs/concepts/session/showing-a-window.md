@@ -11,6 +11,8 @@ A Thread the person closed comes back where it stood when a walk arrives or when
 The job's row and the tab pulse until it has been seen.
 Each walk has its own tab, so a job with several walks has several tabs, and several things to approve are several `show_window` calls, one each.
 Any `http` or `https` address; any other scheme is refused with its reason.
+**A local port served from a slot the job does not hold still opens, and the job is told which slot serves it** (`session_host/window_port.rs`).
+A dev server that could not start on a taken port leaves that port answering with another Job's code, and 2 Nov 2026 a job read the page as its own and its steps held at step 1 of 1.
 Fleet places a hosted job by its connection, as for its asks, so the call names no job; a terminal job names its own id, which the mod puts in the model's first-message context.
 It writes one `window` artifact on the ledger however often the address is shown, and a quiet `window` row on the thread each time, which is what makes Bridge open the tab.
 Pressing the ledger row or the thread row opens it again, only for an address the ledger shows as a window.
