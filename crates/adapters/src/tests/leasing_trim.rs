@@ -249,3 +249,56 @@ fn a_build_scripts_output_is_kept_however_old_it_is() {
     assert!(generated.exists(), "cargo does not rebuild what a build script wrote");
     assert!(!stale_lib.exists(), "a stale library still goes");
 }
+
+/// A file of `bytes` bytes under a folder nobody tagged: cargo writes `CACHEDIR.TAG` only into a
+/// target it creates itself.
+fn untagged(at: &Path, bytes: usize) {
+    std::fs::create_dir_all(at.parent().unwrap()).unwrap();
+    std::fs::write(at, vec![0u8; bytes]).unwrap();
+}
+
+/// A cargo workspace of its own at `dir`, as `crates/bridge-native` is.
+fn a_workspace(dir: &Path) {
+    std::fs::create_dir_all(dir).unwrap();
+    std::fs::write(dir.join("Cargo.toml"), "[package]\nname = \"bridge-native\"\n\n[workspace]\n").unwrap();
+}
+
+/// armada-1grm: a slot's `crates/bridge-native/target` reached 162 GB, and a release trimmed only
+/// the slot's root `target/`.
+#[test]
+fn a_release_trims_a_nested_workspaces_target_over_the_ceiling() {
+    let repo = a_repository();
+    let pool = Pool::at(repo.root(), 1, "main", Vec::new()).trimming(trim());
+    let slot = lease(&pool);
+    built(&slot.join("crates/bridge-native/target/debug/deps/fresh-1.rlib"), 2_000_000, 1);
+
+    pool.release(&slot).expect("a clean slot is released");
+
+    assert!(!slot.join("crates/bridge-native/target").exists());
+}
+
+/// armada-1grm: a target whose directory existed before cargo first built in it carries no tag,
+/// and the hourly sweep never found it, however large it grew. A workspace's target is found from
+/// the workspace, and a build running in it is still left alone.
+#[test]
+fn a_sweep_trims_a_workspaces_target_cargo_left_untagged_and_skips_a_building_one() {
+    use crate::leasing::sweep_repository;
+
+    let repo = a_repository();
+    let root = repo.root();
+    let job = root.join(".armada/worktrees/a-job/crates/bridge-native");
+    let busy = root.join(".armada/worktrees/a-busy-job/crates/bridge-native");
+    for workspace in [&job, &busy] {
+        a_workspace(workspace);
+        untagged(&workspace.join("target/debug/deps/fresh-1.rlib"), 2_000_000);
+    }
+    let lock = busy.join("target/debug/.cargo-lock");
+    std::fs::write(&lock, "").unwrap();
+    let building = std::fs::File::options().write(true).open(&lock).unwrap();
+    building.lock().unwrap();
+
+    sweep_repository(root, trim(), SystemTime::now(), &[]);
+
+    assert!(!job.join("target").exists(), "over the ceiling goes whole");
+    assert!(busy.join("target/debug/deps/fresh-1.rlib").exists(), "nothing is deleted under a live build");
+}
