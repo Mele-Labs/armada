@@ -74,12 +74,12 @@ impl Area {
         }
     }
 
-    /// The tab that draws the zone alone.
+    /// The tab that draws the zone alone. Done and Open are the Plan tab's since it took them in.
     fn tab(self) -> &'static str {
         match self {
-            Area::Done => "done",
+            Area::Done => "plan",
             Area::Now => "now",
-            Area::Open => "open",
+            Area::Open => "plan",
             Area::Deferred => "deferred",
         }
     }
@@ -204,6 +204,8 @@ pub(super) struct Spine {
     pub(super) head: FocusHandle,
     /// The same, on the head over a Now tab of its own, which can stand beside the Spine.
     pub(super) head_alone: FocusHandle,
+    /// The same, at the head of the Plan tab, which ⌥W puts the keys on.
+    pub(super) head_plan: FocusHandle,
     /// Each zone's band and body, by the zone's key.
     bands: RefCell<HashMap<String, FocusHandle>>,
     bodies: RefCell<HashMap<String, FocusHandle>>,
@@ -261,9 +263,19 @@ impl Spine {
             brief: cx.focus_handle().tab_stop(true),
             head: cx.focus_handle().tab_stop(true),
             head_alone: cx.focus_handle().tab_stop(true),
+            head_plan: cx.focus_handle().tab_stop(true),
             bands: RefCell::new(HashMap::new()),
             bodies: RefCell::new(HashMap::new()),
             alone: std::array::from_fn(|_| cx.focus_handle()),
+        }
+    }
+
+    /// The workflow picker's keys in the place it stands.
+    pub(super) fn head_at(&self, at: super::workflow::HeadAt) -> &FocusHandle {
+        match at {
+            super::workflow::HeadAt::Spine => &self.head,
+            super::workflow::HeadAt::Alone => &self.head_alone,
+            super::workflow::HeadAt::Plan => &self.head_plan,
         }
     }
 

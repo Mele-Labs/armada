@@ -78,6 +78,25 @@ impl Work {
     }
 }
 
+/// Where the workflow's name and picker stand: atop the Spine, over a Now tab of its own, or at the head of the Plan tab.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum HeadAt {
+    Spine,
+    Alone,
+    Plan,
+}
+
+impl HeadAt {
+    /// An element's id in this place, so two heads on one screen share none.
+    fn id(self, of: &str) -> SharedString {
+        match self {
+            HeadAt::Spine => SharedString::from(of.to_string()),
+            HeadAt::Alone => SharedString::from(format!("{of}-alone")),
+            HeadAt::Plan => SharedString::from(format!("{of}-plan")),
+        }
+    }
+}
+
 /// Where a step or a stretch stands (`stateOf`, `StretchState`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum StretchState {
@@ -307,6 +326,24 @@ impl JobView {
     /// The head at the top of the Spine: the workflow's name with its picker where it can be changed,
     /// and the proposer's mark where he has not changed its pick (`WorkflowHead`).
     pub(super) fn workflow_head(&self, work: &Work, alone: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .min_w_0()
+            .min_h(look.length(token::H_CONTROL))
+            .py(look.length(token::SPACE_3))
+            .pl(look.length(token::SPACE_4) * 2.)
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .children(self.workflow_named(work, if alone { HeadAt::Alone } else { HeadAt::Spine }, look, cx))
+            .into_any_element()
+    }
+
+    /// The workflow's name, with its picker where it can be changed, and the proposer's mark: the Spine's head, or the
+    /// Plan tab's.
+    pub(super) fn workflow_named(&self, work: &Work, at: HeadAt, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
         let name = work.chosen.as_ref().and_then(|chosen| work.choices.iter().find(|(id, _)| id == chosen)).map(|(_, name)| name.clone()).or_else(|| work.name.clone()).unwrap_or_else(|| "None".to_string());
         let title = div()
             .min_w_0()
@@ -322,8 +359,8 @@ impl JobView {
             let open = self.pop_named("Workflow", cx);
             labelled(
                 div()
-                    .id(if alone { "workflow-pick-alone" } else { "workflow-pick" })
-                    .track_focus(if alone { &self.spine.head_alone } else { &self.spine.head })
+                    .id(at.id("workflow-pick"))
+                    .track_focus(self.spine.head_at(at))
                     .flex()
                     .flex_shrink(1.)
                     .items_center()
@@ -342,10 +379,13 @@ impl JobView {
                     .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new("Workflow").key_binding(key.clone().map(gpui_component::kbd::Kbd::new)).build(window, cx))
                     .child(title)
                     .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_SUBTLE)))
-                    .on_click(cx.listener(move |this, _, window, cx| this.workflow_menu(alone, window, cx)))
+                    .on_click(cx.listener(move |this, _, window, cx| this.workflow_menu(at, window, cx)))
                     .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
-                        if event.keystroke.key == "down" && !event.keystroke.modifiers.modified() {
-                            this.workflow_menu(alone, window, cx);
+                        let keys = &event.keystroke;
+                        // On the Plan tab Enter and Space open it too, as every press there does.
+                        let opens = keys.key == "down" || (at == HeadAt::Plan && matches!(keys.key.as_str(), "enter" | "space"));
+                        if opens && !keys.modifiers.modified() {
+                            this.workflow_menu(at, window, cx);
                             cx.stop_propagation();
                         }
                     })),
@@ -354,23 +394,10 @@ impl JobView {
             )
             .into_any_element()
         } else {
-            div().id(if alone { "workflow-name-alone" } else { "workflow-name" }).min_w_0().flex().tooltip(tip("Workflow".into())).child(title).into_any_element()
+            div().id(at.id("workflow-name")).min_w_0().flex().tooltip(tip("Workflow".into())).child(title).into_any_element()
         };
-        let proposed = work.proposed.then(|| labelled(div().id(if alone { "workflow-proposed-alone" } else { "workflow-proposed" }).flex_none().tooltip(tip("Picked by the proposer".into())).child(glyph(look, "lightbulb", Size::Small, look.color(token::FG_SUBTLE))), Role::Image, "Picked by the proposer"));
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .min_w_0()
-            .min_h(look.length(token::H_CONTROL))
-            .py(look.length(token::SPACE_3))
-            .pl(look.length(token::SPACE_4) * 2.)
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_SUBTLE))
-            .child(named)
-            .children(proposed)
-            .into_any_element()
+        let proposed = work.proposed.then(|| labelled(div().id(at.id("workflow-proposed")).flex_none().tooltip(tip("Picked by the proposer".into())).child(glyph(look, "lightbulb", Size::Small, look.color(token::FG_SUBTLE))), Role::Image, "Picked by the proposer").into_any_element());
+        std::iter::once(named).chain(proposed).collect()
     }
 
     /// Whether the named menu is up.
@@ -379,7 +406,7 @@ impl JobView {
     }
 
     /// The picker under the head's name: None, then each workflow, the Job's ticked.
-    pub(super) fn workflow_menu(&mut self, alone: bool, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn workflow_menu(&mut self, head: HeadAt, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         let Some(job) = self.record(&id, cx).cloned() else { return };
         let work = self.work(&job, cx);
@@ -391,7 +418,7 @@ impl JobView {
         entries.extend(work.choices.iter().take(PICKS.len()).enumerate().map(|(at, (one, name))| Entry::Choice { id: PICKS[at], label: name.clone().into(), on: work.chosen.as_deref() == Some(one.as_str()) }));
         let at = drawn(window, cx, Role::Button, &format!("Workflow {}", work.chosen.as_ref().and_then(|chosen| work.choices.iter().find(|(id, _)| id == chosen)).map(|(_, name)| name.clone()).or(work.name.clone()).unwrap_or_else(|| "None".to_string())))
             .map_or_else(|| window.mouse_position(), below_left);
-        let back = Some(if alone { self.spine.head_alone.clone() } else { self.spine.head.clone() });
+        let back = Some(self.spine.head_at(head).clone());
         self.open_button_menu(
             "Workflow",
             entries,

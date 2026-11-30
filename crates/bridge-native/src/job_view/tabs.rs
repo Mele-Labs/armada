@@ -2,8 +2,9 @@
 //! `PaneView` draws them.
 //!
 //! **+ offers one list in every pane**, Electron's order of kinds, the ones built here: the thread
-//! where none is open, Done, Now, Open and Deferred, Plan and the rest the right column's top pane has
-//! held, then the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. The tab
+//! where none is open, Now and Deferred, Plan and the rest the right column's top pane has held, then
+//! the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. Spine, Workflow,
+//! Done and Open are not offered: the Plan tab took them in (30 Nov 2026). The tab
 //! opens in the pane whose + was pressed, as a new one even where a tab of the kind is open, as
 //! Classic's `addTab`. The thread is the one kind there is one of.
 
@@ -28,9 +29,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("browser", "Browser", "globe"),
     ("for_you", "For you", "user-check"),
     ("qa", "Q&A", "messages-square"),
-    ("done", "Done", "circle-check"),
     ("now", "Now", "activity"),
-    ("open", "Open", "circle"),
     ("deferred", "Deferred", "circle-dashed"),
     ("plan", "Plan", "list-checks"),
     ("story", "Story", "book-open"),
@@ -44,10 +43,8 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),
     ("subagents", "Subagents", "zap"),
     ("checks", "Checks", "shield-check"),
-    ("workflow", "Workflow", "workflow"),
     ("system", "System", "cpu"),
     ("bays", "Bays", "layout-grid"),
-    ("spine", "Spine", "waypoints"),
     ("judge", "Judge", "scale"),
     ("artifacts", "Artifacts", "shapes"),
     ("walks", "Walks", "footprints"),

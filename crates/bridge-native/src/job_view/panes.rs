@@ -14,7 +14,8 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use ipc::{CheckOutput, PullRequestFilePatches, SessionCheckState, SessionRow, ThreadItem};
 
 use super::head::{below_left, drawn};
-use super::plan_track::{first_sentence, rows_of, Hooks, Row, Track};
+use super::plan_track::{first_sentence, rows_of, FlowRow, Hooks, Row, Stand, Track};
+use super::workflow::{HeadAt, StretchState};
 use super::rows::{age, clock, glyph, mono, tip, Size};
 use super::{JobView, ViewPane, ViewTab};
 use crate::assets::icon_path;
@@ -465,43 +466,44 @@ impl JobView {
 
     // ---- bodies ------------------------------------------------------------------------------------
 
-    /// Plan: the track of the plan, live once he approved it. No plan, no body.
+    /// Plan, which took in Spine, Workflow, Done and Open: the workflow with its picker at the head, then the plan's track,
+    /// live once he approved it, or the workflow's steps where the Job has no plan; what has not landed and what Fleet is to
+    /// do; and Everything made, folded at the foot. A done step opens to what it made. Neither a plan nor a workflow's steps,
+    /// no body.
     pub(super) fn pane_plan(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let plan = self.record(id, cx)?.plan.as_ref()?;
-        if plan.groups.is_empty() {
+        let job = self.record(id, cx)?;
+        let work = self.work(job, cx);
+        let plan = job.plan.as_ref().filter(|plan| !plan.groups.is_empty());
+        if plan.is_none() && !work.stepped() {
             return None;
         }
-        let landed = plan.approved && rows_of(plan, true).iter().any(|row| matches!(row, Row::Landed));
-        let (said, ink) = match (plan.approved, landed) {
-            (false, _) => ("Plan to approve", token::STEP_WAITING),
-            (true, false) => ("Plan approved \u{b7} working", token::STEP_RUNNING),
-            (true, true) => ("Landed", token::STEP_ADVANCED),
-        };
-        let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+        let scope = format!("pane:{id}");
         let pressed = |key: &str| self.panes.plan_open.contains(key);
-        let track = self.plan_track(
-            Track { scope: format!("pane:{id}"), plan, live: plan.approved, changes: None, ground: token::BG_BASE },
-            Hooks {
-                pressed: &pressed,
-                flip: Rc::new(|this, key, cx| {
-                    if !this.panes.plan_open.remove(key) {
-                        this.panes.plan_open.insert(key.to_string());
-                    }
-                    cx.notify();
-                }),
-                under: &|_| None,
-            },
-            look,
-            cx,
-        );
-        Some(
-            labelled(
-                div()
-                    .id("pane-plan")
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_2))
-                    .text_size(look.length(token::TEXT_XS))
+        let flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)> = Rc::new(|this, key, cx| {
+            if !this.panes.plan_open.remove(key) {
+                this.panes.plan_open.insert(key.to_string());
+            }
+            cx.notify();
+        });
+        let head = work.head().then(|| div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, HeadAt::Plan, look, cx)));
+        let mut column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).children(head);
+        match plan {
+            Some(plan) => {
+                let rows = rows_of(plan, plan.approved);
+                let landed = rows.iter().any(|row| matches!(row, Row::Landed));
+                let (said, ink) = match (plan.approved, landed) {
+                    (false, _) => ("Plan to approve", token::STEP_WAITING),
+                    (true, false) => ("Plan approved \u{b7} working", token::STEP_RUNNING),
+                    (true, true) => ("Landed", token::STEP_ADVANCED),
+                };
+                let done: Vec<&ipc::SessionPlanGroup> = rows.iter().filter_map(|row| if let Row::Step { group, stand: Stand::Done, .. } = row { Some(*group) } else { None }).collect();
+                let headline = plan.headline.clone().filter(|line| !line.trim().is_empty()).unwrap_or_else(|| first_sentence(&plan.summary));
+                let under = |group: &ipc::SessionPlanGroup| -> Option<AnyElement> {
+                    let opened = done.iter().any(|one| one.id == group.id) && pressed(&format!("{scope}:step:{}", group.id));
+                    opened.then(|| self.made_by(id, group, &done, look, cx)).flatten()
+                };
+                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under }, look, cx);
+                column = column
                     .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
                     .children((!headline.is_empty()).then(|| {
                         div()
@@ -511,12 +513,90 @@ impl JobView {
                             .text_color(look.color(token::FG_DEFAULT))
                             .child(SharedString::from(headline))
                     }))
-                    .child(track),
-                Role::Region,
-                "Plan",
+                    .child(track);
+            }
+            None => {
+                let can = job.hosted.is_some();
+                let last = work.steps.len().saturating_sub(1);
+                let steps: Vec<FlowRow> = work
+                    .steps
+                    .iter()
+                    .enumerate()
+                    .map(|(step, name)| {
+                        let state = work.state(step);
+                        let skipped = work.skipped.contains(&step) && step != last;
+                        let stand = match state {
+                            StretchState::Done => Stand::Done,
+                            StretchState::Now => Stand::Now,
+                            StretchState::Next => Stand::Open,
+                        };
+                        FlowRow { step, name: name.clone(), stand, skipped, skip: can && step != last, jump: can && state == StretchState::Next && !skipped }
+                    })
+                    .collect();
+                column = column.child(self.flow_track(&scope, &steps, token::BG_BASE, look, cx));
+            }
+        }
+        column = column.children(self.open_work(id, job, look, cx));
+        let (_, toggle, made) = self.done_parts(id, look, cx);
+        column = column.children(made.map(|made| self.everything_made(&scope, toggle, made, flip.clone(), look, cx)));
+        Some(labelled(column, Role::Region, "Plan").into_any_element())
+    }
+
+    /// Everything the Job made, Done's list taken in by the Plan tab: one line at its foot that a press, Enter or Space opens
+    /// to the list, By step or By kind.
+    fn everything_made(&self, scope: &str, toggle: AnyElement, made: AnyElement, flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = format!("{scope}:made");
+        let open = self.panes.plan_open.contains(&key);
+        let (by_press, by_key, press_key, key_key) = (flip.clone(), flip, key.clone(), key.clone());
+        let line = div()
+            .id(SharedString::from(key.clone()))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .min_h(look.length(token::H_ROW))
+            .px(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .text_size(look.length(token::TEXT_XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .focusable()
+            .tab_stop(true)
+            .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .aria_expanded(open)
+            .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_SUBTLE)))
+            .child("Everything made")
+            .on_click(cx.listener(move |this, _, _, cx| by_press(this, press_key.as_str(), cx)))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                let keys = &event.keystroke;
+                if matches!(keys.key.as_str(), "enter" | "space") && !keys.modifiers.modified() {
+                    cx.stop_propagation();
+                    by_key(this, key_key.as_str(), cx);
+                }
+            }));
+        let body = open.then(|| {
+            labelled(
+                div().id(SharedString::from(format!("{key}:list"))).flex().flex_col().gap(look.length(token::SPACE_2)).pl(look.length(token::SPACE_4)).child(div().flex().child(toggle)).child(made),
+                Role::Group,
+                "Everything made",
             )
-            .into_any_element(),
-        )
+        });
+        div().flex().flex_col().gap(look.length(token::SPACE_1)).pt(look.length(token::SPACE_2)).child(labelled(line, Role::Button, "Everything made")).children(body).into_any_element()
+    }
+
+    /// ⌥W: the Plan tab forward with the keys on its workflow picker, as they were on the Workflow tab it took in.
+    pub(super) fn plan_pick_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.tab_closed("plan") {
+            self.add_tab("plan", window, cx);
+        } else {
+            self.show_zone(super::side::Zone::Plan, cx);
+            cx.notify();
+        }
+        let head = self.spine.head_plan.clone();
+        window.defer(cx, move |window, cx| window.focus(&head, cx));
     }
 
     /// Checks: the runs of Checks the agent ran, newest first, each opening its Check (`ChecksLayer`).

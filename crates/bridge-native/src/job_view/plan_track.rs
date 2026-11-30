@@ -682,6 +682,133 @@ impl JobView {
     }
 }
 
+/// One of a workflow's steps, as the track draws it for a Job with no plan.
+pub(super) struct FlowRow {
+    pub step: usize,
+    pub name: String,
+    pub stand: Stand,
+    pub skipped: bool,
+    /// Skip, or Undo on a skipped step: every step but the last, on a Job Fleet hosts.
+    pub skip: bool,
+    /// Jump here: a step to come, on a Job Fleet hosts.
+    pub jump: bool,
+}
+
+impl JobView {
+    /// A workflow's steps as the track, for a Job with no plan: the step it is at tinted and circled by the busy ring, a
+    /// skipped step marked so. Each row's acts stand in fixed places at its end, Jump here then Skip or Undo, and take the
+    /// keys in turn.
+    pub(super) fn flow_track(&self, scope: &str, steps: &[FlowRow], ground: Token, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let rows = steps.iter().map(|one| {
+            let id = format!("{scope}:flow:{}", one.step);
+            let (said, ink) = match (one.skipped, one.stand) {
+                (true, _) => ("Skipped", token::FG_SUBTLE),
+                (false, Stand::Done) => ("Done", token::FG_MUTED),
+                (false, Stand::Now) => ("Working", token::FG_DEFAULT),
+                (false, Stand::Open) => ("Open", token::FG_DEFAULT),
+            };
+            let mark = if one.skipped { glyph(look, "skip-forward", Size::Small, look.color(token::FG_SUBTLE)).into_any_element() } else { progress(look, 0., one.stand == Stand::Done, ground) };
+            let slot = div().id(SharedString::from(format!("{id}:ring"))).flex_none().flex().items_center().justify_center().size(slot_side(look)).rounded_full().bg(look.color(ground)).tooltip(tip(said)).child(mark);
+            let jump = if one.jump { self.flow_act(&id, one.step, &one.name, Flow::Jump, look, cx) } else { act_place(look) };
+            let skip = match (one.skip, one.skipped) {
+                (true, true) => self.flow_act(&id, one.step, &one.name, Flow::Undo, look, cx),
+                (true, false) => self.flow_act(&id, one.step, &one.name, Flow::Skip, look, cx),
+                (false, _) => act_place(look),
+            };
+            let row = div()
+                .id(SharedString::from(id.clone()))
+                .relative()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(gpui::transparent_black())
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .pl(look.length(token::SPACE_1))
+                .pr(look.length(token::SPACE_1))
+                .py(look.length(token::SPACE_1) / 2.)
+                .rounded(look.length(token::RADIUS_MD))
+                .when(one.stand == Stand::Now && !one.skipped, |row| row.bg(look.color(token::STEP_RUNNING).opacity(0.07)))
+                .child(slot)
+                .child(div().flex_1().min_w_0().truncate().text_color(look.color(ink)).child(SharedString::from(one.name.clone())))
+                // Undo is worded, so Skip's place is as wide as Undo and the acts stay in their columns.
+                .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(jump).child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).flex().justify_end().child(skip)))
+                .when(one.stand == Stand::Now && !one.skipped, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
+            labelled(row, Role::ListItem, format!("{}, {}", one.name, said.to_lowercase())).into_any_element()
+        });
+        let line = div().absolute().top(look.length(token::SPACE_3)).bottom(look.length(token::SPACE_3)).left(slot_centre(look)).w(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_DEFAULT));
+        labelled(
+            div().id(SharedString::from(format!("track:{scope}"))).relative().flex().flex_col().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).gap(look.length(token::BORDER_WIDTH)).child(line).children(rows),
+            Role::List,
+            "Plan",
+        )
+        .into_any_element()
+    }
+
+    /// One of a step's acts, a small button a press, Enter or Space works. Skip is its glyph alone with the word in its
+    /// tooltip; Undo is worded, so the way back reads without a hover.
+    fn flow_act(&self, row: &str, step: usize, name: &str, act: Flow, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (icon, said, word) = match act {
+            Flow::Jump => ("corner-down-right", "Jump here", None),
+            Flow::Skip => ("skip-forward", "Skip step", None),
+            Flow::Undo => ("undo-2", "Undo skip", Some("Undo")),
+        };
+        let run = Rc::new(move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| match act {
+            Flow::Jump => this.jump_step(step, window, cx),
+            Flow::Skip => this.skip_step(step, true, window, cx),
+            Flow::Undo => this.skip_step(step, false, window, cx),
+        });
+        let by_key = run.clone();
+        let button = div()
+            .id(SharedString::from(format!("{row}:{}", said.to_lowercase().replace(' ', "-"))))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(look.length(token::SPACE_1))
+            .h(look.length(token::H_CONTROL_SM))
+            .min_w(look.length(token::H_CONTROL_SM))
+            .when(word.is_some(), |button| button.px(look.length(token::SPACE_2)))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .text_size(look.length(token::TEXT_XS))
+            .text_color(look.color(token::FG_SUBTLE))
+            .cursor_pointer()
+            .focusable()
+            .tab_stop(true)
+            .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .tooltip(tip(said))
+            .child(glyph(look, icon, Size::Small, look.color(token::FG_SUBTLE)))
+            .children(word)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                run(this, window, cx);
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                    cx.stop_propagation();
+                    by_key(this, window, cx);
+                }
+            }));
+        labelled(button, Role::Button, format!("{said}: {name}")).into_any_element()
+    }
+}
+
+/// A step's act, on the Plan tab's workflow track.
+#[derive(Clone, Copy)]
+enum Flow {
+    Jump,
+    Skip,
+    Undo,
+}
+
+/// An act's place where the row offers none, so the acts line up down the track.
+fn act_place(look: &Look) -> AnyElement {
+    div().flex_none().w(look.length(token::H_CONTROL_SM)).into_any_element()
+}
+
 /// The side of the square a glyph sits in, a little over the 16 px ring so a row's text lines up.
 fn slot_side(look: &Look) -> Pixels {
     look.length(token::SPACE_4) + look.length(token::SPACE_1)

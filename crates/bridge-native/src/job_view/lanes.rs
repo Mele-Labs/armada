@@ -125,7 +125,8 @@ impl JobView {
         Some(crate::lanes_canvas::lanes_canvas(self, id, lanes, look, cx))
     }
 
-    /// ⌥W: the Workflow tab forward, with the keys on its canvas (`focusKind`).
+    /// Edit steps for this Job: the Workflow tab forward, with the keys on its canvas (`focusKind`). It is no longer offered by +
+    /// and ⌥W opens the Plan tab, so this is the one way to the lanes.
     pub(super) fn lanes_forward(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.tab_closed("workflow") {
             self.add_tab("workflow", window, cx);

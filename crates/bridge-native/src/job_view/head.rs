@@ -1604,13 +1604,15 @@ impl JobView {
             self.spine_key(area, window, cx);
             return true;
         }
-        // The Workflow tab forward with the keys on its lanes (`WORKFLOW_KEY`), from the message box too.
+        // The Plan tab forward with the keys on its workflow picker (`WORKFLOW_KEY`), from the message box too: the Plan
+        // tab took in the Workflow tab.
         if alone && keys.key == "w" {
-            self.lanes_forward(window, cx);
+            self.plan_pick_forward(window, cx);
             return true;
         }
-        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener.
-        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some()) {
+        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener: a workflow's steps are its
+        // track where it has no plan.
+        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some() || self.work(job, cx).stepped()) {
             self.add_tab("plan", window, cx);
             return true;
         }

@@ -33,6 +33,9 @@ pub(crate) const JOB_TAB_KINDS: &[&str] = &[
 pub(crate) const PR_TAB_KINDS: [&str; 8] = ["pr-overview", "pr-files", "pr-checks", "pr-commits", "pr-review", "pr-tool", "pr-comments", "pr-ask"];
 /// Kinds a kept layout may still name, and the kind each opens now (Classic's `RENAMED_PR_KINDS`).
 pub(crate) const RENAMED_PR_KINDS: [(&str, &str); 1] = [("pr-focus", "pr-review")];
+/// Tabs a Job's kept layout may still name that the Plan tab took in on 30 Nov 2026, each opening Plan now: one Plan tab
+/// where a layout held several of them.
+pub(crate) const RETIRED_JOB_KINDS: [(&str, &str); 4] = [("spine", "plan"), ("workflow", "plan"), ("done", "plan"), ("open", "plan")];
 
 /// Whether this is a kind Classic's `TAB_KINDS` names, a Job's or a pull request's.
 pub(crate) fn is_tab_kind(kind: &str) -> bool {
@@ -469,7 +472,7 @@ pub(crate) const PRODUCED: [&str; 4] = ["artifacts", "pulls", "issues", "childre
 
 /// A new Job's arrangement: the thread, and to its right the column, one pane that holds what the Job produced, Artifacts,
 /// Pull Requests and Issues, with Story after them. The progress strip and Needs you stand over the column as bands, not
-/// tabs (`column_bands.rs`); Now, For you, Open, Done and Deferred are tabs + opens.
+/// tabs (`column_bands.rs`); Now, For you and Deferred are tabs + opens, and Plan holds what Open and Done listed.
 pub(crate) fn default_arrangement() -> Arrangement {
     // Built as it was with Story beside Thread, then Story moved, so the panes and tabs keep the ids `slot_of` and the
     // Jobs' kept arrangements know them by.

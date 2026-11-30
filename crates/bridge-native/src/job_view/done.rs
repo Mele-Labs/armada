@@ -307,6 +307,39 @@ impl JobView {
         finished.iter().map(|group| Finished::Group(group, group_time(group))).chain(made).collect()
     }
 
+    /// What a finished group made, under its row on the Plan tab: the issue it closed and the pull requests that merged for
+    /// it, then the commits, pull requests and pages made by the time it finished and after the finished group before it.
+    /// `done` is the finished groups in plan order. None where it made nothing.
+    pub(super) fn made_by(&self, id: &str, group: &SessionPlanGroup, done: &[&SessionPlanGroup], look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let record = self.record(id, cx)?;
+        let ids: HashSet<&str> = done.iter().map(|one| one.id.as_str()).collect();
+        let ends: Vec<(&str, Option<chrono::DateTime<chrono::FixedOffset>>)> = done.iter().map(|one| (one.id.as_str(), group_time(one).as_deref().and_then(super::workflow::parse))).collect();
+        let since = |key: &str| key.strip_prefix("artifact:").and_then(|target| record.attachments.iter().find(|one| one.kind == "artifact" && one.target == target)).map(|one| one.since.as_str().to_string());
+        let mine: Vec<Made> = self
+            .made_of(id, cx)
+            .into_iter()
+            .filter(|one| {
+                if let Some(owner) = one.group.as_deref().filter(|owner| ids.contains(owner)) {
+                    return owner == group.id;
+                }
+                if !matches!(one.bucket, Bucket::Artifact | Bucket::PullRequest | Bucket::Document) {
+                    return false;
+                }
+                let time = one.time.clone().or_else(|| match &one.shape {
+                    Shape::Row(line) if line.kind == "commit" => line.sub.clone(),
+                    Shape::Row(line) | Shape::Report(line) => since(&line.key),
+                    _ => None,
+                });
+                let Some(at) = time.as_deref().and_then(super::workflow::parse) else { return false };
+                ends.iter().find(|(_, end)| end.is_some_and(|end| at <= end)).is_some_and(|(owner, _)| *owner == group.id)
+            })
+            .collect();
+        (!mine.is_empty()).then(|| {
+            labelled(div().id(SharedString::from(format!("plan-made:{}", group.id))).child(self.made_list(mine, Some(true), format!("plan-made:{}", group.id), look, cx)), Role::List, format!("Made by {}", group.title))
+                .into_any_element()
+        })
+    }
+
     /// Finished groups and runs of made things, in the order given (`underDone`).
     pub(super) fn under_done(&self, record: &SessionRecord, list: Vec<Finished>, key: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
         let mut rows: Vec<AnyElement> = Vec::new();
