@@ -1337,6 +1337,22 @@ mod tests {
     }
 
     #[test]
+    fn a_branch_patch_splits_into_one_section_per_file() {
+        let patch = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1 +1 @@\n-x\n+y\ndiff --git a/b.rs b/b.rs\nnew file mode 100644\n+++ b/b.rs\n@@ -0,0 +1 @@\n+z\ndiff --git a/c.rs b/c.rs\n--- a/c.rs\n+++ b/c.rs\n@@ -1 +1 @@\n-p\n+q\n";
+        let sections = branch_sections(patch);
+        assert_eq!(sections.len(), 3);
+        assert!(sections.iter().all(|section| section.starts_with("diff --git ")), "{sections:?}");
+        assert!(sections[1].contains("b.rs") && !sections[1].contains("a.rs\n"), "each section holds only its own file: {sections:?}");
+        assert_eq!(sections.concat(), patch, "nothing is dropped between sections");
+    }
+
+    #[test]
+    fn an_empty_branch_patch_has_no_sections() {
+        assert!(branch_sections("").is_empty());
+        assert!(branch_sections("\n").is_empty());
+    }
+
+    #[test]
     fn a_group_mark_reads_its_tasks() {
         use ipc::PlanTaskState::*;
         let task = |state| ipc::SessionPlanTask { id: "t".into(), text: "x".into(), state, seen: false, marked: None, stale: None, changed_at: None };
