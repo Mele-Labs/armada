@@ -21,6 +21,7 @@ import type {
   StepPhase,
   ThoughtTarget,
   ToolSubagent,
+  RunningWork,
   CheckBlame,
   RequestBy,
   RequestHeader,
@@ -1062,6 +1063,8 @@ export type Session = {
   };
   /** When the running turn began, as ISO. */
   turnSince?: string;
+  /** The subagents and commands the agent left running, with or without a turn. `SessionRecord.running`. */
+  running?: readonly RunningWork[];
   /** The last time Fleet heard anything from the running turn, as ISO. A turn silent for long is `stuck`. */
   lastHeardAt?: string;
   /** The tool call the turn is in, and since when: what the agent row names while a turn runs. */

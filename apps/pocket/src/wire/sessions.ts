@@ -725,6 +725,26 @@ export type RunningWork = {
   since: Instant;
 };
 
+/** `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`. */
+export type StopRunning = {
+  session_id: SessionId;
+  /** A `RunningWork.id` of the Job's record. */
+  id: string;
+};
+
+/** What `stop_running` did. */
+export type RunningStopped =
+  /** Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds. */
+  | {
+      how: "ended";
+      pid: number;
+      command: string;
+    }
+  /** Fleet asked the Job's agent to stop it, as only the agent can stop a subagent. */
+  | {
+      how: "asked";
+    };
+
 /**
  * What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never
  * empty**: a session missing nothing carries none.

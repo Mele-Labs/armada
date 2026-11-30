@@ -762,6 +762,24 @@
   padding-block: var(--space-1);
   padding-inline-end: var(--space-1);
 }
+.armada-working-pill__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.armada-working-pill[data-card] .armada-working-pill__words {
+  flex: 1;
+}
+/* With work in the background the pill grows into a card, the ring still on its border. */
+.armada-working-pill.pk-ring[data-card] {
+  flex-direction: column;
+  align-items: stretch;
+  gap: var(--space-2);
+  width: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+}
 .armada-working-pill__words {
   min-width: 0;
   overflow: hidden;
@@ -1621,12 +1639,18 @@
 .armada-session-thread__trailing {
   list-style: none;
 }
-/* Held in sight at the thread's foot while subagents run, the rows scrolling under it. */
-.armada-session-thread__subagents {
-  position: sticky;
-  bottom: var(--space-2);
-  z-index: 1;
+/* The card of work left in the background where no turn works: the section alone. */
+.armada-session-thread__background {
   list-style: none;
+}
+.armada-background-card {
+  padding: var(--space-1) var(--space-3) var(--space-2);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-sunken);
+}
+.armada-background-card > .armada-background {
+  border-top: 0;
 }
 .armada-session-thread__tail {
   display: flex;
