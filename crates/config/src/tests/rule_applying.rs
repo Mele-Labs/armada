@@ -141,3 +141,21 @@ fn a_file_that_does_not_load_is_left_out_for_every_repository_and_the_others_sta
     assert!(applying.left_out()[0].said().contains("`rule_id` is required"));
     assert_eq!(applying.left_out()[0].source(), PieceSource::Kit);
 }
+
+#[test]
+fn a_rule_running_a_review_tool_nobody_has_is_set_aside_naming_it() {
+    let file = "version: 1\nrule_id: review\nname: Review\nwhen: { job: pull_request_opened }\ndo:\n  - run_review_tools: { tools: [risks, nonesuch] }\n";
+    let carried = Lifecycle::built_in();
+    let lifecycles: Vec<&Lifecycle> = carried.iter().collect();
+    let apply = |known: Option<&[&str]>| {
+        Rules::applying_with_tools(&repository("store-web"), &my_store(), &lifecycles, known, vec![in_kit("review.yml", file.to_string())])
+    };
+
+    let checked = apply(Some(&["risks", "simplify"]));
+    assert!(checked.files().is_empty());
+    let [left] = checked.left_out() else { panic!("one set aside: {:?}", checked.left_out()) };
+    assert!(left.said().contains("`nonesuch`") && !left.said().contains("`risks`"), "{}", left.said());
+
+    assert_eq!(apply(Some(&["risks", "nonesuch"])).files().len(), 1, "every id is held");
+    assert_eq!(apply(None).files().len(), 1, "no ids handed in checks none");
+}

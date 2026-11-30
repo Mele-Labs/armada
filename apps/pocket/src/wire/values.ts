@@ -81,7 +81,7 @@ export type ResolvedReviews = {
  * `repository` where a piece sets it, else `default`.
  */
 export type ResolvedAutonomy = {
-  /** `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command` or `run_agent`. */
+  /** `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`. */
   kind: string;
   value: string;
   from: ValueLayer;

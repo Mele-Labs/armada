@@ -17,7 +17,7 @@ pub const JOB_EVENTS: [(&str, &str); 4] = [("started", "the Job starts"), ("pull
 pub const QUANTITIES: [&str; 3] = ["every", "any", "no"];
 
 /// `RuleDoing.kind`: the kind of act an autonomy default is set for, as the field's doc comment lists them.
-const KINDS: [&str; 8] = ["tracker_write", "forge_write", "draft", "start_job", "start_watch", "tell_agent", "run_command", "run_agent"];
+const KINDS: [&str; 9] = ["tracker_write", "forge_write", "draft", "start_job", "start_watch", "tell_agent", "run_command", "run_agent", "run_review_tools"];
 
 /// What the choices are filled from.
 #[derive(Clone, Debug, Default)]
@@ -79,6 +79,11 @@ fn capital(word: &str) -> String {
 
 fn spoken(word: &str) -> String {
     word.replace('_', " ")
+}
+
+fn capitalised(word: &str) -> String {
+    let mut chars = word.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 fn words_of(text: &str) -> Vec<String> {
@@ -243,6 +248,10 @@ pub fn act_phrase(vocab: &Vocab, act: &RuleAct) -> String {
         RuleAct::RunCommand { command } => said(command, "run a command"),
         RuleAct::RunSkill { skill } => format!("run the {skill} skill"),
         RuleAct::RunDrone { prompt } => said(prompt, "run a Drone"),
+        RuleAct::RunReviewTools { tools } => {
+            let named: Vec<String> = tools.iter().map(|tool| capitalised(&spoken(&tool.id))).collect();
+            format!("run review tools {}", named.join(", "))
+        }
     }
 }
 
@@ -257,6 +266,7 @@ pub fn kind_of(act: &RuleAct) -> &'static str {
         RuleAct::Tell { .. } | RuleAct::Wake => 5,
         RuleAct::RunCommand { .. } => 6,
         RuleAct::RunSkill { .. } | RuleAct::RunDrone { .. } => 7,
+        RuleAct::RunReviewTools { .. } => 8,
     };
     KINDS[at]
 }
