@@ -2,15 +2,17 @@
 kind = "command"
 transport = "HTTP"
 agent_access = "No"
-description = "Comment on a passage of a Job's page, which starts a margin thread on it, or reply on a thread, sent to the Job now or held"
+description = "Comment on a passage of a Job's page or a line of its plan, which starts a margin thread on it, or reply on a thread, sent to the Job now or held"
 notes = """
-`POST /sessions/margin/comment`, body `CommentMargin`: `session_id`, `document` (the page's file name under `.armada/documents/`, or its path), `on` and `text`, and `hold`. `on` is `{ kind: "passage", anchor: { quote, block?, section? } }` for a new thread, or `{ kind: "thread", thread }` for his reply on one. Answered with `MarginThreads`, every thread on the page; `SessionChanged` is published, and a client holding the Job's thread gets `job_thread.tail`.
+`POST /sessions/margin/comment`, body `CommentMargin`: `session_id`, `document` (the page's file name under `.armada/documents/`, or its path, or `plan` for the Job's plan card), `on` and `text`, and `hold`. `on` is `{ kind: "passage", anchor: { quote, block?, section?, plan? } }` for a new thread, or `{ kind: "thread", thread }` for his reply on one. Answered with `MarginThreads`, every thread on the page or the plan; `SessionChanged` is published, and a client holding the Job's thread gets `job_thread.tail`.
 
 **A new thread** is `m1`, `m2` and on, one count a Job. Its section is the `h2` the quote stands under in the newest revision, else the anchor's; a quote the newest revision does not hold opens the thread `gone`.
 
+**On the plan** (`document: "plan"`) the anchor names the line in `plan`: `version`, the plan's version the words were selected in; `field`, one of `headline`, `you_see`, `gives`, `look` and `task`; `group`, the group's id, for `gives`, `look` and `task`; and `task`, the task's title, for `task`. A group is read as absent on the headline and the You'll see line. **The line is named by group and field, never by a row's position.** The thread keeps no `block` or `section`. A line the newest version does not hold, or that does not hold the quote, opens the thread `gone`. The agent reads the group's title and the line, `Plan, group "<title>", gives line: "<quote>"`, and no path.
+
 **Sent now** (`hold` false or absent), the comment goes to the Job as its own round: one message, which the Job's thread keeps as his words and the passage with no path, and which the agent reads with the page's path, the thread id, the section and quote, and that `answer_thread` answers it. The thread is `open`. **Held**, nothing is sent and the thread is `held` until `send_held_margin`. A thread holding a suggested edit stays `suggested` either way.
 
-Refused with 422: `fleet.margin_empty` for blank words or a blank quote, `fleet.margin_no_page` for a page the Job holds none of, `fleet.margin_no_thread` for a thread the Job has none of or one on another page, and `fleet.margin_settled` for a settled thread.
+Refused with 422: `fleet.margin_empty` for blank words or a blank quote, `fleet.margin_no_page` for a page the Job holds none of or `plan` on a Job that has recorded none, `fleet.margin_plan_line` for a new thread on the plan whose anchor names no line, a `gives`, `look` or `task` with no group or a `task` with no title, or a page's that names one, `fleet.margin_no_thread` for a thread the Job has none of or one on another page, and `fleet.margin_settled` for a settled thread.
 
 **On a Job held from another Mac it runs there**, as the act `margin_comment` (`act_from_mac`), and that Mac's answer is passed back as it said it. Since 26 Nov 2026.
 

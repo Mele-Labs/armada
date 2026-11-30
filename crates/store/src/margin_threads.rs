@@ -1,4 +1,4 @@
-//! His margin threads on a Job's pages, and the rounds of margin talk sent to the Job. `docs/concepts/document.md`,
+//! His margin threads on a Job's pages and its plan, and the rounds of margin talk sent to the Job. `docs/concepts/document.md`,
 //! *Margin threads*.
 //!
 //! **A thread is kept whole**: its row and every message, replaced together, so a reader never sees half of a change.
@@ -30,11 +30,24 @@ pub struct KeptMarginSuggestion {
     pub decided_revision: Option<u32>,
 }
 
-/// One margin thread on a passage of a page.
+/// The line of the Job's plan a thread is on: by group and field, never by position.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptMarginPlanSpot {
+    /// The plan's version the words were selected in.
+    pub version: u32,
+    /// The group's id. Absent for the headline and the You'll see line.
+    pub group: Option<String>,
+    /// `headline`, `you_see`, `gives`, `task` or `look`.
+    pub field: String,
+    /// The task's title, where `field` is `task`.
+    pub task: Option<String>,
+}
+
+/// One margin thread on a passage of a page, or on a line of the Job's plan.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptMarginThread {
     pub id: String,
-    /// The page's file name.
+    /// The page's file name, or `plan`.
     pub document: String,
     pub quote: String,
     pub block: Option<String>,
@@ -47,6 +60,8 @@ pub struct KeptMarginThread {
     pub opened_at: String,
     /// Oldest first.
     pub messages: Vec<KeptMarginMessage>,
+    /// Where on the plan, for a thread on it. Absent on a page's.
+    pub plan: Option<KeptMarginPlanSpot>,
 }
 
 /// One note of a round.
@@ -73,7 +88,7 @@ pub struct KeptMarginRound {
 }
 
 const THREAD_COLUMNS: &str = "id, document, quote, block, section, state, gone, struck, added, suggested_at, decided, decided_at, \
-                              decided_revision, outcome, opened_at";
+                              decided_revision, outcome, opened_at, plan_version, plan_group, plan_field, plan_task";
 
 fn thread_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptMarginThread> {
     let struck: Option<String> = row.get(7)?;
@@ -85,6 +100,16 @@ fn thread_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptMarginThread> {
             decided: row.get(10)?,
             decided_at: row.get(11)?,
             decided_revision: row.get(12)?,
+        }),
+        None => None,
+    };
+    let field: Option<String> = row.get(17)?;
+    let plan = match field {
+        Some(field) => Some(KeptMarginPlanSpot {
+            version: row.get::<_, Option<u32>>(15)?.unwrap_or_default(),
+            group: row.get(16)?,
+            field,
+            task: row.get(18)?,
         }),
         None => None,
     };
@@ -100,6 +125,7 @@ fn thread_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptMarginThread> {
         outcome: row.get(13)?,
         opened_at: row.get(14)?,
         messages: Vec::new(),
+        plan,
     })
 }
 
@@ -167,10 +193,11 @@ impl Store {
             let transaction = self.conn.transaction()?;
             for thread in threads {
                 let suggestion = thread.suggestion.as_ref();
+                let plan = thread.plan.as_ref();
                 transaction.execute(
                     &format!(
                         "INSERT OR REPLACE INTO margin_threads (session_id, {THREAD_COLUMNS})
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)"
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20)"
                     ),
                     params![
                         session,
@@ -189,6 +216,10 @@ impl Store {
                         suggestion.and_then(|one| one.decided_revision),
                         thread.outcome,
                         thread.opened_at,
+                        plan.map(|one| one.version),
+                        plan.and_then(|one| one.group.as_ref()),
+                        plan.map(|one| &one.field),
+                        plan.and_then(|one| one.task.as_ref()),
                     ],
                 )?;
                 transaction.execute("DELETE FROM margin_messages WHERE session_id = ?1 AND thread = ?2", params![session, thread.id])?;
