@@ -3402,7 +3402,7 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "plan-track",
         steps: &[
-            press_on("A plan waiting on him: its headline, what he will see, and a track of steps with his stops after them", "row", "Pause a Job from its row", "article", "Plan: Plan to approve"),
+            press_on("A plan waiting on him: its headline, what he will see, and a track of steps and stops, the sketch and the walk made for it as chips under their stops", "row", "Pause a Job from its row", "article", "Plan: Plan to approve"),
             step("A press on a step opens what it gives, its tasks and who takes them", Verb::Press, "button", "Pause and Resume on the row"),
             step("A press on a stop opens what he will look at", Verb::Press, "button", "Walk: Pause and Resume on the row"),
             press_on("Once approved the card folds to one line: the step it is at, and a press opens the Plan tab", "row", "Pause a Job, under way", "button", "Open plan"),
@@ -3413,6 +3413,7 @@ pub static WALKS: &[Walk] = &[
             step("Its Plan tab", Verb::Open("button", "Open plan"), "listitem", "Landed on main"),
             press_on("A second version waits on him: the whole track again, with an added task marked by a plus and every row it left alone dimmed", "row", "Pause a Job, second plan", "article", "Plan: Plan to approve"),
             step("Up the track, the renamed task marked with a pencil and the removed one struck", Verb::Wheel("region", "Thread", -420), "button", "Pause and Resume on the row"),
+            step("Review all opens the sheet on the same plan: the track, its chips and the card's three answers", Verb::Open("button", "Review all"), "dialog", "Review"),
         ],
     },
     Walk {

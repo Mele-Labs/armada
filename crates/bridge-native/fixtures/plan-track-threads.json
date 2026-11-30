@@ -51,6 +51,17 @@
        "text": "mcp__armada-fleet__record_plan"
       }
      ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-1-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
     }
    ]
   },
@@ -100,6 +111,17 @@
        "text": "mcp__armada-fleet__record_plan"
       }
      ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-2-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
     },
     {
      "kind": "plan",
@@ -270,6 +292,17 @@
        "text": "mcp__armada-fleet__record_plan"
       }
      ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-5-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
     }
    ]
   }

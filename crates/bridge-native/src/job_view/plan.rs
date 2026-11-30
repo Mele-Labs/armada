@@ -310,7 +310,7 @@ impl JobView {
 
     /// Approve, Suggest and Not yet (B2.7), with the box a suggestion is typed in, and the Judge's press at the end.
     #[allow(clippy::too_many_arguments)]
-    fn plan_answers(
+    pub(super) fn plan_answers(
         &self,
         ix: usize,
         key: &str,

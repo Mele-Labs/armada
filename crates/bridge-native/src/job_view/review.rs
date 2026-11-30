@@ -2299,6 +2299,9 @@ impl JobView {
                     .child(self.review_button(look, "review-cancel", "Cancel".into(), Tone::Ghost, None, Some("Esc"), &focus.cancel, true, Self::review_cancel_changes, cx))
                     .child(self.review_button(look, "review-send", said, Tone::Primary, Some("\u{2318}\u{21b5}"), None, &focus.send, !empty, Self::review_send_changes, cx)),
             )
+        } else if let Some(answers) = self.sheet_plan_answers(item, look, cx) {
+            // A plan is answered as its card answers it: Approve, Suggest and Not yet, and the Judge's press.
+            bar.child(answers)
         } else {
             let (label, ready) = self.review_primary_label(item, ask, cx);
             let second = self.review_offers_second(item, ask, cx);
@@ -2318,6 +2321,16 @@ impl JobView {
     fn sheet_plan(&self, item: &Item, cx: &gpui::App) -> Option<(String, u32)> {
         let card = self.thread(&item.job, cx)?.head.plan.as_ref().filter(|_| item.kind == Kind::Plan)?;
         self.record(&item.job, cx)?.plan.as_ref().filter(|plan| plan.version == card.version).map(|plan| (card.id.clone(), plan.version))
+    }
+
+    /// The plan card's own answers, drawn in the bar for a plan the sheet puts to him. Approve is the sheet's own, so it advances to
+    /// the next ask as every answer here does.
+    fn sheet_plan_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (key, version) = self.sheet_plan(item, cx)?;
+        let page = self.pages.get(item.job.as_str())?;
+        let record = self.record(&item.job, cx)?;
+        let (reading, earlier) = plan_readings(record, version);
+        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), reading, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), cx))
     }
 
     /// The Judge's press at the bar's end, on a plan: its box opens over the bar, and Read the notes goes to them in the body.
@@ -2347,13 +2360,8 @@ impl JobView {
                     // The Judge's notes stand where the thread's card pinned them, as the plan is answered here alone.
                     Some((card, record, plan)) => {
                         let pinned = Pinned::of_plan(SHEET, &card.id, record, plan);
-                        // A plan being revised keeps the card's body, which marks what changed; else the sheet's own reading.
-                        if plan.version >= 2 && plan.changes.as_ref().is_some_and(|changes| !changes.is_empty()) {
-                            div().w_full().child(self.plan_body(SHEET, &card.id, plan, &pinned, page, look, cx)).into_any_element()
-                        } else {
-                            // Its own key, so its sketches' width is not the thread's drawing of the same plan (it flickered).
-                            self.review_plan(&format!("{}@sheet", card.id), plan, &pinned, page, look, cx)
-                        }
+                        // The card's own body: the headline, what he will see and the track, each row opening as it does there.
+                        div().w_full().child(self.plan_body(SHEET, &card.id, plan, &pinned, page, look, cx)).into_any_element()
                     }
                     None => self.review_skeleton(look),
                 }
@@ -2415,63 +2423,6 @@ impl JobView {
             "Operator",
         )
         .into_any_element()
-    }
-
-    /// A plan as the sheet reads it: its summary, then each group straight under it, its title, its tasks' marks and what it
-    /// gives. Where a group's work lands and who does it are the thread card's to show. The Judge's notes on the whole plan
-    /// stand under its summary, and those on a group or a task under what the group gives.
-    #[allow(clippy::too_many_arguments)]
-    fn review_plan(&self, key: &str, plan: &ipc::SessionPlan, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let groups = plan.groups.iter().map(|group| {
-            let marks = group.tasks.iter().map(|task| {
-                let (icon, ink, said) = super::plan::task_look(task.state);
-                div().id(SharedString::from(format!("review-task:{}", task.id))).flex_none().child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said))
-            });
-            let gives = group.gives.clone().filter(|gives| !gives.trim().is_empty() && gives.trim() != group.title.trim());
-            labelled(
-                div()
-                    .id(SharedString::from(format!("review-group:{}", group.id)))
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(look.length(token::TEXT_SM))
-                                    .line_height(look.length(token::LEADING_SM))
-                                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                                    .text_color(look.color(token::FG_DEFAULT))
-                                    .child(SharedString::from(group.title.clone())),
-                            )
-                            .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks)),
-                    )
-                    .children(gives.map(|gives| {
-                        div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(gives))
-                    }))
-                    .children(self.group_findings(pinned, group, page, look, cx))
-                    .children(self.plan_sketches(key, plan, Some((&group.id, &group.title)), page, look, cx)),
-                Role::ListItem,
-                group.title.clone(),
-            )
-        });
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_4))
-            .children(Some(plan.summary.trim()).filter(|summary| !summary.is_empty()).map(|summary| {
-                div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(summary.to_string()))
-            }))
-            .children(self.plan_sketches(key, plan, None, page, look, cx))
-            .children(self.plan_notes(pinned, page, look, cx))
-            .child(labelled(div().id("review-plan-groups").flex().flex_col().gap(look.length(token::SPACE_4)).children(groups), Role::List, "Groups"))
-            .into_any_element()
     }
 
     /// A question's options as rows to choose among, each with what choosing it means, and its number for the key.

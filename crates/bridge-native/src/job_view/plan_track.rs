@@ -7,11 +7,12 @@
 
 use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
 use gpui::{point, px};
-use ipc::{PlanChanges, PlanGate, PlanTaskState, SessionPlan, SessionPlanGroup};
+use ipc::{PlanChanges, PlanGate, PlanTaskState, SessionPlan, SessionPlanGroup, SessionRow, ThreadItem};
 
 use std::rc::Rc;
 
 use super::plan::task_look;
+use super::plan_sketches::drawn_at;
 use super::rows::{glyph, mono, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
@@ -95,6 +96,20 @@ pub(super) enum Tests {
     Running,
     Passed,
     Failed,
+}
+
+/// A thing made for a stop, and what a press on it opens.
+struct Made {
+    glyph: &'static str,
+    title: String,
+    name: String,
+    said: &'static str,
+    opens: Opens,
+}
+
+enum Opens {
+    Sketch(String),
+    Walk(String),
 }
 
 /// One row of the track.
@@ -567,7 +582,7 @@ impl JobView {
         let flip = hooks.flip.clone();
         let key = id.clone();
         let named = format!("{}: {}", kind.word(), group.title);
-        let looks = if before { Some(group.sketches.iter().map(|sketch| sketch.title.as_str()).collect::<Vec<_>>().join(", ")) } else { group.look.clone() };
+        let looks = if before { None } else { group.look.clone() };
         let row = if looks.is_some() { labelled(pressed(row, look, cx, move |this, cx| flip(this, &key, cx)), Role::Button, named) } else { labelled(row, Role::ListItem, named) };
         let body = looks.filter(|_| open).map(|words| {
             div()
@@ -579,7 +594,95 @@ impl JobView {
                 .text_color(look.color(token::FG_MUTED))
                 .child(SharedString::from(words))
         });
-        div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).into_any_element()
+        let made = self.made_chips(track, group, kind, before, &id, look, cx);
+        div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).children(made).into_any_element()
+    }
+
+    /// What was made for a stop, as small chips under its row: each sketch a group names, or each walk shown for it. A press opens
+    /// the thing in the Job. A stop with nothing made yet has none, and stays one line.
+    #[allow(clippy::too_many_arguments)]
+    fn made_chips(&self, track: &Track<'_>, group: &SessionPlanGroup, kind: StopKind, before: bool, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let job = self.shown.clone()?;
+        // Only the plan this Job holds: the sheet draws other Jobs' plans too, whose things this view does not hold.
+        self.record(&job, cx)?.plan.as_ref().filter(|plan| std::ptr::eq(*plan, track.plan))?;
+        let mut made: Vec<Made> = Vec::new();
+        if before && kind == StopKind::Sketch {
+            let first = track.plan.groups.iter().find(|one| !one.sketches.is_empty()).is_some_and(|one| one.id == group.id);
+            let named = drawn_at(track.plan, Some(&group.id)).into_iter().chain(drawn_at(track.plan, None).into_iter().filter(|_| first));
+            made.extend(named.map(|sketch| Made { glyph: "pencil", title: sketch.title.clone(), name: format!("Open sketch: {}", sketch.title), said: "Open the sketch", opens: Opens::Sketch(sketch.id.clone()) }));
+        } else if !before && kind == StopKind::Walk {
+            for row in self.thread_rows(&job, cx) {
+                let SessionRow::Window { url, title, group: Some(of), .. } = row else { continue };
+                if of != group.id {
+                    continue;
+                }
+                let one = Made { glyph: "circle-play", name: format!("Open walk: {title}"), title, said: "Open the walk", opens: Opens::Walk(url.clone()) };
+                match made.iter_mut().find(|held| matches!(&held.opens, Opens::Walk(other) if *other == url)) {
+                    Some(held) => *held = one,
+                    None => made.push(one),
+                }
+            }
+        }
+        if made.is_empty() {
+            return None;
+        }
+        let chips = made.into_iter().enumerate().map(|(at, one)| {
+            let opens = one.opens;
+            let act = Rc::new(move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| match &opens {
+                Opens::Sketch(sketch) => {
+                    let card = this.shown.clone().and_then(|job| {
+                        this.thread(&job, cx).and_then(|held| {
+                            held.items.iter().rev().find_map(|item| match item {
+                                ThreadItem::Sketch(card) if card.sketch == *sketch => Some(card.id.clone()),
+                                _ => None,
+                            })
+                        })
+                    });
+                    if let Some(card) = card {
+                        if this.review_open() {
+                            this.close_review(window, cx);
+                        }
+                        this.read_sketch(&card, &card, window, cx);
+                    }
+                }
+                Opens::Walk(url) => {
+                    if this.review_open() {
+                        this.close_review(window, cx);
+                    }
+                    this.press_walk(url, window, cx);
+                }
+            });
+            let by_key = act.clone();
+            let chip = div()
+                .id(SharedString::from(format!("{id}:made:{at}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_2))
+                .py(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_MD))
+                .text_size(look.length(token::TEXT_2XS))
+                .line_height(look.length(token::LEADING_2XS))
+                .text_color(look.color(token::FG_MUTED))
+                .focusable()
+                .tab_stop(true)
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .focus_visible(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+                .tooltip(tip(one.said))
+                .child(glyph(look, one.glyph, Size::Small, look.color(token::FG_SUBTLE)))
+                .child(div().min_w_0().child(SharedString::from(one.title)))
+                .on_click(cx.listener(move |this, _, window, cx| act(this, window, cx)))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window: &mut Window, cx| {
+                    let key = &event.keystroke;
+                    if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                        cx.stop_propagation();
+                        by_key(this, window, cx);
+                    }
+                }));
+            labelled(chip, Role::Button, one.name).into_any_element()
+        });
+        Some(div().flex().flex_wrap().gap(look.length(token::SPACE_1)).pl(text_start(look)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_1)).children(chips).into_any_element())
     }
 
     /// The small shield row after a group whose gate is the tests going green.
