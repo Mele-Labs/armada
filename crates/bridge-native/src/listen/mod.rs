@@ -163,7 +163,7 @@ fn name_of(record: &SessionRecord) -> String {
 /// Whether an item is a question the agent put to him: words, with or without choices, and not a walk,
 /// a command or a pull request to open.
 fn is_question(item: &WaitingItem) -> bool {
-    matches!(item.source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::WindowAsk)
+    matches!(item.source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::WindowAsk)
         && item.steps.is_empty()
         && !item.text.trim().is_empty()
         && !matches!(item.act.as_ref().map(|act| act.kind), Some(WaitingActKind::Walk | WaitingActKind::Run | WaitingActKind::ApprovePr))

@@ -32,6 +32,10 @@ Only the act says it; the item's words are never read for a Mac.
 Fleet refuses a name that is neither this Mac nor a paired one (`fleet.session_waiting_mac`), naming the Macs it knows.
 **It refuses an item that repeats a question that lapsed** (`fleet.session_waiting_asked`): a question nobody answered inside the hold, or one kept for a walk, stays in his Needs you whole and his answer comes to the agent as a message.
 The reply to a timed-out question says so, and tells the agent not to ask it again or list it; one that does anyway is refused when its option labels are the question's or its text is the question's, and an item kept before the rule is left off every read while the question stands (`lapsed_asks.rs`).
+**Fleet lists each question that lapsed as a `lapsed_ask` item**, `lapsed:<ask row>#<n>`, read from the thread's ask rows on every read and never kept, with the ask's options.
+So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
+On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
+`answer_waiting` sends the Job `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends, and that line clears the question it names and no other.
 **Where he answers by buttons it refuses a question with no options, or more than four** (`fleet.session_waiting_options`), naming the item and telling the agent to ask it with two to four options, its pick first and a cost on each.
 A question is an item with no `approves`, no `steps` and no act but `answer`; a run, a pull request, a message and a procedure need no options (`ways_checking.rs`).
 **It refuses an item that asks and is not worded as a question** (`fleet.session_waiting_question`), naming the item (the owner, 19 Nov 2026).
@@ -154,6 +158,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 |---|---|---|
 | `agent` | by act: to do unless it asks or runs | reason |
 | `ask_card` | questions | none: its card answers it |
+| `lapsed_ask` | questions | none: answered, and his answer is a message to the Job |
 | `walk` | walks | plain |
 | `permission` | questions | none: its card answers it |
 | `window_ask` | questions | none: its card answers it |
@@ -298,6 +303,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `document` | Needs you, and Ready for you when it is only to read (`read:<path>`) |
 | `replied` | Needs you, and Ready for you when it names a pull request to open |
 | `ask_card` | Needs you |
+| `lapsed_ask` | Needs you |
 | `permission` | Needs you |
 | `window_ask` | Needs you |
 | `browser_ask` | Needs you |

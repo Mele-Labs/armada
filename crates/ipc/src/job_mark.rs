@@ -92,6 +92,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         WaitingSource::Replied => OwedKind::Needs,
         WaitingSource::Done => OwedKind::Neither,
         WaitingSource::AskCard
+        | WaitingSource::LapsedAsk
         | WaitingSource::Permission
         | WaitingSource::WindowAsk
         | WaitingSource::Draft

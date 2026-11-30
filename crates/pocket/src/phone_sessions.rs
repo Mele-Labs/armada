@@ -207,7 +207,7 @@ fn owes_of(item: &WaitingItem) -> Option<PhoneOwes> {
         },
         OwedKind::Needs => match item.source {
             _ if act == Some(WaitingActKind::Run) => Some(PhoneOwes::Run),
-            WaitingSource::AskCard | WaitingSource::WindowAsk | WaitingSource::BrowserAsk => Some(PhoneOwes::Answer),
+            WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::WindowAsk | WaitingSource::BrowserAsk => Some(PhoneOwes::Answer),
             WaitingSource::Agent if act == Some(WaitingActKind::Answer) => Some(PhoneOwes::Answer),
             WaitingSource::Permission | WaitingSource::Plan | WaitingSource::Draft | WaitingSource::Sketch | WaitingSource::Document => {
                 Some(PhoneOwes::Approve)
