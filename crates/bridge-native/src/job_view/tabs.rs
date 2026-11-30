@@ -39,6 +39,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("issues", "Issues", "ticket"),
     ("jobs", "Jobs", "link"),
     ("children", "Child Jobs", "git-branch"),
+    (super::sub_project_tab::KIND, super::sub_project_tab::WORD, super::sub_project_tab::GLYPH),
     ("ledger", "Ledger", "files"),
     ("files", "Files", "folder-tree"),
     (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),

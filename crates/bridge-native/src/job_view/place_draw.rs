@@ -376,6 +376,7 @@ impl JobView {
             "browser" => "Browser".into(),
             "loadout" => "Loadout".into(),
             "tokens" => "Tokens".into(),
+            super::sub_project_tab::KIND => super::sub_project_tab::WORD.into(),
             super::graph_card::KIND => "Graphs".into(),
             super::feature_tab::KIND => tab.label.clone().unwrap_or_default().into(),
             crate::api_client::KIND => crate::api_client::NAME.into(),
@@ -422,6 +423,7 @@ impl JobView {
             }
             "loadout" | super::loadout_tab::ITEM_KIND => self.loadout_body(&id, tab, cx),
             "tokens" => self.tokens_body(&id, tab, cx),
+            super::sub_project_tab::KIND => Some(scrolled(format!("pane-body:{}", tab.id), self.pane_sub_project(&id, look, cx))),
             super::graph_card::KIND => self.graphs_body(&id, tab, cx),
             super::feature_tab::KIND => self.feature_body(&id, tab, window, cx),
             crate::api_client::KIND => self.api_client_body(&id, tab, window, cx),
@@ -574,6 +576,7 @@ impl JobView {
             "browser" => ("globe", format!("Job column: {word}")),
             "loadout" => ("layers", format!("Job column: {word}")),
             "tokens" => ("chart-column", format!("Job column: {word}")),
+            super::sub_project_tab::KIND => (super::sub_project_tab::GLYPH, format!("Job column: {word}")),
             super::graph_card::KIND => ("chart-line", format!("Job column: {word}")),
             super::feature_tab::KIND => ("puzzle", format!("Job tab: {word}")),
             crate::api_client::KIND => ("arrow-right-left", format!("Job column: {word}")),

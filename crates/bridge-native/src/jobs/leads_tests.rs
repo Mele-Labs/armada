@@ -257,18 +257,35 @@ fn a_press_on_a_feature_heading_opens_its_board_where_a_job_opens(cx: &mut gpui:
 }
 
 #[gpui::test]
-fn a_press_on_a_sub_project_heading_opens_its_board_where_a_job_opens(cx: &mut gpui::TestAppContext) {
+fn a_press_on_a_sub_projects_head_opens_its_orchestrator_and_no_board(cx: &mut gpui::TestAppContext) {
     let (list, cx) = screen(cx);
-    list.update(cx, |list, cx| {
-        list.hold_libraries(leads().libraries, cx);
-        list.hold_subs(vec![sub("s1", "Librarian rollout", &["mock-01"], &["job-list-and-live-status"])], cx);
+    let mut led = sub("s1", "Librarian rollout", &["mock-01"], &[]);
+    led.orchestrator = Some(ipc::SessionId::carried("mock-09"));
+    list.update(cx, |list, cx| list.hold_subs(vec![led], cx));
+    cx.run_until_parked();
+    let at = cx
+        .update(|window, cx| {
+            window.draw(cx).clear(cx);
+            cx.default_global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Row, "Librarian rollout, Orchestrator").map(|one| one.bounds.center())
+        })
+        .expect("the head card is drawn");
+    cx.simulate_click(at, gpui::Modifiers::default());
+    cx.run_until_parked();
+    list.read_with(cx, |list, _| {
+        assert_eq!(list.opened_id().as_deref(), Some("mock-09"), "the orchestrator opens");
+        assert!(list.board().is_none(), "a sub project has no board");
     });
+}
+
+#[gpui::test]
+fn a_press_on_a_sub_project_heading_with_no_orchestrator_listed_opens_nothing(cx: &mut gpui::TestAppContext) {
+    let (list, cx) = screen(cx);
+    list.update(cx, |list, cx| list.hold_subs(vec![sub("s1", "Librarian rollout", &["mock-01"], &[])], cx));
+    let was = list.read_with(cx, |list, _| list.opened_id());
     let at = heading_at(cx, "Librarian rollout");
     cx.simulate_click(at, gpui::Modifiers::default());
     cx.run_until_parked();
-    let board = list.read_with(cx, |list, _| list.board()).expect("the board stands in the right column");
-    assert!(matches!(board.read_with(cx, |board, _| board.lead().clone()), leads::Lead::SubProject { id } if id == "s1"));
-    assert!(drawn_named(cx, Role::Button, "Ungroup"));
+    list.read_with(cx, |list, _| assert!(list.board().is_none() && list.opened_id() == was));
 }
 
 #[gpui::test]
@@ -403,25 +420,6 @@ fn a_board_whose_feature_is_gone_from_an_answered_library_says_so_in_one_line(cx
     assert!(!drawn_named(cx, Role::Image, "Loading"));
 }
 
-#[gpui::test]
-fn ungroup_on_a_sub_projects_board_takes_its_heading_away(cx: &mut gpui::TestAppContext) {
-    let (list, cx) = screen(cx);
-    list.update(cx, |list, cx| {
-        list.hold_libraries(leads().libraries, cx);
-        list.hold_subs(vec![sub("s1", "Librarian rollout", &["mock-01"], &["job-list-and-live-status"])], cx);
-    });
-    enter_on(&list, "lead:sub:s1", cx);
-    assert!(drawn_named(cx, Role::Region, "Librarian rollout"));
-    assert!(drawn_named(cx, Role::Button, "Ungroup"));
-    // Two rows, mock-01 he picked and mock-02 joined, then Ungroup.
-    cx.simulate_keystrokes("down down enter");
-    cx.run_until_parked();
-    list.read_with(cx, |list, _| {
-        assert!(list.leads.subs.is_empty() && list.board().is_none());
-        assert!(!list.lines.iter().any(|line| matches!(line, Line::Group(head) if head.name == "Librarian rollout")));
-    });
-}
-
 #[test]
 fn a_boards_row_says_what_its_job_waits_on_from_its_record() {
     let mut job = three().remove(0);
@@ -430,4 +428,11 @@ fn a_boards_row_says_what_its_job_waits_on_from_its_record() {
     assert_eq!(leads::holds(&job), "Pull request #812 in the merge queue");
     job.held_open_by = vec![ipc::HeldOpenBy::Watch { name: "the ask box reaching main".into() }];
     assert_eq!(leads::holds(&job), "Waits on its watch the ask box reaching main");
+}
+
+#[test]
+fn a_sub_projects_heading_is_the_first_line_of_its_goal() {
+    let mut two = sub("s1", "Librarian rollout", &[], &[]);
+    two.goal = "Librarian rollout\nEvery project reads it".into();
+    assert_eq!(leads::heading_of(&two).as_ref(), "Librarian rollout");
 }

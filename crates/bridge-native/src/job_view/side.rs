@@ -160,6 +160,10 @@ pub(super) struct SideState {
     pub(super) needs_chip: Option<super::column_bands::Pressed>,
     /// The step the Job was at when last seen here, which a move from opens the next step's tabs. None until seen.
     pub(super) stepped: Option<Option<u32>>,
+    /// Ungroup pressed on the Sub project tab and not answered yet.
+    pub(super) ungrouping: bool,
+    /// Fleet's words where it refused Ungroup.
+    pub(super) ungroup_refused: Option<SharedString>,
 }
 
 /// Where a group of an approved plan stands.

@@ -1154,8 +1154,8 @@ impl JobView {
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
                 }
-                // A sub project's Goal met? is its card, as its board draws it: the goal, what landed, Agree and Not yet.
-                if let Some(card) = (row.source == WaitingSource::GoalMet).then(|| self.goal_met_in_needs(id, row, look, cx)).flatten() {
+                // A sub project's Goal met? is a row of the family with the goal's lines under it, then Agree and Not yet.
+                if let Some(card) = (row.source == WaitingSource::GoalMet).then(|| self.goal_met_in_needs(id, &key, row, look, cx)).flatten() {
                     return card;
                 }
                 let command = match &row.act {
@@ -1184,16 +1184,45 @@ impl JobView {
         }
     }
 
-    /// The Goal met? card for a row of Fleet's, from the item the Job's record holds: its options pressed answer it.
-    fn goal_met_in_needs(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    /// Goal met? for a row of Fleet's, from the item the Job's record holds, drawn as every other item is: the row, which a press
+    /// opens as any answer's does, the goal's lines under it, then its options, Agree first and filled, each answering it.
+    fn goal_met_in_needs(&self, id: &SharedString, key: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let met = self.record(id, cx)?.waiting_for.iter().find(|item| item.id == row.id)?.goal_met.as_ref()?;
-        let landed: Vec<(u64, SharedString)> = met.landed.iter().map(|pull| (pull.number, pull.title.clone().into())).collect();
+        let (act, item, open) = (row.act.clone(), row.id.clone(), key.to_string());
+        let line = filled(look, div().id(SharedString::from(format!("needs-row:{key}"))))
+            .children(crate::jobs::goal_met::head(look, &format!("goal-met:{}", row.id), met))
+            .tab_index(0)
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .on_click(cx.listener(move |this, _, window, cx| this.press_row(&open, &item, &act, window, cx)));
         let answers = row_options(row).iter().enumerate().map(|(at, option)| {
-            let (item, word) = (row.id.clone(), SharedString::from(option.label.clone()));
-            labelled(press(format!("goal-answer:{}:{at}", row.id), word.clone(), None, None, Weight::Plain, look).on_click(cx.listener(move |this, _, window, cx| this.answer_row(&item, at, window, cx))), Role::Button, word)
+            let (item, by_key, word) = (row.id.clone(), row.id.clone(), SharedString::from(option.label.clone()));
+            let weight = if at == 0 { Weight::JobPick } else { Weight::Plain };
+            let button = press(format!("goal-answer:{}:{at}", row.id), word.clone(), None, None, weight, look)
+                .on_click(cx.listener(move |this, _, window, cx| this.answer_row(&item, at, window, cx)))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    let key = &event.keystroke;
+                    if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                        cx.stop_propagation();
+                        this.answer_row(&by_key, at, window, cx);
+                    }
+                }));
+            labelled(button, Role::Button, word)
         });
-        let answers = div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(answers);
-        Some(crate::jobs::goal_met::card(look, "needs-goal-met", &met.goal.clone().into(), &landed, answers))
+        Some(
+            labelled(
+                div()
+                    .id(SharedString::from(format!("goal-met:{}", row.id)))
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_1))
+                    .child(labelled(line, Role::Button, format!("Open {}", row.text)))
+                    .children(crate::jobs::goal_met::lines(look, &format!("goal-met:{}", row.id), met))
+                    .child(div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(answers)),
+                Role::Group,
+                "Goal met?",
+            )
+            .into_any_element(),
+        )
     }
 
     /// What a press on a row does, as Fleet's `act` says.

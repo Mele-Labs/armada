@@ -95,6 +95,8 @@ impl JobView {
                 let started = !self.children_of(&id, cx).is_empty();
                 self.offer_children(&id, started, cx);
             }
+            // An orchestrator opens on its Sub project tab, once.
+            self.offer_sub_project_tab(&id, cx);
             let seen = self.pages.get(&id).and_then(|page| page.side.stepped);
             if seen == Some(step) {
                 continue;

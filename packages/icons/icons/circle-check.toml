@@ -26,3 +26,10 @@
     size = "14px"
     status = "Proposed"
     notes = "Proposed 10 Nov 2026 for the native walk `operator-page`, for the owner to rule on. Fleet serves the state on `operator_page`'s `mains`. Tooltip `armada main is green`."
+
+[[icons.circle-check.usage]]
+  means = "Goal met?, a sub project's orchestrator asking whether the goal is met, on its row in the orchestrator's Needs you"
+  group = "Jobs list"
+  size = "16px"
+  status = "Proposed"
+  notes = "Proposed 30 Nov 2026 for the walk `sub-project-goal`, after the owner asked Goal met? to look like every other Needs you item. Amber, in --status-awaiting-review. Tooltip `Waits on you: Goal met?`."

@@ -438,7 +438,10 @@ pub const SUB_PROJECT_GOAL: &str = "sub-project-goal";
 
 /// The walk's sub project: its id, its goal, its orchestrator and the two Jobs he picked.
 const SUB_ID: &str = "mock-sub-goal";
+/// The goal's first line, which names it.
 pub const SUB_GOAL: &str = "Bridge draws its thread rows from Fleet";
+/// The goal, a line each.
+const SUB_LINES: [&str; 3] = [SUB_GOAL, "Fleet works out each row's state", "The phone reads the same rows"];
 /// What VoiceOver and a walk call the sub project's head card: its goal, then Orchestrator.
 pub const SUB_HEAD: &str = "Bridge draws its thread rows from Fleet, Orchestrator";
 const SUB_ORCHESTRATOR: &str = "mock-04";
@@ -454,7 +457,7 @@ pub fn sub_projects() -> Vec<ipc::SubProject> {
         id: SUB_ID.into(),
         project: String::new(),
         name: SUB_GOAL.into(),
-        goal: SUB_GOAL.into(),
+        goal: SUB_LINES.join("\n"),
         jobs: SUB_JOBS.iter().map(|id| ipc::SessionId::carried(*id)).collect(),
         features: Vec::new(),
         orchestrator: Some(ipc::SessionId::carried(SUB_ORCHESTRATOR)),
@@ -463,14 +466,35 @@ pub fn sub_projects() -> Vec<ipc::SubProject> {
     }]
 }
 
-/// The orchestrator titled with the goal, as Fleet titles it, and asking Goal met? with the two pull requests that landed.
+/// The orchestrator titled with the goal, as Fleet titles it, and asking Goal met? with the three pull requests that landed:
+/// two met a line each, one met none, and the last line has none named.
 fn orchestrated(sessions: &mut [SessionRecord]) -> Result<(), String> {
     let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == SUB_ORCHESTRATOR) else { return Ok(()) };
     one.title = Some(SUB_GOAL.into());
     let wire = format!(
-        r#"{{"id":"goal_met:{SUB_ID}","text":"Goal met?","since":"2026-11-27T16:40:00Z","source":"goal_met","act":{{"kind":"answer","target":"goal_met:{SUB_ID}"}},"options":[{{"label":"Agree"}},{{"label":"Not yet"}}],"goal_met":{{"sub_project":"{SUB_ID}","goal":"{SUB_GOAL}","landed":[{{"number":4102,"title":"Work out thread rows in Fleet"}},{{"number":4111,"title":"Draw thread rows from Fleet's view"}}]}}}}"#
+        r#"{{"id":"goal_met:{SUB_ID}","text":"Goal met?","since":"2026-11-27T16:40:00Z","source":"goal_met","act":{{"kind":"answer","target":"goal_met:{SUB_ID}"}},"options":[{{"label":"Agree"}},{{"label":"Not yet"}}]}}"#
     );
-    one.waiting_for.insert(0, ipc::decode::<WaitingItem>("goal met item", wire.as_bytes()).map_err(|why| why.to_string())?);
+    let mut item = ipc::decode::<WaitingItem>("goal met item", wire.as_bytes()).map_err(|why| why.to_string())?;
+    let pull = |number: u64, title: &str| ipc::LandedPull { number, title: title.into() };
+    let line = |text: &str, pulls: &[u64]| ipc::GoalLine { text: text.into(), pulls: pulls.to_vec() };
+    item.goal_met = Some(ipc::GoalMet {
+        sub_project: SUB_ID.into(),
+        goal: SUB_LINES.join("\n"),
+        landed: vec![pull(4102, "Work out thread rows in Fleet"), pull(4111, "Draw thread rows from Fleet's view"), pull(4120, "Keep thread row widths in the store")],
+        lines: vec![line(SUB_LINES[0], &[4111]), line(SUB_LINES[1], &[4102]), line(SUB_LINES[2], &[])],
+    });
+    one.waiting_for.insert(0, item);
+    // It started the two Jobs he picked, so its Sub project tab lists them.
+    let at = ipc::Instant::carried("2026-11-27T09:12:00.000Z");
+    one.attachments.extend(SUB_JOBS.iter().map(|job| ipc::Attachment {
+        kind: "started_to".into(),
+        manifest_id: None,
+        target: job.to_string(),
+        state: ipc::AttachmentState::Standing,
+        detail: Default::default(),
+        since: at.clone(),
+        changed_at: at.clone(),
+    }));
     one.mark = Some(ipc::JobMark { state: ipc::JobState::Waiting, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
     Ok(())
 }

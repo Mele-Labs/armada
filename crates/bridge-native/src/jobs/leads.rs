@@ -15,12 +15,12 @@ pub(crate) enum Lead {
     Area,
     /// The Jobs no feature holds, last.
     NoFeature,
-    /// A sub project, by its id: a press opens its board.
+    /// A sub project, by its id: a press opens its orchestrator.
     SubProject { id: String },
 }
 
 impl Lead {
-    /// The id the keys carry while they are on a heading that opens a board, which no Job's id can be.
+    /// The id the keys carry while they are on a heading that opens something, which no Job's id can be.
     pub(super) fn stop(&self) -> Option<SharedString> {
         match self {
             Lead::Feature { project, slug } => Some(format!("lead:feature:{project}/{slug}").into()),
@@ -104,12 +104,6 @@ impl Leads {
         }
         out
     }
-
-    /// The titles of a sub project's features, as its library names them now, else as a Job writing to one names it.
-    pub(super) fn feature_titles(&self, sub: &ipc::SubProject, jobs: &[SessionRecord]) -> Vec<String> {
-        let written = |slug: &str| jobs.iter().flat_map(|job| &job.features).find(|feature| feature.project == sub.project && feature.slug == slug).map(|feature| feature.title.clone());
-        sub.features.iter().filter_map(|slug| self.feature(&sub.project, slug).map(|(feature, _)| feature.title.clone()).or_else(|| written(slug))).collect()
-    }
 }
 
 /// A sub project's orchestrator among `listed`, where Fleet started one and it is listed.
@@ -118,23 +112,14 @@ pub(super) fn orchestrator_of<'a>(sub: &ipc::SubProject, listed: &[&'a SessionRe
     listed.iter().copied().find(|job| job.id == *id)
 }
 
-/// A sub project's heading: his goal, else its name where it was kept before goals had words of their own.
+/// A sub project's heading: his goal's first line, else its name where it was kept before goals had words of their own.
 pub(super) fn heading_of(sub: &ipc::SubProject) -> SharedString {
-    if sub.goal.trim().is_empty() { sub.name.clone() } else { sub.goal.clone() }.into()
+    if sub.goal.trim().is_empty() { sub.name.clone() } else { name_of(&sub.goal) }.into()
 }
 
 /// What a sub project is called: his goal's first line. There is no name box, so the goal names it.
-fn name_of(goal: &str) -> String {
+pub(crate) fn name_of(goal: &str) -> String {
     goal.trim().lines().next().unwrap_or_default().trim().to_string()
-}
-
-/// The Goal met? item a sub project's orchestrator holds now, with what it carries, where it holds one.
-pub(super) fn goal_met_of<'a>(sub: &ipc::SubProject, jobs: &'a [SessionRecord]) -> Option<(&'a SessionRecord, &'a ipc::WaitingItem, &'a ipc::GoalMet)> {
-    let orchestrator = jobs.iter().find(|job| sub.orchestrator.as_ref() == Some(&job.id))?;
-    orchestrator.waiting_for.iter().find_map(|item| {
-        let met = item.goal_met.as_ref().filter(|met| item.source == WaitingSource::GoalMet && met.sub_project == sub.id)?;
-        Some((orchestrator, item, met))
-    })
 }
 
 /// Whether a sub project's orchestrator asks him Goal met? now.
@@ -268,9 +253,9 @@ impl JobsList {
             .when(focused, |line| line.bg(hovered))
             .child(mark)
             .child(div().min_w_0().truncate().child(name.clone()));
-        // A feature's or a sub project's heading opens its board.
+        // A feature's heading opens its board, and a sub project's its orchestrator.
         let line = match lead {
-            Some(lead) => line.cursor_pointer().hover(move |style| style.bg(hovered)).on_click(cx.listener(move |this, _, window, cx| this.open_board(lead.clone(), window, cx))),
+            Some(lead) => line.cursor_pointer().hover(move |style| style.bg(hovered)).on_click(cx.listener(move |this, _, window, cx| this.open_lead(lead.clone(), window, cx))),
             None => line,
         };
         labelled(line, Role::Heading, name).into_any_element()
@@ -278,7 +263,7 @@ impl JobsList {
 
     /// A sub project's head where its orchestrator is listed: a card in the accent's tint with a hairline all round. The tower
     /// and his goal; Orchestrator and what it is doing; its state, and Goal met? in amber while it asks. The keys reach it as a
-    /// row, ↵ opens the orchestrator and a right press opens its menu; a press opens the sub project's board.
+    /// row: a press or ↵ opens the orchestrator, and a right press opens its menu.
     pub(super) fn render_head(&self, at: usize, row: &Row, heads: &Heads, cx: &mut Context<Self>) -> gpui::AnyElement {
         let look = cx.look();
         let tip = crate::titlebar::parts::tip;
@@ -326,7 +311,6 @@ impl JobsList {
         let store = Rc::clone(&self.bounds);
         let kept = row.id.clone();
         let (pressed, menu_on) = (row.id.clone(), row.id.clone());
-        let lead = Lead::SubProject { id: heads.sub.clone() };
         let ground = look.color(if lit { token::ACCENT_MUTED } else { token::ACCENT_FAINT });
         let hovered = look.color(token::ACCENT_MUTED);
         let card = div()
@@ -373,7 +357,7 @@ impl JobsList {
                 this.focused = Some(pressed.clone());
                 window.focus(&this.focus, cx);
                 let keys = event.modifiers();
-                // ⌘ and ⇧ pick, as on a row; a plain press opens the board, as the heading's did.
+                // ⌘ and ⇧ pick, as on a row; a plain press opens the orchestrator.
                 if keys.platform {
                     this.toggle_selected(&pressed, cx);
                 } else if keys.shift {
@@ -381,7 +365,7 @@ impl JobsList {
                 } else {
                     this.clear_selection(cx);
                     this.anchor = Some(pressed.clone());
-                    this.open_board(lead.clone(), window, cx);
+                    this.open(pressed.clone(), cx);
                 }
                 cx.notify();
             }));
@@ -521,32 +505,6 @@ impl JobsList {
         })
     }
 
-    /// Agree (choice 0) or Not yet (1) on a sub project's Goal met? card: `answer_waiting` on its orchestrator's item. Agree folds
-    /// the sub project away at once. A refusal comes back in Fleet's words. On mock data the list settles it itself.
-    pub(crate) fn answer_goal(&mut self, sub: &str, job: &str, item: &str, choice: u32, cx: &mut Context<Self>) -> Task<Result<(), String>> {
-        if self.fleet.is_none() {
-            self.goal_answered(sub, job, item, choice, cx);
-            return Task::ready(Ok(()));
-        }
-        let Some(port) = self.port(cx) else { return Task::ready(Err("Fleet is not connected".into())) };
-        let answer = ipc::AnswerWaiting { session_id: ipc::SessionId::carried(job), item_id: item.to_string(), choice: Some(choice), text: None, mode: None, fixed: None, extras: Default::default() };
-        let body = crate::settings::wire::body(&answer);
-        let sent = cx.background_executor().spawn(async move {
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-            runtime.block_on(crate::transport::post(port, ANSWER, body))
-        });
-        let (sub, job, item) = (sub.to_string(), job.to_string(), item.to_string());
-        cx.spawn(async move |this, cx| {
-            match sent.await {
-                Ok((status, _)) if (200..300).contains(&status) => {}
-                Ok((status, bytes)) => return Err(crate::refusal::Refusal::read("POST", ANSWER, status, &bytes).to_string()),
-                Err(why) => return Err(why),
-            }
-            let _ = this.update(cx, |this, cx| this.goal_answered(&sub, &job, &item, choice, cx));
-            Ok(())
-        })
-    }
-
     /// A Goal met? answer taken: the card goes from the orchestrator's list, and on Agree the sub project folds away, ahead of
     /// Fleet's next word.
     pub(crate) fn goal_answered(&mut self, sub: &str, job: &str, item: &str, choice: u32, cx: &mut Context<Self>) {
@@ -557,7 +515,7 @@ impl JobsList {
             self.leads.subs.retain(|held| held.id != sub);
         }
         self.relist(cx);
-        // The board reads the orchestrator's items, which the lines do not carry.
+        // The orchestrator's Needs you reads its items, which the lines do not carry.
         cx.notify();
     }
 
@@ -576,6 +534,21 @@ impl JobsList {
             None => subs.push(sub),
         }
         self.hold_subs(subs, cx);
+    }
+}
+
+/// The open sub project a Job orchestrates, as its Sub project tab draws it.
+pub(crate) struct Led {
+    pub id: String,
+    /// His goal, a line each.
+    pub goal: String,
+}
+
+impl JobsList {
+    /// The open sub project `job` orchestrates, where it orchestrates one.
+    pub(crate) fn led_by(&self, job: &str) -> Option<Led> {
+        let sub = self.leads.subs.iter().find(|sub| sub.ended_at.is_none() && sub.orchestrator.as_ref().is_some_and(|one| one.as_str() == job))?;
+        Some(Led { id: sub.id.clone(), goal: sub.goal.clone() })
     }
 }
 
@@ -613,28 +586,33 @@ impl JobsList {
         })
     }
 
-    /// Where the keys stand for a heading: a sub project's head card, by its orchestrator's id, else the heading itself.
-    fn stop_of(&self, lead: &Lead) -> Option<SharedString> {
-        let card = self.lines.iter().find_map(|line| match (line, lead) {
-            (Line::Job(row), Lead::SubProject { id }) if row.orchestrator.as_ref().is_some_and(|heads| heads.sub == *id) => Some(row.id.clone()),
-            _ => None,
-        });
-        card.or_else(|| lead.stop())
-    }
-
-    /// The board standing in the right column, where no Job was opened since it opened.
+    /// A feature's board standing in the right column, where no Job was opened since it opened.
     pub(crate) fn board(&self) -> Option<Entity<board::LeadBoard>> {
         self.board.as_ref().filter(|(_, at)| *at == self.picks).map(|(board, _)| board.clone())
     }
 
-    /// Open a feature's or a sub project's board where a Job opens, with the keys on it and its heading under the list's keys.
-    pub(super) fn open_board(&mut self, lead: Lead, window: &mut Window, cx: &mut Context<Self>) {
-        self.focused = self.stop_of(&lead);
+    /// A heading pressed, or ↵ on it: a feature's opens its board, and a sub project's opens its orchestrator where Fleet started
+    /// one, its Sub project tab in front.
+    pub(super) fn open_lead(&mut self, lead: Lead, window: &mut Window, cx: &mut Context<Self>) {
+        match &lead {
+            Lead::Feature { .. } => self.open_board(lead, window, cx),
+            Lead::SubProject { id } => {
+                let orchestrator = self.leads.subs.iter().find(|sub| sub.id == *id).and_then(|sub| sub.orchestrator.as_ref());
+                if let Some(job) = orchestrator.filter(|job| self.jobs.iter().any(|one| one.id == **job)) {
+                    self.open(job.as_str().to_string().into(), cx);
+                }
+            }
+            Lead::Area | Lead::NoFeature => {}
+        }
+    }
+
+    /// Open a feature's board where a Job opens, with the keys on it and its heading under the list's keys.
+    fn open_board(&mut self, lead: Lead, window: &mut Window, cx: &mut Context<Self>) {
+        self.focused = lead.stop();
         self.card = None;
         let me = cx.entity();
         let title = self.lines.iter().find_map(|line| match line {
             Line::Group(head) if head.lead.as_ref() == Some(&lead) => Some(head.name.clone()),
-            Line::Job(row) => row.orchestrator.as_ref().filter(|heads| matches!(&lead, Lead::SubProject { id } if *id == heads.sub)).map(|heads| heads.goal.clone()),
             _ => None,
         });
         let board = cx.new(|cx| board::LeadBoard::new(&me, lead, title.unwrap_or_default(), cx));
@@ -645,7 +623,7 @@ impl JobsList {
         cx.notify();
     }
 
-    /// Esc on a board, or its sub project ungrouped: the board goes and the keys go back to the list.
+    /// Esc on a board: the board goes and the keys go back to the list.
     pub(super) fn close_board(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.board = None;
         window.focus(&self.focus, cx);
@@ -654,7 +632,7 @@ impl JobsList {
 
     /// Ungroup: Fleet drops the sub project and its heading leaves; its Jobs are untouched. A refusal comes back in Fleet's
     /// words. On mock data the list drops it itself.
-    pub(super) fn ungroup_sub_project(&mut self, id: &str, cx: &mut Context<Self>) -> Task<Result<(), String>> {
+    pub(crate) fn ungroup_sub_project(&mut self, id: &str, cx: &mut Context<Self>) -> Task<Result<(), String>> {
         if self.fleet.is_none() {
             let subs = self.leads.subs.iter().filter(|sub| sub.id != id).cloned().collect();
             self.hold_subs(subs, cx);
@@ -687,6 +665,3 @@ const UNGROUP: &str = "/sub_projects/ungroup";
 
 /// `turn_into_orchestrator`'s route.
 const ORCHESTRATOR: &str = "/sub_projects/orchestrator";
-
-/// `answer_waiting`'s route.
-const ANSWER: &str = "/sessions/waiting/answer";

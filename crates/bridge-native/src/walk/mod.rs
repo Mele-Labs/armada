@@ -2418,7 +2418,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "sub-project-goal",
-        title: "A sub project asks its goal, heads the list with its orchestrator, and asks Goal met? with what landed",
+        title: "A sub project asks its goal, heads the list with its orchestrator, opens it on its Sub project tab, and asks Goal met?",
         screen: Screen::Jobs,
         scenario: "sub-project-goal",
         steps: &sub_project_goal::STEPS,

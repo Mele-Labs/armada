@@ -497,6 +497,7 @@ impl JobView {
                 this.look_in(&job, leave_now, cx);
                 this.offer_artifacts(&job, cx);
                 this.offer_story_tab(&job, cx);
+                this.offer_sub_project_tab(&job, cx);
             });
         })
         .detach();

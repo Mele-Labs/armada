@@ -272,8 +272,6 @@ struct Row {
 /// What a sub project's head card draws beyond its orchestrator's row.
 #[derive(Clone, Debug, PartialEq)]
 struct Heads {
-    /// The sub project, by id: a press on the card opens its board.
-    sub: String,
     /// His goal, the card's first line.
     goal: SharedString,
     /// The orchestrator asks him Goal met? now.
@@ -1094,7 +1092,7 @@ fn lines_led(
                     // The Goal met? chip says what it asks, so the card's second line says what it is doing.
                     row.now = leads::doing_of(job).map(Into::into);
                 }
-                row.orchestrator = Some(Heads { sub: sub.id.clone(), goal: leads::heading_of(sub), asks });
+                row.orchestrator = Some(Heads { goal: leads::heading_of(sub), asks });
                 lines.push(Line::Job(row));
             }
             None => lines.push(Line::Group(Head { name: leads::heading_of(sub), count: members.len(), stand: None, lead: Some(leads::Lead::SubProject { id: sub.id.clone() }) })),
@@ -1472,7 +1470,7 @@ pub struct JobsList {
     leads_read: Option<Task<()>>,
     /// The sheet that names a sub project, while it is open.
     naming: Option<(Entity<name_sheet::NameSheet>, Subscription)>,
-    /// A feature's or a sub project's board, with the picks as they stood when it opened: a Job opened since stands in its place.
+    /// A feature's board, with the picks as they stood when it opened: a Job opened since stands in its place.
     board: Option<(Entity<board::LeadBoard>, u64)>,
 }
 
@@ -2534,7 +2532,7 @@ impl JobsList {
             if let Some(idea) = self.focused_idea() {
                 crate::dispatch::start_queued(idea, cx);
             } else if let Some(lead) = self.focused_lead() {
-                self.open_board(lead, window, cx);
+                self.open_lead(lead, window, cx);
             } else if let Some((mac, open)) = self.focused_shelf() {
                 self.set_shelf(&mac, !open, cx);
             } else if self.focused.is_some() {
@@ -2919,11 +2917,6 @@ impl JobsList {
             entries.extend(Self::fold_entries(row_folded, all_unfold));
         }
         entries.extend(self.view.entries());
-        // A sub project's head card: ↵ opens its orchestrator, so its board is first here, the keys' way to it.
-        let board = row.orchestrator.as_ref().map(|heads| leads::Lead::SubProject { id: heads.sub.clone() });
-        if board.is_some() {
-            entries.splice(0..0, [Entry::Act { id: "board", label: "Open the board".into(), icon: Some("boxes"), danger: false }, Entry::Rule]);
-        }
         let menu = cx.new(|cx| Dropdown::new("Job", entries, at, Anchor::TopLeft, from_keys, cx).at_point(window, cx));
         let job = id.clone();
         let title = row.title.clone();
@@ -2957,11 +2950,6 @@ impl JobsList {
                 "orchestrate" => {
                     let job = job.clone();
                     cx.defer_in(window, move |this, window, cx| this.open_goal_sheet(job, window, cx));
-                }
-                "board" => {
-                    if let Some(lead) = board.clone() {
-                        cx.defer_in(window, move |this, window, cx| this.open_board(lead, window, cx));
-                    }
                 }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
@@ -4655,7 +4643,7 @@ impl Render for JobsScreen {
                                 .flex_1()
                                 .min_w_0()
                                 .child(match (self.list.read(cx).board(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
-                                    // A feature's or a sub project's board stands where a Job opens.
+                                    // A feature's board stands where a Job opens.
                                     (Some(board), _) => board.into_any_element(),
                                     (None, Some(page)) => self.home_area(page, cx),
                                     (None, None) => self.job_area(window, cx),

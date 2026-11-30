@@ -134,6 +134,7 @@ mod beside;
 mod column_bands;
 pub(crate) mod column_strip;
 mod children_tab;
+mod sub_project_tab;
 mod now_acts;
 mod pr_files;
 mod pr_notes;
