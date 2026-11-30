@@ -338,3 +338,68 @@ async fn a_slot_granted_to_an_idle_job_with_a_subagent_working_waits_for_it() {
     assert_eq!(resumes(&rig, &waiting).len(), 1);
     keeper.abort();
 }
+
+/// Idle between turns with a subagent working, on a rig whose quiet spell is far off.
+async fn idle_with_an_agent_working(rig: &Rig) -> SessionId {
+    let id = turn_running(rig).await;
+    agent_started(rig, &id).await;
+    rig.stand_in.finishes(0, "started it");
+    idle(rig, &id).await;
+    id
+}
+
+fn restart_owed(rig: &Rig, id: &SessionId) -> bool {
+    rig.fleet.hosts().of(id.as_str()).state().restart_after_turn
+}
+
+async fn tuned(rig: &Rig, id: &SessionId) {
+    let tune = ipc::TuneSession { session_id: id.clone(), model: Some("another-model".into()), effort: None, mode: ipc::SessionMode::Auto };
+    rig.fleet.tune_session(tune).await.expect("tuned");
+}
+
+/// armada-kwoz: a sign-out heard between turns let the process go, and the subagent in it with it.
+#[tokio::test]
+async fn a_sign_out_between_turns_waits_for_a_working_subagent_and_restarts_once_it_finishes() {
+    let rig = super::session_host::rig_placing(None);
+    let id = idle_with_an_agent_working(&rig).await;
+
+    rig.stand_in.says(0, vec![DroneEvent::SignedOut]);
+    eventually(|| async { restart_owed(&rig, &id) || ended(&rig, 0) }).await;
+    assert!(!ended(&rig, 0), "the subagent would be cut off");
+
+    agent_finished(&rig, &id);
+    rig.fleet.held_moves_made().await;
+    assert!(ended(&rig, 0), "nothing is working, so the restart it owed is made");
+    assert!(!restart_owed(&rig, &id), "made once");
+}
+
+#[tokio::test]
+async fn a_tune_between_turns_waits_for_a_working_subagent_and_restarts_once_it_finishes() {
+    let rig = super::session_host::rig_placing(None);
+    let id = idle_with_an_agent_working(&rig).await;
+
+    tuned(&rig, &id).await;
+    assert!(!ended(&rig, 0), "the subagent would be cut off");
+    assert!(restart_owed(&rig, &id));
+
+    rig.fleet.held_moves_made().await;
+    assert!(!ended(&rig, 0), "still working");
+    agent_finished(&rig, &id);
+    rig.fleet.held_moves_made().await;
+    assert!(ended(&rig, 0), "nothing is working, so the restart it owed is made");
+}
+
+#[tokio::test]
+async fn a_tune_during_a_turn_waits_past_the_turn_for_a_subagent_it_left_working() {
+    let rig = super::session_host::rig_placing(None);
+    let id = turn_running(&rig).await;
+    agent_started(&rig, &id).await;
+    tuned(&rig, &id).await;
+    rig.stand_in.finishes(0, "started it");
+    idle(&rig, &id).await;
+    assert!(!ended(&rig, 0), "the subagent would be cut off at the turn's end");
+
+    agent_finished(&rig, &id);
+    rig.fleet.held_moves_made().await;
+    assert!(ended(&rig, 0), "nothing is working, so the restart it owed is made");
+}

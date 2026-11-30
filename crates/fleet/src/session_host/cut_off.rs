@@ -73,9 +73,9 @@ where
         now.zip(Timestamp::from_rfc3339(last).epoch_millis()).is_some_and(|(now, last)| now - last < HUNG_AFTER.as_millis() as i64)
     }
 
-    /// Make each move that waited on working agents, once they have ended. **Called on the quiet
-    /// sweep's timer, and by a test**, which would not wait for one. A turn's end makes the move
-    /// itself, so this is for agents that end with no turn after them. **Boxed**, as
+    /// Make each move and each restart that waited on working agents, once they have ended. **Called
+    /// on the quiet sweep's timer, and by a test**, which would not wait for one. A turn's end makes
+    /// them itself, so this is for agents that end with no turn after them. **Boxed**, as
     /// `processes_moved_onto_mod` is: the move starts a process, whose start spawns the timer.
     pub(crate) fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let fleet = Arc::clone(self);
@@ -87,6 +87,22 @@ where
                     let taken = runtime.state().mac_move_taken();
                     if let Some(mac) = taken {
                         fleet.carried_to_mac_apart(&id, mac);
+                    }
+                    continue;
+                }
+                // A restart owed onto what the Job names, between turns: the next line starts its replacement.
+                let restart_due = { let state = runtime.state(); state.restart_after_turn && state.moving.is_none() && state.between_turns() };
+                if restart_due && !fleet.work_beyond_the_turn(&id).await {
+                    let made = {
+                        let mut state = runtime.state();
+                        let still = state.restart_after_turn && state.moving.is_none() && state.between_turns();
+                        if still {
+                            Self::let_go(&mut state);
+                        }
+                        still
+                    };
+                    if made {
+                        let _ = fleet.published_hosted(&id).await;
                     }
                     continue;
                 }
