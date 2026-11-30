@@ -85,6 +85,7 @@ mod sketch_takes;
 mod design_catalogue;
 mod page_replies;
 mod document_answers;
+mod margin_plan;
 mod margin_threads;
 mod needs_you;
 mod to_review;

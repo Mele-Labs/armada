@@ -41,6 +41,47 @@ pub struct MarginAnchor {
     /// The `h2` the passage is under in the newest revision that holds it. Absent above the first heading.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub section: Option<String>,
+    /// Where on the Job's plan the words are, for a thread on its plan card; absent on a page. `block` and `section` are
+    /// absent with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<PlanSpot>,
+}
+
+/// The `document` a request and a thread name for the Job's plan card in place of a page's file name. A page's name
+/// always ends in `.html` or `.md`, so it is never this.
+pub const PLAN_DOCUMENT: &str = "plan";
+
+/// Which of the plan's lines a thread is on. Only the agent's own words take comments: Fleet's state, glyphs, counts and
+/// check rows on the card take none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanField {
+    /// The plan's headline. No group.
+    Headline,
+    /// The plan's You'll see line. No group.
+    YouSee,
+    /// A group's gives line.
+    Gives,
+    /// A task of a group, named by its title.
+    Task,
+    /// A group's look line.
+    Look,
+}
+
+/// A line of a Job's plan: by group and field, never by a row's position, so a new version that reorders the groups
+/// keeps each thread on its line. A version that drops the line, or whose line no longer holds the quote, marks the
+/// thread `gone`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanSpot {
+    /// The plan's version the words were selected in.
+    pub version: u32,
+    /// The group's id. Absent for the headline and the You'll see line.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    pub field: PlanField,
+    /// The task's title, when `field` is `task`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub task: Option<String>,
 }
 
 /// One message in a margin thread.
