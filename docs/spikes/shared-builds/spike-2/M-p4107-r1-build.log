@@ -1,0 +1,84 @@
+# load_before  9.41 15.27 14.31 
+# start 1795873890.344 tree=2311602bdd8c343f554a1ee531ae3d72f0090714 base=5a0c99c26f attempt=1
+# run_started 1795873891.009
+# ended 1795873891.075
+# exit 0
+# load_after  9.41 15.27 14.31 
+check build — cargo build --workspace --locked
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `across`
+  --> crates/fleet/src/clashing.rs:21:22
+   |
+21 | pub(crate) use all::{across, moved};
+   |                      ^^^^^^
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `context_reading`
+   --> crates/fleet/src/sessioning.rs:122:23
+    |
+122 | pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+    |                       ^^^^^^^^^^^^^^^
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `send_hosted_ahead` is never used
+   --> crates/fleet/src/session_host/serving/sending.rs:194:25
+    |
+ 18 | / impl<H, V, W> Fleet<H, V, W>
+ 19 | | where
+ 20 | |     H: AgentHarness + Send + Sync + 'static,
+ 21 | |     H::Error: std::error::Error + Send + Sync + 'static,
+...   |
+ 25 | |     W: WorkProduct + Send + Sync + 'static,
+ 26 | |     W::Error: std::error::Error + Send + Sync + 'static,
+    | |________________________________________________________- method in this implementation
+...
+194 |       pub(super) async fn send_hosted_ahead(
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: `fleet` (lib) generated 6 warnings (run `cargo fix --lib -p fleet` to apply 5 suggestions)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `armada` (bin "armada") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.46s
+build passed
+        0.69 real         0.27 user         0.26 sys
+           118636544  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               18823  page reclaims
+                 208  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                  31  messages sent
+                  32  messages received
+                   2  signals received
+                 828  voluntary context switches
+                2087  involuntary context switches
+          1017594422  instructions retired
+           389568324  cycles elapsed
+            12944056  peak memory footprint

@@ -1,0 +1,28 @@
+# load_before  17.02 17.52 19.18 
+# start 1795867595.650 tree=d90c823032ece1cccedb289e8c9553fa4a68599c base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795867597.047
+# ended 1795867655.150
+# exit 1
+# load_after  21.26 18.76 19.54 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:logbook::kept::tests|tests::fake::logbook|tests::logbook|tests::logbook_routes|tests::needs_you|tests::notice_rules|tests::teaching_finding|tests::teaching_project|tests::teaching_reading|tests::teaching_saving)(::|$)/) -p api -p fleet -p store
+  touched logbook::kept::tests tests::fake::logbook tests::logbook tests::logbook_routes tests::needs_you tests::notice_rules tests::teaching_finding tests::teaching_project tests::teaching_reading tests::teaching_saving in -p api -p fleet -p store
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+test was ended by signal 15
+       59.28 real         0.37 user         0.29 sys
+           102252544  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26656  page reclaims
+                 379  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  19  messages received
+                   1  signals received
+                  95  voluntary context switches
+                1856  involuntary context switches
+          1178062778  instructions retired
+           518242471  cycles elapsed
+            13337272  peak memory footprint
