@@ -847,8 +847,13 @@ impl JobView {
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
                 // past the line it grows into a card, that work listed under the line.
-                // The line's old height: Stop's control and a hairline of room, so the thread below keeps its place.
-                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1);
+                // Stop's control with room around it, as the thread's other cards have. The Operator's talk holds no Stop
+                // (it stands in its box's bar) and is short, so its line keeps the one-line height.
+                let height = if self.beside_in() {
+                    look.length(token::LEADING_SM) + look.length(token::SPACE_1) * 2.
+                } else {
+                    look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) * 2.
+                };
                 let behind = self.background_section(&id, true, look, cx);
                 let radius = if behind.is_some() { look.length(token::RADIUS_LG) } else { height / 2. };
                 let line = div()
@@ -857,8 +862,8 @@ impl JobView {
                     .items_center()
                     .gap(look.length(token::SPACE_2))
                     .h(height)
-                    .pl(look.length(token::SPACE_3))
-                    .pr(look.length(if self.beside_in() { token::SPACE_3 } else { token::SPACE_1 }))
+                    .pl(look.length(token::SPACE_4))
+                    .pr(look.length(if self.beside_in() { token::SPACE_4 } else { token::SPACE_2 }))
                     .text_size(look.length(token::TEXT_XS))
                     .line_height(look.length(token::LEADING_SM))
                     .text_color(look.color(token::FG_MUTED))
@@ -873,15 +878,15 @@ impl JobView {
                         .flex()
                         .flex_col()
                         .min_w_0()
-                        .when(behind.is_some(), |card| card.w_full().pb(look.length(token::SPACE_2)))
+                        .when(behind.is_some(), |card| card.w_full().pb(look.length(token::SPACE_3)))
                         .rounded(radius)
                         .child(line)
-                        .children(behind.map(|section| div().min_w_0().px(look.length(token::SPACE_3)).child(section)))
+                        .children(behind.map(|section| div().min_w_0().px(look.length(token::SPACE_4)).child(section)))
                         .child(crate::parts::ring::ring_overlay(look, "working-ring", radius, look.color(token::STATUS_RUNNING))),
                     Role::Status,
                     "Working",
                 );
-                div().flex().child(pill).into_any_element()
+                div().flex().when(!self.beside_in(), |line| line.py(look.length(token::SPACE_2))).child(pill).into_any_element()
             }
             Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
