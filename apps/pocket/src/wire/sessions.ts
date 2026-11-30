@@ -421,7 +421,17 @@ export type WaitingSource =
    * away, and `Not yet` (choice 1), which keeps it open until the orchestrator next calls `all_done`. **Neither sends
    * the agent a word.** Dismissing it is refused. Listed only while the Job is live. Since 27 Nov 2026.
    */
-  | "goal_met";
+  | "goal_met"
+  /**
+   * Fleet: a send of the Job's named a command secret of a Requests environment whose commands the
+   * person has not allowed as they read now. Kept in the store, never the agent's: id
+   * `secret_commands:<n>`, text `Allow the commands <environment>'s secrets run?`, an `answer` act whose
+   * `target` is the id, and exactly two options, `Allow` (choice 0), whose description lists each
+   * command, and `Refuse` (choice 1). The agent is told either answer. `Allow` stands until a command
+   * changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
+   * is live. Since 30 Nov 2026.
+   */
+  | "secret_commands";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,

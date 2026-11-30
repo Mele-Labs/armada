@@ -205,7 +205,7 @@ async fn a_secret_left_out_of_a_save_leaves_the_list_and_the_keychain() {
         .variables
         .iter()
         .map(|one| match one {
-            VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } => name.as_str(),
+            VariableRead::Plain { name, .. } | VariableRead::Secret { name, .. } | VariableRead::Command { name, .. } => name.as_str(),
         })
         .collect();
     assert_eq!(names, vec!["base"]);

@@ -219,10 +219,6 @@ pub(crate) fn check_environment_write(environment: &RequestEnvironmentWrite, at:
     Ok(())
 }
 
-pub(crate) fn variable_name(variable: &RequestVariable) -> &str {
-    variable.name()
-}
-
 /// The file's rules: its version, collections unique by id and environments by name.
 pub fn check(file: &RequestsFile) -> Result<(), String> {
     if file.version != REQUESTS_VERSION {

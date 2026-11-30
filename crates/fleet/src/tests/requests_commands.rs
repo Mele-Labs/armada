@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use api::Requests;
+use api::{HostedSessions, Requests};
 use ipc::{
     AnswerWaiting, RequestBy, RequestEnvironmentWrite, RequestHeader, RequestToSend, SaveRequestEnvironment,
     SecretCommand, SendRequest, SessionId, VariableRead, VariableWrite, WaitingItem, WaitingSource,
@@ -53,7 +53,7 @@ fn signing_in(session: &SessionId) -> SendRequest {
 }
 
 async fn asks(rig: &Rig, job: &SessionId) -> Vec<WaitingItem> {
-    let items = Arc::clone(&rig.fleet).get_session(job.clone()).await.expect("a session").session.waiting_for;
+    let items = rig.fleet.published_hosted(job.as_str()).await.expect("a session").waiting_for;
     items.into_iter().filter(|one| one.source == WaitingSource::SecretCommands).collect()
 }
 
