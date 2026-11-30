@@ -61,7 +61,7 @@ const READS: &[&str] = &["GET", "HEAD", "OPTIONS"];
 
 /// The hosts of `environment`'s sites, each address filled from its plain variables. One still naming a secret, or
 /// no host, is left out.
-pub(crate) fn site_hosts(environment: &RequestEnvironment) -> BTreeSet<String> {
+pub fn site_hosts(environment: &RequestEnvironment) -> BTreeSet<String> {
     let plain: Vec<(&str, &str)> = environment
         .variables
         .iter()
