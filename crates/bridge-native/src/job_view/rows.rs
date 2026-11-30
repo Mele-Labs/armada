@@ -1795,6 +1795,44 @@ fn working_words(doing: Option<&str>) -> SharedString {
 mod tests {
     use super::*;
 
+    /// The Job's working line as the thread draws it: the Working status's bounds, and where Stop stands in it.
+    fn working_line(cx: &mut gpui::VisualTestContext) -> Option<(gpui::Bounds<gpui::Pixels>, Vec<gpui::Bounds<gpui::Pixels>>)> {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let drawn = book.drawn(window.window_handle().window_id());
+            let pill = drawn.iter().find(|one| one.role == Role::Status && one.name == "Working")?;
+            let stops = drawn.iter().filter(|one| one.role == Role::Button && one.name == "Stop" && pill.bounds.contains(&one.bounds.center())).map(|one| one.bounds).collect();
+            Some((pill.bounds, stops))
+        })
+    }
+
+    /// The owner-fixes scenario's working Job with `turn_since` and `activity.now` set as given, drawn.
+    fn working_job(cx: &mut gpui::TestAppContext, since: Option<&str>, now: Option<&str>) -> Option<(gpui::Bounds<gpui::Pixels>, Vec<gpui::Bounds<gpui::Pixels>>)> {
+        let (_, cx) = crate::job_view::parts_fold::rooted_job(cx, "owner-fixes", "mock-02", gpui::size(gpui::px(1400.), gpui::px(900.)), |jobs| {
+            let one = jobs.iter_mut().find(|one| one.id.as_str() == "mock-02").expect("the working Job of the owner-fixes scenario");
+            one.turn_since = since.map(ipc::Instant::carried);
+            one.activity = Some(ipc::SessionActivity { now: now.map(str::to_string), ..Default::default() });
+        });
+        crate::job_view::parts_fold::redraw(cx);
+        working_line(cx)
+    }
+
+    /// The pill is one Working status holding the activity words, the turn's time and a Stop that names itself: a pill with a
+    /// word, not the square the line drew before.
+    #[gpui::test]
+    fn the_working_line_is_a_pill_holding_the_words_the_turns_time_and_a_labelled_stop(cx: &mut gpui::TestAppContext) {
+        let words = "Reading packages/components/src/PageVotes/page_votes.rs";
+        let bare = working_job(cx, None, None).expect("a working Job draws the Working status");
+        let with_time = working_job(cx, Some("2026-11-30T09:00:00Z"), None).expect("the Working status is drawn with the turn's time");
+        let with_words = working_job(cx, None, Some(words)).expect("the Working status is drawn with the activity words");
+        let (stop, height) = (bare.1.first().expect("Stop stands in the Working pill"), bare.0.size.height);
+        assert_eq!(bare.1.len(), 1, "one Stop, in the pill");
+        assert!(stop.size.width > stop.size.height, "Stop is a pill with its word, not a square: {:?}", stop.size);
+        assert!(stop.size.height < height, "Stop sits inside the pill's height");
+        assert!(with_time.0.size.width > bare.0.size.width, "the turn's time is drawn from turn_since: {:?} against {:?}", with_time.0.size, bare.0.size);
+        assert!(with_words.0.size.width > bare.0.size.width, "the activity words replace Thinking: {:?} against {:?}", with_words.0.size, bare.0.size);
+    }
+
     /// The words are linked once and kept, so a Job the list gains after they were drawn must still
     /// link them the next time: the list moving empties what was kept.
     #[gpui::test]
