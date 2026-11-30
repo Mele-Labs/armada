@@ -1086,7 +1086,7 @@ armada disk reclaim          # one pass now, under limits.diskReclaimFloorGib, o
 armada disk reclaim --help   # what it does; exits 0 on a build that has the verb
 ```
 
-**It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG`, in the order Fleet's own pass drops them.
+**It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG` or that sit beside a `Cargo.toml`, in the order Fleet's own pass drops them.
 Incremental caches go first, then whole folders of checkouts the base already has, then free slots, then held slots unbuilt for six hours.
 The main checkout's and the preview's incremental caches go last, and their folders never go whole: every refresh builds on them.
 Fleet's hourly trim keeps them warm too, dropping only their stale files however large they grow.
