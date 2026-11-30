@@ -105,6 +105,10 @@ pub trait EditorWire {
     fn watch_recipes(&self, _cx: &mut App) -> Task<Result<WatchRecipeList, Refused>> {
         Task::ready(Err(Refused::said("This host reads no watch recipes")))
     }
+    /// `GET /review_tools/:repository`: the review tools a rule may run, resolved for a repository by its Manifest id.
+    fn review_tools(&self, _manifest: &str, _cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        Task::ready(Err(Refused::said("This host reads no review tools")))
+    }
     /// The workflows Fleet runs, `(id, name)`: what a condition on the workflow a Job follows may name.
     fn workflow_names(&self, _cx: &mut App) -> Vec<(String, String)> {
         Vec::new()

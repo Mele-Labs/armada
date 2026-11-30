@@ -16,6 +16,7 @@ mod commanding;
 mod annotating;
 mod build_turns;
 mod note_resolving;
+mod check_marking;
 pub(crate) mod asking;
 mod backgrounding;
 mod tailing;
