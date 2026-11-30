@@ -134,12 +134,14 @@ fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, no
                 at: Instant::carried(note.back_at.as_deref().unwrap_or(&note.offered_at)),
                 offered_at: Instant::carried(&note.offered_at),
                 in_build: in_build(&note.branch, &note.tip),
+                in_slot: false,
+                step_states: Vec::new(),
                 verdict: verdict_read(note.verdict.as_deref()),
                 skipped: note.verdict.as_deref() == Some(SKIPPED_KEPT),
                 later_until: note.later_until.as_deref().filter(|_| state == ReadyState::Later).map(Instant::carried),
                 state,
                 look: note.look,
-                steps: note.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act }).collect(),
+                steps: note.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act, run: None, open: None, server: None, request: None }).collect(),
                 approved: note.card.approved.map(|one| ReadyApproved {
                     artifact: one.artifact,
                     title: one.title,
@@ -238,7 +240,7 @@ where
                     tip: one.tip,
                     about: one.about,
                     look: one.look,
-                    steps: one.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act }).collect(),
+                    steps: one.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act, run: None, open: None, server: None, request: None }).collect(),
                 }
             })
             .collect();

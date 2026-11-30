@@ -72,6 +72,7 @@ pub(super) async fn offer(rig: &Rig, session: &str, branch: Option<&str>, about:
                 approved: None,
                 pictures: None,
                 words: None,
+                feature: None,
             },
         )
         .await
@@ -456,7 +457,7 @@ async fn the_moved_since_the_preview_left_it_out_row_is_no_longer_raised() {
 }
 
 pub(super) fn step(say: &str, act: Option<&str>) -> PreviewStep {
-    PreviewStep { say: say.to_string(), act: act.map(str::to_string) }
+    PreviewStep { say: say.to_string(), act: act.map(str::to_string), run: None, open: None, server: None, request: None }
 }
 
 /// An offer of `session`'s own branch carrying a look and steps, each only where given.
@@ -473,6 +474,7 @@ async fn offer_noting(rig: &Rig, session: &str, about: Option<&str>, look: Optio
                 approved: None,
                 pictures: None,
                 words: None,
+                feature: None,
             },
         )
         .await

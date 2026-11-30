@@ -26,6 +26,7 @@ fn offered(session: &str) -> OfferPreview {
         approved: None,
         pictures: None,
         words: None,
+        feature: None,
     }
 }
 
