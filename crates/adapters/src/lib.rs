@@ -88,6 +88,7 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;
 mod issue_lookup;
