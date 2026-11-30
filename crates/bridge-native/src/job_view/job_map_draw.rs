@@ -201,10 +201,11 @@ impl JobView {
         let per_row = if place == "tab" { 1 } else { 2 };
         let mut bands: Vec<AnyElement> = Vec::new();
         if !shape.now.is_empty() {
-            let bays = (map.places as usize).max(shape.now.len());
+            // An empty place is drawn only where a queued Job will take it.
+            let bays = shape.now.len() + (map.places as usize).saturating_sub(shape.now.len()).min(shape.next.len());
             let mut cells: Vec<AnyElement> = shape.now.iter().map(|boxed| self.bay(look, Some(self.running_box(place, boxed, now, look, cx)))).collect();
             cells.extend((shape.now.len()..bays).map(|_| self.bay(look, None)));
-            let places = format!("{} {}", map.places, if map.places == 1 { "place" } else { "places" });
+            let places = format!("{} at a time", map.places);
             bands.push(band(look, "Now", Some(&places), pairs(cells, gap, per_row)));
         }
         if !shape.next.is_empty() {

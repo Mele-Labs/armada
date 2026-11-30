@@ -399,14 +399,15 @@ function Card({
       </div>
     );
   const bands = bandsOf(map);
-  const bays = Math.max(0, map.places - bands.now.length);
+  // An empty place is drawn only where a queued Job will take it.
+  const bays = Math.min(Math.max(0, map.places - bands.now.length), bands.next.length);
   return (
     <div className="pk-map__card">
       {header}
       <div className="pk-map__scroll">
         <div className="pk-map__body" ref={body}>
-          {bands.now.length === 0 && map.places === 0 ? null : (
-            <Band name={`Now · ${map.places} ${map.places === 1 ? "place" : "places"}`}>
+          {bands.now.length === 0 ? null : (
+            <Band name={`Now · ${map.places} at a time`}>
               <div className="pk-map__bays">
                 {bands.now.map(({ node, inside }) => (
                   <div key={node.id} className="pk-map__bay">
