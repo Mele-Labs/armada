@@ -563,8 +563,15 @@ Fleet's `crates/fleet/build.rs` compiles every folder under `packages/mods/` in,
 A local row leaves `origin` out.
 A local mod of the same name is its own row beside it, and the two are switched, validated and chosen as the theme apart, by their ids.
 A built-in mod is checked by the rules a local mod is, from the text compiled in, so one that breaks a rule is a row with its reason and is never applied.
-`validate_mod` and `set_mod_enabled` take its id, and `promote_mod` and `try_tracker_mod` refuse it.
-A built-in tracker mod is listed and validated but cannot be tried or used, since it has no folder on the machine to keep a try in.
+`validate_mod` and `set_mod_enabled` take its id, and `promote_mod` refuses it.
+
+> **Rule.** A built-in tracker mod is used only once a try on this machine has passed, as a local one is, and a local mod of its name is used in its place.
+> Why: the address a tracker names answers from one machine and not another, and the build has no folder to keep a try in.
+
+`try_tracker_mod` takes a built-in tracker by its id or by its folder's name where the mods folder has no mod of that name.
+It keeps the try in the machine's mods folder, under `.built-in/<folder>/`, which is never listed and never crosses the Mac link, so each Mac tries it once.
+A Manifest's `provider` names a built-in tracker by its folder's name, `shortcut` for `built-in:shortcut`, where the mods folder has no mod of that name.
+The tracker Armada ships is `shortcut`, [Tracker](tracker.md), *Shortcut*.
 `packages/mods/README.md` keeps the folder in every checkout, so the build always has it to watch.
 
 ## In the shared home
