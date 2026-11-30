@@ -846,8 +846,13 @@ impl JobView {
                     )
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop.
-                // The line's old height: Stop's control and a hairline of room, so the thread below keeps its place.
-                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1);
+                // Stop's control with room around it, as the thread's other cards have. The Operator's talk holds no Stop
+                // (it stands in its box's bar) and is short, so its line keeps the one-line height.
+                let height = if self.beside_in() {
+                    look.length(token::LEADING_SM) + look.length(token::SPACE_1) * 2.
+                } else {
+                    look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) * 2.
+                };
                 let pill = labelled(
                     div()
                         .id("working")
@@ -857,8 +862,8 @@ impl JobView {
                         .items_center()
                         .gap(look.length(token::SPACE_2))
                         .h(height)
-                        .pl(look.length(token::SPACE_3))
-                        .pr(look.length(if self.beside_in() { token::SPACE_3 } else { token::SPACE_1 }))
+                        .pl(look.length(token::SPACE_4))
+                        .pr(look.length(if self.beside_in() { token::SPACE_4 } else { token::SPACE_2 }))
                         .rounded(height / 2.)
                         .text_size(look.length(token::TEXT_XS))
                         .line_height(look.length(token::LEADING_SM))
@@ -871,7 +876,7 @@ impl JobView {
                     Role::Status,
                     "Working",
                 );
-                div().flex().child(pill).into_any_element()
+                div().flex().when(!self.beside_in(), |line| line.py(look.length(token::SPACE_2))).child(pill).into_any_element()
             }
             Extra::Subagents => return self.subagents_card(page.items + at, items, page, look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),

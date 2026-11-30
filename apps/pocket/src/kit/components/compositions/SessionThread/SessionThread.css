@@ -749,18 +749,18 @@
 .armada-session-thread__working {
   display: flex;
   align-items: center;
-  padding: var(--space-1) 0;
+  padding: var(--space-2) 0;
   color: var(--fg-muted);
 }
 
 /* The running turn's line: a pill the busy ring travels, with what the agent does, the turn's time and Stop. */
 .armada-working-pill.pk-ring {
   /* Half its height: Stop's control height and the block padding around it. */
-  border-radius: calc(var(--h-control-sm) / 2 + var(--space-1));
+  border-radius: calc(var(--h-control-sm) / 2 + var(--space-2));
   max-width: 100%;
   min-width: 0;
-  padding-block: var(--space-1);
-  padding-inline-end: var(--space-1);
+  padding-block: var(--space-2);
+  padding-inline: var(--space-4) var(--space-2);
 }
 .armada-working-pill__words {
   min-width: 0;
