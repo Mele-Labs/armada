@@ -152,3 +152,17 @@ fn an_ask_for_the_commit_that_is_running_is_not_queued_again() {
 
     assert!(queue.next_for_test().is_none());
 }
+
+#[test]
+fn the_pictures_a_walk_left_are_in_name_order_each_with_its_line_and_a_picture_with_no_line_says_nothing() {
+    let scratch = crate::tests::tmp::TempDir::new();
+    for name in ["sidebar-02.png", "sidebar-01.png", "sidebar-03.png"] {
+        std::fs::write(scratch.path().join(name), "png").expect("a picture");
+    }
+    std::fs::write(scratch.path().join("sidebar-steps.txt"), "One\nTwo\n").expect("the lines");
+
+    let shots = crate::walk_builds::shots_in(scratch.path(), "sidebar");
+
+    let read: Vec<(String, String)> = shots.into_iter().map(|shot| (shot.say, PathBuf::from(shot.picture).file_name().unwrap().to_string_lossy().into_owned())).collect();
+    assert_eq!(read, [("One".into(), "sidebar-01.png".into()), ("Two".into(), "sidebar-02.png".into()), (String::new(), "sidebar-03.png".into())]);
+}

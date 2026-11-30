@@ -743,3 +743,77 @@ fn the_routes_a_native_walk_speaks_keep_the_paths_methods_and_fields_older_build
         ipc::decode_body("a closed window", br#"{"session_id":"S1","url":"armada://walk/sidebar"}"#).expect("the close the app sends");
     assert_eq!(closed.url, "armada://walk/sidebar");
 }
+
+/// [`script`], with an app whose headless play leaves two pictures and their lines, as the native Bridge's `--shots` does.
+fn script_with_shots(walks: &[&str]) -> String {
+    script(walks).replacen(
+        "case \" $* \" in *' --check '*) exit 0;; esac",
+        "case \" $* \" in *' --shots '*) printf png > \"$5/$2-01.png\"; printf png > \"$5/$2-02.png\"; printf 'The row reads Building\\nPress Open\\n' > \"$5/$2-steps.txt\"; exit 0;; esac\n\
+         case \" $* \" in *' --check '*) exit 0;; esac",
+        1,
+    )
+}
+
+/// He asked on 30 Nov 2026 to see what a walk holds before he opens it, and that the pictures never fill the Job's context.
+#[tokio::test]
+async fn a_ready_walk_carries_a_picture_and_the_line_of_each_step_and_the_job_is_told_neither() {
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script_with_shots(&["sidebar", "footer"]));
+
+    shown_ready(&rig, &id, URL).await;
+
+    let build = build_of(&rig, &id, URL).await.expect("a build");
+    let says: Vec<&str> = build.shots.iter().map(|shot| shot.say.as_str()).collect();
+    assert_eq!(says, ["The row reads Building", "Press Open"]);
+    let kept = kept_at(&rig, &build.commit);
+    for (shot, name) in build.shots.iter().zip(["sidebar-01.png", "sidebar-02.png"]) {
+        assert_eq!(PathBuf::from(&shot.picture), kept.parent().expect("its folder").join("shots/sidebar").join(name), "beside the kept build");
+        assert!(Path::new(&shot.picture).is_file());
+    }
+    let told: Vec<String> = rig
+        .rows(&id)
+        .await
+        .into_iter()
+        .filter_map(|row| match row {
+            SessionRow::Message { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(told.iter().all(|text| !text.contains(".png") && !text.contains("The row reads Building")), "{told:?}");
+}
+
+/// He said on 30 Nov 2026 that after his notes a walk still read as needing him, with no way to tell whether the Job was
+/// still changing it or it was ready again.
+#[tokio::test]
+async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_new_commit_holds_them() {
+    let (rig, id) = walking().await;
+    let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
+    let first = build_of(&rig, &id, URL).await.expect("a build").commit;
+    let turn_ended = || async {
+        rig.fleet
+            .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+            .await
+            .expect("the turn ended");
+    };
+
+    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
+    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted).expect("noted");
+    assert_eq!((noted.changing, noted.on.as_str()), (true, first.as_str()));
+
+    turn_ended().await;
+    let unchanged = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((unchanged.state, unchanged.commit.as_str()), (WalkBuildState::Ready, first.as_str()));
+    assert_eq!(unchanged.noted.map(|noted| (noted.changing, noted.on)), Some((false, first.clone())), "a turn with no commit changed nothing");
+
+    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
+    let moved = commit(&slot, "second");
+    turn_ended().await;
+    let building = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((building.state, building.noted.as_ref().map(|noted| noted.changing)), (WalkBuildState::Building, Some(false)));
+
+    built_all(&rig).await;
+    let ready = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, moved.as_str()));
+    assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
+}

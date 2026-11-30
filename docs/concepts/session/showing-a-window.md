@@ -105,7 +105,12 @@ The three trees used last are kept, and one build runs at a time across Fleet.
 A newer commit of the same walk replaces a queued older one.
 Each build is kept by commit, three to a repository, so a walk that is running is never overwritten.
 **The window row carries where the build stands**: Building, Ready or Failed, with the commit.
-While it is Building or Failed the walk raises no Needs you item, so he is asked only once a build opens.
+A walk still Building reaches him at once, marked Building, with Open greyed until it is Ready; a Failed one is the Job's, never his.
+**A Ready build carries a picture of each step and its line**, taken by playing the walk headless with `walks.shots`, so his card shows the walk before he opens it.
+They are paths on his Mac beside the kept build, gone when it is pruned, and none reaches the Job.
+**His notes on a walk stay on its build**, with the commit he wrote them on.
+From the moment they reach the Job until its turn ends, the walk reads as being changed and asks him nothing.
+After it, a Ready build of another commit holds his changes, and the same commit means the Job made none.
 It is Ready when the built app names the walk and each take in its `walks.list`, which for the native Bridge is `--list-walks`.
 A failed build is told to the Job in Fleet's own voice, with the last lines of the build or the walk it does not play, and is never his.
 A Job that holds no slot has no commit to build, and its row reads Failed.
