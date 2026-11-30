@@ -201,6 +201,7 @@ pub(super) fn session_wire(session: &KeptSession, held: &[KeptAttachment]) -> Se
         closed: Vec::new(),
         answers: answers_of(held),
         waits: None,
+        also_waits: Vec::new(),
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,

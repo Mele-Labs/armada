@@ -25,7 +25,8 @@ where
     /// approved was a start when the wait ended: the brief alone is the first message, with no handoff
     /// from a Job it no longer waits on. The Job waited on is told, as a change tells it.
     pub(crate) async fn wait_dropped(self: &Arc<Self>, starter: &str, waiting: &str) -> Result<(), Refusal> {
-        let wait = self.open_wait_of(waiting).await?;
+        let waits = self.open_waits_of(waiting).await?;
+        let wait = waits[0].clone();
         let at = self.now().as_str().to_string();
         // Once: the first to claim the wait ends it, and the watcher then finds it started.
         if !matches!(self.store().lock().await.claim_wait_start(waiting, &at), Ok(true)) {
@@ -33,22 +34,25 @@ where
         }
         self.held_with(waiting, &wait.brief).await?;
 
-        let on = wait.on_session.clone();
-        let parts = self.plan_parts(&on).await;
-        let said = (row_label(&wait, &parts), String::from("No wait"));
-        let (waiting_title, on_title) = (self.waiting_title(&wait).await, self.session_title(&on).await);
-        let for_waited_on = self.changed_row(&on, waiting, &waiting_title, WaiterSide::Waited, &said, Some(WaitBy::Agent));
-        if starter == on {
-            self.row_put(&on, for_waited_on).await;
-        } else {
-            let starter_title = self.session_title(starter).await;
-            let text = format!(
-                "Job \"{starter_title}\" ({starter}) dropped the wait of job \"{waiting_title}\" ({waiting}), which it started: it no longer waits on this job."
-            );
-            self.told_or_kept(&on, &text, for_waited_on).await;
+        let waiting_title = self.waiting_title(&wait).await;
+        for wait in &waits {
+            let on = wait.on_session.clone();
+            let parts = self.plan_parts(&on).await;
+            let said = (row_label(wait, &parts), String::from("No wait"));
+            let on_title = self.session_title(&on).await;
+            let for_waited_on = self.changed_row(&on, waiting, &waiting_title, WaiterSide::Waited, &said, Some(WaitBy::Agent));
+            if starter == on {
+                self.row_put(&on, for_waited_on).await;
+            } else {
+                let starter_title = self.session_title(starter).await;
+                let text = format!(
+                    "Job \"{starter_title}\" ({starter}) dropped the wait of job \"{waiting_title}\" ({waiting}), which it started: it no longer waits on this job."
+                );
+                self.told_or_kept(&on, &text, for_waited_on).await;
+            }
+            self.row_put(waiting, self.changed_row(waiting, &on, &on_title, WaiterSide::Waiting, &said, Some(WaitBy::Agent))).await;
+            let _ = self.published_hosted(&on).await;
         }
-        self.row_put(waiting, self.changed_row(waiting, &on, &on_title, WaiterSide::Waiting, &said, Some(WaitBy::Agent))).await;
-        let _ = self.published_hosted(&on).await;
         let _ = self.published_hosted(waiting).await;
         Ok(())
     }

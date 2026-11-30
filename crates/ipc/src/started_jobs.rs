@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::session_summary::SessionSummary;
-use crate::session_waits::{SessionWait, StartBase, StartCondition};
+use crate::session_waits::{SessionWait, StartAfter, StartBase, StartCondition};
 use crate::sessions::{SessionId, SessionRecord, SessionStanding, SessionState, WaitingItem};
 
 /// The refusal of a read or a command whose call places no hosted Job. Here because the route
@@ -65,6 +65,10 @@ pub struct StartedJob {
     /// The Job it waits on before it starts, and the condition. Absent once it has started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<SessionWait>,
+    /// The waits after the first, for a Job that waits on several: it starts when `waits` and each of these
+    /// hold. Empty for a Job that waits on one, and once it has started.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_waits: Vec<SessionWait>,
     /// Present once it ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<StartedResult>,
@@ -88,6 +92,7 @@ impl StartedJob {
             }),
             waiting_for: record.waiting_for.clone(),
             waits: record.waits.clone(),
+            also_waits: record.also_waits.clone(),
             result: ended.then(|| StartedResult {
                 end_reason: record.end_reason.clone(),
                 summary: said.or_else(|| record.done_summary.clone()),
@@ -116,7 +121,7 @@ pub enum StartedAct {
     Pause,
     /// Resume a paused child.
     Resume,
-    /// Change the condition a waiting child starts on, or where it starts from.
+    /// Change the condition a waiting child starts on, or where it starts from, or the Jobs it waits on.
     Change,
     /// Drop a waiting child's wait: its card stays held for the person and waits on nothing.
     Drop,
@@ -151,6 +156,11 @@ pub struct StartedCommand {
     /// For `change`: where the child starts from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<StartBase>,
+    /// For `change`: **the Jobs the child waits on, every one a wait of its own**, replacing the waits it has.
+    /// It starts when each holds. A single `condition` or `base` is for a child that waits on one Job, and is
+    /// refused for one that waits on several, and with `waits`. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub waits: Vec<StartAfter>,
 }
 
 /// `command_started_sessions`' body: the entries, each done as a call of its own would be, in order.

@@ -69,6 +69,7 @@ impl Sessions for FakeDaemon {
             closed: Vec::new(),
             answers: Vec::new(),
             waits: None,
+            also_waits: Vec::new(),
             later: Vec::new(),
             held_open_by: Vec::new(),
             slot_wait: None,
@@ -411,6 +412,14 @@ impl Sessions for FakeDaemon {
             });
         }
         Ok(answers)
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        _caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        Ok(ipc::PlacesChanged { session_id: change.session_id.unwrap_or_else(|| ipc::SessionId::carried("parent")), places: change.places })
     }
 
     async fn change_waiting(

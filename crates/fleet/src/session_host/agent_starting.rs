@@ -144,10 +144,10 @@ where
         let workflow = self.story_kind_workflow(start.kind.as_deref())?;
         let mut manifest = start.manifest_id;
         // A Session it waits on is checked before anything is made, so a refused wait leaves no Session behind.
-        let after = start.after;
-        if let Some(after) = &after {
-            self.after_checked("", after).await?;
-        }
+        // `after` and `also_after` are the waits, in that order: a start that names only `also_after` waits on its first.
+        let afters: Vec<ipc::StartAfter> = start.after.into_iter().chain(start.also_after).collect();
+        self.waits_checked("", &afters).await?;
+        let after = (!afters.is_empty()).then_some(());
         // A group of the caller's plan: the Session is the caller's own repository and the group's work.
         let group = match start.group.as_deref().map(str::trim).filter(|one| !one.is_empty()) {
             Some(group) => {
@@ -212,9 +212,9 @@ where
             held.held = !self.agent_start_begun(&me, &new, &brief).await;
         }
         // A Session that waits holds its first message until the condition is met, and then for the person.
-        if let Some(after) = after {
-            let told = after.session.as_str() != me;
-            if let Err(refusal) = self.wait_begun(held.session_id.as_str(), after, brief, held_by_word, ipc::WaitBy::Agent, told).await {
+        if after.is_some() {
+            // The parent is told of no wait on itself; it asked for it.
+            if let Err(refusal) = self.waits_begun(held.session_id.as_str(), afters, brief, held_by_word, ipc::WaitBy::Agent, Some(me.as_str())).await {
                 let _ = self.closed_and_parked(ipc::CloseSession { session_id: held.session_id.clone() }).await;
                 return Err(refusal);
             }

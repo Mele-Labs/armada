@@ -32,7 +32,7 @@ use bench::started_jobs::{
 };
 
 fn command(session: &str, act: StartedAct) -> StartedCommand {
-    StartedCommand { session_id: ipc::SessionId::carried(session), act, why: None, condition: None, base: None }
+    StartedCommand { session_id: ipc::SessionId::carried(session), act, why: None, condition: None, base: None, waits: Vec::new() }
 }
 
 fn ending(session: &str, why: &str) -> StartedCommand {
@@ -103,7 +103,7 @@ fn a_parent_job_reads_all_the_jobs_it_started_in_one_act_stops_them_in_one_act_a
     assert_eq!(answers[3].as_ref().expect_err("no reason given").code, NEEDS_WHY, "an end says why");
     assert_eq!(answers[4], Ok(Do::Pause));
     assert_eq!(answers[5], Ok(Do::Resume));
-    assert_eq!(answers[6], Ok(Do::Change { condition: Some(StartCondition::Ends), base: None }));
+    assert_eq!(answers[6], Ok(Do::Change { condition: Some(StartCondition::Ends), base: None, waits: Vec::new() }));
     assert_eq!(answers[7], Ok(Do::Drop));
     assert_eq!(answers.iter().filter(|one| one.is_err()).count(), 2, "a refused command leaves the rest ruled");
 

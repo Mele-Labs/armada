@@ -9,7 +9,10 @@ use ipc::{
     SessionState, SessionTurn, SessionUsage, SessionWait, StartBase, StartCondition, WaitBy, WaitingItem, WaitingSource,
 };
 
-use crate::job_map::{map_of, Below, PLACES};
+use crate::job_map::{map_of, Below};
+
+/// The machine's number of places, which a test hands the map as Fleet does where the parent set none.
+const PLACES: u8 = 2;
 
 fn at(minute: u32) -> Instant {
     Instant::carried(format!("2026-11-04T10:{minute:02}:00.000Z"))
@@ -95,6 +98,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -384,4 +388,59 @@ fn a_live_job_whose_pull_request_merged_is_done() {
     a.record.attachments = vec![attachment("pr", "12", AttachmentState::Spent, 30, &[("state", "merged")])];
     let map = map_of(&parent, &jobs, PLACES);
     assert_eq!((node(&map, "A").band, node(&map, "A").state), (JobMapBand::Done, JobMapState::Merged));
+}
+
+#[test]
+fn a_job_that_waits_on_several_draws_an_edge_for_each_wait() {
+    let (parent, mut jobs) = family();
+    let mut both = job("H", "Both", Vec::new());
+    both.waits = Some(waits("A", StartCondition::PrPushed));
+    both.also_waits = vec![waits("B", StartCondition::Ends)];
+    jobs.push(below(both, "P", &[]));
+    let map = map_of(&parent, &jobs, PLACES);
+    let into_h: Vec<(&str, StartCondition, bool)> =
+        map.edges.iter().filter(|edge| edge.to == "H").map(|edge| (edge.from.as_str(), edge.condition.clone(), edge.met)).collect();
+    assert_eq!(into_h, [("A", StartCondition::PrPushed, true), ("B", StartCondition::Ends, false)]);
+    assert_eq!(node(&map, "H").state, JobMapState::Queued);
+}
+
+#[test]
+fn the_places_are_the_ones_the_map_is_given() {
+    let (parent, jobs) = family();
+    assert_eq!(map_of(&parent, &jobs, 3).places, 3);
+    assert_eq!(map_of(&parent, &jobs, 1).places, 1);
+}
+
+#[test]
+fn a_plan_group_a_started_job_covers_without_being_named_no_longer_shows_as_planned() {
+    let (parent, mut jobs) = family();
+    // Titled for the group, with other words round it: the group's title sits inside the Job's.
+    jobs.push(below(job("H", "Write the docs for the map", Vec::new()), "P", &[]));
+    // Done already: an ended Job covers its group as a running one does.
+    let mut cleaned = job("K", "Tidy", Vec::new());
+    cleaned.state = SessionState::Ended;
+    cleaned.title = Some("Clean up".to_string());
+    jobs.push(below(cleaned, "P", &[]));
+    let map = map_of(&parent, &jobs, PLACES);
+    let later: Vec<&str> = map.nodes.iter().filter(|one| one.band == JobMapBand::Later).map(|one| one.id.as_str()).collect();
+    assert!(later.is_empty(), "both groups are covered: {later:?}");
+}
+
+#[test]
+fn a_plan_group_is_covered_by_the_brief_a_job_waits_on_and_by_a_job_its_own_starter_started_only() {
+    let (parent, mut jobs) = family();
+    let mut worded = job("H", "Second pass", Vec::new());
+    let mut wait = waits("A", StartCondition::Ends);
+    wait.brief = "Please write the DOCS, then stop.".to_string();
+    worded.waits = Some(wait);
+    jobs.push(below(worded, "P", &[]));
+    let map = map_of(&parent, &jobs, PLACES);
+    let later: Vec<&str> = map.nodes.iter().filter(|one| one.band == JobMapBand::Later).map(|one| one.id.as_str()).collect();
+    assert_eq!(later, ["plan:P:cleanup"], "the brief it waits on names the docs group");
+
+    // A Job started by another Job below does not cover the parent's group.
+    let (parent, mut jobs) = family();
+    jobs.push(below(job("H", "Write the docs", Vec::new()), "A", &[]));
+    let map = map_of(&parent, &jobs, PLACES);
+    assert!(map.nodes.iter().any(|one| one.id == "plan:P:docs"), "it was started by A, not by P");
 }
