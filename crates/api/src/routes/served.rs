@@ -727,6 +727,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/settle_clash",
     },
     Route {
+        operation: "message_job",
+        method: "POST",
+        path: "/sessions/message_job",
+    },
+    Route {
         operation: "list_bug_reports",
         method: "GET",
         path: "/bug_reports",

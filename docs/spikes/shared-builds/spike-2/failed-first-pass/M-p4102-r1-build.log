@@ -1,0 +1,28 @@
+# load_before  16.24 18.02 18.91 
+# start 1795864845.351 tree=32a506fbad27df07cc3f96a7f1cb3cdd016691fe base=5a0c99c26f attempt=1
+# run_started 1795864846.182
+# ended 1795864894.976
+# exit 1
+# load_after  17.20 18.02 18.86 
+check build — cargo build --workspace --locked
+   Compiling adapter-traits v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/adapter-traits)
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/ipc)
+build was ended by signal 15
+       49.56 real         0.71 user         0.63 sys
+           202653696  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               32800  page reclaims
+                1768  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   3  messages sent
+                   4  messages received
+                   2  signals received
+                 817  voluntary context switches
+                5830  involuntary context switches
+          1026492568  instructions retired
+           443820123  cycles elapsed
+            12993232  peak memory footprint

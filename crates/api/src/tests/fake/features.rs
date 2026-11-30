@@ -27,6 +27,24 @@ fn row(slug: &str) -> FeatureRow {
     }
 }
 
+fn words() -> ipc::TestCaseWords {
+    ipc::TestCaseWords { title: String::from("A vote counts once"), preconditions: String::new(), steps: Vec::new(), expected: String::from("Counted once") }
+}
+
+/// A drafted case `number` of voting-on-takes, not confirmed.
+fn test_case(number: u32, words: ipc::TestCaseWords) -> ipc::TestCase {
+    let latest = ipc::TestCaseVersion {
+        version: 1,
+        words,
+        source: ipc::CaseSource::Drafted,
+        from: None,
+        job: None,
+        written_at: ipc::Instant::carried("2026-11-30T09:00:00.000Z"),
+        confirmed_at: None,
+    };
+    ipc::TestCase { id: format!("case-{number}"), number, feature: Some(String::from("voting-on-takes")), sub_project: None, latest, runnable: None }
+}
+
 impl Features for FakeDaemon {
     async fn list_features(&self, _caller: Option<crate::Caller>, project: Option<String>) -> Result<FeatureLibrary, Refusal> {
         Ok(FeatureLibrary {
@@ -110,6 +128,31 @@ impl Features for FakeDaemon {
 
     async fn get_feature_picture(&self, id: String) -> Result<Vec<u8>, Refusal> {
         Ok(id.into_bytes())
+    }
+
+    async fn draft_test_cases(&self, _caller: Option<crate::Caller>, draft: ipc::DraftTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        Ok(ipc::TestCasesKept { cases: draft.cases.into_iter().enumerate().map(|(at, words)| test_case(at as u32 + 1, words)).collect() })
+    }
+
+    async fn import_test_cases(&self, _caller: Option<crate::Caller>, import: ipc::ImportTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        Ok(ipc::TestCasesKept { cases: import.cases.into_iter().enumerate().map(|(at, words)| test_case(at as u32 + 1, words)).collect() })
+    }
+
+    async fn list_test_cases(&self, _caller: Option<crate::Caller>, _list: ipc::ListTestCases) -> Result<ipc::TestCases, Refusal> {
+        Ok(ipc::TestCases { cases: Vec::new() })
+    }
+
+    async fn get_test_case(&self, _caller: Option<crate::Caller>, case: String) -> Result<ipc::TestCaseHistory, Refusal> {
+        let one = ipc::TestCase { id: case, ..test_case(1, words()) };
+        Ok(ipc::TestCaseHistory { versions: vec![one.latest.clone()], case: one })
+    }
+
+    async fn write_test_case(&self, _caller: Option<crate::Caller>, write: ipc::WriteTestCase) -> Result<ipc::TestCase, Refusal> {
+        Ok(test_case(1, write.words))
+    }
+
+    async fn confirm_test_case(&self, _caller: Option<crate::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
+        Ok(ipc::TestCase { id: confirm.case, runnable: Some(confirm.version), ..test_case(1, words()) })
     }
 
     async fn upsert_features(&self, _caller: Option<crate::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {

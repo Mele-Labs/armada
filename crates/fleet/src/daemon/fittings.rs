@@ -426,6 +426,7 @@ where
             requests: fittings.requests,
             metric_tokens: fittings.metric_tokens,
             capture: fittings.capture,
+            prototype_drawing: Default::default(),
             metric_readings: Default::default(),
             graphs_running: Default::default(),
             merge_end: Mutex::new(()),

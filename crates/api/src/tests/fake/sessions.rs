@@ -851,6 +851,14 @@ impl Sessions for FakeDaemon {
         Ok(ipc::HeldWithdrawn { id: String::from("held:repo:1") })
     }
 
+    async fn message_job(
+        self: std::sync::Arc<Self>,
+        _caller: Option<crate::Caller>,
+        sent: ipc::MessageJob,
+    ) -> Result<ipc::JobMessaged, Refusal> {
+        Ok(ipc::JobMessaged { message: format!("Sent to job {}.", sent.to) })
+    }
+
     async fn settle_clash(
         self: std::sync::Arc<Self>,
         _caller: Option<crate::Caller>,

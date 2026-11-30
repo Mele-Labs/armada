@@ -30,6 +30,13 @@ Why: a mock shows one state, and a scene shows each state the agent declared and
 
 The state he pressed stays across a redraw, unless the agent's call names a new `state`.
 
+## On the phone
+
+**Rule.** Pocket shows a picture of each state, which the Mac draws, since only the native app can draw a scene.
+Fleet runs the kept build's `--prototype-pictures` the first time the phone asks for a revision, keeps the pictures under the support folder, and serves them (`crates/ipc/operations/get_prototype_pictures.toml`).
+Each state is drawn 480 points wide and as tall as it lays out, so a long state is never cut.
+A scene that declares no state is one picture, of the state id `scene`.
+
 ## What it is not
 
 **Rule.** A scene is data, not a code mod.

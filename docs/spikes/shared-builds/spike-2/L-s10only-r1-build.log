@@ -1,0 +1,95 @@
+# load_before  5.67 4.11 4.06 
+# start 1795911261.083 tree=704ec5a95ea555064320971f7cec2dd54af6a2e8 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795911261.811
+# ended 1795911420.941
+# exit 0
+# load_after  8.39 6.13 4.92 
+check build — cargo build --workspace --locked
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling store v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/store)
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling xtask v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/xtask)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling config v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/config)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `across`
+  --> crates/fleet/src/clashing.rs:21:22
+   |
+21 | pub(crate) use all::{across, moved};
+   |                      ^^^^^^
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `context_reading`
+   --> crates/fleet/src/sessioning.rs:122:23
+    |
+122 | pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+    |                       ^^^^^^^^^^^^^^^
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `send_hosted_ahead` is never used
+   --> crates/fleet/src/session_host/serving/sending.rs:194:25
+    |
+ 18 | / impl<H, V, W> Fleet<H, V, W>
+ 19 | | where
+ 20 | |     H: AgentHarness + Send + Sync + 'static,
+ 21 | |     H::Error: std::error::Error + Send + Sync + 'static,
+...   |
+ 25 | |     W: WorkProduct + Send + Sync + 'static,
+ 26 | |     W::Error: std::error::Error + Send + Sync + 'static,
+    | |________________________________________________________- method in this implementation
+...
+194 |       pub(super) async fn send_hosted_ahead(
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+   Compiling armada v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/armada)
+warning: `fleet` (lib) generated 6 warnings (run `cargo fix --lib -p fleet` to apply 5 suggestions)
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `armada` (bin "armada") generated 1 warning
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 2m 39s
+build passed
+      159.82 real       350.73 user        14.17 sys
+          7258292224  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             2717085  page reclaims
+               35064  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                3042  messages sent
+                3043  messages received
+                  14  signals received
+                2632  voluntary context switches
+              425721  involuntary context switches
+          1126303095  instructions retired
+           374806092  cycles elapsed
+            13402808  peak memory footprint

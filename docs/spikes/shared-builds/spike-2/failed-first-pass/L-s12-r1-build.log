@@ -1,0 +1,36 @@
+# load_before  2.57 10.43 18.97 
+# start 1795870264.409 tree=b5904186d30b432633db605513580403f831a877 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795870265.083
+# ended 1795870294.964
+# exit 1
+# load_after  3.93 10.00 18.52 
+check build — cargo build --workspace --locked
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling store v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/store)
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling xtask v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/xtask)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling config v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/config)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+build was ended by signal 15
+       30.52 real        42.25 user         3.36 sys
+          3121823744  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+              647894  page reclaims
+                3380  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                1728  messages sent
+                1732  messages received
+                   7  signals received
+                1409  voluntary context switches
+               72356  involuntary context switches
+          1004814147  instructions retired
+           323681521  cycles elapsed
+            12927672  peak memory footprint

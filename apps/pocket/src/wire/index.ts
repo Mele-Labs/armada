@@ -28,6 +28,7 @@ export type * from "./operator-settings";
 export type * from "./plan-usage";
 export type * from "./pr-checks";
 export type * from "./preview";
+export type * from "./prototype-pictures";
 export type * from "./pull-requests";
 export type * from "./pull-reviews";
 export type * from "./requests";

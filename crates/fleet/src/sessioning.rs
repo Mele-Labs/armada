@@ -1185,6 +1185,14 @@ where
         self.held_withdrawn(caller, withdrawn).await
     }
 
+    async fn message_job(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        sent: ipc::MessageJob,
+    ) -> Result<ipc::JobMessaged, Refusal> {
+        self.job_messaged(caller, sent).await
+    }
+
     async fn settle_clash(
         self: Arc<Self>,
         caller: Option<api::Caller>,

@@ -722,6 +722,16 @@ pub trait Sessions: Send + Sync + 'static {
         withdrawn: ipc::WithdrawHeld,
     ) -> impl Future<Output = Result<ipc::HeldWithdrawn, Refusal>> + Send;
 
+    /// `message_job` — the agent writes to another live Job, carried by Fleet whatever runs. `caller` places a
+    /// session as `all_done`'s does, a terminal one included. [`Refusal::Unacceptable`] for a call that places none,
+    /// an empty `message`, the sender's own address, or a Job that has ended, that no address names, or that Fleet
+    /// hosts nothing of.
+    fn message_job(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        sent: ipc::MessageJob,
+    ) -> impl Future<Output = Result<ipc::JobMessaged, Refusal>> + Send;
+
     /// `settle_clash` — the agent records the order it and another Job agreed for files both write. `caller` places a
     /// hosted session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,
     /// a `with` that is the sender, ended or no Job's address, no `files`, or an empty `why`.

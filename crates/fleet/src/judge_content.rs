@@ -31,7 +31,6 @@ use store::{Holder, KeptAttachment, KeptHosting, KeptSession};
 
 use crate::daemon::Fleet;
 use crate::judge::Content;
-use crate::repositories::Served;
 
 /// The most of a diff, a file or a page a reading is shown, in characters. Cut here, it says so.
 const AT_MOST: usize = 120_000;
@@ -137,39 +136,37 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
-    /// The Job's work against its base, or why it cannot be read. Empty where the Job holds no branch.
-    fn judge_diff(&self, served: &Served, session: &KeptSession, hosting: &KeptHosting) -> Result<String, String> {
+    /// The Job's work against `base`, or why it cannot be read. Empty where the Job holds no branch.
+    fn judge_diff(&self, base: Option<&str>, session: &KeptSession, hosting: &KeptHosting) -> Result<String, String> {
         match hosting.lease_branch.as_deref() {
             Some(branch) => {
-                let worktree = self.based(served, Worktree::at(session.cwd.clone(), branch));
+                let worktree = self.based(base, Worktree::at(session.cwd.clone(), branch));
                 self.work().patch(&worktree).map(|patch| cut(patch.as_str())).map_err(|why| format!("the Job's diff would not read: {why}"))
             }
             None => Ok(String::new()),
         }
     }
 
-    /// A branch against the base, from the checkout and no worktree.
-    fn judge_branch_diff(&self, served: &Served, session: &KeptSession, hosting: &KeptHosting, branch: &str) -> Result<String, String> {
+    /// A branch against the base, from the checkout at `root` and no worktree.
+    fn judge_branch_diff(&self, (root, base): (&str, Option<&str>), session: &KeptSession, hosting: &KeptHosting, branch: &str) -> Result<String, String> {
         if hosting.lease_branch.as_deref() == Some(branch) {
-            return self.judge_diff(served, session, hosting);
+            return self.judge_diff(base, session, hosting);
         }
-        let base = served
-            .manifest()
-            .base()
-            .ok_or_else(|| format!("the repository names no base branch to read {branch} against"))?;
+        let base = base.ok_or_else(|| format!("the repository names no base branch to read {branch} against"))?;
         self.work()
-            .branch_work(served.root(), base, branch)
+            .branch_work(root, base, branch)
             .map(|work| cut(work.patch.as_str()))
             .map_err(|why| format!("the diff of {branch} would not read: {why}"))
     }
 
-    /// The words of one artifact of the Job, or Fleet's reason it has none to show.
+    /// The words of one artifact of the Job, read from the checkout at `root` against `base`, or Fleet's
+    /// reason it has none to show.
     pub(crate) async fn judge_content(
         &self,
         id: &str,
         session: &KeptSession,
         hosting: &KeptHosting,
-        served: &Served,
+        (root, base): (&str, Option<&str>),
         rows: &[SessionRow],
         artifact: &JudgeArtifact,
     ) -> Result<Content, String> {
@@ -185,7 +182,7 @@ where
         match artifact.kind {
             JudgeKind::Job => {
                 let plan = self.store().lock().await.session_plan(id).ok().flatten().map(|kept| crate::plan_record::wire(&kept));
-                let diff = self.judge_diff(served, session, hosting)?;
+                let diff = self.judge_diff(base, session, hosting)?;
                 if plan.is_none() && diff.trim().is_empty() {
                     return Err("the Job has no plan and no diff yet, so there is nothing of its work to read".into());
                 }
@@ -205,8 +202,8 @@ where
                     .find(|one| one.kind == "pr" && one.target == artifact.id.trim())
                     .ok_or_else(|| unheld("pull request"))?;
                 let diff = match detail(pull, "branch") {
-                    Some(branch) => self.judge_branch_diff(served, session, hosting, branch)?,
-                    None => self.judge_diff(served, session, hosting)?,
+                    Some(branch) => self.judge_branch_diff((root, base), session, hosting, branch)?,
+                    None => self.judge_diff(base, session, hosting)?,
                 };
                 if diff.trim().is_empty() {
                     return Err("the pull request's branch changes nothing against the base".into());
@@ -217,7 +214,7 @@ where
                 let sha = artifact.id.trim();
                 let diff = self
                     .work()
-                    .commit_work(served.root(), sha)
+                    .commit_work(root, sha)
                     .map(|work| cut(work.patch.as_str()))
                     .map_err(|why| format!("the commit {sha} would not read: {why}"))?;
                 if diff.trim().is_empty() {
@@ -230,7 +227,7 @@ where
                 let absolute = if Path::new(path).is_absolute() { path.to_string() } else { format!("{}/{path}", session.cwd.trim_end_matches('/')) };
                 let content = std::fs::read_to_string(&absolute).map_err(|why| format!("the file {path} would not read: {why}"))?;
                 let relative = absolute.strip_prefix(&format!("{}/", session.cwd.trim_end_matches('/'))).unwrap_or(path).to_string();
-                let section = file_section(&self.judge_diff(served, session, hosting)?, &relative);
+                let section = file_section(&self.judge_diff(base, session, hosting)?, &relative);
                 let diff = if section.is_empty() { String::from("(the Job's diff does not touch it)") } else { section };
                 Ok(named(format!("{}\n\nIts diff against the base:\n\n{diff}", cut(&content))))
             }
@@ -363,7 +360,7 @@ where
                 if offered.is_none() {
                     return Err(unheld("offered branch"));
                 }
-                let diff = self.judge_branch_diff(served, session, hosting, branch)?;
+                let diff = self.judge_branch_diff((root, base), session, hosting, branch)?;
                 if diff.trim().is_empty() {
                     return Err(format!("the branch {branch} changes nothing against the base"));
                 }

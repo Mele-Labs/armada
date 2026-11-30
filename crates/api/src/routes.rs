@@ -453,6 +453,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/ask_held", post(crate::sessions::ask_held::<D>))
         .route("/sessions/withdraw_held", post(crate::sessions::withdraw_held::<D>))
         .route("/sessions/settle_clash", post(crate::sessions::settle_clash::<D>))
+        .route("/sessions/message_job", post(crate::sessions::message_job::<D>))
         .route("/operator/cards", post(crate::sessions::raise_card::<D>))
         .route("/operator/cards/revise", post(crate::sessions::revise_card::<D>))
         .route("/operator/cards/settle", post(crate::sessions::settle_card::<D>))
@@ -769,7 +770,11 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route(
             "/sessions/artifacts/prototype",
-            post(crate::hosted_sessions::show_prototype::<D>),
+            post(crate::hosted_sessions::show_prototype::<D>).get(crate::hosted_sessions::get_prototype_pictures::<D>),
+        )
+        .route(
+            "/sessions/artifacts/prototype/picture",
+            get(crate::hosted_sessions::get_prototype_picture::<D>),
         )
         .route(
             "/sessions/artifacts/part/answer",
@@ -983,6 +988,12 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/features/pictures/add", post(crate::features::add_feature_picture::<D>))
         .route("/features/pictures/remove", post(crate::features::remove_feature_picture::<D>))
         .route("/features/picture", get(crate::features::get_feature_picture::<D>))
+        .route("/features/test_cases", get(crate::features::list_test_cases::<D>))
+        .route("/features/test_case", get(crate::features::get_test_case::<D>))
+        .route("/features/test_cases/draft", post(crate::features::draft_test_cases::<D>))
+        .route("/features/test_cases/import", post(crate::features::import_test_cases::<D>))
+        .route("/features/test_cases/write", post(crate::features::write_test_case::<D>))
+        .route("/features/test_cases/confirm", post(crate::features::confirm_test_case::<D>))
         .route("/features/upsert", post(crate::features::upsert_features::<D>))
         .route("/features/retire", post(crate::features::answer_retire::<D>))
         .route("/features/docs/check", post(crate::features::check_docs::<D>))
