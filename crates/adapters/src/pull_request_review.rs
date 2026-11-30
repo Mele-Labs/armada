@@ -158,12 +158,28 @@ fn delete(review: &str) -> Step {
     Step::new(DELETE, ".data.deletePullRequestReview.pullRequestReview.id").with("review", review)
 }
 
+const NOTHING_BACK: &str = "the forge took the step and gave nothing back";
+
 /// A step that answered with no id did not do what it was asked.
 fn taken(run: &mut Runner<'_>, step: &Step) -> Result<String, String> {
     let id = run(step)?;
     match id.trim().is_empty() {
-        true => Err("the forge took the step and gave nothing back".to_string()),
+        true => Err(NOTHING_BACK.to_string()),
         false => Ok(id.trim().to_string()),
+    }
+}
+
+/// A comment the forge answered with nothing says where it was, so the person finds the draft. A
+/// line outside the diff is answered so, the likeliest cause. **A sentence the forge gave stands
+/// as it was**: it already says why.
+fn placed(one: &ReviewComment, said: String) -> String {
+    if said != NOTHING_BACK {
+        return said;
+    }
+    match one {
+        ReviewComment::Line { path, line, .. } => format!("the comment on {path}:{line} was not placed: {said}. A line outside the pull request's diff is not taken"),
+        ReviewComment::File { path, .. } => format!("the comment on {path} was not placed: {said}"),
+        ReviewComment::Reply { .. } => said,
     }
 }
 
@@ -181,7 +197,7 @@ pub(crate) fn post_with(
     let review = taken(run, &open(pull_request_id, commit.unwrap_or(head)))?;
     let filled = comments
         .iter()
-        .try_for_each(|one| taken(run, &comment(&review, one)).map(drop))
+        .try_for_each(|one| taken(run, &comment(&review, one)).map(drop).map_err(|said| placed(one, said)))
         .and_then(|()| taken(run, &submit(&review, verdict, body)).map(drop));
     if filled.is_err() {
         // Best effort: the sentence the person reads is the step's, not the clean-up's.

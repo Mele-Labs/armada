@@ -185,8 +185,14 @@ impl WebPage {
     /// A page of a Job's browser: empty (`about:blank`) until something loads in it, and keeping its sign-ins in the one store
     /// every Job browser shares (`frame::job_browser_store_id`), never a manifest's.
     pub fn for_job_browser(cx: &mut Context<Self>) -> Self {
+        Self::for_job_browser_profile(None, cx)
+    }
+
+    /// A page of a Job's browser in a test account's own profile, keeping its sign-ins in that profile's store
+    /// (`frame::job_browser_profile_store_id`). No profile is `for_job_browser`'s.
+    pub fn for_job_browser_profile(profile: Option<&str>, cx: &mut Context<Self>) -> Self {
         let mut page = WebPage::new(None, Source::Url("about:blank".into()), cx);
-        page.store = Some(super::frame::job_browser_store_id());
+        page.store = Some(super::frame::job_browser_profile_store_id(profile));
         page
     }
 
@@ -317,6 +323,21 @@ impl WebPage {
             }),
             None => {
                 let _ = tx.try_send(None);
+            }
+        }
+        rx
+    }
+
+    /// Puts a `Set-Cookie` line's cookie for `url` into the page's store: true once the store has it, false where it made none or
+    /// the page is not open. The line is a secret and goes nowhere else.
+    pub fn set_cookie(&self, url: &str, line: &str) -> async_channel::Receiver<bool> {
+        let (tx, rx) = async_channel::bounded(1);
+        match &self.native {
+            Some(native) => native.set_cookie(url, line, move |stored| {
+                let _ = tx.try_send(stored);
+            }),
+            None => {
+                let _ = tx.try_send(false);
             }
         }
         rx

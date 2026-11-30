@@ -13,6 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use store::{KeptAutopilot, KeptPick};
 use tokio::task::JoinHandle;
 
@@ -25,10 +26,6 @@ use super::Asking;
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 use crate::session_host::bug_reports::REPORT;
-
-/// The most calls one Autopilot makes in one pass. **A bound on money, not on picks**: a backlog
-/// it is unsure of throughout sets this many aside a pass and carries on at the next.
-const CALLS_PER_PASS: usize = 4;
 
 /// Pick for every running Autopilot, every `tick`. `adrift` hears only a store that would not list
 /// them; what stopped one repository's picks is on its record, for the person who reads it.
@@ -180,7 +177,7 @@ where
         let asking = self.asking().map_err(|why| format!("{why:?}"))?;
         let workflows = self.workflows_offered(&gathered.kept.manifest_id, gathered.kept.project.as_deref(), &served.workflows());
         let mut made = 0;
-        for _ in 0..CALLS_PER_PASS {
+        for _ in 0..usize::try_from(self.machine_settings().now().get(keys::AUTOPILOT_CALLS_PER_PASS)).unwrap_or(0) {
             if room == 0 || offered.is_empty() {
                 break;
             }

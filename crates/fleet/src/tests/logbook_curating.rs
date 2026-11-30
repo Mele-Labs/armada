@@ -8,7 +8,10 @@ use std::collections::BTreeSet;
 use store::{logbook_words, LogEntry, LogEvidence, LogHow, LogKind, LogRewrite, LogSection, LogState};
 
 use crate::logbook::answer::{Claim, Distilled, Learnt, Titled};
-use crate::logbook::curating::{curate, Distil, Held, FADES_AFTER_MS, FADES_AFTER_SESSIONS};
+use crate::logbook::curating::{curate, Distil, Held, Rules};
+
+const FADES_AFTER_MS: u64 = Rules::SHIPPED.fades_after_ms;
+const FADES_AFTER_SESSIONS: usize = Rules::SHIPPED.fades_after_sessions;
 use crate::logbook::serving::{served, Logged, Source};
 
 const KEY: &str = "acme--shop";
@@ -46,7 +49,7 @@ fn claim(id: i64, text: Option<&str>) -> Claim {
 }
 
 fn distil(session: &str, now: u64) -> Distil<'_> {
-    Distil { session, repository: KEY, now }
+    Distil { session, repository: KEY, now, rules: Rules::SHIPPED }
 }
 
 fn standing(id: i64, text: &str, at: u64) -> LogEntry {
@@ -209,4 +212,20 @@ fn a_title_is_given_to_an_untitled_logbook_entry_and_never_replaces_one() {
     assert_eq!(changed, BTreeSet::from([0]), "only the untitled entry changed");
     assert_eq!(entries[0].title.as_deref(), Some("First write waits for the slot"));
     assert_eq!(entries[1].title.as_deref(), Some("First write waits"));
+}
+
+/// What stands and what fades are the settings': `limits.logbookStandsAt`, `retention.logbookFadeDays` and
+/// `retention.logbookFadeSessions` saved at other values give other rules, and a held entry under them
+/// stands at three Sessions and fades at a week.
+#[test]
+fn the_rules_are_what_the_settings_say() {
+    let home = crate::tests::tmp::TempDir::new();
+    let file = super::settings_json::settings_file_in(&home);
+    std::fs::write(&file, r#"{"limits.logbookStandsAt": 3, "retention.logbookFadeDays": 7, "retention.logbookFadeSessions": 5}"#).unwrap();
+    let settings = crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
+    let rules = Rules::now(&settings.now());
+    assert_eq!(rules, Rules { stands_at: 3, fades_after_ms: 7 * 24 * 60 * 60 * 1000, fades_after_sessions: 5 });
+    assert_ne!(rules, Rules::SHIPPED);
+    let nothing_saved = crate::settings::MachineSettings::at(super::settings_json::settings_file_in(&home).with_file_name("none.json"), super::settings_json::supplied(), config::settings::Env::none());
+    assert_eq!(Rules::now(&nothing_saved.now()), Rules::SHIPPED, "nothing saved ships the rules the tests read");
 }

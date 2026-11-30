@@ -29,8 +29,8 @@ fn the_usual_time_is_the_ninetieth_percentile_and_absent_below_five_visits() {
 fn a_step_is_past_its_time_once_the_usual_after_it_began_has_gone_by() {
     let at = |text: &str| Timestamp::from_rfc3339(text);
     let began = "2026-11-20T10:00:00.000Z";
-    assert_eq!(stalled_since(began, 600, None, &at("2026-11-20T10:10:00.000Z")), None, "on the minute is not past it");
-    assert_eq!(stalled_since(began, 600, None, &at("2026-11-20T10:10:01.000Z")).as_deref(), Some("2026-11-20T10:10:00.000Z"));
+    assert_eq!(stalled_since(began, 600, None, &at("2026-11-20T10:10:00.000Z"), QUIET_SECS), None, "on the minute is not past it");
+    assert_eq!(stalled_since(began, 600, None, &at("2026-11-20T10:10:01.000Z"), QUIET_SECS).as_deref(), Some("2026-11-20T10:10:00.000Z"));
 }
 
 #[test]
@@ -39,10 +39,10 @@ fn a_step_he_wrote_on_stays_plain_until_he_has_been_quiet_half_an_hour() {
     let began = "2026-11-20T10:00:00.000Z";
     let wrote = Some("2026-11-20T10:50:00.000Z");
     assert_eq!(QUIET_SECS, 1800);
-    assert_eq!(stalled_since(began, 600, wrote, &at("2026-11-20T11:20:00.000Z")), None, "half an hour after his message is not past it");
-    assert_eq!(stalled_since(began, 600, wrote, &at("2026-11-20T11:20:01.000Z")).as_deref(), Some("2026-11-20T11:20:00.000Z"));
+    assert_eq!(stalled_since(began, 600, wrote, &at("2026-11-20T11:20:00.000Z"), QUIET_SECS), None, "half an hour after his message is not past it");
+    assert_eq!(stalled_since(began, 600, wrote, &at("2026-11-20T11:20:01.000Z"), QUIET_SECS).as_deref(), Some("2026-11-20T11:20:00.000Z"));
     let before = Some("2026-11-20T09:59:00.000Z");
-    assert_eq!(stalled_since(began, 600, before, &at("2026-11-20T10:10:01.000Z")).as_deref(), Some("2026-11-20T10:10:00.000Z"), "a message before the step began is not on it");
+    assert_eq!(stalled_since(began, 600, before, &at("2026-11-20T10:10:01.000Z"), QUIET_SECS).as_deref(), Some("2026-11-20T10:10:00.000Z"), "a message before the step began is not on it");
 }
 
 #[test]

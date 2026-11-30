@@ -17,6 +17,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use super::acts::refusal;
+use super::runs::running_now;
 use super::menus::notice_entries;
 use super::quick::{Spacing, TextSize};
 use super::{Extra, JobView, Page};
@@ -831,29 +832,63 @@ impl JobView {
             }
             Extra::Raised(_) => return None,
             Extra::Working => {
-                let ink = look.color(token::STATUS_RUNNING);
-                let doing = self.shown.as_deref().and_then(|id| self.record(id, cx)).and_then(|job| job.activity.as_ref()).and_then(|activity| activity.now.as_deref());
-                let words = working_words(doing);
-                let line = labelled(
+                // Drawn with no Job shown too, as the line always was: it then says Thinking with no time.
+                let id = self.shown.clone().unwrap_or_default();
+                let job = self.record(&id, cx);
+                let words = working_words(job.and_then(|job| job.activity.as_ref()).and_then(|activity| activity.now.as_deref()));
+                let since = job.and_then(|job| job.turn_since.as_ref()).map(|since| since.as_str().to_string());
+                let key = id.to_string();
+                let time = since.map(|since| {
+                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).with_animation(
+                        "working-count",
+                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
+                        move |time, _| time.child(SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default())),
+                    )
+                });
+                // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
+                // past the line it grows into a card, that work listed under the line.
+                // Stop's control with room around it, as the thread's other cards have. The Operator's talk holds no Stop
+                // (it stands in its box's bar) and is short, so its line keeps the one-line height.
+                let height = if self.beside_in() {
+                    look.length(token::LEADING_SM) + look.length(token::SPACE_1) * 2.
+                } else {
+                    look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) * 2.
+                };
+                let behind = self.background_section(&id, true, look, cx);
+                let radius = if behind.is_some() { look.length(token::RADIUS_LG) } else { height / 2. };
+                let line = div()
+                    .flex()
+                    .min_w_0()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .h(height)
+                    .pl(look.length(token::SPACE_4))
+                    .pr(look.length(if self.beside_in() { token::SPACE_4 } else { token::SPACE_2 }))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(div().min_w_0().when(behind.is_some(), |words| words.flex_1()).truncate().child(words))
+                    .children(time)
+                    // The Operator's Stop stands in its box's bar.
+                    .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx)));
+                let pill = labelled(
                     div()
                         .id("working")
+                        .relative()
                         .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .py(look.length(token::SPACE_1))
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(div().id("working-mark").child(self.working_mark(look, ink)).tooltip(tip("Working")))
-                        .child(div().min_w_0().truncate().child(words))
-                        // The Operator's Stop stands in its box's bar.
-                        .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx))),
+                        .flex_col()
+                        .min_w_0()
+                        .when(behind.is_some(), |card| card.w_full().pb(look.length(token::SPACE_3)))
+                        .rounded(radius)
+                        .child(line)
+                        .children(behind.map(|section| div().min_w_0().px(look.length(token::SPACE_4)).child(section)))
+                        .child(crate::parts::ring::ring_overlay(look, "working-ring", radius, look.color(token::STATUS_RUNNING))),
                     Role::Status,
                     "Working",
                 );
-                line.into_any_element()
+                div().flex().when(!self.beside_in(), |line| line.py(look.length(token::SPACE_2))).child(pill).into_any_element()
             }
-            Extra::Subagents => return self.subagents_card(page.items + at, items, page, look, cx),
+            Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
             Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),
@@ -920,21 +955,6 @@ impl JobView {
             .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)))
             .on_click(cx.listener(move |this, _, _, cx| this.open_job(other.clone(), cx)));
         div().w_full().flex().child(labelled(press, Role::Button, said)).into_any_element()
-    }
-
-    /// The turning ring that says the agent is working.
-    pub(super) fn working_mark(&self, look: &Look, ink: Hsla) -> AnyElement {
-        svg()
-            .path(icon_path("loader-circle"))
-            .flex_none()
-            .size(look.length(token::SPACE_4))
-            .text_color(ink)
-            .with_animation(
-                "working-turn",
-                Animation::new(look.duration(token::DURATION_SPIN)).repeat(),
-                |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
-            )
-            .into_any_element()
     }
 
     /// A card the next slice draws whole: its kind, and what it is about, in its place.
@@ -1791,6 +1811,122 @@ fn working_words(doing: Option<&str>) -> SharedString {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Job's working line as the thread draws it: the Working status's bounds, and where Stop stands in it.
+    fn working_line(cx: &mut gpui::VisualTestContext) -> Option<(gpui::Bounds<gpui::Pixels>, Vec<gpui::Bounds<gpui::Pixels>>)> {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let drawn = book.drawn(window.window_handle().window_id());
+            let pill = drawn.iter().find(|one| one.role == Role::Status && one.name == "Working")?;
+            let stops = drawn.iter().filter(|one| one.role == Role::Button && one.name == "Stop" && pill.bounds.contains(&one.bounds.center())).map(|one| one.bounds).collect();
+            Some((pill.bounds, stops))
+        })
+    }
+
+    /// The owner-fixes scenario's working Job with `turn_since` and `activity.now` set as given, drawn.
+    fn working_job(cx: &mut gpui::TestAppContext, since: Option<&str>, now: Option<&str>) -> Option<(gpui::Bounds<gpui::Pixels>, Vec<gpui::Bounds<gpui::Pixels>>)> {
+        let (_, cx) = crate::job_view::parts_fold::rooted_job(cx, "owner-fixes", "mock-02", gpui::size(gpui::px(1400.), gpui::px(900.)), |jobs| {
+            let one = jobs.iter_mut().find(|one| one.id.as_str() == "mock-02").expect("the working Job of the owner-fixes scenario");
+            one.turn_since = since.map(ipc::Instant::carried);
+            one.activity = Some(ipc::SessionActivity { now: now.map(str::to_string), ..Default::default() });
+        });
+        crate::job_view::parts_fold::redraw(cx);
+        working_line(cx)
+    }
+
+    /// The pill is one Working status holding the activity words, the turn's time and a Stop that names itself: a pill with a
+    /// word, not the square the line drew before.
+    #[gpui::test]
+    fn the_working_line_is_a_pill_holding_the_words_the_turns_time_and_a_labelled_stop(cx: &mut gpui::TestAppContext) {
+        let words = "Reading packages/components/src/PageVotes/page_votes.rs";
+        let bare = working_job(cx, None, None).expect("a working Job draws the Working status");
+        let with_time = working_job(cx, Some("2026-11-30T09:00:00Z"), None).expect("the Working status is drawn with the turn's time");
+        let with_words = working_job(cx, None, Some(words)).expect("the Working status is drawn with the activity words");
+        let (stop, height) = (bare.1.first().expect("Stop stands in the Working pill"), bare.0.size.height);
+        assert_eq!(bare.1.len(), 1, "one Stop, in the pill");
+        assert!(stop.size.width > stop.size.height, "Stop is a pill with its word, not a square: {:?}", stop.size);
+        assert!(stop.size.height < height, "Stop sits inside the pill's height");
+        assert!(with_time.0.size.width > bare.0.size.width, "the turn's time is drawn from turn_since: {:?} against {:?}", with_time.0.size, bare.0.size);
+        assert!(with_words.0.size.width > bare.0.size.width, "the activity words replace Thinking: {:?} against {:?}", with_words.0.size, bare.0.size);
+    }
+
+    /// The owner-fixes scenario's working Job with a background command the record lists and a subagent the thread says is
+    /// running (the record lists it too, so it must be drawn once), drawn.
+    fn behind_job(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
+        let since = ipc::Instant::carried("2026-11-30T09:00:00Z");
+        let subagent = ipc::ToolSubagent { id: "a1".into(), agent_type: None, task: "Audit the docs".into(), latest: None, state: ipc::ToolSubagentState::Running, since: since.clone(), ended: None, report: None };
+        let (view, cx) = crate::job_view::parts_fold::rooted_job_with(
+            cx,
+            "owner-fixes",
+            "mock-02",
+            gpui::size(gpui::px(1400.), gpui::px(900.)),
+            |jobs| {
+                let one = jobs.iter_mut().find(|one| one.id.as_str() == "mock-02").expect("the working Job of the owner-fixes scenario");
+                one.turn_since = Some(since.clone());
+                one.running = vec![
+                    ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "npm run dev".into(), since: since.clone() },
+                    ipc::RunningWork { kind: ipc::RunningKind::Subagent, id: "a1".into(), pid: None, what: "Audit the docs".into(), since: since.clone() },
+                ];
+            },
+            |threads| {
+                let thread = threads.get_mut("mock-02").expect("the working Job's thread");
+                thread.items.push(ipc::ThreadItem::Subagent { id: "a1".into(), at: since.clone(), subagent });
+            },
+        );
+        crate::job_view::parts_fold::redraw(cx);
+        (view, cx)
+    }
+
+    /// Every labelled element the window drew with this role, by name and bounds.
+    fn drawn_all(cx: &mut gpui::VisualTestContext, role: Role) -> Vec<(String, gpui::Bounds<gpui::Pixels>)> {
+        cx.update(|window, cx| {
+            cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().filter(|one| one.role == role).map(|one| (one.name.to_string(), one.bounds)).collect()
+        })
+    }
+
+    /// Work left running past the line is one section of the live card: a row for each, each with a Stop that names it, and
+    /// no card of its own.
+    #[gpui::test]
+    fn background_work_is_one_section_of_the_live_card_with_a_labelled_stop_on_each_row(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = behind_job(cx);
+        let sections: Vec<_> = drawn_all(cx, Role::Region).into_iter().filter(|(name, _)| name == "In the background").collect();
+        assert_eq!(sections.len(), 1, "one section: {sections:?}");
+        let buttons = drawn_all(cx, Role::Button);
+        for name in ["Stop npm run dev", "Stop Audit the docs"] {
+            let stops: Vec<_> = buttons.iter().filter(|(one, _)| one == name).collect();
+            assert_eq!(stops.len(), 1, "one {name} (the subagent is listed twice and drawn once): {buttons:?}");
+            assert!(sections[0].1.contains(&stops[0].1.center()), "{name} stands in the section");
+        }
+        assert!(buttons.iter().any(|(one, _)| one == "Subagent Audit the docs"), "the subagent's name still opens it");
+        let cards: Vec<_> = drawn_all(cx, Role::Region).into_iter().chain(drawn_all(cx, Role::Button)).filter(|(name, _)| name.starts_with("Running in the background") || name.starts_with("Running now")).collect();
+        assert!(cards.is_empty(), "no separate running card: {cards:?}");
+    }
+
+    /// A row's Stop ends that one and never the turn.
+    #[gpui::test]
+    fn a_rows_stop_sends_stop_running_with_its_id_and_never_the_turns_stop(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = behind_job(cx);
+        let stop = drawn_all(cx, Role::Button).into_iter().find(|(name, _)| name == "Stop npm run dev").expect("the command's Stop is drawn").1;
+        cx.simulate_click(stop.center(), gpui::Modifiers::none());
+        crate::job_view::parts_fold::redraw(cx);
+        let posted = view.read_with(cx, |view, _| view.mock_posted.clone());
+        let paths: Vec<&str> = posted.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(paths, ["/sessions/stop_running"], "only the row's stop is sent: {posted:?}");
+        let sent = ipc::decode::<ipc::StopRunning>("StopRunning", posted[0].1.as_bytes()).expect("the body is a StopRunning");
+        assert_eq!((sent.session_id.as_str(), sent.id.as_str()), ("mock-02", "t1"));
+    }
+
+    /// The turn's own Stop is drawn once, as before, whatever runs behind it.
+    #[gpui::test]
+    fn the_turns_own_stop_is_drawn_once_beside_the_sections(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = behind_job(cx);
+        let thread = drawn_all(cx, Role::Region).into_iter().find(|(name, _)| name == "Thread").expect("the thread is drawn").1;
+        let working = drawn_all(cx, Role::Status).into_iter().find(|(name, _)| name == "Working").expect("the working line holds the section, so it is drawn").1;
+        // The head's own Stop stands over the thread; only the thread's are counted.
+        let stops: Vec<_> = drawn_all(cx, Role::Button).into_iter().filter(|(name, bounds)| name == "Stop" && thread.contains(&bounds.center())).collect();
+        assert_eq!(stops.len(), 1, "{stops:?}");
+        assert!(working.contains(&stops[0].1.center()), "the one Stop stands in the working line: {working:?} {stops:?}");
+    }
 
     /// The words are linked once and kept, so a Job the list gains after they were drawn must still
     /// link them the next time: the list moving empties what was kept.

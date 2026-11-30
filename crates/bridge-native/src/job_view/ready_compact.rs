@@ -669,7 +669,7 @@ mod tests {
             assert!(page.items - first_build >= 10, "the Job went on talking after its builds: {} items after the first", page.items - first_build);
             let ready = page.extras.iter().position(super::holds_builds).expect("the card is an extra");
             assert!(
-                page.extras[ready + 1..].iter().all(|extra| matches!(extra, crate::job_view::Extra::Working | crate::job_view::Extra::Subagents | crate::job_view::Extra::Pending(_) | crate::job_view::Extra::Refreshing)),
+                page.extras[ready + 1..].iter().all(|extra| matches!(extra, crate::job_view::Extra::Working | crate::job_view::Extra::Background | crate::job_view::Extra::Pending(_) | crate::job_view::Extra::Refreshing)),
                 "only what the Job does now stands after it: {:?}",
                 page.extras
             );

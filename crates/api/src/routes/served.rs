@@ -255,6 +255,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/stop_process",
     },
     Route {
+        operation: "stop_running",
+        method: "POST",
+        path: "/sessions/stop_running",
+    },
+    Route {
         operation: "get_usage_summary",
         method: "GET",
         path: "/usage/summary",
@@ -435,6 +440,21 @@ const ROUTES: &[Route] = &[
         operation: "answer_browser_request",
         method: "POST",
         path: "/sessions/browser/answer",
+    },
+    Route {
+        operation: "sign_in",
+        method: "POST",
+        path: "/sessions/browser/sign_in",
+    },
+    Route {
+        operation: "take_browser_secret",
+        method: "POST",
+        path: "/sessions/browser/secret",
+    },
+    Route {
+        operation: "get_sign_ins",
+        method: "GET",
+        path: "/sessions/browser/sign_ins",
     },
     Route {
         operation: "raise_browser_ask",

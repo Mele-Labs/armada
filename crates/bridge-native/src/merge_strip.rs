@@ -44,8 +44,6 @@ use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{glyph, mono, small, tip, Btn, Weight};
 use words::{check_of, commits, hue_of, is_queued, reading_of, read_said, review_said, span_said, PullState, MERGE_BY_HAND};
 
-/// How long the stacked line rests on one repository before it moves to the next.
-const ROTATE: Duration = Duration::from_secs(15);
 /// How long a card stays once the pointer leaves it or its chip: the time it takes to cross between them.
 const LEAVE_AFTER: Duration = Duration::from_millis(150);
 
@@ -239,7 +237,7 @@ impl MergeStrip {
             cx.notify();
         });
         let rotate = cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(ROTATE).await;
+            cx.background_executor().timer(crate::dials::merge_rotate()).await;
             let moved = this.update(cx, |this, cx| {
                 if this.grouped() && !this.over && !this.focused && this.card.is_none() {
                     this.row = (this.row + 1) % this.shown().len().max(1);

@@ -20,9 +20,19 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
+    /// How long a running turn may be heard nothing from before the Session reads as stuck:
+    /// `timeouts.turnStuckMinutes`, read where the check runs so a change reaches the next look.
+    pub(crate) fn stuck_after(&self) -> std::time::Duration {
+        #[cfg(test)]
+        if let Some(planted) = self.hosts().planted_stuck_after() {
+            return planted;
+        }
+        std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::TURN_STUCK_MINUTES)).unwrap_or(0))
+    }
+
     /// Publish each Session whose stuck standing moved since the last look.
     pub async fn standing_checked(self: &Arc<Self>) {
-        let after = self.hosts().stuck_after();
+        let after = self.stuck_after();
         let stuck: HashSet<String> = self
             .hosts()
             .turns_quiet()

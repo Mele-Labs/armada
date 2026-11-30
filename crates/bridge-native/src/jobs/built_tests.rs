@@ -109,7 +109,7 @@ fn a_job_with_work_still_running_says_that_work_though_something_keeps_it_open()
     let idle = all.iter_mut().find(|job| job.id.as_str() == "mock-09").expect("mock-09");
     idle.held_open_by = vec![ipc::HeldOpenBy::Watch { name: "compile on main".into() }];
     idle.mark = Some(JobMark { state: JobState::Held, lamp: JobLamp::Done, group: JobGroup::Done });
-    idle.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, what: "cargo build".into(), since: ipc::Instant::carried("2026-11-27T10:00:00Z") }];
+    idle.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "cargo build".into(), since: ipc::Instant::carried("2026-11-27T10:00:00Z") }];
     let (group, now) = placed(&by_state(&all, None), "mock-09");
     assert_ne!(group, "Waiting on", "work going is not waiting");
     assert_eq!(now, "cargo build");

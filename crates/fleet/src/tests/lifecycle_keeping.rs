@@ -262,6 +262,27 @@ async fn a_job_another_job_started_is_an_instance_linked_to_the_starter_and_land
 }
 
 #[tokio::test]
+async fn a_job_whose_pull_request_landed_with_plan_work_open_still_holds_its_starter() {
+    let rig = rig_placing(None);
+    let parent = rig.start().await;
+    let child = super::session_plan::running(&rig).await;
+    let groups = vec![
+        super::session_plan::group(None, "Fix", "rust-engineer", &["crates/fleet"], &[(None, "Fix it")]),
+        ipc::PlanGroupInput { gate: ipc::PlanGate::YouApproved, ..super::session_plan::group(None, "Try", "rust-engineer", &["crates/fleet"], &[(None, "Try it")]) },
+    ];
+    super::session_plan::recorded(&rig, super::session_plan::plan(&child, groups)).await;
+    holds(&rig, &child, "started_by", parent.as_str(), AttachmentState::Spent, &[]).await;
+    rig.fleet.lifecycles_moved(record(&rig, &child).await).await;
+
+    holds(&rig, &child, "pr", "9", AttachmentState::Spent, &[("state", "merged")]).await;
+    rig.fleet.lifecycles_moved(record(&rig, &child).await).await;
+
+    assert_eq!(moves(&rig, &parent, "job").await, [move_of(child.as_str(), "unread", "in:running")], "landed is not read while a group's gate is open");
+    let store = rig.fleet.store().lock().await;
+    assert_eq!(rig.fleet.lifecycles_holding(&store, parent.as_str()).len(), 1, "the starter's all_done is still refused");
+}
+
+#[tokio::test]
 async fn what_a_watch_follows_is_handed_each_reading_it_keeps_and_a_repeat_moves_nothing() {
     let rig = rig_placing(None);
     let id = rig.start().await;

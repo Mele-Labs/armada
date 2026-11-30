@@ -1928,7 +1928,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
         WaitingSource::WordsAddress | WaitingSource::FleetCall | WaitingSource::WatchNotOurs | WaitingSource::BrowserAsk => (Section::Questions, Dismiss::Plain),
-        WaitingSource::RuleAct | WaitingSource::OperatorSuggestion | WaitingSource::SecretCommands => (Section::Questions, Dismiss::Skip),
+        WaitingSource::RuleAct | WaitingSource::OperatorSuggestion | WaitingSource::SecretCommands | WaitingSource::AccountSignIn => (Section::Questions, Dismiss::Skip),
         WaitingSource::OperatorUndone => (by_act(), Dismiss::Plain),
         WaitingSource::Handoff | WaitingSource::JobHeld => (Section::Questions, Dismiss::Plain),
         _ => (Section::Questions, Dismiss::None),

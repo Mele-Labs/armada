@@ -79,20 +79,25 @@ where
             process.end();
         }
         state.generation += 1;
+        // A restart owed is made by any end of the process.
+        state.restart_after_turn = false;
         state.resolved_model = None;
         state.queued = 0;
         state.unstarted.clear();
     }
 
     /// A process runs on what it was started with, so a running one ends once its turn is over
-    /// and the next message resumes on what the Job names now.
-    pub(crate) fn restarts_on_what_it_names(&self, id: &str) {
+    /// and the next message resumes on what the Job names now. **Not while a subagent or background
+    /// task of it works** (armada-kwoz): the restart is owed, and made at the end of the first turn
+    /// with nothing working, or by `held_moves_made` if the work ends with no turn after it.
+    pub(crate) async fn restarts_on_what_it_names(&self, id: &str) {
+        let working = self.work_beyond_the_turn(id).await;
         let runtime = self.hosts().of(id);
         let mut state = runtime.state();
         if state.process.is_some() {
             match state.turn {
-                SessionTurn::Idle => Self::let_go(&mut state),
-                SessionTurn::Working { .. } => state.restart_after_turn = true,
+                SessionTurn::Idle if !working => Self::let_go(&mut state),
+                _ => state.restart_after_turn = true,
             }
         }
     }
@@ -104,7 +109,7 @@ where
         if hosting.model.as_ref().is_some_and(|model| !self.models_on().contains(model)) {
             hosting.model = None;
             let _ = self.store().lock().await.keep_hosting(&hosting);
-            self.restarts_on_what_it_names(id);
+            self.restarts_on_what_it_names(id).await;
         }
         hosting
     }
@@ -141,7 +146,7 @@ where
             moved
         };
         for id in moved {
-            self.restarts_on_what_it_names(&id);
+            self.restarts_on_what_it_names(&id).await;
             let _ = self.published_hosted(&id).await;
         }
     }
