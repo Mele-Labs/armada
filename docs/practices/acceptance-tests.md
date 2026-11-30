@@ -43,6 +43,7 @@ the gate asserts about it.
 | Fresh install | Armada works in any repository on a Mac that has the app and nothing else, with no sign-in, no Kit and no `armada.yml`: a Job there has the Armada mod, filled from the app and again when an update brings a new version, and the door offers it every act the rules it is told to follow name | `crates/acceptance/tests/fresh_install.rs` |
 | Started Jobs | A parent Job reads all the Jobs it started in one act, stops them in one act, and is refused on another Job's | `crates/acceptance/tests/started_jobs.rs` |
 | UAT environments | An environment keeps its sites, accounts and version check; a secret read from a command or a 1Password reference fills in only once he allows that environment's commands, a send reaching one he has not allowed runs nothing and names it, and a production environment is refused for a round | `crates/acceptance/tests/uat_environments.rs` |
+| UAT rounds | A round of six cases runs, one fails, a retest session runs only that case, it passes, sign-off unlocks, and the signed-off round is frozen | `crates/acceptance/tests/uat_rounds.rs` |
 
 The apparatus is `crates/acceptance/tests/bench/`, shared, with a file per
 milestone. Claim and apparatus are separated so that what a milestone claims and
