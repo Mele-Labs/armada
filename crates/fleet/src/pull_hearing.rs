@@ -1,7 +1,8 @@
 //! Hearing from the forge that a pull request changed. A Job's open pull request is subscribed to,
 //! and an event reads that one again through the same path as a person's Refresh, so each notice
 //! is still told once (`crate::pull_refreshing`). **A pull request whose stream is attached is left
-//! out of the minute sweep** (`engine::Live`) and read on its events and every ten minutes besides.
+//! out of the minute sweep** (`engine::Live`) and read on its events and every ten minutes besides, or
+//! whatever `timeouts.pullSafetyReadMinutes` says.
 //! An account with events off, a stream that dropped and a pull request past the limit are all the
 //! sweep's to read, a minute late. `engine` holds the subscriptions.
 
@@ -81,7 +82,9 @@ where
 {
     tokio::spawn(async move {
         let live = fleet.heard_live().await;
-        let (hearing, heard) = Hearing::opened(source, Timing::SHIPPED, Arc::new(told), live);
+        // Read once, as the engine copies its waits: `timeouts.pullSafetyReadMinutes` is at restart.
+        let safety = std::time::Duration::from_secs(60 * u64::try_from(fleet.machine_settings().at_start().get(config::settings::PULL_SAFETY_READ_MINUTES)).unwrap_or(0));
+        let (hearing, heard) = Hearing::opened(source, Timing { safety, ..Timing::SHIPPED }, Arc::new(told), live);
         let (asked, reading) = (Arc::clone(&fleet), fleet);
         hearing
             .run(

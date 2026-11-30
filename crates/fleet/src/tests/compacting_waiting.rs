@@ -9,7 +9,14 @@ use store::{KeptTurnUsage, KeptWaiting};
 
 use super::session_host::{eventually, rig_fitted, Rig};
 use super::tmp::TempDir;
-use crate::session_host::compacting::{compacts, Waiting, COMPACT, COMPACT_AFTER, COMPACT_FROM};
+use crate::session_host::compacting::{compacts as compacts_at, Floor, Waiting, COMPACT};
+
+const COMPACT_AFTER: Duration = Floor::SHIPPED.after;
+const COMPACT_FROM: u64 = Floor::SHIPPED.from;
+
+fn compacts(on: bool, job: Waiting) -> bool {
+    compacts_at(on, job, Floor::SHIPPED)
+}
 
 fn waiting() -> Waiting {
     Waiting { on_the_owner: true, quiet: COMPACT_AFTER, context: COMPACT_FROM, compacted: false }

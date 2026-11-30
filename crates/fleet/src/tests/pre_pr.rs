@@ -2,7 +2,15 @@
 
 use checks_runner::CheckWidth;
 
-use crate::session_host::pre_pr::{ran, ran_in, ToRun};
+use crate::session_host::pre_pr::{ran as ran_with, ran_in as ran_in_with, Bounds, ToRun};
+
+async fn ran(checks: Vec<ToRun>) -> ipc::PrePrChecked {
+    ran_with(checks, Bounds::SHIPPED).await
+}
+
+async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>) -> ipc::PrePrChecked {
+    ran_in_with(slot, checks, Bounds::SHIPPED).await
+}
 
 fn check(name: &str, run: &str, expect: i64) -> ToRun {
     ToRun { name: name.to_string(), run: run.to_string(), dir: std::env::temp_dir(), expect, width: CheckWidth::of(1) }

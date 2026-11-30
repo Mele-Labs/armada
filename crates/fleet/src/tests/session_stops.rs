@@ -8,7 +8,7 @@ use api::{HostedSessions, Watches};
 use ipc::{SessionId, SessionRecord, SessionRow, SessionStanding, SetWaitingFor, StartWatch, StopReason, StopRepair, StopRestart, StopSession, WaitingInput, WatchStarts};
 use store::KeptStop;
 
-use crate::session_host::stopping::{self, read, Read};
+use crate::session_host::stopping::{self, read as read_after, Read};
 use crate::session_host::Heard;
 
 use super::session_host::{eventually, rig_placing, Rig};
@@ -16,6 +16,11 @@ use super::session_host::{eventually, rig_placing, Rig};
 const ENDED: &str = "2026-11-03T10:00:00.000Z";
 const LATER: &str = "2026-11-03T10:03:00.000Z";
 const TOLD: &str = "2026-11-03T10:01:00.000Z";
+
+/// `stopping::read` with the minute `timeouts.stopNoticeSeconds` ships at.
+fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64) -> Read {
+    read_after(stop, kept, spoke, now, stopping::STOP_AFTER)
+}
 
 fn millis(at: &str) -> i64 {
     core_model::Timestamp::from_rfc3339(at).epoch_millis().unwrap()

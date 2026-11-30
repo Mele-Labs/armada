@@ -95,17 +95,17 @@ async fn the_fifth_red_in_a_row_of_one_check_tells_the_job_once_and_a_new_streak
 fn the_word_names_three_tests_then_counts_the_rest() {
     let tests: Vec<String> = ["a", "b", "c", "d", "e"].map(String::from).into();
     assert_eq!(
-        crate::session_checking::red_streak_said("test", &tests, None),
+        crate::session_checking::red_streak_said("test", &tests, None, 5),
         "`test` ended red five runs in a row, failing `a`, `b`, `c` and 2 others. Each run is a full compile. \
          Read the failure and change the code before you run it again."
     );
     assert_eq!(
-        crate::session_checking::red_streak_said("test", &tests[..2], None),
+        crate::session_checking::red_streak_said("test", &tests[..2], None, 5),
         "`test` ended red five runs in a row, failing `a` and `b`. Each run is a full compile. \
          Read the failure and change the code before you run it again."
     );
     assert_eq!(
-        crate::session_checking::red_streak_said("lint", &[], Some("crates/store/src/reads.rs:88")),
+        crate::session_checking::red_streak_said("lint", &[], Some("crates/store/src/reads.rs:88"), 5),
         "`lint` ended red five runs in a row, failing at crates/store/src/reads.rs:88. Each run is a full compile. \
          Read the failure and change the code before you run it again."
     );

@@ -372,7 +372,8 @@ where
             let since = record.workflow_visits.iter().rev().find(|visit| visit.step as usize == at).map(|visit| visit.since.as_str());
             if let (Some(usual), Some(since), false) = (strip.usual_secs, since, reads.unstarted) {
                 let turn_over = matches!(record.standing, Some(ipc::SessionStanding::Idle | ipc::SessionStanding::Replied));
-                strip.stalled = crate::step_stalls::stalled_since(since, usual, reads.you_wrote_last.as_deref(), &self.now()).map(|since| {
+                let quiet_secs = 60 * self.machine_settings().now().get(config::settings::STEP_QUIET_MINUTES);
+                strip.stalled = crate::step_stalls::stalled_since(since, usual, reads.you_wrote_last.as_deref(), &self.now(), quiet_secs).map(|since| {
                     ipc::StepStalled { since: Instant::carried(since), cause: crate::step_stalls::cause_of(steps, at, facts, turn_over) }
                 });
             }

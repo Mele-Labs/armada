@@ -13,7 +13,9 @@ mod running;
 pub(crate) use brief::shipped_texts;
 pub(crate) use running::REPAIR_UNHEALTHY;
 pub use hosting::{RepairHost, Repairs};
-pub(crate) use hosting::{Finish, RepairEnded, REPAIR_LIMIT};
+pub(crate) use hosting::{Finish, RepairEnded};
+#[cfg(test)]
+pub(crate) use hosting::REPAIR_LIMIT;
 
 /// What broke, as Fleet saw it. Each kind has its own brief.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,10 +116,10 @@ pub(crate) struct Verdict {
 }
 
 /// What a repair's end comes to. **Only a turn that ended itself and began with `REPAIRED:` counts.**
-pub(crate) fn verdict_of(ended: &RepairEnded) -> Verdict {
+pub(crate) fn verdict_of(ended: &RepairEnded, limit: std::time::Duration) -> Verdict {
     let not = |outcome, said: String| Verdict { outcome, said, repaired: false };
     match &ended.finish {
-        Finish::TimedOut => not("timed_out", format!("it ran past {} minutes", REPAIR_LIMIT.as_secs() / 60)),
+        Finish::TimedOut => not("timed_out", format!("it ran past {} minutes", limit.as_secs() / 60)),
         Finish::Stopped => not("stopped", "the job moved on first".to_string()),
         Finish::Failed(why) => not("failed", why.clone()),
         Finish::Ended => match report_of(ended.said.as_deref()) {

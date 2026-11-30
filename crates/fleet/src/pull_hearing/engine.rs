@@ -25,7 +25,8 @@ const OFF_FOR: Duration = Duration::from_secs(6 * 3600);
 /// Another try at the account's switch after a failure that was not the switch.
 const PROBE_AGAIN: Duration = Duration::from_secs(60);
 /// A pull request heard live is still read in full this often, for what no event says: a plain
-/// comment, and any event the stream missed. The owner chose ten minutes on 25 Nov 2026.
+/// comment, and any event the stream missed. The owner chose ten minutes on 25 Nov 2026, which is
+/// what `timeouts.pullSafetyReadMinutes` ships at; `keep_hearing_pulls` reads the setting.
 const SAFETY: Duration = Duration::from_secs(600);
 /// The forge's limit for one token. The newest pull requests are subscribed and the rest wait for the sweep.
 const MOST: usize = 100;

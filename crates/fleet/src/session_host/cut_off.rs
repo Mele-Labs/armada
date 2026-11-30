@@ -10,6 +10,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use core_model::Timestamp;
 use store::{AttachmentState, Holder, KeptAttachment};
 
@@ -18,9 +19,7 @@ use crate::daemon::Fleet;
 
 /// How long work may show nothing before it stops holding its process: a subagent since its
 /// transcript's last line, a background task since it started, as it writes nowhere Fleet reads.
-/// **An hour, and nothing measured it.** Longer than any one tool call of a subagent, and a server
-/// left running gives its process up in the end.
-const HUNG_AFTER: Duration = Duration::from_secs(60 * 60);
+/// `timeouts.workHungMinutes` says it, and its comment carries the argument for the hour it ships at.
 
 impl<H, V, W> Fleet<H, V, W>
 where
@@ -70,7 +69,8 @@ where
             _ => return false,
         };
         let now = self.now().epoch_millis();
-        now.zip(Timestamp::from_rfc3339(last).epoch_millis()).is_some_and(|(now, last)| now - last < HUNG_AFTER.as_millis() as i64)
+        let hung_after = Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(keys::WORK_HUNG_MINUTES)).unwrap_or(0));
+        now.zip(Timestamp::from_rfc3339(last).epoch_millis()).is_some_and(|(now, last)| now - last < hung_after.as_millis() as i64)
     }
 
     /// Make each move that waited on working agents, once they have ended. **Called on the quiet
