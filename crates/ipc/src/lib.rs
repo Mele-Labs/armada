@@ -322,6 +322,7 @@ mod sessions;
 mod terminals;
 /// The Job browser: a page in Bridge the agent and the owner drive together.
 mod job_browser;
+mod signing_in;
 mod setup;
 mod phone;
 mod macs;
@@ -741,7 +742,7 @@ pub use requests::{
     RequestToSave, RequestToSend, RequestVariable, Requests, RequestsFile, RequestsNotRead,
     SaveRequestCollection, SaveRequestEnvironment, SaveRequestToCollection, SavedRequest,
     SavedRequestNamed, SendRequest, VariableRead, pick as pick_json, AllowedCommand, EnvironmentSite,
-    LogSource, SecretCommand, TestAccount, VersionCheck,
+    LogSource, SecretCommand, SignInMethod, TestAccount, VersionCheck,
     VariableWrite, REQUESTS_VERSION, SERVER_BASE_VARIABLE, SERVER_ENVIRONMENT_PREFIX,
 };
 pub use repositories::{
@@ -934,6 +935,10 @@ pub use job_browser::{
     AnswerBrowserRequest, BrowserAct, BrowserAnswer, BrowserAskAnswered, BrowserAskNoted, BrowserClick, BrowserError,
     BrowserEvaluate, BrowserLook, BrowserOpen, BrowserRequest, BrowserRequestAnswered, BrowserType, BrowserWaitFor,
     EndBrowserAsk, RaiseBrowserAsk,
+};
+pub use signing_in::{
+    AccountSecret, BrowserSecret, GetAccountSignIns, AccountSignIn, AccountSignInAnswer, AccountSignInBy, AccountSignInLogged, AccountSignInOutcome, AccountSignInStanding,
+    AccountSignIns, TakeBrowserSecret,
 };
 pub use act_failed::{ActFailed, BackgroundAct};
 pub use autopilot::{

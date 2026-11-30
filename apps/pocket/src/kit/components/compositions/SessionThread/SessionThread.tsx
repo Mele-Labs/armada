@@ -183,7 +183,8 @@ export type SessionNotice =
   | "claims"
   | "red_streak"
   | "review_checks"
-  | "secret_commands";
+  | "secret_commands"
+  | "account_sign_in";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */

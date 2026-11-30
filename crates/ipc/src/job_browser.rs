@@ -33,7 +33,13 @@ pub struct BrowserClick {
 #[serde(deny_unknown_fields)]
 pub struct BrowserType {
     pub target: WalkTarget,
+    /// Absent where `secret` names what Fleet types instead.
+    #[serde(default)]
     pub text: String,
+    /// The signed-in account's `password` or `code`, typed by Fleet so the agent never reads it.
+    /// Exactly one of `text` and `secret`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<crate::AccountSecret>,
     /// Whether Enter follows `text`. Absent is `false`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub submit: bool,
@@ -108,6 +114,20 @@ pub enum BrowserAct {
     Evaluate {
         expression: String,
     },
+    /// **Fleet's own, never an agent's**: types a secret Bridge takes once by `ticket` with
+    /// `take_browser_secret`, so no event carries the value. Answered `page`, as `type` is.
+    TypeSecret {
+        target: WalkTarget,
+        ticket: String,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        submit: bool,
+    },
+    /// **Fleet's own**: puts the cookie a ticket holds, a `Set-Cookie` line, into the profile's
+    /// store for `url`. Answered `page`, the page as it stands.
+    SetCookie {
+        url: String,
+        ticket: String,
+    },
 }
 
 /// `browser.request` on `/events`: Fleet asks Bridge to do one act in a Job's browser.
@@ -116,6 +136,11 @@ pub struct BrowserRequest {
     pub session_id: SessionId,
     pub request_id: String,
     pub act: BrowserAct,
+    /// The browser profile the act runs in: a test account's own sign-ins, named
+    /// `<repository>/<environment>/<account>`. Absent, the Job browser's own. Bridge keeps a store
+    /// per name and a tab of the Job per profile.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
 }
 
 /// What a done act answers: Bridge's to Fleet, and Fleet's to the agent.

@@ -841,6 +841,7 @@ dependencies = [
  "core-model",
  "crypto-common",
  "futures-util",
+ "hmac",
  "http-body-util",
  "ipc",
  "libc",
