@@ -159,8 +159,9 @@ where
             Do::Resume => {
                 self.session_resumed(ResumeSession { session_id: session_id() }).await?;
             }
-            Do::Change { condition, base } => {
-                let was = self.open_wait_of(&id).await?;
+            Do::Change { waits, .. } if !waits.is_empty() => self.waits_replaced(parent, &id, waits).await?,
+            Do::Change { condition, base, .. } => {
+                let was = self.one_wait_of(&id, self.open_waits_of(&id).await?)?;
                 let change = ChangeWaiting {
                     waiting_session: session_id(),
                     condition,

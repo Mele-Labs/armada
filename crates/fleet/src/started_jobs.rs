@@ -4,7 +4,7 @@
 //! a fork and another Job's child are none of its. The effects are `session_host::commanding`'s;
 //! what is decided here needs no store, so the acceptance test calls it.
 
-use ipc::{Attachment, AttachmentState, StartBase, StartCondition, StartedAct, StartedCommand};
+use ipc::{Attachment, AttachmentState, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand};
 
 /// The attachment on a starter that names the Job it started.
 pub const STARTED_TO: &str = "started_to";
@@ -39,7 +39,7 @@ pub enum Do {
     End { why: String },
     Pause,
     Resume,
-    Change { condition: Option<StartCondition>, base: Option<StartBase> },
+    Change { condition: Option<StartCondition>, base: Option<StartBase>, waits: Vec<StartAfter> },
     Drop,
 }
 
@@ -87,10 +87,14 @@ pub fn ruled(children: &[Child], command: &StartedCommand) -> Result<Do, Refused
         },
         StartedAct::Pause => Ok(Do::Pause),
         StartedAct::Resume => Ok(Do::Resume),
-        StartedAct::Change if command.condition.is_none() && command.base.is_none() => {
-            Err(Refused { code: NEEDS_CHANGE, said: format!("changing job {id} needs a condition or a base") })
+        StartedAct::Change if command.condition.is_none() && command.base.is_none() && command.waits.is_empty() => {
+            Err(Refused { code: NEEDS_CHANGE, said: format!("changing job {id} needs a condition, a base or the jobs it waits on") })
         }
-        StartedAct::Change => Ok(Do::Change { condition: command.condition.clone(), base: command.base }),
+        StartedAct::Change if !command.waits.is_empty() && (command.condition.is_some() || command.base.is_some()) => Err(Refused {
+            code: NEEDS_CHANGE,
+            said: format!("changing job {id} takes the jobs it waits on, each with its own condition and base, or one condition or base, and not both"),
+        }),
+        StartedAct::Change => Ok(Do::Change { condition: command.condition.clone(), base: command.base, waits: command.waits.clone() }),
         StartedAct::Drop => Ok(Do::Drop),
     }
 }
