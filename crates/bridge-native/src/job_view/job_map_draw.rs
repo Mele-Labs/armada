@@ -144,6 +144,8 @@ impl JobView {
             div()
                 .id(SharedString::from(format!("map-card:{id}")))
                 .flex_none()
+                // The phone card's proportions: stretched across the thread, a lone box sits in half an empty row.
+                .max_w(look.length(token::SPACE_12) * 12.)
                 .max_h(look.length(token::SPACE_12) * 12.)
                 .overflow_y_scroll()
                 .mx(look.length(token::SPACE_4))
@@ -168,7 +170,7 @@ impl JobView {
                         .child(glyph(look, "git-branch", Size::Large, look.color(token::FG_MUTED)))
                         .child("Jobs it started"),
                 )
-                .child(div().p(look.length(token::SPACE_4)).child(self.map_body("pin", map, now, look, cx)))
+                .child(div().p(look.length(token::SPACE_3)).child(self.map_body("pin", map, now, look, cx)))
                 .into_any_element()
         });
         Some(self.map_pin_frame(look, [line].into_iter().chain(card).collect()))
@@ -228,7 +230,7 @@ impl JobView {
             .flex_1()
             .min_w_0()
             .min_h(look.length(token::SPACE_12))
-            .p(look.length(token::SPACE_2))
+            .p(look.length(token::SPACE_1))
             .rounded(look.length(token::RADIUS_LG))
             .border(look.length(token::BORDER_WIDTH))
             .border_dashed()
