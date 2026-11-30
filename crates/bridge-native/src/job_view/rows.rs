@@ -832,7 +832,8 @@ impl JobView {
             }
             Extra::Raised(_) => return None,
             Extra::Working => {
-                let id = self.shown.clone()?;
+                // Drawn with no Job shown too, as the line always was: it then says Thinking with no time.
+                let id = self.shown.clone().unwrap_or_default();
                 let job = self.record(&id, cx);
                 let words = working_words(job.and_then(|job| job.activity.as_ref()).and_then(|activity| activity.now.as_deref()));
                 let since = job.and_then(|job| job.turn_since.as_ref()).map(|since| since.as_str().to_string());
@@ -846,7 +847,8 @@ impl JobView {
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
                 // past the line it grows into a card, that work listed under the line.
-                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1) * 2.;
+                // The line's old height: Stop's control and a hairline of room, so the thread below keeps its place.
+                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1);
                 let behind = self.background_section(&id, true, look, cx);
                 let radius = if behind.is_some() { look.length(token::RADIUS_LG) } else { height / 2. };
                 let line = div()
@@ -879,7 +881,7 @@ impl JobView {
                     Role::Status,
                     "Working",
                 );
-                div().flex().py(look.length(token::SPACE_1)).child(pill).into_any_element()
+                div().flex().child(pill).into_any_element()
             }
             Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
