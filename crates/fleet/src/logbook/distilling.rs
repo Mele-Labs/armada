@@ -16,7 +16,7 @@ use serde::Serialize;
 use store::{LogEntry, LogSection, LogState, Store};
 
 use super::answer::{self, Known, Ran};
-use super::curating::{curate, Distil, Held};
+use super::curating::{curate, Distil, Held, Rules};
 use crate::daemon::Fleet;
 use crate::retro::record::cut;
 
@@ -207,7 +207,7 @@ where
             let mut store = self.store().lock().await;
             store.logbook_distilled(id, &key, &until, now).map_err(|why| why.to_string())?;
             let mut entries: Vec<LogEntry> = store.logbook_of(&key).map_err(|why| why.to_string())?;
-            let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: &key, now }, &Keeping { store: &store, repository: &key });
+            let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: &key, now, rules: Rules::now(&self.machine_settings().now()) }, &Keeping { store: &store, repository: &key });
             for at in changed {
                 store.save_logbook_entry(&entries[at]).map_err(|why| why.to_string())?;
             }

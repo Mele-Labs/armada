@@ -108,3 +108,18 @@ fn the_filters_take_a_sender_and_a_status_class_and_a_page_ends_where_it_is_told
     page.before = Some(first[1].id);
     assert_eq!(statuses(&store, &page), [Some(201), Some(404)], "the next page starts after the last one");
 }
+
+/// `Store::keeping` says the runs: at three, a request keeps its newest three, not the two hundred it ships at.
+#[test]
+fn the_runs_a_request_keeps_are_the_ones_the_store_was_told() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keeping(crate::Retention { request_runs: 3, ..crate::Retention::SHIPPED });
+    for turn in 0..5 {
+        let mut one = run("me", "owner", Some(200), "2026-11-10T10:00:00Z");
+        one.ms = turn;
+        store.keep_request_run(&one).expect("kept");
+    }
+    let runs = store.request_runs(&asked("me")).expect("reads");
+    assert_eq!(runs.iter().map(|kept| kept.run.ms).collect::<Vec<_>>(), [4, 3, 2], "newest first, three of them");
+}

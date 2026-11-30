@@ -1,0 +1,10 @@
+[operations."job_map.changed"]
+kind = "event"
+transport = "WebSocket"
+agent_access = "Bridge only"
+description = "Something in the map of the Jobs a Job started may have moved, naming that Job"
+notes = """
+Carries `JobMapChanged` `{ session_id }`: the Job whose map moved. **A client that shows the Job's map reads `get_job_map` again**; the event carries no part of the map. Published after any `session.changed` of a Job with a `started_by` row, once for each Job above it in the chain, and after the `session.changed` of a Job that holds a `started_to` row or an approved plan group written for a Job of its own, for that Job. Nothing is published for a Job that started nothing and plans nothing.
+
+**It follows `session.changed`, so it is as frequent as a child's row is**: a running child moves its row on its own activity, and each of its ancestors is sent one small event for each. Not coalesced. This adds to the stream that `docs/practices/protocol/the-unmeasured-risk-the-websocket-sink-has-no-back-pressure.md` names, and it does not bound it. A Bridge that missed some reads `get_job_map` of the Job it shows, as a resync does for every other event.
+"""

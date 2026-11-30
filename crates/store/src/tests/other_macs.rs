@@ -143,3 +143,18 @@ fn every_write_of_what_another_mac_shares_moves_the_count_and_a_read_does_not() 
     store.forget_mac("work").expect("forgot");
     assert_eq!(store.held_moves(), start + 3);
 }
+
+/// `Store::keeping` says the days: at one, a run three days before the next kept goes, where the week it
+/// ships at would have kept it.
+#[test]
+fn the_days_an_act_run_is_kept_are_the_ones_the_store_was_told() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keeping(crate::Retention { mac_act_run_days: 1, ..crate::Retention::SHIPPED });
+    let day = 24 * 60 * 60 * 1000;
+    let ran = |id: &str, at| crate::KeptActRun { mac: "home".into(), id: id.into(), at, via: "mac".into(), what: "stop".into(), status: 200, body: "{}".into() };
+    store.keep_act_run(&ran("old", 10)).expect("kept");
+    store.keep_act_run(&ran("new", 3 * day)).expect("kept");
+    assert_eq!(store.act_run("home", "old").expect("reads"), None);
+    assert!(store.act_run("home", "new").expect("reads").is_some());
+}

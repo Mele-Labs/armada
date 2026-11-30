@@ -106,6 +106,8 @@ fn staging() -> RequestEnvironment {
             username: "tester-a@shop.test".to_string(),
             password: "password".to_string(),
             site: Some("shop".to_string()),
+            code: None,
+            sign_in: None,
         }],
         ..RequestEnvironmentWrite::default()
     };

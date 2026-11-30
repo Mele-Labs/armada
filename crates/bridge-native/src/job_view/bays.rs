@@ -24,8 +24,6 @@ use crate::diff;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
-/// Behind its base by this many commits, a bay is wrong (`BEHIND_FROM`).
-const BEHIND_FROM: u32 = 20;
 /// A clash's files fold past this many, to the first three (`ClashPaths`).
 const SHOWN: usize = 3;
 
@@ -208,7 +206,7 @@ fn bays_of(record: &ipc::SessionRecord, slots: &[WorktreeSlot]) -> Vec<HeldBay> 
         .map(|slot| {
             let wrong = if matches!(slot.held, SlotHolding::Stranded { .. }) {
                 Some(Wrong::Stranded)
-            } else if slot.behind.is_some_and(|behind| behind >= BEHIND_FROM) {
+            } else if slot.behind.is_some_and(|behind| behind >= crate::dials::slot_behind_commits()) {
                 Some(Wrong::Behind)
             } else {
                 None

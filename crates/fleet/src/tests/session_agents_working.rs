@@ -24,6 +24,20 @@ fn quiet_at_once() -> (Rig, Arc<Held>) {
     (rig, clock)
 }
 
+/// As [`quiet_at_once`], over a settings.json holding `contents`.
+fn quiet_at_once_under(contents: &str) -> (Rig, Arc<Held>) {
+    let home = TempDir::new();
+    let file = super::settings_json::settings_file_in(&home);
+    std::fs::write(&file, contents).unwrap();
+    let clock = Arc::new(Held::started());
+    let held = Arc::clone(&clock);
+    let rig = rig_quiet_after(home, Duration::ZERO, move |fittings| {
+        fittings.clock = held;
+        fittings.settings = crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
+    });
+    (rig, clock)
+}
+
 async fn turn_running(rig: &Rig) -> SessionId {
     let id = rig.start().await;
     rig.send(&id, "go").await;
@@ -210,6 +224,25 @@ async fn a_subagent_that_never_wrote_stops_holding_its_process_an_hour_after_it_
     clock.on(61 * 60);
     rig.fleet.sweep_quiet().await;
     assert!(ended(&rig, 0));
+}
+
+/// `timeouts.workHungMinutes` says when a silence lets go: ten minutes saved, and the hour it ships at
+/// has not come, so a read that kept the hour would hold the process on.
+#[tokio::test]
+async fn a_subagent_stops_holding_its_process_after_the_minutes_the_setting_says() {
+    let (rig, clock) = quiet_at_once_under(r#"{"timeouts.workHungMinutes": 10}"#);
+    let id = turn_running(&rig).await;
+    agent_started(&rig, &id).await;
+    rig.stand_in.finishes(0, "started it");
+    idle(&rig, &id).await;
+
+    clock.on(5 * 60);
+    rig.fleet.sweep_quiet().await;
+    assert!(!ended(&rig, 0), "five minutes is inside the ten");
+
+    clock.on(6 * 60);
+    rig.fleet.sweep_quiet().await;
+    assert!(ended(&rig, 0), "eleven minutes is past the ten the setting says, and well short of an hour");
 }
 
 #[tokio::test]

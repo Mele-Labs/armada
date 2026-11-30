@@ -58,6 +58,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // The Jobs below a Job moved: the Job to read `get_job_map` of again.
+    Route {
+        operation: "job_map.changed",
+        method: "GET",
+        path: "/events",
+    },
     // What calls the person, whole, and the news since the last one.
     Route {
         operation: "calls.changed",

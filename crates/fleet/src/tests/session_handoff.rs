@@ -22,7 +22,7 @@ use store::{AttachmentState as Kept, Holder, KeptAttachment};
 use super::agent_starts::{kind, rig, Rig};
 use super::session_host::eventually;
 use crate::session_host::replacing::FAULT;
-use crate::session_host::Start;
+use crate::session_host::{Process, Start};
 
 const BRIEF: &str = "The fix is on branch fix/reader. The lint run is open.";
 
@@ -882,6 +882,44 @@ async fn a_linked_job_handed_on_passes_its_link_and_the_parent_follows_the_succe
     until("told the successor's end", || async { parent_told(&rig, &parent, &ended) == 1 }).await;
     let events = row_of(rig.linked_rows(&parent, 3).await, &new);
     assert!(events.contains(&ipc::LinkedEvent::Merged) && events.contains(&ipc::LinkedEvent::Done), "{events:?}");
+}
+
+/// **The Jobs a parent started follow it when it hands on.** The links to its children stay on the Job that
+/// ended, so the successor read none of them, could not end one, and the children showed as Jobs of nobody.
+/// Read, not moved: the same holds for a hand made before this.
+#[tokio::test]
+async fn the_jobs_a_parent_started_follow_it_when_it_hands_on() {
+    let peers = super::peer::Placing::nothing();
+    peers.holding(1000, 50999, 12345);
+    let rig = rig(Some(Arc::clone(&peers)));
+    let (parent, _) = rig.an_agent_that_has_spoken().await;
+    let mut children = Vec::new();
+    for title in ["First", "Second"] {
+        let held = Arc::clone(&rig.fleet).start_another_session(super::agent_starts::caller(), super::agent_starts::begins(&rig, title, "Read crates/reader.")).await.expect("held");
+        children.push(held.session_id);
+    }
+
+    asked_and_answered(&rig, &parent, HANDOFF_YES).await;
+    let new = SessionId::carried(&kind(&rig.record(&parent).await, "replaced_by").expect("a successor").target);
+    until("the successor's process", || async { rig.stand_in.process_of(new.as_str()).is_some() }).await;
+    // The successor's process holds the connection the successor's agent calls from.
+    peers.holding(rig.stand_in.process_of(new.as_str()).expect("the successor's process").pid().expect("a pid"), 50998, 12345);
+    let successor = Some(api::Caller::at("127.0.0.1:50998".parse().unwrap()));
+
+    let read = Arc::clone(&rig.fleet).list_started_sessions(successor.clone()).await.expect("placed");
+    let seen: Vec<(&str, &str)> = read.jobs.iter().map(|one| (one.summary.id.as_str(), one.started_by.as_str())).collect();
+    assert_eq!(seen, [(children[0].as_str(), new.as_str()), (children[1].as_str(), new.as_str())], "both, started by the successor");
+
+    let map = Arc::clone(&rig.fleet).get_job_map(new.clone()).await.expect("a map");
+    assert!(map.nodes.len() == 2 && map.nodes.iter().all(|one| one.parent == new), "the successor's map holds both: {:?}", map.nodes);
+
+    let ending = ipc::StartedCommand { session_id: children[0].clone(), act: ipc::StartedAct::End, why: Some("not needed".into()), condition: None, base: None };
+    let answers = Arc::clone(&rig.fleet).command_started_sessions(successor, vec![ending]).await.expect("placed");
+    assert!(answers[0].is_ok(), "an end on a child of the old Job is the successor's to give: {:?}", answers[0]);
+
+    assert!(rig.fleet.started_tree(parent.as_str()).await.expect("read").is_empty(), "the Job that ended lists nothing");
+    let by: Vec<String> = rig.record(&children[1]).await.attachments.iter().filter(|one| one.kind == "started_by").map(|one| one.target.clone()).collect();
+    assert_eq!(by, [new.as_str().to_string()], "the child's own row names the Job that carries on");
 }
 
 /// A sketch of two boxes that asks `question`, shown for Job `id` under `title`.
