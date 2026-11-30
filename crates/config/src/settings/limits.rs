@@ -23,6 +23,13 @@ pub const CHECK_START_SPACING_SECONDS: Integer = Integer("limits.checkStartSpaci
 pub const LOAD_LIMIT: Integer = Integer("limits.loadLimit");
 pub const LOAD_WINDOW: Integer = Integer("limits.loadWindow");
 pub const COMPILER_CORES_KEPT_BACK: Integer = Integer("limits.compilerCoresKeptBack");
+pub const RED_STREAK: Integer = Integer("limits.redStreak");
+pub const SLOT_BEHIND_COMMITS: Integer = Integer("limits.slotBehindCommits");
+pub const AUTOPILOT_CALLS_PER_PASS: Integer = Integer("limits.autopilotCallsPerPass");
+pub const PRE_PR_TAIL_LINES: Integer = Integer("limits.prePrTailLines");
+pub const WALK_BUILDS_KEPT: Integer = Integer("limits.walkBuildsKept");
+pub const DISK_RECLAIM_MARGIN_GIB: Integer = Integer("limits.diskReclaimMarginGib");
+pub const LOGBOOK_STANDS_AT: Integer = Integer("limits.logbookStandsAt");
 
 pub(super) const LIMITS: &[Entry] = &[
     // **Two, and the ceiling is not what bounds it.** Spike 012 ran five Drones
@@ -303,6 +310,101 @@ pub(super) const LIMITS: &[Entry] = &[
         shipped: Shipped::Integer(2),
         applies: Applies::Live,
         row: Some("merge-queue-requeues-per-commit"),
+        env: None,
+        tip: None,
+    },
+    // Eighty streaks reached five from 7 to 21 Nov 2026, at a median compile of 90 s a run.
+    Entry {
+        key: RED_STREAK.0,
+        section: Section::Limits,
+        title: "Reds before a Job is told",
+        description: "How many runs of one Check in a row may end red before Fleet tells the Job to read the failure and not run it again.",
+        kind: Kind::Integer { min: 2, max: 20, unit: "runs" },
+        shipped: Shipped::Integer(5),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Below this a merge is routine and not worth a turn. Bridge draws a bay as wrong at its own copy of
+    // 20, which this setting does not move.
+    Entry {
+        key: SLOT_BEHIND_COMMITS.0,
+        section: Section::Limits,
+        title: "Slot behind its base",
+        description: "How many commits behind its base a slot is before Fleet tells the Job that holds it.",
+        kind: Kind::Integer { min: 5, max: 200, unit: "commits" },
+        shipped: Shipped::Integer(20),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A bound on money, not on picks: a backlog it is unsure of throughout sets this many aside a pass and
+    // carries on at the next. One number for picking and for answering.
+    Entry {
+        key: AUTOPILOT_CALLS_PER_PASS.0,
+        section: Section::Limits,
+        title: "Autopilot calls a pass",
+        description: "The most model calls one Autopilot makes in one pass, for picking work and for answering waiting items each. What is left waits for the next pass.",
+        kind: Kind::Integer { min: 1, max: 20, unit: "calls" },
+        shipped: Shipped::Integer(4),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // The last lines of a Check's output the agent is told.
+    Entry {
+        key: PRE_PR_TAIL_LINES.0,
+        section: Section::Limits,
+        title: "Check output told to a Job",
+        description: "How many of the last lines of a Check's output a Job is told when a Check run before its pull request fails.",
+        kind: Kind::Integer { min: 10, max: 400, unit: "lines" },
+        shipped: Shipped::Integer(40),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A walk that is running is never written over by the next build, which is what keeping the last
+    // few is for.
+    Entry {
+        key: WALK_BUILDS_KEPT.0,
+        section: Section::Limits,
+        title: "Walk builds kept",
+        description: "How many builds of a repository are kept for walks, and how many Jobs' build trees.",
+        kind: Kind::Integer { min: 1, max: 10, unit: "builds" },
+        shipped: Shipped::Integer(3),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // A pass under pressure stops this far above the floor, so it does not empty everything.
+    Entry {
+        key: DISK_RECLAIM_MARGIN_GIB.0,
+        section: Section::Limits,
+        title: "Disk reclaim margin",
+        description: "How far above the disk floor a reclaim stops, so one pass under pressure does not empty everything.",
+        kind: Kind::Integer { min: 0, max: 200, unit: "GiB" },
+        shipped: Shipped::Integer(20),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // An entry stands on evidence, not on one agent's say-so: two distinct Sessions, or one where a command
+    // failed and a different form then worked.
+    Entry {
+        key: LOGBOOK_STANDS_AT.0,
+        section: Section::Limits,
+        title: "Logbook entry stands at",
+        description: "How many distinct Sessions must confirm a Logbook entry before it stands. One Session's hard evidence stands it alone.",
+        kind: Kind::Integer { min: 1, max: 10, unit: "Sessions" },
+        shipped: Shipped::Integer(2),
+        applies: Applies::Live,
+        row: None,
         env: None,
         tip: None,
     },

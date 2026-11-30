@@ -5,6 +5,7 @@
 use super::{Applies, Entry, Flag, Integer, Json, Kind, Options, Section, Shipped, Words};
 
 pub const COMPACTION_WINDOW: Integer = Integer("tokens.compactionWindow");
+pub const COMPACT_FROM_KTOKENS: Integer = Integer("tokens.compactFromKtokens");
 /// How long a subagent's prompt cache is held: `5m` or `1h`. `docs/concepts/session/where-the-tokens-went.md`, *Settings that change it*.
 pub const SUBAGENT_CACHE_TTL: Words = Words("tokens.subagentCacheTtl");
 pub const SUBAGENT_CACHE_TTLS: &[&str] = &["5m", "1h"];
@@ -101,6 +102,21 @@ pub(super) const TOKENS: &[Entry] = &[
         shipped: Shipped::Nothing,
         applies: Applies::Live,
         row: Some("token-connectors-off"),
+        env: None,
+        tip: None,
+    },
+    // Not `tokens.compactionWindow`: that is where the CLI compacts a Job that is working, 250,000 by
+    // default. This is the floor under which Fleet does not bother compacting a Job that waits on you,
+    // because a cold start from so little costs less than the compaction would.
+    Entry {
+        key: COMPACT_FROM_KTOKENS.0,
+        section: Section::TokenUse,
+        title: "Smallest Job worth compacting",
+        description: "A Job waiting on you is compacted only once its context is at least this many thousand tokens. Under it, starting again from the whole context costs too little to be worth a compaction.",
+        kind: Kind::Integer { min: 20, max: 500, unit: "thousand tokens" },
+        shipped: Shipped::Integer(100),
+        applies: Applies::Live,
+        row: None,
         env: None,
         tip: None,
     },
