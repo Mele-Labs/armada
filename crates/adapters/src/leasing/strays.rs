@@ -114,6 +114,21 @@ pub fn listening_ports() -> Vec<(u32, u16)> {
     }
 }
 
+/// The working directory of the process listening on TCP `port`: where the server that answers there
+/// runs. `None` where nothing listens or `lsof` will not say.
+pub fn served_from(port: u16) -> Option<PathBuf> {
+    let said = Command::new("lsof")
+        .args(["-b", "-w", "-nP", &format!("-iTCP:{port}"), "-sTCP:LISTEN", "-Fp"])
+        .output()
+        .ok()?;
+    let pid = String::from_utf8_lossy(&said.stdout).lines().find_map(|line| line.strip_prefix('p')?.parse::<u32>().ok())?;
+    let said = Command::new("lsof")
+        .args(["-b", "-w", "-a", "-p", &pid.to_string(), "-d", "cwd", "-Fpcn"])
+        .output()
+        .ok()?;
+    working_directories(&String::from_utf8_lossy(&said.stdout)).into_iter().next().map(|(_, _, cwd)| cwd)
+}
+
 fn cwd_listing() -> Option<String> {
     // `-b` and `-w`: no kernel calls that can block on a stale mount, and no warnings.
     let said = Command::new("lsof")
