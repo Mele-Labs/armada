@@ -165,6 +165,7 @@ mod bucket_signing;
 mod requests;
 mod mac_keys;
 mod request_secrets;
+mod secret_commands;
 /// Deploying a project's claims store to the person's own Cloudflare account, and the token he pasted for it.
 mod cloudflare_api;
 mod cloudflare_tokens;
@@ -259,6 +260,7 @@ pub use cloudflare_api::{HttpCloudflare, CLOUDFLARE_API};
 pub use cloudflare_tokens::{KeychainCloudflareTokens, CLOUDFLARE_TOKEN_SERVICE};
 pub use mac_keys::{KeychainMacKeys, MAC_KEY_SERVICE};
 pub use request_secrets::{KeychainSecrets, METRIC_TOKEN_SERVICE, SECRET_SERVICE};
+pub use secret_commands::{login_shell, run_secret, SECRET_COMMAND_TIMEOUT};
 pub use requests::HttpRequests;
 pub use store::HttpStore;
 pub use store_device::{device_id, remember_device, DeviceKey, ID_FILE, KEY_FILE};

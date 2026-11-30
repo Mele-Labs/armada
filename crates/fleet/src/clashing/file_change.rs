@@ -17,8 +17,8 @@ use crate::catching_up::cut_for_the_card;
 use crate::daemon::Fleet;
 use crate::session_host::NO_SUCH_SESSION;
 
-/// The Job ended, or holds no worktree now. A 409.
-const NO_WORKTREE: &str = "fleet.session_no_worktree";
+/// The Job ended, or holds no worktree now. A 409. The branch patch raises it too.
+pub(crate) const NO_WORKTREE: &str = "fleet.session_no_worktree";
 /// A path the write table does not credit the Job with. A 409.
 const PATH_NOT_EDITED: &str = "fleet.session_path_not_edited";
 /// Git would not print the change. A 500.

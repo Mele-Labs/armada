@@ -47,12 +47,17 @@ const CHECKOUT_DIFF_BYTES: usize = 256 * 1024;
 /// A change cut to the lines and bytes the card can draw, and whether it was cut.
 /// **Whole lines only**, except where a single line is itself past the byte bound.
 pub(crate) fn cut_for_the_card(diff: String) -> (String, bool) {
+    cut_to(diff, CHECKOUT_DIFF_LINES, CHECKOUT_DIFF_BYTES)
+}
+
+/// A change cut to `lines` and `bytes`, and whether it was cut, as [`cut_for_the_card`] says.
+pub(crate) fn cut_to(diff: String, lines: usize, bytes: usize) -> (String, bool) {
     let mut end = diff.len();
-    if let Some((at, _)) = diff.match_indices('\n').nth(CHECKOUT_DIFF_LINES - 1) {
+    if let Some((at, _)) = diff.match_indices('\n').nth(lines - 1) {
         end = at + 1;
     }
-    if end > CHECKOUT_DIFF_BYTES {
-        let mut at = CHECKOUT_DIFF_BYTES;
+    if end > bytes {
+        let mut at = bytes;
         while !diff.is_char_boundary(at) {
             at -= 1;
         }

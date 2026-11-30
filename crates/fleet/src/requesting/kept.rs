@@ -18,7 +18,7 @@ use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
 use adapters::BucketAddress;
 use api::Refusal;
 use ipc::{
-    Placed, RequestEnvironment, RequestEnvironmentRead, RequestPlace, RequestVariable, Requests,
+    Placed, RequestBy, RequestEnvironment, RequestEnvironmentRead, RequestPlace, RequestVariable, Requests,
     RequestsFile, RequestsNotRead, RunPlace, SessionId, VariableRead, WireError,
 };
 
@@ -74,17 +74,30 @@ fn items<T>(placed: Vec<Placed<T>>) -> Vec<T> {
     placed.into_iter().map(|one| one.item).collect()
 }
 
-/// An environment as Requests answers it: each secret by whether `kept` says a value is kept.
-fn environment_read(environment: &RequestEnvironment, kept: impl Fn(&str) -> bool) -> RequestEnvironmentRead {
+/// An environment as Requests answers it to `reader`: each secret by whether `kept` says a value is
+/// kept, and **a command secret's command only to the owner**.
+fn environment_read(environment: &RequestEnvironment, kept: impl Fn(&str) -> bool, reader: RequestBy) -> RequestEnvironmentRead {
     let variables = environment
         .variables
         .iter()
         .map(|variable| match variable {
             RequestVariable::Plain { name, value } => VariableRead::Plain { name: name.clone(), value: value.clone() },
             RequestVariable::Secret { name } => VariableRead::Secret { name: name.clone(), set: kept(name) },
+            RequestVariable::Command { name, command } => VariableRead::Command {
+                name: name.clone(),
+                command: (reader == RequestBy::Owner).then(|| command.clone()),
+            },
         })
         .collect();
-    RequestEnvironmentRead { name: environment.name.clone(), variables }
+    RequestEnvironmentRead {
+        name: environment.name.clone(),
+        production: environment.production,
+        variables,
+        sites: environment.sites.clone(),
+        accounts: environment.accounts.clone(),
+        log: environment.log.clone(),
+        allowed: environment.allowed.clone(),
+    }
 }
 
 impl<H, V, W> Fleet<H, V, W>
@@ -200,7 +213,7 @@ where
 
     /// `get_requests`' answer for `root`: both files, the person's own over the repository's,
     /// and a server's environment for each server `job` runs.
-    pub(super) async fn requests_answer(&self, root: &str, job: Option<&str>) -> Result<Requests, Refusal> {
+    pub(super) async fn requests_answer(&self, root: &str, job: Option<&str>, reader: RequestBy) -> Result<Requests, Refusal> {
         let (place, own) = self.own_requests(root).await?;
         let theirs = self.repository_requests(root, job).await;
         let mut not_read = Vec::new();
@@ -218,13 +231,17 @@ where
         let mut environments: Vec<Placed<RequestEnvironmentRead>> = environments
             .iter()
             .map(|placed| Placed {
-                item: environment_read(&placed.item, |name| kept.contains(&(placed.item.name.clone(), name.to_string()))),
+                item: environment_read(
+                    &placed.item,
+                    |name| kept.contains(&(placed.item.name.clone(), name.to_string())),
+                    reader,
+                ),
                 place: placed.place,
                 hides: placed.hides,
             })
             .collect();
         environments.extend(self.server_environments(job).await.iter().map(|server| Placed {
-            item: environment_read(server, |_| false),
+            item: environment_read(server, |_| false, reader),
             place: RequestPlace::Server,
             hides: false,
         }));
@@ -244,7 +261,7 @@ where
                         environment: placed.item.name.clone(),
                         name: name.clone(),
                     }),
-                    RequestVariable::Plain { .. } => None,
+                    RequestVariable::Plain { .. } | RequestVariable::Command { .. } => None,
                 })
             })
             .collect();
@@ -268,6 +285,7 @@ where
     pub(crate) async fn watch_values(&self, job: &str, named: &str) -> Result<Option<super::Values>, String> {
         let root = self.job_repository(job).await;
         let filling = self.filling_for(root.as_deref(), Some(job)).await.map_err(|why| why.error().message.clone())?;
+        let repository = filling.repository.clone();
         let secrets = std::sync::Arc::clone(&self.requests().secrets);
         let named = named.to_string();
         let read = tokio::task::spawn_blocking(move || filling.every_value(&named, &*secrets))
@@ -276,6 +294,12 @@ where
         match read {
             Ok(values) => Ok(Some(values)),
             Err(super::Unsent::Refused(why) | super::Unsent::Unkept(why)) => Err(format!("Its Requests environment: {why}.")),
+            Err(super::Unsent::Unallowed { environment, commands }) => {
+                if let Some(repository) = &repository {
+                    self.secret_commands_asked(job, repository, &environment, &commands).await;
+                }
+                Err(format!("Its Requests environment: {}", super::serving::unallowed_words(&environment, &commands, true)))
+            }
         }
     }
 
@@ -288,7 +312,19 @@ where
             let theirs = self.repository_requests(root, job).await.unwrap_or_default();
             filling.collections = items(merged(&own.collections, &theirs.collections, |one| one.id.as_str()));
             filling.environments = items(merged(&own.environments, &theirs.environments, |one| one.name.as_str()));
-            filling.repository = Some(places::key_of(root));
+            let repository = places::key_of(root);
+            // An environment's commands run only where he allowed them as they read now.
+            let allowed = self.store().lock().await.secret_commands_allowed(&repository).unwrap_or_default();
+            filling.commands_allowed = filling
+                .environments
+                .iter()
+                .filter(|one| {
+                    let now = super::commands_of(one);
+                    !now.is_empty() && allowed.iter().any(|(name, commands)| *name == one.name && *commands == now)
+                })
+                .map(|one| one.name.clone())
+                .collect();
+            filling.repository = Some(repository);
         }
         filling.environments.extend(self.server_environments(job).await);
         Ok(filling)

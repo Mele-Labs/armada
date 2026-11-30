@@ -60,6 +60,8 @@ fn theirs(template: &SessionRecord) -> SessionRecord {
     record.plan = Some(SessionPlan {
         sketches: Vec::new(),
         version: 1,
+        headline: None,
+        you_see: None,
         summary: "The store keeps the Mac rows.".into(),
         recorded_at: template.started_at.clone(),
         approved: true,
@@ -72,6 +74,9 @@ fn theirs(template: &SessionRecord) -> SessionRecord {
             agent: "rust-engineer".into(),
             title: "Store".into(),
             gives: None,
+            look: None,
+            preview: false,
+            rounds: 0,
             paths: vec![PLACE.into()],
             tasks: Vec::new(),
             issue: None,
