@@ -240,6 +240,7 @@ impl JobView {
                                 this.ready_close(&neighbours, cx);
                             }
                             digit @ ("1" | "2" | "3" | "4") => this.ready_digit(&neighbours, digit, window, cx),
+                            super::ready_card::TRY_KEY => this.ready_try_key(&neighbours, cx),
                             key @ ("up" | "down") => {
                                 cx.stop_propagation();
                                 let to = if key == "down" { (at + 1).min(ids.len() - 1) } else { at.saturating_sub(1) };
@@ -328,7 +329,7 @@ impl JobView {
             let Some(pick) = page.cards.ready_pick.as_deref() else { return };
             let all = builds(&held.items, &page.cards.answers);
             let noting = page.cards.modes.contains_key(pick);
-            all.iter().find(|build| build.card.id == pick).filter(|build| build.standing.asks() && build.card.in_build && !noting).and_then(|build| page.ready_at().map(|at| (build.card.clone(), at)))
+            all.iter().find(|build| build.card.id == pick).filter(|build| build.standing.asks() && super::ready_card::live(build.card) && !noting).and_then(|build| page.ready_at().map(|at| (build.card.clone(), at)))
         };
         let Some((card, at)) = found else { return };
         cx.stop_propagation();

@@ -1160,7 +1160,7 @@ impl JobView {
                 }
             }
             Ask::Question => ("Send answer".to_string(), self.review().is_some_and(|review| review.choice.contains_key(&item.key()))),
-            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| card.in_build)),
+            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card))),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
         }
     }

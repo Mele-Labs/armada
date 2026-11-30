@@ -66,7 +66,7 @@ pub fn ready_key_on_page(job: &str, item: &str, digit: &str, window: &mut Window
             let standing = Standing::of(card, page.cards.answers.get(&card.id));
             let noting = page.cards.modes.contains_key(&card.id);
             let shows = act != Act::Open || Parts::of(card).first_go().is_some();
-            (standing.asks() && card.in_build && !noting && shows).then(|| card.clone())
+            (standing.asks() && super::ready_card::live(card) && !noting && shows).then(|| card.clone())
         };
         let Some(card) = found else { return false };
         let run = view.ready_run(super::acts::SHEET, &card, Parts::of(&card));

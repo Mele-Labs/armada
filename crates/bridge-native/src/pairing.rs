@@ -83,13 +83,27 @@ pub fn follow(cx: &mut App) {
 /// A walk's Macs: the pairing scenario's two, and none for any other, so one walk never leaves chips for the next.
 pub fn begin_mock(scenario: &str, cx: &mut App) {
     crate::move_to_mac::refuse_next(false);
-    hold(if matches!(scenario, "jobs-pairing" | "jobs-other-mac") { mock_macs(true) } else { Vec::new() }, cx);
+    hold(
+        match scenario {
+            "jobs-pairing" | "jobs-other-mac" => mock_macs(true),
+            "ready-to-try-work-repo" => work_macs(),
+            _ => Vec::new(),
+        },
+        cx,
+    );
 }
 
 /// Studio, this Mac, and Air, which fell asleep at 09:12 that morning; or Studio alone.
 pub fn mock_macs(second: bool) -> Vec<Mac> {
     let since = chrono::Local::now().date_naive().and_hms_opt(9, 12, 0).and_then(|at| at.and_local_timezone(chrono::Local).single()).map_or(0, |at| at.timestamp());
     mock_macs_with(second, Some(MacLink::Asleep { since }))
+}
+
+/// Studio, this Mac, and Work Mac, linked: the Mac a work repository's second Job holds its slot on.
+fn work_macs() -> Vec<Mac> {
+    let studio = Mac { id: "studio".into(), name: "Studio".into(), colour: MacColour::Teal, this_mac: true, ..Default::default() };
+    let work = Mac { id: "work-mac".into(), name: "Work Mac".into(), colour: MacColour::Orange, link: Some(MacLink::Linked), ..Default::default() };
+    vec![studio, work]
 }
 
 /// The same Macs, with Air's link as given.

@@ -167,6 +167,7 @@ pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
 pub use review::{open_over, walk_scene, OperatorRead};
 pub use on_page::{ready_key_on_page, ready_on_page};
+pub use ready_card::try_scene;
 pub use beside::{DrawRaised, Leave, OperatorPane, Say, UNSTARTED};
 pub use on_page::{operator_answered, operator_focus, operator_has_keys, operator_list, operator_tag, operator_thread_on_page, operator_to_last_reply, operator_untag, operator_words};
 #[cfg(test)]
