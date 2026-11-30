@@ -7,10 +7,9 @@ use api::Refusal;
 use ipc::{ManifestId, SessionBranchPatch, SessionId, WireError};
 
 use crate::catching_up::cut_to;
+use crate::clashing::NO_WORKTREE;
 use crate::daemon::Fleet;
 
-/// The Job holds no worktree now. A 409.
-const NO_WORKTREE: &str = "fleet.session_no_worktree";
 /// Git would not print the change. A 500.
 const UNREAD: &str = "fleet.session_branch_patch_unread";
 
