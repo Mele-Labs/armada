@@ -2,7 +2,7 @@
 kind = "command"
 transport = "HTTP"
 agent_access = "No"
-description = "Make this change, Accept, Reject or Settle on one margin thread of a Job's page"
+description = "Make this change, Accept, Reject or Settle on one margin thread of a Job's page or its plan"
 notes = """
 `POST /sessions/margin/act`, body `ActOnMargin`: `session_id`, `thread` and `act`, one of `{ kind: "make_change" }`, `{ kind: "accept" }`, `{ kind: "reject" }` and `{ kind: "settle", outcome? }`. Answered with `MarginThreads`; `SessionChanged` is published, and a client holding the Job's thread gets `job_thread.tail`. **Each act sends the Job one message**, a round of its own, before anything is kept, so a send that fails changes nothing.
 
@@ -10,9 +10,11 @@ notes = """
 
 **Accept** applies the suggested edit to the newest revision, `struck` read as `added` in one run of text, tells the Job which revision holds it, then writes the page **through the path his Edit takes**: the file in the checkout the Job last wrote it at, where that is still there, and Fleet's copy, kept as the page's next revision. The page's Needs you item and the Accept hold one lock, so they never cross. The thread's quote reads as edited, and the thread is `answered`, the suggestion `accepted` with the revision. 422 `fleet.margin_no_suggestion` where no suggestion waits, or the newest revision no longer holds `struck`; 422 `fleet.margin_busy` while the page is being answered.
 
-**Reject** tells the Job the page is as it was. The suggestion is `rejected` and the thread `answered`.
+**On the plan**, Accept is refused with 422 `fleet.margin_plan_approved` once the plan no longer waits on his approval. While it does, it tells the Job, then records the plan's next version with `struck` read as `added` on the thread's line, **pending under the ask the plan already makes**: no other approval is asked, and his one Approve answers the edited version. A task's title edited is a `renamed` change, and the thread follows the task by its new title. The suggestion is `accepted` with that version, and the round's line says the change is in it. Make this change on an approved plan asks the agent to record a new version with `ask_again`, in place of `suggest_edit`.
 
-**Settle** closes the thread and asks the agent to add its outcome to the page's Decisions section and write the page again: his `outcome` where he gave one, else the outcome as the thread reached it. The thread is `settled`, keeps `outcome`, and takes no more comments or acts (422 `fleet.margin_settled`).
+**Reject** tells the Job the page, or the plan, is as it was. The suggestion is `rejected` and the thread `answered`.
+
+**Settle** closes the thread and asks the agent to add its outcome to the page's Decisions section and write the page again: his `outcome` where he gave one, else the outcome as the thread reached it. The thread is `settled`, keeps `outcome`, and takes no more comments or acts (422 `fleet.margin_settled`). On the plan, which has no Decisions section, the agent is asked to record the plan again where the outcome changes it.
 
 **On a Job held from another Mac it runs there**, as the act `margin_act` (`act_from_mac`), and that Mac's answer is passed back as it said it. Since 26 Nov 2026.
 

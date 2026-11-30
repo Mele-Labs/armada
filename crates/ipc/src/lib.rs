@@ -855,7 +855,7 @@ pub use show_file::{ShowFile, ShownText, ShownVideo};
 pub use test_map::{ReachingCheck, ReachingTest, RecordedLap, RecordedLaps, TestsReaching};
 pub use answer_items::{AnswerItems, DismissItems, ItemAnswer, ItemHow, ItemNote, ItemOutcome, ItemRef, ItemSettled, ItemsSettled, NoteOn};
 pub use margin::{
-    ActOnMargin, AnswerThread, CommentMargin, GetMarginThreads, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginRoundKind, MarginState,
+    ActOnMargin, AnswerThread, CommentMargin, GetMarginThreads, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginRoundKind, MarginState, PlanField, PlanSpot, PLAN_DOCUMENT,
     MarginSuggestion, MarginThread, MarginThreads, MarginVoice, SendHeldMargin, SuggestEdit, SuggestionDecided, SuggestionHow, ThreadMargin,
     ThreadMarginNote,
 };

@@ -320,6 +320,7 @@ where
             kept.asked_version = one.asked_version;
         }
         self.store().lock().await.keep_session_plan(&id, &kept).map_err(|why| self.ledger_fault(why))?;
+        self.plan_margins_found_again(&id, &kept).await;
         if before.is_none() {
             self.rules_plan_first_recorded(&id, &kept.groups).await;
         }
