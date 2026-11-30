@@ -205,6 +205,7 @@ mod tests {
                 Line::Group(head) => format!("project {}", head.name),
                 Line::Job(row) => format!("job {}", row.id),
                 Line::Asleep(shelf) => format!("asleep {} {}", shelf.mac, if shelf.open { "open" } else { "shut" }),
+                Line::Card(card) => format!("card {:?}", card.kind),
             })
             .collect()
     }

@@ -169,6 +169,7 @@ mod leads;
 #[cfg(test)]
 mod leads_tests;
 mod name_sheet;
+mod pinned;
 mod built;
 #[cfg(test)]
 mod built_tests;
@@ -264,6 +265,8 @@ struct Row {
     aside: Option<SharedString>,
     /// The Job is drawn above already, under another heading: the keys pass this row by.
     again: bool,
+    /// A row of the Preview card or the Done card, drawn as one.
+    pin: Option<Pinned>,
 }
 
 /// A parent's sub-Jobs as its row knows them.
@@ -306,11 +309,34 @@ struct Folds {
     /// The Done Jobs switch, off: Jobs that stand under Done are left out. Shown is the default, so only the off state is kept.
     hide_done: bool,
     parents: std::collections::BTreeSet<String>,
+    /// The groups he folded and the groups he opened, by key. A group in neither stands as [`default_folded`] has it.
+    groups_folded: std::collections::BTreeSet<String>,
+    groups_open: std::collections::BTreeSet<String>,
+}
+
+/// Held, Idle and Ended start folded: nothing in them asks him. His own fold or unfold of one is kept over this.
+fn default_folded(key: &str) -> bool {
+    [Stand::Held, Stand::Idle, Stand::Ended].iter().any(|stand| stand.key() == key)
 }
 
 impl Folds {
     fn folds(&self, id: &str) -> bool {
         self.root_only || self.parents.contains(id)
+    }
+
+    /// Whether the group stands folded: his last say on it, else where it starts.
+    fn group_folded(&self, key: &str) -> bool {
+        if self.groups_open.contains(key) {
+            false
+        } else {
+            self.groups_folded.contains(key) || default_folded(key)
+        }
+    }
+
+    fn fold_group(&mut self, key: &str, fold: bool) {
+        let (keep, drop) = if fold { (&mut self.groups_folded, &mut self.groups_open) } else { (&mut self.groups_open, &mut self.groups_folded) };
+        keep.insert(key.to_string());
+        drop.remove(key);
     }
 
     /// An unfold under the switch ends it and keeps every other parent folded, the one way to open one parent
@@ -336,7 +362,8 @@ impl Folds {
     fn text(&self) -> String {
         let switch = self.root_only.then(|| ROOT_ONLY.to_string());
         let done = self.hide_done.then(|| HIDE_DONE.to_string());
-        switch.into_iter().chain(done).chain(self.parents.iter().map(|id| format!("fold {id}"))).collect::<Vec<_>>().join("\n")
+        let groups = self.groups_folded.iter().map(|key| format!("{GROUP_FOLD}{key}")).chain(self.groups_open.iter().map(|key| format!("{GROUP_OPEN}{key}")));
+        switch.into_iter().chain(done).chain(self.parents.iter().map(|id| format!("fold {id}"))).chain(groups).collect::<Vec<_>>().join("\n")
     }
 
     fn from_text(text: &str) -> Folds {
@@ -344,12 +371,17 @@ impl Folds {
             root_only: text.lines().any(|line| line == ROOT_ONLY),
             hide_done: text.lines().any(|line| line == HIDE_DONE),
             parents: text.lines().filter_map(|line| line.strip_prefix("fold ")).map(str::to_string).collect(),
+            groups_folded: text.lines().filter_map(|line| line.strip_prefix(GROUP_FOLD)).map(str::to_string).collect(),
+            groups_open: text.lines().filter_map(|line| line.strip_prefix(GROUP_OPEN)).map(str::to_string).collect(),
         }
     }
 }
 
 const ROOT_ONLY: &str = "root-only";
 const HIDE_DONE: &str = "hide-done";
+/// A group's key follows, one a line: the groups he folded and the ones he opened. A file from before them reads as none.
+const GROUP_FOLD: &str = "group-fold ";
+const GROUP_OPEN: &str = "group-open ";
 
 /// What a row draws, chosen in the View group of its menu (`row-view.tsx`, `VIEW_FIELDS`), in the
 /// menu's order. Electron's default is the Status and Conflicts marks.
@@ -484,6 +516,11 @@ enum Stand {
 }
 
 impl Stand {
+    /// The key of the group By state heads for this stand.
+    fn key(self) -> String {
+        format!("stand:{}", self.words())
+    }
+
     fn words(self) -> &'static str {
         match self {
             Stand::Needs => "Needs you",
@@ -566,6 +603,15 @@ fn stand_in(job: &SessionRecord, builds: &built::Builds) -> Stand {
     }
 }
 
+/// The card a Job is drawn on instead of a group: Preview for a Ready Job with a build offered, Done for one whose work is done.
+fn card_of(job: &SessionRecord, builds: &built::Builds) -> Option<CardKind> {
+    match stand_in(job, builds) {
+        Stand::InPreview | Stand::NotInPreview => Some(CardKind::Preview),
+        Stand::Done => Some(CardKind::Done),
+        _ => None,
+    }
+}
+
 /// Where a Job stands as By state words it, and the hue its group wears: what a chip for the Job elsewhere is drawn in.
 pub(crate) fn stand_of(job: &SessionRecord) -> (&'static str, crate::look::Token) {
     let stand = stand_in(job, &built::Builds::default());
@@ -585,6 +631,64 @@ struct Head {
     stand: Option<Stand>,
     /// A feature's, an area's or No feature's heading, which draws no count.
     lead: Option<leads::Lead>,
+    /// The group's key, which his fold of it is kept by.
+    key: String,
+    /// Its Jobs are folded away.
+    folded: bool,
+}
+
+impl Head {
+    /// Every group folds but a sub project's heading, which heads Jobs that stand in their own groups too.
+    fn foldable(&self) -> bool {
+        !matches!(self.lead, Some(leads::Lead::SubProject { .. }))
+    }
+
+    /// The id the keys carry while they are on this heading: the board's where it opens one, else the group's own.
+    fn stop(&self) -> Option<SharedString> {
+        self.lead.as_ref().and_then(leads::Lead::stop).or_else(|| self.foldable().then(|| format!("group:{}", self.key).into()))
+    }
+}
+
+/// A card pinned in the list: Jobs drawn only there, not in their groups.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CardKind {
+    /// Every Ready Job with a build offered, on top in every grouping.
+    Preview,
+    /// The Jobs whose work is done and handed in, at the foot.
+    Done,
+}
+
+/// The key on a card's head band.
+#[derive(Clone, Debug, PartialEq)]
+enum CardKey {
+    None,
+    /// Refresh preview, with the title bar's Refresh act.
+    Refresh,
+    /// A rebuild is under way: the key turns and takes no press. Holds the stage for its tooltip.
+    Refreshing(Option<SharedString>),
+    /// End every Job on the card, after one confirm.
+    EndAll,
+}
+
+/// The head band of a pinned card.
+#[derive(Clone, Debug, PartialEq)]
+struct Card {
+    kind: CardKind,
+    /// The state line, which is only the Preview card's.
+    said: Option<SharedString>,
+    key: CardKey,
+    /// The hue of the band, the outline and the chip: where the card's state stands.
+    hue: crate::look::Token,
+}
+
+/// What a row on a card draws in place of a Job row.
+#[derive(Clone, Debug, PartialEq)]
+struct Pinned {
+    kind: CardKind,
+    /// The card's last row closes its outline.
+    last: bool,
+    /// Where the Job's build stands against the preview, on the Preview card, and whether Fleet is rebuilding it.
+    built: Option<(built::Built, bool)>,
 }
 
 /// One line of the list: a group's heading over its Jobs, or a Job.
@@ -592,6 +696,8 @@ struct Head {
 enum Line {
     Group(Head),
     Job(Row),
+    /// The head band of the Preview card or the Done card; its rows are `Job` lines with a `pin`.
+    Card(Card),
     /// A Mac that is asleep, as a fold over its Jobs, after every group.
     Asleep(asleep_mac::Shelf),
 }
@@ -891,6 +997,10 @@ fn lines_led(
         kept.extend(picked.iter().copied().filter(|job| !lives.iter().any(|one| one.id == job.id)));
         kept
     };
+    // The Jobs on a card are drawn there and nowhere else: out of every group and every sub project. A starter drawn only for its
+    // place is no Job on a card.
+    let (carded, picked): (Vec<&SessionRecord>, Vec<&SessionRecord>) =
+        picked.into_iter().partition(|job| !places.contains(job.id.as_str()) && card_of(job, builds).is_some());
     let now = chrono::Utc::now();
     // The Jobs a sub project's heading may hold: those listed, but for a starter drawn only for its place.
     let shown: Vec<&SessionRecord> = picked.iter().copied().filter(|job| !places.contains(job.id.as_str())).collect();
@@ -949,7 +1059,7 @@ fn lines_led(
                 let stand = stand_in(job, builds);
                 match projects.iter_mut().find(|(_, _, held, _)| *held == Some(stand)) {
                     Some((.., held)) => held.push(job),
-                    None => projects.push((format!("stand:{}", stand.words()), stand.words().to_string(), Some(stand), vec![job])),
+                    None => projects.push((stand.key(), stand.words().to_string(), Some(stand), vec![job])),
                 }
             }
             projects.sort_by_key(|(_, _, stand, _)| *stand);
@@ -977,7 +1087,7 @@ fn lines_led(
     let idea_key = |idea: &crate::queued::QueuedIdea| match group {
         Group::Feature | Group::Area => NO_FEATURE.to_string(),
         Group::Project => idea_group(idea).0,
-        Group::State => format!("stand:{}", Stand::Saved.words()),
+        Group::State => Stand::Saved.key(),
         Group::List => "list".to_string(),
     };
     for idea in &waiting {
@@ -1044,6 +1154,7 @@ fn lines_led(
         ending: None,
         aside: None,
         again: false,
+        pin: None,
     };
     fn under<'a>(
         parent: &str,
@@ -1069,7 +1180,14 @@ fn lines_led(
         if members.is_empty() {
             continue;
         }
-        lines.push(Line::Group(Head { name: sub.name.clone().into(), count: members.len(), stand: None, lead: Some(leads::Lead::SubProject { id: sub.id.clone() }) }));
+        lines.push(Line::Group(Head {
+            name: sub.name.clone().into(),
+            count: members.len(),
+            stand: None,
+            lead: Some(leads::Lead::SubProject { id: sub.id.clone() }),
+            key: format!("sub:{}", sub.id),
+            folded: false,
+        }));
         let held: Vec<&SessionRecord> = members.iter().map(|(job, _)| *job).collect();
         let roots: Vec<&SessionRecord> = held.iter().copied().filter(|job| !starter_of(job).is_some_and(|id| held.iter().any(|one| one.id.as_str() == id))).collect();
         let from = lines.len();
@@ -1084,13 +1202,35 @@ fn lines_led(
             }
         }
     }
+    // The Preview card, pinned on top in every grouping, after the sub projects: every Ready Job with a build offered.
+    let previewing: Vec<&SessionRecord> = carded.iter().copied().filter(|job| card_of(job, builds) == Some(CardKind::Preview)).collect();
+    if !previewing.is_empty() {
+        let built_of = |job: &SessionRecord| builds.get(job.id.as_str()).cloned();
+        let rows: Vec<built::Built> = previewing.iter().filter_map(|job| built_of(job)).collect();
+        let refresh = &builds.refresh;
+        let key = if refresh.building {
+            CardKey::Refreshing(refresh.stage.clone().map(Into::into))
+        } else if rows.iter().any(|built| *built == built::Built::NotIn) {
+            CardKey::Refresh
+        } else {
+            CardKey::None
+        };
+        let hue = built::state_hue(&rows, refresh);
+        lines.push(Line::Card(Card { kind: CardKind::Preview, said: Some(built::state_said(&rows, refresh).into()), key, hue }));
+        for (at, job) in previewing.iter().enumerate() {
+            let mut row = row_of(job, 0, &[], true);
+            row.now = None;
+            row.pin = Some(Pinned { kind: CardKind::Preview, last: at + 1 == previewing.len(), built: built_of(job).map(|built| (built, refresh.building)) });
+            lines.push(Line::Job(row));
+        }
+    }
     // By project one project draws no heading, unless a sub project heads Jobs over it.
     let headed = headed || (group == Group::Project && !lines.is_empty());
     for (key, name, stand, held) in projects {
         if !asleep_mac::open_line(&key, asleep, &mut lines) && headed {
             // Its Jobs but for a starter drawn only for its place, and its ideas.
             let count = held.iter().filter(|job| !places.contains(job.id.as_str())).count() + waiting.iter().filter(|idea| idea_key(idea) == key).count();
-            lines.push(Line::Group(Head { name: name.clone().into(), count, stand, lead: led.get(&key).cloned() }));
+            lines.push(Line::Group(Head { name: name.clone().into(), count, stand, lead: led.get(&key).cloned(), key: key.clone(), folded: false }));
         }
         let from = lines.len();
         for idea in waiting.iter().filter(|idea| idea_key(idea) == key) {
@@ -1129,6 +1269,7 @@ fn lines_led(
                 ending: None,
                 aside: None,
                 again: false,
+                pin: None,
             }));
         }
         let listed = |id: &str| held.iter().any(|job| job.id.as_str() == id);
@@ -1143,6 +1284,17 @@ fn lines_led(
                     row.aside = leads::also_under(&leads::titles_of(&shelves, &row.id), &name);
                 }
             }
+        }
+    }
+    // The Done card at the foot, after every group and every Mac's fold: the Jobs whose work is done and handed in.
+    let done: Vec<&SessionRecord> = carded.iter().copied().filter(|job| card_of(job, builds) == Some(CardKind::Done)).collect();
+    if !done.is_empty() {
+        lines.push(Line::Card(Card { kind: CardKind::Done, said: None, key: CardKey::EndAll, hue: token::STATUS_COMPLETED_SUCCESS }));
+        for (at, job) in done.iter().enumerate() {
+            let mut row = row_of(job, 0, &[], true);
+            row.now = None;
+            row.pin = Some(Pinned { kind: CardKind::Done, last: at + 1 == done.len(), built: None });
+            lines.push(Line::Job(row));
         }
     }
     // A Job drawn a second time, under another heading, is passed by the keys.
@@ -1204,6 +1356,28 @@ fn fold_lines(lines: Vec<Line>, folds: &Folds) -> Vec<Line> {
         out.push(Line::Job(row));
     }
     out
+}
+
+/// `lines` with each group's Jobs out of sight where `folds` shuts the group. A card, a Mac's fold and a sub project's heading
+/// stand outside any group, so none of them is folded and each ends the group before it.
+fn fold_groups(lines: Vec<Line>, folds: &Folds) -> Vec<Line> {
+    let mut hidden = false;
+    lines
+        .into_iter()
+        .filter_map(|line| match line {
+            Line::Group(mut head) => {
+                head.folded = head.foldable() && folds.group_folded(&head.key);
+                hidden = head.folded;
+                Some(Line::Group(head))
+            }
+            Line::Card(_) | Line::Asleep(_) => {
+                hidden = false;
+                Some(line)
+            }
+            Line::Job(_) if hidden => None,
+            other => Some(other),
+        })
+        .collect()
 }
 
 /// Where the list's scope and placed order are kept between runs, as Electron keeps them in its
@@ -1437,6 +1611,8 @@ pub struct JobsList {
     leads_read: Option<Task<()>>,
     /// The sheet that names a sub project, while it is open.
     naming: Option<(Entity<name_sheet::NameSheet>, Subscription)>,
+    /// The sheet End all and an End that leaves work in flight ask on, while it is open.
+    confirm: Option<(Entity<crate::job_view::head::Confirm>, Vec<Subscription>)>,
     /// A feature's or a sub project's board, with the picks as they stood when it opened: a Job opened since stands in its place.
     board: Option<(Entity<board::LeadBoard>, u64)>,
 }
@@ -1543,7 +1719,7 @@ impl JobsList {
                 this.hold_asked_titles(&mut jobs);
                 this.hold_ending(&mut jobs);
             }
-            let builds = built::Builds::of(held.offers.as_ref());
+            let builds = built::Builds::of(held.offers.as_ref()).with_build(held.build.as_ref(), crate::pairing::macs(cx));
             if !unmoved && (jobs != this.jobs || names != this.names) {
                 this.jobs = jobs;
                 this.names = names;
@@ -1650,6 +1826,7 @@ impl JobsList {
             leads_at: None,
             leads_read: None,
             naming: None,
+            confirm: None,
             board: None,
         };
         if fleet_held {
@@ -2138,7 +2315,7 @@ impl JobsList {
     fn rows(&self) -> impl Iterator<Item = &Row> {
         self.lines.iter().filter_map(|line| match line {
             Line::Job(row) if !row.place => Some(row),
-            Line::Job(_) | Line::Group(_) | Line::Asleep(_) => None,
+            Line::Job(_) | Line::Group(_) | Line::Asleep(_) | Line::Card(_) => None,
         })
     }
 
@@ -2163,7 +2340,35 @@ impl JobsList {
 
     /// `lines` with the parents this list has folded shut.
     fn folded(&self, lines: Vec<Line>) -> Vec<Line> {
-        asleep_mac::shelve_open(fold_lines(lines, &self.folds), &self.asleep_open)
+        fold_groups(asleep_mac::shelve_open(fold_lines(lines, &self.folds), &self.asleep_open), &self.folds)
+    }
+
+    /// The group heading under the keys, by its key, and whether it is folded.
+    fn focused_group(&self) -> Option<(String, bool)> {
+        let id = self.focused.as_ref()?;
+        self.lines.iter().find_map(|line| match line {
+            Line::Group(head) if head.stop().as_ref() == Some(id) => Some((head.key.clone(), head.folded)).filter(|_| head.foldable()),
+            _ => None,
+        })
+    }
+
+    /// Fold or unfold one group's Jobs, and keep his say. Folded, the keys that were on one of its Jobs go to its heading.
+    pub(crate) fn set_group_fold(&mut self, key: &str, fold: bool, cx: &mut Context<Self>) {
+        if self.lines.iter().any(|line| matches!(line, Line::Group(head) if head.key == key && head.folded == fold)) {
+            return;
+        }
+        let held = self.focused.clone();
+        let heading = self.lines.iter().find_map(|line| match line {
+            Line::Group(head) if head.key == key => head.stop(),
+            _ => None,
+        });
+        self.change_folds(|folds, _| folds.fold_group(key, fold), cx);
+        if let Some((id, stop)) = held.zip(heading) {
+            if self.at_of(&id).is_none() {
+                self.focused = Some(stop);
+            }
+        }
+        cx.notify();
     }
 
     /// Every Job another is listed under, by id: the parents a fold reaches.
@@ -2263,6 +2468,10 @@ impl JobsList {
 
     /// ← folds the focused parent and → unfolds it; on any other row the key is left for others.
     fn fold_focused(&mut self, fold: bool, cx: &mut Context<Self>) {
+        if let Some((key, _)) = self.focused_group().filter(|(_, folded)| *folded != fold) {
+            self.set_group_fold(&key, fold, cx);
+            return;
+        }
         if let Some((mac, open)) = self.focused_shelf().filter(|(_, open)| *open == fold) {
             self.set_shelf(&mac, !open, cx);
             return;
@@ -2288,8 +2497,9 @@ impl JobsList {
             Line::Job(row) if row.again => None,
             Line::Job(row) => Some(row.id.clone()),
             Line::Asleep(shelf) => Some(shelf.id()),
-            // A feature's or a sub project's heading, whose board Enter opens.
-            Line::Group(head) => head.lead.as_ref().and_then(leads::Lead::stop),
+            // A heading folds under the keys, and a feature's or a sub project's also opens its board on Enter.
+            Line::Group(head) => head.stop(),
+            Line::Card(_) => None,
         }
     }
 
@@ -2438,8 +2648,8 @@ impl JobsList {
         let mut held: Vec<(usize, &Row)> = Vec::new();
         for line in &self.lines {
             match line {
-                Line::Group(_) | Line::Asleep(_) => section += 1,
-                Line::Job(row) if !row.place && row.depth == 0 && !row.ended && row.queued.is_none() => held.push((section, row)),
+                Line::Group(_) | Line::Asleep(_) | Line::Card(_) => section += 1,
+                Line::Job(row) if !row.place && row.depth == 0 && !row.ended && row.queued.is_none() && row.pin.is_none() => held.push((section, row)),
                 Line::Job(_) => {}
             }
         }
@@ -2461,7 +2671,7 @@ impl JobsList {
     fn shove(&mut self, by: isize, cx: &mut Context<Self>) {
         let Some(id) = self.focused.clone() else { return };
         let Some(row) = self.rows().find(|row| row.id == id).cloned() else { return };
-        if row.depth > 0 || row.ended || row.queued.is_some() {
+        if row.depth > 0 || row.ended || row.queued.is_some() || row.pin.is_some() {
             return;
         }
         let peers = self.peers_of(&id);
@@ -2501,6 +2711,8 @@ impl JobsList {
                 self.open_board(lead, window, cx);
             } else if let Some((mac, open)) = self.focused_shelf() {
                 self.set_shelf(&mac, !open, cx);
+            } else if let Some((key, folded)) = self.focused_group() {
+                self.set_group_fold(&key, !folded, cx);
             } else if self.focused.is_some() {
                 self.opened = self.focused.clone();
                 self.picks += 1;
@@ -2520,10 +2732,11 @@ impl JobsList {
             }
         } else if act.is("deck_select") {
             // Space or `x` selects the row under the keys, or takes it out of the selection.
-            match (self.focused.clone().filter(|id| self.selectable(id)), self.focused_shelf()) {
-                (Some(id), _) => self.toggle_selected(&id, cx),
-                (None, Some((mac, open))) => self.set_shelf(&mac, !open, cx),
-                (None, None) => cx.propagate(),
+            match (self.focused.clone().filter(|id| self.selectable(id)), self.focused_shelf(), self.focused_group()) {
+                (Some(id), ..) => self.toggle_selected(&id, cx),
+                (None, Some((mac, open)), _) => self.set_shelf(&mac, !open, cx),
+                (None, None, Some((key, folded))) => self.set_group_fold(&key, !folded, cx),
+                (None, None, None) => cx.propagate(),
             }
         } else if act.is("close") && !self.selected.is_empty() {
             // Esc lets go of the selection while there is one, and otherwise means what it means everywhere.
@@ -3718,10 +3931,14 @@ impl JobsList {
                 self.render_lead(at, &head, cx)
             }
             Line::Group(head) => {
+                let chevron = self.fold_chevron(at, head, cx);
                 let look = cx.look();
                 let hue = head.stand.map_or(token::STATUS_NOT_STARTED, Stand::hue);
                 let (name, count) = (head.name.clone(), head.count);
                 let said = name.clone();
+                let focused = head.stop().is_some_and(|stop| self.focused.as_ref() == Some(&stop));
+                let (key, folded, stop) = (head.key.clone(), head.folded, head.stop());
+                let hovered = look.color(token::BG_HOVER);
                 // The dot and the words take the state's hue; the count after them is quiet, at the right edge.
                 let dot = div()
                     .id(("group-dot", at))
@@ -3735,6 +3952,15 @@ impl JobsList {
                         .id(("project", at))
                         .gap(look.length(token::SPACE_2))
                         .when(head.stand.is_some(), |line| line.text_color(look.color(hue)))
+                        .when(focused, |line| line.bg(hovered).rounded_t(look.length(token::RADIUS_MD)))
+                        .when(head.foldable(), |line| {
+                            line.cursor_pointer().hover(move |style| style.bg(hovered)).on_click(cx.listener(move |this, _, window, cx| {
+                                this.focused = stop.clone();
+                                window.focus(&this.focus, cx);
+                                this.set_group_fold(&key, !folded, cx);
+                            }))
+                        })
+                        .child(chevron)
                         .child(dot)
                         .child(name.clone())
                         .child(div().ml_auto().text_color(look.color(token::FG_MUTED)).child(count.to_string())),
@@ -3748,6 +3974,11 @@ impl JobsList {
                 let row = row.clone();
                 div().id(("again", at)).flex_none().flex().flex_col().child(self.render_job(at, &row, cx)).into_any_element()
             }
+            Line::Job(row) if row.pin.is_some() => {
+                let row = row.clone();
+                let pin = row.pin.clone().unwrap_or(Pinned { kind: CardKind::Done, last: true, built: None });
+                self.render_pinned(at, &row, &pin, cx)
+            }
             Line::Job(row) => {
                 let row = row.clone();
                 self.render_job(at, &row, cx)
@@ -3755,6 +3986,10 @@ impl JobsList {
             Line::Asleep(shelf) => {
                 let shelf = shelf.clone();
                 self.render_shelf(at, &shelf, cx)
+            }
+            Line::Card(card) => {
+                let card = card.clone();
+                self.render_card_head(at, &card, cx)
             }
         }
     }
@@ -3974,6 +4209,7 @@ impl Render for JobsList {
             .children(self.menu.as_ref().map(|open| open.menu.clone()))
             .children(self.filter.as_ref().map(|open| open.menu.clone()))
             .children(self.naming.as_ref().map(|(sheet, _)| sheet.clone()))
+            .children(self.confirm.as_ref().map(|(sheet, _)| sheet.clone()))
     }
 }
 
@@ -5175,7 +5411,7 @@ mod tests {
     }
 
     fn shut(parents: &[&str]) -> Folds {
-        Folds { root_only: false, hide_done: false, parents: parents.iter().map(|id| id.to_string()).collect() }
+        Folds { parents: parents.iter().map(|id| id.to_string()).collect(), ..Folds::default() }
     }
 
     #[test]
@@ -5250,7 +5486,7 @@ mod tests {
 
     #[test]
     fn a_parent_drawn_for_its_place_never_folds() {
-        let lines = fold_lines(lines_of(&tree(), &[], Scope::Needs, "", &[], &Names::default()), &Folds { root_only: true, hide_done: false, parents: Default::default() });
+        let lines = fold_lines(lines_of(&tree(), &[], Scope::Needs, "", &[], &Names::default()), &Folds { root_only: true, ..Folds::default() });
         let place = lines.iter().find_map(|line| match line {
             Line::Job(row) if row.id.as_ref() == "t-walk" => Some((row.place, row.kids.clone())),
             _ => None,
@@ -5348,7 +5584,7 @@ mod tests {
         let path = std::env::temp_dir().join(format!("armada-folds-test-{}", std::process::id()));
         let _ = std::fs::remove_file(&path);
         assert_eq!(Folds::load(Some(&path)), Folds::default(), "nothing kept, nothing folded");
-        let folds = Folds { root_only: true, hide_done: false, parents: ["t-land".to_string(), "t-walk".to_string()].into_iter().collect() };
+        let folds = Folds { root_only: true, parents: ["t-land".to_string(), "t-walk".to_string()].into_iter().collect(), ..Folds::default() };
         folds.save(Some(&path));
         assert_eq!(Folds::load(Some(&path)), folds);
         let per_parent = shut(&["t-macs"]);
