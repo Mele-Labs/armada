@@ -904,7 +904,7 @@ A send naming one of an environment whose commands are not allowed as they read 
 His `Allow` is kept in `secret_command_allows` against the commands' text, so a changed command asks again; `Refuse` takes the ask back. The agent is told either with `Notice::SecretCommands`.
 What a command prints is hidden in everything answered, as a Keychain secret's value is.
 
-**An environment holds what a UAT round reaches through it**: `[[environment.site]]` `{ name, url, version? }`, the version check `{ url, pick? }` or `{ command }`; `[[environment.account]]` `{ name, username, password, site? }`, `password` naming a secret variable of the same environment; `[environment.log]` `{ command }` or `{ file }`; `[[environment.allowed]]` `{ name, command }`; and `production = true`.
+**An environment holds what a UAT round reaches through it**: `[[environment.site]]` `{ name, url, version? }`, the version check `{ url, pick? }` or `{ command }`; `[[environment.account]]` `{ name, username, password, site?, code?, sign_in? }`, `password` and `code` naming secret variables of the same environment and `sign_in` `{ form }` or `{ api, cookie, page? }` ([Signing in a test account](protocol/the-job-browser.md#signing-in-a-test-account)); `[environment.log]` `{ command }` or `{ file }`; `[[environment.allowed]]` `{ name, command }`; and `production = true`.
 Each is absent where it holds nothing, so a file from before reads unchanged.
 A save refuses a blank or doubled name, an address that is not `http` or `https`, and an account whose password names no secret.
 `requesting::round_environment` refuses a production environment as a round's.

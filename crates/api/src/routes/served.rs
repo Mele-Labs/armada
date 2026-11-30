@@ -432,6 +432,21 @@ const ROUTES: &[Route] = &[
         path: "/sessions/browser/answer",
     },
     Route {
+        operation: "sign_in",
+        method: "POST",
+        path: "/sessions/browser/sign_in",
+    },
+    Route {
+        operation: "take_browser_secret",
+        method: "POST",
+        path: "/sessions/browser/secret",
+    },
+    Route {
+        operation: "get_sign_ins",
+        method: "POST",
+        path: "/sessions/browser/sign_ins",
+    },
+    Route {
         operation: "raise_browser_ask",
         method: "POST",
         path: "/sessions/browser/ask",

@@ -101,6 +101,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::ReadyToTry => rule(Review, Dismiss::Plain),
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
         WaitingSource::SecretCommands => rule(Questions, Dismiss::Skip),
+        WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
     }
 }
 

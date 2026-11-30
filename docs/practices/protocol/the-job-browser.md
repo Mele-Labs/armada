@@ -3,7 +3,7 @@
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
 Since 28 Oct 2026. A Job's agent drives a page in Bridge, the Job's page, in a Browser tab the owner sees and uses at any time too.
-Ten operations, ten routes, two event kinds, one report kind and one row kind.
+Thirteen operations, thirteen routes, two event kinds, one report kind and one row kind.
 The protocol ID moves with `crates/ipc/src`, the operation files, the route table and `classic-final:packages/protocol/src`, and there is no number to take.
 Bridge's half is `classic-final:packages/protocol/src/sessions.ts`, written by hand, field for field; the row is in `hosted-sessions.ts` and the event in `events.ts`.
 Bridge's main process acts on `browser.request` in `classic-final:apps/desktop/src/main/job-browsers.ts` and `job-browser-acts.ts`.
@@ -39,6 +39,11 @@ A wait that runs out withdraws the id, and the agent is told "Bridge did not ans
 | `screenshot` | `path`, the PNG to write | `screenshot`, once the file is there |
 | `wait_for` | `text?` or `target?`, exactly one, and `timeout_ms` as Fleet held it | `page`, once it appeared |
 | `evaluate` | `expression` | `evaluated` |
+| `type_secret` | `target`, `ticket`, `submit?`; **Fleet's own**, never an agent's | `page`, after the typing |
+| `set_cookie` | `url`, `ticket`, a `Set-Cookie` line; **Fleet's own** | `page`, as it stands |
+
+`profile`, beside `act` where present, names the browser profile the act runs in: `<repository>/<environment>/<account>`.
+Bridge keeps a persistent store per name, never the Job browser's own, and a tab of the Job per profile; an act without one runs as before.
 
 A target is `WalkTarget`, the shape `show_window`'s steps take: `{ role, name?, exact?, within? }`.
 **Not replayed**: a Bridge that connects after the event never sees it, and the agent's wait runs out.
@@ -70,6 +75,28 @@ An id nothing holds is refused with its reason: 404 `fleet.no_such_browser_reque
 **In the Job's scratch folder**, `<scratch>/browser/<request id>.png`, which Fleet makes before it publishes and names in the act.
 The agent reads the file there, and it goes when the Job ends, as the scratch folder does.
 Fleet's state rather than the worktree, so a picture is never committed by accident.
+
+## Signing in a test account
+
+Since 30 Nov 2026 (armada-90r5.4). `docs/concepts/requests.md`, *Signing in*, says what an account holds.
+
+`POST /sessions/browser/sign_in`, operation `sign_in`, body `AccountSignIn` `{ environment, account, by_hand?, session_id? }`, answered 200 with `AccountSignInAnswer` `{ environment, account, profile, standing, said, page? }`.
+`standing` is `signed_in`, `by_hand` (the page is open in the profile for the agent to finish) or `yours` (the person signs it in once, asked with an `account_sign_in` item on Needs you).
+Refused 404 `fleet.sign_in_unknown` for an environment or account the Requests file lacks, and 422 `fleet.sign_in_refused` for a production environment.
+From then on every act of the Job carries that `profile`.
+
+**A secret travels by ticket.** Fleet holds the value under a one-time ticket and publishes `type_secret` or `set_cookie` naming it.
+Bridge takes the value with `POST /sessions/browser/secret`, operation `take_browser_secret`, `agent_access = "No"`, body `TakeBrowserSecret` `{ ticket }`, answered `BrowserSecret` `{ value }`.
+A ticket is taken once and stands a minute; after that it is refused 404 `fleet.browser_secret_gone`.
+
+`browser_type`'s `secret`, `password` or `code`, has Fleet type the signed-in account's secret: it comes through the door as `type_secret` naming the secret, which Fleet swaps for a ticket.
+Any other ticket from the door, and any `set_cookie`, is refused 422 `fleet.browser_refused`, as is a `secret` with no account signed in or with `text` beside it.
+The agent's acts wait while Fleet types a secret, and only that long.
+
+**After each of the agent's acts, Fleet looks at where the page is.**
+At the account's sign-in address the session ended: Fleet signs in again by the same method, and the act is refused 409 `fleet.browser_signed_in_again` with words telling the agent to rerun its step.
+
+`POST /sessions/browser/sign_ins`, operation `get_sign_ins`, body `GetAccountSignIns` `{ session_id? }`, answers `AccountSignIns` `{ sign_ins }` for Review, oldest first, from the store's `sign_ins` table.
 
 ## A page's ask
 

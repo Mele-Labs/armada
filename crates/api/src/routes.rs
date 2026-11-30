@@ -348,6 +348,9 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/browser/wait_for", post(crate::browsing::browser_wait_for::<D>))
         .route("/sessions/browser/evaluate", post(crate::browsing::browser_evaluate::<D>))
         .route("/sessions/browser/answer", post(crate::browsing::answer_browser_request::<D>))
+        .route("/sessions/browser/sign_in", post(crate::browsing::sign_in::<D>))
+        .route("/sessions/browser/secret", post(crate::browsing::take_browser_secret::<D>))
+        .route("/sessions/browser/sign_ins", post(crate::browsing::get_sign_ins::<D>))
         .route("/sessions/browser/ask", post(crate::browsing::raise_browser_ask::<D>))
         .route("/sessions/browser/ask/end", post(crate::browsing::end_browser_ask::<D>))
         .route(

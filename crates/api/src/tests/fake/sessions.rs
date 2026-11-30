@@ -284,6 +284,33 @@ impl Sessions for FakeDaemon {
         Ok(ipc::BrowserRequestAnswered { request_id: answer.request_id, session_id: ipc::SessionId::carried("s1") })
     }
 
+    async fn sign_in_account(
+        &self,
+        _caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        Ok(ipc::AccountSignInAnswer {
+            profile: format!("acme--shop/{}/{}", asked.environment, asked.account),
+            environment: asked.environment,
+            account: asked.account,
+            standing: ipc::AccountSignInStanding::SignedIn,
+            said: String::from("Signed in."),
+            page: None,
+        })
+    }
+
+    async fn take_browser_secret(&self, _asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        Ok(ipc::BrowserSecret { value: String::from("a value") })
+    }
+
+    async fn get_sign_ins(
+        &self,
+        _caller: Option<crate::Caller>,
+        _asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        Ok(ipc::AccountSignIns::default())
+    }
+
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
         Ok(ipc::BrowserAskNoted { session_id: ask.session_id, ask_id: ask.ask_id })
     }

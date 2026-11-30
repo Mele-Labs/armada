@@ -68,7 +68,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
-        | WaitingSource::SecretCommands => Band::Blocks,
+        | WaitingSource::SecretCommands
+        | WaitingSource::AccountSignIn => Band::Blocks,
     }
 }
 

@@ -158,6 +158,8 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
+pub mod account_signing;
 pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.

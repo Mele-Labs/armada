@@ -46,7 +46,19 @@ pub(crate) async fn browser_click<D: Sessions>(State(served): State<Served<D>>, 
 
 pub(crate) async fn browser_type<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
     driven(&served, "words to type into a target", &body, |typed: ipc::BrowserType| {
-        (typed.session_id, ipc::BrowserAct::Type { target: typed.target, text: typed.text, submit: typed.submit })
+        // A secret is named, never sent: Fleet swaps the name for a ticket only Bridge can take.
+        let act = match (typed.secret, typed.text.is_empty()) {
+            (None, _) => ipc::BrowserAct::Type { target: typed.target, text: typed.text, submit: typed.submit },
+            (Some(secret), only) => {
+                let ticket = match (secret, only) {
+                    (_, false) => "secret:both",
+                    (ipc::AccountSecret::Password, true) => "secret:password",
+                    (ipc::AccountSecret::Code, true) => "secret:code",
+                };
+                ipc::BrowserAct::TypeSecret { target: typed.target, ticket: ticket.to_string(), submit: typed.submit }
+            }
+        };
+        (typed.session_id, act)
     })
     .await
 }
@@ -87,6 +99,42 @@ pub(crate) async fn answer_browser_request<D: Sessions>(State(served): State<Ser
     };
     match served.daemon().answer_browser_request(said).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 200 with where the sign-in stands. 404 for an environment or account the project does not hold.
+pub(crate) async fn sign_in<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let asked: ipc::AccountSignIn = match ipc::decode_body("a test account to sign in", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().sign_in_account(crate::acting::asking(), asked).await {
+        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 200 with the ticket's value, once. 404 for a ticket unknown, taken or stale.
+pub(crate) async fn take_browser_secret<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let asked: ipc::TakeBrowserSecret = match ipc::decode_body("a secret's ticket", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().take_browser_secret(asked).await {
+        Ok(taken) => answer(StatusCode::OK, &taken, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 200 with the Job's sign-ins, oldest first.
+pub(crate) async fn get_sign_ins<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let asked: ipc::GetAccountSignIns = match ipc::decode_body("a Job's sign-ins", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.daemon().get_sign_ins(crate::acting::asking(), asked).await {
+        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
