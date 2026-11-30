@@ -749,9 +749,46 @@
 .armada-session-thread__working {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
   padding: var(--space-1) 0;
   color: var(--fg-muted);
+}
+
+/* The running turn's line: a pill the busy ring travels, with what the agent does, the turn's time and Stop. */
+.armada-working-pill.pk-ring {
+  /* Half its height: Stop's control height and the block padding around it. */
+  border-radius: calc(var(--h-control-sm) / 2 + var(--space-1));
+  max-width: 100%;
+  min-width: 0;
+  padding-block: var(--space-1);
+  padding-inline-end: var(--space-1);
+}
+.armada-working-pill__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-sm);
+  color: var(--fg-muted);
+}
+.armada-working-pill__time {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg-subtle);
+}
+
+/* Stop: a filled square and its word, red, so it never reads as an empty checkbox. */
+.armada-button[data-stop] {
+  flex: none;
+  gap: var(--space-1);
+  border-radius: calc(var(--h-control-sm) / 2);
+  background: var(--status-completed-failed-bg);
+  color: var(--status-completed-failed);
+}
+.armada-button[data-stop]:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--status-completed-failed) 24%, transparent);
+  color: var(--status-completed-failed);
 }
 
 /* A sent message with its tags in the line: plain words, as typed, with each tag a chip where it stood. */
