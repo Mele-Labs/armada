@@ -928,13 +928,24 @@ impl Palette {
         entries.extend(kit_entries());
         entries.extend(usage_entry(cx));
         entries.extend(place_entries());
-        entries.extend(project_entries(cx));
         entries.extend(fold_commands(list));
         entries.extend(move_command(list, cx));
         entries.extend(move_project_command(list, cx));
         entries.extend(judge_command(list));
         entries.extend(list.records().iter().filter_map(job_entry));
         (entries, on)
+    }
+
+    /// The projects, found while something is typed, added to the rows of the palette that is open.
+    fn add_projects(&mut self, cx: &mut Context<Self>) {
+        let rows = project_entries(cx);
+        let Some(open) = self.open.as_mut() else { return };
+        if open.page.is_some() || open.entries.iter().any(|entry| entry.section == Section::Projects) {
+            return;
+        }
+        open.entries.extend(rows);
+        let text = open.query.read(cx).value().to_string();
+        self.relist(&text, cx);
     }
 
     /// Whether the palette is open: a key that arranges panes is not heard then.
@@ -968,6 +979,11 @@ impl Palette {
         let state = ListState::new(lines.len(), ListAlignment::Top, px(200.));
         let cursor = lines.iter().position(|line| matches!(line, Line::Row(_))).unwrap_or(0);
         self.open = Some(Open { query: query.clone(), _typed: typed, entries, lines, state, cursor, panel: None, confirm: None, back_to, on, sends: false, items, _settings: heard, sent: None, refused: None, page: None, return_to: None });
+        // The title bar is mid-update where it opened the palette, so its projects are read once that is done.
+        let me = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            me.update(cx, |palette, cx| palette.add_projects(cx)).ok();
+        });
         query.update(cx, |query, cx| query.focus(window, cx));
         cx.set_global(Up(cx.entity().downgrade()));
         let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
