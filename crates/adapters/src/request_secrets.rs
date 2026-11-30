@@ -17,7 +17,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-use adapter_traits::{RequestSecrets, Secret, SecretError, SecretVariable};
+use adapter_traits::{RequestSecrets, Secret, SecretError, SecretRun, SecretVariable};
 
 /// The Keychain's own tool.
 const SECURITY: &str = "/usr/bin/security";
@@ -281,6 +281,10 @@ impl RequestSecrets for KeychainSecrets {
         // A value kept in part is never sent, so none is left.
         let _ = self.forget(variable);
         Err(SecretError::Unkept(format!("the Keychain did not keep {account}: {}", status_of(&said))))
+    }
+
+    fn run(&self, run: SecretRun<'_>) -> Result<Secret<String>, SecretError> {
+        crate::secret_commands::run_secret(&crate::secret_commands::login_shell(), run, crate::secret_commands::SECRET_COMMAND_TIMEOUT)
     }
 
     fn forget(&self, variable: &SecretVariable) -> Result<(), SecretError> {

@@ -81,6 +81,15 @@ impl SecretError {
     }
 }
 
+/// What a command secret runs to print its value. **Names only**: the value is what it prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretRun<'a> {
+    /// A command line, run in the person's login shell.
+    Command(&'a str),
+    /// A password manager's reference, read with that manager's own reader.
+    Reference(&'a str),
+}
+
 /// The values of secret variables, one per [`SecretVariable`].
 pub trait RequestSecrets {
     /// The value kept for `variable`, or `None`.
@@ -94,4 +103,11 @@ pub trait RequestSecrets {
 
     /// Take `variable`'s value out. One holding none is not an error.
     fn forget(&self, variable: &SecretVariable) -> Result<(), SecretError>;
+
+    /// The value `run` prints, read at the moment of use and never kept. **Starts a process**, so a
+    /// caller holds it on a blocking thread. A store that runs nothing refuses.
+    fn run(&self, run: SecretRun<'_>) -> Result<Secret<String>, SecretError> {
+        let _ = run;
+        Err(SecretError::Unkept(String::from("this Fleet runs no command for a secret")))
+    }
 }

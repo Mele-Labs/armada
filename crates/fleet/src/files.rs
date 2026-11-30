@@ -46,6 +46,10 @@ const EXCLUDED: &[&str] = &[".git", ".armada", "node_modules", "target"];
 /// How many paths `search` answers with at most.
 const RESULT_CAP: usize = 50;
 
+/// How many paths a Job's search answers with at most when nothing is typed: the Files tab draws
+/// the whole worktree as a tree, so the listing is the answer, bounded as the walk is.
+const WHOLE_CAP: usize = WALK_CAP;
+
 /// How many roots Fleet does not serve keep a listing at once: the most recently asked.
 const UNSERVED_KEPT: usize = 4;
 
@@ -67,7 +71,14 @@ pub(crate) enum Wanted {
 /// **Never fails.** A subdirectory this cannot read is skipped rather than
 /// failing the search: `ipc::FilesFound`'s own notes carry the reasoning.
 pub(crate) async fn search(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
-    INDEX.answer(root, query, wanted).await
+    INDEX.answer(root, query, wanted, RESULT_CAP).await
+}
+
+/// [`search`] in a Job's worktree, for its Files tab: with nothing typed, every file up to
+/// `WHOLE_CAP` rather than the best `RESULT_CAP`, since the tab draws them as the tree.
+pub(crate) async fn search_job(root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
+    let cap = if query.is_empty() { WHOLE_CAP } else { RESULT_CAP };
+    INDEX.answer(root, query, wanted, cap).await
 }
 
 /// [`search`] under a root Fleet does not serve, kept like a served one but
@@ -76,8 +87,8 @@ pub(crate) async fn search_elsewhere(root: &Path, query: &str, wanted: Wanted) -
     INDEX.elsewhere(root, query, wanted).await
 }
 
-/// `paths` narrowed to `query` and ranked.
-fn rank(paths: &[String], query: &str) -> Vec<String> {
+/// `paths` narrowed to `query` and ranked, the best `cap` of them.
+fn rank(paths: &[String], query: &str, cap: usize) -> Vec<String> {
     let query: Vec<char> = query.chars().map(lower).collect();
     let mut ranked: Vec<(i32, &String)> = paths
         .iter()
@@ -87,7 +98,7 @@ fn rank(paths: &[String], query: &str) -> Vec<String> {
     ranked.sort_by(|(a_score, a), (b_score, b)| {
         b_score.cmp(a_score).then(a.len().cmp(&b.len())).then(a.cmp(b))
     });
-    ranked.into_iter().take(RESULT_CAP).map(|(_, path)| path.clone()).collect()
+    ranked.into_iter().take(cap).map(|(_, path)| path.clone()).collect()
 }
 
 /// What git or the walk names under `root`.
@@ -186,17 +197,17 @@ impl FileIndex {
 
     #[cfg(test)]
     async fn search(&self, root: &Path, query: &str) -> Vec<String> {
-        self.answer(root, query, Wanted::Files).await
+        self.answer(root, query, Wanted::Files, RESULT_CAP).await
     }
 
     #[cfg(test)]
     async fn folders(&self, root: &Path, query: &str) -> Vec<String> {
-        self.answer(root, query, Wanted::Folders).await
+        self.answer(root, query, Wanted::Folders, RESULT_CAP).await
     }
 
     async fn elsewhere(&self, root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
         self.remember(root);
-        self.answer(root, query, wanted).await
+        self.answer(root, query, wanted, RESULT_CAP).await
     }
 
     /// Note an ask of an unserved `root`, and let go the listing of the oldest one past the few kept.
@@ -211,7 +222,7 @@ impl FileIndex {
         }
     }
 
-    async fn answer(&self, root: &Path, query: &str, wanted: Wanted) -> Vec<String> {
+    async fn answer(&self, root: &Path, query: &str, wanted: Wanted, cap: usize) -> Vec<String> {
         let held = self
             .roots
             .lock()
@@ -234,6 +245,7 @@ impl FileIndex {
                     Wanted::Folders => &snapshot.folders,
                 },
                 &query,
+                cap,
             )
         })
         .await
@@ -401,7 +413,7 @@ mod tests {
     /// Listed afresh and ranked, the way every query was answered before the
     /// listing was kept — the ranking tests below do not care about the index.
     fn search(root: &Path, query: &str) -> Vec<String> {
-        rank(&list(root), query)
+        rank(&list(root), query, RESULT_CAP)
     }
 
     /// A checkout with a nested file, one of the three excluded directories,
@@ -654,12 +666,12 @@ mod tests {
         }
         std::fs::create_dir_all(home.path().join("mod")).expect("a directory");
         std::fs::write(home.path().join("mod/x.rs"), b"").expect("a file");
-        let found = rank(&folders_of(&list(home.path())), "mod");
+        let found = rank(&folders_of(&list(home.path())), "mod", RESULT_CAP);
         assert_eq!(found.len(), RESULT_CAP);
         assert_eq!(found[0], "mod");
-        let letters = rank(&folders_of(&list(home.path())), "m-0");
+        let letters = rank(&folders_of(&list(home.path())), "m-0", RESULT_CAP);
         assert!(letters.iter().all(|folder| folder.starts_with("mod-")), "a subsequence matches: {letters:?}");
-        assert!(rank(&folders_of(&list(home.path())), "zzz-nothing").is_empty());
+        assert!(rank(&folders_of(&list(home.path())), "zzz-nothing", RESULT_CAP).is_empty());
     }
 
     /// A folder is found by its last segments, however deep it is.
@@ -671,7 +683,7 @@ mod tests {
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("a directory");
             std::fs::write(path, b"").expect("a file");
         }
-        let found = rank(&folders_of(&list(home.path())), "sesshost");
+        let found = rank(&folders_of(&list(home.path())), "sesshost", RESULT_CAP);
         assert_eq!(found, vec!["crates/fleet/src/session_host"]);
     }
 

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
 use adapter_traits::{
-    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, Secret, SecretError, SecretVariable,
+    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, Secret, SecretError, SecretRun, SecretVariable,
 };
 use api::Requests;
 use ipc::{
@@ -31,7 +31,12 @@ const TOKEN: &str = "t0ken-0f-the-0wner-1234";
 pub(crate) struct Held {
     pub(crate) values: Mutex<BTreeMap<String, String>>,
     pub(crate) refusing: std::sync::atomic::AtomicBool,
+    /// Each command a command secret ran, in order: each prints [`RAN`].
+    pub(crate) ran: Mutex<Vec<String>>,
 }
+
+/// What every command a command secret runs prints here.
+pub(crate) const RAN: &str = "pa55-printed-by-the-command";
 
 fn account(variable: &SecretVariable) -> String {
     format!("{}/{}/{}", variable.repository, variable.environment, variable.name)
@@ -71,10 +76,19 @@ impl RequestSecrets for Held {
         self.values.lock().unwrap().remove(&account(variable));
         Ok(())
     }
+
+    fn run(&self, run: SecretRun<'_>) -> Result<Secret<String>, SecretError> {
+        let line = match run {
+            SecretRun::Command(line) => line.to_string(),
+            SecretRun::Reference(reference) => format!("op read {reference}"),
+        };
+        self.ran.lock().unwrap().push(line);
+        Ok(Secret::new(RAN.to_string()))
+    }
 }
 
 /// `connections` requests answered with the `Authorization` each carried, echoed.
-fn echoing(connections: usize) -> (String, JoinHandle<()>) {
+pub(crate) fn echoing(connections: usize) -> (String, JoinHandle<()>) {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let handle = std::thread::spawn(move || {
@@ -117,6 +131,7 @@ async fn rig_keeping(base: &str) -> Rig {
             VariableWrite::Plain { name: "base".to_string(), value: base.to_string() },
             VariableWrite::Secret { name: "token".to_string(), value: Some(TOKEN.to_string()) },
         ],
+        ..Default::default()
     };
     let save = SaveRequestEnvironment { repository: Some(rig.root.clone()), session_id: None, environment };
     rig.fleet.save_request_environment(None, save).await.expect("kept");
@@ -291,7 +306,9 @@ fn filling() -> Filling {
                 RequestVariable::Secret { name: "short".to_string() },
                 RequestVariable::Secret { name: "token".to_string() },
             ],
+            ..Default::default()
         }],
+        ..Default::default()
     }
 }
 

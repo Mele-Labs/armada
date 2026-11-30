@@ -238,6 +238,7 @@ If your change touches `crates/ipc`, the route table in
 | [What an artifact is for: `for_line` and `ArtifactFor`](protocol/what-an-artifact-is-for.md) |
 | [His Edit of an artifact: `save_artifact_edit`](protocol/his-edit-of-an-artifact.md) |
 | [A plan carries its sketches: `sketches` on `record_plan` and `SessionPlan`, and `in_plan` on `JobArtifact`](protocol/a-plan-carries-its-sketches.md) |
+| [A plan's headline and its stops: `headline`, `you_see`, `look`, `preview` and `rounds`](protocol/a-plans-headline-and-its-stops.md) |
 | [Approve all and Dismiss all: `answer_items` and `dismiss_items`](protocol/approve-all-and-dismiss-all.md) |
 | [A page's actions: `press_page_action`, and `presses` on `JobArtifact`](protocol/a-pages-actions.md) |
 | [A page's votes: `cast_page_vote`, and `votes` on `JobArtifact`](protocol/a-pages-votes.md) |
@@ -261,6 +262,7 @@ If your change touches `crates/ipc`, the route table in
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
+| [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -867,13 +869,13 @@ Bridge's half is `classic-final:packages/protocol/src/requests.ts` and the `requ
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| `get_requests` (`GET /requests?repository=&session_id=`, `agent_access = "Yes"`) | Bridge or an agent reads | `Requests` `{ repository, place, collections[], environments[], not_read[] }`: each collection a `RequestCollection` `{ id, name, headers[], requests[] }` and each environment a `RequestEnvironmentRead` `{ name, variables[] }`, both with `place` and `hides`; `not_read` each `{ place, why }`. 422 `fleet.requests_unplaced` |
+| `get_requests` (`GET /requests?repository=&session_id=`, `agent_access = "Yes"`) | Bridge or an agent reads | `Requests` `{ repository, place, collections[], environments[], not_read[] }`: each collection a `RequestCollection` `{ id, name, headers[], requests[] }` and each environment a `RequestEnvironmentRead` `{ name, production?, variables[], sites[]?, accounts[]?, log?, allowed[]? }`, both with `place` and `hides`; `not_read` each `{ place, why }`. Through the agent's door a command secret carries no `command` or `op`. 422 `fleet.requests_unplaced` |
 | `save_request_collection` (`POST /requests/collections`, `No`) | Bridge sends one collection whole | `SaveRequestCollection` `{ repository?, session_id?, collection }`; answers `Requests`. 422 `fleet.request_collection_refused`, 409 `fleet.requests_unread`, 500 `fleet.requests_unwritable` |
 | `save_request_environment` (`POST /requests/environments`, `No`) | Bridge sends one environment whole | `SaveRequestEnvironment` `{ repository?, session_id?, environment }`, each variable a `VariableWrite`, **the one type holding a secret's value**; answers `Requests`. 422 `fleet.request_environment_refused`, 409 `fleet.requests_unread`, 500 `fleet.requests_unwritable` or `fleet.request_secret_unkept` |
 | `delete_request_environment` (`POST /requests/environments/delete`, `No`) | Bridge sends one environment's name | `DeleteRequestEnvironment` `{ repository?, session_id?, name }`; answers `Requests`. 404 `fleet.no_such_request_environment` where the person's own holds none of that name, 409 `fleet.requests_unread`, 500 `fleet.requests_unwritable` or `fleet.request_secret_unkept` |
 | `save_request_to_collection` (`POST /requests/collections/request`, `Yes`) | An agent sends | `SaveRequestToCollection` `{ session_id?, collection, request }`, `collection` an id or a name and `request` a `RequestToSave` `{ name, method, url, headers[], body? }`; answers `RequestSaved` `{ collection_id, request_id }` |
-| `send_request` (`POST /requests/send`, `Yes`) | Bridge or an agent sends, Fleet answers 200 | `SendRequest` `{ session_id?, repository?, saved? \| method, url, collection?, environment?, headers[], body? \| body_file? }`, `saved` being `{ collection, request }`; answers `RequestSent` `{ url, status?, ms, headers[], body, truncated, error?, note?, saved? }`, `saved` a `RequestBodySaved` `{ path, bytes, truncated }` on an agent's send alone. 422 `fleet.request_refused`, 500 `fleet.request_secret_unkept` or `fleet.request_unsent` |
-| `send_requests` (`POST /requests/send_many`, `Yes`) | An agent sends one template for each body file and each value, Fleet answers 200 | `SendRequests` `{ session_id?, repository?, environment?, template { method, url, headers[], collection? }, body_files[], vary? { name, values[] }, concurrency?, stop_after? }`; answers `RequestsSent` `{ folder, lines[], note? }`, each line `{ name, status?, ms, saved?, error?, skipped? }`. 422 `fleet.request_refused` or `fleet.requests_unplaced`, 500 `fleet.request_secret_unkept` or `fleet.request_unsent` |
+| `send_request` (`POST /requests/send`, `Yes`) | Bridge or an agent sends, Fleet answers 200 | `SendRequest` `{ session_id?, repository?, saved? \| method, url, collection?, environment?, headers[], body? \| body_file? }`, `saved` being `{ collection, request }`; answers `RequestSent` `{ url, status?, ms, headers[], body, truncated, error?, note?, saved? }`, `saved` a `RequestBodySaved` `{ path, bytes, truncated }` on an agent's send alone. 422 `fleet.request_refused`, 409 `fleet.request_commands_unallowed`, 500 `fleet.request_secret_unkept` or `fleet.request_unsent` |
+| `send_requests` (`POST /requests/send_many`, `Yes`) | An agent sends one template for each body file and each value, Fleet answers 200 | `SendRequests` `{ session_id?, repository?, environment?, template { method, url, headers[], collection? }, body_files[], vary? { name, values[] }, concurrency?, stop_after? }`; answers `RequestsSent` `{ folder, lines[], note? }`, each line `{ name, status?, ms, saved?, error?, skipped? }`. 422 `fleet.request_refused` or `fleet.requests_unplaced`, 409 `fleet.request_commands_unallowed`, 500 `fleet.request_secret_unkept` or `fleet.request_unsent` |
 | `list_request_runs` (`GET /requests/runs?repository=&session_id=&collection=&request=&by=&status=&before=&limit=`, `Yes`) | Bridge or an agent reads | `RequestRuns` `{ runs[], next? }`, each run a `RequestRunSummary` `{ id, at, by, job?, method, url, status?, ms, error?, summary }`, `job` a `RequestRunJob` `{ id, title? }`. `collection` and `request` are ids, required. `by` is `owner` or `agent`, `status` is `2xx`, `3xx`, `4xx`, `5xx` or `failed`, `limit` is 50 and at most 200, `before` is a run's `id`. 422 `fleet.requests_unplaced`, `api.request_run_refused` or `fleet.request_run_refused` |
 | `get_request_run` (`GET /requests/runs/one?repository=&session_id=&id=`, `Yes`) | Bridge or an agent reads one run | `RequestRun` `{ id, at, by, job?, collection, request, environment?, sent { method, url, headers[], body? }, answer { status?, ms, headers[], body, truncated, bytes, content_type?, error? } }`. 404 `fleet.no_such_request_run`, 422 `api.request_run_refused` or `fleet.request_run_refused` |
 | `SessionRow::Requested` (`kind: "requested"`) | Fleet writes, Bridge reads | `{ id, at, by, method, url, environment?, headers?, body?, status?, ms, error?, response, truncated? }`, `by` one of `owner`, `agent`; `cookie_host` and `kept_header` are gone |
@@ -894,6 +896,19 @@ A file spells a secret as its name and `secret = true`, and one spelling a value
 Deleting an environment forgets each of its secrets first, and a Keychain that will not forget one leaves the file unwritten.
 Its `Debug` is written by hand and prints no value.
 A commit or package of the file carries a secret's name and never its value.
+
+**A command secret is read by running a command, and runs only once the person allowed it** (since 30 Nov 2026, armada-90r5.2).
+A file spells one `{ name, secret = true, command = "…" }`, or `op = "op://…"` for the 1Password preset, and never with a `value`; `VariableWrite` and `VariableRead` spell it the same way, with `runs: true` on the read.
+`VariableRead::Command` carries its command to Bridge, and through the agent's door it carries none: `get_requests` reads the door as `send_request` does.
+Fleet runs it in the person's login shell at the moment of use and keeps nothing it prints; the preset runs `op read`, the reference an argument the shell never parses.
+A send naming one of an environment whose commands are not allowed as they read now is a 409 `fleet.request_commands_unallowed`, nothing run and nothing sent, and from a Job it raises `WaitingSource::SecretCommands` on that Job's Needs you.
+His `Allow` is kept in `secret_command_allows` against the commands' text, so a changed command asks again; `Refuse` takes the ask back. The agent is told either with `Notice::SecretCommands`.
+What a command prints is hidden in everything answered, as a Keychain secret's value is.
+
+**An environment holds what a UAT round reaches through it**: `[[environment.site]]` `{ name, url, version? }`, the version check `{ url, pick? }` or `{ command }`; `[[environment.account]]` `{ name, username, password, site? }`, `password` naming a secret variable of the same environment; `[environment.log]` `{ command }` or `{ file }`; `[[environment.allowed]]` `{ name, command }`; and `production = true`.
+Each is absent where it holds nothing, so a file from before reads unchanged.
+A save refuses a blank or doubled name, an address that is not `http` or `https`, and an account whose password names no secret.
+`requesting::round_environment` refuses a production environment as a round's.
 
 **A send fills every `{{name}}` in Fleet**, in the address, the headers and the body, from the environment named, secrets included.
 A saved request goes with its collection's headers under its own; its own request takes the named `collection`'s the same way.

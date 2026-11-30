@@ -23,6 +23,9 @@ fn plan(states: [(&str, Option<&str>); 3]) -> KeptPlan {
         sketches: Vec::new(),
         id: id.to_string(),
         gives: None,
+        look: None,
+        preview: false,
+        rounds: 0,
         lands_in: None,
         own_job: false,
         gate: Default::default(),
@@ -39,6 +42,8 @@ fn plan(states: [(&str, Option<&str>); 3]) -> KeptPlan {
     KeptPlan {
         sketches: Vec::new(),
         version: 1,
+        headline: None,
+        you_see: None,
         summary: String::new(),
         recorded_at: "2026-10-22T09:00:00.000Z".to_string(),
         approved_at: None,

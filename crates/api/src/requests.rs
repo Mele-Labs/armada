@@ -74,7 +74,7 @@ pub(crate) async fn get_requests<D: Requests>(
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
     let repository = asked.repository.filter(|root| !root.trim().is_empty());
-    match served.daemon().get_requests(crate::acting::asking(), repository, named).await {
+    match served.daemon().get_requests(crate::acting::asking(), sent_by(), repository, named).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }

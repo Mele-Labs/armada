@@ -398,6 +398,7 @@ fn read_with_environment(kept: ipc::RequestEnvironmentWrite) -> Requests {
                 let was = before.iter().any(|one| matches!(one, VariableRead::Secret { name: other, set: true } if *other == name));
                 VariableRead::Secret { name, set: value.is_some() || was }
             }
+            VariableWrite::Command { name, command } => VariableRead::Command { name, command: Some(command) },
         })
         .collect();
     let placed = environment(&kept.name, variables, RequestPlace::Yours);
@@ -483,6 +484,32 @@ fn a_secret_already_kept_reads_as_set_with_no_value_and_a_save_without_typing_ke
         vec![VariableWrite::Plain { name: "base".into(), value: "https://staging.example.test".into() }, VariableWrite::Secret { name: "token".into(), value: None }],
         "no value for a secret nobody replaced, so Fleet keeps what it has"
     );
+}
+
+/// The form edits plain and Keychain secrets only. **A save from it keeps what it does not show**: a command secret and the
+/// environment's sites go back to Fleet as Fleet read them.
+#[gpui::test]
+fn a_save_keeps_a_command_secret_and_the_sites_the_form_does_not_show(cx: &mut TestAppContext) {
+    let mut read = standard();
+    let staging = read.environments.iter_mut().find(|one| one.item.name == "staging").expect("staging");
+    let command = ipc::SecretCommand::Op("op://Staging/api/password".into());
+    staging.item.variables.push(VariableRead::Command { name: "password".into(), command: Some(command.clone()) });
+    let site = ipc::EnvironmentSite { name: "web".into(), url: "https://staging.example.test".into(), version: None };
+    staging.item.sites = vec![site.clone()];
+    let (tab, seen, cx) = client(cx, read, &[], environment_stand_in());
+    let rows = tab.read_with(cx, |tab, cx| {
+        let form = tab.forms.iter().find(|form| form.read.as_ref().is_some_and(|read| read.item.name == "staging")).expect("the form");
+        form.rows.iter().map(|row| row.name.read(cx).value().to_string()).collect::<Vec<_>>()
+    });
+    assert!(!rows.contains(&"password".to_string()), "a command secret is no row to edit: {rows:?}");
+    tab.update_in(cx, |tab, window, cx| {
+        let id = tab.forms.iter().find(|form| form.read.as_ref().is_some_and(|read| read.item.name == "staging")).map(|form| form.id).expect("the form");
+        tab.save_environment(id, window, cx);
+    });
+    assert!(settle(&tab, cx, |_| !posted(&seen, "/requests/environments").is_empty()), "the save is made");
+    let save = decoded::<SaveRequestEnvironment>("the save", &posted(&seen, "/requests/environments")[0]);
+    assert!(save.environment.variables.contains(&VariableWrite::Command { name: "password".into(), command }), "{:?}", save.environment.variables);
+    assert_eq!(save.environment.sites, vec![site]);
 }
 
 // ---- runs ---------------------------------------------------------------------------------------

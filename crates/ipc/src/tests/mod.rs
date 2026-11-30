@@ -69,6 +69,7 @@ mod time_summary;
 mod mods;
 /// A files answer carries folders only where folders were asked for.
 mod files_found;
+mod session_branch_patch;
 mod preferences;
 mod option_pictures;
 mod projects;

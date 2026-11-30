@@ -121,9 +121,11 @@ impl ApiClient {
                 read.item
                     .variables
                     .iter()
-                    .map(|variable| match variable {
-                        VariableRead::Plain { name, value } => self.var_row(id, name, value, false, false, false, window, cx),
-                        VariableRead::Secret { name, set } => self.var_row(id, name, "", true, *set, false, window, cx),
+                    .filter_map(|variable| match variable {
+                        VariableRead::Plain { name, value } => Some(self.var_row(id, name, value, false, false, false, window, cx)),
+                        VariableRead::Secret { name, set } => Some(self.var_row(id, name, "", true, *set, false, window, cx)),
+                        // Not a row the form edits: `save_environment` writes it back as Fleet read it.
+                        VariableRead::Command { .. } => None,
                     })
                     .collect()
             })
@@ -267,7 +269,7 @@ impl ApiClient {
             return;
         }
         let name = form.label(cx);
-        let variables: Vec<VariableWrite> = form
+        let mut variables: Vec<VariableWrite> = form
             .rows
             .iter()
             .filter(|row| !row.name.read(cx).value().trim().is_empty())
@@ -281,7 +283,22 @@ impl ApiClient {
                 }
             })
             .collect();
-        let write = RequestEnvironmentWrite { name, variables };
+        // What the form does not edit, a command secret and the environment's sites, accounts, log and allowed
+        // commands, goes back as Fleet read it, so a save from here never drops it.
+        let read = form.read.as_ref().map(|read| read.item.clone()).unwrap_or_default();
+        variables.extend(read.variables.into_iter().filter_map(|variable| match variable {
+            VariableRead::Command { name, command: Some(command) } => Some(VariableWrite::Command { name, command }),
+            _ => None,
+        }));
+        let write = RequestEnvironmentWrite {
+            name,
+            variables,
+            production: read.production,
+            sites: read.sites,
+            accounts: read.accounts,
+            log: read.log,
+            allowed: read.allowed,
+        };
         self.wipe_secrets(id, window, cx);
         if let Some(form) = self.form_mut(id) {
             form.refused = None;
@@ -508,6 +525,7 @@ impl ApiClient {
             let (name, value) = match variable {
                 VariableRead::Plain { name, value } => (name.clone(), value.clone()),
                 VariableRead::Secret { name, .. } => (name.clone(), "Set".to_string()),
+                VariableRead::Command { name, .. } => (name.clone(), "Runs a command".to_string()),
             };
             labelled(
                 div()

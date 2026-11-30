@@ -34,7 +34,7 @@ pub use copying::{copied, NotCopied};
 pub use files::{
     check, check_collection, check_environment, environment_written, parse, written, SecretChange,
 };
-pub use filling::{hidden, Filling};
+pub use filling::{commands_of, hidden, round_environment, Filling};
 pub(crate) use filling::Values;
 pub(crate) use kept::{read_file, IN_REPOSITORY};
 
@@ -91,8 +91,11 @@ pub enum Unsent {
     /// The request itself: a method, an address, a saved request, an environment, a header, a
     /// body. A 422.
     Refused(String),
-    /// The Keychain would not read a secret. A 500.
+    /// The Keychain would not read a secret, or a command secret's command failed. A 500.
     Unkept(String),
+    /// The send names a command secret of `environment`, whose commands the person has not allowed
+    /// as they stand. Nothing was run and nothing sent. `commands` are all of them, as he is shown them.
+    Unallowed { environment: String, commands: Vec<String> },
 }
 
 /// A request sent, and what is kept of it. **Holds no secret's value**.
