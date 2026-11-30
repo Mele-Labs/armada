@@ -71,15 +71,21 @@ impl Tree for Checkout {
     }
 }
 
-/// Every workspace below the root holding its own `armada.yml`, off Scan's own
-/// walk and patterns rather than a second one.
+/// Every directory below the root holding its own `armada.yml`, off Scan's own
+/// walk and patterns rather than a second one. **The file alone is enough**:
+/// a folder with no package file beside it is still listed.
 pub fn manifested(tree: &impl Tree) -> Vec<String> {
-    workspaces::discover(tree)
-        .dirs
-        .into_iter()
-        .filter(|(dir, (names, _))| !dir.is_empty() && names.contains("armada.yml"))
-        .map(|(dir, _)| dir)
-        .collect()
+    let found = workspaces::discover(tree);
+    let mut dirs = found.manifested;
+    dirs.extend(
+        found
+            .dirs
+            .into_iter()
+            .filter(|(_, (names, _))| names.contains("armada.yml"))
+            .map(|(dir, _)| dir),
+    );
+    dirs.remove("");
+    dirs.into_iter().collect()
 }
 
 /// One workspace as it is being read, before it is put on the wire.
