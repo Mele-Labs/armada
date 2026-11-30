@@ -658,6 +658,8 @@ impl JobView {
         if live {
             card = card.relative().child(crate::parts::ring::ring_overlay(look, SharedString::from(format!("calls-ring:{id}")), look.length(token::RADIUS_LG) + look.length(token::SPACE_1), hue));
             card = card.child(div().flex().flex_wrap().gap(look.length(token::SPACE_1)).min_h(look.length(token::SPACE_4) + look.length(token::SPACE_1)).children(tiles.take().unwrap_or_default()));
+            // What runs past the line stands in the box while a call runs, else under the strip.
+            let mut behind = self.background_section(&job, true, look, cx);
             // The box under the strip, while a call runs: what it works on, its count and Stop.
             if let Some(one) = seen.iter().find(|one| one.running) {
                 let doing = calls::working_on(&texts[one.at]).unwrap_or_else(|| one.phrase.clone());
@@ -693,7 +695,8 @@ impl JobView {
                             )
                             .children(written.into_iter().enumerate().map(|(at, line)| {
                                 div().id(SharedString::from(format!("calls-output:{id}:{at}"))).min_w_0().pr(look.length(token::SPACE_1)).truncate().text_color(look.color(token::FG_MUTED)).child(line)
-                            })),
+                            }))
+                            .children(behind.take()),
                         Role::Status,
                         doing,
                     ),

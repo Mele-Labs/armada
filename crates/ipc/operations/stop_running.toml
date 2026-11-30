@@ -1,0 +1,16 @@
+[operations.stop_running]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Stop one subagent or background command a Job's agent has running, by its id, and leave the turn running"
+notes = """
+`POST /sessions/stop_running`, body `StopRunning`: `session_id` and `id`, a `RunningWork.id` of the Job's record. Answered with `RunningStopped`, tagged `how`.
+
+**A background command Fleet finds a process for is ended**, as `stop_process` ends one: the process writing the task's output, and everything it started, `TERM` and then `KILL` after two seconds. Answered `ended` with the `pid` and `command`. The harness then reports the task ended, as it does for any.
+
+**A subagent, or a command whose process Fleet cannot find, is asked of the agent**: Fleet sends it one message naming the task's id and what it is, and the agent stops it with its own task tool. Answered `asked`. Only the agent can stop a subagent, which runs inside its process.
+
+The turn is never interrupted. Refused 422 `fleet.running_unknown` for an `id` not among the record's `running`, and 409 `fleet.session_closed` for a Job that has ended.
+
+`agent_access` is `Bridge only`: the person presses it on the row. An agent stops its own tasks with its task tool, and another Job's are not its to stop.
+"""

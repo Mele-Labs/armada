@@ -56,7 +56,7 @@ fn on_passage(id: &SessionId, quote: &str, text: &str, hold: bool) -> CommentMar
     CommentMargin {
         session_id: id.clone(),
         document: "quiet-hours.html".into(),
-        on: MarginOn::Passage { anchor: MarginAnchor { quote: quote.into(), block: None, section: None } },
+        on: MarginOn::Passage { anchor: MarginAnchor { quote: quote.into(), block: None, section: None, plan: None } },
         text: text.into(),
         hold,
     }

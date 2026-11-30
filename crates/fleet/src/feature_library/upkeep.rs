@@ -2,7 +2,7 @@
 //! repository. **No model is asked.** `docs/concepts/feature-catalog.md`, *Librarian*.
 //!
 //! A feature whose paths match no file and never did is **planned**. One whose paths matched files once and match none now,
-//! or whose files and Jobs have been quiet for [`UNUSED_DAYS`], is **proposed for Retire**, with the commit and date it rests on.
+//! or whose files and Jobs have been quiet for `retention.featureUnusedDays`, is **proposed for Retire**, with the commit and date it rests on.
 //! Fleet only proposes: `answer_retire` is the owner's. A linked doc that is a file of the repository and is not at `HEAD` is
 //! **gone**. Where git cannot say, nothing is marked and what was marked stays.
 
@@ -13,9 +13,6 @@ use store::{feature_state, upkeep_kind, Store, UpkeepFound, WriteError};
 
 use super::doc_drift::{git, inside, MOST_DOCS};
 
-/// How long a feature's files and its Jobs may be quiet before Retire is proposed. **Chosen, not measured**: about two
-/// quarters, long enough that a feature between releases is not called unused.
-pub(crate) const UNUSED_DAYS: i64 = 180;
 /// The most features checked in one run.
 const MOST_FEATURES: usize = 400;
 const DAY_MS: i64 = 24 * 60 * 60 * 1000;
@@ -36,6 +33,8 @@ pub(crate) struct Asked {
     features: Vec<Asking>,
     docs: Vec<String>,
     now: i64,
+    /// How long a feature's files and its Jobs may be quiet before Retire is proposed.
+    unused_days: i64,
 }
 
 /// The features the check reads in `project`: those named, with paths. `Pending` ones are the owner's to confirm first.
@@ -50,8 +49,9 @@ pub(crate) fn checked_count(store: &Store, project: &str) -> Result<usize, Write
     Ok(features_checked(store, project)?.len())
 }
 
-/// What the check of `project` reads of the store, at `now` milliseconds, over the linked `docs`.
-pub(crate) fn asked(store: &Store, project: &str, docs: &[String], now: i64) -> Result<Asked, WriteError> {
+/// What the check of `project` reads of the store, at `now` milliseconds, over the linked `docs`, calling a
+/// feature unused once it has been quiet `unused_days`.
+pub(crate) fn asked(store: &Store, project: &str, docs: &[String], now: i64, unused_days: i64) -> Result<Asked, WriteError> {
     let mut features = Vec::new();
     for feature in features_checked(store, project)? {
         let newest = store
@@ -62,7 +62,7 @@ pub(crate) fn asked(store: &Store, project: &str, docs: &[String], now: i64) -> 
             .max();
         features.push(Asking { slug: feature.slug, paths: feature.paths, last_job: newest });
     }
-    Ok(Asked { features, docs: docs.to_vec(), now })
+    Ok(Asked { features, docs: docs.to_vec(), now, unused_days })
 }
 
 /// What git said of one feature.
@@ -166,14 +166,14 @@ fn day(millis: i64, now: i64) -> String {
 }
 
 /// What the check finds of one feature: a kind and its evidence, or nothing. **Doubt is nothing.**
-fn judged(feature: &Asking, seen: &Seen, now: i64) -> Option<(String, String)> {
+fn judged(feature: &Asking, seen: &Seen, now: i64, unused_days: i64) -> Option<(String, String)> {
     match (&seen.last, seen.files_now) {
         (None, false) => Some((upkeep_kind::PLANNED.to_string(), String::new())),
         // Files at `HEAD` and no commit that touched them: git cannot say, so nothing is proposed.
         (None, true) => None,
         (Some((hash, at)), false) => Some((upkeep_kind::RETIRE_GONE.to_string(), format!("Its paths match no file since {}, {}", short(hash), day(at * 1000, now)))),
         (Some((hash, at)), true) => {
-            let quiet = |then: i64| now - then > UNUSED_DAYS * DAY_MS;
+            let quiet = |then: i64| now - then > unused_days * DAY_MS;
             if !quiet(at * 1000) || !feature.last_job.is_none_or(quiet) {
                 return None;
             }
@@ -193,7 +193,7 @@ pub(crate) struct Counted {
 
 /// Keep what `seen` says for `project` at `at`, and count what stands: a proposal the owner kept on this evidence is not one.
 pub(crate) fn keep(store: &mut Store, project: &str, at: &str, asked: &Asked, seen: &Inspected) -> Result<Counted, WriteError> {
-    let found: Vec<UpkeepFound> = asked.features.iter().zip(&seen.features).map(|(feature, seen)| UpkeepFound { slug: feature.slug.clone(), found: judged(feature, seen, asked.now) }).collect();
+    let found: Vec<UpkeepFound> = asked.features.iter().zip(&seen.features).map(|(feature, seen)| UpkeepFound { slug: feature.slug.clone(), found: judged(feature, seen, asked.now, asked.unused_days) }).collect();
     store.keep_upkeep(project, at, &found)?;
     store.keep_docs_gone(project, at, &seen.gone)?;
     let marks = store.upkeep_in(project)?;

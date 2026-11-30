@@ -266,6 +266,14 @@ A later revision that holds it again clears the mark.
 **Rule.** The Job's thread draws one line for each round of margin talk, in place of the message the round sent.
 A page sent back draws as a card of the page, the section, the passage and each note, never the instruction the agent read or a path.
 
+**Rule.** The Job's plan takes margin threads as a page does, named `plan` in place of a file name.
+A thread is on one line of the plan, by group and field, never by position: the headline, the You'll see line, a group's gives or look line, or a task by its title.
+A version that drops the line, or whose line no longer holds the quote, marks the thread gone.
+
+**Rule.** An edit on the plan waits on his Accept only while the plan waits on his approval.
+Accept records the plan's next version with the edit, pending under the ask the plan already makes.
+On an approved plan the agent records a new version with `ask_again`.
+
 ## Revisions and Changes
 
 **Rule.** The Job answers by rewriting the same file, which becomes the next revision.

@@ -39,6 +39,8 @@ impl Group {
 pub enum Body {
     /// settings.json sections drawn from Fleet's schema, by section id (`limits`, `token-use`).
     Schema(&'static [&'static str]),
+    /// Every number and flag no other page places, as tiles (`tuning.rs`, `placed.rs`).
+    Tuning,
     /// The Features section, then the folders a Job's card always allows or blocks (`ReachFoldersSettings`).
     Features,
     /// One switch per repository for the connectors on his account (`tokens.connectorsOff`).
@@ -189,6 +191,7 @@ pub const ENTRIES: &[Entry] = &[
     page("kit:judges", "Judges", Group::Kit, Body::Judges, "scale", REVIEW),
     page("kit:harness", "Harness", Group::Kit, Body::Schema(&["harness"]), "cpu", ESCALATED),
     page("fleet:limits", "Limits", Group::Fleet, Body::Schema(&["limits"]), "gauge", FAILED),
+    page("fleet:tuning", "Tuning", Group::Fleet, Body::Tuning, "sliders-horizontal", ESCALATED),
     page("fleet:timeouts", "Timeouts", Group::Fleet, Body::Schema(&["timeouts"]), "hourglass", FAILED),
     page("fleet:retention", "Retention", Group::Fleet, Body::Schema(&["retention"]), "archive", DELIVERY),
     page("fleet:plan", "Plan", Group::Fleet, Body::Schema(&["plan"]), "calendar", REVIEW),
@@ -251,9 +254,9 @@ pub fn drawn(setting: &Setting) -> bool {
     !matches!(setting.kind, SettingKind::Json) && !operators
 }
 
-/// The settings one schema section holds, in Fleet's order.
+/// The settings one schema section holds, in Fleet's order, less those Tuning draws.
 pub fn settings_in<'a>(list: &'a SettingsList, section: &str) -> Vec<&'a Setting> {
-    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section).collect()
+    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section && !super::placed::tuning_holds(one)).collect()
 }
 
 /// Whether `words` hold every word of `query`, case aside (`holds`, `kit-rows.ts`).
@@ -284,11 +287,16 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Judges => &["judges"],
         Body::Operator => &["operator"],
         Body::Values(page) => &[page.section()],
-        Body::Repository | Body::Keyboard | Body::Lifecycles | Body::Workflows => &[],
+        Body::Repository | Body::Keyboard | Body::Lifecycles | Body::Workflows | Body::Tuning => &[],
     };
     let mut words = vec![entry.label.to_string()];
     if let Body::Keyboard = entry.body {
         words.push(super::keyboard::all_words());
+    }
+    if let (Body::Tuning, Some(list)) = (entry.body, list) {
+        for one in super::tuning::held(list) {
+            words.extend([one.title.clone(), one.key.clone(), one.description.clone(), one.section.clone()]);
+        }
     }
     for id in sections {
         if let Some(section) = SECTIONS.iter().find(|one| one.id == *id) {
@@ -349,7 +357,7 @@ mod tests {
     fn a_search_finds_an_entry_by_its_name_its_words_or_a_setting_it_holds() {
         let list = list();
         let ids = |query: &str| visible(query, Some(&list)).iter().map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids("timeouts"), ["fleet:timeouts"]);
+        assert_eq!(ids("timeouts"), ["fleet:tuning", "fleet:timeouts"], "Tuning holds timeouts keys no page places");
         assert!(ids("drones").contains(&"fleet:limits"), "a setting's title finds its entry");
         assert!(ids("limits.memorySparePercent").contains(&"fleet:limits"), "a key finds it too");
         assert!(ids("ghostty").contains(&"bridge:terminal"), "a section's own words");
@@ -366,7 +374,7 @@ mod tests {
         assert_eq!(
             mac,
             [
-                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
+                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:tuning", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
                 "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
                 "bridge:terminal", "bridge:links",
             ],

@@ -46,7 +46,7 @@ pub fn reach(cwd: &Path, served: &[PathBuf]) -> Vec<(PathBuf, String)> {
 /// one for each pass. `free_at` reads the free bytes on the volume holding a path.
 pub fn reclaim_now(roots: &[(PathBuf, String)], floor: u64, free_at: &dyn Fn(&Path) -> Option<u64>, said: &mut dyn FnMut(&str)) {
     for (root, base) in roots {
-        fleet::sweeping::reclaim_root(root, base, floor, free_at, said);
+        fleet::sweeping::reclaim_root(root, base, floor, &adapters::leasing::disk::Policy::default(), free_at, said);
     }
 }
 

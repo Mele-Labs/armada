@@ -272,3 +272,21 @@ fn an_environment_without_round_parts_reads_and_writes_as_before() {
     assert!(file.environments[0].sites.is_empty() && !file.environments[0].production);
     assert_eq!(encode(&file).expect("plain data"), FILE, "nothing new is written for what holds nothing");
 }
+
+#[test]
+fn an_account_signs_in_by_a_form_or_an_api_and_an_account_without_one_reads_as_before() {
+    let form = r#"{"name":"tester-a","username":"a@shop.test","password":"password","code":"seed","sign_in":{"form":"https://shop.test/login"}}"#;
+    let read = decode::<crate::TestAccount>("an account", form.as_bytes()).expect("reads");
+    assert_eq!(read.sign_in, Some(crate::SignInMethod::Form { form: "https://shop.test/login".into() }));
+    assert_eq!(read.code.as_deref(), Some("seed"));
+    assert_eq!(encode(&read).expect("plain data"), form);
+    let api = r#"{"name":"tester-b","username":"b@shop.test","password":"password","sign_in":{"api":"https://shop.test/api/session","cookie":"sid"}}"#;
+    let read = decode::<crate::TestAccount>("an account", api.as_bytes()).expect("reads");
+    assert_eq!(read.sign_in.as_ref().and_then(crate::SignInMethod::page), None, "an API sign-in names no page unless told");
+    assert_eq!(encode(&read).expect("plain data"), api);
+    let plain = r#"{"name":"tester-c","username":"c@shop.test","password":"password"}"#;
+    let read = decode::<crate::TestAccount>("an account", plain.as_bytes()).expect("reads");
+    assert_eq!((read.sign_in, read.code), (None, None));
+    let refused = r#"{"name":"tester-d","username":"d","password":"p","sign_in":{"form":"https://shop.test/login","cookie":"sid"}}"#;
+    decode::<crate::TestAccount>("an account", refused.as_bytes()).expect_err("a form names no cookie");
+}

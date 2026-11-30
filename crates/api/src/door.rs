@@ -265,6 +265,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "browser_screenshot",
     "browser_wait_for",
     "browser_evaluate",
+    "sign_in",
+    "get_sign_ins",
     // The machine's mods, read inside no Manifest: a Mod Job in the mods folder makes them.
     "list_mods",
     "scaffold_mod",

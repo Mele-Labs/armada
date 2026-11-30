@@ -1904,6 +1904,11 @@ export function sessionOfRecord(
       : {
           turnSince: record.turn_since,
         }),
+    ...(ended || (record.running?.length ?? 0) === 0
+      ? {}
+      : {
+          running: record.running!,
+        }),
     ...(ended || record.last_heard_at === undefined
       ? {}
       : {

@@ -209,29 +209,31 @@ impl JobView {
         cx.subscribe_in(page, window, move |this, _, event: &BrowserTabEvent, _, cx| this.browser_tab_told(&job, event, cx))
     }
 
-    /// The page Job `job`'s agent's acts reach, as it stands: the first Browser tab shown, else the one shown last, else the first.
-    fn browser_held(&self, job: &str, cx: &App) -> Option<Entity<BrowserTab>> {
+    /// The page Job `job`'s agent's acts in `profile` reach, as it stands: among the tabs of that profile (none: the Job browser's
+    /// own), the first Browser tab shown, else the one shown last, else the first (`acts::profile_page`).
+    fn browser_held(&self, job: &str, profile: Option<&str>, cx: &App) -> Option<Entity<BrowserTab>> {
         let held = self.browsers.by_job.get(job)?;
         let mut pages: Vec<(String, Entity<BrowserTab>)> = self.browser_ids(job).into_iter().filter_map(|id| held.tabs.get(&id).map(|tab| (id, tab.clone()))).collect();
         if let Some(open) = &held.unattached {
             pages.push((UNATTACHED.to_string(), open.clone()));
         }
-        let shown: Vec<(String, bool)> = pages.iter().map(|(id, tab)| (id.clone(), tab.read(cx).shown(cx))).collect();
+        let shown: Vec<(String, bool, Option<String>)> = pages.iter().map(|(id, tab)| (id.clone(), tab.read(cx).shown(cx), tab.read(cx).profile().map(str::to_string))).collect();
+        let shown: Vec<(&str, bool, Option<&str>)> = shown.iter().map(|(id, shown, of)| (id.as_str(), *shown, of.as_deref())).collect();
         let last = self.browsers.last.borrow().get(job).cloned();
-        let at = acts::jobs_page(&shown, last.as_deref())?;
+        let at = acts::profile_page(&shown, last.as_deref(), profile)?;
         pages.into_iter().nth(at).map(|(_, tab)| tab)
     }
 
-    /// The Job's page for an act, made and ready. None: the Job has no Browser tab and no page.
-    pub(super) fn browser_page(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<BrowserTab>> {
+    /// The Job's page for an act in `profile`, made and ready. None: the Job has no Browser tab and no page of that profile.
+    pub(super) fn browser_page(&mut self, job: &str, profile: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Option<Entity<BrowserTab>> {
         self.sync_browsers(&SharedString::from(job.to_string()), window, cx);
-        self.browser_held(job, cx)
+        self.browser_held(job, profile, cx)
     }
 
     /// An act starts on the Job's page, and its sentence lights the page's mark.
-    pub(super) fn browser_mark(&mut self, job: &str, sentence: SharedString, window: &mut Window, cx: &mut Context<Self>) -> u64 {
+    pub(super) fn browser_mark(&mut self, job: &str, profile: Option<&str>, sentence: SharedString, window: &mut Window, cx: &mut Context<Self>) -> u64 {
         self.sync_browsers(&SharedString::from(job.to_string()), window, cx);
-        let on = self.browser_held(job, cx).map(|page| page.entity_id().as_u64());
+        let on = self.browser_held(job, profile, cx).map(|page| page.entity_id().as_u64());
         self.browsers.next += 1;
         let id = self.browsers.next;
         self.browsers.running.entry(job.to_string()).or_default().push(Mark { id, sentence, on });
@@ -261,11 +263,15 @@ impl JobView {
     }
 
     /// **An agent's `open` on a Job with no Browser tab opens a page for it**, which the Job's panes then hold in a tab of its own,
-    /// as the owner chose on 28 Oct 2026 over refusing the agent until he opens one. The tab takes the page over.
-    pub(super) fn browser_open(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) -> Entity<BrowserTab> {
+    /// as the owner chose on 28 Oct 2026 over refusing the agent until he opens one. The tab takes the page over. A page made for a
+    /// `profile` keeps that profile's sign-ins, and the tab that takes it over is that profile's tab.
+    pub(super) fn browser_open(&mut self, job: &str, profile: Option<&str>, window: &mut Window, cx: &mut Context<Self>) -> Entity<BrowserTab> {
         let name = SharedString::from(job.to_string());
+        // Every tab the Job has holds its page first, so the one arriving is the only one the page can be taken over by.
+        self.sync_browsers(&name, window, cx);
         let last = self.browsers.last.clone();
-        let open = cx.new(|cx| BrowserTab::new(name.clone(), UNATTACHED.to_string(), last, window, cx));
+        let profile = profile.map(str::to_string);
+        let open = cx.new(|cx| BrowserTab::in_profile(profile, name.clone(), UNATTACHED.to_string(), last, window, cx));
         // The act that opened it is on it.
         for mark in self.browsers.running.entry(job.to_string()).or_default() {
             mark.on.get_or_insert(open.entity_id().as_u64());

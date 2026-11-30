@@ -61,9 +61,6 @@ pub struct Toast {
     pub ended: Option<Ended>,
 }
 
-/// The most drawn at once. An older open toast steps into history; nothing counts them.
-pub const SHOWN: usize = 3;
-
 /// Every toast this sitting, oldest first.
 #[derive(Default)]
 pub struct Shelf {
@@ -116,11 +113,11 @@ impl Shelf {
     }
 
     /// What the corner draws, top to bottom: the open toasts, urgent ones held whatever their age,
-    /// then the newest of the rest, to `SHOWN` in all; the newest is at the bottom, by the corner.
+    /// then the newest of the rest, to `dials::toasts_shown` in all; the newest is at the bottom, by the corner.
     pub fn shown(&self) -> Vec<&Toast> {
         let open: Vec<&Toast> = self.toasts[self.from..].iter().filter(|toast| toast.ended.is_none()).collect();
         let held = open.iter().filter(|toast| toast.urgency == Urgency::Urgent).count();
-        let room = SHOWN.saturating_sub(held);
+        let room = crate::dials::toasts_shown().saturating_sub(held);
         let others = open.iter().filter(|toast| toast.urgency != Urgency::Urgent).count();
         let mut skip = others.saturating_sub(room);
         open.into_iter()

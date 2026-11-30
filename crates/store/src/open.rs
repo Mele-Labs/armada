@@ -51,6 +51,8 @@ pub struct Store {
     unknown_migrations: Vec<String>,
     /// How many times what other Macs share was written, so a reader can tell it has not moved without reading it.
     pub(crate) held_moves: u64,
+    /// What the tables that prune on write keep; Fleet says it as it starts.
+    pub(crate) retention: crate::retention::Retention,
 }
 
 impl Store {
@@ -80,6 +82,7 @@ impl Store {
             path: shown,
             unknown_migrations: Vec::new(),
             held_moves: 0,
+            retention: crate::retention::Retention::SHIPPED,
         };
         store.migrate(list)?;
         store.no_dangling_references()?;
@@ -94,7 +97,7 @@ impl Store {
         let flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
         let conn = Connection::open_with_flags(path, flags).map_err(fault("opening the database to read")).map_err(WriteError::Database)?;
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(fault("opening the database to read")).map_err(WriteError::Database)?;
-        Ok(Store { conn, path: shown, unknown_migrations: Vec::new(), held_moves: 0 })
+        Ok(Store { conn, path: shown, unknown_migrations: Vec::new(), held_moves: 0, retention: crate::retention::Retention::SHIPPED })
     }
 
     /// Migrations the file had applied that this build does not list, all

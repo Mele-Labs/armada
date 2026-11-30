@@ -25,6 +25,9 @@ pub const SETTLE: Duration = Duration::from_millis(300);
 pub const MOST_SNAPSHOT: usize = 64 * 1024;
 pub const MOST_RESULT: usize = 64 * 1024;
 
+/// Said where a ticket for a secret is refused: taken, stale or never Fleet's. The act is answered `failed` with it.
+pub const SECRET_GONE: &str = "The secret's ticket was gone before it was typed.";
+
 pub const CLOSED: &str = "The Job browser is closed. Call browser_open first.";
 
 /// How a page's load ended.
@@ -55,18 +58,25 @@ pub trait Page {
     async fn capture(&self, path: &str) -> bool;
     /// `expression` in a world of the page's own: its value as `JSON.stringify` writes it, or none where it has none.
     async fn evaluate(&self, expression: &str) -> Result<Option<String>, String>;
+    /// Put the cookie a `Set-Cookie` line makes for `url` into the store this page keeps its sign-ins in, and wait for the store to
+    /// have it. **The line is a secret**, so no error says it.
+    async fn set_cookie(&self, url: &str, line: &str) -> Result<(), String>;
 }
 
 /// The app's half: which page a Job's acts reach, the mark an act is running, a page opened for a Job with none, and the answer.
+/// `profile` is a test account's browser profile, `<repository>/<environment>/<account>`; none is the Job browser's own.
 #[allow(async_fn_in_trait)]
 pub trait Host {
     type Page: Page;
     /// What marks the act on its page while it is held, and ends the mark when dropped.
     type Mark;
-    fn page(&self, job: &str) -> Option<Self::Page>;
-    fn acting(&self, job: &str, sentence: String) -> Self::Mark;
-    /// **An agent's `open` on a Job with no Browser tab opens a page for it**, which the first Browser tab takes over.
-    fn open_closed(&self, job: &str, url: &str) -> Self::Page;
+    fn page(&self, job: &str, profile: Option<&str>) -> Option<Self::Page>;
+    fn acting(&self, job: &str, profile: Option<&str>, sentence: String) -> Self::Mark;
+    /// **An agent's `open` on a Job with no Browser tab opens a page for it**, which the first Browser tab takes over. An act in a
+    /// profile the Job has no tab for opens one too, whatever the act.
+    fn open_closed(&self, job: &str, profile: Option<&str>) -> Self::Page;
+    /// The value a ticket holds, which Fleet gives once. None: it was refused, as a taken or stale ticket is.
+    async fn take_secret(&self, ticket: &str) -> Option<String>;
     async fn answer(&self, body: AnswerBrowserRequest);
 }
 
@@ -110,6 +120,8 @@ pub fn describe_act(act: &BrowserAct) -> String {
             None => "Waiting for the page".into(),
         },
         BrowserAct::Evaluate { .. } => "Running a script".into(),
+        BrowserAct::TypeSecret { target, .. } => format!("Typing a secret in {}", named(target)),
+        BrowserAct::SetCookie { url, .. } => format!("Signing in at {}", host_of(url)),
     }
 }
 
@@ -120,6 +132,15 @@ pub fn jobs_page<T: AsRef<str>>(tabs: &[(T, bool)], last_shown: Option<&str>) ->
         .position(|(_, shown)| *shown)
         .or_else(|| last_shown.and_then(|last| tabs.iter().position(|(id, _)| id.as_ref() == last)))
         .or(if tabs.is_empty() { None } else { Some(0) })
+}
+
+/// The page an act in `profile` reaches, among the Job's Browser tabs: only the tabs of that profile, and then as `jobs_page` picks
+/// among them. `tabs` is each tab's id, whether it is shown and its profile (none: the Job browser's own), in pane order; the
+/// answer is an index into it. A profile with no tab has none, and the act makes one.
+pub fn profile_page<T: AsRef<str>>(tabs: &[(T, bool, Option<&str>)], last_shown: Option<&str>, profile: Option<&str>) -> Option<usize> {
+    let of_profile: Vec<usize> = (0..tabs.len()).filter(|&at| tabs[at].2 == profile).collect();
+    let among: Vec<(&str, bool)> = of_profile.iter().map(|&at| (tabs[at].0.as_ref(), tabs[at].1)).collect();
+    jobs_page(&among, last_shown).map(|chosen| of_profile[chosen])
 }
 
 /// The source an agent's expression runs as: awaited, and its value written by `JSON.stringify` inside the page's world, cut at the
@@ -181,12 +202,13 @@ async fn loaded<P: Page>(page: &P, url: &str) -> Reply {
     }
 }
 
-async fn done<H: Host>(host: &H, job: &str, act: BrowserAct) -> Reply {
-    let Some(page) = host.page(job) else {
-        return match act {
-            BrowserAct::Open { url } => loaded(&host.open_closed(job, &url), &url).await,
-            _ => failed(CLOSED),
-        };
+async fn done<H: Host>(host: &H, job: &str, profile: Option<&str>, act: BrowserAct) -> Reply {
+    let page = match host.page(job, profile) {
+        Some(page) => page,
+        None => match (&act, profile) {
+            (BrowserAct::Open { .. }, _) | (_, Some(_)) => host.open_closed(job, profile),
+            _ => return failed(CLOSED),
+        },
     };
     match act {
         BrowserAct::Open { url } => loaded(&page, &url).await,
@@ -218,6 +240,31 @@ async fn done<H: Host>(host: &H, job: &str, act: BrowserAct) -> Reply {
             }
             page.settle().await;
             page_of(&page).await
+        }
+        BrowserAct::TypeSecret { target, ticket, submit } => {
+            match page.find(&target, PATIENCE).await {
+                Ok(true) => {}
+                Ok(false) => return not_found(),
+                Err(why) => return failed(why),
+            }
+            let Some(value) = host.take_secret(&ticket).await else { return failed(SECRET_GONE) };
+            match page.fill(&value, submit).await {
+                Ok(true) => {}
+                Ok(false) => return not_found(),
+                Err(why) => return failed(why),
+            }
+            page.settle().await;
+            page_of(&page).await
+        }
+        BrowserAct::SetCookie { url, ticket } => {
+            if !is_web(&url) {
+                return failed(format!("{url} is not an http or https address."));
+            }
+            let Some(line) = host.take_secret(&ticket).await else { return failed(SECRET_GONE) };
+            match page.set_cookie(&url, &line).await {
+                Ok(()) => page_of(&page).await,
+                Err(why) => failed(why),
+            }
         }
         BrowserAct::Snapshot => page_of(&page).await,
         BrowserAct::Screenshot { path } => {
@@ -269,8 +316,9 @@ impl<F: Future> Future for Guarded<F> {
 /// hold. **The act is marked on the page while it runs** and unmarked as it answers, whatever became of it.
 pub async fn act_on<H: Host>(host: &H, request: BrowserRequest) {
     let job = request.session_id.as_str().to_string();
-    let mark = host.acting(&job, describe_act(&request.act));
-    let reply = match (Guarded { inner: Box::pin(done(host, &job, request.act)) }).await {
+    let profile = request.profile.as_deref();
+    let mark = host.acting(&job, profile, describe_act(&request.act));
+    let reply = match (Guarded { inner: Box::pin(done(host, &job, profile, request.act)) }).await {
         Ok(reply) => reply,
         Err(why) => failed(why),
     };
@@ -303,10 +351,11 @@ mod tests {
         load: Loaded,
         evaluated: Result<Option<String>, String>,
         captured: bool,
+        cookie: Result<(), String>,
     }
 
     fn fake() -> Fake {
-        Fake { log: Rc::default(), snapshot: Rc::new(|| Ok("- button \"Save\"".into())), load: Loaded::Loaded, evaluated: Ok(Some("1".into())), captured: true }
+        Fake { log: Rc::default(), snapshot: Rc::new(|| Ok("- button \"Save\"".into())), load: Loaded::Loaded, evaluated: Ok(Some("1".into())), captured: true, cookie: Ok(()) }
     }
 
     impl Page for Fake {
@@ -346,6 +395,10 @@ mod tests {
             self.log.borrow_mut().push(format!("evaluate {expression}"));
             self.evaluated.clone()
         }
+        async fn set_cookie(&self, url: &str, line: &str) -> Result<(), String> {
+            self.log.borrow_mut().push(format!("set_cookie {url} {line}"));
+            self.cookie.clone()
+        }
     }
 
     /// Ends its mark when dropped, as the app's does.
@@ -364,27 +417,36 @@ mod tests {
         page: Option<Fake>,
         fresh: Fake,
         answered: Rc<RefCell<Vec<AnswerBrowserRequest>>>,
-        opened: Rc<RefCell<Vec<String>>>,
+        /// The profile each page made for a Job with none was made in.
+        opened: Rc<RefCell<Vec<Option<String>>>>,
+        /// The profile each act asked its page in.
+        asked_in: Rc<RefCell<Vec<Option<String>>>>,
         marks: Rc<RefCell<Vec<String>>>,
+        /// What Fleet holds by ticket, each given once.
+        secrets: RefCell<std::collections::HashMap<String, String>>,
     }
 
     fn host(page: Option<Fake>) -> FakeHost {
-        FakeHost { page, fresh: fake(), answered: Rc::default(), opened: Rc::default(), marks: Rc::default() }
+        FakeHost { page, fresh: fake(), answered: Rc::default(), opened: Rc::default(), asked_in: Rc::default(), marks: Rc::default(), secrets: RefCell::default() }
     }
 
     impl Host for FakeHost {
         type Page = Fake;
         type Mark = Mark;
-        fn page(&self, _job: &str) -> Option<Fake> {
+        fn page(&self, _job: &str, profile: Option<&str>) -> Option<Fake> {
+            self.asked_in.borrow_mut().push(profile.map(str::to_string));
             self.page.clone()
         }
-        fn acting(&self, _job: &str, sentence: String) -> Mark {
+        fn acting(&self, _job: &str, _profile: Option<&str>, sentence: String) -> Mark {
             self.marks.borrow_mut().push(format!("start {sentence}"));
             Mark { marks: self.marks.clone(), sentence }
         }
-        fn open_closed(&self, _job: &str, url: &str) -> Fake {
-            self.opened.borrow_mut().push(url.into());
+        fn open_closed(&self, _job: &str, profile: Option<&str>) -> Fake {
+            self.opened.borrow_mut().push(profile.map(str::to_string));
             self.fresh.clone()
+        }
+        async fn take_secret(&self, ticket: &str) -> Option<String> {
+            self.secrets.borrow_mut().remove(ticket)
         }
         async fn answer(&self, body: AnswerBrowserRequest) {
             self.answered.borrow_mut().push(body);
@@ -392,7 +454,11 @@ mod tests {
     }
 
     fn asked(act: BrowserAct) -> BrowserRequest {
-        BrowserRequest { session_id: SessionId::carried("01JOB".to_string()), request_id: "browser-01".into(), act }
+        BrowserRequest { session_id: SessionId::carried("01JOB".to_string()), request_id: "browser-01".into(), act, profile: None }
+    }
+
+    fn run_in(host: &FakeHost, profile: &str, act: BrowserAct) {
+        gpui::block_on(act_on(host, BrowserRequest { profile: Some(profile.into()), ..asked(act) }));
     }
 
     fn run(host: &FakeHost, act: BrowserAct) {
@@ -463,7 +529,7 @@ mod tests {
     fn an_open_on_a_job_with_no_browser_tab_opens_a_page_for_it_and_answers_its_page() {
         let host = host(None);
         run(&host, BrowserAct::Open { url: "http://localhost:5173/cart".into() });
-        assert_eq!(*host.opened.borrow(), ["http://localhost:5173/cart"]);
+        assert_eq!(*host.opened.borrow(), [None]);
         assert_eq!(*host.fresh.log.borrow(), ["load http://localhost:5173/cart within 12000"]);
         assert_eq!(*host.answered.borrow(), [page_answer("- button \"Save\"")]);
     }
@@ -607,6 +673,95 @@ mod tests {
         assert_eq!(said(BrowserAct::WaitFor { text: None, target: Some(target("dialog", "Confirm")), timeout_ms: 1 }), "Waiting for Confirm");
         assert_eq!(said(BrowserAct::WaitFor { text: None, target: None, timeout_ms: 1 }), "Waiting for the page");
         assert_eq!(said(BrowserAct::Evaluate { expression: "1".into() }), "Running a script");
+        assert_eq!(said(BrowserAct::TypeSecret { target: target("textbox", "Password"), ticket: "t1".into(), submit: true }), "Typing a secret in Password");
+        assert_eq!(said(BrowserAct::SetCookie { url: "https://uat.shop.example.com/account?x=1".into(), ticket: "t2".into() }), "Signing in at uat.shop.example.com");
+    }
+
+    #[test]
+    fn a_secret_is_typed_where_the_target_is_found_and_taken_only_after_it_is() {
+        let page = fake();
+        let host = host(Some(page.clone()));
+        host.secrets.borrow_mut().insert("t1".into(), "hunter2".into());
+        run(&host, BrowserAct::TypeSecret { target: target("button", "Save"), ticket: "t1".into(), submit: true });
+        assert_eq!(*page.log.borrow(), ["find button Save within 5000", "fill hunter2 submit true", "settle"]);
+        assert_eq!(*host.answered.borrow(), [page_answer("- button \"Save\"")]);
+        assert!(host.secrets.borrow().is_empty(), "taken, so a second try is refused");
+
+        let lost = fake();
+        let nothing = host_with_secret(lost.clone());
+        run(&nothing, BrowserAct::TypeSecret { target: target("button", "Delete"), ticket: "t1".into(), submit: false });
+        assert_eq!(*lost.log.borrow(), ["find button Delete within 5000"], "nothing typed where the target is not there");
+        assert_eq!(*nothing.answered.borrow(), [error_answer(BrowserError::NotFound)]);
+        assert_eq!(nothing.secrets.borrow().len(), 1, "and the ticket not taken");
+    }
+
+    fn host_with_secret(page: Fake) -> FakeHost {
+        let host = host(Some(page));
+        host.secrets.borrow_mut().insert("t1".into(), "hunter2".into());
+        host
+    }
+
+    #[test]
+    fn a_ticket_that_is_gone_answers_failed_in_the_one_sentence_and_types_nothing() {
+        let page = fake();
+        let host = host(Some(page.clone()));
+        run(&host, BrowserAct::TypeSecret { target: target("button", "Save"), ticket: "taken".into(), submit: false });
+        assert_eq!(*page.log.borrow(), ["find button Save within 5000"]);
+        assert_eq!(*host.answered.borrow(), [error_answer(BrowserError::Failed { why: "The secret's ticket was gone before it was typed.".into() })]);
+
+        let cookie_page = fake();
+        let cookie_host = self::host(Some(cookie_page.clone()));
+        run(&cookie_host, BrowserAct::SetCookie { url: "https://uat.example.com/".into(), ticket: "taken".into() });
+        assert!(cookie_page.log.borrow().is_empty());
+        assert_eq!(*cookie_host.answered.borrow(), [error_answer(BrowserError::Failed { why: SECRET_GONE.into() })]);
+    }
+
+    #[test]
+    fn a_cookie_is_set_for_its_address_in_the_tabs_store_and_the_page_as_it_stands_is_answered() {
+        let page = fake();
+        let host = host_with_secret(page.clone());
+        run_in(&host, "shop/uat/buyer", BrowserAct::SetCookie { url: "https://uat.example.com/".into(), ticket: "t1".into() });
+        assert_eq!(*page.log.borrow(), ["set_cookie https://uat.example.com/ hunter2"]);
+        assert_eq!(*host.answered.borrow(), [page_answer("- button \"Save\"")]);
+
+        let mut refused = fake();
+        refused.cookie = Err("The cookie could not be set.".into());
+        let host_refused = host_with_secret(refused);
+        run(&host_refused, BrowserAct::SetCookie { url: "https://uat.example.com/".into(), ticket: "t1".into() });
+        assert_eq!(*host_refused.answered.borrow(), [error_answer(BrowserError::Failed { why: "The cookie could not be set.".into() })]);
+
+        let not_web = host_with_secret(fake());
+        run(&not_web, BrowserAct::SetCookie { url: "file:///x".into(), ticket: "t1".into() });
+        assert_eq!(*not_web.answered.borrow(), [error_answer(BrowserError::Failed { why: "file:///x is not an http or https address.".into() })]);
+        assert_eq!(not_web.secrets.borrow().len(), 1, "an address that is refused takes no ticket");
+    }
+
+    #[test]
+    fn an_act_in_a_profile_the_job_has_no_tab_for_makes_one_and_one_with_no_profile_still_does_not() {
+        let host_profile = host(None);
+        run_in(&host_profile, "shop/uat/buyer", BrowserAct::Snapshot);
+        assert_eq!(*host_profile.asked_in.borrow(), [Some("shop/uat/buyer".to_string())]);
+        assert_eq!(*host_profile.opened.borrow(), [Some("shop/uat/buyer".to_string())]);
+        assert_eq!(*host_profile.answered.borrow(), [page_answer("- button \"Save\"")]);
+
+        let plain = host(None);
+        run(&plain, BrowserAct::Snapshot);
+        assert!(plain.opened.borrow().is_empty());
+        assert_eq!(*plain.asked_in.borrow(), [None]);
+    }
+
+    #[test]
+    fn a_profiles_page_is_one_of_its_own_tabs_and_an_act_without_one_never_reaches_it() {
+        let tabs = [("t1", true, None), ("t2", false, Some("shop/uat/buyer")), ("t3", true, Some("shop/uat/admin")), ("t4", false, Some("shop/uat/buyer"))];
+        assert_eq!(profile_page(&tabs, None, Some("shop/uat/buyer")), Some(1), "none shown: the first of the profile");
+        assert_eq!(profile_page(&tabs, Some("t4"), Some("shop/uat/buyer")), Some(3), "none shown: the one shown last");
+        assert_eq!(profile_page(&tabs, Some("t3"), Some("shop/uat/buyer")), Some(1), "the last drawn is another profile's");
+        assert_eq!(profile_page(&tabs, None, Some("shop/uat/admin")), Some(2));
+        assert_eq!(profile_page(&tabs, Some("t3"), None), Some(0), "the Job browser's own, past the profiles' tabs shown");
+        assert_eq!(profile_page(&tabs, None, Some("shop/staging/buyer")), None, "no tab for it: one is made");
+        let only_profiles = [("t2", true, Some("shop/uat/buyer"))];
+        assert_eq!(profile_page(&only_profiles, Some("t2"), None), None, "a Job with only a profile's tab has no page of its own");
+        assert_eq!(profile_page::<&str>(&[], None, Some("shop/uat/buyer")), None);
     }
 
     #[test]

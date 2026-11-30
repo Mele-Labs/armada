@@ -93,6 +93,7 @@ fn cases() -> Vec<Case> {
         case(item("held:armada:12", Source::JobHeld, Some((Act::Answer, "held:armada:12")), &["Land it", "Hold it"], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("clash:s-a:s-b", Source::ClashOrder, Some((Act::Answer, "clash:s-a:s-b")), &["Tidy the log", "Quiet the log"], &[]), Section::Questions, Dismiss::None, false),
         case(item("secret_commands:1", Source::SecretCommands, Some((Act::Answer, "secret_commands:1")), &["Allow", "Refuse"], &[]), Section::Questions, Dismiss::Skip, false),
+        case(item("account_sign_in:1", Source::AccountSignIn, Some((Act::Answer, "account_sign_in:1")), &["Signed in", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
     ]
 }
 
@@ -132,6 +133,7 @@ fn counted(source: Source) -> usize {
         Source::GoalMet => 30,
         Source::LapsedAsk => 31,
         Source::SecretCommands => 32,
+        Source::AccountSignIn => 33,
     }
 }
 
@@ -178,7 +180,7 @@ fn needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away() {
     let all = cases();
     let mut seen: Vec<usize> = all.iter().map(|one| counted(one.item.source)).collect();
     seen.sort_unstable();
-    assert_eq!(seen, (0..33).collect::<Vec<_>>(), "every source is named once");
+    assert_eq!(seen, (0..34).collect::<Vec<_>>(), "every source is named once");
 
     let items: Vec<WaitingItem> = all.iter().map(|one| one.item.clone()).collect();
     let view = view_of(&items);
@@ -251,6 +253,7 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
         (Source::ClashOrder, Needs),
         (Source::ReadyToTry, Ready),
         (Source::SecretCommands, Needs),
+        (Source::AccountSignIn, Needs),
     ]
 }
 

@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
+use config::settings as keys;
 use checks_runner::{Attempt, CheckWidth};
 use ipc::{CheckBeforePr, ManifestId, PrePrCheckRan, PrePrChecked};
 use verification::Exit;
@@ -24,10 +25,28 @@ use crate::daemon::Fleet;
 
 const PRE_PR_UNNAMED: &str = "fleet.pre_pr_unnamed";
 
-/// How long one pre-PR Check is given before it counts as failed.
-const BUDGET: Duration = Duration::from_secs(4 * 60);
-/// The last lines of a Check's output the agent is told.
-const TAIL_LINES: usize = 40;
+/// What a pre-PR Check is held to: how long one is given before it counts as failed, and how many of the
+/// last lines of its output the agent is told. `timeouts.prePrCheckSeconds` and `limits.prePrTailLines`
+/// say them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Bounds {
+    pub(crate) budget: Duration,
+    pub(crate) tail_lines: usize,
+}
+
+impl Bounds {
+    /// What the two settings are on this machine now.
+    pub(crate) fn now(settings: &config::settings::Resolved) -> Bounds {
+        Bounds {
+            budget: settings.get(keys::PRE_PR_CHECK_SECONDS),
+            tail_lines: usize::try_from(settings.get(keys::PRE_PR_TAIL_LINES)).unwrap_or(0),
+        }
+    }
+
+    /// The values the settings ship with, for a test.
+    #[cfg(test)]
+    pub(crate) const SHIPPED: Bounds = Bounds { budget: Duration::from_secs(4 * 60), tail_lines: 40 };
+}
 
 /// One Check to run: its key, its command, the directory it runs in, the exit it expects and the
 /// width its `${width}` is filled with, as at a gate.
@@ -41,14 +60,14 @@ pub(crate) struct ToRun {
 
 /// Run each in turn, and say what they came to. **Every Check runs, so a second failure is in the
 /// same answer as the first** and the agent fixes both before it asks again.
-pub(crate) async fn ran(checks: Vec<ToRun>) -> PrePrChecked {
+pub(crate) async fn ran(checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
     let mut ran: Vec<PrePrCheckRan> = Vec::new();
     for check in checks {
         let run = checks_runner::resolve_width(&check.run, check.width);
-        let attempt = checks_runner::run(&run, &check.dir, BUDGET).await;
+        let attempt = checks_runner::run(&run, &check.dir, bounds.budget).await;
         ran.push(PrePrCheckRan {
             passed: passed(&attempt.exit, check.expect),
-            tail: tail(&run, &attempt),
+            tail: tail(&run, &attempt, bounds.tail_lines),
             name: check.name,
         });
     }
@@ -100,14 +119,14 @@ pub(crate) fn commit_first(slot: &Path) -> Option<PrePrChecked> {
 }
 
 /// `ran`, once the slot's changes are committed. No Check to run asks nothing of the slot.
-pub(crate) async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>) -> PrePrChecked {
+pub(crate) async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
     if checks.is_empty() {
-        return ran(checks).await;
+        return ran(checks, bounds).await;
     }
     let held = tokio::task::spawn_blocking(move || commit_first(&slot)).await.ok().flatten();
     match held {
         Some(answer) => answer,
-        None => ran(checks).await,
+        None => ran(checks, bounds).await,
     }
 }
 
@@ -116,10 +135,10 @@ fn passed(exit: &Exit, expect: i64) -> bool {
 }
 
 /// The command and the last lines of what it printed, or why it never printed anything.
-fn tail(command: &str, attempt: &Attempt) -> String {
+fn tail(command: &str, attempt: &Attempt, tail_lines: usize) -> String {
     let printed = format!("{}{}", attempt.output.stdout, attempt.output.stderr);
     let lines: Vec<&str> = printed.lines().collect();
-    let kept = lines[lines.len().saturating_sub(TAIL_LINES)..].join("\n");
+    let kept = lines[lines.len().saturating_sub(tail_lines)..].join("\n");
     let ended = match &attempt.exit {
         Exit::Code(code) => format!("exited {code}"),
         Exit::Signalled { signal } => format!("ended by signal {signal}"),
@@ -231,6 +250,6 @@ where
                 })
             })
             .collect();
-        ran_in(std::path::PathBuf::from(slot), to_run).await
+        ran_in(std::path::PathBuf::from(slot), to_run, Bounds::now(&self.machine_settings().now())).await
     }
 }

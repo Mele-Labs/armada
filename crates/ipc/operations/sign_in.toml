@@ -1,0 +1,15 @@
+[operations.sign_in]
+ask_tool = "browser"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Sign an environment's test account in, in its own browser profile, without you reading its secrets. Body: environment; account; optional by_hand (true opens the sign-in page and leaves the rest to you: type the password or code with browser_type's secret); optional session_id, only where you run in a terminal. Answers standing (signed_in, by_hand or yours), said, profile and the page. After it, every browser act runs in that profile"
+notes = """
+`POST /sessions/browser/sign_in`, body `AccountSignIn`: `environment`, `account`, `by_hand` (absent is `false`) and an optional `session_id`. Answered 200 with `AccountSignInAnswer`: `environment`, `account`, `profile` (`<repository>/<environment>/<account>`), `standing`, `said` and `page?`.
+
+**Fleet reads the secrets and types them; the agent never reads one.** An account's `sign_in` names how: `form` (Fleet types the username, the password and the authenticator code into the page, through an SSO provider's own pages too) or `api` (Fleet posts the username and password and puts the cookie it answers into the profile). `standing` is `signed_in` where Fleet did, `by_hand` where it was asked to leave it to the agent or stopped partway, with `said` naming the step and why, and `yours` where the account names no way: the person signs it in once, asked through Needs you, and only this account's cases wait. Each sign-in is kept for Review, `get_sign_ins`.
+
+Refused with 404 `fleet.sign_in_unknown` for an environment or account the project's Requests file does not hold, 422 `fleet.sign_in_refused` for a production environment, and 409 `fleet.secret_commands_unallowed` where a command secret is not yet allowed. Every other refusal is the Job browser's, `browser_open`'s. `docs/practices/protocol/the-job-browser.md`, *Signing in*.
+
+Rust callers, such as a round's Set up, call `Fleet::account_signed_in`.
+"""
