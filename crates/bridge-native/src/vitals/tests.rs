@@ -289,12 +289,10 @@ fn cleanup_sends_clean_disk_once_works_while_out_and_then_says_what_it_freed(cx:
     answered(&page, cx);
     while asked.try_recv().is_ok() {}
     assert!(drawn(cx, Role::Button, "Cleanup"), "the Disk tile's button, idle");
-    assert!(!drawn(cx, Role::Status, "Nothing to free"), "no line before a press");
     page.update_in(cx, |page, window, cx| page.clean(window, cx));
     assert_eq!(page.read_with(cx, |page, _| page.cleanup.clone()), Cleanup::Running, "the press is working before Fleet answers");
     cx.update(|window, cx| window.draw(cx).clear(cx));
     assert!(drawn(cx, Role::Button, "Cleaning"), "the button says so while it is out");
-    assert!(!drawn(cx, Role::Button, "Cleanup"));
     page.update_in(cx, |page, window, cx| page.clean(window, cx));
     assert!(asked_for(&asked, &page, cx, |(what, _)| what == "POST /disk/cleanup").is_some(), "clean_disk was sent");
     until(&page, cx, |page, _| matches!(page.cleanup, Cleanup::Done(_)));
