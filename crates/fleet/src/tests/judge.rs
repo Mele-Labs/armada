@@ -181,6 +181,22 @@ async fn a_press_answers_reading_and_lands_done_with_each_note_pinned() {
     assert_eq!(states, [JudgeState::Reading, JudgeState::Done]);
 }
 
+/// armada-0eur: a Job in a folder with no Manifest has no served repository, and is read in its own folder.
+#[tokio::test]
+async fn a_job_in_a_folder_with_no_manifest_is_read_in_that_folder() {
+    let (rig, judge) = answered_with(NOTES);
+    let id = a_job_with_a_plan(&rig).await;
+    let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
+    hosting.manifest_id = String::new();
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    let folder = rig.fleet.store().lock().await.session(id.as_str()).expect("read").expect("a Job").cwd;
+
+    ask(&rig, &id, the_plan_artifact(), "").await.expect("started");
+    let reading = ended(&rig, &id, JudgeKind::Plan).await;
+    assert_eq!((reading.state, reading.failed.as_deref(), reading.notes.len()), (JudgeState::Done, None, 3));
+    assert_eq!(asked_of(&judge)[0].1.as_deref(), Some(folder.as_str()), "the call reads the Job's own folder");
+}
+
 #[tokio::test]
 async fn a_press_on_a_reading_answers_it_and_a_press_after_it_is_a_fresh_reading() {
     let (rig, judge) = answered_by(FakeJudge::answering(&[(ASKED, NOTES)]).taking(Duration::from_millis(300)));

@@ -254,11 +254,13 @@ If your change touches `crates/ipc`, the route table in
 | [A project starts its library: `get_library_start` and `draft_module_features`](protocol/a-project-starts-its-library.md) |
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
 | [A feature's pictures: `add_feature_picture`, `remove_feature_picture`, `get_feature_picture`, `pictures` and `cover`](protocol/a-features-pictures.md) |
+| [A feature's test cases: `draft_test_cases`, `import_test_cases`, `list_test_cases`, `get_test_case`, `write_test_case` and `confirm_test_case`](protocol/a-features-test-cases.md) |
 | [The owner groups Jobs into a sub project: `start_sub_project`, `list_sub_projects` and `ungroup_sub_project`](protocol/the-owner-groups-jobs-into-a-sub-project.md) |
 | [Two Jobs settle a clash: `settle_clash`, `SessionRecord.clashes` and `WaitingSource::ClashOrder`](protocol/two-jobs-settle-a-clash.md) |
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
+| [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`

@@ -68,6 +68,7 @@ pub const ROOTS: &[&str] = &[
     "PartAction",
     "PlanUsage",
     "PressPageAction",
+    "PrototypePictures",
     "PreviewOffers",
     "QuestionAnswer",
     "ReadyAnswer",

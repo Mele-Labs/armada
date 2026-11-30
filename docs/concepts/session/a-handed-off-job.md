@@ -63,13 +63,14 @@ What makes them one is that every place folds the chain:
 | A wait, or a change to one, naming the old Job | It names the last Job of the chain (`job_now`), so a wait made after the hand is not refused as closed |
 | What the person chose for the Job | Auto land, the workflow and how it was started carry to the new Job (`settings_carried`) |
 | Its plan and the gates it closed | The new Job keeps the old one's plan, first recorded when the old Job recorded it, and every gate it closed (`plan_carried`), so what he approved stays approved and the workflow is not told afresh. A new Job with no plan asked him to approve a page he had approved (23 Nov 2026) |
+| What he was reviewing | Every sketch, walk, draft and file the old Job showed him carries to the new one with his verdict (`reviews_carried`): the rows, their revisions copied under the new Job's id, his answers, dismissals and what he last read, and the thread rows a walk's or a draft's verdict is read from, under the ids they had. Answered ones stay answered and open ones still ask. Pages carry the same way (`pages_carried`). The sketches he was deciding on went with the old Job (armada-g7ql, 5 Nov 2026) |
 
 **The Operator reads a red pull request only off a reading taken after the turn ended.**
 A new Job usually pushes a fix in its first turn, and the reading a minute old still says failed.
 On 6 Nov 2026 that started a "Rest of" Job 18 seconds after the fix was pushed, and that second Job was what he saw. A stall is now only raised to him (*Operator*).
 
 **The new Job carries on by itself.** Its first turn is Fleet's word to carry on; the owner need not write.
-Every process of it has a replace note in its system prompt, ending in the handoff and the brief: it is a new Job that continues the old one's work, the slots, branches, pull requests and pages came to it, and nothing else the old Job started did.
+Every process of it has a replace note in its system prompt, ending in the handoff and the brief: it is a new Job that continues the old one's work, the slots, branches, pull requests, pages, plan, sketches, walks and drafts came to it, and nothing else the old Job started did.
 The old Job's thread stays reachable behind the new one through `replaces` and `replaced_by`.
 A hand the setting runs with no brief carries the handoff alone.
 
@@ -81,6 +82,10 @@ A Fleet that stopped after the old Job ended writes the link at its next start.
 **A wait on the old Job moves to the new one**, once the old Job has ended and the new one has its first word.
 The new Job is told of each wait as the old one was, and an end by a hand starts nothing (*A Job that waits on another*).
 Seen 30 Oct 2026: a parent told only that its child ended started a duplicate, and watched the successor's pull request itself (armada-3903).
+
+**A Job still waiting to start waits on in its successor.**
+Its own wait is kept as the new Job's, and the new Job is not told to carry on: it runs nothing until the wait is met, and then starts on the wait's own message.
+A waiting Job handed on had its wait and its first message left on the Job that ended (armada-di91).
 
 **A failure leaves one live Job, the old one as it was.** If the new Job does not start, the old Job is untouched.
 If a step fails after the new Job is up, the ledger is handed back to the old Job, the links are given back and the new Job is closed, so two Jobs are never live.

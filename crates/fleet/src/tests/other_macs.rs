@@ -622,7 +622,7 @@ async fn a_message_to_a_job_that_moved_to_another_mac_goes_to_the_mac_holding_it
     hold(&rig, vec![there.clone()]).await;
 
     let to = crate::session_host::address_of(job.as_str());
-    let ask = |words: &str| ipc::MessageTo { to: to.clone(), message: Some(words.to_string()) };
+    let ask = |words: &str| ipc::MessageTo { to: to.clone(), message: Some(words.to_string()), session_id: None };
     let reach = Arc::clone(&rig.fleet).message_reach(sender_caller(), ask("Please review")).await.expect("answered");
     assert!(matches!(&reach, ipc::MessageReach::Queued { message } if message.contains("his other Mac")), "passed on to Work, not refused: {reach:?}");
 

@@ -1,0 +1,62 @@
+# load_before  8.01 8.60 16.22 
+# start 1795870479.476 tree=b33fd898eb9e5212964e261fbdd039bc935a1245 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795870480.049
+# ended 1795870534.954
+# exit 1
+# load_after  6.20 8.02 15.52 
+check build — cargo build --workspace --locked
+   Compiling ipc v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/ipc)
+   Compiling store v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/store)
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling xtask v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/xtask)
+   Compiling config v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/config)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `across`
+  --> crates/fleet/src/clashing.rs:21:22
+   |
+21 | pub(crate) use all::{across, moved};
+   |                      ^^^^^^
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `context_reading`
+   --> crates/fleet/src/sessioning.rs:122:23
+    |
+122 | pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+    |                       ^^^^^^^^^^^^^^^
+
+build was ended by signal 15
+       55.45 real        97.76 user         6.40 sys
+          3126935552  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             1055152  page reclaims
+                7866  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                2412  messages sent
+                2413  messages received
+                  10  signals received
+                2755  voluntary context switches
+              191962  involuntary context switches
+          1002766102  instructions retired
+           314416641  cycles elapsed
+            12976800  peak memory footprint

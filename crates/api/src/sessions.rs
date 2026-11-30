@@ -878,6 +878,19 @@ pub(crate) async fn withdraw_held<D: Sessions>(State(served): State<Served<D>>, 
     }
 }
 
+/// The agent writes to another live Job. 200 with the sentence it reads; 422 for a message Fleet refuses.
+/// **The session is placed by the connection**, as `all_done`'s is.
+pub(crate) async fn message_job<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let sent: ipc::MessageJob = match ipc::decode_body("a message to another job", &body) {
+        Ok(sent) => sent,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().message_job(crate::acting::asking(), sent).await {
+        Ok(messaged) => answer(StatusCode::OK, &messaged, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The agent records the order it and another Job agreed for files both write. 200 with the clash as both Jobs'
 /// records carry it; 422 for a part Fleet refuses. **The session is placed by the connection**, as `all_done`'s is.
 pub(crate) async fn settle_clash<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {

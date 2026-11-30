@@ -727,7 +727,8 @@ where
             None => {}
         }
         let voice = SessionVoice::Session { id: message.from.as_str().to_string(), title: message.title, mac: Some(mac) };
-        self.message_written(to, &hosting, voice, &message.text, false).await;
+        // As a turn: the CLI's own delivery reaches no process on another Mac (armada-sozb).
+        self.message_written(to, &hosting, voice, &message.text, true).await;
         Ok(())
     }
 

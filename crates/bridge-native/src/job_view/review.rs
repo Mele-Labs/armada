@@ -425,7 +425,7 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
                     _ => None,
                 },
                 // A question with options and nothing to read is one ask; its title is the question itself.
-                WaitingSource::Agent | WaitingSource::AskCard if !one.options.is_empty() && one.artifact.is_none() && !shows_more(one, head) => {
+                WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk if !one.options.is_empty() && one.artifact.is_none() && !shows_more(one, head) => {
                     Some(item(Kind::Question, one.text.clone(), None, None, true))
                 }
                 // A Job's one Needs you row stands for each build still to try, which the loop after this one lists.

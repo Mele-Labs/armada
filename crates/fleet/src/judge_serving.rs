@@ -3,9 +3,10 @@
 //! `docs/concepts/judge.md`; what the call is shown and how its answer is read is `judge`, and what each
 //! kind of artifact is read into is `judge_content`.
 //!
-//! **No bay**: an artifact is read against the repository as it stands, which is the served checkout, so
-//! nothing is leased and nothing is given back. Read-only by construction all the same:
-//! `Reading::checkout` gives the call the three read tools and no other.
+//! **No bay**: an artifact is read against the repository as it stands, which is the served checkout, or
+//! the Job's own folder where it names no Manifest, so nothing is leased and nothing is given back.
+//! Read-only by construction all the same: `Reading::checkout` gives the call the three read tools and no
+//! other.
 //!
 //! **Only a press starts one.** An ask answers at once with the reading `reading`; the call goes on a
 //! task of its own, and the Job's `session.changed` is published when it starts, when it ends, when a
@@ -202,9 +203,15 @@ where
         let spent = |said: &str| (said.to_string(), None);
         let reviewing = self.reviewing().map_err(|why| (format!("no agent could be asked: {why:?}"), None))?;
         let (session, hosting) = self.judged_job(id).await.map_err(|_| spent("the Job is gone"))?;
-        let served = self
-            .served_named(Some(&ManifestId::carried(&hosting.manifest_id)))
-            .map_err(|_| spent("the repository is not served"))?;
+        // A Job in a folder with no Manifest is read in that folder, with no base and no standing rules.
+        let served = match hosting.manifest_id.is_empty() {
+            true => None,
+            false => Some(
+                self.served_named(Some(&ManifestId::carried(&hosting.manifest_id))).map_err(|_| spent("the repository is not served"))?,
+            ),
+        };
+        let root = served.as_ref().map_or(session.cwd.as_str(), |served| served.root()).to_string();
+        let base = served.as_ref().and_then(|served| served.manifest().base());
         let rows = self.rows_of(id).await.map_err(|_| spent("the thread would not read"))?;
         let mut his = rows.iter().filter_map(|row| match row {
             SessionRow::Message { from: SessionVoice::You, text, .. } => Some(text.clone()),
@@ -217,9 +224,13 @@ where
             id: reading.artifact_id.clone(),
             title: reading.title.clone(),
         };
-        let content = self.judge_content(id, &session, &hosting, &served, &rows, &artifact).await.map_err(|why| spent(&why))?;
+        let content = self.judge_content(id, &session, &hosting, (&root, base), &rows, &artifact).await.map_err(|why| spent(&why))?;
         let cap = self.tuned(|dials| dials.standing_rules_bytes);
-        let standing = crate::judging::standing(served.manifest(), served.root(), cap).told(&self.prompts().wording());
+        let standing = match &served {
+            Some(served) => crate::judging::standing(served.manifest(), served.root(), cap),
+            None => verification::Standing::unstated(),
+        };
+        let standing = standing.told(&self.prompts().wording());
         let asked = brief(&Shown { request: &request, later: &later, artifact: &content, looks_for, prompt: &reading.prompt, standing: &standing });
 
         // The model the Job froze for a review, else `models.review`.
@@ -228,7 +239,7 @@ where
             None => reviewing.model.clone(),
         };
         let ask = Ask::put(model, &asked, reviewing.environment.clone())
-            .and_then(|ask| Ok(ask.reading(Reading::checkout(served.root(), READ_TURNS)?)))
+            .and_then(|ask| Ok(ask.reading(Reading::checkout(&root, READ_TURNS)?)))
             .map_err(|why| (format!("the question could not be put: {why:?}"), None))?;
         let (answered, micros) = asked_and_costed(&reviewing, &ask).await;
         let answer = answered.map_err(|why| {
@@ -240,7 +251,6 @@ where
             crate::transcript::note_aloud(&envelope);
             (why.in_a_line("judge"), micros)
         })?;
-        let root = served.root().to_string();
         let file = move |path: &str| std::fs::read_to_string(Path::new(&root).join(path)).ok();
         let notes = notes_read(&answer, &asked, &content, &file).map_err(|why| (format!("the answer was refused: {why}"), micros))?;
         Ok((notes.iter().map(note_kept).collect(), micros))

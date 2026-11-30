@@ -1,0 +1,13 @@
+[operations.import_test_cases]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Keep test cases a sheet or a doc already held, under a feature or a sub project's goal, with `from` naming what they came from. None runs until the person confirms it. Fields as draft_test_cases"
+notes = """
+`POST /features/test_cases/import`, body `ImportTestCases`: as `DraftTestCases`, with `from`, the sheet's address or the doc's name. Answered with `TestCasesKept`.
+
+Each first version is `imported` and keeps `from`. Numbering, the wait for his confirm and the refusals are `draft_test_cases`', and an empty `from` is `fleet.test_case_blank`.
+
+Reading the sheet or the doc is the Job's: Fleet keeps the cases the Job read out of it, and adds cases for what it misses only where the Job drafts them.
+"""

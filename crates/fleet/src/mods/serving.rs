@@ -219,15 +219,16 @@ where
     }
 
     async fn try_tracker_mod(&self, asked: TryTrackerMod) -> Result<TrackerTry, Refusal> {
-        if let Named::BuiltIn(_) = self.mod_named(&asked.name)? {
-            let why = format!("`{}` is built in, and only a mod in this machine's mods folder has a place to keep a try", asked.name);
-            return Err(Refusal::Unacceptable(
-                WireError::raised(UNACCEPTABLE_MOD, why, self.run_id()).with_field("name", ipc::WireValue::Str(asked.name.clone())),
-            ));
-        }
+        // A bare name with no folder of its own is the built-in tracker of that name, as a Manifest's provider is.
+        let shipped = match self.mod_named(&asked.name) {
+            Ok(Named::BuiltIn(one)) => Some(one),
+            Ok(Named::Local) => None,
+            Err(none) => Some(self.host().built_in_mods.named(&format!("{}{}", built_in::PREFIX, asked.name)).cloned().ok_or(none)?),
+        };
+        let provider = shipped.as_ref().map_or(asked.name.clone(), |one| one.name().to_string());
         // No repository named: one whose Manifest names this mod as its tracker, since a try against a repository that uses
         // another tracker proves nothing; the first served only where none does.
-        let using = || self.repositories().served().into_iter().find(|one| one.manifest().tracker().and_then(|block| block.provider()) == Some(asked.name.as_str()));
+        let using = || self.repositories().served().into_iter().find(|one| one.manifest().tracker().and_then(|block| block.provider()) == Some(provider.as_str()));
         let served = match (asked.manifest_id.as_ref(), using()) {
             (None, Some(using)) => using,
             (named, _) => self.served_named(named)?,
@@ -236,7 +237,7 @@ where
         let at = Instant::carried(self.now().as_str());
         let manifest_id = ipc::ManifestId::carried(served.manifest().id().as_str());
         let name = asked.name.clone();
-        let tried = tokio::task::spawn_blocking(move || tracker::try_it(&dir, &name, &root, manifest_id, at))
+        let tried = tokio::task::spawn_blocking(move || tracker::try_it(&dir, &name, shipped.as_ref(), &root, manifest_id, at))
             .await
             .map_err(|why| self.mod_fault(format!("the try did not finish: {why}")))?;
         let tried = tried.map_err(|not| match not {

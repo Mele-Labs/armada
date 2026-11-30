@@ -196,6 +196,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/artifacts/prototype",
     },
     Route {
+        operation: "get_prototype_pictures",
+        method: "GET",
+        path: "/sessions/artifacts/prototype",
+    },
+    Route {
+        operation: "get_prototype_picture",
+        method: "GET",
+        path: "/sessions/artifacts/prototype/picture",
+    },
+    Route {
         operation: "answer_part",
         method: "POST",
         path: "/sessions/artifacts/part/answer",

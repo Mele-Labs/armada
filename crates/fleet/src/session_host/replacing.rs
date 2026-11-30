@@ -105,7 +105,7 @@ pub(crate) fn replace_note(old_title: Option<&str>, old: &str, when: &str, conte
     format!(
         "This job took the place of {title}({old}) at {when}, and that job has ended. You are a new job: \
          you start without its conversation, and what it left for you is below. The slots, branches, \
-         pull requests, pages and plan it held were handed to you and are yours: carry on in them. Nothing else it started \
+         pull requests, pages, plan, sketches, walks and drafts it held were handed to you and are yours: carry on in them. Nothing else it started \
          is yours: its subagents, background tasks and shells, windows and peer jobs stay its own. A \
          task-notification about its background work belongs to it: do not act on it, relaunch that work, \
          or report it to the owner as yours. If it held no slot, your first write leases one.\n\n{context}"
@@ -335,6 +335,7 @@ where
             return Err(why);
         }
         self.pages_carried(old, &new).await;
+        self.reviews_carried(old, &new).await;
         self.plan_carried(old, &new).await;
         let _ = self.published_hosted(old).await;
         let _ = self.published_hosted(&new).await;
@@ -354,8 +355,11 @@ where
             return Err(why);
         }
         self.parent_handed(old, &new).await;
-        // Its first process reads the links, so it is told the handoff and the brief.
-        let _ = self.told_by_fleet(&new, CARRY_ON, ipc::Notice::ContextHandoff).await;
+        // A Job still waiting to start waits on in its successor, which starts on the wait's own message.
+        if !self.wait_carried(old, &new).await {
+            // Its first process reads the links, so it is told the handoff and the brief.
+            let _ = self.told_by_fleet(&new, CARRY_ON, ipc::Notice::ContextHandoff).await;
+        }
         let _ = self.published_hosted(&new).await;
         // After its first word, so what waits on it is not what starts it. A Fleet that stops first
         // leaves them for its next start.
@@ -404,6 +408,14 @@ where
         for gate in store.session_gates(old).unwrap_or_default() {
             let _ = store.close_session_gate(new, &gate);
         }
+    }
+
+    /// The wait `old` had not yet started on, kept as `new`'s, and whether there was one. A waiting Job runs no
+    /// process, so one handed on had its wait and first message left on a Job that never starts (armada-di91).
+    async fn wait_carried(&self, old: &str, new: &str) -> bool {
+        let mut store = self.store().lock().await;
+        let Some(wait) = store.wait_of(old).ok().flatten().filter(|one| one.started_at.is_none()) else { return false };
+        store.keep_wait(&store::KeptWait { session_id: new.to_string(), ..wait }).is_ok()
     }
 
     /// The two links. `replaces` carries what the new Job starts from.

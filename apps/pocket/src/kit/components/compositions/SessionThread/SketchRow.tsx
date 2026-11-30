@@ -242,6 +242,7 @@ export function SketchRow({
   onOpen,
   onAnswer,
   onWithdraw,
+  well: given,
 }: {
   row: Extract<
     SessionThreadRow,
@@ -253,6 +254,8 @@ export function SketchRow({
   onOpen?: (sketch: string) => void;
   onAnswer?: (sketch: string, answer: SketchAnswer) => void;
   onWithdraw?: (sketch: string) => void;
+  /** What the well draws in place of the scene, for a sketch the host draws itself, such as a prototype's pictures. */
+  well?: ReactNode;
 }) {
   const settled = row.settled;
   const open =
@@ -328,7 +331,7 @@ export function SketchRow({
       </li>
     );
   const aspect = aspectOf(shown.scene);
-  const well = (
+  const well = given ?? (
     <Well cut={false} sketch>
       <div
         className="pk-bc__sketch"
