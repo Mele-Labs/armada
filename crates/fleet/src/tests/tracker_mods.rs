@@ -5,15 +5,17 @@
 use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
+use std::sync::Arc;
 
 use adapters::TaughtTrackers;
 use api::Mods;
 use ipc::{ManifestId, ModKind, TryTrackerMod};
 use testkit::FakeWorkProduct;
 
-use crate::mods::{scan, TrackerMods};
+use crate::daemon::Fleet;
+use crate::mods::{scan, BuiltIn, BuiltIns, TrackerMods};
 use crate::repositories::{Located, SetUp};
-use crate::tests::daemon::a_fleet;
+use crate::tests::daemon::{a_fleet, fittings};
 use crate::tests::tmp::TempDir;
 
 const MOD_TOML: &str = "name = \"linear\"\nkind = \"tracker\"\nversion = \"0.1.0\"\n";
@@ -207,4 +209,44 @@ async fn a_tracker_mod_switched_off_in_mods_is_not_used_by_a_manifest() {
 
     fleet.set_mod_enabled(ipc::SetModEnabled { name: "linear".into(), enabled: true }).await.expect("on");
     assert!(lookup.taught("linear").expect("a mod").is_ok(), "on again, it is used");
+}
+
+/// **Tried here, kept here**: a built-in tracker is refused until a try on this machine passes, which
+/// is kept in the machine's mods folder and never listed as a mod. A folder of its name wins.
+#[tokio::test]
+async fn a_built_in_tracker_is_used_once_a_try_here_passed_and_a_folder_of_its_name_wins() {
+    let home = TempDir::new();
+    let program = fake_cli(home.path());
+    let text = tracker_toml(&program);
+    let mut fitted = fittings(&home, FakeWorkProduct::changed(&[]));
+    fitted.host.built_in_mods = BuiltIns::of(vec![BuiltIn::new("linear", &[("mod.toml", MOD_TOML), ("tracker.toml", &text)])]);
+    let fleet = Arc::new(Fleet::assembled(fitted));
+    let mods = fleet.mods_dir();
+    let lookup = || TrackerMods::in_dir(mods.clone(), fleet.host().mod_switches.clone()).with_built_ins(fleet.host().built_in_mods.clone());
+
+    assert_eq!(TrackerMods::in_dir(mods.clone(), Default::default()).taught("linear"), None, "no built-in mods, no tracker");
+    let refused = lookup().taught("linear").expect("the built-in one").expect_err("not tried");
+    assert!(refused.contains("has not passed a try"), "{refused}");
+    assert!(!home.path().join("ran").exists(), "a lookup ran the tracker's command");
+
+    // By the bare name a Manifest's provider gives, and by its id.
+    let manifest_id = ManifestId::carried(fleet.repositories().first().expect("served").manifest().id().as_str());
+    for name in ["linear", "built-in:linear"] {
+        let tried = fleet.try_tracker_mod(TryTrackerMod { name: name.into(), manifest_id: Some(manifest_id.clone()) }).await.expect("tried");
+        assert!(tried.passed, "{name}: {tried:?}");
+    }
+    assert!(lookup().taught("linear").expect("the built-in one").is_ok(), "tried, it is used");
+    assert!(mods.join(".built-in/linear/.tried.toml").is_file(), "the try is kept in this machine's mods folder");
+    let listed = fleet.list_mods().await.expect("listed");
+    assert_eq!(listed.mods.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["built-in:linear"], "the record is no mod");
+    assert_eq!(listed.mods[0].tried.as_ref().map(|it| it.passed), Some(true));
+
+    fleet.set_mod_enabled(ipc::SetModEnabled { name: "built-in:linear".into(), enabled: false }).await.expect("off");
+    assert_eq!(lookup().taught("linear").expect("a mod").expect_err("off"), "the tracker mod `linear` is switched off in Mods");
+    fleet.set_mod_enabled(ipc::SetModEnabled { name: "built-in:linear".into(), enabled: true }).await.expect("on");
+
+    // A folder of the same name is this machine's own, and untried it is refused though the built-in one passed.
+    a_tracker_mod(&mods, &program);
+    let refused = lookup().taught("linear").expect("the folder's").expect_err("the folder's own is untried");
+    assert!(refused.contains("has not passed a try"), "{refused}");
 }
