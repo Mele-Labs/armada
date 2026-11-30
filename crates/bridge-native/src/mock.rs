@@ -181,6 +181,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The plan track: one plan waiting, the same plan live, tests running, landed, and a second version marked against the first.
         "plan-track" => include_bytes!("../fixtures/plan-track.json"),
         "plan-tab" => include_bytes!("../fixtures/plan-tab.json"),
+        // The plan track's Jobs on their workflows, with a To do on one under way, a long plan, and the Plan tab's Job with no plan.
+        "plan-small" => include_bytes!("../fixtures/plan-track.json"),
         // One Job asking two questions, answered in buttons: the first has three options, one the Job's pick.
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons.json"),
         // One Job with four things waiting on him, taken in as pictures: a question asked in three pictures, a sketch, a walk of
@@ -261,7 +263,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     // Every other walk was drawn before a workflow's steps were zones: their Jobs follow none, but for
     // the made walk's Job on a workflow that lands in a report.
-    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks" | "plan-tab") {
+    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks" | "plan-tab" | "plan-small") {
         for one in sessions.iter_mut().filter(|one| !(scenario == "job-made" && one.id.as_str() == "mock-04")) {
             one.workflow = None;
             one.workflow_step = None;
@@ -433,12 +435,51 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             }
         }
     }
+    if scenario == "plan-small" {
+        plan_small(&mut sessions)?;
+    }
     card_items(scenario, &mut sessions);
     fleet_places(&mut sessions);
     if scenario == "asks-answered" {
         asks_answered(&mut sessions)?;
     }
     Ok(sessions)
+}
+
+/// The Job under way again with a To do waiting, and again with its plan grown to seven steps; and the Plan tab's Job on
+/// a workflow with no plan, which keeps its bars.
+fn plan_small(sessions: &mut Vec<SessionRecord>) -> Result<(), String> {
+    let under_way = sessions.iter().find(|one| one.id.as_str() == "plan-tr-2").cloned().ok_or("the plan track holds its Job under way")?;
+    let mut todo = under_way.clone();
+    todo.id = ipc::SessionId::carried("plan-sm-todo");
+    todo.title = Some("Pause a Job, with a To do".into());
+    let item = r#"{"id":"restart","text":"Restart Fleet","since":"2026-11-30T10:00:00Z","source":"agent","steps":["Quit Bridge","Run `scripts/restart`"]}"#;
+    todo.waiting_for = vec![ipc::decode::<ipc::WaitingItem>("item", item.as_bytes()).map_err(|why| why.to_string())?];
+    let mut long = under_way;
+    long.id = ipc::SessionId::carried("plan-sm-long");
+    long.title = Some("Pause a Job, long plan".into());
+    if let Some(plan) = long.plan.as_mut() {
+        let (done, now, open) = (plan.groups[0].clone(), plan.groups[1].clone(), plan.groups[2].clone());
+        let named = |mut group: ipc::SessionPlanGroup, id: &str, title: &str| {
+            group.id = id.to_string();
+            group.title = title.to_string();
+            group.sketches.clear();
+            group
+        };
+        plan.groups = vec![
+            named(done.clone(), "long-1", "Record the headline"),
+            named(done.clone(), "long-2", "Draw the card"),
+            named(done, "long-3", "Fold the card"),
+            named(now, "long-4", "Draw the Plan tab"),
+            named(open.clone(), "long-5", "Line over the box"),
+            named(open.clone(), "long-6", "Mini track on the row"),
+            named(open, "long-7", "Land the forms"),
+        ];
+    }
+    let plan_tab = ipc::decode::<SessionList>("SessionList", include_bytes!("../fixtures/plan-tab.json")).map_err(|why| why.to_string())?;
+    let no_plan = plan_tab.sessions.into_iter().find(|one| one.id.as_str() == "plan-tab-2").ok_or("the Plan tab holds its Job with no plan")?;
+    sessions.extend([todo, long, no_plan]);
+    Ok(())
 }
 
 /// The first Job's open card answered from the sheet: its two items gone, and his answers kept as Fleet keeps them.
@@ -705,6 +746,13 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     if scenario == "judge-cards" || scenario == "judge-types" {
         judged_cards(&mut all)?;
     }
+    // The Job with a To do is the Job under way again, its thread and all.
+    if scenario == "plan-small" {
+        if let Some(mut thread) = all.get("plan-tr-2").cloned() {
+            thread.session_id = ipc::SessionId::carried("plan-sm-todo");
+            all.insert("plan-sm-todo".to_string(), thread);
+        }
+    }
     for job in jobs(scenario)? {
         let id = job.id.as_str();
         if all.contains_key(id) || refused(scenario, id).is_some() {
@@ -811,7 +859,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
-        "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
+        "plan-track" | "plan-small" => include_bytes!("../fixtures/plan-track-threads.json"),
         "plan-tab" => include_bytes!("../fixtures/plan-tab-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),

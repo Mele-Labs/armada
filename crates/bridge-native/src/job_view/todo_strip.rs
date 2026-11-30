@@ -21,8 +21,9 @@ impl JobView {
     }
 
     /// The strip between the thread and the box: the first To do, its place among them where there is more than one,
-    /// and its row as Needs you drew it, Done, the remove control and the steps under it.
-    pub(super) fn render_todo_strip(&self, id: &SharedString, cx: &Context<Self>) -> Option<AnyElement> {
+    /// and its row as Needs you drew it, Done, the remove control and the steps under it. `beside` is the plan's line,
+    /// which ends the head so the two keep one line.
+    pub(super) fn render_todo_strip(&self, id: &SharedString, beside: Option<AnyElement>, cx: &Context<Self>) -> Option<AnyElement> {
         let todos = self.todos(id, cx);
         let first = *todos.first()?;
         let look = cx.look();
@@ -39,7 +40,8 @@ impl JobView {
             .line_height(look.length(token::LEADING_2XS))
             .text_color(look.color(token::FG_MUTED))
             .child(div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("To do"))
-            .children(place);
+            .children(place)
+            .children(beside.map(|line| div().flex_1().min_w_0().flex().justify_end().child(line)));
         Some(
             labelled(
                 div()

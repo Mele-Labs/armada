@@ -279,6 +279,9 @@ const fn fresh(say: &'static str, role: &'static str, target: &'static str) -> S
     Step { id: None, say, verb: Verb::Fresh, target: Target { role, name: target } }
 }
 
+/// The plan's line over the message box of the `plan-small` walk's Job under way, as its button is named.
+const PLAN_LINE: &str = "Plan: Fleet keeps a paused Job's slot, next for you: Preview";
+
 const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static str) -> Step {
     Step { id: None, say, verb, target: Target { role, name } }
 }
@@ -3332,6 +3335,21 @@ pub static WALKS: &[Walk] = &[
             right_on("A right press on a row, or Shift+F10 on it, opens its menu: Undo skip or Skip step where it offers one, then Teach", "listitem", "Present the walk, skipped", "menuitem", "Teach"),
             step("Esc shuts it", Verb::Key("escape"), "listitem", "Present the walk, skipped"),
             press_on("A Job kept with Spine, Done and Open beside Workflow and Deferred opens with one Plan tab in their place; Workflow and Deferred stay", "row", "Pause a Job, kept layout", "tab", "Job column: Plan"),
+        ],
+    },
+    Walk {
+        name: "plan-small",
+        title: "The plan's small forms: one line over the message box, and a mini track on the Job's row",
+        screen: Screen::Jobs,
+        scenario: "plan-small",
+        steps: &[
+            press_on("A Job under way: one line over the message box names the step it is on and the next stop for him", "row", "Pause a Job, under way", "button", PLAN_LINE),
+            step("A press on the line, or Enter on it, opens the Plan tab", Verb::Open("button", PLAN_LINE), "region", "Plan"),
+            press_on("With a To do open, the line ends the To do strip's head, so the two keep one line", "row", "Pause a Job, with a To do", "region", "To do"),
+            step("In the list, a Job with a plan draws it where the workflow's bars stood: waiting on him, under way, tests running and landed", Verb::Look, "img", "Landed on main"),
+            step("A long plan folds around the step under way, so its row stays one line", Verb::Look, "img", "Draw the Plan tab: working"),
+            step("A Job with no plan keeps its workflow's bars", Verb::Look, "img", "ship: ship"),
+            step("Hover names each step and stop with its state", Verb::Hover, "img", "Draw the Plan tab: working"),
         ],
     },
     Walk {

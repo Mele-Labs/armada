@@ -42,7 +42,7 @@ impl StopKind {
         })
     }
 
-    fn glyph(self) -> &'static str {
+    pub(super) fn glyph(self) -> &'static str {
         match self {
             StopKind::Sketch => "pencil",
             StopKind::Walk => "circle-play",
@@ -52,7 +52,7 @@ impl StopKind {
         }
     }
 
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             StopKind::Sketch => "Sketch",
             StopKind::Walk => "Walk",
@@ -96,6 +96,17 @@ pub(super) enum Tests {
     Running,
     Passed,
     Failed,
+}
+
+impl Tests {
+    /// Its glyph, its ink and what it says.
+    pub(super) fn look(self) -> (&'static str, Token, &'static str) {
+        match self {
+            Tests::Running => ("shield-check", token::FG_SUBTLE, "tests running"),
+            Tests::Passed => ("shield-check", token::STEP_ADVANCED, "tests passed"),
+            Tests::Failed => ("shield-x", token::STEP_FAILED, "tests failed"),
+        }
+    }
 }
 
 /// One row of the track.
@@ -231,7 +242,7 @@ pub(super) fn first_sentence(text: &str) -> String {
 }
 
 /// A step's progress as a 16 px ring: an outline, an arc of what is done, or the disc of a finished step.
-fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
+pub(super) fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
     let side = look.length(token::SPACE_4);
     if done {
         return div()
@@ -605,11 +616,7 @@ impl JobView {
     /// press to the tests that hold the gate, as a step opens.
     fn shield_row(&self, track: &Track<'_>, hooks: &Hooks<'_>, group: &SessionPlanGroup, tests: Tests, look: &Look, cx: &Context<Self>) -> AnyElement {
         let id = format!("{}:tests:{}", track.scope, group.id);
-        let (icon, ink, said) = match tests {
-            Tests::Running => ("shield-check", token::FG_SUBTLE, "tests running"),
-            Tests::Passed => ("shield-check", token::STEP_ADVANCED, "tests passed"),
-            Tests::Failed => ("shield-x", token::STEP_FAILED, "tests failed"),
-        };
+        let (icon, ink, said) = tests.look();
         let row = div()
             .id(SharedString::from(id.clone()))
             .relative()

@@ -242,6 +242,8 @@ struct Row {
     flow: Option<(SharedString, SharedString)>,
     /// The Job's steps as bars, the step it is on and how long it has been on it.
     track: Option<crate::job_view::column_strip::Track>,
+    /// The Job's plan as a mini track, which takes the bars' place on a Job with a plan.
+    plan: Option<crate::job_view::plan_small::Mini>,
     /// What the Job is doing now, or last said.
     now: Option<SharedString>,
     /// Not a Job: an idea saved to start later, drawn dashed with Start and Remove (`QueuedRow`).
@@ -1032,6 +1034,7 @@ fn lines_led(
         }),
         flow: flow_of(job),
         track: crate::job_view::column_strip::track_of(job, &names.flows, chrono::Utc::now()),
+        plan: job.plan.as_ref().and_then(crate::job_view::plan_small::Mini::of),
         // A Ready Job's offered build says where the running preview has it, in every grouping.
         now: builds.get(job.id.as_str()).filter(|_| matches!(stand_in(job, builds), Stand::InPreview | Stand::NotInPreview)).map(built::Built::said).or_else(|| now_of(job)).map(Into::into),
         queued: None,
@@ -1118,6 +1121,7 @@ fn lines_led(
                 issue: None,
                 flow: None,
                 track: None,
+                plan: None,
                 now: None,
                 queued: Some((*idea).clone()),
                 place: false,
@@ -3263,8 +3267,13 @@ impl JobsList {
                         Some(cause) => format!("{said}: {cause}").into(),
                         None => said.clone(),
                     };
+                    // A Job with a plan draws its plan's mini track where the workflow's bars stand.
+                    let steps = match &row.plan {
+                        Some(mini) => Some(crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini)),
+                        None => row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)),
+                    };
                     line.child(chip(format!("flow-chip-{}", row.id), name, said.clone()))
-                        .children(row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)))
+                        .children(steps)
                         .child(
                             div()
                                 .id(SharedString::from(format!("flow-step-{}", row.id)))
@@ -3287,7 +3296,8 @@ impl JobsList {
                         .text_color(look.color(token::FG_SUBTLE))
                         .child("No workflow")
                         .tooltip(tip("No workflow".into())),
-                ),
+                )
+                .children(row.plan.as_ref().map(|mini| crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini))),
             }
         });
         let now = row.ending.clone().or_else(|| row.now.clone().filter(|_| view.on("view:now"))).map(|now| {

@@ -74,6 +74,7 @@ mod plan_brief;
 mod plan_edit;
 mod plan_marks;
 mod plan_sketches;
+pub(crate) mod plan_small;
 mod plan_track;
 mod pop;
 mod quick;
