@@ -844,34 +844,44 @@ impl JobView {
                         move |time, _| time.child(SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default())),
                     )
                 });
-                // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop.
+                // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
+                // past the line it grows into a card, that work listed under the line.
                 let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_1) * 2.;
+                let behind = self.background_section(&id, true, look, cx);
+                let radius = if behind.is_some() { look.length(token::RADIUS_LG) } else { height / 2. };
+                let line = div()
+                    .flex()
+                    .min_w_0()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .h(height)
+                    .pl(look.length(token::SPACE_3))
+                    .pr(look.length(if self.beside_in() { token::SPACE_3 } else { token::SPACE_1 }))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(div().min_w_0().when(behind.is_some(), |words| words.flex_1()).truncate().child(words))
+                    .children(time)
+                    // The Operator's Stop stands in its box's bar.
+                    .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx)));
                 let pill = labelled(
                     div()
                         .id("working")
                         .relative()
                         .flex()
+                        .flex_col()
                         .min_w_0()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .h(height)
-                        .pl(look.length(token::SPACE_3))
-                        .pr(look.length(if self.beside_in() { token::SPACE_3 } else { token::SPACE_1 }))
-                        .rounded(height / 2.)
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(div().min_w_0().truncate().child(words))
-                        .children(time)
-                        // The Operator's Stop stands in its box's bar.
-                        .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx)))
-                        .child(crate::parts::ring::ring_overlay(look, "working-ring", height / 2., look.color(token::STATUS_RUNNING))),
+                        .when(behind.is_some(), |card| card.w_full().pb(look.length(token::SPACE_2)))
+                        .rounded(radius)
+                        .child(line)
+                        .children(behind.map(|section| div().min_w_0().px(look.length(token::SPACE_3)).child(section)))
+                        .child(crate::parts::ring::ring_overlay(look, "working-ring", radius, look.color(token::STATUS_RUNNING))),
                     Role::Status,
                     "Working",
                 );
                 div().flex().py(look.length(token::SPACE_1)).child(pill).into_any_element()
             }
-            Extra::Subagents => return self.subagents_card(page.items + at, items, page, look, cx),
+            Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
             Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),

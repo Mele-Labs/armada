@@ -239,8 +239,8 @@ pub(crate) enum Extra {
     Live,
     Pending(usize),
     Working,
-    /// The card of the subagents and background tasks running now.
-    Subagents,
+    /// What runs past a turn that has ended: a card holding the "In the background" section alone.
+    Background,
     /// The agent's last word: what it made and the two ways on (`DoneBody`).
     End,
     /// Where a moved Job went, at the foot of its thread (`movedRowsOf`'s tail).
@@ -416,13 +416,9 @@ fn extras_of(head: &ThreadHead, items: &[ThreadItem], pending: &[Pending], worki
     if refreshing {
         extras.push(Extra::Refreshing);
     }
-    let running = items.iter().any(|item| matches!(item, ThreadItem::Subagent { subagent, .. } if subagent.state == ipc::ToolSubagentState::Running));
     let ends_in_calls = matches!(items.last(), Some(ThreadItem::Calls { .. }));
-    if working && !running && (!ends_in_calls || head.asked.is_some()) {
+    if working && (!ends_in_calls || head.asked.is_some()) {
         extras.push(Extra::Working);
-    }
-    if running {
-        extras.push(Extra::Subagents);
     }
     extras
 }
@@ -1174,15 +1170,15 @@ impl JobView {
         // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
         let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
         cards.splice(reading..reading, self.judging_words(id, cx));
-        // A background task Fleet lists is a row of the running card, so the card stands while one runs.
-        if !extras.iter().any(|extra| matches!(extra, Extra::Subagents)) && self.background_tasks(id, cx).next().is_some() {
-            extras.push(Extra::Subagents);
+        // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
+        if !working && !self.behind(id, cx).is_empty() {
+            extras.push(Extra::Background);
         }
-        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
+        let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
         extras.splice(stands..stands, cards);
         // The cards the Operator raised in the talk stand after his words and before what it is doing now.
         if let Some(beside) = self.beside.as_ref().filter(|beside| beside.id == *id) {
-            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Subagents)).unwrap_or(extras.len());
+            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
             extras.splice(working..working, beside.raised.iter().cloned().map(Extra::Raised));
         }
         // The pin is keyed by the sketch's ledger id, which a revision drawn against an earlier title keeps while its title changes.
