@@ -166,6 +166,38 @@ where
         self.test_case_confirmed(caller, confirm).await
     }
 
+    async fn start_uat_round(&self, caller: Option<api::Caller>, start: ipc::StartUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_started(caller, start).await
+    }
+
+    async fn get_uat_round(&self, _caller: Option<api::Caller>, round: String) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_got(round).await
+    }
+
+    async fn list_uat_rounds(&self, caller: Option<api::Caller>, list: ipc::ListUatRounds) -> Result<ipc::UatRounds, Refusal> {
+        self.uat_rounds_listed(caller, list).await
+    }
+
+    async fn trim_round_case(&self, caller: Option<api::Caller>, trim: ipc::TrimRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_trimmed(caller, trim).await
+    }
+
+    async fn start_uat_session(self: std::sync::Arc<Self>, caller: Option<api::Caller>, start: ipc::StartUatSession) -> Result<ipc::UatSessionStarted, Refusal> {
+        self.uat_session_started(caller, start).await
+    }
+
+    async fn record_case_result(&self, caller: Option<api::Caller>, record: ipc::RecordCaseResult) -> Result<ipc::UatRound, Refusal> {
+        self.case_result_recorded(caller, record).await
+    }
+
+    async fn waive_round_case(&self, caller: Option<api::Caller>, waive: ipc::WaiveRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_waived(caller, waive).await
+    }
+
+    async fn sign_off_uat_round(&self, caller: Option<api::Caller>, sign: ipc::SignOffUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_signed_off(caller, sign).await
+    }
+
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
         self.owner_or_operator_called(caller)?;
         self.features_upserted(upsert).await

@@ -201,7 +201,7 @@ where
     }
 
     /// The repository a Job stands in, where Fleet serves it.
-    pub(super) async fn job_repository(&self, job: &str) -> Option<String> {
+    pub(crate) async fn job_repository(&self, job: &str) -> Option<String> {
         let session = self.store().lock().await.session(job).ok().flatten()?;
         let manifest = match session.manifest_id.filter(|id| !id.is_empty()) {
             Some(id) => id,
@@ -301,6 +301,14 @@ where
                 Err(format!("Its Requests environment: {}", super::serving::unallowed_words(&environment, &commands, true)))
             }
         }
+    }
+
+    /// The environments a UAT round in `root` may name: both files, the person's own over the repository's. A file
+    /// that will not read lends nothing, and a server's environment is never a round's.
+    pub(crate) async fn round_environments(&self, root: &str, job: Option<&str>) -> Result<Vec<RequestEnvironment>, Refusal> {
+        let own = self.own_requests(root).await?.1.unwrap_or_default();
+        let theirs = self.repository_requests(root, job).await.unwrap_or_default();
+        Ok(items(merged(&own.environments, &theirs.environments, |one| one.name.as_str())))
     }
 
     /// What a send for `root` is filled from: both files, the person's own over the repository's,

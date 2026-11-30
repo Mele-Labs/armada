@@ -19,16 +19,16 @@ const VERSION_UNKNOWN: &str = "fleet.test_case_version_unknown";
 const HIS: &str = "fleet.test_case_his";
 
 /// Who is writing: him from Bridge, or a Job.
-enum Writer {
+pub(super) enum Writer {
     Him,
     Job(String),
 }
 
 /// Where a case belongs: one feature, or one sub project, with the other empty.
-struct Suite {
-    project: String,
-    feature_id: String,
-    sub_project: String,
+pub(super) struct Suite {
+    pub(super) project: String,
+    pub(super) feature_id: String,
+    pub(super) sub_project: String,
 }
 
 fn checked_by_name(by: CheckedBy) -> &'static str {
@@ -114,7 +114,7 @@ fn version_on_the_wire(kept: KeptCaseVersion) -> TestCaseVersion {
 
 /// A case and every version of it, as the wire carries them. `None` for a case with no version, which the store never keeps:
 /// a case and its first version are one transaction.
-fn history_of(store: &Store, case: KeptTestCase) -> Result<Option<TestCaseHistory>, store::WriteError> {
+pub(super) fn history_of(store: &Store, case: KeptTestCase) -> Result<Option<TestCaseHistory>, store::WriteError> {
     let versions: Vec<TestCaseVersion> = store.test_case_versions(&case.id)?.into_iter().map(version_on_the_wire).collect();
     let Some(latest) = versions.last().cloned() else {
         return Ok(None);
@@ -150,7 +150,7 @@ where
 
     /// Who is calling: a call no connection places and that names no session is his, and any other is a Job's, which must
     /// not have ended.
-    fn case_writer(&self, store: &Store, caller: Option<api::Caller>, named: Option<&SessionId>) -> Result<Writer, Refusal> {
+    pub(super) fn case_writer(&self, store: &Store, caller: Option<api::Caller>, named: Option<&SessionId>) -> Result<Writer, Refusal> {
         if caller.is_none() && named.is_none() {
             return Ok(Writer::Him);
         }
@@ -163,7 +163,7 @@ where
     }
 
     /// The projects a writer may name a suite in: the one he names, or the Job's, the named one first.
-    fn case_projects(&self, store: &Store, writer: &Writer, named: Option<&str>) -> Result<Vec<String>, Refusal> {
+    pub(super) fn case_projects(&self, store: &Store, writer: &Writer, named: Option<&str>) -> Result<Vec<String>, Refusal> {
         match writer {
             Writer::Him => self.projects_asked(store, None, named),
             Writer::Job(job) => {
@@ -177,7 +177,7 @@ where
     }
 
     /// The suite a call names: one feature by slug, or one sub project by id, in one of `projects`.
-    fn case_suite(&self, store: &Store, projects: &[String], feature: Option<&str>, sub_project: Option<&str>) -> Result<Suite, Refusal> {
+    pub(super) fn case_suite(&self, store: &Store, projects: &[String], feature: Option<&str>, sub_project: Option<&str>) -> Result<Suite, Refusal> {
         let given = |text: Option<&str>| text.map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
         match (given(feature), given(sub_project)) {
             (Some(slug), None) => {

@@ -105,6 +105,9 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("remove_feature_picture", "keeps the feature catalog"),
     // A case an agent wrote runs only after he has read it, so no Job confirms one.
     ("confirm_test_case", "confirms a test case"),
+    // A waiver and a sign-off are his record of a release, so no Job makes either.
+    ("waive_round_case", "waives a case of a UAT round"),
+    ("sign_off_uat_round", "signs off a UAT round"),
     ("start_doc_job", "keeps the feature catalog"),
     ("draft_module_features", "keeps the feature catalog"),
     ("start_sub_project", "groups his Jobs"),

@@ -36,6 +36,8 @@ mod pending;
 mod pictures;
 mod picture_taking;
 mod test_cases;
+mod uat_rounds;
+mod uat_sessions;
 mod project_pages;
 pub(crate) mod ranking;
 mod reading;

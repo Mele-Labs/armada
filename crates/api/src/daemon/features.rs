@@ -136,6 +136,37 @@ pub trait Features: Send + Sync + 'static {
     /// places; [`Refusal::NotFound`] for an unknown case or version.
     fn confirm_test_case(&self, caller: Option<crate::Caller>, confirm: ipc::ConfirmTestCase) -> impl Future<Output = Result<ipc::TestCase, Refusal>> + Send;
 
+    /// `start_uat_round` — a round of one suite's confirmed cases, each pinned at the version he confirmed, toward a release
+    /// against an environment of the repository's Requests. [`Refusal::Unacceptable`] for a production or unknown environment
+    /// (`fleet.uat_environment`), a suite with no confirmed case (`fleet.uat_no_cases`), no repository (`fleet.uat_round_repository`),
+    /// or a suite refused as `draft_test_cases` refuses one.
+    fn start_uat_round(&self, caller: Option<crate::Caller>, start: ipc::StartUatRound) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `get_uat_round` — one round, whole. [`Refusal::NotFound`] (`fleet.uat_round_unknown`) for an id Fleet does not hold.
+    fn get_uat_round(&self, caller: Option<crate::Caller>, round: String) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `list_uat_rounds` — a project's rounds, or one suite's, newest first.
+    fn list_uat_rounds(&self, caller: Option<crate::Caller>, list: ipc::ListUatRounds) -> impl Future<Output = Result<ipc::UatRounds, Refusal>> + Send;
+
+    /// `trim_round_case` — a case left out of a round, or put back. Refused with the round rules' codes.
+    fn trim_round_case(&self, caller: Option<crate::Caller>, trim: ipc::TrimRoundCase) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `start_uat_session` — the round's next session, a Job on the `uat` workflow sent the cases it runs.
+    /// [`Refusal::IllegalMove`] while the newest session's Job has not ended (`fleet.uat_session_live`) or for a signed-off round.
+    fn start_uat_session(self: std::sync::Arc<Self>, caller: Option<crate::Caller>, start: ipc::StartUatSession) -> impl Future<Output = Result<ipc::UatSessionStarted, Refusal>> + Send;
+
+    /// `record_case_result` — the calling session Job's result for one of its cases. [`Refusal::Unacceptable`]
+    /// (`fleet.uat_session_not_running`) from any Job but the round's newest session.
+    fn record_case_result(&self, caller: Option<crate::Caller>, record: ipc::RecordCaseResult) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `waive_round_case` — his waiver of a case that did not pass. [`Refusal::Unacceptable`] (`fleet.uat_round_his`) for a
+    /// call a connection places.
+    fn waive_round_case(&self, caller: Option<crate::Caller>, waive: ipc::WaiveRoundCase) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
+    /// `sign_off_uat_round` — his sign-off, which freezes the round. Refused as `waive_round_case` is, and
+    /// (`fleet.uat_not_ready`) while a case has not passed or been waived.
+    fn sign_off_uat_round(&self, caller: Option<crate::Caller>, sign: ipc::SignOffUatRound) -> impl Future<Output = Result<ipc::UatRound, Refusal>> + Send;
+
     /// `upsert_features` — areas and features kept by slug, for the Operator's seeding and for the owner's confirming and
     /// splitting from Bridge. [`Refusal::Unacceptable`] for a call through the door from any session but the Operator's
     /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`) or a
