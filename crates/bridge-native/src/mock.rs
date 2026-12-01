@@ -313,10 +313,11 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.waiting_for.insert(0, asked);
         }
     }
-    // A round of a quiz waits on the first Job as one item, as Fleet derives it: three questions, one several-pick and one with a talk.
+    // A round of a quiz waits on the second Job as one item, as Fleet derives it: three questions, one several-pick and one with a talk.
     if scenario == "needs-quiz" {
         let round = ipc::decode::<WaitingItem>("quiz item", NEEDS_QUIZ_ROUND.as_bytes()).map_err(|why| why.to_string())?;
-        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-01") {
+        // The second Job has nothing else waiting, so the round's card is what the panel opens on.
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
             one.waiting_for.insert(0, round);
         }
     }

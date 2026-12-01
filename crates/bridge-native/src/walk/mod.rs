@@ -482,6 +482,23 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "quiz-card",
+        title: "A quiz round on the question card: boxes, a note, Discuss, and the round's end",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it; its quiz round is what waits on you, with the first question in front", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option of a several-pick question ticks its box", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("More like this lights, with a check, and does not answer the question", Verb::Open("button", "More like this"), "button", "More like this, on"),
+            step("A second box ticked: the picked boxes are filled, the others empty", Verb::Open("checkbox", "Message a Job"), "checkbox", "Message a Job"),
+            step("Next goes to the second question", Verb::Open("button", "Next"), "button", "Discuss"),
+            step("Discuss opens the talk under the question, and the options fold under it, dimmed", Verb::Open("button", "Discuss"), "group", "Talk"),
+            step("A pick closes the talk and goes on to the last question", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
+            step("On the last question the primary button reads Send round", Verb::Open("radio", "Only he does"), "button", "Send round"),
+            step("Send round shows the round's end: keep going, or wrap up, the agent's pick first", Verb::Open("button", "Send round"), "radio", "Keep going"),
+        ],
+    },
+    Walk {
         name: "native-today",
         title: "Native changes waiting on you",
         screen: Screen::All,

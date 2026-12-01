@@ -197,11 +197,13 @@ impl JobView {
         if let (Some(card), true) = (&quiz, deck.ending) {
             return self.round_end(id, key, card, &source, &deck, total, answers, dots.unwrap_or_else(|| div().into_any_element()), look, cx);
         }
+        // The options fold under an open talk: their labels only, dimmed, until he picks.
+        let folded = quiz.is_some() && deck.talking == Some(front);
         let options = question.options.iter().enumerate().map(|(n, option)| {
             let deck_key = key.to_string();
             let row_key = format!("answer:{key}:{front}:{n}");
             let mut row = self
-                .choice_row(row_key.clone(), n + 1, &option.label, &option.description, deck.picked[front].contains(&n), multi, None, look)
+                .choice_row(row_key.clone(), n + 1, &option.label, if folded { "" } else { &option.description }, deck.picked[front].contains(&n), multi, None, look)
                 .on_click(cx.listener(move |this, _, window, cx| this.deck_pick(&deck_key, front, total, n, multi, window, cx)));
             // An option with a preview shows it while the pointer or the keys are on it, as Electron's.
             if let (false, Some(page)) = (option.preview.is_empty(), page) {
@@ -531,11 +533,15 @@ impl JobView {
 
     pub(super) fn deck_answer(&mut self, id: &SharedString, key: &str, source: &Source, answers: Vec<(String, Vec<String>)>, window: &mut Window, cx: &mut Context<Self>) {
         let session_id = SessionId::carried(id.to_string());
-        // A question he skipped is left out of what is sent.
+        // A question he skipped is still answered: Fleet refuses an answer that leaves one out.
         let skipped = self.dock_of(id).and_then(|dock| dock.decks.get(key)).map(|deck| deck.skipped.clone()).unwrap_or_default();
         let asked: Vec<String> = answers.iter().map(|(question, _)| question.clone()).collect();
         let notes = self.deck_notes(key, &asked, cx);
-        let answers: Vec<(String, Vec<String>)> = answers.into_iter().enumerate().filter(|(at, _)| !skipped.get(*at).copied().unwrap_or(false)).map(|(_, one)| one).collect();
+        let answers: Vec<(String, Vec<String>)> = answers
+            .into_iter()
+            .enumerate()
+            .map(|(at, (question, chosen))| if skipped.get(at).copied().unwrap_or(false) { (question, vec!["Skipped".to_string()]) } else { (question, chosen) })
+            .collect();
         let note_line = |(question, words): &(String, String)| if asked.len() == 1 { words.clone() } else { format!("{question}: {words}") };
         if let Some(dock) = self.dock_mut() {
             dock.decks.entry(key.to_string()).or_default().sending = true;

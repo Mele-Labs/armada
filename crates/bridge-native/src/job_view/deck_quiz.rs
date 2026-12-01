@@ -76,20 +76,21 @@ impl QuizCard {
     }
 }
 
-/// The box a several-pick row draws: filled in the accent once picked.
+/// The box a several-pick row draws: filled in the card's hue once picked, as the picked row and the dots are.
 pub(super) fn checkbox(look: &Look, on: bool) -> gpui::Div {
-    let accent = look.color(token::ACCENT);
+    let hue = look.color(token::STEP_WAITING);
     div()
         .flex_none()
         .flex()
         .items_center()
         .justify_center()
         .size(look.length(token::SPACE_4))
+        .mt(look.length(token::SPACE_1) * 0.75)
         .rounded(look.length(token::RADIUS_SM))
         .border(look.length(token::BORDER_WIDTH))
-        .border_color(if on { accent } else { look.color(token::BORDER_STRONG) })
-        .bg(if on { accent } else { gpui::transparent_black() })
-        .children(on.then(|| glyph(look, "check", Size::Small, look.color(token::TEXT_ON_ACCENT))))
+        .border_color(if on { hue } else { look.color(token::BORDER_STRONG) })
+        .bg(if on { hue } else { gpui::transparent_black() })
+        .children(on.then(|| glyph(look, "check", Size::Small, look.color(token::BG_SUNKEN))))
 }
 
 /// What the button row needs of the question in front.
@@ -152,7 +153,7 @@ impl JobView {
             // A question's Skip refuses it, which crosses to the Job's Mac; a waiting item's puts it away, which does not.
             let away = if matches!(source, Source::Waiting(_)) { self.off_shown(cx) } else { None };
             labelled(
-                super::acts::gated(button(look, SharedString::from(format!("answer-skip:{key}")), "Skip question", Tone::Ghost, false, b.target.then_some("\u{2325}X"), true), away).on_click(cx.listener(
+                super::acts::gated(button(look, SharedString::from(format!("answer-skip:{key}")), "Skip question", Tone::Ghost, false, None, true).px(look.length(token::SPACE_2)).tooltip(tip("Skip question, \u{2325}X")), away).on_click(cx.listener(
                     move |this, _, window, cx| {
                         if whole {
                             this.deck_skip(&skip_id, &skip_source, window, cx)
@@ -168,20 +169,21 @@ impl JobView {
         let primary = {
             let (go_id, go_key, go_source, go_answers, ready) = (id.clone(), key.to_string(), source.clone(), b.answers.clone(), b.ready);
             labelled(
-                button(look, SharedString::from(format!("answer-go:{key}")), b.primary, Tone::Primary, false, b.target.then_some("\u{2325}\u{21b5}"), ready).when(ready, |button| {
+                button(look, SharedString::from(format!("answer-go:{key}")), b.primary, Tone::Primary, false, None, ready).tooltip(tip(format!("{}, \u{2325}\u{21b5}", b.primary))).when(ready, |button| {
                     button.on_click(cx.listener(move |this, _, window, cx| this.deck_primary(&go_id, &go_key, &go_source, go_answers.clone(), total, front, window, cx)))
                 }),
                 Role::Button,
                 b.primary,
             )
         };
+        // Four buttons share one line of the panel, so the gaps are the small ones and the borderless Skip is padded less.
         div()
             .w_full()
             .flex()
             .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).children(discuss).children(more))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).ml_auto().children(skip).child(primary))
+            .gap(look.length(token::SPACE_1))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).children(more))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).ml_auto().children(skip).child(primary))
             .into_any_element()
     }
 
@@ -231,14 +233,14 @@ impl JobView {
                     .id(SharedString::from(format!("talk:{key}")))
                     .flex()
                     .flex_col()
-                    .gap(look.length(token::SPACE_2))
+                    .gap(look.length(token::SPACE_1))
                     .children(lines.into_iter().flatten().map(|(by, text)| {
                         let you = *by == Said::You;
                         div()
                             .flex()
                             .flex_col()
                             .px(look.length(token::SPACE_3))
-                            .py(look.length(token::SPACE_2))
+                            .py(look.length(token::SPACE_1))
                             .rounded(look.length(token::RADIUS_MD))
                             .bg(if you { look.color(token::FG_DEFAULT).opacity(0.06) } else { gpui::transparent_black() })
                             .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(if you { "You" } else { "Agent" }))
@@ -342,7 +344,7 @@ impl JobView {
         let primary = {
             let (go_id, go_key, go_source) = (id.clone(), key.to_string(), source.clone());
             labelled(
-                button(look, SharedString::from(format!("answer-go:{key}")), "Go on", Tone::Primary, false, target.then_some("\u{2325}\u{21b5}"), ready).when(ready, |button| {
+                button(look, SharedString::from(format!("answer-go:{key}")), "Go on", Tone::Primary, false, None, ready).tooltip(tip("Go on, \u{2325}\u{21b5}")).when(ready, |button| {
                     button.on_click(cx.listener(move |this, _, window, cx| this.deck_primary(&go_id, &go_key, &go_source, answers.clone(), total, front, window, cx)))
                 }),
                 Role::Button,
