@@ -1,9 +1,9 @@
-// One of Fleet's own asks in To review: main is red, the disk is short, a pull request is new. It belongs to no Job, so it
-// has no Job bar. Its row is drawn as a Job's question row is, its options are the buttons, and a pick that started a Job
-// leaves Open in their place.
+// One of Fleet's own asks in To review: main is red, the disk is short, a pull request is new, a repository is in no
+// project. It belongs to no Job, so it has no Job bar. Its row is drawn as a Job's question row is, its options are the
+// buttons, and a pick that started a Job leaves Open in their place.
 
 import { useRef, useState } from "react";
-import { CircleX, GitPullRequest, HardDrive, type LucideIcon } from "lucide-react";
+import { CircleX, Folder, GitPullRequest, HardDrive, type LucideIcon } from "lucide-react";
 
 import { WaitingAsk } from "./cards";
 import { Button } from "./kit/components/primitives/Button/Button";
@@ -33,6 +33,10 @@ const KINDS: Record<
   new_pull_request: {
     glyph: GitPullRequest,
     said: "Pull request",
+  },
+  repository_in_no_project: {
+    glyph: Folder,
+    said: "Project",
   },
 };
 

@@ -1,11 +1,12 @@
-//! What Fleet asks the person itself, of a repository and in no Job's list: a red main nobody is on, a short disk and
-//! a new pull request, each a row of To review's `fleet` (`list_to_review`) answered by `answer_fleet_ask`.
+//! What Fleet asks the person itself, of a repository and in no Job's list: a red main nobody is on, a short disk, a
+//! new pull request and a repository in no project, each a row of To review's `fleet` (`list_to_review`) answered by `answer_fleet_ask`.
 //! [`crate::due_asks`] decides when each is due; this raises it, closes it when it is over, and carries out his pick.
 //! `docs/practices/protocol/fleet-asks-in-to-review.md`.
 //!
 //! **A key stands once** (`store::NewFleetAsk::key`): a red is asked once for its commit, a disk once while it is under
 //! the hold, a pull request once. A pick takes the row away; a disk answered stays standing, unseen, until free is back
-//! over the hold, so the next shortage is asked again.
+//! over the hold, so the next shortage is asked again. **A repository in no project is asked once ever**: its key is
+//! never raised again once any row of it was kept, answered, closed or not.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -15,7 +16,7 @@ use ipc::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, Instant, Ses
 use store::{KeptFleetAsk, NewFleetAsk};
 
 use crate::daemon::Fleet;
-use crate::due_asks::{DiskDue, RedDue, ReviewDue};
+use crate::due_asks::{repository_named, DiskDue, RedDue, ReviewDue};
 use crate::main_ci::MainChanged;
 use crate::repositories::Served;
 use crate::session_host::needs_you::needs_you_of;
@@ -31,12 +32,17 @@ const NOT_DONE: &str = "fleet.fleet_ask_not_done";
 const RED: &str = "red:";
 const DISK: &str = "disk:";
 const REVIEW: &str = "review:";
+const LONE: &str = "lone:";
 
 pub const START_A_FIX: &str = "Start a fix";
 pub const DROP_THEM: &str = "Drop them";
 pub const LEAVE_THEM: &str = "Leave them";
 pub const RUN_REVIEW: &str = "Run review";
 pub const NOT_NOW: &str = "Not now";
+/// Before a project's name, as it stood when the ask was raised; the answer finds the project by that name.
+pub const ADD_TO: &str = "Add to ";
+pub const NEW_PROJECT: &str = "New project";
+pub const KEEP_IT_ALONE: &str = "Keep it alone";
 
 /// How the store spells a kind.
 fn spelled(kind: FleetAskKind) -> &'static str {
@@ -44,11 +50,13 @@ fn spelled(kind: FleetAskKind) -> &'static str {
         FleetAskKind::RedMain => "red_main",
         FleetAskKind::ShortDisk => "short_disk",
         FleetAskKind::NewPullRequest => "new_pull_request",
+        FleetAskKind::RepositoryInNoProject => "repository_in_no_project",
     }
 }
 
 fn kind_of(spelling: &str) -> Option<FleetAskKind> {
-    [FleetAskKind::RedMain, FleetAskKind::ShortDisk, FleetAskKind::NewPullRequest].into_iter().find(|kind| spelled(*kind) == spelling)
+    [FleetAskKind::RedMain, FleetAskKind::ShortDisk, FleetAskKind::NewPullRequest, FleetAskKind::RepositoryInNoProject]
+        .into_iter().find(|kind| spelled(*kind) == spelling)
 }
 
 /// The row as a question row of a Job's Needs you is drawn, through the same rule.
@@ -184,6 +192,39 @@ impl Fleet {
         self.fleet_asks_closed(gone).await;
     }
 
+    /// What the served repositories and his projects are now: each repository no project holds and never asked of is
+    /// asked, with `Add to` each of his own projects, and an ask of one a project holds now closes unanswered.
+    pub async fn lone_asks_kept(&self) {
+        let (Some(seen), Some(projects)) = (self.repositories_held().await, self.own_projects_named().await) else { return };
+        let standing = { let store = self.store().lock().await; self.fleet_asks_standing(&store, LONE) };
+        let mut due = Vec::new();
+        let mut joined = Vec::new();
+        for (served, held) in seen {
+            let manifest = served.manifest().id().as_str().to_string();
+            let key = format!("{LONE}{manifest}");
+            if held {
+                joined.extend(standing.iter().filter(|kept| kept.ask.key == key).map(|kept| kept.ask.key.clone()));
+                continue;
+            }
+            match self.store().lock().await.fleet_ask_ever(&key) {
+                Ok(false) => {}
+                Ok(true) => continue,
+                Err(why) => {
+                    self.warned("whether Fleet asked of a repository before was not read", why);
+                    continue;
+                }
+            }
+            let mut options: Vec<String> = projects.iter().map(|(_, name)| format!("{ADD_TO}{name}")).collect();
+            options.extend([NEW_PROJECT.to_string(), KEEP_IT_ALONE.to_string()]);
+            let options: Vec<&str> = options.iter().map(String::as_str).collect();
+            let text = format!("{} is in no project", repository_named(&served));
+            let why = "Add it to a project, make it one, or keep it alone.".to_string();
+            due.push(self.fleet_ask_new(FleetAskKind::RepositoryInNoProject, key, &manifest, text, why, &options));
+        }
+        self.fleet_asks_raised(due).await;
+        self.fleet_asks_closed(joined).await;
+    }
+
     /// To review's `fleet`: each ask that stands and is not answered, oldest first. With `project`, only those of the
     /// repositories it holds.
     pub async fn fleet_asks_listed(&self, project: Option<&str>) -> Result<Vec<FleetAsk>, Refusal> {
@@ -240,7 +281,13 @@ impl Fleet {
                 let number = kept.ask.key.rsplit_once(':').and_then(|(_, number)| number.parse().ok()).unwrap_or_default();
                 self.review_run_pressed(manifest, number).await.map_err(not_done)?;
             }
-            (Some(FleetAskKind::ShortDisk), LEAVE_THEM) | (Some(FleetAskKind::NewPullRequest), NOT_NOW) => {}
+            (Some(FleetAskKind::RepositoryInNoProject), NEW_PROJECT) => self.lone_made(manifest).await.map_err(not_done)?,
+            (Some(FleetAskKind::RepositoryInNoProject), added) if added.starts_with(ADD_TO) => {
+                self.lone_added(manifest, &added[ADD_TO.len()..]).await.map_err(not_done)?;
+            }
+            (Some(FleetAskKind::ShortDisk), LEAVE_THEM)
+            | (Some(FleetAskKind::NewPullRequest), NOT_NOW)
+            | (Some(FleetAskKind::RepositoryInNoProject), KEEP_IT_ALONE) => {}
             _ => return Err(self.fleet_ask_refusal(NOT_OFFERED, format!("{pick} is not a pick Fleet carries out."))),
         }
         let at = self.now().as_str().to_string();

@@ -51,6 +51,9 @@ pub enum FleetAskKind {
     ShortDisk,
     /// A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`.
     NewPullRequest,
+    /// A repository Fleet serves that no project of his holds, asked once ever: `Add to <project>` for each of his own,
+    /// `New project` and `Keep it alone`. Since 1 Dec 2026.
+    RepositoryInNoProject,
 }
 
 /// `answer_fleet_ask`: his pick on one of Fleet's asks.

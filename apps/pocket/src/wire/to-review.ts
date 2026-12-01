@@ -42,7 +42,12 @@ export type FleetAskKind =
   /** The disk is under the hold, so no new Job starts: `Drop them` where a pass has folders to drop, and `Leave them`. */
   | "short_disk"
   /** A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`. */
-  | "new_pull_request";
+  | "new_pull_request"
+  /**
+   * A repository Fleet serves that no project of his holds, asked once ever: `Add to <project>` for each of his own,
+   * `New project` and `Keep it alone`. Since 1 Dec 2026.
+   */
+  | "repository_in_no_project";
 
 /** `answer_fleet_ask`: his pick on one of Fleet's asks. */
 export type AnswerFleetAsk = {

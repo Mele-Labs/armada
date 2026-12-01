@@ -1,5 +1,5 @@
-//! Three things Fleet finds due for the person: a red main nobody is on, a disk under the hold floor, and a new pull
-//! request his project names review tools for, each with the press that answers it. [`crate::fleet_asks`] asks each in
+//! Four things Fleet finds due for the person: a red main nobody is on, a disk under the hold floor, a new pull request
+//! his project names review tools for, and a repository in no project, each with the press that answers it. [`crate::fleet_asks`] asks each in
 //! To review. `.armada/documents/first-mate.html`, *What goes first*.
 
 use std::path::{Path, PathBuf};
@@ -7,11 +7,14 @@ use std::sync::Arc;
 use std::time::SystemTime;
 
 use adapters::leasing::disk::{drop_first, inventory, mark_landed};
-use ipc::{ManifestId, ReviewRunKind, StartReviewRun};
+use api::Projects;
+use core_model::ScopeId;
+use ipc::{EditProject, ManifestId, NewProject, ProjectMember, ReviewRunKind, StartReviewRun};
 
 use crate::daemon::Fleet;
 use crate::main_ci::{MainChange, MainChanged};
 use crate::main_fix::brief_of;
+use crate::projects::member_on_the_wire;
 use crate::repositories::Served;
 use crate::sweeping::Seen;
 
@@ -38,6 +41,11 @@ pub struct ReviewDue {
     pub manifest: String,
     pub number: u64,
     pub tools: Vec<String>,
+}
+
+/// A served repository's name, as the switcher says it: its folder's.
+pub fn repository_named(served: &Served) -> String {
+    Path::new(served.root()).file_name().map_or_else(|| served.root().to_string(), |name| name.to_string_lossy().to_string())
 }
 
 /// `folder` as the words say it: from the repository's root, and from `slot-N` for a slot's.
@@ -171,5 +179,52 @@ impl Fleet {
             }
         }
         if failed.is_empty() { Ok(()) } else { Err(failed.join(". ")) }
+    }
+
+    /// Each served repository, and whether a project holds it: one of his own, or a copy of another Mac's, as the
+    /// switcher reads it. None where the copies did not read, so nothing is asked on half the picture.
+    pub async fn repositories_held(&self) -> Option<Vec<(Served, bool)>> {
+        let held = self.projects_held_read().await;
+        let copies = self.project_copies().await.ok()?;
+        let seen = self.repositories().served().into_iter().map(|served| {
+            let id = served.manifest().id();
+            let in_copy = copies.iter().any(|copy| copy.members.iter().any(|member| member.manifest_id.as_str() == id.as_str()));
+            let holds = in_copy || held.running().any(|project| project.holds(id));
+            (served, holds)
+        });
+        Some(seen.collect())
+    }
+
+    /// His own projects whose file read, by id and name in his order: what `Add to` offers. None where the store did
+    /// not read.
+    pub async fn own_projects_named(&self) -> Option<Vec<(String, String)>> {
+        let held = self.projects_held_read().await;
+        let kept = self.store().lock().await.projects().map_err(|why| self.warned("his projects were not read", why)).ok()?;
+        let named = kept.projects.into_iter().filter_map(|one| {
+            let read = ScopeId::new(&one.id).ok().and_then(|scope| held.get(&scope))?;
+            Some((one.id, read.name().as_str().to_string()))
+        });
+        Some(named.collect())
+    }
+
+    /// The press that answers `Add to <project>`: the repository a whole member of his project of that name, through
+    /// his own edit. Why not, where it is not.
+    pub async fn lone_added(&self, manifest: &str, project: &str) -> Result<(), String> {
+        let named = self.own_projects_named().await.ok_or("his projects did not read")?;
+        let (id, _) = named.into_iter().find(|(_, name)| name == project).ok_or_else(|| format!("{project} is not a project of yours now"))?;
+        let held = ScopeId::new(&id).ok().and_then(|scope| self.projects_held().get(&scope).cloned()).ok_or_else(|| format!("{project} did not read"))?;
+        let mut members: Vec<ProjectMember> = held.members().iter().map(member_on_the_wire).collect();
+        members.push(ProjectMember { manifest_id: ManifestId::carried(manifest.to_string()), folder: None });
+        let edit = EditProject { members: Some(members), ..Default::default() };
+        Projects::edit_project(self, id, edit).await.map(drop).map_err(|refused| refused.error().message.clone())
+    }
+
+    /// The press that answers `New project`: a project named after the repository, with it as the only member, kept on
+    /// this Mac.
+    pub async fn lone_made(&self, manifest: &str) -> Result<(), String> {
+        let served = self.repositories().served().into_iter().find(|served| served.manifest().id().as_str() == manifest).ok_or("that repository is not served now")?;
+        let member = ProjectMember { manifest_id: ManifestId::carried(manifest.to_string()), folder: None };
+        let new = NewProject { name: repository_named(&served), members: Some(vec![member]), place: None, values: None };
+        Projects::add_project(self, new).await.map(drop).map_err(|refused| refused.error().message.clone())
     }
 }
