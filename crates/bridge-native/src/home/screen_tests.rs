@@ -5,11 +5,11 @@ use std::time::Duration;
 use gpui::{div, prelude::*, AnyView, Bounds, Context, Entity, Modifiers, Pixels, Render, Role, TestAppContext, VisualTestContext, Window};
 use ipc::BoardLayout;
 
-use super::super::layout::{join, preset, split};
+use super::super::layout::{plain, preset};
 use super::{HomeScreen, SAVE_AFTER};
 use crate::features::{mock, FeaturesScreen};
 use crate::grid::View;
-use crate::home::{HomeBlockKind, NeedsScope};
+use crate::home::HomeBlockKind;
 use crate::jobs::{JobsList, JobsScreen};
 use crate::operator::page::OperatorPageView;
 use crate::operator::OperatorScreen;
@@ -201,46 +201,30 @@ fn a_layout_with_blocks_this_build_does_not_know_sends_them_back_as_they_came(cx
     assert!(sent.blocks.iter().any(|block| block.kind == "weather"), "the stranger goes back");
 }
 
-// -- the Needs block's scope -------------------------------------------------------------------------
+// -- the Needs block's old scope -------------------------------------------------------------------------
 
 #[gpui::test]
-fn the_needs_scope_is_kept_with_the_layout_and_is_the_scope_again_when_it_is_read(cx: &mut TestAppContext) {
+fn a_layout_saved_with_the_all_scope_still_loads_and_the_next_save_drops_the_word(cx: &mut TestAppContext) {
     let (home, cx) = home_alone(cx);
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::Selected);
-    press(cx, Role::Button, "Needs you in all projects");
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::All, "the header's control sets it");
-    kept_after_wait(cx);
-    let kept = home.read_with(cx, |home, _| home.kept().cloned()).expect("a scope change keeps the layout");
-    let needs = kept.blocks.iter().find(|block| block.kind == "needs-cards").expect("needs block");
-    assert_eq!(needs.view, "cards:all", "the scope rides in the view word");
-    home.update(cx, |home, cx| {
-        home.stored.scope = NeedsScope::Selected;
-        home.reread_layout(cx);
-    });
+    let block = |kind: &str, y: u8, view: &str| ipc::BoardBlock { kind: kind.into(), x: 0, y, w: 6, h: 2, view: view.into() };
+    let kept = BoardLayout { blocks: vec![block("needs-cards", 0, "list:all"), block("floor-plan", 2, "picture")] };
+    home.update(cx, |home, cx| home.apply_kept(Some(kept), cx));
     redraw(cx);
-    assert_eq!(home.read_with(cx, |home, _| home.scope()), NeedsScope::All, "read back, the scope is All");
-    assert!(drawn(cx, Role::Group, "Scope of Needs you"), "and the control is in the block's header");
-    // A change after it keeps the scope.
+    assert_eq!(home.read_with(cx, |home, _| home.layout().block(HomeBlockKind::NeedsCards).map(|placed| placed.view)), Some(View::List), "read as its view, on the window's project");
+    assert!(!drawn(cx, Role::Group, "Scope of Needs you"), "the header has no scope control");
     press(cx, Role::Button, "Edit");
     press(cx, Role::Button, "Hide Floor plan");
     kept_after_wait(cx);
     let after = home.read_with(cx, |home, _| home.kept().cloned()).expect("kept");
-    assert_eq!(after.blocks.iter().find(|block| block.kind == "needs-cards").map(|block| block.view.as_str()), Some("cards:all"));
+    assert_eq!(after.blocks.iter().find(|block| block.kind == "needs-cards").map(|block| block.view.as_str()), Some("list"));
 }
 
 #[test]
-fn the_scope_word_is_split_from_the_view_and_a_word_not_known_is_the_default() {
-    let block = |view: &str| ipc::BoardBlock { kind: "needs-cards".into(), x: 0, y: 0, w: 6, h: 2, view: view.into() };
-    let (plain, scope) = split(&BoardLayout { blocks: vec![block("list:all")] });
-    assert_eq!((plain.blocks[0].view.as_str(), scope), ("list", NeedsScope::All));
-    let (plain, scope) = split(&BoardLayout { blocks: vec![block("cards")] });
-    assert_eq!((plain.blocks[0].view.as_str(), scope), ("cards", NeedsScope::Selected), "a layout saved before the scope was kept has the default");
-    let (_, scope) = split(&BoardLayout { blocks: vec![block("cards:everything")] });
-    assert_eq!(scope, NeedsScope::Selected);
-    let joined = join(BoardLayout { blocks: vec![block("cards")] }, NeedsScope::Selected);
-    assert_eq!(joined.blocks[0].view, "cards", "the default is left off");
-    let joined = join(BoardLayout { blocks: vec![block("list")] }, NeedsScope::All);
-    assert_eq!(joined.blocks[0].view, "list:all");
+fn the_old_scope_word_is_taken_off_the_view_and_nothing_else_is() {
+    let block = |kind: &str, view: &str| ipc::BoardBlock { kind: kind.into(), x: 0, y: 0, w: 6, h: 2, view: view.into() };
+    let read = plain(&BoardLayout { blocks: vec![block("needs-cards", "cards:all"), block("needs-cards", "list:selected"), block("needs-cards", "cards"), block("floor-plan", "picture:all")] });
+    let views: Vec<&str> = read.blocks.iter().map(|block| block.view.as_str()).collect();
+    assert_eq!(views, ["cards", "list", "cards", "picture:all"], "only a Needs block's word goes");
 }
 
 // -- the Cockpit -----------------------------------------------------------------------------------------

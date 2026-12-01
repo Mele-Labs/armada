@@ -1256,6 +1256,30 @@ destructive = false
 confirms = false
 notes = "In the Dispatch panel, chooses the repository whose chip carries that number: the first nine of the row, the rail's repository first, then the one the words name, then the ones picked last. Where none is chosen yet it also sends, as a press on the chip does. One row over the digits because the rule is the chip's place in the row. A modifier means this tier, so it works from inside the request. Read by the key's place on the keyboard, since Option changes the character a digit types. Added 15 Oct 2026 with the one Dispatch panel. In the native Bridge the rows are his projects, each once for every repository it holds, then every repository in no project, and the digit picks the row in that order (14 Nov 2026)."
 
+[actions.switch_project]
+kind = "Action"
+tier = "Global"
+verb = "Switch to a project"
+icon = ""
+icon_absent = "by design"
+shortcut = "⌃⌘1–⌃⌘9"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "In the native Bridge, puts the window on the project at that place in the project switcher: his own projects first, then the copies of another Mac's, as the switcher lists them. Each of the first nine rows carries its key at its right edge. A digit with no project at its place does nothing. A modifier means this tier, so it works from inside a field. One row over the digits because the rule is the project's place in the switcher. Added 1 Dec 2026, decided by the owner, when the window lost All: it is always on one project, or on a repository in none where no project holds it."
+
+[actions.open_project_switcher]
+kind = "Action"
+tier = "Global"
+verb = "Open the project switcher"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌃⌘P"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "In the native Bridge, opens the project switcher under the title bar's project with the keys in Find; open already, it puts the keys back in Find. Works from inside a field. Added 1 Dec 2026, decided by the owner, with `switch_project`. No registered glyph means the switcher."
+
 [actions.call_reply]
 kind = "Action"
 tier = "Contextual"

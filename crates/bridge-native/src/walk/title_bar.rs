@@ -88,7 +88,7 @@ pub static STEPS: [Step; 60] = [
     step("Esc shuts the menu and the keys go back to the place", Verb::Key("escape"), "tab", "Jobs"),
     right_on("A right press anywhere else on the bar, here on the Operator, offers Teach under the heading Title bar", "button", "Operator", "menu", "Title bar"),
     step("Esc shuts the menu", Verb::Key("escape"), "button", "Operator"),
-    press_on("The project opens the switcher: All, the projects, those in no project, and on the right the one the window is on", "button", "Project", "region", "Armada"),
+    press_on("The project opens the switcher: the projects with their keys, those in no project, and on the right the one the window is on", "button", "Project", "region", "Armada"),
     step("↓ moves to the next project, and the right side says what it holds", Verb::Key("down"), "region", "Storefront"),
     step("↑ moves back", Verb::Key("up"), "region", "Armada"),
     step("Esc shuts the switcher and the keys go back", Verb::Key("escape"), "button", "Project"),

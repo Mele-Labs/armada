@@ -1,5 +1,5 @@
 //! The blocks of the Cockpit's home: what it draws on its right side while no Job is open. A block is an entity that fills the
-//! box it is given and holds what is its own (the Needs cards' scope); the grid that places them, and Fleet's saved layout
+//! box it is given and holds what is its own (the Needs cards' view); the grid that places them, and Fleet's saved layout
 //! (`ipc::HomeLayout`, whose kinds are the slugs of [`HomeBlockKind`]), are not here.
 
 mod blocks;
@@ -12,7 +12,7 @@ mod wire;
 mod tests;
 
 pub use blocks::HomeBlockKind;
-pub use needs::{NeedCard, NeedsCards, NeedsScope, ScopeChanged};
+pub use needs::{projects_needing, NeedCard, NeedsCards};
 pub use placeholder::PlaceholderBlock;
 pub use screen::{HomeEvent, HomeScreen};
 

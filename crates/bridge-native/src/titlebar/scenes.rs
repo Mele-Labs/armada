@@ -252,7 +252,12 @@ pub fn begin(cx: &mut App) {
     begin_with(rest(), cx);
 }
 
-/// [`begin`] with the window on All, as a live bar opens: the walk of the project filter picks a project itself.
+/// Fleet's id of the project a walk's bar opens on, before the bar is drawn.
+pub fn opening_project(cx: &App) -> Option<String> {
+    cx.try_global::<Opening>().and_then(|opening| opening.0.scoped_project().map(str::to_string))
+}
+
+/// [`begin`] with the window on no project, which only the Operator page's walk still opens on.
 pub fn begin_on_all(cx: &mut App) {
     begin_with(Face { scoped: None, ..rest() }, cx);
 }

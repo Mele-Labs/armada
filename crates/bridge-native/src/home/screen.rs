@@ -1,7 +1,7 @@
 //! The Cockpit's home: the grid of blocks on the Cockpit's right side while no Job is open and the Operator is off. It is the
 //! Dashboard's grid (`crate::grid`) with its own kinds, so Edit, Add block, a header that lifts a block, a corner that resizes
 //! it and the view switch are the Dashboard's, drawn by the same code. What is the home's own is where the layout lives (a
-//! per-user layout on Fleet, `ipc::HomeLayout`), the preset it draws until he has kept one, the Needs block's scope, and the
+//! per-user layout on Fleet, `ipc::HomeLayout`), the preset it draws until he has kept one, and the
 //! slim strip above the grid that holds the Operator's Switch on.
 //!
 //! Fleet keeps the layout whole, so a change is sent whole, after the grid has stood still for [`SAVE_AFTER`]; a read that comes
@@ -17,7 +17,7 @@ use ipc::{BoardBlock, BoardLayout};
 
 use super::layout::{self, HomeLayout, HomePlaced};
 use super::wire;
-use super::{FloorPlan, HomeBlockKind, NeedsCards, NeedsScope, PlaceholderBlock, ScopeChanged};
+use super::{FloorPlan, HomeBlockKind, NeedsCards, PlaceholderBlock};
 use crate::features::FeaturesScreen;
 use crate::fleet::FleetConnection;
 use crate::generated::actions::ActionScope;
@@ -51,12 +51,11 @@ enum Source {
     Mock,
 }
 
-/// The layout as it stands here: what Fleet kept, else the preset, and the scope the Needs block holds.
+/// The layout as it stands here: what Fleet kept, else the preset.
 struct Stored {
     layout: HomeLayout,
     /// He changed it, or Fleet kept one: it is sent as a layout. Until then it is the preset, and a save sends none.
     edited: bool,
-    scope: NeedsScope,
     /// The blocks Fleet kept of kinds this build does not draw, sent back as they came.
     unknown: Vec<BoardBlock>,
     /// Counts the changes, so a save that was on its way when another was made does not clear the new one.
@@ -65,12 +64,12 @@ struct Stored {
 
 impl Stored {
     fn preset(rev: u32) -> Stored {
-        Stored { layout: layout::preset(), edited: false, scope: NeedsScope::default(), unknown: Vec::new(), rev }
+        Stored { layout: layout::preset(), edited: false, unknown: Vec::new(), rev }
     }
 
-    /// What Fleet keeps: the layout with the scope in the Needs block's view word, or none where it is the preset.
+    /// What Fleet keeps: the layout, or none where it is the preset.
     fn to_wire(&self) -> Option<BoardLayout> {
-        self.edited.then(|| layout::join(self.layout.to_wire(&self.unknown), self.scope))
+        self.edited.then(|| self.layout.to_wire(&self.unknown))
     }
 }
 
@@ -145,7 +144,7 @@ impl HomeScreen {
     }
 
     fn new(source: Source, page: Entity<OperatorPageView>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, system: Entity<SystemBlock>, cx: &mut Context<Self>) -> Self {
-        let needs = cx.new(|cx| NeedsCards::new(list.clone(), NeedsScope::default(), cx));
+        let needs = cx.new(|cx| NeedsCards::new(list.clone(), cx));
         let floor = cx.new(|cx| FloorPlan::waiting(features.clone(), list, cx));
         let stats = cx.new(|_| PlaceholderBlock::headless(HomeBlockKind::SystemStats));
         let keys = page.read(cx).focus.clone();
@@ -164,10 +163,8 @@ impl HomeScreen {
                 }
                 SystemEvent::Held { id, words } => crate::toasts::dispatch_held(id, words, cx),
             }),
-            // The scope he picked on the Needs block is kept with the layout.
-            cx.subscribe(&needs, |this, _, scope: &ScopeChanged, cx| this.scope_picked(scope.0, cx)),
         ];
-        // The title bar's project pick moves the System overview and the Needs scope.
+        // The title bar's project pick moves the System overview.
         if let Some(bar) = crate::titlebar::live(cx) {
             subs.push(cx.observe(&bar, |this, _, cx| this.follow_project(cx)));
         }
@@ -199,7 +196,6 @@ impl HomeScreen {
             reading: None,
             _subs: subs,
         };
-        this.needs.update(cx, |needs, cx| needs.set_hosted(true, cx));
         this.follow_project(cx);
         this.sync_blocks(cx);
         if up {
@@ -327,9 +323,8 @@ impl HomeScreen {
         let rev = self.stored.rev;
         self.stored = match kept {
             Some(kept) => {
-                let (plain, scope) = layout::split(&kept);
-                let (layout, unknown) = HomeLayout::from_wire(&plain);
-                Stored { layout, edited: true, scope, unknown, rev }
+                let (layout, unknown) = HomeLayout::from_wire(&layout::plain(&kept));
+                Stored { layout, edited: true, unknown, rev }
             }
             None => Stored::preset(rev),
         };
@@ -337,14 +332,10 @@ impl HomeScreen {
         cx.notify();
     }
 
-    /// Put what the layout says into the blocks that hold it: the Needs block's view and scope.
+    /// Put what the layout says into the blocks that hold it: the Needs block's view.
     fn sync_blocks(&mut self, cx: &mut Context<Self>) {
         let view = self.stored.layout.block(HomeBlockKind::NeedsCards).map_or(View::Cards, |placed| placed.view);
-        let scope = self.stored.scope;
-        self.needs.update(cx, |needs, cx| {
-            needs.set_view(view, cx);
-            needs.set_scope(scope, cx);
-        });
+        self.needs.update(cx, |needs, cx| needs.set_view(view, cx));
         let view = self.stored.layout.block(HomeBlockKind::SystemOverview).map_or(View::Graph, |placed| placed.view);
         self.system.update(cx, |system, _| system.set_view(view));
     }
@@ -352,11 +343,6 @@ impl HomeScreen {
     /// The layout as it stands: what Fleet kept, else the preset.
     pub fn layout(&self) -> &HomeLayout {
         &self.stored.layout
-    }
-
-    /// The scope the Needs block holds.
-    pub fn scope(&self) -> NeedsScope {
-        self.stored.scope
     }
 
     /// Whether he has kept a layout, or changed this one: false while the preset is what is drawn.
@@ -371,13 +357,6 @@ impl HomeScreen {
         if self.stored.layout != before {
             self.changed(cx);
             self.sync_blocks(cx);
-        }
-    }
-
-    fn scope_picked(&mut self, scope: NeedsScope, cx: &mut Context<Self>) {
-        if scope != self.stored.scope {
-            self.stored.scope = scope;
-            self.changed(cx);
         }
     }
 
@@ -619,7 +598,7 @@ impl HomeScreen {
 
     // ---- drawn: a block --------------------------------------------------------------------
 
-    /// What a block shows in its box. The scope control of the Needs block is not here but in the header.
+    /// What a block shows in its box.
     fn body(&self, kind: HomeBlockKind) -> AnyElement {
         match kind {
             HomeBlockKind::NeedsCards => self.needs.clone().into_any_element(),
@@ -637,7 +616,6 @@ impl HomeScreen {
         let switch = (views.len() > 1).then(|| {
             chrome::view_switch(slug, title, views, placed.view, look, |view| -> Pressed { Box::new(cx.listener(move |this, _, _, cx| this.edit_layout(|layout| layout.set_view(kind, view), cx))) })
         });
-        let scope = (kind == HomeBlockKind::NeedsCards).then(|| self.needs.update(cx, |needs, cx| needs.scope_control(look, cx)));
         let editing = self.edit;
         let hide = editing.then(|| chrome::hide_button(slug, title, look, cx.listener(move |this, _, window, cx| this.hide_block(kind, window, cx))));
         let header = chrome::head(slug, hue, look)
@@ -645,7 +623,6 @@ impl HomeScreen {
             .child(chrome::mark(kind.mark(), hue, look))
             .child(chrome::title_text(title, look))
             .child(div().flex_1())
-            .children(scope)
             .children(switch)
             .children(hide);
         let header = if editing { labelled(header, Role::Group, format!("Move {}", title)).into_any_element() } else { header.into_any_element() };
