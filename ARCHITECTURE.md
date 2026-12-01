@@ -87,12 +87,21 @@ flowchart TD
     adapters --> checks
     adapters --> ipc
     fleet --> cm
+    fleet --> subs["fleet-retro, fleet-logbook,<br/>fleet-system-map"]
+    fleet --> ctx
+    subs --> ctx["fleet-context"]
+    ctx --> store
+    ctx --> api
     cm["<b>core-model</b><br/><i>no dependencies</i>"]
     at["<b>adapter-traits</b><br/><i>no dependencies</i>"]
 
     style cm stroke-width:3px
     style at stroke-width:3px
 ```
+
+**A Fleet subsystem that leaves `fleet` takes a `fleet_context::Context`**: the store, the clock
+and the run id, which it shares with Fleet. What else it needs of Fleet arrives per call, and
+what reaches a subsystem still in `fleet` stays there as glue. armada-b6yr.3.
 
 **The binary's three edges past `fleet` are the three verbs that need no
 daemon.** `armada check` and `armada run` resolve a name against `config`'s
