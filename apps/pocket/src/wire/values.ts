@@ -117,6 +117,11 @@ export type ResolvedValues = {
    */
   agent_starts?: ResolvedValue;
   /**
+   * How many of the Jobs a Job started run at once: the number as text. Absent from what a Job froze, and
+   * before the key existed.
+   */
+  jobs_at_once?: ResolvedValue;
+  /**
    * `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
    * Job froze before the key existed.
    */

@@ -69,9 +69,16 @@ pub struct StartedJob {
     /// hold. Empty for a Job that waits on one, and once it has started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_waits: Vec<SessionWait>,
+    /// It waits on no Job, and no place is free below its parent for it: it begins by itself when one frees.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub queued_for_place: bool,
     /// Present once it ended.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<StartedResult>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 impl StartedJob {
@@ -93,6 +100,7 @@ impl StartedJob {
             waiting_for: record.waiting_for.clone(),
             waits: record.waits.clone(),
             also_waits: record.also_waits.clone(),
+            queued_for_place: record.queued_for_place,
             result: ended.then(|| StartedResult {
                 end_reason: record.end_reason.clone(),
                 summary: said.or_else(|| record.done_summary.clone()),
