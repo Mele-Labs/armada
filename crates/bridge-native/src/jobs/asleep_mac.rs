@@ -205,8 +205,15 @@ mod tests {
                 Line::Group(head) => format!("project {}", head.name),
                 Line::Job(row) => format!("job {}", row.id),
                 Line::Asleep(shelf) => format!("asleep {} {}", shelf.mac, if shelf.open { "open" } else { "shut" }),
+                Line::Card(card) => format!("card {:?}", card.kind),
             })
             .collect()
+    }
+
+    /// The lines above the Done card, which stands at the very foot, after every Mac's fold.
+    fn above_the_cards(drawn: &[String]) -> &[String] {
+        let card = drawn.iter().position(|line| line.starts_with("card ")).unwrap_or(drawn.len());
+        &drawn[..card]
     }
 
     #[test]
@@ -215,12 +222,13 @@ mod tests {
         let lines = lines_shelving(&all, &[], Scope::Active, "", &[], &Names::default(), None, &air_asleep());
         let drawn = laid_out(&lines);
         let fold = drawn.iter().position(|line| line.starts_with("asleep ")).expect("a fold for Air");
+        let foot = above_the_cards(&drawn).len();
         assert_eq!(drawn.iter().filter(|line| line.starts_with("asleep ")).count(), 1, "one fold for the Mac");
         assert!(drawn[..fold].iter().all(|line| !on_air.iter().any(|id| *line == format!("job {id}"))), "none of them stays in a group: {drawn:?}");
-        let under: Vec<&str> = drawn[fold + 1..].iter().map(String::as_str).collect();
+        let under: Vec<&str> = drawn[fold + 1..foot].iter().map(String::as_str).collect();
         assert_eq!(under.len(), on_air.len(), "{drawn:?}");
         assert!(on_air.iter().all(|id| under.contains(&format!("job {id}").as_str())));
-        assert!(lines[fold + 1..].iter().all(|line| matches!(line, Line::Job(row) if row.asleep)), "marked asleep, with no heading between");
+        assert!(lines[fold + 1..foot].iter().all(|line| matches!(line, Line::Job(row) if row.asleep)), "marked asleep, with no heading between");
         assert!(lines[..fold].iter().all(|line| !matches!(line, Line::Job(row) if row.asleep)));
     }
 
@@ -231,8 +239,9 @@ mod tests {
             let lines = lines_shelving(&all, &[], Scope::Active, "", &[], &Names::default(), None, &air_why(why));
             let drawn = laid_out(&lines);
             let fold = drawn.iter().position(|line| line.starts_with("asleep ")).expect("a fold for Air");
-            assert_eq!(drawn.len() - fold - 1, on_air.len(), "{drawn:?}");
-            assert!(lines[fold + 1..].iter().all(|line| matches!(line, Line::Job(row) if row.asleep)));
+            let foot = above_the_cards(&drawn).len();
+            assert_eq!(foot - fold - 1, on_air.len(), "{drawn:?}");
+            assert!(lines[fold + 1..foot].iter().all(|line| matches!(line, Line::Job(row) if row.asleep)));
             assert_eq!(why.said(), said);
         }
         let older = ipc::Mac { id: "air".into(), name: "Air".into(), link: Some(ipc::MacLink::OlderBuild), why: Some("Air runs an older build.".into()), ..Default::default() };
@@ -248,12 +257,12 @@ mod tests {
         let (all, _, on_air) = with_three_on_air();
         let lines = lines_shelving(&all, &[], Scope::Active, "", &[], &Names::default(), None, &air_asleep());
         let shut = laid_out(&shelve_open(lines.clone(), &BTreeSet::new()));
-        assert_eq!(shut.last().map(String::as_str), Some("asleep air shut"));
+        assert_eq!(above_the_cards(&shut).last().map(String::as_str), Some("asleep air shut"));
         assert!(!shut.iter().any(|line| on_air.iter().any(|id| *line == format!("job {id}"))), "folded away: {shut:?}");
         let open: BTreeSet<String> = ["air".to_string()].into();
         let opened = laid_out(&shelve_open(lines, &open));
         let fold = opened.iter().position(|line| line == "asleep air open").expect("open");
-        assert_eq!(opened.len() - fold - 1, on_air.len());
+        assert_eq!(above_the_cards(&opened).len() - fold - 1, on_air.len());
     }
 
     #[test]
@@ -291,11 +300,14 @@ mod tests {
         cx.update(|cx| crate::pairing::hold(crate::pairing::mock_macs(true), cx));
         let list = cx.update(|cx| cx.new(|cx| JobsList::mock(&all, cx)));
         let shown = |list: &Entity<JobsList>, cx: &mut gpui::TestAppContext| list.read_with(cx, |list, _| laid_out(&list.lines));
-        assert_eq!(shown(&list, cx).last().map(String::as_str), Some("asleep air shut"), "folded by default, the Jobs out of sight");
-        // ↓ to the foot lands on the fold, which the keys carry by its own id.
+        assert_eq!(above_the_cards(&shown(&list, cx)).last().map(String::as_str), Some("asleep air shut"), "folded by default, the Jobs out of sight");
+        // ↓ to the fold lands on it, which the keys carry by its own id.
         list.update(cx, |list, cx| {
             while let Some((_, id)) = list.next_row(1) {
                 list.focused = Some(id);
+                if list.focused_shelf().is_some() {
+                    break;
+                }
             }
             assert_eq!(list.focused_shelf().map(|(mac, open)| (mac.to_string(), open)), Some(("air".to_string(), false)));
             // → unfolds it.
@@ -305,7 +317,7 @@ mod tests {
         assert_eq!(opened.iter().filter(|line| on_air.iter().any(|id| **line == format!("job {id}"))).count(), on_air.len());
         // ← folds it again, and the keys stay on the fold.
         list.update(cx, |list, cx| list.fold_focused(true, cx));
-        assert_eq!(shown(&list, cx).last().map(String::as_str), Some("asleep air shut"));
+        assert_eq!(above_the_cards(&shown(&list, cx)).last().map(String::as_str), Some("asleep air shut"));
         list.update(cx, |list, cx| list.fold_focused(false, cx));
         // The Mac wakes: its Jobs are back in their groups and the fold is gone.
         cx.update(|cx| crate::pairing::scene("air-awake", cx).expect("a scene"));

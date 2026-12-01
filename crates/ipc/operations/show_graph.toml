@@ -1,5 +1,5 @@
 [operations.show_graph]
-ask_tool = "none"
+ask_tool = "graph"
 kind = "command"
 transport = "HTTP"
 agent_access = "Yes"
@@ -21,7 +21,7 @@ notes = """
 
 **Kept in the store per Job**, `job_graphs` and `job_graph_rows`, so a restart keeps the graphs, the rows and when each recipe last ran. The call's row in the thread names the id (`show_graph <id>`), which is the thread's `graph` item (`ThreadGraph`).
 
-`agent_access` is `Yes`: the Job is the one reading the numbers. `ask_tool` is `none`: a person asks for a graph in words, and the message box's list holds no graph tool yet.
+`agent_access` is `Yes`: the Job is the one reading the numbers. `ask_tool` is `graph`: a person asks for one from the message box's list.
 
 `docs/practices/protocol/a-job-shows-a-live-graph.md`.
 """

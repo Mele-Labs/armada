@@ -46,6 +46,8 @@ pub enum Wire {
 pub(crate) enum Ask {
     Get(String),
     Post(String, String),
+    /// A POST to a route that answers only once its work is done, waiting this long for it.
+    PostWaiting(String, String, std::time::Duration),
     Put(String, String),
     Delete(String),
 }
@@ -56,6 +58,7 @@ pub(crate) fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask,
         let (status, bytes) = match ask {
             Ask::Get(path) => runtime.block_on(crate::transport::get(port, &path)),
             Ask::Post(path, body) => runtime.block_on(crate::transport::post(port, &path, body)),
+            Ask::PostWaiting(path, body, patience) => runtime.block_on(crate::transport::post_waiting(port, &path, body, patience)),
             Ask::Put(path, body) => runtime.block_on(crate::transport::put(port, &path, body)),
             Ask::Delete(path) => runtime.block_on(crate::transport::delete(port, &path)),
         }

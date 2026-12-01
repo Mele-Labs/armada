@@ -67,8 +67,10 @@ impl Offer {
             self.held.scroll.scroll_to_top_of_item(0);
             return;
         }
-        let headings = self.rows.iter().take(self.current + 1).filter(|row| row.group.is_some()).count();
-        let search = if self.within.is_some() { 2 } else { 0 };
+        // The tools draw their heading and search above the rows at either level, and no row's own heading under them.
+        let searched = super::ask_tools::is_tools(self.label);
+        let headings = if searched { 0 } else { self.rows.iter().take(self.current + 1).filter(|row| row.group.is_some()).count() };
+        let search = if searched { 2 } else { 0 };
         self.held.scroll.scroll_to_item(self.current + headings + search);
     }
 }
@@ -665,13 +667,14 @@ pub(crate) fn offer_list_at(
             .child(text.to_uppercase())
             .into_any_element()
     };
-    // API Client's items: the heading over a search that takes the keys, and each row's method in front of its name.
-    if offer.within.is_some() {
+    // The tools, and API Client's items: the heading over a search that takes the keys, and each item's method in front of its name.
+    let searched = super::ask_tools::is_tools(offer.label);
+    if searched {
         rows.push(heading(offer.label));
         rows.push(super::ask_tools::search(look, &offer.query));
     }
     for (at, row) in offer.rows.iter().enumerate() {
-        if let Some(group) = row.group {
+        if let Some(group) = row.group.filter(|_| !searched) {
             rows.push(heading(group));
         }
         let method = offer.within.as_ref().and_then(|within| within.method_of(&row.pick));

@@ -3,7 +3,8 @@
 //! the line that tells the agent which tool to call; his words stay as typed.
 //!
 //! The list is the box's own offer list, so ↑ and ↓ move, Enter and Tab pick, and Esc puts it away with the keys still in
-//! the box. → on API Client's row opens its own items in the same list (`requests.rs`), and ← with nothing searched goes back.
+//! the box. Letters typed while it is open go into its search, not the box, and narrow it to the tools they name. → on API
+//! Client's row opens its own items in the same list (`requests.rs`), and ← with nothing searched goes back.
 
 mod requests;
 
@@ -30,7 +31,7 @@ pub(crate) const API_CLIENT: &str = "api-client";
 const NEW_REQUEST: &str = "New request";
 
 /// Whether `label` is the tools list at either level.
-fn is_tools(label: &str) -> bool {
+pub(super) fn is_tools(label: &str) -> bool {
     label == ASK_FOR || label == ASK_FOR_API_CLIENT
 }
 
@@ -78,6 +79,22 @@ pub(crate) fn rows() -> Vec<Row> {
         .collect()
 }
 
+/// The tools `query` names, whatever the capitals: those whose names start with it, then those whose names hold it, then
+/// those whose words do, each in the list's order. All of them, the heading over the first, where nothing is searched.
+pub(crate) fn rows_for(query: &str) -> Vec<Row> {
+    let all = rows();
+    let lowered = query.trim().to_lowercase();
+    if lowered.is_empty() {
+        return all;
+    }
+    let name = |row: &Row| row.name.to_lowercase();
+    let mut found: Vec<Row> = all.iter().filter(|row| name(row).starts_with(&lowered)).cloned().collect();
+    found.extend(all.iter().filter(|row| !name(row).starts_with(&lowered) && name(row).contains(&lowered)).cloned());
+    found.extend(all.iter().filter(|row| !name(row).contains(&lowered) && row.says.to_lowercase().contains(&lowered)).cloned());
+    found.iter_mut().for_each(|row| row.group = None);
+    found
+}
+
 impl JobView {
     /// Open the tools over the box, the first marked, and put the keys in the box so the list takes them. Shut where it is
     /// open, so the button and its key open and shut it.
@@ -115,8 +132,13 @@ impl JobView {
                 offer.query.pop();
                 Self::search_narrowed(offer);
             }
+            // A letter of the search taken back; with nothing searched, Backspace is the box's.
+            ("backspace", false) if !offer.query.is_empty() => {
+                offer.query.pop();
+                Self::search_narrowed(offer);
+            }
             // With nothing left to pick, Enter and Tab leave the list as it is.
-            ("enter" | "tab", true) if offer.rows.is_empty() => {}
+            ("enter" | "tab", _) if offer.rows.is_empty() => {}
             _ => return false,
         }
         cx.notify();
@@ -135,9 +157,9 @@ impl JobView {
         true
     }
 
-    /// A letter typed while API Client's items are open goes into the search, not the box. True where taken.
+    /// A letter typed while the tools list is open, at either level, goes into its search, not the box. True where taken.
     pub(super) fn tools_typed(&mut self, keys: &Keystroke, cx: &mut Context<Self>) -> bool {
-        let Some(offer) = self.composer.offer.as_mut().filter(|offer| offer.within.is_some()) else { return false };
+        let Some(offer) = self.composer.offer.as_mut().filter(|offer| is_tools(offer.label)) else { return false };
         let Some(typed) = keys.key_char.as_deref().filter(|typed| !keys.modifiers.control && !keys.modifiers.platform && !typed.chars().any(char::is_control)) else {
             return false;
         };
@@ -147,10 +169,12 @@ impl JobView {
         true
     }
 
-    /// The items the search names, the first marked.
+    /// The tools or items the search names, the first marked.
     fn search_narrowed(offer: &mut Offer) {
-        let Some(within) = offer.within.as_ref() else { return };
-        offer.rows = within.rows(&offer.query);
+        offer.rows = match offer.within.as_ref() {
+            Some(within) => within.rows(&offer.query),
+            None => rows_for(&offer.query),
+        };
         offer.current = 0;
         offer.keep_marked_in_view();
     }
@@ -238,16 +262,16 @@ mod tests {
     fn the_tools_are_listed_in_their_order_under_one_heading() {
         let rows = rows();
         let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
-        assert_eq!(names, ["Sketch", "Prototype", "Diagram", "Takes", "Document", "Browser", "Terminal", "Features", "API Client"]);
-        assert_eq!(rows.iter().map(|row| row.group).collect::<Vec<_>>(), [Some("Ask the agent for"), None, None, None, None, None, None, None, None]);
-        assert_eq!(rows[3].says, "options side by side; you pick one");
-        assert_eq!(rows[3].pick, Pick::Tag { kind: TagKind::Tool, id: "takes".into(), title: "Takes".into(), url: None });
+        assert_eq!(names, ["Sketch", "Prototype", "Diagram", "Graph", "Takes", "Document", "Browser", "Terminal", "Features", "API Client"]);
+        assert_eq!(rows.iter().map(|row| row.group).collect::<Vec<_>>(), [Some("Ask the agent for"), None, None, None, None, None, None, None, None, None]);
+        assert_eq!(rows[4].says, "options side by side; you pick one");
+        assert_eq!(rows[4].pick, Pick::Tag { kind: TagKind::Tool, id: "takes".into(), title: "Takes".into(), url: None });
     }
 
     #[test]
     fn each_tool_has_a_hue_and_a_glyph_no_other_tool_has() {
         let glyphs: Vec<&str> = ask_tools().iter().map(|tool| tool.glyph).collect();
-        assert_eq!(glyphs, ["layout-template", "app-window", "chart-network", "columns-2", "file-text", "globe", "monitor-play", "blocks", "arrow-right-left"]);
+        assert_eq!(glyphs, ["layout-template", "app-window", "chart-network", "chart-line", "columns-2", "file-text", "globe", "monitor-play", "blocks", "arrow-right-left"]);
         let hues: std::collections::BTreeSet<&str> = ask_tools().iter().map(|tool| tool.hue).collect();
         assert_eq!(hues.len(), ask_tools().len(), "no two tools share a hue");
         assert!(hues.iter().all(|hue| hue.starts_with("--ask-")), "every hue is an ask tool's own, none a status's");
@@ -374,6 +398,47 @@ mod tests {
         assert_eq!((label, within, query.as_str(), names.len()), (ASK_FOR_API_CLIENT, true, "", 4), "an empty search lists every item again");
     }
 
+    #[test]
+    fn a_search_lists_the_tools_whose_names_start_with_it_then_those_that_hold_it_then_those_whose_words_do() {
+        let names = |query: &str| rows_for(query).into_iter().map(|row| row.name).collect::<Vec<_>>();
+        assert_eq!(names("GR"), ["Graph", "Diagram"], "a name that starts with it, then one that holds it, whatever the capitals");
+        assert_eq!(names("chart"), ["Graph"], "its words name it");
+        assert_eq!(names("zz"), Vec::<String>::new());
+        assert_eq!(names(" "), rows().into_iter().map(|row| row.name).collect::<Vec<_>>(), "nothing searched lists every tool");
+        assert!(rows_for("gr").iter().all(|row| row.group.is_none()), "the search sits under the heading, so no row carries it");
+    }
+
+    #[gpui::test]
+    fn letters_typed_in_the_tools_list_narrow_it_and_enter_picks_the_first_tool_they_name(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        open_list(&view, cx);
+        assert!(type_in(&view, "g", cx), "the list takes the letter, not the box");
+        assert!(type_in(&view, "r", cx));
+        let (label, within, query, names) = level(&view, cx);
+        assert_eq!((label, within, query.as_str()), (ASK_FOR, false, "gr"));
+        assert_eq!(names, ["Graph", "Diagram"]);
+        assert!(key(&view, "backspace", cx), "Backspace takes back a letter of the search");
+        assert_eq!(level(&view, cx).2, "g");
+        type_in(&view, "r", cx);
+        assert!(key(&view, "enter", cx));
+        assert_eq!(chips(&view, cx), [ipc::SessionTag { kind: TagKind::Tool, id: "graph".into(), title: "Graph".into(), url: None }]);
+        assert!(view.read_with(cx, |view, _| view.composer.offer.is_none()), "picking puts the list away");
+    }
+
+    #[gpui::test]
+    fn a_search_that_names_no_tool_leaves_enter_with_nothing_to_pick_and_backspace_on_an_empty_search_is_the_boxs(cx: &mut TestAppContext) {
+        let (view, cx) = open(cx);
+        open_list(&view, cx);
+        type_in(&view, "z", cx);
+        assert!(level(&view, cx).3.is_empty());
+        assert!(key(&view, "enter", cx), "Enter is taken");
+        assert!(chips(&view, cx).is_empty(), "and picks nothing");
+        assert!(view.read_with(cx, |view, _| view.composer.offer.is_some()), "the list stays open");
+        key(&view, "backspace", cx);
+        assert_eq!(level(&view, cx).3.len(), rows().len(), "an empty search lists every tool again");
+        assert!(!key(&view, "backspace", cx), "with nothing searched, Backspace goes to the box");
+    }
+
     #[gpui::test]
     fn the_search_in_the_items_finds_new_request_by_its_words(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
@@ -418,7 +483,7 @@ mod tests {
     fn a_press_on_the_api_client_row_opens_its_items_and_a_press_on_another_row_picks_it(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
         open_list(&view, cx);
-        // The list holds eight rows under a heading and scrolls, so a row is pressed where it shows: marked, it is scrolled into view.
+        // The list holds its rows under a heading and a search, and scrolls, so a row is pressed where it shows: marked, it is scrolled into view.
         let at = |view: &Entity<JobView>, cx: &mut VisualTestContext, name: &str| {
             view.update(cx, |view, _| {
                 let offer = view.composer.offer.as_mut().expect("a list");
