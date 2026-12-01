@@ -9,6 +9,7 @@ The four threads were dropped on 28 Nov: with them the compile ran the 16 GB run
 What did not, on 6 Nov: splitting `fleet`, measured as a prototype that took 13 s off a shard's 265 s compile (*Splitting fleet*).
 On a developer Mac on 30 Nov, a cold `fleet` test harness compile peaked at 13.3 to 19 GB whatever the profile or thread count, and at 6.3 GB after a one-line edit (*Memory on a developer Mac*).
 On 1 Dec, moving retro, the Logbook and the system map into crates of their own took `fleet`'s library from 4.87 to 4.66 GB, and each new crate compiles under 0.3 GB (*Fleet's subsystems in crates of their own*).
+On the runner every `fleet` compile now peaks under 4 GB, and each has a budget of its peak plus 25% that fails `ci` (*The memory budget*).
 
 Measured on 5 Nov 2026 on a 4-core, 16 GB `ubuntu-latest` runner, run 42111453908, from a branch that was never merged.
 The job was named `test` so rust-cache restored `main`'s own entry, `ci1-test-test-Linux-x64-0fb4cc59-4b1d9d8e`, as a queue shard does.
@@ -321,6 +322,45 @@ The load average was 3 to 5; nothing waited for quiet.
 |---|---|---|
 | `fleet` library | 4.65 GB, 35 s; 4.61 GB, 34 s | 4.49 GB, 33 s; 4.51 GB, 33 s |
 | `fleet-feature-library` | — | 0.29 to 0.30 GB over four builds, 1 to 2 s |
+
+## The memory budget
+
+**On the runner every `fleet` compile now peaks under 4 GB resident, and the native Bridge's test harness at 8.2 GB footprint, so each takes a budget of its own figure plus 25%.**
+A shard had 5.9 to 6.1 GB free at least and used no swap, where on 28 Nov it had 1.3 to 1.8 GB (*Memory*).
+The largest compiles are `armada`'s library and `fleet`'s, at 3.85 and 3.84 GB, and `fleet-router` at 3.57 GB.
+Every `fleet` test program peaks at 1.9 to 2.5 GB on the runner, against 0.8 to 1.6 GB footprint on a Mac: they map `fleet`'s metadata, which resident memory counts and the footprint does not (*Fleet's tests out of its library*).
+
+Measured on 1 Dec 2026 by a dispatch of the workflow, run 46598667350, on `a1b1926648`: `main` at `ccc69d683a` with armada-b6yr.3's fourth part and this change merged.
+The four `test` shards ran on 4-core, 16 GB `ubuntu-latest` runners with the shards' settings, one rustc thread, no debug info and no incremental; `native` ran on `macos-15`.
+`.github/ci/rustc-peak.sh` timed every compile of Armada's own crates with `/usr/bin/time`, `%M` on Linux and `-l` on the Mac, and the *Memory budget* step printed each unit's peak.
+Every shard compiles the same units, so each has four readings; they differ by at most 0.21 GB.
+
+| Peak on the runner, of four shards | Least | Most | Budget |
+|---|---|---|---|
+| `armada` library | 3.67 GB | 3.85 GB | 4.82 GB |
+| `fleet` library | 3.63 GB | 3.84 GB | 4.80 GB |
+| `fleet-router` | 3.47 GB | 3.57 GB | 4.47 GB |
+| `fleet` under `cfg(test)`, its inline tests | 3.00 GB | 3.09 GB | 3.87 GB |
+| `fleet` test programs: `project`, `fleet`, `operator`, `job`, `workflow` | 2.22 GB | 2.50 GB | 2.79 to 3.13 GB |
+| `fleet` test programs: `session`, `feature`, `pull` | 1.86 GB | 1.93 GB | 2.34 to 2.42 GB |
+| `fleet-support` | 0.86 GB | 0.87 GB | 1.09 GB |
+| Each `fleet-*` crate armada-b6yr.3 made, library, inline tests and test programs | 0.31 GB | 0.49 GB | 0.39 to 0.62 GB |
+
+`.github/ci/memory-budgets.toml` holds every unit's budget with its figure beside it.
+`ci-test-compile-budget.log` beside this holds every unit's least and most peak of the four shards, the `native` job's lines and the Mac's.
+
+**The native Bridge, 321,000 lines in one binary crate, peaks at 8.0 GB as its app and 10.6 GB as its test harness on a Mac.**
+On the `macos-15` runner the harness peaked at 8.16 GB footprint, compiling and running its tests in 8 minutes, and takes a budget of 10.20 GB.
+CI never compiles the app on its own (`docs/practices/ci.md`, *The native Bridge compiles once*), so its binary has no budget; the harness holds the app's code and its tests.
+The Mac reads the harness higher than the runner; the Mac's rustc is 1.98.1 and the runner's 1.100.1, and the two were not compared further.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, by the method of *Memory on a developer Mac*: one `cargo` build at a time, cold (the crate's incremental folder removed, `src/main.rs` touched), every dependency warm, at `6d8d27434a`.
+The load average was 3 to 5; nothing waited for quiet.
+
+| Native Bridge, cold, owner's Mac | Peak footprint | Peak resident | Seconds |
+|---|---|---|---|
+| App binary, `cargo build` | 7.98 GB; 7.93 GB | 8.39 GB; 8.34 GB | 66; 66 |
+| Test harness, `cargo test --no-run` | 10.57 GB; 10.58 GB | 10.98 GB; 10.99 GB | 85; 85 |
 
 ## What was not measured
 

@@ -15,7 +15,7 @@ import tomllib
 
 
 def read_peaks(text, platform):
-    """The highest peak, in MB, of each unit in the log."""
+    """The highest peak, in GB of 10^9 bytes as the spike reads them, of each unit in the log."""
     peaks = {}
     for line in text.splitlines():
         parts = line.split("\t")
@@ -24,19 +24,19 @@ def read_peaks(text, platform):
         unit, rss = parts[0], int(parts[1])
         footprint = parts[2].strip() if len(parts) > 2 else ""
         kb = int(footprint) if platform == "macos" and footprint.isdigit() else rss
-        peaks[unit] = max(peaks.get(unit, 0), kb // 1024)
+        peaks[unit] = max(peaks.get(unit, 0), kb * 1024 / 1e9)
     return peaks
 
 
 def judge(peaks, budgets):
-    """Rows of (unit, peak MB, budget MB or None), largest first, and the units over."""
+    """Rows of (unit, peak GB, budget GB or None), largest first, and the units over."""
     rows = sorted(((u, p, budgets.get(u)) for u, p in peaks.items()), key=lambda r: -r[1])
     over = [r for r in rows if r[2] is not None and r[1] > r[2]]
     return rows, over
 
 
-def gb(mb):
-    return f"{mb / 1024:.2f} GB"
+def gb(value):
+    return f"{value:.2f} GB"
 
 
 def report(rows, over, platform):
@@ -58,8 +58,10 @@ def main(argv):
     except FileNotFoundError:
         text = ""
     rows, over = judge(read_peaks(text, platform), budgets)
+    resident = read_peaks(text, "linux")
     for unit, peak, budget in rows:
-        print(f"PEAK {unit}: {gb(peak)}, budget {gb(budget) if budget is not None else 'none'}")
+        also = f" (resident {gb(resident[unit])})" if platform == "macos" else ""
+        print(f"PEAK {unit}: {gb(peak)}{also}, budget {gb(budget) if budget is not None else 'none'}")
     if not rows:
         print("PEAK none: this job compiled none of Armada's own crates")
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
