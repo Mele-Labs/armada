@@ -7,7 +7,6 @@
 //! something, which is enough for a caller that only needs *an* event.
 
 use std::collections::BTreeMap;
-use std::convert::Infallible;
 
 use adapter_traits::{AgentHarness, DroneEvent, Reach, Speaker, ToolUse};
 
@@ -44,8 +43,6 @@ impl FakeHarness {
 }
 
 impl AgentHarness for FakeHarness {
-    type Error = Infallible;
-
     fn read(&self, line: &str) -> Vec<DroneEvent> {
         match self.scripted.get(line) {
             Some(events) => events.clone(),
