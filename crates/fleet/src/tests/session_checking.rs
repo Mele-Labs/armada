@@ -85,7 +85,7 @@ async fn a_session_check_row_carries_what_the_run_was_narrowed_to() {
     assert_eq!(target_of(plain), None);
 }
 
-async fn a_running_check(fleet: &Arc<Fleet<testkit::FakeHarness, testkit::FakeVcs, FakeWorkProduct>>, root: &str) -> (String, u64) {
+async fn a_running_check(fleet: &Arc<Fleet>, root: &str) -> (String, u64) {
     let slot = leased(root, 2, "fleet/topic", By::Job("s1"));
     fleet
         .report_session(SessionReport {
@@ -294,7 +294,7 @@ async fn an_ended_session_check_keeps_its_tree_queue_wait_and_cpu_time() {
 }
 
 /// How a run ended and why it compiled, for the run's row in the store.
-async fn explained(fleet: &Arc<Fleet<testkit::FakeHarness, testkit::FakeVcs, FakeWorkProduct>>, run: u64) -> store::KeptSessionCheck {
+async fn explained(fleet: &Arc<Fleet>, run: u64) -> store::KeptSessionCheck {
     fleet.store().lock().await.session_check(run as i64).expect("reads").expect("kept")
 }
 

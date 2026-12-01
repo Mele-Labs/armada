@@ -183,16 +183,7 @@ fn trimmed(names: &[String]) -> Vec<String> {
     kept
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep his words as a rule of `project`'s catalog, about what the act named: the rule's id, `None` where he gave no words.
     pub(super) fn rule_kept(&self, store: &mut Store, project: &str, why: Option<&str>, made_by: CatalogRuleAct, about: About) -> Result<Option<String>, WriteError> {
         let Some(text) = said(why) else { return Ok(None) };

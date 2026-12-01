@@ -171,16 +171,7 @@ pub(crate) fn clashed_with(root: &Path, earlier: &[Entry], files: &[String]) -> 
     earlier.iter().find(|one| adapters::onto_base::files_changed(root, MAIN, &one.tip).iter().any(|file| files.contains(file))).cloned()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The offers held from other Macs. **Every linked Mac counts**, asleep or on another build: a wire that
     /// differs does not stop a branch building here. An offer this Mac's check failed, or whose tip origin lacks, is
     /// a row as it stands and is named in `left_out`; only a ready one is in the file.

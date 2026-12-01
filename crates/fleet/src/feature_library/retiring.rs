@@ -14,16 +14,7 @@ use crate::daemon::Fleet;
 /// A feature the librarian has not proposed for Retire.
 const NOT_PROPOSED: &str = "fleet.retire_not_proposed";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_retire`. **Nothing is kept on a refusal.**
     pub(super) async fn retire_answered(&self, caller: Option<api::Caller>, answer: AnswerRetire) -> Result<RetireAnswered, Refusal> {
         self.owner_or_operator_called(caller)?;

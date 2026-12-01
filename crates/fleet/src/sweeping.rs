@@ -176,16 +176,7 @@ fn keep_sweeping<F: Future<Output = ()> + Send>(
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Sweep every served repository, as the module says. **The floor, the interval and the trim's age and ceiling
     /// are read live**, each look, from settings.json as Fleet holds it, so a save applies within a minute.
     pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + 'static) -> JoinHandle<()> {

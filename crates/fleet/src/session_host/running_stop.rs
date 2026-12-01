@@ -17,16 +17,7 @@ const RUNNING_UNKNOWN: &str = "fleet.running_unknown";
 const RUNNING_UNHEARD: &str = "fleet.running_unheard";
 const RUNNING_READ_FAILED: &str = "fleet.running_read_failed";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `stop_running`: the command's process and what it started ended where Fleet finds them, else
     /// the agent asked to stop the task. Refused for an id the record's `running` does not hold.
     pub(crate) async fn running_stopped(self: Arc<Self>, stop: StopRunning) -> Result<RunningStopped, Refusal> {

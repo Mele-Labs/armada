@@ -90,16 +90,7 @@ fn addition_kept(maps: &[Arc<Mapped>], added: &Addition) -> bool {
     maps.iter().find(|map| map.manifest == added.manifest).is_none_or(|map| map.folders.is_empty() || added.paths.iter().any(|path| inside(&map.folders, path.trim_matches('/'))))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the levels are built from beyond the files: the catalog's features, the files Jobs filed under them, the parts
     /// the librarian added that he has not removed, and when it last mapped. **Kept to the folders the maps were read by.**
     #[allow(clippy::type_complexity)]

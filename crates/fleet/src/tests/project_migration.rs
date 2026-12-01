@@ -16,7 +16,7 @@ use crate::tests::daemon::a_fleet;
 use crate::tests::projects_kept::{file, text};
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 const OLD: &str = "version: 1\nworkspace_id: my-store\nname: My store\nrepositories:\n  - store-web\n  - store-api\n";
 

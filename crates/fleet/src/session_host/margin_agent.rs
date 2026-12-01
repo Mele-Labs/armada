@@ -21,16 +21,7 @@ const MARGIN_UNNAMED: &str = "fleet.margin_unnamed";
 const MARGIN_NOT_SENT: &str = "fleet.margin_not_sent";
 const MARGIN_EDIT_UNFIT: &str = "fleet.margin_edit_unfit";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_thread`: the agent's words in the thread. The page is not touched.
     pub(crate) async fn thread_answered(self: Arc<Self>, caller: Option<api::Caller>, said: AnswerThread) -> Result<MarginThread, Refusal> {
         let id = self.margin_placed(caller, said.session_id.as_ref())?;
@@ -155,16 +146,7 @@ where
     }
 }
 
-impl<H, V, W> api::Margins for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl api::Margins for Fleet {
     async fn comment_margin(self: Arc<Self>, comment: ipc::CommentMargin) -> Result<ipc::MarginThreads, Refusal> {
         self.margin_commented(comment).await
     }

@@ -22,16 +22,7 @@ use crate::mint::Mint;
 use crate::review_runs::Reviewing;
 use crate::session_proposer::Proposing;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What happened, for the timeline. Public so the composition root hands it to the loops that
     /// see things Fleet does not publish.
     pub fn timeline(&self) -> &crate::timeline::Timeline {

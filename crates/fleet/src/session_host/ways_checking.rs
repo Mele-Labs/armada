@@ -52,16 +52,7 @@ pub(super) fn question_owed(item: &WaitingInput) -> Option<String> {
     asks.then_some(why)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The note of how the owner works, as his preferences say it now.
     pub(crate) fn ways_note(&self) -> String {
         ways::note(&self.preferences_in_force())

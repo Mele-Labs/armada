@@ -39,7 +39,7 @@ pub fn agents_ask(home: &TempDir) {
 pub fn fittings(
     home: &TempDir,
     work: FakeWorkProduct,
-) -> Fittings<FakeHarness, FakeVcs, FakeWorkProduct> {
+) -> Fittings {
     fitted_with(home, work, FakeHarness::that_listens())
 }
 
@@ -47,7 +47,7 @@ pub fn fitted_with(
     home: &TempDir,
     work: FakeWorkProduct,
     harness: FakeHarness,
-) -> Fittings<FakeHarness, FakeVcs, FakeWorkProduct> {
+) -> Fittings {
     fitted_over(home, work, harness, FakeVcs::new())
 }
 
@@ -243,11 +243,11 @@ pub fn fitted_over<V>(
 pub fn a_fleet(
     home: &TempDir,
     work: FakeWorkProduct,
-) -> Fleet<FakeHarness, FakeVcs, FakeWorkProduct> {
+) -> Fleet {
     Fleet::assembled(fittings(home, work))
 }
 
-impl<H, V, W> Fittings<H, V, W> {
+impl Fittings {
     /// The repository a fixture starts in, for a case that varies it.
     pub fn starting(&mut self) -> &mut StartingIn {
         self.starting_in

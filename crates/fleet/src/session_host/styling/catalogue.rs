@@ -213,16 +213,7 @@ fn fitted<T: Serialize>(items: Vec<T>, room: usize) -> (Vec<T>, usize) {
     (kept, dropped)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The catalogue of the Job's checkout, or of the served repository `asked.repository` names.
     pub(crate) async fn design_catalogue_read(
         &self,

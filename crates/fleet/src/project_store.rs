@@ -165,16 +165,7 @@ pub(crate) fn store_of<'p>(projects: impl Iterator<Item = &'p core_model::Projec
     found.map_or(StoreOf::None, |address| StoreOf::One(address.clone(), login))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the projects holding the repository at `root` **as Fleet holds them now** say of its store: this Mac's
     /// own, and the copies of his other Macs' that list it. Whether a copy names the store the answer is.
     async fn store_of_held(&self, root: &str) -> (Option<core_model::ManifestId>, StoreOf, bool) {

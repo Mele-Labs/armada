@@ -26,16 +26,7 @@ fn session_target(record: &SessionRecord) -> ThoughtTarget {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `tell_session`. **The send is Bridge's own**, so a terminal Job that is not listening is refused in the
     /// same words, and `operator.words_sent` is published once it is sent. **A refused send publishes nothing**.
     pub(crate) async fn session_told(self: Arc<Self>, tell: TellSession, manifest_id: Option<ManifestId>) -> Result<ThoughtTarget, Refusal> {

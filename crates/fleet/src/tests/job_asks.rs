@@ -125,7 +125,7 @@ async fn a_landing_question_naming_neither_or_both_is_refused() {
 async fn a_landing_question_about_a_pull_request_or_a_branch_the_repository_lacks_is_refused() {
     let rig = rig_placing(None);
     let one = rig.start().await;
-    rig.fleet.vcs().now_pull_request(None);
+    rig.fleet.fake_vcs().now_pull_request(None);
 
     let pull = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(99), None)).await.unwrap_err();
     assert_eq!(pull.error().code, "fleet.held_refused");
@@ -142,9 +142,9 @@ async fn a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_not
     let one = rig.start().await;
     on(&rig).await;
 
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
     let merged = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(12), None)).await.expect("answered");
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Closed)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Closed)));
     let closed = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(13), None)).await.expect("answered");
 
     assert_eq!(merged.answer.as_deref(), Some("held? #12: merged."), "no merge time is kept for it, so none is told");
@@ -160,7 +160,7 @@ async fn a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_not
 async fn a_merge_the_timeline_kept_is_told_with_its_time() {
     let rig = rig_placing(None);
     let one = rig.start().await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
     {
         let mut store = rig.fleet.store().lock().await;
         let merged = store::TimelineEntry {
@@ -302,7 +302,7 @@ async fn a_conflict_asked_again_after_it_was_answered_is_a_new_one() {
 async fn while_the_operator_is_off_a_landing_question_stands_in_the_askers_needs_you_and_its_answer_reaches_the_asker() {
     let rig = rig_placing(None);
     let one = rig.start().await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
 
     let asked = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(14), None)).await.expect("asked");
 
@@ -324,7 +324,7 @@ async fn a_branch_is_asked_about_and_land_it_tells_the_asker() {
     let rig = rig_placing(None);
     let one = rig.start().await;
     let branch = "fleet/add-the-field".to_string();
-    rig.fleet.vcs().move_ref_to(branch.clone(), "c1");
+    rig.fleet.fake_vcs().move_ref_to(branch.clone(), "c1");
 
     let asked = Arc::clone(&rig.fleet).ask_held(None, holding(&one, None, Some(branch.as_str()))).await.expect("asked");
     let again = Arc::clone(&rig.fleet).ask_held(None, holding(&one, None, Some(branch.as_str()))).await.expect("asked");
@@ -355,7 +355,7 @@ async fn open_asks_of(rig: &Rig, id: &str) -> bool {
 async fn a_landing_question_offers_dismiss_and_his_dismissal_settles_it_with_no_answer_and_tells_the_asker() {
     let rig = rig_placing(None);
     let one = rig.start_titled(Some("Add the field")).await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
     let asked = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(14), None)).await.expect("asked");
 
     let view = Arc::clone(&rig.fleet).get_needs_you(None, Some(one.clone())).await.expect("needs you");
@@ -379,7 +379,7 @@ async fn a_landing_question_offers_dismiss_and_his_dismissal_settles_it_with_no_
 async fn the_job_that_asked_takes_a_landing_question_back_and_a_second_withdrawal_is_refused() {
     let rig = rig_placing(None);
     let one = rig.start().await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
     let asked = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(14), None)).await.expect("asked");
     let take_back = |pull: Option<u64>, branch: Option<&str>| WithdrawHeld { pull, branch: branch.map(str::to_string), session_id: Some(one.clone()) };
 
@@ -407,10 +407,10 @@ async fn the_job_that_asked_takes_a_landing_question_back_and_a_second_withdrawa
 async fn a_landing_question_reads_the_pull_requests_title_and_the_job_that_asked_and_a_branch_by_its_name() {
     let rig = rig_placing(None);
     let one = rig.start_titled(Some("Add the field")).await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
     let pull = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(3745), None)).await.expect("asked");
     let branch = "fleet/add-the-field".to_string();
-    rig.fleet.vcs().move_ref_to(branch.clone(), "c1");
+    rig.fleet.fake_vcs().move_ref_to(branch.clone(), "c1");
     let by_branch = Arc::clone(&rig.fleet).ask_held(None, holding(&one, None, Some(branch.as_str()))).await.expect("asked");
 
     let held = items(&rig, &one, WaitingSource::JobHeld).await;

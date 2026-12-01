@@ -37,16 +37,7 @@ use crate::daemon::Fleet;
 /// What a held dispatch's arrival id begins with: `start:dispatch:<ulid>`.
 pub(super) const DISPATCH: &str = "start:dispatch:";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `dispatch_job`. **A dispatch he held, forked, rooted or made to wait is a plain start**, and so is every
     /// dispatch while the Operator's session is not running.
     pub(crate) async fn job_dispatched(self: &Arc<Self>, dispatch: DispatchJob) -> Result<JobDispatched, Refusal> {

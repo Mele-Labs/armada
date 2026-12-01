@@ -136,16 +136,7 @@ fn joined(before: Option<&KeptClash>, more: &[String]) -> Vec<String> {
     files
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `settle_clash`: the order two Jobs agreed, kept for the pair in place of what it held, its files joined.
     pub(crate) async fn clash_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleClash) -> Result<JobClash, Refusal> {
         let (session, title, _) = self.asking_job(caller, settle.session_id.as_ref(), CLASH_REFUSED).await?;

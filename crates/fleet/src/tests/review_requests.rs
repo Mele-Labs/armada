@@ -61,7 +61,7 @@ async fn a_review_asked_of_him_by_name_is_told_once_and_stands_as_a_call() {
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "NickMele");
     let told = told(&fleet);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
 
     assert_eq!(fleet.review_requests_looked().await, None, "a tick the forge answered says nothing");
     fleet.review_requests_looked().await;
@@ -83,7 +83,7 @@ async fn a_review_asked_of_him_by_name_is_told_once_and_stands_as_a_call() {
         (&id, SLUG, 12, "Pull request 12", "ada")
     );
     assert_eq!(fleet.calls_read().expect("the calls").reviews_unopened(), 1);
-    let asked: Vec<ReviewList> = fleet.vcs().review_lists_asked().iter().map(|(list, ..)| *list).collect();
+    let asked: Vec<ReviewList> = fleet.fake_vcs().review_lists_asked().iter().map(|(list, ..)| *list).collect();
     assert_eq!(asked, [ReviewList::Requested, ReviewList::Requested], "only the list that asks him by name; a team's is not his");
 }
 
@@ -93,13 +93,13 @@ async fn a_review_told_is_not_told_again_after_a_restart() {
     {
         let fleet = a_fleet(&home);
         signed_in_as(&fleet, "NickMele");
-        fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+        fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
         fleet.review_requests_looked().await;
     }
     let fleet = a_fleet(&home);
     signed_in_as(&fleet, "NickMele");
     let told = told(&fleet);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
     fleet.review_requests_looked().await;
     let keys: Vec<Option<String>> = told.lock().expect("not poisoned").iter().map(|one| one.key.clone()).collect();
     assert_eq!(keys, [Some(format!("review:{SLUG}#13"))], "only the request Fleet had not told");
@@ -112,13 +112,13 @@ async fn a_review_asked_again_after_his_review_is_a_new_request() {
     let fleet = a_fleet(&home);
     signed_in_as(&fleet, "NickMele");
     let told = told(&fleet);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
     fleet.review_requests_looked().await;
 
     // The forge drops him from the request when he reviews, so listed again after a review he was asked again.
     let mut again = pull(12, SLUG);
     again.my_latest = reviewed_at("2026-01-02T09:00:00Z");
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![again.clone()]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![again.clone()]);
     fleet.review_requests_looked().await;
     fleet.review_requests_looked().await;
     assert_eq!(told.lock().expect("not poisoned").len(), 2, "told once for each request");
@@ -130,13 +130,13 @@ async fn a_review_he_submitted_moments_ago_is_not_read_as_asked_again() {
     let fleet = a_fleet(&home);
     signed_in_as(&fleet, "NickMele");
     let told = told(&fleet);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
     fleet.review_requests_looked().await;
 
     // The forge's search can list him a while after he reviewed: a review newer than a tick waits for the next.
     let mut lagging = pull(12, SLUG);
     lagging.my_latest = reviewed_at(fleet.clock().now().as_str());
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![lagging]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![lagging]);
     fleet.review_requests_looked().await;
     assert_eq!(told.lock().expect("not poisoned").len(), 1, "not told again while the review is fresh");
 }
@@ -149,7 +149,7 @@ async fn the_reviews_count_falls_when_he_has_opened_the_pull_request() {
     signed_in_as(&fleet, "NickMele");
     let mut reviewed = pull(14, SLUG);
     reviewed.my_latest = reviewed_at("2026-01-02T09:00:00Z");
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG), reviewed]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG), reviewed]);
     fleet.review_requests_looked().await;
     assert_eq!(fleet.calls_read().expect("the calls").reviews_unopened(), 3, "a request asked again after his review is unopened too");
 
@@ -167,11 +167,11 @@ async fn a_forge_that_does_not_answer_skips_the_tick_and_tells_nothing() {
     let home = TempDir::new();
     let fleet = a_fleet(&home);
     signed_in_as(&fleet, "NickMele");
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
     fleet.review_requests_looked().await;
     let told = told(&fleet);
 
-    fleet.vcs().review_list_silent(ReviewList::Requested);
+    fleet.fake_vcs().review_list_silent(ReviewList::Requested);
     let note = fleet.review_requests_looked().await.expect("a note for the log");
     assert!(note.contains("did not answer"), "{note}");
     assert!(told.lock().expect("not poisoned").is_empty());
@@ -182,7 +182,7 @@ async fn a_forge_that_does_not_answer_skips_the_tick_and_tells_nothing() {
 async fn nobody_signed_in_skips_the_tick() {
     let home = TempDir::new();
     let fleet = a_fleet(&home);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG)]);
     let note = fleet.review_requests_looked().await.expect("a note for the log");
     assert!(note.contains("signed in"), "{note}");
     assert!(reviews(&fleet).is_empty());
@@ -194,8 +194,8 @@ async fn a_page_read_for_his_pull_request_opens_its_review_call_and_one_for_anot
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "NickMele");
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
-    fleet.vcs().now_pull_request_page(Some(a_page()));
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
+    fleet.fake_vcs().now_pull_request_page(Some(a_page()));
     fleet.review_requests_looked().await;
     assert_eq!(fleet.calls_read().expect("the calls").reviews_unopened(), 2);
 
@@ -229,13 +229,13 @@ async fn a_tick_forgets_the_requests_no_longer_asked_of_him_and_tells_one_asked_
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "NickMele");
     let told = told(&fleet);
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
-    fleet.vcs().now_pull_request_page(Some(a_page()));
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
+    fleet.fake_vcs().now_pull_request_page(Some(a_page()));
     fleet.review_requests_looked().await;
     opens(&fleet, &id, 12).await;
 
     // Taken back, reviewed or closed: the forge lists it no more.
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(13, SLUG)]);
     fleet.review_requests_looked().await;
     let kept = || async {
         let store = fleet.store().lock().await;
@@ -245,11 +245,11 @@ async fn a_tick_forgets_the_requests_no_longer_asked_of_him_and_tells_one_asked_
     };
     assert_eq!(kept().await, (vec![13], vec![]));
 
-    fleet.vcs().review_list_silent(ReviewList::Requested);
+    fleet.fake_vcs().review_list_silent(ReviewList::Requested);
     fleet.review_requests_looked().await;
     assert_eq!(kept().await, (vec![13], vec![]), "a tick the forge did not answer forgets nothing");
 
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![pull(12, SLUG), pull(13, SLUG)]);
     fleet.review_requests_looked().await;
     assert_eq!(told.lock().expect("not poisoned").len(), 3, "asked again after it was taken back is a new request");
     assert_eq!(fleet.calls_read().expect("the calls").reviews_unopened(), 2, "the read before it was of the request taken back");
@@ -261,13 +261,13 @@ async fn a_review_asked_again_after_his_review_stays_unopened_until_he_reads_its
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "NickMele");
-    fleet.vcs().now_pull_request_page(Some(a_page()));
+    fleet.fake_vcs().now_pull_request_page(Some(a_page()));
     // He read the page before his review, and was asked again after it.
     let before = store::KeptPullOpened { manifest_id: id.as_str().to_string(), number: 12, opened_at: "2026-01-01T09:00:00.000Z".into() };
     fleet.store().lock().await.keep_pull_request_opened(&before).expect("kept");
     let mut again = pull(12, SLUG);
     again.my_latest = reviewed_at("2026-01-02T09:00:00Z");
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![again]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![again]);
 
     fleet.review_requests_looked().await;
     assert_eq!(fleet.calls_read().expect("the calls").reviews_unopened(), 1, "his review and what he read before it do not open a request made after them");

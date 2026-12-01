@@ -18,16 +18,7 @@ use crate::daemon::Fleet;
 /// The area pending features are listed under until the owner places one.
 pub(super) const PENDING_AREA: &str = "pending";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The feature `slug` names in the project `loaded` reads, or a pending one made now. `None` for a slug a trailer cannot
     /// carry, and for a project that holds no confirmed or seeded feature.
     pub(super) fn feature_or_pending(&self, store: &mut Store, loaded: &Loaded, slug: &str, now: &str) -> Option<KeptFeature> {

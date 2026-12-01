@@ -84,16 +84,7 @@ pub(crate) fn answered_words(environment: &str, allowed: bool) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Ask the person, on `session`'s Needs you, to allow `commands` for `environment` of the
     /// repository keyed `repository`. **Best effort**: the send is refused whether or not the ask
     /// was kept, and an ask already standing is left where it is.

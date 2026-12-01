@@ -16,16 +16,7 @@ pub(crate) fn artifact_asks_refusal(id: &str, artifact: &str) -> String {
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the artifact the Job holds as `named` is put to him and not yet answered.
     pub(crate) async fn artifact_asks_him(&self, id: &str, named: &str) -> bool {
         self.artifact_held(id, named).await.is_ok_and(|artifact| artifact.state == ArtifactState::Asking)

@@ -67,16 +67,7 @@ fn act_ids_in(registry: &str) -> BTreeSet<String> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `offer_preview`: keep the Job's offer of a branch at the tip it stands at, and ask for a check.
     /// **The answer is that the check has begun**: what it found reaches the Job as a notice.
     pub(crate) async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {

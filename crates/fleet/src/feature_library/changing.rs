@@ -21,16 +21,7 @@ const AREA_CHANGE: &str = "fleet.area_change";
 const AREA_TAKEN: &str = "fleet.area_slug_taken";
 use super::writing::AREA_UNKNOWN as AREA;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `change_feature`. **Nothing is kept on a refusal.**
     pub(super) async fn feature_changed(&self, caller: Option<api::Caller>, change: ChangeFeature) -> Result<FeatureChanged, Refusal> {
         self.owner_or_operator_called(caller)?;

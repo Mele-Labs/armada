@@ -127,16 +127,7 @@ pub(super) fn gists_of(reply: &str, count: usize) -> BTreeMap<usize, String> {
     gists
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The part for `project`: each batch of docs that lack a gist asked once while `calls_left` allows a call. A doc
     /// the model gave no line for is left as it was.
     pub(super) async fn gist_docs(&self, project: &str, calls_left: u32) -> Result<Gisted, WriteError> {

@@ -15,16 +15,7 @@ use store::KeptWait;
 use super::{base_kept, by_kept, condition_kept, row_label, WAIT_TWICE};
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `starter` names the Jobs `waiting` waits on: `afters`, each its own wait. **Every one is checked before
     /// any is kept**, so a refusal leaves the waits as they were.
     pub(crate) async fn waits_replaced(self: &Arc<Self>, starter: &str, waiting: &str, afters: Vec<StartAfter>) -> Result<(), Refusal> {

@@ -90,16 +90,7 @@ fn lines_changed(old: &str, new: &str) -> Vec<String> {
     lines
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep his Edit as the artifact's next revision, his. An Edit that changes no words keeps and sends nothing.
     pub(crate) async fn artifact_edited(self: Arc<Self>, edit: SaveArtifactEdit) -> Result<JobArtifact, Refusal> {
         let id = edit.session_id.as_str().trim().to_string();

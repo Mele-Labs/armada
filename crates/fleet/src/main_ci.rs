@@ -54,16 +54,7 @@ pub struct MainChanged {
     pub now: MainCi,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read one repository's main, if it is time to. **Empty nearly every
     /// turn**: too soon, nothing served names a base, the head has not moved
     /// and nothing is running, or the forge would not answer.
@@ -91,7 +82,7 @@ where
         let Some(head) = self
             .forge_asked(&root, {
                 let base = base.clone();
-                move |vcs: &V, root: &str| vcs.base_head_on_the_forge(root, &base)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.base_head_on_the_forge(root, &base)
             })
             .await
         else {
@@ -441,20 +432,11 @@ where
 /// gates it. **A turn waits behind each Job's Checks**, so a reading that rode
 /// only on the turn could be minutes late. Whoever reaches the interval first
 /// reads, and acts on what it read.
-pub fn keep_reading_main<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_reading_main(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: impl Fn(Adrift) + Send + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

@@ -9,16 +9,7 @@ use crate::daemon::Fleet;
 /// What an account answers where no session is live: every sign-in runs in a session Job's browser.
 pub(crate) const NO_SESSION: &str = "No session of this round is live, so the account is signed in when one runs Set up";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// How `account` of `environment` stands for the session Job `session`, absent where he ran Set up from Bridge
     /// with no session live. A refusal is his to sign the account in, with its reason.
     pub(crate) async fn account_sign_in(&self, session: Option<&str>, environment: &RequestEnvironment, account: &TestAccount) -> SignInStanding {

@@ -643,16 +643,7 @@ enum Heard {
 
 /// Start telling the calls: seeded from what stands, then `calls.changed` on every row and merge line that
 /// moves them. Production starts it beside the rail's, and a test starts it itself.
-pub fn keep_the_calls<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_calls(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<Heard>();
     fleet.events().tap(move |event| {
         let one = match event {
@@ -681,16 +672,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Rows held from another Mac, heard as this Mac's own are off the stream: **its relay reaches no tap**, so they
     /// are handed in here. `quiet` where they are that Mac's first rows, which stood before he could hear them.
     pub(crate) fn calls_heard_from_mac(&self, records: &[SessionRecord], quiet: bool) {

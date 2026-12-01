@@ -63,16 +63,7 @@ fn reviews_inherited_over(reviews: &mut ipc::ResolvedReviews, below: &ipc::Resol
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `wire`, the answer for `project`, told what a value the project sets would be without it, and whether its
     /// `delivery` was learned. **A Job's frozen values never come here.**
     pub(crate) async fn project_values_annotated(
@@ -114,16 +105,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the Operator may do unasked in each of his projects, `acts` absent where he has not said.
     pub(crate) async fn operator_acts_listed(&self) -> Result<ipc::OperatorActsList, Refusal> {
         let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;

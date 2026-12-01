@@ -60,16 +60,7 @@ fn narrowed(reach: WordsReach, settings: &OperatorSettings, said: bool) -> Words
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// He said something to `project`'s Operator now.
     pub(crate) fn operator_said(&self, project: &str) {
         self.operator_seat().said_at(project, self.now().epoch_millis().unwrap_or(0));

@@ -18,16 +18,7 @@ const WEEKS: u32 = 8;
 /// The most weeks one read goes back.
 const MOST_WEEKS: u32 = 52;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_first_edit_searches`.
     pub(super) async fn first_edit_searches_read(&self, weeks: Option<u32>) -> Result<FirstEditSearches, Refusal> {
         let weeks = weeks.unwrap_or(WEEKS).clamp(1, MOST_WEEKS);

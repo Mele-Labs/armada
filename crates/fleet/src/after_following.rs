@@ -108,16 +108,7 @@ struct Moved {
 
 /// Start reading the Sessions that others wait on. Production starts it beside the rail's, and a test
 /// starts it itself. **The same task begins a queued Job when a place frees**, so nothing else counts one.
-pub fn keep_the_waiting<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_waiting(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<Moved>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
@@ -163,16 +154,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read every Session that waits on `on` against all of its waits, and start the ones whose conditions
     /// all hold. Answers how many still wait.
     pub(crate) async fn waits_judged(self: &Arc<Self>, on: &str) -> usize {

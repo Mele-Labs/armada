@@ -26,16 +26,7 @@ const PLACES_RANGE: &str = "fleet.places_out_of_range";
 const FEWEST: u8 = FEWEST_JOBS_AT_ONCE;
 const MOST: u8 = MOST_JOBS_AT_ONCE;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// How many Jobs run at once below `parent`: its own number, else the one its project or Kit sets, else the machine's.
     pub(crate) async fn places_of(&self, parent: &str) -> u8 {
         let own = self.store().lock().await.started_places(parent).ok().flatten();

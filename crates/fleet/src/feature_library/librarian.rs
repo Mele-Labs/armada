@@ -118,16 +118,7 @@ fn counts_of(store: &Store, project: &str, docs: usize) -> Result<steps::Counts,
     Ok(steps::Counts { docs, features: upkeep::checked_count(store, project)?, gaps })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `run_librarian`: the enabled parts for one project, now. **Whatever the setting says, a press runs.**
     pub(super) async fn librarian_pressed(&self, caller: Option<api::Caller>, run: RunLibrarian) -> Result<LibrarianRan, Refusal> {
         self.owner_or_operator_called(caller)?;

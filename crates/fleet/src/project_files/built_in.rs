@@ -15,16 +15,7 @@ const ARMADA: &str = "armada";
 /// What the project is called.
 const NAME: &str = "Armada";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Make Armada's project if this Mac serves the repository and has not made it before, and hold it.
     /// **Never stops Fleet**: what cannot be made is not recorded, so the next start tries again.
     pub(crate) async fn built_in_projects_made(&self) -> Result<(), String> {

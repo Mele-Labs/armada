@@ -19,7 +19,7 @@ use super::session_host::{Shared, StandIn};
 use super::tmp::TempDir;
 use crate::daemon::Fleet;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 /// The repository's own tracker, and the one a project names.
 const REPOSITORY_BOARD: &str = "repoboard";

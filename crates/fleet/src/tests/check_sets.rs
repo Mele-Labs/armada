@@ -34,14 +34,14 @@ fn rig_reading(judge: FakeJudge, files: &[&str], tools: &[&str]) -> Rig {
     let diff = PullRequestDiff { files: files.iter().map(|file| file.to_string()).collect(), patch: DIFF.into() };
     let rig = rig_fitted(move |fittings| {
         fittings.judge = Arc::new(judge);
-        fittings.vcs = FakeVcs::new().delivering(Delivering { pull_request_diff: Some(diff), ..Delivering::default() });
+        fittings.vcs = std::sync::Arc::new(FakeVcs::new().delivering(Delivering { pull_request_diff: Some(diff), ..Delivering::default() }));
     });
     let folder = std::path::Path::new(&rig.root).join(".armada/review-tools");
     std::fs::create_dir_all(&folder).expect("a folder");
     for id in tools {
         std::fs::write(folder.join(format!("{id}.md")), format!("---\nkind: tool\nname: {id}\n---\nRead it for {id} problems.\n")).expect("a tool");
     }
-    rig.fleet.vcs().now_pull_request(Some(PullRequestFacts {
+    rig.fleet.fake_vcs().now_pull_request(Some(PullRequestFacts {
         merge_state: adapter_traits::MergeState::Unknown,
         standing: PullRequestStanding::Open,
         branch: "fleet/pr-acts".into(),
@@ -52,8 +52,8 @@ fn rig_reading(judge: FakeJudge, files: &[&str], tools: &[&str]) -> Rig {
         body: None,
         closes: Vec::new(),
     }));
-    rig.fleet.vcs().now_pull_request_page(Some(a_page()));
-    rig.fleet.vcs().reading_pull_requests_at(HEAD);
+    rig.fleet.fake_vcs().now_pull_request_page(Some(a_page()));
+    rig.fleet.fake_vcs().reading_pull_requests_at(HEAD);
     rig
 }
 

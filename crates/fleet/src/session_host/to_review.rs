@@ -279,16 +279,7 @@ pub(crate) fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards
     ToReview { project, groups: groups.into_iter().map(|(_, group)| group).collect() }
 }
 
-impl<H, V, W> crate::daemon::Fleet<H, V, W>
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl crate::daemon::Fleet {
     /// `list_to_review`: this Mac's live Jobs in `project`, or every one, read row by row as `list_sessions` reads them.
     pub(crate) async fn to_review_listed(&self, project: Option<String>) -> Result<ToReview, Refusal> {
         let project = project.map(|one| one.trim().to_string()).filter(|one| !one.is_empty());

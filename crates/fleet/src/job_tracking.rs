@@ -20,16 +20,7 @@ pub(crate) fn job_project(store: &Store, job: &str) -> Option<String> {
     store.hosting(job).ok().flatten().and_then(|hosting| hosting.project)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The project a Job was started for, read off the ledger.
     pub(crate) async fn project_of_job(&self, job: &str) -> Option<String> {
         job_project(&*self.store().lock().await, job)

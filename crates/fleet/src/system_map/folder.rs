@@ -37,16 +37,7 @@ fn listed(root: &std::path::Path, folder: &str) -> Option<Vec<String>> {
     Some(folders)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_system_folder`. Where the project holds several repositories the path starts with the repository's folder name.
     /// **Where the project picked folders of a repository, a folder above them lists only the way down to them and a folder
     /// outside them is refused** as one the repository does not hold.

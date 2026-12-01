@@ -36,16 +36,7 @@ pub(crate) fn without_echoes(items: Vec<WaitingItem>) -> Vec<WaitingItem> {
 
 /// Start keeping Your turn in step with the Jobs' lists. Every list is read against the items standing first.
 /// Production starts it beside the ends' tap, and a test starts it itself.
-pub async fn keep_the_raises<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub async fn keep_the_raises(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<Box<SessionRecord>>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
@@ -62,16 +53,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The page is not what it was: Bridge reads it again.
     pub(crate) fn operator_page_changed(&self) {
         self.events().publish(Event::OperatorPageChanged(OperatorPageChanged {}));

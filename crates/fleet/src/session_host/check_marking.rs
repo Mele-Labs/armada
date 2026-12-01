@@ -16,16 +16,7 @@ const RUNNING: &str = "fleet.check_set_running";
 /// The longest `why` may be: one sentence.
 const WHY_AT_MOST: usize = 280;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep the mark and draw the set again. Refused unless the set has ended, the finding is one of its own,
     /// and a `fixed` commit is on the pull request's branch.
     pub(crate) async fn check_finding_marked(
@@ -93,7 +84,7 @@ where
     async fn commit_on_branch(&self, manifest: &str, number: u64, set_head: &str, commit: &str) -> Result<(), String> {
         let served = self.repositories().serving(manifest).ok_or("the repository is not served now")?;
         let page = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_page(root, &number.to_string()))
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_page(root, &number.to_string()))
             .await
             .ok_or_else(|| format!("the forge would not list the commits of #{number}, so {} cannot be read", crate::review_runs::short(commit)))?;
         let wanted = &commit[..7];

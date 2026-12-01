@@ -42,16 +42,7 @@ impl HomeHeld {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Hand Fleet the folders Kit's pieces are read from and put in. Only the first is kept.
     pub fn sharing_home_with(&self, fittings: HomeFittings) {
         let _ = self.home_held().fittings.set(Arc::new(fittings));
@@ -67,16 +58,7 @@ fn none_sync(login: String) -> HomeKinds {
     HomeKinds { login, kinds: HomeKind::ALL.iter().map(|kind| HomeKindSwitch { kind: *kind, on: false }).collect(), items: Vec::new() }
 }
 
-impl<H, V, W> SharedHome for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl SharedHome for Fleet {
     /// Nothing to show: no home is read, so Classic draws no rows.
     async fn get_shared_home(&self, _profile: HomeProfile) -> Result<SharedHomeRead, Refusal> {
         Ok(SharedHomeRead { home: None, planned: None, rows: Vec::new(), unreadable: Vec::new() })

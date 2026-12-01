@@ -13,16 +13,7 @@ use store::Edited;
 
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `sent`, run here where its project is shared, and this Mac's shared projects as they are after.
     pub(crate) async fn project_act_run(&self, sent: ProjectActFromMac) -> Result<ipc::Projects, Refusal> {
         self.act_on_project_from_other_mac(&sent.act).await?;

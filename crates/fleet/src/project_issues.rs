@@ -15,16 +15,7 @@ use crate::tracking::{not_tracked, tracked, Held, Holders, HELD_FOR, UNREADABLE}
 /// The project names no tracker of its own. A 422.
 pub(crate) const NO_TRACKER: &str = "fleet.project_no_tracker";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_project_issues`.
     pub(crate) async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
         let (held, stale, members) = self.project_open_issues(&id, refresh).await?;

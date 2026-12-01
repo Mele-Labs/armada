@@ -47,16 +47,7 @@ pub(crate) struct Pin {
     pub text: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The repositories a place reaches: the repository's own for `repository` (`named`), every served one for `kit`, and
     /// those the project holds for `project`.
     pub(crate) fn place_reach(&self, workflow: &str, source: &str, project: Option<&str>, named: &Served) -> Result<Vec<Served>, Refusal> {

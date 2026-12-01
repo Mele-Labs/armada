@@ -38,16 +38,7 @@ struct Read<'a> {
     at: Vec<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A pull request in the merge queue, told to the Jobs that read what it changes.
     pub(crate) async fn wire_told(self: &Arc<Self>, served: &Served, pull: &FollowedPull) {
         let held = format!("{}@{}", pull.number, pull.head.as_deref().unwrap_or_default());
@@ -145,7 +136,7 @@ where
             return types.clone();
         }
         let ask = number.to_string();
-        let Some(files) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_patches(root, &ask)).await else {
+        let Some(files) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_patches(root, &ask)).await else {
             return Vec::new();
         };
         let types = changed_types(&files);

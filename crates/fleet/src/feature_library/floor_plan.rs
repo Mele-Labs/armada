@@ -88,16 +88,7 @@ pub(crate) fn plan(layouts: &[(String, Layout)], map: &FeatureMap, feature: &Kep
     plan
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The floor plan of `feature`, read off the main thread. **With `files` its rooms hold their files**, marked with what
     /// live Jobs wrote; without, git is not asked. `None` where Fleet does not hold the project or none of its repositories
     /// reads.

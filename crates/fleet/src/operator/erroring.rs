@@ -55,16 +55,7 @@ fn token_shape(token: &str) -> String {
     out
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The date of this machine's local day, as `YYYY-MM-DD`.
     async fn local_day(&self) -> String {
         const HALF_DAY: i64 = 12 * 3_600_000;

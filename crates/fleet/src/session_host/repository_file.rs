@@ -110,16 +110,7 @@ pub(crate) fn read_repository_file(cwd: &str, ledger: &[KeptAttachment], picture
     Ok(RepositoryFile::Text { text, media_type })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_repository_file`. The Job may be hosted or a terminal one: its record is all that is read.
     pub(crate) async fn repository_file_served(
         &self,

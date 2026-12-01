@@ -15,7 +15,7 @@ use crate::daemon::Fleet;
 use crate::tests::daemon::fitted_with;
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 /// 03:00 on the clock's day.
 const UNTIL: &str = "2026-09-02T03:00:00.000Z";

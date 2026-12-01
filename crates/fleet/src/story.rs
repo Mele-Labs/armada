@@ -23,16 +23,7 @@ pub(crate) mod sorting;
 pub(crate) mod telling;
 
 
-impl<H, V, W> Story for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Story for Fleet {
     async fn list_message_kinds(&self, session_id: SessionId) -> Result<MessageSortings, Refusal> {
         self.message_kinds_listed(&session_id).await
     }

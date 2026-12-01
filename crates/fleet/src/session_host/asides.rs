@@ -152,16 +152,7 @@ fn told_words(kept: &KeptAside) -> String {
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `ask_aside`. **Everything that can refuse is read before anything is kept**, so a refusal leaves no aside.
     pub(crate) async fn aside_asked(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
@@ -349,16 +340,7 @@ where
     }
 }
 
-impl<H, V, W> Asides for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Asides for Fleet {
     async fn ask_aside(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
         self.aside_asked(ask).await
     }

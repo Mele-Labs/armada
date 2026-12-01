@@ -166,16 +166,7 @@ fn applied_rules(applying: &config::Rules, defaults: &core_model::rule::Autonomy
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Tell Bridge what `session` holds now. **A Job that holds nothing, and has changed nothing in its copy,
     /// publishes nothing.** A live Job that holds instances publishes its row too, since the row carries
     /// `in_flight` and every move, take-on and end is a chance for it to differ. It is published without
@@ -339,16 +330,7 @@ where
     }
 }
 
-impl<H, V, W> Lifecycles for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Lifecycles for Fleet {
     async fn get_piece_draft(&self, piece: ipc::DeleteLifecyclePiece) -> Result<ipc::PieceDraft, Refusal> {
         self.piece_draft_read(piece).await
     }

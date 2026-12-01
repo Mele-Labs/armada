@@ -19,16 +19,7 @@ use crate::preferences::json_change;
 /// A `save_home_layout` carrying a block with a blank kind or view. A 422.
 const UNACCEPTABLE_HOME_LAYOUT: &str = "fleet.unacceptable_home_layout";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The layout settings.json holds and when its save was made, **none where it holds none** or holds what is not a layout.
     pub(crate) fn home_layout_in_force(&self) -> HomeLayout {
         match self.machine_settings().now().get(keys::HOME_LAYOUT) {

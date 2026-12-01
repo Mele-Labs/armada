@@ -185,16 +185,7 @@ enum Asked {
     Fetching(Fetching),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A recipe the file holds can be unreadable by name, so the recipes are the wire's, in the file's order.
     async fn metric_recipes(&self, project: &str) -> Result<Vec<MetricRecipe>, Refusal> {
         let held = self.project_held(project).await?;

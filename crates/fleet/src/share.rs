@@ -45,16 +45,7 @@ impl<T> Crosses<T> {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether project `id` is shared with his other Macs: its file read, and the switch on.
     pub fn project_shared(&self, id: &str) -> bool {
         ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.shared_with_macs())).unwrap_or(false)

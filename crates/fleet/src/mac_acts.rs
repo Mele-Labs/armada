@@ -55,16 +55,7 @@ fn queued_of(kept: KeptQueuedAct) -> Option<Queued> {
     Some(Queued { id: kept.id, mac: kept.mac, act, since: kept.at, refused: kept.refused })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn from_a_mac() -> bool {
         api::via().is_some_and(|via| via.as_wire() == api::MAC)
     }

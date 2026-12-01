@@ -14,7 +14,7 @@ use crate::daemon::Fleet;
 use crate::tests::daemon::a_fleet;
 use crate::tests::tmp::TempDir;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const ID: &str = "jf-1111";
 

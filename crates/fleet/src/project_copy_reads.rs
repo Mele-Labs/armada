@@ -16,16 +16,7 @@ use crate::daemon::Fleet;
 /// A Job goes into a copy only in a repository the copy lists. A 422.
 pub(crate) const COPY_NOT_MEMBER: &str = "fleet.project_copy_not_member";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The copy `id`, as shown with what is queued on it, read as a project. **None where no copy has that id**, or
     /// where what it carries does not make one. A caller asks for this Mac's own project first.
     pub(crate) async fn copy_read(&self, id: &str) -> Option<core_model::Project> {

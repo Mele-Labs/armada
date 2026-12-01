@@ -136,16 +136,7 @@ pub(crate) fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Opt
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// **The one funnel for a close.** Each of `closed` is a row written just now, so the agent is told
     /// once for each. Then, where a call is held and no gate is open, the hold is cleared and the done is
     /// run, as the agent's own call would have been; a refusal of it is told to the agent.

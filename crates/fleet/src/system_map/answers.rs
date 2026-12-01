@@ -146,16 +146,7 @@ fn logs_named(root: &Path, map: &Mapped, paths: &[String]) -> Vec<String> {
     found.into_iter().take(MOST_LOGS).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_system_part`: one part, one feature, or neither, which is the whole project.
     pub(crate) async fn system_part_read(&self, project: String, part: Option<String>, feature: Option<String>) -> Result<SystemPartAnswers, Refusal> {
         let maps = self.system_mapped(&project).await?;

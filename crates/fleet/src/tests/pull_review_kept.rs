@@ -19,7 +19,7 @@ const NO_TOKEN: &str = "The forge has no token here. Sign in.";
 
 fn forge_says(fleet: &Fixture, number: u64) {
     for list in LISTS {
-        fleet.vcs().now_review_list(list, vec![pull(number, SLUG)]);
+        fleet.fake_vcs().now_review_list(list, vec![pull(number, SLUG)]);
     }
 }
 
@@ -72,7 +72,7 @@ async fn kept_lists_are_answered_at_once_with_refreshing_while_the_forge_is_held
     let home = TempDir::new();
     let fleet = having_read(&home).await;
     forge_says(&fleet, 8);
-    let hold = fleet.vcs().hold_review_lists();
+    let hold = fleet.fake_vcs().hold_review_lists();
     let answered = fleet.clone().get_review_lists(None).await.expect("kept lists, at once");
     assert!(answered.refreshing, "the forge is being read behind them");
     assert_eq!(numbers(&answered.requested), [7], "the lists kept, not the forge's new ones");
@@ -86,7 +86,7 @@ async fn lists_kept_survive_a_restart() {
     drop(having_read(&home).await);
     let restarted = a_signed_in_fleet(&home);
     forge_says(&restarted, 8);
-    let hold = restarted.vcs().hold_review_lists();
+    let hold = restarted.fake_vcs().hold_review_lists();
     let answered = restarted.clone().get_review_lists(None).await.expect("the lists this Fleet's store holds");
     assert_eq!(numbers(&answered.requested), [7], "a Fleet that has read nothing answers what the last one read");
     assert!(answered.refreshing);
@@ -118,9 +118,9 @@ async fn a_forge_read_that_fails_leaves_the_kept_rows_and_publishes_why() {
     let home = TempDir::new();
     let fleet = having_read(&home).await;
     for list in LISTS {
-        fleet.vcs().review_list_silent(list);
+        fleet.fake_vcs().review_list_silent(list);
     }
-    fleet.vcs().now_review_lists_fail(ListFailure::NoToken(NO_TOKEN.into()));
+    fleet.fake_vcs().now_review_lists_fail(ListFailure::NoToken(NO_TOKEN.into()));
     let mut watching = fleet.events().subscribe();
     fleet.clone().get_review_lists(None).await.expect("kept");
     let told = next_changed(&mut watching).await;
@@ -138,13 +138,13 @@ async fn asked_twice_one_read_of_the_forge_is_in_flight() {
     let home = TempDir::new();
     let fleet = having_read(&home).await;
     forge_says(&fleet, 8);
-    let hold = fleet.vcs().hold_review_lists();
-    let before = fleet.vcs().review_lists_asked().len();
+    let hold = fleet.fake_vcs().hold_review_lists();
+    let before = fleet.fake_vcs().review_lists_asked().len();
     let (first, second) = (fleet.clone().get_review_lists(None).await, fleet.clone().get_review_lists(None).await);
     assert!(first.expect("kept").refreshing && second.expect("kept").refreshing, "both are told it is being read");
     until_waiting(&hold, 4).await;
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(fleet.vcs().review_lists_asked().len(), before + 4, "four lists, once");
+    assert_eq!(fleet.fake_vcs().review_lists_asked().len(), before + 4, "four lists, once");
     hold.open();
 }
 
@@ -153,7 +153,7 @@ async fn with_nothing_kept_a_second_ask_joins_the_read_going_rather_than_start_a
     let home = TempDir::new();
     let fleet = a_signed_in_fleet(&home);
     forge_says(&fleet, 7);
-    let hold = fleet.vcs().hold_review_lists();
+    let hold = fleet.fake_vcs().hold_review_lists();
     let first = tokio::spawn({
         let fleet = fleet.clone();
         async move { fleet.get_review_lists(None).await }
@@ -167,7 +167,7 @@ async fn with_nothing_kept_a_second_ask_joins_the_read_going_rather_than_start_a
     hold.open();
     let (first, second) = (first.await.expect("task").expect("read"), second.await.expect("task").expect("answered"));
     assert_eq!((numbers(&first.requested), numbers(&second.requested)), (vec![7], vec![7]));
-    assert_eq!(fleet.vcs().review_lists_asked().len(), 4, "one read of the four lists answered both");
+    assert_eq!(fleet.fake_vcs().review_lists_asked().len(), 4, "one read of the four lists answered both");
 }
 
 #[tokio::test]
@@ -180,7 +180,7 @@ async fn a_stored_row_that_does_not_decode_is_nothing_kept() {
     let answered = fleet.clone().get_review_lists(None).await.expect("read, not an error to the person");
     assert!(!answered.refreshing, "nothing was kept, so the forge was read before the answer");
     assert_eq!(numbers(&answered.requested), [7]);
-    assert_eq!(fleet.vcs().review_lists_asked().len(), 4);
+    assert_eq!(fleet.fake_vcs().review_lists_asked().len(), 4);
 }
 
 #[tokio::test]
@@ -190,13 +190,13 @@ async fn the_fifth_list_is_kept_and_a_review_run_since_marks_the_kept_rows() {
     let (id, _) = manifest(&fleet);
     ran(&fleet, &id, 20, "tool", "2026-11-16T09:00:00Z").await;
     forge_says(&fleet, 7);
-    fleet.vcs().now_open_by_number(vec![pull(20, SLUG)]);
+    fleet.fake_vcs().now_open_by_number(vec![pull(20, SLUG)]);
     let first = fleet.clone().get_review_lists(None).await.expect("read");
     assert_eq!(numbers(&first.reviewing), [20]);
     assert!(!first.requested[0].reviewing);
     // A review run after the read: the kept row of the first list says so, with the forge held back.
     ran(&fleet, &id, 7, "overview", "2026-11-16T10:00:00Z").await;
-    let hold = fleet.vcs().hold_review_lists();
+    let hold = fleet.fake_vcs().hold_review_lists();
     let kept = fleet.clone().get_review_lists(None).await.expect("kept, at once");
     assert!(kept.refreshing);
     assert_eq!(numbers(&kept.reviewing), [20], "the fifth list is kept with the four");

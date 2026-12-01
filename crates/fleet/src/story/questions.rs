@@ -147,16 +147,7 @@ fn question_wire(kept: KeptQuestion) -> JobQuestion {
     JobQuestion { row_id: kept.row_id, words: kept.words, asked_at: Instant::carried(&kept.at), answer }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's turn ended: its open questions are due a read. **One quick write and nothing awaited on the model.**
     pub(crate) async fn questions_due_at(&self, session: &str) {
         self.hosts().question_tries().cleared(session, None);

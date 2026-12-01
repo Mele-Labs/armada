@@ -18,7 +18,7 @@ use crate::tests::daemon::fittings;
 use crate::tests::pull_requesting::code;
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 /// The folder called `store-api` is `acme/store-api`, any other `acme/store-web`.
 struct ByFolder;
@@ -74,9 +74,9 @@ fn two_repositories(home: &TempDir) -> (Arc<Fixture>, String, String) {
         .expect("served");
     let web = fleet.repositories().first().expect("the fixture's repository").manifest().id().as_str().to_string();
     let api = "01STOREAPIMANIFEST".to_string();
-    fleet.vcs().main_ci.login_is(Some("nick"));
+    fleet.fake_vcs().main_ci.login_is(Some("nick"));
     for list in [ReviewList::Requested, ReviewList::Team, ReviewList::Assigned, ReviewList::Mine] {
-        fleet.vcs().now_review_list(list, vec![pull(1, "acme/store-web"), pull(2, "acme/store-api")]);
+        fleet.fake_vcs().now_review_list(list, vec![pull(1, "acme/store-web"), pull(2, "acme/store-api")]);
     }
     (Arc::new(fleet), web, api)
 }
@@ -127,7 +127,7 @@ async fn a_project_he_has_none_of_is_a_404_and_the_forge_is_not_asked() {
     let refused = fleet.clone().get_review_lists(Some("nope".into())).await.unwrap_err();
     assert_eq!(refused.status(), 404, "{refused:?}");
     assert_eq!(code(&refused), "fleet.no_such_project");
-    assert!(fleet.vcs().review_lists_asked().is_empty());
+    assert!(fleet.fake_vcs().review_lists_asked().is_empty());
 }
 
 #[tokio::test]
@@ -138,5 +138,5 @@ async fn a_project_with_no_served_member_has_four_empty_lists_and_asks_the_forge
     let lists = fleet.clone().get_review_lists(Some("my-store".into())).await.expect("read");
     assert_eq!(numbers(&lists), [(); 4].map(|()| Vec::<u64>::new()));
     assert!(lists.silent.is_empty());
-    assert!(fleet.vcs().review_lists_asked().is_empty());
+    assert!(fleet.fake_vcs().review_lists_asked().is_empty());
 }

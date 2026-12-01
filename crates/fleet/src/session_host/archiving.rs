@@ -23,16 +23,7 @@ pub(crate) fn archived_told(title: &str) -> String {
     format!("He archived \"{title}\". It is off his list with no verdict.")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Archive one artifact. Where it waits on him, its item is dismissed in the same write, and where he
     /// archived it the Job is told first, so a send that fails leaves it as it was.
     pub(crate) async fn artifact_archived(

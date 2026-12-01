@@ -138,16 +138,7 @@ fn refresh_id(ready: &[(&str, &str)]) -> String {
     format!("{:x}", hash.finalize()).chars().take(16).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The checkout the preview is built from, the repository it is served as, where `scripts/preview` is.
     pub(crate) fn preview_place(&self) -> Option<(PathBuf, Served)> {
         let checkout = self.build_checkout()?;

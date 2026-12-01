@@ -61,16 +61,7 @@ fn written(worktree: &Path, slug: &str, html: &str) -> io::Result<Option<(String
     unreachable!("a number that is free is found")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// **Nothing is written for a refusal.** The draft is claimed as an answer claims it, so his answer and
     /// this cannot both settle the row. The row settles only once the page is on disk.
     pub(crate) async fn draft_made_a_document(self: Arc<Self>, convert: ConvertDraftToDocument) -> Result<DraftDocument, Refusal> {

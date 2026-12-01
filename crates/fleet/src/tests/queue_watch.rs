@@ -167,7 +167,7 @@ async fn stuck_on_the_line(rig: &Rig) -> Option<ipc::QueueStuck> {
 #[tokio::test]
 async fn a_queue_run_no_entry_stands_behind_is_stopped_and_one_an_entry_holds_is_not() {
     let rig = a_rig();
-    let forge = &rig.fleet.vcs().main_ci;
+    let forge = &rig.fleet.fake_vcs().main_ci;
     forge.queue_runs_are(Some(vec![run(71, 9, 'a'), run(72, 10, 'b')]));
     forge.queue_is(Some(vec![entry(10, 'b', FAR_AHEAD, None)]));
 
@@ -179,7 +179,7 @@ async fn a_queue_run_no_entry_stands_behind_is_stopped_and_one_an_entry_holds_is
 #[tokio::test]
 async fn a_queue_that_would_not_answer_stops_no_run() {
     let rig = a_rig();
-    let forge = &rig.fleet.vcs().main_ci;
+    let forge = &rig.fleet.fake_vcs().main_ci;
     forge.queue_runs_are(Some(vec![run(71, 9, 'a')]));
     forge.queue_is(None);
     let served = rig.fleet.repositories().served().remove(0);
@@ -192,7 +192,7 @@ async fn a_queue_that_would_not_answer_stops_no_run() {
 #[tokio::test]
 async fn runs_that_would_not_be_listed_stop_nothing() {
     let rig = a_rig();
-    let forge = &rig.fleet.vcs().main_ci;
+    let forge = &rig.fleet.fake_vcs().main_ci;
     forge.queue_runs_are(None);
     forge.queue_is(Some(Vec::new()));
 
@@ -212,12 +212,12 @@ impl Dropping {
         let rig = a_rig();
         let session = rig.a_hosted_session_on(13).await;
         let tested = sha('2');
-        let forge = &rig.fleet.vcs().main_ci;
+        let forge = &rig.fleet.fake_vcs().main_ci;
         forge.queue_commit_is(13, &tested);
         forge.infra_failures_are(&tested, failures);
         forge.pulls_are(Some(vec![open(13)]));
         forge.queue_is(Some(Vec::new()));
-        rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+        rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
         forge_ran(&rig.fleet, passed());
         Dropping { rig, session }
     }
@@ -225,8 +225,8 @@ impl Dropping {
     /// Queued, then out of the queue at the same commit.
     async fn drops(&self) {
         // The forge took auto-merge off with the drop, which the fake does not.
-        self.rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
-        let forge = &self.rig.fleet.vcs().main_ci;
+        self.rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+        let forge = &self.rig.fleet.fake_vcs().main_ci;
         let mut queued = pull(13, vec![check("ci", CiState::Passed, true)]);
         queued.queue = PullQueue::Waiting;
         forge.followed_are(Some(vec![queued]));
@@ -236,7 +236,7 @@ impl Dropping {
     }
 
     fn queued_again(&self) -> usize {
-        self.rig.fleet.vcs().times_asked_for_auto_merge()
+        self.rig.fleet.fake_vcs().times_asked_for_auto_merge()
     }
 
     async fn the_line(&self) -> Vec<String> {
@@ -292,7 +292,7 @@ async fn a_stuck_queue_that_a_merge_clears_takes_the_line_off_the_job() {
     dropping.rig.fleet.queue_watched(&served).await;
     assert_eq!(dropping.the_line().await.len(), 1);
 
-    let forge = &dropping.rig.fleet.vcs().main_ci;
+    let forge = &dropping.rig.fleet.fake_vcs().main_ci;
     forge.recently_merged_are(Some(vec![RecentlyMerged {
         number: 14,
         title: FromOutside::verbatim("Another"),
@@ -326,7 +326,7 @@ async fn a_drop_that_failed_in_the_pull_requests_own_code_is_told_as_ever() {
 async fn an_entry_past_its_estimate_is_stuck_on_the_merge_line_with_no_job_named() {
     let rig = a_rig();
     let session = rig.a_hosted_session_on(13).await;
-    let forge = &rig.fleet.vcs().main_ci;
+    let forge = &rig.fleet.fake_vcs().main_ci;
     forge.pulls_are(Some(vec![open(13)]));
     forge.queue_is(Some(vec![entry(13, 'a', LONG_AGO, Some(600))]));
     let served = rig.fleet.repositories().served().remove(0);
@@ -350,7 +350,7 @@ async fn a_stuck_queues_needs_you_row_offers_main_cards_acts_for_its_repository(
 
     let rig = a_rig();
     let session = rig.a_hosted_session_on(13).await;
-    let forge = &rig.fleet.vcs().main_ci;
+    let forge = &rig.fleet.fake_vcs().main_ci;
     forge.pulls_are(Some(vec![open(13)]));
     forge.queue_is(Some(vec![entry(13, 'a', LONG_AGO, Some(600))]));
     let served = rig.fleet.repositories().served().remove(0);

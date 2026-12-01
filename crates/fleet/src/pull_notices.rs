@@ -152,16 +152,7 @@ fn failing_lines(checks: &[&FollowedCheck]) -> String {
         .join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository's pull requests, once an interval. Its own gate, beside main's.
     pub(crate) async fn pulls_told_when_due(self: &Arc<Self>) {
         let now = self.now();
@@ -190,7 +181,7 @@ where
         let gate = served.manifest().ci_gate().to_string();
         let list_gate = gate.clone();
         let listed = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.pull_list(root, &list_gate)
             })
             .await;
@@ -226,7 +217,7 @@ where
             asked += 1;
             let (gate, number) = (gate.clone(), pull.number);
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -242,7 +233,7 @@ where
             asked += 1;
             let gate = gate.clone();
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -444,7 +435,7 @@ where
         }
         let number = pull.number.to_string();
         let started = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.rerun_failed(root, &number)
             })
             .await
@@ -484,7 +475,7 @@ where
                     .collect();
                 let (root, commit) = (served.root().to_string(), head.to_string());
                 let runs = self
-                    .forge_asked(&root, move |vcs: &V, root: &str| {
+                    .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                         vcs.ci_runs_on(root, &commit)
                     })
                     .await
@@ -508,14 +499,14 @@ where
         };
         let root = served.root().to_string();
         let Some(tested) = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.queue_commit_of(root, &base, number))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_commit_of(root, &base, number))
             .await
         else {
             return (String::new(), Vec::new());
         };
         let asked = tested.clone();
         let runs = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_runs_on(root, &asked))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_runs_on(root, &asked))
             .await
             .unwrap_or_default();
         let failing: Vec<FollowedCheck> = runs
@@ -556,7 +547,7 @@ where
             };
             let run = run.clone();
             let Some(log) = self
-                .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_log(root, &run))
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_log(root, &run))
                 .await
             else {
                 continue;

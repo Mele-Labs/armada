@@ -20,16 +20,7 @@ use crate::daemon::Fleet;
 const WORDS_BLANK: &str = "fleet.ask_words_blank";
 use crate::feature_library::PROJECT_UNKNOWN as PROJECT;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `file_ask`. **Nothing is kept on a refusal**, and a note already filed answers the ask it made.
     pub(crate) async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
         self.operator_called(caller)?;

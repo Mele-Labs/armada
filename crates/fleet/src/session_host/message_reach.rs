@@ -88,16 +88,7 @@ const MESSAGE_REFUSED: &str = "fleet.message_refused";
 /// are skipped or a subagent's call is not on the stream, is forgotten after it.
 const SETTLED_FOR: Duration = Duration::from_secs(60);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job holding `caller`'s connection may write to `to`, and **with the words, who carries
     /// them**: a Job with no process is carried by Fleet, at once, and is `Queued`.
     pub(super) async fn message_reach_of(self: &Arc<Self>, caller: Caller, asked: MessageTo) -> Result<MessageReach, Refusal> {

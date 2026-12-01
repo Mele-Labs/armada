@@ -95,7 +95,7 @@ async fn the_head_counts_the_slots_in_use_of_every_slot_in_the_pool() {
     assert!(before.total >= 1, "{before:?}");
 
     // The lease, then the fact that says so, which is what a read behind the page waits for.
-    rig.fleet.vcs().hold_slot(&rig.root, 2, "01SESSION");
+    rig.fleet.fake_vcs().hold_slot(&rig.root, 2, "01SESSION");
     rig.fleet.session_slot("01SESSION", None, None, 2, true);
 
     let after = page(&rig).await.slots.expect("a pool is read");

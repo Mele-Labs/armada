@@ -134,16 +134,7 @@ pub(crate) fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<Waiting
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn sub_project_refused(&self, code: &'static str, why: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why, self.run_id()))
     }

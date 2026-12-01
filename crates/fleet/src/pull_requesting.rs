@@ -268,16 +268,7 @@ pub(crate) fn merge_state_of(state: adapter_traits::MergeState) -> ipc::PullRequ
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) fn pr_refusal(&self, code: &'static str, message: impl Into<String>) -> WireError {
         WireError::raised(code, message, self.run_id())
     }
@@ -538,16 +529,7 @@ where
     }
 }
 
-impl<H, V, W> PullRequests for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl PullRequests for Fleet {
     async fn get_pull_request(
         &self,
         manifest_id: ManifestId,

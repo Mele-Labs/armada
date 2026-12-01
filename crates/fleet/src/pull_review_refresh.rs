@@ -16,16 +16,7 @@ use store::review_lists_kept::KeptReviewLists;
 use crate::daemon::Fleet;
 use crate::pull_review_kept::{limited, Reading};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A read that reached the forge: kept in memory and in the store, so a Fleet that starts has it.
     pub(crate) async fn keep_lists(&self, project: Option<&str>, lists: &PullReviewLists) {
         self.review_lists_kept().keep(project, lists);

@@ -47,16 +47,7 @@ fn filed_under(store: &mut Store, loaded: &Loaded, job: &str, manifest: &str, pa
     Ok(())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The files each Job wrote since the last time, filed under the features that own them. Cheap where nothing was
     /// written or nothing grew.
     pub(crate) async fn feature_writes_filed(&self) {
@@ -141,7 +132,7 @@ where
             return;
         }
         let ask = number.to_string();
-        let Some(files) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_patches(root, &ask)).await else {
+        let Some(files) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_patches(root, &ask)).await else {
             return;
         };
         let paths: Vec<String> = files.into_iter().map(|file| file.path).collect();

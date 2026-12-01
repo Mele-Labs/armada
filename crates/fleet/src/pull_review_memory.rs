@@ -87,16 +87,7 @@ fn seen_of(kept: KeptSeenHead) -> PullSeen {
     PullSeen { head: kept.head, at: kept.seen_at }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn memory_invalid(&self, said: impl Into<String>) -> Refusal {
         Refusal::Unacceptable(self.pr_refusal(MEMORY_INVALID, said))
     }
@@ -150,7 +141,7 @@ where
         let behind = viewed.iter().any(|it| head.as_deref() != Some(it.commit.as_str()) && it.blob.is_some());
         let blobs: HashMap<String, Option<String>> = if behind {
             let number = page.number.to_string();
-            self.forge_asked(root, move |vcs: &V, root| vcs.pull_request_patches(root, &number))
+            self.forge_asked(root, move |vcs: &dyn crate::VersionControl, root| vcs.pull_request_patches(root, &number))
                 .await
                 .unwrap_or_default()
                 .into_iter()
@@ -260,7 +251,7 @@ where
         let served = self.served_named(Some(&manifest_id))?;
         let (since, head) = (of.since.clone(), of.head.clone());
         let compared = self
-            .forge_asked(served.root(), move |vcs: &V, root| vcs.pull_request_compare(root, &since, &head))
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root| vcs.pull_request_compare(root, &since, &head))
             .await
             .ok_or_else(|| {
                 Refusal::Fault(self.pr_refusal(

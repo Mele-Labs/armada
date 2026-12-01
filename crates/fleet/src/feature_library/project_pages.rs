@@ -277,16 +277,7 @@ fn looked_since(loaded: &Loaded, merges: &BTreeMap<String, Vec<Merge>>, since_ms
     listed
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The library of the project a call is about, and its merges. A Job in several projects reads the first that has a library.
     pub(super) async fn project_library(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<(Loaded, BTreeMap<String, Vec<Merge>>), Refusal> {
         self.feature_writes_filed().await;

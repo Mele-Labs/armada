@@ -19,7 +19,7 @@ use crate::tests::tmp::TempDir;
 const KEY: &str = "account.clientId";
 
 struct Rig {
-    fleet: Fleet<FakeHarness, FakeVcs, FakeWorkProduct>,
+    fleet: Fleet,
     forge: Arc<FakeSignIn>,
     clock: Arc<Held>,
     home: TempDir,

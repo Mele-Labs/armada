@@ -70,16 +70,7 @@ fn act_said(act: &str) -> &'static str {
 
 impl FleetCardKind {
     /// The card he reads for this kind.
-    pub(crate) async fn described<H, V, W>(&self, fleet: &Fleet<H, V, W>) -> Described
-    where
-        H: AgentHarness + Send + Sync + 'static,
-        H::Error: std::error::Error + Send + Sync + 'static,
-        V: Vcs + Delivery + Send + Sync + 'static,
-        V::Error: std::error::Error + Send + Sync + 'static,
-        V::CommitError: std::error::Error + Send + Sync + 'static,
-        W: WorkProduct + Send + Sync + 'static,
-        W::Error: std::error::Error + Send + Sync + 'static,
-    {
+    pub(crate) async fn described(&self, fleet: &Fleet) -> Described {
         match self {
             FleetCardKind::WhichProject { held, candidates } => {
                 let words = fleet.held_words(*held).await.unwrap_or_default();
@@ -109,16 +100,7 @@ impl FleetCardKind {
     }
 
     /// Carry out his pick `pick`, or say why it could not be done and leave the card standing.
-    pub(super) async fn answered<H, V, W>(&self, fleet: &Arc<Fleet<H, V, W>>, pick: &str) -> Result<(), Fault>
-    where
-        H: AgentHarness + Send + Sync + 'static,
-        H::Error: std::error::Error + Send + Sync + 'static,
-        V: Vcs + Delivery + Send + Sync + 'static,
-        V::Error: std::error::Error + Send + Sync + 'static,
-        V::CommitError: std::error::Error + Send + Sync + 'static,
-        W: WorkProduct + Send + Sync + 'static,
-        W::Error: std::error::Error + Send + Sync + 'static,
-    {
+    pub(super) async fn answered(&self, fleet: &Arc<Fleet>, pick: &str) -> Result<(), Fault> {
         match self {
             FleetCardKind::WhichProject { held, candidates } => {
                 let project = candidates.iter().find(|project| fleet.operator_project_name(project) == pick).ok_or_else(|| Fault::NotOffered(format!("{pick} is not a pick this card offers")))?;
@@ -153,16 +135,7 @@ impl FleetCardKind {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Raise the card for `kind`, once while it stands: the same kind still open is the card he has not answered.
     /// `None` where it was not kept. **Raised with the Operator off too**, since the page reads nothing then.
     pub(crate) async fn fleet_card_raised(&self, kind: FleetCardKind) -> Option<i64> {

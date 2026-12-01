@@ -73,16 +73,7 @@ struct Cell {
     jobs: Vec<ipc::SessionId>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The owner's logins: who he is signed in to the forge as for the first repository served. None known is an empty
     /// [`Mine`], and `elsewhere_of` then says nothing.
     pub(super) async fn owner_logins(&self) -> Mine {
@@ -137,7 +128,7 @@ where
                     let Ok(served) = self.served_named(Some(&row.manifest_id)) else { continue };
                     let ask = number.to_string();
                     // The forge was silent or limited: stop, and the heads not read are read at the next refresh.
-                    let Some(files) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_patches(root, &ask)).await else {
+                    let Some(files) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_patches(root, &ask)).await else {
                         break;
                     };
                     let mut paths: Vec<String> = files.into_iter().map(|file| file.path).collect();

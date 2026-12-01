@@ -70,16 +70,7 @@ fn place_of(served: &Served, id: &str, source: &str, project: Option<&str>) -> W
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn no_version(&self, workflow: &str, source: &str, version: u32) -> Refusal {
         Refusal::NotFound(
             WireError::raised(VERSION_NONE, format!("`{workflow}` from {source} has no version {version}"), self.run_id())

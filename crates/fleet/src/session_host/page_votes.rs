@@ -166,16 +166,7 @@ fn voted_told(vote: &PageVote, title: &str, result: &VoteResult) -> String {
     lines.join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `cast_page_vote`: the vote read off the kept revision, checked, sent to the Job, then kept.
     pub(crate) async fn page_vote_cast(self: Arc<Self>, cast: CastPageVote) -> Result<VoteCast, Refusal> {
         let id = cast.session_id.as_str().trim().to_string();

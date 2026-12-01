@@ -37,16 +37,7 @@ pub(crate) fn named_in(brief: &str) -> Vec<String> {
     named
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `hand_over_features`. **Quiet where there is nothing to hand**: a Job Fleet does not know, an ended one and a project
     /// with no library answer an empty text and keep nothing.
     pub(super) async fn features_handed_over(&self, hand: HandOverFeatures) -> Result<FeaturesHandedOver, Refusal> {

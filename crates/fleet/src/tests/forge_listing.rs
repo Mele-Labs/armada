@@ -44,7 +44,7 @@ async fn the_forges_repositories_are_listed_and_the_one_served_here_is_marked_wi
     }
     let mut shop = on_the_forge("Mele", "Shop");
     shop.private = true;
-    fleet.vcs().account_lists(vec![shop, on_the_forge("other", "notes")], false);
+    fleet.fake_vcs().account_lists(vec![shop, on_the_forge("other", "notes")], false);
     let app = served(&fleet);
 
     let (status, body) = call(&app, "GET", "/repositories/forge", "").await;
@@ -60,7 +60,7 @@ async fn the_forges_repositories_are_listed_and_the_one_served_here_is_marked_wi
     assert_eq!(notes.local_path, None, "not served, so not cloned as far as Fleet knows");
     assert!(!notes.private);
     assert!(!listed.cut);
-    assert_eq!(fleet.vcs().account_listings_asked(), [MOST_READ]);
+    assert_eq!(fleet.fake_vcs().account_listings_asked(), [MOST_READ]);
 }
 
 #[tokio::test]
@@ -68,7 +68,7 @@ async fn q_narrows_to_the_repositories_whose_owner_and_name_hold_every_word() {
     let home = TempDir::new();
     let fleet = Arc::new(a_fleet_reading(&home, &Arc::new(Planted::nothing())));
     let forge = vec![on_the_forge("mele", "armada"), on_the_forge("mele", "shop"), on_the_forge("other", "armada-docs")];
-    fleet.vcs().account_lists(forge, false);
+    fleet.fake_vcs().account_lists(forge, false);
     let app = served(&fleet);
 
     for (q, expected) in [
@@ -90,7 +90,7 @@ async fn more_than_the_cap_is_cut_and_says_so() {
     let home = TempDir::new();
     let fleet = Arc::new(a_fleet_reading(&home, &Arc::new(Planted::nothing())));
     let many: Vec<ForgeRepository> = (0..MOST_LISTED + 5).map(|n| on_the_forge("o", &format!("r{n}"))).collect();
-    fleet.vcs().account_lists(many, false);
+    fleet.fake_vcs().account_lists(many, false);
     let app = served(&fleet);
 
     let (_, body) = call(&app, "GET", "/repositories/forge", "").await;
@@ -109,7 +109,7 @@ async fn more_than_the_cap_is_cut_and_says_so() {
 async fn a_forge_that_held_more_than_fleet_reads_is_cut_too() {
     let home = TempDir::new();
     let fleet = Arc::new(a_fleet_reading(&home, &Arc::new(Planted::nothing())));
-    fleet.vcs().account_lists(vec![on_the_forge("o", "r")], true);
+    fleet.fake_vcs().account_lists(vec![on_the_forge("o", "r")], true);
     let app = served(&fleet);
 
     let (_, body) = call(&app, "GET", "/repositories/forge?q=r", "").await;
@@ -120,7 +120,7 @@ async fn a_forge_that_held_more_than_fleet_reads_is_cut_too() {
 async fn a_second_ask_within_the_minute_does_not_ask_the_forge_again() {
     let home = TempDir::new();
     let fleet = Arc::new(a_fleet_reading(&home, &Arc::new(Planted::nothing())));
-    fleet.vcs().account_lists(vec![on_the_forge("o", "r"), on_the_forge("o", "s")], false);
+    fleet.fake_vcs().account_lists(vec![on_the_forge("o", "r"), on_the_forge("o", "s")], false);
     let app = served(&fleet);
 
     let (_, first) = call(&app, "GET", "/repositories/forge?q=r", "").await;
@@ -128,14 +128,14 @@ async fn a_second_ask_within_the_minute_does_not_ask_the_forge_again() {
 
     assert_eq!(names(&listing(&first)), ["o/r"]);
     assert_eq!(names(&listing(&second)), ["o/s"]);
-    assert_eq!(fleet.vcs().account_listings_asked(), [MOST_READ], "asked once, narrowed twice");
+    assert_eq!(fleet.fake_vcs().account_listings_asked(), [MOST_READ], "asked once, narrowed twice");
 }
 
 #[tokio::test]
 async fn a_forge_that_will_not_list_is_a_422_in_its_own_words_and_is_asked_again_next_time() {
     let home = TempDir::new();
     let fleet = Arc::new(a_fleet_reading(&home, &Arc::new(Planted::nothing())));
-    fleet.vcs().account_listing_refuses("The forge has no token for this machine. Sign in, then open it again.");
+    fleet.fake_vcs().account_listing_refuses("The forge has no token for this machine. Sign in, then open it again.");
     let app = served(&fleet);
 
     let (status, body) = call(&app, "GET", "/repositories/forge", "").await;
@@ -145,9 +145,9 @@ async fn a_forge_that_will_not_list_is_a_422_in_its_own_words_and_is_asked_again
     assert_eq!(refused.code, "fleet.forge_repositories_unreadable");
     assert!(refused.message.contains("Sign in, then open it again"), "{}", refused.message);
 
-    fleet.vcs().account_lists(vec![on_the_forge("o", "r")], false);
+    fleet.fake_vcs().account_lists(vec![on_the_forge("o", "r")], false);
     let (status, body) = call(&app, "GET", "/repositories/forge", "").await;
     assert_eq!(status, StatusCode::OK, "a refusal is not kept");
     assert_eq!(names(&listing(&body)), ["o/r"]);
-    assert_eq!(fleet.vcs().account_listings_asked().len(), 2);
+    assert_eq!(fleet.fake_vcs().account_listings_asked().len(), 2);
 }

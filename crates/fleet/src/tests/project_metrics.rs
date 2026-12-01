@@ -24,7 +24,7 @@ use super::session_host::{Shared, StandIn};
 use super::tmp::TempDir;
 use crate::daemon::Fleet;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 struct Rig {
     fleet: Arc<Hosted>,

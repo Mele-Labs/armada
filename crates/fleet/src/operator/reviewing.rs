@@ -31,16 +31,7 @@ pub(super) fn parts_of(id: &str) -> Option<(&str, u64)> {
     Some((manifest, number.parse().ok()?))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The tools the projects holding this repository name, each once, in the order named.
     fn review_tools_named(&self, manifest: &core_model::ManifestId) -> Vec<String> {
         let mut named: Vec<String> = Vec::new();

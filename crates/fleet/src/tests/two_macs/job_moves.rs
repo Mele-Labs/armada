@@ -101,7 +101,7 @@ async fn a_running_job_finishes_its_turn_and_home_resumes_its_conversation_in_a_
     assert_eq!(std::fs::read(kept).expect("read"), conversation, "the conversation arrived whole");
 
     // Work pushed the branch, ended its own copy and gave its slot back, and lists Home's.
-    let pushed = work.rig.fleet.vcs().delivered();
+    let pushed = work.rig.fleet.fake_vcs().delivered();
     assert!(pushed.iter().any(|one| matches!(one, Delivered::Pushed { .. })), "the branch was not pushed: {pushed:?}");
     let on_work = job.clone();
     until("Work lists the Job as Home's", || async { from(&work.sessions().await.1, &on_work) == Some(Some(home.id.clone())) }).await;
@@ -109,7 +109,7 @@ async fn a_running_job_finishes_its_turn_and_home_resumes_its_conversation_in_a_
     assert_eq!(left.state, store::SessionState::Ended);
     assert_eq!(left.end_reason.as_deref(), Some("moved_to_mac"));
     let pool = crate::leasing::pool_of(&work.rig.fleet.repositories().first().expect("a repository"));
-    assert_ne!(work.rig.fleet.vcs().slot_standing(&pool, 1, job.as_str()), adapter_traits::SlotStanding::Held, "Work's slot is still held");
+    assert_ne!(work.rig.fleet.fake_vcs().slot_standing(&pool, 1, job.as_str()), adapter_traits::SlotStanding::Held, "Work's slot is still held");
     let (_, listed) = home.sessions().await;
     let row = listed.sessions.iter().find(|one| one.id == job).expect("Home's row");
     assert_eq!(row.state, SessionState::Live);
@@ -134,8 +134,7 @@ async fn a_move_whose_branch_cannot_be_pushed_leaves_the_job_running_where_it_wa
     let clock = Arc::new(Ticking::from_nine());
     let home = OneMac::new("Home", "01HMAC", &clock).await;
     let work = OneMac::fitted("Work", "01WMAC", &clock, |fittings| {
-        let vcs = std::mem::replace(&mut fittings.vcs, FakeVcs::new());
-        fittings.vcs = vcs.delivering(Delivering { push: adapter_traits::Pushed::NoRemote, ..Delivering::default() });
+        fittings.vcs = std::sync::Arc::new(FakeVcs::new().delivering(Delivering { push: adapter_traits::Pushed::NoRemote, ..Delivering::default() }));
     })
     .await;
     let shop = project(&work.rig, "Shop").await;

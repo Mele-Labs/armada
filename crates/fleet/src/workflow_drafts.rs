@@ -41,16 +41,7 @@ const DRAFT_NOT_KEPT: &str = "fleet.workflow_draft_not_kept";
 /// The kind a workflow's draft is kept under; a piece's is its own kind.
 pub(crate) const WORKFLOW_KIND: &str = "workflow";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) fn draft_not_kept(&self, why: impl std::fmt::Debug) -> Refusal {
         Refusal::Fault(WireError::raised(DRAFT_NOT_KEPT, format!("the draft could not be kept: {why:?}"), self.run_id()))
     }

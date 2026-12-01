@@ -93,16 +93,7 @@ pub(crate) fn check_set_said(number: u64, head: &str, tools: &[PrCheckTool], det
     text
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The set as the thread draws it, and the word the Job is told, from the runs kept now.
     pub(crate) async fn check_set_view(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
         let (runs, marks) = {

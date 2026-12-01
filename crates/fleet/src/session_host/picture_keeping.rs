@@ -139,16 +139,7 @@ pub(crate) fn lies_under(folder: &Path, path: &Path) -> bool {
     path.starts_with(folder) && !path.components().any(|part| part == Component::ParentDir)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where a Job's pictures are kept, one file to each still, named for its bytes.
     pub(crate) fn pictures_of(&self, id: &str) -> PathBuf {
         Path::new(&self.host().attachments_dir).join("pictures").join(id)

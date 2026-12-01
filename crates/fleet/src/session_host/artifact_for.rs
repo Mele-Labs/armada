@@ -12,16 +12,7 @@ use crate::daemon::Fleet;
 use crate::plan_record::state_of;
 use crate::pull_requesting::PR;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The agent's For line with the links Fleet knows of Job `id` after it. None where both are empty.
     pub(crate) async fn for_line(&self, id: &str, said: Option<ArtifactFor>) -> Option<ArtifactFor> {
         let (plan, held) = {

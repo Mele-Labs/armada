@@ -94,16 +94,7 @@ struct Due {
     feeds: Vec<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn graph_refusal(&self, code: &str, why: impl Into<String>) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why.into(), self.run_id()))
     }
@@ -271,16 +262,7 @@ where
     }
 }
 
-impl<H, V, W> Graphs for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Graphs for Fleet {
     async fn show_graph(&self, caller: Option<api::Caller>, show: ShowGraph) -> Result<GraphShown, Refusal> {
         let checked = show.checked().map_err(|why| self.graph_refusal(GRAPH_REFUSED, why))?;
         if let Some(problem) = checked.recipe.as_ref().and_then(adapters::graph_recipe_problem) {

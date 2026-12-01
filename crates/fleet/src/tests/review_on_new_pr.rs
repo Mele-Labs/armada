@@ -52,7 +52,7 @@ async fn rig_naming(names: &str, defined: &[&str]) -> Rig {
 }
 
 async fn look(rig: &Rig, numbers: &[u64]) {
-    rig.fleet.vcs().main_ci.pulls_are(Some(numbers.iter().map(|n| opened(*n, "teammate")).collect()));
+    rig.fleet.fake_vcs().main_ci.pulls_are(Some(numbers.iter().map(|n| opened(*n, "teammate")).collect()));
     let served = rig.fleet.repositories().served().remove(0);
     assert!(rig.fleet.notice_pulls(&served).await, "the listing answered");
 }
@@ -87,7 +87,7 @@ async fn run_starts_one_review_run_for_each_tool() {
     look(&rig, &[7, 8]).await;
     let one = items(&rig).await.remove(0);
     // What the forge says of pull request 8, so a run can start on it.
-    rig.fleet.vcs().now_pull_request(Some(PullRequestFacts {
+    rig.fleet.fake_vcs().now_pull_request(Some(PullRequestFacts {
         merge_state: adapter_traits::MergeState::Unknown,
         standing: PullRequestStanding::Open,
         branch: "feature/8".into(),
@@ -98,8 +98,8 @@ async fn run_starts_one_review_run_for_each_tool() {
         body: None,
         closes: Vec::new(),
     }));
-    rig.fleet.vcs().now_pull_request_page(Some(a_page()));
-    rig.fleet.vcs().reading_pull_requests_at(HEAD);
+    rig.fleet.fake_vcs().now_pull_request_page(Some(a_page()));
+    rig.fleet.fake_vcs().reading_pull_requests_at(HEAD);
 
     rig.fleet.operator_answered(press(&one, "Run")).await.expect("answered");
 

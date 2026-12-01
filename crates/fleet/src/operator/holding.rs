@@ -30,16 +30,7 @@ fn segments(path: &str) -> Vec<&str> {
     path.split('?').next().unwrap_or_default().split('/').filter(|part| !part.is_empty()).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `Admitting::call_held`: why `call` is refused to the Operator at `caller`, where it names another project. `None` for
     /// any other caller and for a call that stays inside.
     pub(crate) async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {

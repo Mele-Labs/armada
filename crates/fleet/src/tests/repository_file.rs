@@ -21,7 +21,7 @@ use crate::session_host::repository_file::{
     REPOSITORY_FILE_UNREADABLE as UNREADABLE,
 };
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const ID: &str = "rf-1111";
 

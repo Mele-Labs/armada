@@ -81,16 +81,7 @@ async fn through<T: Clone>(
     Ok(answer)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Run `work` on a connection of its own that only reads, off the async threads and **off the store's lock**,
     /// which is held only to learn where the file is. A long sum over the kept turns held it for seconds, and
     /// every other request waited behind it.

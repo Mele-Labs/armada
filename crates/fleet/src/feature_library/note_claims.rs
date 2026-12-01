@@ -87,16 +87,7 @@ fn offer_line(note_id: &str, features: &[String], others: &[FeatureJob]) -> Stri
     format!("Fleet sent this note to the Jobs on {on}: {}. If its change is yours, call claim_note with note_id {note_id}. The first claim takes it.", listed(&sent))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn note_refusal(&self, code: &'static str, why: String) -> WireError {
         WireError::raised(code, why, self.run_id())
     }

@@ -112,16 +112,7 @@ fn draw(capture: &dyn Capture, app: &Path, part: &PrototypePart, dir: &Path) -> 
     moved
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_prototype_pictures`.
     pub(crate) async fn prototype_pictures(&self, id: &str, artifact: &str, part: &str, revision: u32) -> Result<PrototypePictures, Refusal> {
         let id = id.trim();

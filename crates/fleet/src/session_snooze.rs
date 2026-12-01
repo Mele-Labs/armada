@@ -23,16 +23,7 @@ const SNOOZE_UNREADABLE: &str = "fleet.snooze_unreadable";
 /// What a Job with no turn kept is told when its snooze ends and it is resumed.
 const SNOOZE_ENDED: &str = "You were snoozed, and the snooze has ended. Carry on with what you were doing.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `snooze_session`: snooze the Job until `until` and pause it, or wake it now with none and
     /// resume it if the snooze paused it. **Refused, nothing changes**, but for a pause that ends the
     /// turn before the pool refuses the park, as `pause_session` is. Waking a Job that is not snoozed

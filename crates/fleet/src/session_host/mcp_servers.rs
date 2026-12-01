@@ -86,16 +86,7 @@ impl super::Hosts {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The servers job `id`'s process has, and where each stands, once any its files gained since
     /// it started are loaded into it (`mcp_added`).
     pub(crate) async fn session_mcp(&self, id: &str) -> Result<Vec<McpServer>, Refusal> {

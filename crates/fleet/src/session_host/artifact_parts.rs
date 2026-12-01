@@ -391,16 +391,7 @@ fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Opti
     (state, words, None)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A scene-less artifact titled `title`, which holds parts and is no drawing. Its target is unique among the Job's.
     async fn container_made(&self, id: &str, harness: &str, title: &str) -> Result<String, Refusal> {
         let held = self.held_rows(id).await?;

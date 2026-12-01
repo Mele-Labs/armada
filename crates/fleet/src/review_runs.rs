@@ -303,16 +303,7 @@ struct Plan {
     sets: Option<crate::review_change_sets::SetsAsked>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every run kept or going for one pull request, newest first.
     pub(crate) async fn review_runs_read(
         &self,
@@ -456,7 +447,7 @@ where
         let since = start.since.clone();
         // A range reads the change since `since` as the forge compares it, in place of the diff.
         let (facts, page, diff, compared) = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| {
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 let named = number.to_string();
                 let diff = fixing.then(|| vcs.pull_request_diff(root, &named)).flatten();
                 let page = vcs.pull_request_page(root, &named);
@@ -622,7 +613,7 @@ where
         let diff = match plan.diff.clone() {
             Some(diff) => diff,
             None => self
-                .forge_asked(&root, move |vcs: &V, root: &str| vcs.pull_request_diff(root, &number.to_string()))
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &number.to_string()))
                 .await
                 .ok_or_else(|| spent(format!("the forge would not give the diff of pull request {number}")))?,
         };

@@ -30,16 +30,7 @@ pub(crate) fn served_elsewhere(root: &str, cwd: &Path, held: &[String]) -> Optio
     (!ours).then_some(slot)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `show_window` on a local port: where the server answering there runs in a slot this Job does
     /// not hold, the Job is told so at the next look of the walk notice loop. A Job Fleet does not
     /// host, or a port nothing listens on, is told nothing.

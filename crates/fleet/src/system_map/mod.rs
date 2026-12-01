@@ -137,16 +137,7 @@ fn mapped(member: &Member) -> Arc<Mapped> {
     map
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The repositories of `project` Fleet serves, each with the folders the project picked in it and the servers its
     /// Manifest declares. A repository listed whole anywhere in the project is read whole.
     pub(crate) async fn system_members(&self, project: &str) -> Result<Vec<Member>, Refusal> {

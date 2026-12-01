@@ -65,16 +65,7 @@ struct Prepared {
     leased: Option<Leased>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start a repair for `job`, hidden: no session row, no entry in the Jobs list, no start card.
     /// **The one call every trigger makes.** It refuses while Fleet is unhealthy and while a repair is
     /// already running for the Job, picks the checkout the break asks for, writes the start note and

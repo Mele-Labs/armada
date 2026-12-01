@@ -76,16 +76,7 @@ pub(crate) fn paragraph_of(reply: &str) -> Option<String> {
     (!kept.is_empty()).then_some(kept)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The part for `project`: what moved since `since` (the instant it last ran, none where it never has), asked once
     /// where it did and `calls_left` allows a call.
     pub(super) async fn since_paragraph(&self, project: &str, since: Option<&str>, calls_left: u32) -> Since {

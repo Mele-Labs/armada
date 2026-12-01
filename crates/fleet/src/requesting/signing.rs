@@ -42,23 +42,14 @@ pub(crate) fn epoch_seconds() -> u64 {
 }
 
 /// The Job browser in one profile, and the shipped sender.
-struct Ports<'a, H, V, W> {
-    fleet: &'a Fleet<H, V, W>,
+struct Ports<'a> {
+    fleet: &'a Fleet,
     session: &'a str,
     profile: &'a str,
     sender: Arc<dyn RequestSender + Send + Sync>,
 }
 
-impl<H, V, W> SignInPorts for Ports<'_, H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl SignInPorts for Ports<'_> {
     async fn act(&self, act: BrowserAct) -> Result<BrowserAnswer, BrowserError> {
         // The agent's acts wait only while a secret is typed, so its `evaluate` never reads a field half filled.
         let typing = self.fleet.job_browser().typing_of(self.session);
@@ -84,16 +75,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `sign_in` through the door.
     pub(crate) async fn sign_in_asked(&self, caller: Option<api::Caller>, asked: AccountSignIn) -> Result<AccountSignInAnswer, Refusal> {
         let session = self

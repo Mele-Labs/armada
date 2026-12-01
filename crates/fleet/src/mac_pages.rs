@@ -44,16 +44,7 @@ pub(crate) fn on_loopback(url: &str) -> Option<(u16, String)> {
     Some((port, rest))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The loopback ports Job `job` shows: its windows that still stand with their takes, and the servers it
     /// started that are serving.
     async fn page_ports(&self, job: &SessionId) -> Result<Vec<u16>, Refusal> {

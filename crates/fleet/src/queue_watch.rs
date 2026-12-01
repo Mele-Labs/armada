@@ -221,23 +221,14 @@ pub(crate) enum DropSaid {
     Quiet,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Stop the unfinished queue runs no entry stands behind. **Only after the queue was read**,
     /// and `runs` were listed before it, so an entry made since is never taken for a run's
     /// absence. Nothing is told to anybody.
     pub(crate) async fn orphans_stopped(&self, served: &Served, runs: &[QueueRun], queue: &[QueueEntry]) {
         for id in orphans(runs, queue) {
             let root = served.root().to_string();
-            let stopped = self.forge_asked(&root, move |vcs: &V, root: &str| vcs.cancel_run(root, id)).await;
+            let stopped = self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.cancel_run(root, id)).await;
             use core_model::{Component, Envelope, FieldValue, Level};
             let (level, msg, why) = match stopped {
                 Ok(()) => (Level::Info, "stopped a queue run no merge queue entry stands behind", None),
@@ -340,10 +331,10 @@ where
     pub(crate) async fn drop_judged(&self, served: &Served, pull: &adapter_traits::FollowedPull, head: &str) -> DropSaid {
         let Some(base) = served.manifest().base().map(str::to_string) else { return DropSaid::Tell };
         let (root, number) = (served.root().to_string(), pull.number);
-        let Some(tested) = self.forge_asked(&root, move |vcs: &V, root: &str| vcs.queue_commit_of(root, &base, number)).await else {
+        let Some(tested) = self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_commit_of(root, &base, number)).await else {
             return DropSaid::Tell;
         };
-        let failures = self.forge_asked(&root, move |vcs: &V, root: &str| vcs.infra_failures(root, &tested)).await;
+        let failures = self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.infra_failures(root, &tested)).await;
         let Some(found) = failures.as_deref().and_then(infrastructure_of) else { return DropSaid::Tell };
         let limit = usize::try_from(self.machine_settings().now().get(keys::QUEUE_REQUEUES_PER_COMMIT)).unwrap_or(0);
         let manifest = ipc::ManifestId::carried(served.manifest().id().as_str());

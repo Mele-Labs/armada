@@ -24,16 +24,7 @@ const MERGED: &str = "operator_merged";
 /// Start hearing ends and merges. **The end and merge already there are marked seen first**, so
 /// only those after this are heard. Production starts it beside the parents' tap, and a
 /// test starts it itself.
-pub async fn keep_the_ends_told<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub async fn keep_the_ends_told(fleet: Arc<Fleet>) -> JoinHandle<()> {
     fleet.ends_marked_seen().await;
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     fleet.events().tap(move |event| {
@@ -55,16 +46,7 @@ fn ended_for_good(record: &SessionRecord) -> bool {
     record.state == ipc::SessionState::Ended && !record.attachments.iter().any(|one| one.kind == REPLACED_BY)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every end and merge of a hosted Job that is there now, marked handed. Nothing is said.
     async fn ends_marked_seen(&self) {
         let now = self.now();

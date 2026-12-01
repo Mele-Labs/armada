@@ -11,16 +11,7 @@ use ipc::{ArtifactPageShared, GetMarginThreads, JobArtifact, MarginThreads, Sess
 use crate::daemon::Fleet;
 use crate::other_macs::{MAC_UNREACHABLE, MAC_UNREADABLE};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `path`, one of Mac `mac`'s `/other_mac/*` reads, decoded as `what`. **What it refuses is passed on as it was said there.**
     pub(crate) async fn read_from_other_mac<T: serde::de::DeserializeOwned>(&self, mac: &str, path: &str, what: &'static str) -> Result<T, Refusal> {
         let answered = self.phone_switch()?.read_other_mac(mac, path).await;

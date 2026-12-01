@@ -19,16 +19,7 @@ struct Touched {
     asks: BTreeSet<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The features `job` is on, most touched first. **A naming the commit gate kept with no commit read from git yet
     /// counts as one commit**: the gate keeps a naming once a Job, and the commits are linked when its checkout is read.
     pub(crate) fn features_of_job_in(&self, store: &Store, job: &str, asks: &[Ask]) -> Result<Vec<JobFeature>, WriteError> {

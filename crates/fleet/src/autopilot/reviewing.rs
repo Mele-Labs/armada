@@ -32,16 +32,7 @@ fn decided(row: KeptDecision) -> Option<AutopilotDecided> {
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_autopilot_decisions`.
     pub(super) async fn autopilot_decisions_state(&self) -> Result<AutopilotDecisions, Refusal> {
         let rows = self.store().lock().await.autopilot_decisions_to_review().map_err(|why| self.ledger_fault(why))?;

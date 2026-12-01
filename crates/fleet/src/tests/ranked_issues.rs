@@ -186,7 +186,7 @@ fn a_pull_request_maps_by_its_own_files() {
     assert!(ground.pull(&pull(31, "Docs only", "priya", &["docs/x.md"])).0.is_empty());
 }
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 /// A Fleet serving one repository whose tracker lists `issues`, and a project of it with two features.
 async fn a_rig(issues: Vec<adapter_traits::OpenIssue>) -> (Arc<Hosted>, TempDir, String, String) {

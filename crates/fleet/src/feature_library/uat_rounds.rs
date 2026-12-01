@@ -158,16 +158,7 @@ pub(super) fn session_kept(session: &RoundSession) -> KeptRoundSession {
     KeptRoundSession { session_id: session.session.as_str().to_string(), kind: kind_name(session.kind).to_string(), cases: session.cases.clone(), started_at: session.started_at.as_str().to_string() }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A rule's refusal, under its code: 409 for a signed-off round, 422 for the rest.
     pub(super) fn round_refused(&self, why: RoundRefused) -> Refusal {
         let error = WireError::raised(why.code(), why.to_string(), self.run_id());

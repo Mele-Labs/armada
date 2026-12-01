@@ -62,16 +62,7 @@ fn declared_in(tree: &Path, wanted: &Identity) -> Vec<(String, String)> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether `root` is where `wanted` may be committed. **A refusal names the repository it
     /// belongs in.**
     fn piece_placed_in(&self, root: &str, wanted: &Identity) -> Result<(), Refusal> {

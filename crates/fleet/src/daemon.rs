@@ -33,7 +33,7 @@ pub(crate) use fittings::Local;
 pub use fittings::{Fittings, Host, StartingIn};
 
 /// The daemon core: **the only writer of Job state.**
-pub struct Fleet<H, V, W> {
+pub struct Fleet {
     store: crate::store_lock::StoreLock,
     harness: Arc<H>,
     vcs: Arc<V>,

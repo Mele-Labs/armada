@@ -347,16 +347,7 @@ fn look_of(record: &SessionRecord) -> u64 {
 
 /// Start keeping the gates of Jobs that name any. Production starts it beside the rules' tap, and a test
 /// calls [`Fleet::gates_kept`] itself.
-pub fn keep_the_gates<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
     // A Job heard again while its sweep is owed is swept once.
     let owed: Arc<Mutex<HashSet<String>>> = Arc::default();
     let woken = Arc::new(Notify::new());
@@ -420,16 +411,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep every gate of the Job whose fact Fleet now sees, and draw the Job again where one closed.
     /// Answers the gates it closed.
     pub(crate) async fn gates_kept(self: &Arc<Self>, id: &str) -> Vec<KeptGate> {

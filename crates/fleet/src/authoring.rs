@@ -37,16 +37,7 @@ pub(crate) const WORKFLOW_PROJECT_UNKNOWN: &str = "fleet.workflow_project_unknow
 /// would never run it. A 422.
 pub(crate) const WORKFLOW_PROJECT_NOT_MEMBER: &str = "fleet.workflow_project_not_member";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Check, write, and hold.
     pub(crate) fn save_workflow_file(
         &self,
@@ -202,16 +193,7 @@ where
     }
 }
 
-impl<H, V, W> Authoring for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Authoring for Fleet {
     /// **Not `Arc`**, for `Commands::save_manifest_file`'s reason: the file is on
     /// disk, and held, when this answers.
     async fn save_workflow(

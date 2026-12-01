@@ -61,7 +61,7 @@ async fn a_fix_with_no_finding_on_old_lines_or_off_the_change_is_refused_before_
         let refused = Arc::clone(&fleet).start_review_run(id.clone(), fixing(finding)).await.unwrap_err();
         assert_eq!((refused.status(), code(&refused)), (422, refused_as));
     }
-    assert!(judge.asked().is_empty() && fleet.vcs().review_bays_leased().is_empty());
+    assert!(judge.asked().is_empty() && fleet.fake_vcs().review_bays_leased().is_empty());
     assert!(fleet.get_review_runs(id, 12).await.expect("read").runs.is_empty(), "nothing is kept");
 }
 
@@ -111,7 +111,7 @@ async fn a_finding_past_the_files_end_fails_without_asking() {
     let failed = runs[0].failed.as_deref().unwrap_or_default();
     assert!(failed.contains("lines 3 to 9") && failed.contains("has 4 lines"), "{failed}");
     assert!(judge.asked().is_empty(), "nothing was spent");
-    assert_eq!(fleet.vcs().review_bays_released().len(), 1, "the bay went back");
+    assert_eq!(fleet.fake_vcs().review_bays_released().len(), 1, "the bay went back");
 }
 
 #[test]
