@@ -85,7 +85,8 @@ Ending the Job neither ends it nor stops it starting when its condition is met.
 End lists them all.
 Fleet keeps that the agent was told to wait, and when the last instance holding it is over sends it one `lifecycles_clear` notice; one waiting on this Job's end is named there and the agent may finish.
 An agent never refused is not told.
-An agent refused under the earlier rule (3 Nov 2026, `.claude/decisions/2026-11-03-a-job-that-has-not-begun-holds-nothing.md`) is told at the same notice. The owner replaced that rule on 30 Nov 2026 (`.claude/decisions/2026-11-30-a-parent-is-held-and-told-by-every-job-below-it.md`).
+An agent refused under the earlier rule (3 Nov 2026, `.claude/decisions/2026-11-03-a-job-that-has-not-begun-holds-nothing.md`) is told at the same notice.
+The owner replaced that rule on 30 Nov 2026 (`.claude/decisions/2026-11-30-a-parent-is-held-and-told-by-every-job-below-it.md`).
 **The pull reading reads a pull request a live Job holds until it reaches an end**, however its ledger row was settled: the agent's own `gh pr merge` or a press in Fleet may settle the row first, and neither moves the instance.
 **A ticket the Job hands to the Job it started for the ticket's plan group ends the same way, at once**, and the Job it went to holds it ([linked Jobs](linked-jobs.md)): the rail neither waits on it nor counts it reached.
 **Ending a Job ends its instances.** Each one no end state has taken, the unplaced too, is kept as ended, standing where it was, no reader moves it again, and the watches the Job's rules started are stopped with the Job's others.
