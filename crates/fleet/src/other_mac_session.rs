@@ -2,7 +2,6 @@
 //! time, as `get_job_thread` reads its folded thread. This Mac keeps none of it.
 //! `docs/practices/protocol/his-other-macs-fleets-half.md`, the `get_session` row.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionId, SessionThread, SessionWindow};
 use std::sync::Arc;

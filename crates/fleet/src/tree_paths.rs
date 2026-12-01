@@ -4,7 +4,7 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct, SLOT_ROOT};
+use adapter_traits::SLOT_ROOT;
 
 use crate::daemon::Fleet;
 use crate::timeline::{bare, DETAIL};

@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Ask, CallProgress, Delivery, Vcs, WorkProduct};
+use adapter_traits::{Ask, CallProgress};
 use ipc::{Instant, PartialRetroItem, RetroStage, SessionRow};
 use tokio::time::Instant as Clock;
 

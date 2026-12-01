@@ -6,7 +6,6 @@
 //! write to the feature's files is linked, and one that came after, or in another Job, is not. A read is kept the first
 //! time and a repeat leaves it where it was, so reading again cannot move it before a write it followed.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::{Consulted, ConsultedKind};
 use store::{feature_link_kind, KeptFeatureLink, KeptJobRead, Store, WriteError};
 

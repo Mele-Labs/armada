@@ -11,8 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CollectorSource, Delivery, Lap, LapGrain, TestCollector, TestsToRecord, Vcs,
-    WorkProduct,
+    CollectorSource, Lap, LapGrain, TestCollector, TestsToRecord,
 };
 use core_model::{EdgeGrain, EdgeSource, ManifestId, TestMapEdge};
 

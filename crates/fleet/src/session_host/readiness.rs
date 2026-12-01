@@ -19,7 +19,6 @@
 //! `walk:` call and, while it is the newest window or one not approved, holds a pending plan back
 //! however long it has been ready (`planning.rs`).
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Sessions;
 use ipc::{SessionFact, SessionId, SessionReport};
 use store::{AttachmentState, Holder, KeptAttachment, Store};

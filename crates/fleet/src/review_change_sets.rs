@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotPool, Vcs, WorkProduct};
+use adapter_traits::SlotPool;
 use api::Refusal;
 use ipc::{
     ChangeSet, ChangeSetKind, HunkRef, ManifestId, PracticeCheck, PracticeItem, PracticeSource, ReviewResult,

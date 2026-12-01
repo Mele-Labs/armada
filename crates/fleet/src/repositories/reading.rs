@@ -10,7 +10,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::ForgeAddress;
 use ipc::{ManifestId, RequestRepository};
 

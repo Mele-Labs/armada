@@ -8,7 +8,6 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{KitAllowedCommand, KitAllowedCommands, KitAllowedSource, WireError};
 

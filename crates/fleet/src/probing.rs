@@ -5,7 +5,6 @@
 //! named in the answer rather than left out, because four green rows read as a
 //! healthy machine.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FleetHealth, ActionAuthority, Probe, Unprobed};
 

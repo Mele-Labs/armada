@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Delivery, ListFailure, ListedChecks, ListedPull, NumberedPull, ReviewList, ReviewListAsk, Vcs, WorkProduct,
+    ListFailure, ListedChecks, ListedPull, NumberedPull, ReviewList, ReviewListAsk,
 };
 use api::Refusal;
 use ipc::{

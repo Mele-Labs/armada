@@ -9,7 +9,6 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogState, LogTopic};
 

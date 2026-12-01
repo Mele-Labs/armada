@@ -10,7 +10,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PullReviewLists, PullReviewRow, WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
 use store::{feature_state, KeptFeature, KeptOpenPull, Store};

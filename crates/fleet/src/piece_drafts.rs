@@ -12,7 +12,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AutonomyToSave, DeleteLifecyclePiece, Instant, LifecyclePiece, LifecyclePieceKind, PieceDraft, PieceDraftDiscarded, PieceScope,

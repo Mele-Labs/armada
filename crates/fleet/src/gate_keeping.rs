@@ -19,7 +19,6 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, PlanGate, SessionRecord, SessionRow, SessionVoice, DOCUMENT_SETTLED_AT};
 use store::{Holder, KeptApproval, KeptAttachment, KeptGate, KeptPlan, SessionState, Store};
 use tokio::sync::{mpsc, Notify};

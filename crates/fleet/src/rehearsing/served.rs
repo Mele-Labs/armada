@@ -1,6 +1,5 @@
 //! What Fleet serves for running one Check or Command by hand.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Rehearsing};
 
 use crate::daemon::Fleet;

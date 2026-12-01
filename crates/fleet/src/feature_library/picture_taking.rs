@@ -10,7 +10,6 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ServerPhase, ServerState};
 use store::{picture_by, KeptFeature, KeptPicture, WriteError};
 

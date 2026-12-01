@@ -1,7 +1,6 @@
 //! The owner's notes on a pull request's lines, kept so the Job a note was sent to can resolve it.
 //! Bridge's four calls; the Job's is `session_host::note_resolving`. `docs/concepts/pull-review.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ManifestId, NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, SavePullRequestNote, SendPullRequestNotes,

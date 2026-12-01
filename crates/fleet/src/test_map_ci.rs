@@ -18,7 +18,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Lap, LapGrain, LapsOnForge, Vcs, WorkProduct};
+use adapter_traits::{Lap, LapGrain, LapsOnForge};
 use core_model::{EdgeGrain, ManifestId};
 
 use crate::daemon::Fleet;

@@ -12,7 +12,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedSessionRun, Refusal, SessionRunEnd, SessionRunEvent, Sessions, TerminalShared, SESSION_RUN_BACKLOG};
 use ipc::{JobTerminals, SessionId, SessionRunMessage, SessionRunUnderway, TerminalFromMac, TerminalOfJob, WireError};
 use tokio::sync::broadcast;

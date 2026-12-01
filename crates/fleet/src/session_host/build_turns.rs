@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::Instant;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
 
 use crate::build_turns::{send, Contender, LISTING, TURN};

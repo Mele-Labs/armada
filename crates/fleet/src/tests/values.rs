@@ -12,7 +12,7 @@ use ipc::{
     EditProject, LookSet, ManifestId, NewProject, ProjectMember, SaveKitValues, SavePreference, SessionRecord,
     StartSession, ValueLayer, ValuesSet,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;

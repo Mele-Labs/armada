@@ -2,7 +2,6 @@
 //! machine's name, runs the blocking work off the async workers, keeps a
 //! registered sign-in app's client id, and spells a refusal on the wire.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Accounts, Refusal};
 use config::settings as keys;
 use ipc::{Accounts as AccountsList, SaveSettings, SetRepositoryProfile, SettingValue, SignInAppRegistration, SignOut, SignedOut, WireError};

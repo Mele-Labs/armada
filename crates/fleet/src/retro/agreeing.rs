@@ -5,7 +5,6 @@
 //! Session on the item: that is `starting`. Disagreeing keeps the row and
 //! lists it nowhere a person has not asked for.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Lesson, ManifestId, WireError};
 

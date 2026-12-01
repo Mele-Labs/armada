@@ -13,7 +13,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, RepositoryStanding, Vcs, WorkProduct};
+use adapter_traits::RepositoryStanding;
 use ipc::{Event, ServerPhase};
 
 use super::Holder;

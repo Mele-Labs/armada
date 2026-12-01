@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use api::{HostedSessions, Queries, Refusal, Sessions};
 use ipc::{FilesFound, SessionFact, SessionId, SessionOrigin, SessionReport};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{Shared, StandIn};
 use crate::daemon::Fleet;

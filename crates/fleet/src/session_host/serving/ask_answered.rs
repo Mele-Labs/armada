@@ -1,6 +1,5 @@
 //! `answer_session_ask`: a person's answer to a card the agent put, which takes the ask off the table.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AnswerSessionAsk, CallAnswer, SessionRecord, WireError};
 

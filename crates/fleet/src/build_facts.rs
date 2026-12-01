@@ -3,7 +3,6 @@
 //! `docs/concepts/session.md`, *The build record*. The rules are `build_record`'s, the store glue
 //! `build_keeping`'s; this is the ledger's side of them.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use std::collections::BTreeMap;
 
 use ipc::{AttachmentState, ReportedTask, SessionFact, TimelineKind, TimelineTone};

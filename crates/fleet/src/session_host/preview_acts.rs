@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep, PreviewWithdrawn, WireError, WithdrawPreview, PICTURES_AT_MOST};
 use store::{Holder, KeptApproved, KeptCard, KeptStep};

@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, HeldBack, RepositoryStanding, Vcs, WorkProduct};
+use adapter_traits::{HeldBack, RepositoryStanding};
 use api::Refusal;
 use ipc::WireError;
 

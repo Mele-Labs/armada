@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{Ulid, WorkflowId};
 use ipc::{JobLifecycles, SessionRecord, SessionTurn};
 use store::{Holder, KeptAttachment, KeptSession, Store};

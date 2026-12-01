@@ -16,7 +16,7 @@ use std::num::NonZeroU8;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Reading, Vcs, WorkProduct};
+use adapter_traits::{Ask, Reading};
 use api::{JudgeReadings, Refusal};
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{

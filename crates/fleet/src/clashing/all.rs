@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AllWriteClashes, Event, ManifestId, RepositoryClashes, WriteClash};
 
 use crate::daemon::Fleet;

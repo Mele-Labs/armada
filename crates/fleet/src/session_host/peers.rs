@@ -8,7 +8,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionId, SessionRow, SessionVoice, ToolMessage};
 
 use super::address_of;

@@ -18,7 +18,7 @@ use ipc::{
     SessionAskState, SessionFact, SessionGate, SessionId, SessionMode, SessionOrigin,
     SessionReport, SessionRow, SessionState, SessionTurn, SessionVoice, StartSession, TuneSession,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::session_host::{address_of, Heard, Process, Processes, Sink, Start};

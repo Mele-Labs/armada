@@ -22,7 +22,6 @@ use ipc::{
 use tokio::sync::{Mutex as Gate, OwnedMutexGuard};
 
 use crate::daemon::Fleet;
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 /// A 422 for a recipe that cannot read, and nothing is kept.
 pub(crate) const UNREADABLE: &str = "fleet.metric_unreadable";

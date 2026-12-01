@@ -20,7 +20,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Watches;
 use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;

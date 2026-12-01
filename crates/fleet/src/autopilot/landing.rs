@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullQueue, Vcs, WorkProduct};
+use adapter_traits::PullQueue;
 use ipc::{AutopilotDecision, ManifestId, PullRequestStanding};
 
 use super::deciding::Deciding;

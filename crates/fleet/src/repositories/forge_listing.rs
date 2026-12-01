@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AccountRepositories, AgentHarness, Delivery, Vcs, WorkProduct};
+use adapter_traits::AccountRepositories;
 use adapters::ForgeAddress;
 use api::Refusal;
 use ipc::{ForgeRepositories, ForgeRepository, WireError};

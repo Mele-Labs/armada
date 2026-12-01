@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Holder, HolderKind};
 
 use super::wanting::JobRead;
 use crate::flaky_tests::{test_waits_kept, WaitEnded};

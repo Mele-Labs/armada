@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AttachmentState, Event, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull,

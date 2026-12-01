@@ -9,7 +9,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, CommitTime, Committed, Delivery, Opened, Pushed, Review, Vcs, WorkProduct, Worktree};
+use adapter_traits::{CommitTime, Committed, Opened, Pushed, Review, Worktree};
 use api::Refusal;
 use ipc::{CloseSession, ManifestId, SessionId, StartSession};
 use store::{AttachmentState, Holder, KeptAttachment};

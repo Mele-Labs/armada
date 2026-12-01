@@ -1,7 +1,6 @@
 //! `set_notice_mute`: a person turns a Fleet notice off for a Job, a repository or an hour, or back on.
 //! The mute is kept in the store, so a restart does not end it and an hour mute still ends at its time.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{NoticeScope, SetNoticeMute, WireError};
 

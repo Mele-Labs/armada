@@ -8,7 +8,7 @@ use adapter_traits::FromOutside;
 use api::Issues;
 use ipc::{IssueReference, IssueState, ManifestId};
 use store::Holder;
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::session_issues::issue_held;

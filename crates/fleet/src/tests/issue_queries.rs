@@ -7,7 +7,7 @@ use std::sync::Arc;
 use adapter_traits::FromOutside;
 use api::{Issues, Refusal};
 use ipc::{IssueQueries, ManifestId, SaveIssueQuery, SearchIssues, WireError, WriteIssueQuery};
-use testkit::{FakeHarness, FakeJudge, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeJudge, FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;

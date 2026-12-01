@@ -39,7 +39,6 @@ pub use serving::keep_the_runs;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{LoadError, Manifest};
 use ipc::{ServerPhase, ServerPort, ServerState, StartedBy, WireError};

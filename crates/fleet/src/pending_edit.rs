@@ -26,8 +26,7 @@ use std::io;
 use std::sync::{Mutex, PoisonError};
 
 use adapter_traits::{
-    AgentHarness, Delivery, Landing, ManifestEditToSend, NotDelivered, PullRequestFor, Vcs,
-    WorkProduct,
+    Landing, ManifestEditToSend, NotDelivered, PullRequestFor,
 };
 use api::Refusal;
 use config::{amend, Edit};

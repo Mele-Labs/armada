@@ -8,7 +8,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::{names_no_lifecycle, WorkflowDef};
 
 use crate::daemon::Fleet;

@@ -8,7 +8,6 @@
 
 use std::sync::{Arc, Mutex, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings::{self as keys, Key};
 use ipc::{Event, ModelChoices, ModelsRead, OfferedModel};
 

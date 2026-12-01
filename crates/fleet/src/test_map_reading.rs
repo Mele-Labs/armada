@@ -25,7 +25,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Instant;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Lap, LapGrain, Model, Vcs, WorkProduct};
+use adapter_traits::{Ask, Lap, LapGrain, Model};
 use adapters::territory::{self, Text};
 use config::settings as keys;
 use core_model::{EdgeSource, FieldValue, Level};

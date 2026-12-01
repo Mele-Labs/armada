@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use core_model::{FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE};
 use ipc::{ChangePlaces, Event, JobMapChanged, ManifestId, PlacesChanged, SessionId};

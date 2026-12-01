@@ -12,7 +12,7 @@ use adapter_traits::{slot_path, SlotRescue, StrandedWork};
 use adapters::HeadlessAgent;
 use api::Refusal;
 use ipc::{RescueAct, RescueSlot, SlotFindingState};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::drone::HostPaths;

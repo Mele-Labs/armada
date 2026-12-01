@@ -12,7 +12,7 @@ use ipc::{
     FlightControl, FlightControlKind, FlightControls, FlightControlsRead, RepositoryFlightControls,
     RunCloud, RunMemoryPlace, RunPlace, SaveRepositoryFlightControls,
 };
-use testkit::{FakeBucket, FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeBucket, FakeWorkProduct};
 
 use super::red_claim::Planted;
 use super::session_host::rig_fitted;

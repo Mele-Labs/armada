@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Backlog, Delivery, Tracker, TrackerChoice, Vcs, WorkProduct};
+use adapter_traits::{Backlog, Tracker, TrackerChoice};
 use core_model::ScopeId;
 use store::Store;
 

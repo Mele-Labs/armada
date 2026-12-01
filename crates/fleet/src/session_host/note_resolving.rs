@@ -1,7 +1,6 @@
 //! `resolve_pull_request_note`: a hosted session marks done a pull request note the owner sent it,
 //! and nobody else's. `docs/concepts/session.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PullRequestNote, ResolvePullRequestNote};
 

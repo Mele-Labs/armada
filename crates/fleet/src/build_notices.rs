@@ -18,7 +18,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::BranchInBuild;
 use ipc::BuildSource;
 use store::{AttachmentState, HolderKind, SessionState, Store};

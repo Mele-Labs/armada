@@ -18,7 +18,7 @@ use axum::http::Request;
 use axum::Router;
 use http_body_util::BodyExt;
 use ipc::{CreateStudio, ManifestId, RunId, SendSessionMessage, SessionId, StartSession};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 use tower::ServiceExt;
 
 use crate::daemon::Fleet;

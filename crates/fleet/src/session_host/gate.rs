@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{SlotLeased, WorktreeSpec};
 use ipc::{GateAnswer, ManifestId, SessionGate, SessionMode, SessionRow};
 use store::{AttachmentState, Holder, KeptAttachment, KeptHosting};
 

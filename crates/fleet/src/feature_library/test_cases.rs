@@ -4,7 +4,6 @@
 //! **A case runs at the newest version he confirmed**, and none a Job wrote runs before he has. Who writes is read off the
 //! call, never claimed: a call no connection places is his from Bridge, and every other is a Job's.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CaseSource, CheckedBy, ConfirmTestCase, DraftTestCases, ImportTestCases, Instant, ListTestCases, SessionId, TestCase, TestCaseHistory, TestCaseVersion, TestCaseWords, TestCases, TestCasesKept, TestStep, WriteTestCase};
 use store::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase, SessionState, Store};

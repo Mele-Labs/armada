@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Attempt, Priority, Stop, Writing};
 use config::settings as keys;
 use core_model::{Timestamp, WatchState};

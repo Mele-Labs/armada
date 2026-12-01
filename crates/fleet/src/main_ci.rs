@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use tokio::task::JoinHandle;
 
-use adapter_traits::{AgentHarness, CiRun, CiState, Delivery, Vcs, WorkProduct};
+use adapter_traits::{CiRun, CiState};
 use store::{MainCi, MainFailedJob, MainMerge, MainState};
 
 use crate::adrift::Adrift;

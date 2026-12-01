@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant as Clock};
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::Refusal;
 use ipc::{
     Retro, RetroItem, RetroRecord, RetroSession, RetroStage, RetroState, SessionRow,

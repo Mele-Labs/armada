@@ -5,7 +5,6 @@
 //! values resolve over this Mac's Kit, its issues come from its tracker read here, and its features are this Mac's
 //! catalog. Nothing is asked of the other Mac.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{ProjectStore, StoreAddress, StoreTeam};
 use ipc::{Project, WireError};

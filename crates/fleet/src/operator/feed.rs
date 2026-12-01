@@ -3,7 +3,6 @@
 //! settled are kept as they happen. `crates/ipc/operations/operator_page.toml`.
 
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_page::{OperatorFeedEntry, OperatorFeedKind};
 use ipc::{Instant, SessionId};
 use store::KeptFeed;

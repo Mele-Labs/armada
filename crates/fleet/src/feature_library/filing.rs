@@ -8,7 +8,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::ManifestId;
 use store::{feature_link_kind, KeptFeatureLink, KeptFeature, KeptFeatureMerge, Store, WriteError};
 

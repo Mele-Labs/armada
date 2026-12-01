@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::Manifest;
 use store::PortClaimant;
 

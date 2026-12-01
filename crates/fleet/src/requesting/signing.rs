@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use adapter_traits::{AgentHarness, Delivery, Incoming, Outgoing, RequestFailure, RequestSender, Vcs, WorkProduct};
+use adapter_traits::{Incoming, Outgoing, RequestFailure, RequestSender};
 use api::Refusal;
 use ipc::{
     AccountSecret, AccountSignIn, AccountSignInAnswer, AccountSignInBy, AccountSignInLogged, AccountSignInOutcome,

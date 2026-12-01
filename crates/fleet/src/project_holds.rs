@@ -4,7 +4,6 @@
 //! state and is only named, so the Job's brief can carry it. Every move here publishes the
 //! projects whole, as a person's own write does.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Instant, TaskPullState, ProjectRowRef, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption,

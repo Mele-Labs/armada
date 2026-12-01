@@ -5,7 +5,7 @@
 //! report. Which file a row is, is the harness adapter's to know (`HarnessSetup::read_item`); what
 //! has no file, and Armada's own two texts, are answered here.
 
-use adapter_traits::{AgentHarness, Delivery, ItemAsked, ItemKind, ItemRead, ItemWhose, Vcs, WorkProduct};
+use adapter_traits::{ItemAsked, ItemKind, ItemRead, ItemWhose};
 use api::Refusal;
 use ipc::{LoadoutItemAsked, LoadoutItemBody, LoadoutItemFormat, LoadoutKind, LoadoutSource, LoadoutUseKind, SessionLoadout};
 

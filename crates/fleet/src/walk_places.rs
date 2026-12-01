@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, CheckStanding, Delivery, PageFile, PullRequestPageFacts, Said, Vcs, WorkProduct};
+use adapter_traits::{CheckStanding, PageFile, PullRequestPageFacts, Said};
 use api::Refusal;
 use ipc::{
     ManifestId, RememberedPlace, RememberedPlaces, SaveWalkPlace, WalkHow, WalkPlace, WalkPlaceFound, WalkSource,

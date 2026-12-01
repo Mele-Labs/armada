@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Issues, Refusal};
 use core_model::Timestamp;
 use ipc::{ManifestId, MatchedBy, MatchedFeature, RankedIssue, RankedIssues, RankedPull};

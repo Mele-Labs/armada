@@ -7,7 +7,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal, Sessions, StoredFile};
 use ipc::{
     AnswerSessionAsk, CloseSession, GateAnswer, HostedFacts, ManifestId,

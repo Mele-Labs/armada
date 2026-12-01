@@ -8,7 +8,6 @@
 //! **It does not wait.** The row is kept and the call answers; the open question is read back off
 //! the thread as a waiting item (`waiting.rs`), and `answer_waiting` settles it.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AskInWindow, SessionRecord, SessionRow, WaitingOption, WindowPlace};
 

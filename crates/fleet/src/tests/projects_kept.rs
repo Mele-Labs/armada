@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::tmp::TempDir;

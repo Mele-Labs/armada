@@ -8,7 +8,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::clash::{self, FileDiffs, NotChecked, Verdict};
 use api::Refusal;
 use ipc::{ClashFile, ClashSide, WireError};

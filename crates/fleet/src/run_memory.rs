@@ -24,7 +24,7 @@ pub(crate) mod places;
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, CommitTime, Delivery, Vcs, Worktree, WorkProduct};
+use adapter_traits::{CommitTime, Worktree};
 use adapters::session_runs::{self, Record, RunKind};
 use api::Refusal;
 use ipc::{

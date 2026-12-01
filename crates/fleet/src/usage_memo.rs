@@ -13,7 +13,6 @@ use api::Refusal;
 use tokio::sync::Mutex;
 
 use crate::daemon::Fleet;
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 /// How long an answer is served from memory: five minutes.
 pub(crate) const FRESH_MILLIS: i64 = 5 * 60 * 1_000;

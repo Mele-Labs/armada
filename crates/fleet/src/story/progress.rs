@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{ask_state, AttachmentState, Holder, KeptAsk, KeptHandoff, KeptMerge};
 
 use super::sorting::{ask_kind_word, cut};

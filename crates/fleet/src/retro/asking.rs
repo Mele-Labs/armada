@@ -6,7 +6,7 @@
 //! the question, and told to answer from those alone. Bridge carries the
 //! conversation, so Fleet holds no thread.
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::Refusal;
 use config::settings::PROMPT_RETRO_ASK;
 use ipc::{

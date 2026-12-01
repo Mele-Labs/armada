@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{Refusal, Retros};
 use config::settings::PROMPT_RETRO_REVIEW;
 use ipc::{

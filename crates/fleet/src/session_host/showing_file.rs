@@ -6,7 +6,6 @@
 //! nothing, and Bridge could not tell a second show from the first. **`written` is carried on a row
 //! the session wrote**, since replacing the detail would otherwise lose that it did.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions, ShownFile};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionRecord, SessionReport, ShowFile, ShownText, WireError};
 use store::Holder;

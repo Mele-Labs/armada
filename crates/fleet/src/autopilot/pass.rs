@@ -12,7 +12,6 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use store::{KeptAutopilot, KeptPick};
 use tokio::task::JoinHandle;

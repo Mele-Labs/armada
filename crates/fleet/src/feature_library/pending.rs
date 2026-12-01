@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{feature_link_kind, feature_state, KeptFeature, Store, WriteError};
 
 use super::mapping::How;

@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{
     AnswerWaiting, ArtifactForm, DispatchJob, DispatchMessage, DispatchThen, Instant, ManifestId, PageAct, PagePress, PressDid, PressPageAction,

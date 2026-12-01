@@ -13,7 +13,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{EditFault, NewStep, ResolvedWorkflow, StepEdit};
 use core_model::{Ulid, WorkflowId};

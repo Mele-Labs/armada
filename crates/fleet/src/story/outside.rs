@@ -7,7 +7,6 @@
 //! **The same ask rows, with no Job.** `session_id` and `said_in` are empty, the words are kept as a message of that empty
 //! Job under the key `note:<id>` or the ask's own id, and the ask opens in the backlog since nothing builds it yet.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::annotations::NoteRead;
 use ipc::{Ask, AskKind, FileAsk, MessageKind};

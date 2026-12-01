@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{BugFixed, BugReport, BugReportDropped, BugReported, BugReports, Instant, ReportBug, SessionTag, TagKind, WireError};
 use store::{AttachmentState, Holder, HolderKind, KeptAttachment, KeptBugFix, KeptBugReport};

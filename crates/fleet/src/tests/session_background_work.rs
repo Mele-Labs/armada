@@ -6,7 +6,6 @@ use api::Sessions;
 use ipc::{Attachment, AttachmentState, SessionId};
 
 use super::session_host::{eventually, rig_placing, Rig};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::session_host::Heard;

@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::Instant;
 use store::KeptInLine;
 

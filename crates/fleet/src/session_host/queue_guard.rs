@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, QueueEntry, Vcs, WorkProduct};
+use adapter_traits::QueueEntry;
 use adapters::clash::{between_commits, Verdict};
 
 use crate::daemon::Fleet;

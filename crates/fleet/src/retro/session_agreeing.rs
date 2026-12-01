@@ -3,7 +3,6 @@
 //! number and its place. **Where the Job goes** differs: a `manifest` fix is
 //! proposed on the repository the Session was started in.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::LessonState;
 use ipc::{Lesson, WireError};

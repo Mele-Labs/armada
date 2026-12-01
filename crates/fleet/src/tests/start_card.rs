@@ -10,7 +10,7 @@ use ipc::{
     BeginSession, DeliveryChoice, DeliveryPicked, DeliveryPickedFrom, SessionId, SessionRecord, SessionRow, SetSessionWorkflow, StartHeld,
     WaitingItem, WaitingSource,
 };
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::FakeJudge;
 
 use super::delivery_gate::workflow;
 use super::session_host::{eventually, rig_fitted, Rig};

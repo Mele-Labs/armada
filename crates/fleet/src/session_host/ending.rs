@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, SlotParkRefused, Vcs, WorkProduct};
+use adapter_traits::SlotParkRefused;
 use api::Refusal;
 use ipc::{CloseSession, SessionRecord, SessionTurn, WireError};
 use store::{Holder, KeptHosting, KeptSession, SessionState};

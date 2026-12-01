@@ -4,7 +4,7 @@
 //! resolves and `crate::spawning` writes, and the one thing worth proving is
 //! that the two agree with what `get_kit_servers` draws.
 
-use testkit::{FakeHarness, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::a_fleet;

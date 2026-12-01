@@ -13,7 +13,6 @@
 //! same way. Nothing is touched: a conversion is nobody's write, and touching
 //! every Studio would reorder the list on first start.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 use crate::studios::recognised;

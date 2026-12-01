@@ -10,7 +10,7 @@ use adapter_traits::{FollowedPull, FromOutside, PatchedFile, PullQueue, Recently
 use api::HostedSessions as _;
 use ipc::{ManifestId, SessionId, SessionRow, StartSession};
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::pull_notices::pull;

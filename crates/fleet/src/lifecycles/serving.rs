@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Lifecycles, Projects, Refusal};
 use core_model::{InstanceRef, Lifecycle, Standing};
 use ipc::{

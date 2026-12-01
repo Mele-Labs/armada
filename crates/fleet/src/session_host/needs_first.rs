@@ -5,7 +5,6 @@
 //! **The Job's own order wins.** The asks it named with `order_waiting` come first, with its whys; the rest follow
 //! in the fallback order with Fleet's. An id it named whose ask is settled is passed over.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OrderWaiting, PartKind, SessionRecord, WaitingItem, WaitingSource, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
 use store::KeptWaitingPlace;

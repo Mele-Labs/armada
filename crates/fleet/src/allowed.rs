@@ -5,7 +5,6 @@
 //! store, and Kit's in `crate::kit_allowlist` — which `get_repository_allowed_commands` and
 //! the two `remove_*_allowed_command` acts still read and edit.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::AllowedCommand;
 use ipc::WireError;

@@ -8,7 +8,6 @@
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     NoteCrop, NoteSent, NoteState, NotesSent, SendSessionMessage, SendSessionNote, SendSessionNotes, SessionNote,

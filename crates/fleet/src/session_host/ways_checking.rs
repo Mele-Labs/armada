@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{WaitingActKind, WaitingInput};
 use store::Holder;

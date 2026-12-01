@@ -3,7 +3,6 @@
 //! the agent never has to remember to ask. "Already handed" is a row per Job, holder and feature, not a thing the mod
 //! keeps, so it holds across turns and a restart.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FeaturesHandedOver, HandOverFeatures};
 use store::{KeptFeature, SessionState};

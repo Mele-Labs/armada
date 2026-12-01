@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Notice, SlotHolding, WorktreeSlot, WorktreesHeld};
 
 use crate::daemon::Fleet;

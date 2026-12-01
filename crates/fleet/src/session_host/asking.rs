@@ -11,7 +11,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal, Sessions};
 use ipc::{
     AskedChoice, AskedQuestion, AskingToRun, CallAnswer, CallInFlight, ManifestId, QuestionAnswer, ReachesTo,

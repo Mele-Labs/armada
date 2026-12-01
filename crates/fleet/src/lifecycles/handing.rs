@@ -8,7 +8,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{IssueReference, SessionRecord};
 
 use super::keeping::{JOB, TICKET};

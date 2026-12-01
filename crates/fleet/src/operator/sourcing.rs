@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, OpenIssue, Vcs, WorkProduct};
+use adapter_traits::OpenIssue;
 use ipc::annotations::{note_read, NoteRead};
 
 use super::seat::Seat;

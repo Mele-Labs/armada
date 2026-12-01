@@ -7,7 +7,6 @@
 //! so the cut is found by laying its messages over the transcript's. Where they
 //! do not lie over each other the fork is refused and nothing is guessed.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionRow, SessionVoice};
 

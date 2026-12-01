@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Watches};
 use config::settings as keys;
 use core_model::{NotFilled, NotWeighed, Verdict, WatchState};

@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, SessionRecord, TimelineKind};
 use store::{KeptHosting, KeptSession};
 use tokio::sync::mpsc;

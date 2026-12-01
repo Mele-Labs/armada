@@ -7,7 +7,7 @@
 //! the pull request's number beside the hold until the hold clears, and
 //! `catching_up` catches the checkout up by itself once the change is on main.
 
-use adapter_traits::{AgentHarness, CheckoutToSend, Delivery, Vcs, WorkProduct};
+use adapter_traits::CheckoutToSend;
 use api::Refusal;
 use ipc::{BackgroundAct, WireError};
 

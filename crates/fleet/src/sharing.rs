@@ -21,7 +21,6 @@ mod unbound;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use config::{KitCopy, KitRead, WorkflowSource};
 use ipc::{

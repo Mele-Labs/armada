@@ -12,7 +12,7 @@ use ipc::{
     AnswerSessionAsk, CallAnswer, QuestionAnswer, SendSessionMessage, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow,
     SessionVoice, TakeHeld,
 };
-use testkit::{FakeVcs, FakeHarness, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{eventually, Shared, StandIn};
 use crate::daemon::Fleet;

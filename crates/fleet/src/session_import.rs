@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::agent_mod::{self, Asked, Installed, Step};
 use adapters::session_folders::{self, FolderGit};
 use adapters::session_runs::{self, Reading, RunKind};

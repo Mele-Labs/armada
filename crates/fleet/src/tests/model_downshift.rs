@@ -10,7 +10,7 @@ use ipc::{
     Event, ModelDownshift, SaveSettings, SessionFact, SessionId, SessionReport, SessionUsage, SettingValue,
 };
 use store::settings_file;
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::settings::Reread;

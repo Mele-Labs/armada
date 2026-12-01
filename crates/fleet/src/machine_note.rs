@@ -6,7 +6,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::browser_shell;
 use adapters::session_runs::{missing_commands, Record};
 

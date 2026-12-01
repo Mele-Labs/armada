@@ -20,7 +20,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{project_text, ProjectLeftOut, ProjectPlace, ProjectWritten, Projects};
 use core_model::{Folder, ManifestId as Repository, Member, Project, ScopeId, Title, Ulid};

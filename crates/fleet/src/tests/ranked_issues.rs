@@ -10,7 +10,7 @@ use api::{Features, Projects};
 use core_model::Timestamp;
 use ipc::{AreaSeed, FeatureSeed, Instant, IssueState, ManifestId, MatchedBy, NewProject, ProjectMember, RankedIssue, TrackedIssue, UpsertFeatures};
 use store::{KeptFeature, KeptOpenPull};
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;

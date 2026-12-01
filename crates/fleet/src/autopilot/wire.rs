@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Timestamp;
 use store::{KeptAutopilot, KeptPick};
 

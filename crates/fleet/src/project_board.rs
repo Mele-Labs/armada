@@ -4,7 +4,6 @@
 //! **A save changes the layout and nothing else of the project's values**, and is written as `edit_project` writes them,
 //! so the file is checked and published as any edit of the values is, and a copy of another Mac's project sends it there.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use ipc::{EditProject, LookSet, ProjectAct, ProjectBoard, SaveProjectBoard};
 

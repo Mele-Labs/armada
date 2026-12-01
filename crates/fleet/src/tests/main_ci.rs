@@ -5,7 +5,6 @@
 //! across a restart, and which asks it does not make.
 
 use adapter_traits::{CiRun, CiState, FromOutside, OpenPull};
-use testkit::{FakeVcs, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 

@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, JobQuestion, JobQuestions, MarkAnswerRead, JobAnswer, SessionId, SessionRow, SessionVoice, WireError};
 use store::KeptQuestion;

@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{
     CloseSession, GoalMet, Instant, LandedPull, ManifestId, ReleaseSessionHolds, SendSessionMessage, SessionId, SessionRecord, SessionRow,

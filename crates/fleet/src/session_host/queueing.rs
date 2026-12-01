@@ -26,7 +26,6 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, ManifestId, SessionRecord, SessionTurn, SlotHolder};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;

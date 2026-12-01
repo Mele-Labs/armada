@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Delivery, SlotParkRefused, SlotStanding, Vcs, WorkProduct,
+    SlotParkRefused, SlotStanding,
 };
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SessionRow, SessionTurn, SlotAct, SlotPoolChanged, WireError};

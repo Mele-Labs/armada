@@ -9,7 +9,7 @@ use config::{ProjectPlace, Projects as Held};
 use core_model::{ManifestId, ScopeId, Ulid};
 use ipc::{EditProject, NewProject, RunPlace};
 use store::{KeptProjectRow, KeptRowItem, KeptTaskState, LOOSE_PROJECT};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::a_fleet;

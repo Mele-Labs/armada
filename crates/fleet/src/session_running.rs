@@ -29,7 +29,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedSessionRun, Refusal, SessionRunEnd, SessionRunEvent, SESSION_RUN_BACKLOG};
 use ipc::{
     ResizeSessionRun, SessionRunUnderway, StartSessionRun, StopSessionRun, WireError,

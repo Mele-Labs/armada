@@ -13,7 +13,7 @@ use ipc::{
     ApprovePlan, AskingToRun, PlanGroupInput, PlanTaskInput, PlanTaskState, RecordPlan, SessionAccount, SessionId,
     SessionRecord, SessionRow, SessionTurn, SessionVoice,
 };
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::FakeJudge;
 
 use super::session_host::{eventually, rig_fitted, Rig};
 use super::tmp::TempDir;

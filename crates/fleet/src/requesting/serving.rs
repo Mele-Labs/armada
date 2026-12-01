@@ -8,7 +8,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Requests, RunsAsked};
 use ipc::{
     DeleteRequestEnvironment, RequestBy, RequestEnvironment, RequestRun, RequestRuns, RequestSaved, RequestSent, RequestVariable, Requests as RequestsRead,

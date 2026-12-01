@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionList, SetSessionProject, WireError};
 

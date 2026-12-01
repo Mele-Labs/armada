@@ -17,7 +17,7 @@ use ipc::{
     Event, ManifestId, ReviewResult, ReviewRun, ReviewRunKind, ReviewRunState, ReviewToolKind, ReviewToolScope,
     ReviewToolSource, SaveReviewTool, StartReviewRun,
 };
-use testkit::{Delivering, FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::{Delivering, FakeJudge, FakeVcs, FakeWorkProduct};
 
 use super::pull_request_panel::a_page;
 use super::pull_requesting::{a_session_holding_pull_request_12, code, manifest};

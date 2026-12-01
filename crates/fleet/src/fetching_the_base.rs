@@ -13,7 +13,6 @@
 //! step — but its push would be refused for the same reason, and it is
 //! stopped here with the reason instead of at a pull request that conflicts.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 

@@ -5,7 +5,6 @@
 //! the brief, and written into the kept result by [`walk_read`] from the same value, so a walk can
 //! never name a place it was not asked to write against.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ReviewRequest, ReviewResult, WalkHow, WalkPlace, WalkStep};
 use serde::Deserialize;

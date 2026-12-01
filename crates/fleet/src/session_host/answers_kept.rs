@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AnswerExtras, AnswerHow, AnsweredAsk};
 use store::{AttachmentState, Holder, KeptAttachment};
 

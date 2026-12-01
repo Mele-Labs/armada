@@ -5,7 +5,6 @@
 //! forge lists it, a finding id must be one the set holds, and nothing is kept until the set has ended,
 //! so a mark is never made against findings that are still coming.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CheckFindingMarked, FindingMark, MarkCheckFinding};
 

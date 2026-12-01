@@ -2,7 +2,7 @@
 //! Changes tab before any pull request exists. The same patch the judge reads of a Job
 //! (`judge_content::judge_diff`): commits, uncommitted and untracked writes alike.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct, Worktree};
+use adapter_traits::Worktree;
 use api::Refusal;
 use ipc::{ManifestId, SessionBranchPatch, SessionId, WireError};
 

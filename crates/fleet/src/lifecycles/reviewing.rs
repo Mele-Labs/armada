@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::rule::ReviewToolPick;
 use ipc::{ManifestId, ReviewRunKind, StartReviewRun};
 use store::KeptRuleAct;

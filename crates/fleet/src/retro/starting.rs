@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use core_model::{LandsIn, LessonState};
 use ipc::{

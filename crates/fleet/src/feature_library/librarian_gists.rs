@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 use std::io::Read;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{feature_link_kind, Store, WriteError};
 
 use super::consulting::{cut, GIST_MOST, READ};

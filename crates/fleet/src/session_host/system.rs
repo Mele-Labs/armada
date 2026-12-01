@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ManifestId, ProcessStopped, SessionId, SessionSystem, StopProcess, SystemLog, SystemProcess, SystemProcessState,

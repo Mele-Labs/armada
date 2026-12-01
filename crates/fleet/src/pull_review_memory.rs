@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, ComparedPatches, Delivery, LatestReview, LatestReviewSaid, Vcs, WorkProduct};
+use adapter_traits::{ComparedPatches, LatestReview, LatestReviewSaid};
 use api::Refusal;
 use ipc::{
     IgnorePull, ManifestId, MarkFileViewed, MarkPullSeen, MyReviewSaid, NamedReviewLayout, PullIgnored, PullInbox, PullMyReview,

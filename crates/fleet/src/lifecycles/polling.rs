@@ -3,7 +3,7 @@
 //! already has the reading in hand, at the cadence it already keeps, and none asks a source twice
 //! for what the ledger just asked it.
 
-use adapter_traits::{AgentHarness, Delivery, PullRequestStanding, ReadIssue, Vcs, WorkProduct};
+use adapter_traits::{PullRequestStanding, ReadIssue};
 use core_model::{Observed, ReadingState};
 use ipc::{ManifestId, PullRequestState};
 

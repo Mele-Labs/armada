@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use api::Projects;
 use ipc::{BoardBlock, BoardLayout, ManifestId, NewProject, ProjectMember, SaveProjectBoard, SetProjectWorkflow};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;

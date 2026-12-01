@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AdditionAnswer, AnswerSystemAddition, Instant, SystemMap, SystemPartKind, WireError};
 use store::{addition_state, KeptAddition, KeptFeature};

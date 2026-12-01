@@ -4,7 +4,7 @@
 use api::Projects;
 use config::Manifest;
 use core_model::DeliverySetting;
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;

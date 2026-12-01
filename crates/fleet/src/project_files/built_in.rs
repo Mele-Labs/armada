@@ -5,7 +5,6 @@
 //! deletes or renames is never made again. A repository some project already holds is recorded as made
 //! and nothing is made. It never asks him.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{DeliverySetting, ManifestId, Member, Project, ScopeId, Title, Ulid, Values};
 
 use crate::daemon::Fleet;

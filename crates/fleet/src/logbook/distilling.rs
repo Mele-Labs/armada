@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use adapters::session_runs::Record;
 use config::settings::PROMPT_LOGBOOK_DISTIL;
 use core_model::Timestamp;

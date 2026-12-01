@@ -15,7 +15,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::ForgeAddress;
 use api::{Caller, Refusal};
 use ipc::{ClaimIssue, IssueClaimed, IssueReference, ManifestId, SessionTag, TagKind, WireError};

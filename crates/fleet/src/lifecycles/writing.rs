@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Forge, IssueWrite, Merged, ReadOnly, TrackerWrites, Vcs, WorkProduct};
+use adapter_traits::{Forge, IssueWrite, Merged, ReadOnly, TrackerWrites};
 use core_model::rule::{Act, ForgeWrite, TrackerWrite};
 use core_model::{Lifecycle, LifecycleState, StateRead};
 use store::{KeptRuleAct, Store};

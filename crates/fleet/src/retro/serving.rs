@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Retros};
 use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, Retro, RetroChange, RetroItem};
 use store::RetroLine;

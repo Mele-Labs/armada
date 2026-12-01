@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::SessionRunEvent;
 use core_model::ReadingState;
 use regex::{Regex, RegexBuilder};

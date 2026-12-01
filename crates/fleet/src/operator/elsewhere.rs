@@ -11,7 +11,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Actor;
 use ipc::{Notice, PlanOverlap, SessionId, SessionRecord, SessionState};
 use store::{FromMac, Store};

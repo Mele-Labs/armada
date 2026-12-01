@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use api::HostedSessions;
 use ipc::{ManifestId, SendSessionMessage, SessionId, StartAgain, StartSession};
-use testkit::{FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{eventually, Shared, StandIn};
 use crate::daemon::Fleet;

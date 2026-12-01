@@ -8,7 +8,6 @@
 //! layout taken is not told on, so two Macs do not echo it. The stamp is a wall-clock reading, so two Macs whose clocks
 //! differ by more than the time between his saves can take the earlier save for the later.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key};
 use ipc::{Event, HomeLayout, HomeLayoutChanged, Instant, MacNamed, OtherMacHomeLayout, SaveHomeLayout, SaveSettings};

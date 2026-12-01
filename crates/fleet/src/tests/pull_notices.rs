@@ -13,7 +13,7 @@ use ipc::{
     SetWaitingFor, StartSession, TakeHeld, WaitingInput, WaitingSource,
 };
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{Delivered, FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{Delivered, FakeVcs, FakeWorkProduct};
 
 use super::main_ci::{run, ONE};
 use super::main_fix::a_fleet_holding_bug;

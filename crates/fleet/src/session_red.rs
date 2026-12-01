@@ -17,7 +17,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::HostedSessions;
 use ipc::{ForkFrom, ManifestId, SessionId, SessionRecord, StartSession};
 use store::{MainCi, TakenHow};

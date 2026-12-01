@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 
-use adapter_traits::Vcs;
 use adapters::{CreateWorktreeError, GitVcs};
 use config::{Reloads, Roster};
 use fleet::repositories::{

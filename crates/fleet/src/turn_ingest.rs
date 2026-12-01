@@ -17,7 +17,6 @@
 use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::turn_lines::{self, TranscriptFile};
 use core_model::{Component, Envelope, FieldValue, Level};
 use store::{SessionSearch, SessionState};

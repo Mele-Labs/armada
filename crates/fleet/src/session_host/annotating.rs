@@ -11,7 +11,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::annotations::{is_note_id, marked_done, note_read, resent_to, unsent, NoteRead, NotMarked};
 use ipc::{AnnotationMarked, MarkAnnotationDone, SessionNote};

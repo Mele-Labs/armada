@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Backlog, Delivery, Vcs, WorkProduct};
+use adapter_traits::Backlog;
 use config::settings as keys;
 use tokio::task::JoinHandle;
 

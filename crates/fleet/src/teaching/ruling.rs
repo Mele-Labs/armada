@@ -12,7 +12,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::PieceWritten;
 use core_model::{Lifecycle, ManifestId, Ulid};
 use ipc::{LifecycleRule, PieceScope, ProposedRule, RuleAct, RuleCondition, RuleDoing, RuleOnFailure, RuleWhen, TeachingReach};

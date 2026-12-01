@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, LapCost, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{LapCost, SlotLeased, WorktreeSpec};
 use adapters::{clash, Feeder};
 use checks_runner::CheckWidth;
 use core_model::{Component, EdgeSource, Envelope, FieldValue, Level, ManifestId};

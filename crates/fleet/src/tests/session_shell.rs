@@ -7,7 +7,7 @@ use std::time::Duration;
 use api::Sessions;
 use ipc::{RunSessionShell, SessionFact, SessionId, SessionReport};
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::a_fleet;

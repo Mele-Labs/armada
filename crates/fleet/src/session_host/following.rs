@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, SlotParkRefused, Vcs, WorkProduct};
+use adapter_traits::{SlotHeld, SlotParkRefused};
 use adapters::leasing::Holder;
 use ipc::SessionRow;
 use store::{AttachmentState, Holder as Keeper, KeptAttachment, KeptHosting};

@@ -1,7 +1,6 @@
 //! The follow-ups an agent keeps for itself with `defer_later`, kept across its replies until they
 //! are settled.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{DeferLater, IssueReference, LaterDeferred, LaterHow, LaterSettled, SettleLater, WireError};
 

@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
+use adapter_traits::SecretVariable;
 use api::Refusal;
 use ipc::{
     RequestBy, RequestCollection, RequestEnvironmentWrite, RequestPlace, RequestSaved, RequestToSave,

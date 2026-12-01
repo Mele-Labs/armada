@@ -16,7 +16,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AddressFound, ProposedAddress, TeachingWords};
 use regex::{Regex, RegexBuilder};
 

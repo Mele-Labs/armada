@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use api::Issues;
 use ipc::ManifestId;
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::repositories::{Located, SetUp};

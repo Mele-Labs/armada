@@ -4,7 +4,6 @@
 //! **A rule reaches whoever shapes the catalog by being in what it is given**: the librarian's question and the Operator's
 //! catalog tells carry [`rules_text`] whole, so neither has to choose to read them.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CatalogReject, CatalogRule, CatalogRuleAct, CatalogRuleKept, CatalogRules, DropCatalogRule, Instant, RejectInCatalog};
 use store::{catalog_rule_act as act, KeptCatalogRule, Store, WriteError};

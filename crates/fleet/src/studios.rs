@@ -8,7 +8,6 @@
 //! names a Studio by id; `within` is set only on a door call, and a Studio of
 //! another repository is refused for it as if it were not there.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal, Studios};
 use core_model::{
     Studio, StudioAuthor, StudioEdge, StudioEdgeId, StudioGraph, StudioId, StudioName, StudioNode,

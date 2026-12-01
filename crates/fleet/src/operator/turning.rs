@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::{item_read, OperatorAnswer, OperatorAnswerPress, OperatorAnswered, OperatorLater, OperatorPage, OperatorTurnOrder};
 use ipc::{AnswerWaiting, BeginSession, Instant, SessionId, WaitingAct, WaitingItem, WaitingOption, WaitingSource, WireError};

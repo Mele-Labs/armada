@@ -14,7 +14,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     DraftBy, DraftChange, Instant, PublishWorkflowDraft, PutWorkflowDraft, SaveWorkflow, WireError, WireValue, WorkflowDraft,

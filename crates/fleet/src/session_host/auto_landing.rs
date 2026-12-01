@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullQueue, Vcs, FollowedPull, WorkProduct};
+use adapter_traits::{PullQueue, FollowedPull};
 use api::Refusal;
 use ipc::{ManifestId, PullRequestStanding, SessionRecord, SetSessionAutoLand};
 use store::{AttachmentState, Holder};

@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ActAnswered, ActBegun, ActTurn, Refusal};
 use core_model::ScopeId;
 use ipc::{Event, JobAct, JobDispatched, MacAct, Queued, QueuedList, SessionId, SessionRecord, TakeBack, WireError};

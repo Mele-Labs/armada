@@ -10,7 +10,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, EnvironmentShell, RequestSecrets, RequestSender, Vcs, WorkProduct};
+use adapter_traits::{EnvironmentShell, RequestSecrets, RequestSender};
 use api::Refusal;
 use ipc::{
     Instant, LogSource, RequestBy, RequestEnvironment, RequestSent, RequestToSend, SendRequest, SessionId, SetUpCheck, SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding,

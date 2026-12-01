@@ -18,7 +18,6 @@ use core_model::{InstanceRef, Lifecycle, Moved, StepId, Standing};
 use ipc::{SessionRecord, SessionState};
 use store::{rule_act_standing as standing, KeptGate, KeptPlanGroup, KeptSeen, NewRuleAct, Store, WriteError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::copying::copy_of;
 use super::holding::Transition;

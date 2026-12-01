@@ -14,7 +14,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::{parse_workspace_v1, project_text, PieceWritten};
 use core_model::{ManifestId, Member, Project, ScopeId, Title, Ulid};
 use store::{KeptProject, KeptRowItem};

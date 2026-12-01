@@ -9,7 +9,7 @@
 //! Reads are kept by the reply's text in their own [`Reads`], apart from the asks reader's, since the
 //! same text is read for two things.
 
-use adapter_traits::{AgentHarness, Delivery, NotEmbedded, TextModel, TextReading, Vcs, WorkProduct};
+use adapter_traits::{NotEmbedded, TextModel, TextReading};
 
 use super::asks;
 use super::asks_model::ModelRead;

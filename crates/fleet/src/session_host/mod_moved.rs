@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::tools_missing::Restart;
 use crate::daemon::Fleet;

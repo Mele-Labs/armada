@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotStanding, Vcs, WorkProduct};
+use adapter_traits::SlotStanding;
 use api::{HostedSessions, Refusal};
 use ipc::{ManifestId, PauseSession, ResumeSession, SessionRecord, StopSession, WireError};
 use store::Holder;

@@ -1,7 +1,6 @@
 //! How a round's test account stands for signing in, as Set up asks it: armada-90r5.4's `account_signed_in` signs it
 //! in, or leaves it for the agent to finish, or raises its own Needs you item where he signs it in himself.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AccountSignInStanding, RequestEnvironment, SignInStanding, TestAccount};
 
 use crate::daemon::Fleet;

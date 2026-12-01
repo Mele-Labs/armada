@@ -393,7 +393,6 @@ pub fn port_map(manifest: &Manifest, claim: &PortClaim) -> BTreeMap<String, u16>
         .collect()
 }
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use crate::daemon::Fleet;
 
 impl Fleet {

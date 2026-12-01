@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use tokio::task::JoinHandle;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::OperatorFeedKind;
 use ipc::{CloseSession, ManifestId, Notice, SendSessionMessage, SessionId, SessionTag, SessionUpload, SessionVoice};

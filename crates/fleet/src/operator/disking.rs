@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::disk::{drop_first, inventory, mark_landed};
 use ipc::{Instant, WaitingItem, WaitingOption, WaitingSource};
 use store::KeptTurn;

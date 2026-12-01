@@ -6,7 +6,6 @@
 //! titles. A small model, the one that sorts his messages (`models.dispute`), turns them into at most three short sentences.
 //! It is one call, and it is spent from the night's share (`features.librarianModelShare`).
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{LookedFeature, LookedTag};
 
 use crate::daemon::Fleet;

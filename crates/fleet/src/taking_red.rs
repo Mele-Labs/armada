@@ -8,7 +8,6 @@
 //! is told who holds the red only when it is refused. Asking again for the red
 //! it already holds is not a refusal.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use ipc::{MainRedTaken, ManifestId, TakeMainRed};
 use store::{TakenBy, TakenHow};

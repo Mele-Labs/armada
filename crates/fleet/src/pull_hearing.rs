@@ -10,7 +10,7 @@ mod engine;
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullEvents, Vcs, WorkProduct};
+use adapter_traits::PullEvents;
 use api::PullRequests;
 use ipc::{ManifestId, PullRequestStanding};
 use tokio::task::JoinHandle;

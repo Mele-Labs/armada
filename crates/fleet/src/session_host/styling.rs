@@ -15,7 +15,6 @@ pub(crate) mod sheet;
 pub(crate) mod tokens;
 pub(crate) mod walk;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{KeptStyles, SessionId, StyleSources, WireError};
 

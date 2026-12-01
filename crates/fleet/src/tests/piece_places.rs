@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use config::Reach;
 use core_model::{LifecycleId, ManifestId, PieceSource};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::repositories::{Located, Served};

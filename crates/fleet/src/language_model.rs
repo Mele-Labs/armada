@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, TextModel, Vcs, WorkProduct};
+use adapter_traits::TextModel;
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;

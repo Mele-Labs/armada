@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotReading, Vcs, WorkProduct};
+use adapter_traits::SlotReading;
 use ipc::{
     ManifestId, RescueAct, RescueSlot, SlotFindingState, SlotHolderKind, SlotHolding,
     SlotLastHolder, SlotStranded, WorktreeSlot, WorktreesHeld,

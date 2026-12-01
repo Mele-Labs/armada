@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ArtifactFor, ArtifactLink, ArtifactLinkKind, PlanTaskState, ARTIFACT_FOR};
 use store::{AttachmentState, Holder, KeptAttachment, KeptPlan};
 

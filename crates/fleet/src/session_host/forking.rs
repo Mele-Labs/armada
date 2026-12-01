@@ -15,7 +15,6 @@
 //! its whole conversation into another served repository; the two `forked_*` rows carry
 //! `detail.moved`, and the fork is told [`move_note`] in place of [`fork_note`].
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use std::sync::Arc;
 
 use api::{HostedSessions, Refusal};

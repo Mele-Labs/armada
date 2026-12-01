@@ -15,7 +15,6 @@
 //! put every code far from the failure it names.
 //!
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{RunId, WireError, WireValue};
 use store::WriteError;

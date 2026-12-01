@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ArtifactFor, AttachmentReport, CheckedPart, PartContent, PartState, PrototypePart, SceneFixture, SessionFact, SessionId, SessionRecord, SessionReport, ShowPrototype,

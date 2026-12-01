@@ -14,7 +14,6 @@ use ipc::{
     StartSession, TakeHeld, WaitingAct, WaitingActKind, WaitingInput,
 };
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
 
 use super::main_fix::a_fleet_holding_bug;
 use super::session_host::{Shared, StandIn};

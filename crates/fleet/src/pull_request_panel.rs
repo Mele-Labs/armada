@@ -9,9 +9,9 @@
 //! every Session's `pr` row follows it.
 
 use adapter_traits::{
-    AgentHarness, CheckStanding, Delivery, DiffSide as FactSide, FileChange, FilePatch, Mergeability, PatchedFile,
+    CheckStanding, DiffSide as FactSide, FileChange, FilePatch, Mergeability, PatchedFile,
     PullRequestPageFacts, PullRequestWrite, ReviewComment as FactComment, ReviewSaid, ReviewStanding,
-    ReviewerKind, Said, Vcs, WorkProduct,
+    ReviewerKind, Said,
 };
 use api::{PullRequestPanel, Refusal};
 use ipc::{

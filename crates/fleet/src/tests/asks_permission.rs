@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use api::Conversations;
 use ipc::{AskingToRun, RunOrNot};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;

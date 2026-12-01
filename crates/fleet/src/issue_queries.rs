@@ -8,7 +8,7 @@
 //! **Nothing is kept until he saves**, and saving makes no model call: running a saved query later
 //! is one tracker call.
 
-use adapter_traits::{AgentHarness, Ask, Delivery, NotTracked, OpenIssue, QueryGuide, Tool, Vcs, WorkProduct};
+use adapter_traits::{Ask, NotTracked, OpenIssue, QueryGuide, Tool};
 use api::Refusal;
 use ipc::{
     InstallTool, InstalledTool, Instant, IssueList, IssueQueries, IssueQueryGuide, ManifestId, SaveIssueQuery, SavedIssueQuery,

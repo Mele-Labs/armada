@@ -13,7 +13,7 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{BaseSpec, Vcs};
+use adapter_traits::BaseSpec;
 use config::Manifest;
 use fleet::runtime::{self, Presence};
 

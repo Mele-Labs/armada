@@ -4,7 +4,6 @@
 //! (`SigningIn::profile_for`) or the one the forge's command line is signed in as on this machine.
 //! Case does not matter. **Where neither is known every pull request is mine**, and so is one whose forge named no author, because a rule that cannot be read must not go quiet.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 

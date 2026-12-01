@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskKind, AskState, AskWords, ChangeAsk, Event, Instant, MessageKind, MessageSorting, SessionId, SetMessageKind, SortedBy, StoryChanged, WireError};
 use store::{ask_state, message_kind, KeptAsk, KeptMessage, Store};

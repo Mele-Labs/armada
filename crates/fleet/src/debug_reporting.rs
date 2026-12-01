@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::debug_report::{self, FleetFacts, JobFacts, ModFacts, RepositoryFacts};
 use store::{KeptInit, KeptSession, SessionSearch, SessionState};

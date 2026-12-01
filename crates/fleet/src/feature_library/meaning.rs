@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, TextModel, Vcs, WorkProduct};
+use adapter_traits::TextModel;
 use api::Refusal;
 use ipc::FeaturesByMeaning;
 

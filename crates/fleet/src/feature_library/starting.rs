@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{DraftModules, LibraryStart, ModulesDrafted, StartModule, WireError};
 use store::{feature_state, KeptArea, KeptFeature, Store, WriteError};

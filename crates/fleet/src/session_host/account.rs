@@ -16,7 +16,7 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Model, Vcs, WorkProduct};
+use adapter_traits::{Ask, Model};
 use config::settings as keys;
 use ipc::{SessionAccount, SessionLive, SessionPlan};
 

@@ -9,7 +9,7 @@ use ipc::{
     AttachmentNamed, AttachmentReport, AttachmentState, Event, HolderKind, SessionFact, SessionId,
     SessionRecord, SessionReport, SessionState, SessionUsage,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::sessioning::{placed, Placed};

@@ -15,8 +15,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, CiState, Delivery, OpenPull, PullMergeable, PullReview, QueueEntry, QueueState,
-    RecentlyMerged, Vcs, WorkProduct,
+    CiState, OpenPull, PullMergeable, PullReview, QueueEntry, QueueState,
+    RecentlyMerged,
 };
 use core_model::Timestamp;
 use ipc::{

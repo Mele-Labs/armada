@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use adapter_traits::TicketState;
 use core_model::{Lifecycle, LifecycleId, ManifestId, Observed, Standing, StateId, Ulid};
-use testkit::{FakeHarness, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTrackers, FakeWorkProduct};
 
 use super::session_host::rig_fitted;
 use crate::daemon::Fleet;

@@ -10,7 +10,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Attempt, CAPTURE_LIMIT};
 use store::KeptWatchTaken;
 

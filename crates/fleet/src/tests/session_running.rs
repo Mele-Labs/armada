@@ -9,7 +9,7 @@ use ipc::{
     ResizeSessionRun, SessionFact, SessionId, SessionReport, SetWaitingFor, StartSessionRun,
     StopSessionRun, TakeHeld, WaitingAct, WaitingActKind, WaitingInput, WriteSessionRun,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::session_running::{plain, whole_characters};

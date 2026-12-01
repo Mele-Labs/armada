@@ -12,7 +12,6 @@
 //! a shared project, and a Job held from another Mac, which only a shared one is. `api::phone_share` puts every
 //! route the Phone Gateway calls through these.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::ScopeId;
 use ipc::{BugReports, Event, ManifestSummary, ProjectAct, Projects, SessionId, StartSession, WireError};

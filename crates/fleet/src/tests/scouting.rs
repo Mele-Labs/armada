@@ -21,7 +21,7 @@ use ipc::{
     AddStudioNode, AskScout, CreateStudio, ScoutOutcome, StartScout, StopScout, Studio, StudioNode,
     StudioNodeContent, StudioPosition,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::drone::HostPaths;

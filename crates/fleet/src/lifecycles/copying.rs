@@ -13,7 +13,6 @@ use core_model::rule::{ActKind, Autonomy, AutonomyDefaults, Rule};
 use core_model::Lifecycle;
 use store::{PieceKind, Store};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 

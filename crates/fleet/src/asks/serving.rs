@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Conversations as Surface, Refusal};
 use ipc::{AskingToRun, ManifestId, RunOrNot, TellSession, ThoughtTarget};
 

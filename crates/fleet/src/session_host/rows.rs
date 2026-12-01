@@ -1,7 +1,6 @@
 //! A hosted session's thread: rows kept and published one at a time, the line
 //! Fleet adds for what a message names, and what a message carried.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use api::Sessions;
 use ipc::{

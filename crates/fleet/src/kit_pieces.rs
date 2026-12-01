@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::kit_pieces::{self, Asked, Cli, Found, ForgeReader, Installed, Piece, Trash};
 use api::Refusal;
 use ipc::{

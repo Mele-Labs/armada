@@ -3,7 +3,6 @@
 //! **Only a feature the librarian proposed for Retire is answered**, so Fleet's proposal stays the one way in. Retire takes
 //! the feature out of the catalog and leaves its links where they are. Keep holds until a later check finds other evidence.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AnswerRetire, RetireAnswered, WireError};
 use store::upkeep_kind;

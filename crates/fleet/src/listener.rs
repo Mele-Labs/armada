@@ -101,7 +101,6 @@ fn reusable<P: PortProbe>(store: &mut Store, probe: &P) -> Result<Option<u16>, P
     Ok(None)
 }
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 

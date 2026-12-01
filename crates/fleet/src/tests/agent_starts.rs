@@ -14,7 +14,7 @@ use ipc::{
     RenameSession, SendSessionMessage, SessionFact, SessionHeld, SessionId, SessionRecord, SessionReport, SessionRow, SessionState,
     SessionVoice, SetWaitingFor, StartAnotherSession, StartSession, WaitingActKind, WaitingInput, WaitingSource,
 };
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::{FakeJudge, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::peer::Placing;

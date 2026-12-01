@@ -6,7 +6,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, StoredFile};
 use base64::Engine as _;
 use ipc::SentFile;

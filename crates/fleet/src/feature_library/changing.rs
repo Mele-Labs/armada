@@ -3,7 +3,6 @@
 //! a Job or an act still names is lost. His reason, where he gave one, is kept as a rule of the catalog in the same hold of
 //! the store. `docs/concepts/feature-catalog.md`, *Confirming and merging* and *Areas*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AreaChange, AreaChanged, CatalogRuleAct, ChangeArea, ChangeFeature, FeatureChanged, WireError};
 

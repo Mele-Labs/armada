@@ -5,7 +5,7 @@
 //! Nothing is pushed. A sweep never comes here: it gives back only what is
 //! provably safe, and a tree with uncommitted files is not.
 
-use adapter_traits::{AgentHarness, Delivery, SlotParkRefused, SlotParked, Vcs, WorkProduct};
+use adapter_traits::{SlotParkRefused, SlotParked};
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SlotPoolChanged, SlotReleased, WireError};
 

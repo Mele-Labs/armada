@@ -10,7 +10,7 @@ use std::num::NonZeroU8;
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Ask, CallProgress, Delivery, Fork, Model, Reading, Vcs, WorkProduct};
+use adapter_traits::{Ask, CallProgress, Fork, Model, Reading};
 use api::{Asides, Refusal};
 use ipc::{Aside, AsideList, AsideState, AskAside, Event, SendSessionMessage, SessionId, TellAside, WireError};
 use store::{aside_state, KeptAside, KeptHosting};

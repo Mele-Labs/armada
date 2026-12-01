@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Claimed, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Claimed, Holder, HolderKind};
 use api::HostedSessions;
 use config::settings as keys;
 use ipc::{CloseSession, ManifestId, SessionId, SessionVoice, StartSession};

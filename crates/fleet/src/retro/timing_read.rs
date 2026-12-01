@@ -1,7 +1,6 @@
 //! The Fleet side of a retro's timing row: the Job's kept time and the usual of its workflow, read
 //! from the store in one short hold. What the row is made of is `session_time.rs`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::RecordSplit;
 

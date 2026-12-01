@@ -12,7 +12,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check::{self, CONFLICTS};
 use api::Refusal;
 use ipc::{PreviewLeftOut, PreviewOfferRow, PreviewOffers, PreviewState};

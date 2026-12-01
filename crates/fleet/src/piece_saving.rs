@@ -22,7 +22,6 @@ mod text;
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Lifecycle;
 use ipc::{

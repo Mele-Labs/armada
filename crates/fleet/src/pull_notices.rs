@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiState, Delivery, PullQueue, Vcs, FollowedCheck, FollowedPull, WorkProduct,
+    CiState, PullQueue, FollowedCheck, FollowedPull,
 };
 
 use crate::clock::elapsed;

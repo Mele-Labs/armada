@@ -7,7 +7,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{LifecycleFile, Projects, Reach};
 use core_model::{Lifecycle, LifecycleScope, ManifestId, Observed, Project, ScopeId, StateSource, Ulid};

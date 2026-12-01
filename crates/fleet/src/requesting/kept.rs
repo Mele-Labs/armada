@@ -14,7 +14,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
+use adapter_traits::SecretVariable;
 use adapters::BucketAddress;
 use api::Refusal;
 use ipc::{

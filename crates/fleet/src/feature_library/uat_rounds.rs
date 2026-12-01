@@ -5,7 +5,6 @@
 //! read off the call**, as it is for a test case: a call no connection places is his from Bridge, any other a Job's. A
 //! waiver and a sign-off are his alone.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     CaseResult, CaseRun, EnvironmentChange, Instant, ListUatRounds, RecordCaseResult, RoundCase, RoundSession, SessionId, SessionKind, SetUpCheck, SignOffUatRound, StartUatRound,

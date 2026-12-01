@@ -14,7 +14,7 @@
 use std::collections::BTreeMap;
 
 use adapter_traits::{
-    AgentHarness, Delivery, Holder, HolderKind, OwnerKey, StoreError, Vcs, WorkProduct,
+    Holder, HolderKind, OwnerKey, StoreError,
 };
 
 use crate::daemon::Fleet;

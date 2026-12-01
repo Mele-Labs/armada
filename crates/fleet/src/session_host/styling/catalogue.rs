@@ -13,7 +13,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     CatalogueArea, CatalogueAsked, CatalogueComponent, CatalogueContents, CataloguePattern, DesignCatalogue, SessionId, TokenFamily, TokenGroup,

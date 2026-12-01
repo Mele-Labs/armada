@@ -4,7 +4,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_talk::TalkToOperator;
 
 use super::turning::turn_number;

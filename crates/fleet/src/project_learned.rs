@@ -4,7 +4,6 @@
 //! **The learned note is never in the project's file**: it is a row in the store, kept when the learning writes
 //! the file and dropped as soon as a write by another path leaves the key absent or a different word.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Values;
 use ipc::ManifestId;

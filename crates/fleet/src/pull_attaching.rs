@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, FollowedPull, WorkProduct};
+use adapter_traits::FollowedPull;
 use store::{AttachmentState, Holder, HolderKind, KeptAttachment};
 
 use crate::daemon::Fleet;

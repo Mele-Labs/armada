@@ -15,7 +15,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{
     FindingMark, Instant, ManifestId, Notice, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState, ReviewResult, ReviewRunState,
     SessionRow,

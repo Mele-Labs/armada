@@ -20,7 +20,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow, WaitingItem, WaitingSource};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;

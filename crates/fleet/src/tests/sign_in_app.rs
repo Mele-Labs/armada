@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use api::{Accounts, Refusal, Settings};
-use testkit::{FakeSignIn, FakeVcs, FakeWorkProduct, FakeHarness, APP_CLIENT_ID, APP_CODE, APP_SETTINGS_PAGE};
+use testkit::{FakeSignIn, FakeWorkProduct, APP_CLIENT_ID, APP_CODE, APP_SETTINGS_PAGE};
 
 use crate::daemon::Fleet;
 use crate::signing_in::SigningIn;

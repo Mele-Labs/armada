@@ -4,7 +4,6 @@
 //! Only the agent's own items and the asks Fleet reads off a reply. A question card, a permission, a
 //! walk is answered by its own press, never by a merge.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{WaitingActKind, WaitingItem, WaitingSource};
 
 use crate::daemon::Fleet;

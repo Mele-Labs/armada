@@ -8,7 +8,6 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{AttachmentState, KeptAttachment};
 
 use crate::daemon::Fleet;

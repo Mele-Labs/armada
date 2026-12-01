@@ -17,7 +17,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Ask, Delivery, ListedPull, ReviewList, ReviewListAsk, Vcs, WorkProduct,
+    Ask, ListedPull, ReviewList, ReviewListAsk,
 };
 use api::Refusal;
 use ipc::{

@@ -7,7 +7,6 @@
 //! will not read. So a Picture is served by `get_studio_frame` and goes with
 //! its node exactly as a captured Note's frame does.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{StudioEdgeId, StudioNode, StudioNodeContent, StudioNodeId, StudioNodeKind};
 use ipc::{ManifestId, StagedFrame, StudioPosition};

@@ -13,7 +13,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{
     splice, CommandEdit, Edit, KitRead, Manifest, NewCommand, NewLink, NewPort, NewRun, NotAmended,

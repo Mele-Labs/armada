@@ -5,7 +5,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ArtifactPart, CastPageVote, Instant, JobArtifact, PartAnswer, PartContent, PartKind, PartState, VoteCast, VoteForm, VoteResult};
 use store::KeptVote;

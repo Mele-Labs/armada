@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::StatusCode;
 use ipc::{ManifestSummary, RepositoryList, RepositoryScan, RunId, WireError};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::repositories::{

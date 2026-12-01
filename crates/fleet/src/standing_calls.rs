@@ -19,7 +19,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     owed_kind, CallArrival, CallArrivalKind, CallTone, CallsChanged, Event, Instant, JobState, MacClaimWaiting, MainView, MergeLineViews, OpenStandingCall, OwedKind, SessionRecord,

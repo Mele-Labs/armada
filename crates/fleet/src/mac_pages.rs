@@ -2,7 +2,6 @@
 //! loopback ports of a shared Job may be shown (`share_job_page`); the Mac that looks opens the page through
 //! its Gateway (`open_other_mac_page`). The Gateway's half is `pocket::mac_pages`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OpenOtherMacPage, OtherMacPageOpened, ServerPhase, SessionId, WireError, WireValue};
 

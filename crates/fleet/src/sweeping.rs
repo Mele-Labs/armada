@@ -12,7 +12,6 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use adapter_traits::{Delivery, Vcs, WorkProduct, AgentHarness};
 use adapters::leasing::disk::{inventory, mark_landed, prune_repository, reclaim, reclaim_anyway, shed_free_slots, Policy, PruneMemory, Pruned, Reclaimed};
 use adapters::leasing::{sweep_repository, Trim, Trimmed};
 use tokio::task::JoinHandle;

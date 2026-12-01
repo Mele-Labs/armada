@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
 
-use adapter_traits::{AgentHarness, Delivery, NotTracked, PullRequestStanding, Vcs, WorkProduct};
+use adapter_traits::{NotTracked, PullRequestStanding};
 use api::{Projects, Refusal};
 use core_model::{Member, ScopeId, Timestamp, Ulid};
 use ipc::{

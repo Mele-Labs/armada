@@ -2,7 +2,6 @@
 //! [`ipc::ActFailed`] is the event; a request that replies first and finishes in a spawned task
 //! calls [`Fleet::act_failed`] with the refusal it has no answer left to carry.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ActFailed, BackgroundAct, ManifestId, SessionId};
 

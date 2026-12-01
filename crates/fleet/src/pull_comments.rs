@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, FollowedPull, PullComment, Vcs, WorkProduct};
+use adapter_traits::{FollowedPull, PullComment};
 
 use crate::daemon::Fleet;
 use crate::my_pulls::Mine;

@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{HostedSessions, Refusal};
 use config::settings as keys;
 use core_model::{Component, Envelope, FieldValue, Level, StepGate};

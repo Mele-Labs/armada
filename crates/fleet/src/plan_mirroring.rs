@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Backlog, BeadState, Delivery, NotTracked, Vcs, WorkProduct};
+use adapter_traits::{Backlog, BeadState, NotTracked};
 use store::KeptBead;
 
 use crate::backlog_closing::beads_issues_held;

@@ -9,7 +9,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ClaimNote, DispatchJob, DispatchThen, FeatureJob, ManifestId, NoteClaimed, NotesRouted, SendNotesToFeatures, SendSessionNotes, SessionId, SessionNote, StartSession, WireError};
 use store::KeptNoteClaim;

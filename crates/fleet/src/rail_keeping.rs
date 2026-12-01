@@ -1,7 +1,6 @@
 //! Where the rail meets the store: what a row needs is read back under the lock the caller already
 //! holds. `docs/concepts/session.md`, *The rail*. The rules are `rail`'s.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{StepGate, Ulid, WorkflowId};
 use ipc::{AskedQuestion, DraftHow, Instant, QuestionAnswer, SessionRow, SessionVoice, WaitingSource};
 use store::{Holder, KeptSession, Store, WriteError, CHECKS_GREEN};

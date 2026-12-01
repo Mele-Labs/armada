@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{IssueReference, Notice};
 use store::{AttachmentState, Holder, HolderKind, Store};
 

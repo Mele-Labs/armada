@@ -10,7 +10,6 @@ use std::time::Duration;
 
 use api::{Admitting, HostedSessions};
 use ipc::{CloseSession, ManifestId, SendSessionMessage, SessionId, StartSession};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
 
 use super::peer::Placing;
 use super::session_host::{eventually, rig_placing, Rig};

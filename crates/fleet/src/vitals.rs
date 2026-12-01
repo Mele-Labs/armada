@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::machine_vitals::{self, Memory, Processes, Starter};
 use api::Refusal;
 use checks_runner::{CompilerPool, LoadWindow, Short, Standing};

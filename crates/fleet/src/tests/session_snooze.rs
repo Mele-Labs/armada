@@ -8,7 +8,7 @@ use std::time::Duration;
 use api::{HostedSessions, Next, Sessions};
 use core_model::Timestamp;
 use ipc::{Event, SessionFact, SessionId, SessionRecord, SessionReport, SnoozeSession};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::clock::Clock;
 use crate::daemon::Fleet;

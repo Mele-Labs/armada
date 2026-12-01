@@ -3,7 +3,6 @@
 //! else. The sums are `store`'s, `time_summary.rs`; the wire maps these onto its own types.
 //! `docs/concepts/session.md`, *Where a Job's time went*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use store::{BuildFigures, HoursRead, KeptJobTime, TimeRead, Usual, DEFAULT_HOURS, DEFAULT_SLOWEST};
 

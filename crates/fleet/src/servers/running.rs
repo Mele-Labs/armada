@@ -11,7 +11,6 @@ use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Served, Writing};
 use ipc::{Event, ServerPhase, ServerState};
 use tokio::sync::watch;

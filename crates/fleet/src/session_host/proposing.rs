@@ -25,7 +25,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{HostedSessions, Refusal};
 use config::ResolvedWorkflow;
 use core_model::{Component, Envelope, FieldValue, Level, Ulid, WorkflowId};

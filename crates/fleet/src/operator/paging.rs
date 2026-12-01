@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::{
     item_read, OperatorComingUp, OperatorDigest, OperatorHandled, OperatorHold, OperatorLanded, OperatorLogFile, OperatorMain, OperatorPage, OperatorRunning, OperatorSlots, OperatorTurnItem, OperatorTurnKind,

@@ -1,6 +1,6 @@
 //! The Manifest's base, attached to the worktrees Fleet reads.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct, Worktree};
+use adapter_traits::Worktree;
 
 use crate::daemon::Fleet;
 

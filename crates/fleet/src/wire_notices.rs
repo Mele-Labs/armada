@@ -10,7 +10,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, FollowedPull, Vcs, WorkProduct};
+use adapter_traits::FollowedPull;
 
 use crate::clashing::{base_of, changed_since_base, Who};
 use crate::daemon::Fleet;

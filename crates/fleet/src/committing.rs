@@ -13,7 +13,7 @@ mod pieces;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Review, Vcs, WorkProduct};
+use adapter_traits::Review;
 use api::Refusal;
 use config::KitRead;
 use core_model::WorkflowSource;

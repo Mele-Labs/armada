@@ -26,8 +26,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, Bucket, BucketError, ClaimKey, ClaimKind, Claimant, Claimed, Delivery, Holder, HolderKind, OwnerKey, RepositoryKey, Store,
-    StoreError, Vcs, WorkProduct,
+    Bucket, BucketError, ClaimKey, ClaimKind, Claimant, Claimed, Holder, HolderKind, OwnerKey, RepositoryKey, Store,
+    StoreError,
 };
 use config::settings as keys;
 use sha2::{Digest, Sha256};

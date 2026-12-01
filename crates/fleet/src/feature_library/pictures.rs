@@ -5,7 +5,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AddFeaturePicture, CatalogRuleAct, FeaturePicture, FeaturePictureAdded, FeaturePictureRemoved, Instant, PictureBy, RemoveFeaturePicture};
 use store::{picture_by, KeptPicture, SessionState, Store, WriteError};

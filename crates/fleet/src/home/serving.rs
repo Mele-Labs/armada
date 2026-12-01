@@ -4,7 +4,7 @@
 
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, HarnessHome, KeptFolder, Vcs, WorkProduct};
+use adapter_traits::{HarnessHome, KeptFolder};
 use api::{Refusal, SharedHome};
 use ipc::{
     ChooseHomeSide, HomeKind, HomeKindSwitch, HomeKinds, HomeProfile, HomeRowAt, HomeSynced, KitLink, SetHomeItem, SetHomeKind,

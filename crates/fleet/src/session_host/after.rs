@@ -25,7 +25,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{Caller, Refusal};
 use ipc::{
     ChangeWaiting, ReadSessionWait, SessionLink, SessionRecord, SessionRow, SessionVoice, SessionWait, StartAfter, StartBase,

@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_page::OperatorPageChanged;
 use ipc::{Event, SessionRecord, WaitingItem, WaitingSource};
 use store::KeptTurn;

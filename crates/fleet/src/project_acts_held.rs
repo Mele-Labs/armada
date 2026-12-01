@@ -6,7 +6,6 @@
 //! act is refused as one on a row or project that does not exist) and `at`: an act made earlier than a field was
 //! last edited here leaves that field as it is. **A tick is only ever `tick_project_task`**, the person's own.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use ipc::{ProjectAct, ProjectActFromMac};
 use store::Edited;

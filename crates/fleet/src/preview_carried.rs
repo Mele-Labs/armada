@@ -6,7 +6,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check;
 
 use crate::daemon::Fleet;

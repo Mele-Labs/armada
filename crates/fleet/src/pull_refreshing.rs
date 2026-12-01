@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{PullRequestStanding, PullRequestState};
 
 use crate::daemon::Fleet;

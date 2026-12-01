@@ -15,7 +15,7 @@ use std::sync::Arc;
 use api::{Next, Subscription};
 use config::Manifest;
 use ipc::{Event, ServerPhase, ServerState, StartedBy};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::checkouts::Checkout;
 use crate::daemon::{Fittings, Fleet};

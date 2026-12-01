@@ -7,7 +7,6 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::{Answered, McpRequest, McpServer, McpSignIn, McpState};
 use api::Refusal;
 use tokio::sync::oneshot;

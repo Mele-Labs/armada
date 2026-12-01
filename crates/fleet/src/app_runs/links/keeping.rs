@@ -3,7 +3,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, ServerState};
 use store::KeptRun;
 

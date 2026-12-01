@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use adapter_traits::{LapsOnForge, NotAsked};
 use core_model::{EdgeGrain, EdgeSource, ManifestId};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::test_map_ci::{Pulled, ASKS};

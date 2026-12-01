@@ -1,7 +1,6 @@
 //! Who owns a pull request: the Sessions the pool says work it.
 //! `docs/concepts/fleet.md`, *Telling the owner of a pull request*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 use crate::pull_requesting::PR;

@@ -4,7 +4,6 @@
 
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{MacSetup, MacSetupStep, PhoneGateway, WireError};
 

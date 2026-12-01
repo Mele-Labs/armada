@@ -15,7 +15,6 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::turn_lines;
 use core_model::Timestamp;
 use ipc::SessionRow;

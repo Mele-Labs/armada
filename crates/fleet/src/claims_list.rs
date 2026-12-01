@@ -11,7 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Delivery, HolderClaims, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, HolderClaims};
 use api::Refusal;
 use config::settings as keys;
 

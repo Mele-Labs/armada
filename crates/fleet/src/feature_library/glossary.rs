@@ -7,7 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CheckCommitFeature, Glossary, GlossaryEntry, GlossaryTermWrite};
 use store::{feature_link_kind, KeptFeatureLink, KeptTerm, SessionState, Store, WriteError};

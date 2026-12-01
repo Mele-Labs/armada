@@ -4,7 +4,6 @@
 //! first message after the window opened, and a note taken in the window is such a message, so
 //! the walk would read as over at his first note.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, SessionRecord, SessionRow, SessionVoice, WithdrawWindow};
 

@@ -6,7 +6,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{slot_path, AgentHarness, Delivery, SlotLeased, SlotPool, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{slot_path, SlotLeased, SlotPool, Vcs, WorktreeSpec};
 use api::Refusal;
 
 use super::hosting::Running;

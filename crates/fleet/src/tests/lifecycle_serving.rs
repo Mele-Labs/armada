@@ -10,7 +10,7 @@ use adapter_traits::PullRequestStanding;
 use api::{Lifecycles, Next, Projects};
 use ipc::{AutonomyToSave, Event, InstanceStanding, LifecyclePiece, PieceScope, SaveLifecyclePiece, JobLifecycles, ManifestId, RuleAct, RuleAmong, RuleWhen, SessionId, StateReadFrom};
 use store::{rule_act_standing, AttachmentState, Holder, KeptAttachment, NewRuleAct};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::pull_requesting::{facts, forge_ran, passed};
 use super::session_host::{rig_placing, Rig};

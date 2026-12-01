@@ -13,8 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, Delivery, LinkLookup, LinkedPullRequestState, OpenIssue, ReadIssue, Tracker, TrackerChoice,
-    Vcs, WorkProduct,
+    LinkLookup, LinkedPullRequestState, OpenIssue, ReadIssue, Tracker, TrackerChoice,
 };
 use api::{Issues, Refusal};
 use core_model::Timestamp;

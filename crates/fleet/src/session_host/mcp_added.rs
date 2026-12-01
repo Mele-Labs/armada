@@ -14,7 +14,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::{Answered, ConfigPlaces, ConfigStamp, Configured, McpConfig, McpRequest, McpServer, McpState};
 use api::Refusal;
 

@@ -5,7 +5,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{splice, Edit, Manifest, NewPort, PortEdit};
 

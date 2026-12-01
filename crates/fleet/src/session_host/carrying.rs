@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionRow, SessionVoice};
 use store::{Holder, KeptAttachment};
 

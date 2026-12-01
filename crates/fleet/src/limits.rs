@@ -16,7 +16,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Resolved};
 use ipc::{FleetLimits, LimitValues, SaveLimits, SaveSettings, SettingValue};

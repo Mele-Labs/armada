@@ -1,6 +1,5 @@
 //! `list_write_clashes`: what Fleet last found, drawn as a person would name it.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Clashing, Refusal};
 use ipc::{
     AllWriteClashes, ClashFile, ClashHolder, ClashSide, ManifestId, RepositoryAreas, SessionFileChange, SlotTouches, WriteClash,

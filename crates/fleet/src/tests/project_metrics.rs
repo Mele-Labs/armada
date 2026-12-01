@@ -12,7 +12,7 @@ use ipc::{
     BoardBlock, BoardLayout, ManifestId, MetricCall, MetricCredential, MetricHeader, MetricRecipe, MetricState, MetricValue, NewProject,
     ProjectMember, SaveMetricToken, SaveProjectBoard, TryMetric,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;

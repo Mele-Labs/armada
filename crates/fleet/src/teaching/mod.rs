@@ -22,7 +22,7 @@ pub(crate) use forgetting::forget_effects;
 #[cfg(test)]
 pub(crate) use saving::address_given;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::Refusal;
 use config::settings::PROMPT_TEACHING_READ;
 use ipc::{ReadTeaching, TeachingProposal, TeachingReach, TeachingSource, TeachingSourceKind, WireError};

@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, ReviewList, ReviewListAsk, Vcs, WorkProduct};
+use adapter_traits::{ReviewList, ReviewListAsk};
 use core_model::Timestamp;
 use ipc::{CallArrival, CallArrivalKind, CallTone, Instant, PullInbox, PullReviewRow, ReviewAsked, StandingCall, StandingCallKind, MOST_PER_LIST};
 use ipc::ManifestId;

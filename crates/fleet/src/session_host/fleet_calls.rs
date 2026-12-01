@@ -4,7 +4,6 @@
 //! **Derived from the store's call on every read**, so a restart keeps it; dismissing it keeps its id
 //! among the dismissed, as for every item Fleet derives, and tells the agent nothing.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, WaitingAct, WaitingActKind, WaitingItem, WaitingSource};
 
 use crate::daemon::Fleet;

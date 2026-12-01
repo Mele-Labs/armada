@@ -12,7 +12,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{Autonomies, Lifecycles, PieceWritten, Projects, Rules};
 use core_model::{Lifecycle, ManifestId};

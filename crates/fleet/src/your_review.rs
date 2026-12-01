@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use adapter_traits::{
-    AgentHarness, Delivery, LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said, Vcs, WorkProduct,
+    LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said,
 };
 use core_model::Timestamp;
 use ipc::{ManifestId, MyReviewSaid, PullMyReview, PullRequestPage, PullReviewRow, PullSinceMyReview};

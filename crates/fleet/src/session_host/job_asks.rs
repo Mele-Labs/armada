@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullRequestStanding as Forge, Vcs, WorkProduct};
+use adapter_traits::PullRequestStanding as Forge;
 use api::Refusal;
 use ipc::{
     AskHeld, ConflictRaised, ForgeChecks, HeldAsked, HeldChecks, HeldWithdrawn, Instant, ManifestId, Notice, RaiseConflict, WaitingAct,

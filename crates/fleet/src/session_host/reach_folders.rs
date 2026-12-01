@@ -2,7 +2,6 @@
 //! settings.json under `features.reachFolders`, where his other choices have been since 10 Oct 2026,
 //! so Settings shows it and a hand edit reaches the next call.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key};
 use ipc::reach_folders::ReachFolders;

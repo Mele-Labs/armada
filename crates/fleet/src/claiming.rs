@@ -2,7 +2,7 @@
 //! whoever held its branch; this is for the one it could not place, which a Session that
 //! notices it claims for itself. `claim_pull_request`.
 
-use adapter_traits::{AgentHarness, Delivery, PullRequestStanding, Vcs, WorkProduct};
+use adapter_traits::PullRequestStanding;
 use api::{Caller, Refusal};
 use ipc::{ClaimPullRequest, ManifestId, PullRequestClaimed};
 use store::{AttachmentState, Holder, KeptAttachment};

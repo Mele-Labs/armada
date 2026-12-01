@@ -3,7 +3,6 @@
 //! The store keeps one id. Ending the Job leaves it there and the reader ignores it, so nothing has
 //! to clear the mark on the many ways a Job ends.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PrioritiseSession, SessionRecord, WireError};
 

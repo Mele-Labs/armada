@@ -15,7 +15,7 @@ use api::{Next, PullRequests, Refusal, Sessions, Subscription};
 use ipc::{
     AttachmentReport, AttachmentState, ForgeChecks, ManifestId, PullRequestStanding as Wire, SessionFact, SessionId, SessionRecord, SessionReport,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct, Merging};
+use testkit::{FakeWorkProduct, Merging};
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::{fittings, one, workflow_named};

@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::process::Command;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 

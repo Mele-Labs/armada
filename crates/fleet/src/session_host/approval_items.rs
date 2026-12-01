@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ArtifactState, SessionRecord};
 
 use crate::daemon::Fleet;

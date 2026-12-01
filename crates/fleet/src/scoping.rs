@@ -1,7 +1,6 @@
 //! What a caller scoped to one repository is listed: the slots and servers its
 //! Manifest owns. Absent a Manifest, every one. `#987`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestId, ServerList, WorktreesHeld};
 

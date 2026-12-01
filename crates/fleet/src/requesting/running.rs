@@ -7,7 +7,6 @@
 //! **Through the agent's door a run is cut as an agent's own answer is**: no `set-cookie`, and a
 //! body at [`AGENT_ANSWER_CAP`], whoever sent the run.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, RunsAsked};
 use ipc::{
     RequestBy, RequestHeader, RequestRun, RequestRunAnswer, RequestRunJob, RequestRunSent, RequestRunStatus,

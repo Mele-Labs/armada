@@ -9,7 +9,7 @@ use std::sync::Arc;
 use adapters::territory::Text;
 use core_model::{EdgeGrain, EdgeSource, ManifestId, TestMapEdge, Timestamp};
 use ipc::{SaveSettings, SettingValue};
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::{FakeJudge, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::prompts::Prompts;

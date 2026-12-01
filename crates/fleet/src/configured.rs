@@ -5,7 +5,6 @@
 //! refused rather than resolved against whichever Manifest answered first —
 //! `Queries::resolve_job`'s rule, for the other id a caller can name.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestConfig, ManifestId};
 

@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SetupKind, Vcs, WhatWasRead, WorkProduct};
+use adapter_traits::{SetupKind, WhatWasRead};
 use api::Refusal;
 use config::settings as keys;
 use ipc::{

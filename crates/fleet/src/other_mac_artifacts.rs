@@ -4,7 +4,6 @@
 //! (`crate::mac_acts`).
 //! `docs/practices/protocol/his-other-macs-fleets-half.md`, *Acting across Macs*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, SealedPage};
 use ipc::{ArtifactPageShared, GetMarginThreads, JobArtifact, MarginThreads, SessionId, WireError};
 

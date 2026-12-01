@@ -9,7 +9,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Model, Vcs, WorkProduct};
+use adapter_traits::{Ask, Model};
 use config::settings as keys;
 use core_model::Timestamp;
 use ipc::{DisputeSpotted, SessionRow, SessionVoice};

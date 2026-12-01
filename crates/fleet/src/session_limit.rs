@@ -7,7 +7,6 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Timestamp;
 
 use crate::daemon::Fleet;

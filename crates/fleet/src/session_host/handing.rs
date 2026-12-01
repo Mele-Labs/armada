@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, Vcs, WorkProduct};
+use adapter_traits::SlotHeld;
 use api::{HostedSessions, Refusal};
 use ipc::{
     ChangeSlotPool, ChosenHold, HoldKept, HoldMoved, ManifestId, ReleaseSessionHolds, SessionHoldsReleased,

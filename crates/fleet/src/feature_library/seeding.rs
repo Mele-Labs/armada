@@ -8,7 +8,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AreaSeed, FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
 

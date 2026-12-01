@@ -8,7 +8,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder as Lease;
 use store::{AttachmentState, Holder, HolderKind, KeptAttachment, KeptSession, SessionState, Store, WriteError};
 

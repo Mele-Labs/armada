@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{MarginRoundKind, MarginState, MarginThreads, PlanField, PlanSpot, SessionRow, PLAN_DOCUMENT};
 use store::{KeptMarginPlanSpot, KeptMarginThread, KeptPlan, KeptPlanChange};

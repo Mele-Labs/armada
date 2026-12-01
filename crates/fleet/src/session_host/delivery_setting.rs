@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Projects as _;
 use config::ResolvedValue;
 use core_model::{DeliverySetting, Layer, ScopeId};

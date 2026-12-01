@@ -11,7 +11,7 @@
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, Delivery, InfraCause, InfraFailure, QueueEntry, QueueRun, Vcs, WorkProduct, MOST_QUEUE_ENTRIES,
+    InfraCause, InfraFailure, QueueEntry, QueueRun, MOST_QUEUE_ENTRIES,
 };
 use config::settings as keys;
 use core_model::Timestamp;

@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AnswerDocument, AttachmentReport, DocumentHow, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport,

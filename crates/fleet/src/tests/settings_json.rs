@@ -13,7 +13,7 @@ use std::sync::Arc;
 use api::Settings;
 use config::settings::Supplied;
 use ipc::{SaveSettings, SettingValue, SettingsList};
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct, Sketch};
+use testkit::{FakeHarness, FakeJudge, FakeWorkProduct, Sketch};
 
 use crate::daemon::{Fittings, Fleet};
 use crate::settings::migrated;

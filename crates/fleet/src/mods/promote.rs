@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Review, Vcs, WorkProduct};
+use adapter_traits::Review;
 use api::Refusal;
 use ipc::{ModPromoted, ModPullRequest, PromoteMod, SessionId, WireError};
 use store::{AttachmentState, Holder, KeptAttachment};

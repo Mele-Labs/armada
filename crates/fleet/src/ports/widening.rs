@@ -14,7 +14,6 @@ use store::{PortClaim, PortClaimant};
 use super::{env_names, fits, pick_span, rounded_width, BindConnectProbe, PortProbe, PortsRefused};
 use crate::daemon::Fleet;
 use crate::servers::Holder;
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 /// Each port of `fresh` on the span from `base`, as `(name, port)`; **a port may fall past the
 /// span's end, and then the span is what grows.**

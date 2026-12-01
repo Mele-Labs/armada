@@ -4,7 +4,6 @@
 //! **An artifact goes to the ask he last spoke on before it was first kept.** Fleet records no message an artifact answers,
 //! so the time is the one fact there is; what came before any of his asks stands in `shown_otherwise`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, SessionVoice, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown};
 

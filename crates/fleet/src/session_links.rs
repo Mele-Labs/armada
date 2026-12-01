@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use crate::daemon::Fleet;

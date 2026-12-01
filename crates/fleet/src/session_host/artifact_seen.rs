@@ -2,7 +2,6 @@
 //! Bridge reads to tell him what changed since he last looked. `docs/concepts/artifact.md`, *Seen and anchored
 //! notes*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ArtifactSeen, MarkArtifactSeen};
 

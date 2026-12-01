@@ -10,7 +10,7 @@ use adapters::Feeder;
 use api::Queries as _;
 use core_model::{FieldValue, Level, ManifestId};
 use store::KeptAutopilot;
-use testkit::{FakeCollector, FakeVcs, FakeWorkProduct};
+use testkit::{FakeCollector, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::tmp::TempDir;

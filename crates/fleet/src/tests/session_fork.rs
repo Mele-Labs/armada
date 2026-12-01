@@ -12,7 +12,7 @@ use ipc::{
     SessionOrigin, SessionRecord, SessionReport, SessionRow, SessionState, SessionVoice, StartSession,
     TakeHeld,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::repositories::{Located, SetUp};

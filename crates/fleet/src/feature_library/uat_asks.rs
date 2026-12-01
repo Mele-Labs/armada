@@ -9,7 +9,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Instant, RecordEnvironmentChange, RunAllowedCommand, SessionId, SessionRecord, UatAsked, UatRound, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource,

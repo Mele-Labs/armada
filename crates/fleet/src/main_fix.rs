@@ -6,7 +6,7 @@
 //! claim is made in the central store first (`crate::red_claim`), so a Fleet on another machine
 //! refuses a second fix.
 
-use adapter_traits::{AgentHarness, Delivery, Holder, Vcs, WorkProduct};
+use adapter_traits::Holder;
 use store::{MainCi, MainFix, TakenBy, TakenHow};
 
 use crate::adrift::Adrift;

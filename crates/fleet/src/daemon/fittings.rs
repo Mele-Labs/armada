@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiConfiguration, Delivery, Model, ModelClient, Vcs, WorkProduct,
+    AgentHarness, CiConfiguration, Model, ModelClient, WorkProduct,
 };
 use config::{Manifest, ResolvedWorkflow};
 use core_model::WorkflowId;

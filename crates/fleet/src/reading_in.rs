@@ -18,7 +18,7 @@ mod zone;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, LookupCall, Vcs, WorkProduct};
+use adapter_traits::LookupCall;
 use adapters::{Fetch, MilestoneRead, Source};
 use api::{Redirector, Refusal};
 use core_model::{

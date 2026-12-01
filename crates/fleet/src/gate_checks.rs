@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Priority, TouchedRun, Writing};
 use core_model::{EdgeGrain, FieldValue, Level, ManifestId, Narrowing};
 use ipc::TestsReaching;

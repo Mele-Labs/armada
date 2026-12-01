@@ -4,7 +4,6 @@
 //! **A change never resumes one.** A cap that paused it stays named on it until a person's Resume,
 //! and raising that cap is what lets the Resume through: the owner's *fix the gaps*, 12 Oct 2026.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Timestamp;
 use ipc::{Autopilot, AutopilotSettings, ManifestId};

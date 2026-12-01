@@ -14,7 +14,7 @@ use std::time::Duration;
 use adapters::HeadlessAgent;
 use api::{Redirector, Refusal, Studios};
 use ipc::{AddStudioNode, CreateStudio, ReadInLink, StudioNode, StudioNodeContent, StudioPosition};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::drone::HostPaths;

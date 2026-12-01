@@ -3,7 +3,6 @@
 //! the check let through always has a picture to lead with, unless it withdrew every one.
 //! `docs/practices/protocol/how-he-works-with-jobs-and-a-question-offered-as-pictures.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{LeadPicture, WireError};
 use store::{Holder, KeptAttachment};

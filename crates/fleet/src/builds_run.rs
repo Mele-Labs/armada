@@ -7,7 +7,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::BuildSource;
 use store::NewBuild;
 

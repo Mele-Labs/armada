@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use api::{Next, Refusal};
 use ipc::{ActFailed, BackgroundAct, Event, ManifestId, SessionId, WireError};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;

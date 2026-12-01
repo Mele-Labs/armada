@@ -1,7 +1,6 @@
 //! What the Operator reads of a running Fleet: its switch, the live Jobs, a repository's name and what went
 //! wrong, in Fleet's log.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use core_model::{Component, Envelope, FieldValue, Level};
 

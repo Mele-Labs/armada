@@ -9,7 +9,6 @@
 //! (`features.librarianModelShare`, in model calls for one project, a night being the machine's local midnight to midnight),
 //! and where the share is spent the part is left out and the run says so.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Resolved};
 use ipc::{Instant, LibrarianPart, LibrarianRan, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};

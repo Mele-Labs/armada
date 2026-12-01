@@ -3,7 +3,6 @@
 //! nothing here is applied to a running Drone but `draft_pull_requests`, which
 //! `crate::tuning` holds.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key, Resolved};
 use ipc::{AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, SavePreference, SaveSettings, SettingValue, TakeIn};

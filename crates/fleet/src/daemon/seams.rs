@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiConfiguration, Delivery, SpawnConfigRefused, Trackers, Vcs, WorkProduct,
+    CiConfiguration, SpawnConfigRefused, Trackers,
 };
 use core_model::{Timestamp, Ulid};
 use tokio::sync::Mutex;

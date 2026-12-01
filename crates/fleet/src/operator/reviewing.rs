@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, ManifestId, ReviewRunKind, StartReviewRun, WaitingItem, WaitingOption, WaitingSource};
 use store::KeptTurn;
 

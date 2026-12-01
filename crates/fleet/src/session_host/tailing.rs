@@ -11,7 +11,6 @@ use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::daemon::Fleet;

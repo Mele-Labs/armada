@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{Lifecycle, Observed, StepId};
 use ipc::{AttachmentState, Event, SessionRecord, SessionState};
 use store::KeptRead;

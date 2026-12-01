@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use api::{Projects, Settings};
 use ipc::{ManifestId, NewProject, ProjectMember, ResolvedWorkflow, SetProjectWorkflow, ValueLayer};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::{fittings, workflow_named};
 use super::main_ci::MANIFEST;

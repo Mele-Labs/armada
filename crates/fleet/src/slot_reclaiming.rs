@@ -15,7 +15,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotAfterMerge, Vcs, WorkProduct};
+use adapter_traits::SlotAfterMerge;
 use ipc::{ChangeSlotPool, ManifestId, SlotAct};
 
 use crate::daemon::Fleet;

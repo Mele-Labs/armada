@@ -18,7 +18,6 @@
 //! [`refusing`](mod@crate::refusing)'s** — every `WireError` below is raised
 //! through `Fleet::refusal`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedCheckoutRun, Queries, Refusal};
 use ipc::{
     FleetHealth, ManifestConfig, ManifestDrift, ManifestFile, ManifestId,

@@ -25,7 +25,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::operator_board::{DispatchWay, OperatorDispatched};
 use ipc::{DispatchJob, DispatchThen, Event, JobDispatched, ParkedIdea, ParkedIdeas, SendSessionNotes, SessionId, SessionRecord, WireError};

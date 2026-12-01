@@ -7,7 +7,7 @@ use std::sync::Arc;
 use api::{HostedSessions, Sessions};
 use core_model::Timestamp;
 use ipc::{SessionFact, SessionId, SessionRecord, SessionReport, TakeHeld};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::clock::Clock;
 use crate::daemon::Fleet;

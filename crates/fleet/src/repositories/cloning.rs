@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, NotCloned, Vcs, WorkProduct};
+use adapter_traits::NotCloned;
 use api::Refusal;
 use ipc::{AddRepository, CloneRepository, RepositorySummary, WireError};
 

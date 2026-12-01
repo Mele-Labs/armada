@@ -5,7 +5,6 @@
 //! **A "say"** is his press on one of that Operator's cards or his words delivered to it, and it is open for
 //! [`SAY_OPEN_MILLIS`]. It is kept on the seat, in memory, by project.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::WordsReach;
 use ipc::{ManifestId, OperatorActs, OperatorSettings};
 

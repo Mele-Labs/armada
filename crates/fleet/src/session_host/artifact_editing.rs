@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ArtifactForm, ArtifactState, AttachmentReport, JobArtifact, SaveArtifactEdit, SendSessionMessage, SessionFact, SessionId, SessionReport,

@@ -15,7 +15,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant as Tick};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AskForSlot, AskForSlotAct, Instant, SlotAskStanding, SlotAsked};
 
 use super::queueing::{Choice, SlotQueue};

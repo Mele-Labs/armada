@@ -14,7 +14,6 @@
 //! [`Fleet::written`]: an act's answer is the Studio a client replaces what it
 //! holds with.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{
     ContradictionOutcome, NotRewritable, StudioEdge, StudioEdgeId, StudioGraph, StudioNode,

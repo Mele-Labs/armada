@@ -4,7 +4,7 @@
 //! A project that names no tracker has no issues of its own, so it is refused rather than answered from a repository's:
 //! that list is `list_issues`'s, one repository at a time.
 
-use adapter_traits::{AgentHarness, Delivery, NotTracked, TrackerChoice, Vcs, WorkProduct};
+use adapter_traits::{NotTracked, TrackerChoice};
 use api::Refusal;
 use ipc::{Instant, ManifestId, ProjectIssueList};
 

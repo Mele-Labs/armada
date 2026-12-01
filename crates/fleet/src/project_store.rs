@@ -19,7 +19,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, CloudflareError, Delivery, Secret, StoreError, Vcs, WorkProduct};
+use adapter_traits::{CloudflareError, Secret, StoreError};
 use api::Refusal;
 use config::settings as keys;
 use core_model::{MalformedStore, ProjectStore, StoreAddress, StoreTeam};

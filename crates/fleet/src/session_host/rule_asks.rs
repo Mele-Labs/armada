@@ -6,7 +6,6 @@
 //! the worker that does acts ([`crate::lifecycles::acting`]), `Skip` records it skipped, and either
 //! leaves the item with nothing to derive.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 use store::{rule_act_standing as standing, KeptRuleAct};

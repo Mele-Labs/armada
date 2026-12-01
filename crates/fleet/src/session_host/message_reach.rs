@@ -24,7 +24,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use ipc::{JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietWhy, SessionId, SessionRecord};
 

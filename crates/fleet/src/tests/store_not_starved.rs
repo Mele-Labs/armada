@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use api::{HostedSessions, Next, Sessions};
 use ipc::{SessionFact, SessionId, SessionReport};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fitted_with;

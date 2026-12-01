@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PartContent, PrototypeDrawing, PrototypePart, PrototypePictures, PrototypeStateFile, PrototypeStatePicture, WireError};
 use sha2::{Digest, Sha256};

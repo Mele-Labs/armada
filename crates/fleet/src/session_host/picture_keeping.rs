@@ -10,7 +10,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OptionPicture, WaitingInput};
 use sha2::{Digest, Sha256};

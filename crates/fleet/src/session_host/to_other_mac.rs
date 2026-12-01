@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Pushed, Vcs, Worktree, WorkProduct};
+use adapter_traits::{Pushed, Worktree};
 use api::{Refusal, CONVERSATION_PIECE};
 use ipc::{
     ArrivingJob, CarriedConversation, CloseSession, JobAct, MacAct, ManifestId, MoveJobToMac, MoveSettled, PauseSession,

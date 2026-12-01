@@ -21,8 +21,8 @@
 use std::collections::BTreeMap;
 
 use adapter_traits::{
-    AgentHarness, Delivery, FailureWeight, Forge as TheForge, NotMerged, PullRequestStanding as Forge, Vcs,
-    WhatTheForgeRan, WorkProduct,
+    FailureWeight, Forge as TheForge, NotMerged, PullRequestStanding as Forge,
+    WhatTheForgeRan,
 };
 use api::{PullRequests, Refusal};
 use ipc::{

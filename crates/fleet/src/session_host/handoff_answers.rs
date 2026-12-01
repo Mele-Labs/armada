@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
 use ipc::{AskedQuestion, HandoffBrief, HandoffPick, QuestionAnswer, SessionRecord, SessionRow, WaitingOption};

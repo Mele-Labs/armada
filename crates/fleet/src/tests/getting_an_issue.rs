@@ -9,7 +9,7 @@ use adapter_traits::{
 };
 use api::{Issues, Refusal};
 use ipc::{IssueState, ManifestId};
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;

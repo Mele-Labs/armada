@@ -30,9 +30,9 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use adapter_traits::{
-    AgentHarness, Ask, CallProgress, ComparedPatches, Delivery, Environment, Model, ModelClient, PatchedFile,
+    Ask, CallProgress, ComparedPatches, Environment, Model, ModelClient, PatchedFile,
     PullRequestDiff, Reading,
-    ReviewBay, SlotPool, Vcs, WorkProduct,
+    ReviewBay, SlotPool,
 };
 use api::Refusal;
 use ipc::{

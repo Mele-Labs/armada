@@ -9,7 +9,7 @@ use std::sync::Arc;
 use adapter_traits::{AgentHarness, DroneEvent, NotEmbedded, TextModel, TextReading};
 use api::{HostedSessions, Sessions};
 use ipc::{AnswerWaiting, CloseSession, DismissWaiting, Event, SessionFact, SessionId, SessionRecord, SessionReport, SessionStanding, WaitingSource};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use super::daemon::fitted_with;
 use super::session_host::{eventually, rig_placing, Rig};

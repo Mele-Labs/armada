@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, Vcs, WorkProduct};
+use adapter_traits::SlotHeld;
 use api::Refusal;
 use ipc::{FreeSlot, Instant, ManifestId, SessionRecord, SessionTurn, SlotHolder, SlotHolderJob, SlotKeeps, WireError};
 

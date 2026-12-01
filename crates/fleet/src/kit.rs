@@ -9,7 +9,6 @@
 //! whole rule and nothing here restates it, so what is drawn and what is
 //! written are one answer.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{a_drone_resolves, Actor, KitServer, ManifestReach, ReachesDrones, ServerName};
 use ipc::WireError;

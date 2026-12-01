@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AskLibrarian, BoardLayout, Instant, LibrarianAct, LibrarianAnswered, LibrarianAskUndone, RankWithLibrarian, RankedIssues, RefileLibrarianAsk, SaveProjectBoard, UndoLibrarianAsk};
 use store::{feature_link_kind, feature_state, KeptFeatureLink};

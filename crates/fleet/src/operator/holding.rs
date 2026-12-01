@@ -6,7 +6,6 @@
 //! Job or a start. **A plain read of the arguments**: a call that names its target some other way, such as a start with no
 //! `manifest_id`, which starts in the caller's own, is not held.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Caller;
 use ipc::door::Call;
 use ipc::{CloseSession, StartAnotherSessions, TellSession};

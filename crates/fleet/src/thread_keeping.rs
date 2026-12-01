@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{
     Event, JobThread, JobThreadChanged, JobThreadRead, JobThreadTail, SessionId, SessionRecord, SessionRow,
     SessionState, SessionThread, ThreadHead, ThreadItem, ThreadMargin, ThreadReadyToTry, TimelineEvent, TimelineKind, TimelineSubject,

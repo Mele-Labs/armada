@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{CheckDocs, CheckedDoc, DocCheck, DocDisagreement, DocFlag, DocJobStarted, DocsChecked, FeatureRead, Instant, ManifestId, SendSessionMessage, SessionId, StartSession, WireError};
 use store::{feature_link_kind, KeptDocCheck, KeptFeature, Store, WriteError};

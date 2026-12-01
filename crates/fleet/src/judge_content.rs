@@ -25,7 +25,7 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct, Worktree};
+use adapter_traits::Worktree;
 use ipc::{JudgeArtifact, JudgeKind, SessionRow, SessionVoice};
 use store::{Holder, KeptAttachment, KeptHosting, KeptSession};
 

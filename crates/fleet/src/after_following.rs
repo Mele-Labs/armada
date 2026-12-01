@@ -18,7 +18,6 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AttachmentState, Event, SessionRecord, WaitPull};
 use store::KeptWait;
 use tokio::sync::mpsc;

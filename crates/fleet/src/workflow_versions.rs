@@ -12,7 +12,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{BasedOn, PutWorkflowDraft, RevertWorkflow, VersionOrigin, WireError, WireValue, WorkflowDefinition, WorkflowDraft, WorkflowId, WorkflowScope};
 use ipc::{Instant, WorkflowSummary, WorkflowVersion, WorkflowVersions};

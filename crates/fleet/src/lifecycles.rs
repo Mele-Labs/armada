@@ -33,7 +33,7 @@ pub(crate) mod waking;
 pub mod wire;
 pub mod writing;
 
-use adapter_traits::{AgentHarness, Delivery, TicketState, Vcs, WorkProduct};
+use adapter_traits::TicketState;
 use core_model::{Lifecycle, ManifestId, Ulid};
 use store::Store;
 

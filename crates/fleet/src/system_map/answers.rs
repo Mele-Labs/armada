@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FeatureJob, ManifestId, PartIssue, PartOwner, PartPull, PartWatch, SessionId, SystemPartAnswers};
 

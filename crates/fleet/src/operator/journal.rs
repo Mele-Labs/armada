@@ -8,7 +8,6 @@
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::clock::LocalReading;
 use crate::daemon::Fleet;

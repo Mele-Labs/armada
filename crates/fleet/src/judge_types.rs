@@ -10,7 +10,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::judge_types::{self as types, Def, Place, Written, ADVERSARIAL};
 use ipc::{

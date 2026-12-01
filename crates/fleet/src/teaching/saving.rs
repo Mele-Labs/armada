@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Logbook, Refusal};
 use ipc::{
     AddressFound, Does, FleetFile, FleetRule, LifecyclePiece, LifecycleRule, LogbookSection, ModKind, SaveLifecyclePiece, SaveTeaching,

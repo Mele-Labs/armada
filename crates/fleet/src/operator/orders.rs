@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{Actor, Timestamp};
 use ipc::operator_talk::{OperatorHoldUntil, OperatorOrder, OperatorOrderForm, OperatorOrders};

@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use api::Sessions;
-use adapter_traits::{AgentHarness, Delivery, DroneEvent, TaskStatus, Vcs, WorkProduct};
+use adapter_traits::{DroneEvent, TaskStatus};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionReport};
 use store::{AttachmentState, Holder};
 

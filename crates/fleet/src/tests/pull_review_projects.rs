@@ -9,7 +9,7 @@ use std::sync::Arc;
 use adapter_traits::{Bucket, ListedChecks, ListedPull, ReviewList, ReviewStanding};
 use api::PullRequestPanel;
 use ipc::PullReviewLists;
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::red_claim::Reaching;

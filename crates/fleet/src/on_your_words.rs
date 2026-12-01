@@ -13,7 +13,6 @@
 //! with the flag (`Fleet::session_placed`). The reach is [`may`] under `Fleet::action_authority`.
 //! Any other hosted Job keeps a hosted Job's door.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Admitting, Caller, WordsReach};
 use ipc::door::Reachable;
 

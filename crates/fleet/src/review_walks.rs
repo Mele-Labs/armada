@@ -10,7 +10,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Event, ManifestId, OpenReviewWalk, ReviewWalk, ReviewWalkState, ServerCheckout, ServerPhase, StartedBy, WalkHow,

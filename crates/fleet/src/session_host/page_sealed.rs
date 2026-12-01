@@ -7,7 +7,6 @@
 //! stylesheets**: Fleet keeps them when it keeps the page (`page_styles`), and the first such `<link>` becomes a
 //! `<style>` of their rules, their fonts carried as `data:` addresses, since the sealed page may fetch nothing.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, SealedPage};
 use base64::Engine as _;
 use ipc::{ArtifactForm, KeptStyles, PagePress, VoteCast};

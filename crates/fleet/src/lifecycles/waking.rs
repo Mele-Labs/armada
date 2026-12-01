@@ -10,7 +10,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::SessionRow;
 use store::{KeptInstance, Store};
 
