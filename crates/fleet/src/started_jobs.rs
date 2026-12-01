@@ -12,6 +12,9 @@ use ipc::{
 pub const STARTED_TO: &str = "started_to";
 /// The attachment on a started Job that names its starter.
 pub const STARTED_BY: &str = "started_by";
+/// `detail` on a started Job's `started_by` row, `"true"` where it was started to land last
+/// (`StartAnotherSession::yields`): its clashes are settled with the other Job first and told to neither.
+pub const YIELDS: &str = "yields";
 
 /// An entry names a Job that is not below the caller.
 pub const NOT_YOURS: &str = "fleet.started_not_yours";

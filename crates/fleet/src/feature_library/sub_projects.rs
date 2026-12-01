@@ -344,7 +344,7 @@ where
         kept.jobs.push(child.clone());
         self.store().lock().await.put_sub_project(&kept).map_err(|why| self.ledger_fault(why))?;
         // Nested under the orchestrator, which follows it as it follows any Job it started.
-        let _ = self.started_linked(&job, &child, &manifest, None).await;
+        let _ = self.started_linked(&job, &child, &manifest, None, false).await;
         self.word_sent(
             &child,
             format!(

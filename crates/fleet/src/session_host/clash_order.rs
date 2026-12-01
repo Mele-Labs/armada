@@ -18,6 +18,9 @@ use crate::daemon::Fleet;
 
 const CLASH_REFUSED: &str = "fleet.clash_refused";
 
+/// Why a pair with a Job started to land last settled as it did, kept as that Job's word.
+const YIELDED: &str = "It was started to land last, and rebases on main once the other has landed.";
+
 /// What a clash's item id begins with, then the two addresses sorted.
 pub(crate) const CLASH: &str = "clash:";
 
@@ -188,6 +191,16 @@ where
         Ok(())
     }
 
+    /// A pair one of which, `yielder`, was started to land last: its clash on `files` as the yielder's `settle_clash`
+    /// with `first: them` would keep it, `agreed` with `other` first, or `files` joined to what the two agreed `before`,
+    /// whose order stands. Each of the two is its id and title.
+    pub(crate) fn clash_yielded(&self, before: Option<&KeptClash>, yielder: (&str, &str), other: (&str, &str), files: &[String]) -> KeptClash {
+        match before {
+            Some(before) => KeptClash { files: joined(Some(before), files), at: self.now().as_str().to_string(), ..before.clone() },
+            None => self.clash_kept(yielder.0, yielder.1, other.0, other.1, files.to_vec(), standing::AGREED, Some(other.0.to_string()), YIELDED),
+        }
+    }
+
     #[allow(clippy::too_many_arguments)]
     fn clash_kept(&self, by: &str, title: &str, other: &str, other_title: &str, files: Vec<String>, how: &str, first: Option<String>, why: &str) -> KeptClash {
         let pair = KeptClash::pair_of(by, other);
@@ -199,7 +212,7 @@ where
     }
 
     /// Both Jobs' records carry the clash, so both are published.
-    async fn clash_published(&self, clash: &KeptClash) {
+    pub(crate) async fn clash_published(&self, clash: &KeptClash) {
         for session in &clash.pair {
             let _ = self.published_hosted(session).await;
         }

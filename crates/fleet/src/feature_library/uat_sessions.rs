@@ -130,7 +130,7 @@ where
             }
         };
         if let Writer::Job(job) = &writer {
-            self.started_linked(job, &id, &manifest, None).await?;
+            self.started_linked(job, &id, &manifest, None, false).await?;
             let _ = self.published_hosted(job).await;
             let _ = self.published_hosted(&id).await;
         }

@@ -500,7 +500,8 @@ where
             store.attachments_of(&Holder::session(old)).unwrap_or_default().into_iter().find(|one| one.kind == super::agent_starting::STARTED_BY)
         };
         if let Some(by) = by {
-            let _ = self.started_linked(&by.target, new, &by.manifest_id, by.detail.get(super::linking::GROUP).map(String::as_str)).await;
+            let yields = by.detail.get(crate::started_jobs::YIELDS).is_some_and(|one| one == "true");
+            let _ = self.started_linked(&by.target, new, &by.manifest_id, by.detail.get(super::linking::GROUP).map(String::as_str), yields).await;
             // **One child, not two**: the link to the old Job is given back, so every list of what the
             // parent started names the Job that took its place and no other.
             let now = self.now().as_str().to_string();
