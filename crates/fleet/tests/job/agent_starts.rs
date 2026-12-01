@@ -332,16 +332,17 @@ async fn the_parents_agent_is_told_once_of_each_question_a_linked_session_asks_a
     let question = |id: &str, text: &str| WaitingInput { approves: false, id: id.into(), text: text.into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
     let ask = |items: Vec<WaitingInput>| SetWaitingFor { items, session_id: Some(held.session_id.clone()) };
     rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?")])).await.expect("set");
-    eventually_told(&rig, "is waiting on the person", 1).await;
+    eventually_told(&rig, "asks you first", 1).await;
 
     // The same item read again is not news, and a second one is.
     rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?")])).await.expect("set again");
     rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?"), question("q2", "Keep the old column?")])).await.expect("a second");
-    eventually_told(&rig, "is waiting on the person", 2).await;
+    eventually_told(&rig, "asks you first", 2).await;
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(rig.told("is waiting on the person"), 2, "once for each item");
+    assert_eq!(rig.told("asks you first"), 2, "once for each item");
     assert_eq!(rig.told("Sort by name or by version?"), 1);
-    assert_eq!(rig.told("command_started_sessions"), 2, "it says how to answer");
+    assert_eq!(rig.told("command_started_jobs"), 2, "it says how to answer");
+    assert_eq!(rig.told("`pass_up`"), 2, "and how to hand it to him");
     assert_eq!(rig.told("Do not write to the person about it"), 2, "and that the person is not written to");
 
     // Ended is told after the need, and no `linked` row stands for the need.
@@ -354,7 +355,7 @@ async fn the_parents_agent_is_told_once_of_each_question_a_linked_session_asks_a
     assert!(rows.contains(&(child.clone(), LinkedEvent::Merged)) && rows.contains(&(child.clone(), LinkedEvent::Done)), "{rows:?}");
     assert_eq!(rows.len(), 2, "no row for the need: {rows:?}");
     assert_eq!((rig.told("ended"), rig.told("pull request #2412 merged")), (1, 1));
-    assert_eq!(rig.told("is waiting on the person"), 2, "an ended Job asks nothing");
+    assert_eq!(rig.told("asks you first"), 2, "an ended Job asks nothing");
 }
 
 #[tokio::test]

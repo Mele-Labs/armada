@@ -234,6 +234,9 @@ pub struct Waited {
     /// The sketches drawn in the turn still running, read off the one look at the turn the items took: not raised
     /// until it ends, and answered on their cards meanwhile.
     pub held: Vec<WaitingItem>,
+    /// Every message sent to the agent, oldest first: when, and whether the person wrote it himself rather than
+    /// Fleet, another Job or a side chat. What a Job with a parent asks in reply to his own words is his.
+    pub incoming: Vec<(String, bool)>,
 }
 
 pub fn waiting_reads(
@@ -538,6 +541,17 @@ impl Fleet {
             _ => None,
         });
         let told = told.max().map(|at| at.as_str().to_string());
+        let mut incoming: Vec<(String, bool)> = rows
+            .iter()
+            .filter_map(|row| match row {
+                SessionRow::Message { from: SessionVoice::You, at, text, notice, aside, .. } => {
+                    Some((at.as_str().to_string(), notice.is_none() && aside.is_none() && !text.starts_with("Fleet:")))
+                }
+                SessionRow::Message { from: SessionVoice::Session { .. }, at, .. } => Some((at.as_str().to_string(), false)),
+                _ => None,
+            })
+            .collect();
+        incoming.sort();
         let died_saying = rows.iter().rev().find_map(|row| match row {
             SessionRow::Message { from: SessionVoice::Session { id, .. }, text, .. } if id == "fleet" => {
                 text.strip_prefix(super::stopping::PROCESS_ENDED).map(|said| said.trim_start_matches([':', ' ']).to_string()).filter(|said| !said.is_empty())
@@ -910,7 +924,7 @@ impl Fleet {
         // **A paused Job raises nothing**: its items come back after Resume, if they are still owed.
         let items = if paused { Vec::new() } else { items };
         let items = super::needs_first::placed(items, &order, &|one| super::needs_first::needs_build_of(one, attachments));
-        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held }
+        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held, incoming }
     }
 
     /// `waiting_for`: replace the agent's list. An item keeps the `since` its id first had.
@@ -1482,7 +1496,11 @@ impl Fleet {
             // Read from the rows: the message is what clears it, so there is nothing to drop.
             WaitingSource::LapsedAsk => {
                 let answer = [both.as_deref(), line].into_iter().flatten().collect::<Vec<_>>().join("\n");
-                let body = super::lapsed_asks::answer_line(&item.text, &answer);
+                let mut body = super::lapsed_asks::answer_line(&item.text, &answer);
+                if let Answerer::Job(job) = by {
+                    let title = self.started_title(job).await;
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                }
                 self.send_known(terminal.then_some(session), message(body)).await
             }
             // Derived from the turn and `done_since`, never kept: the person's words are a message to

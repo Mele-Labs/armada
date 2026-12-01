@@ -28,7 +28,7 @@ use crate::session_host::document_answers::{in_front_of_him, is_document};
 use crate::session_host::walking;
 use crate::session_host::sketching::{sketch_attachment, still_asks, takes_refused, SKETCH_TAKES, TARGET_PREFIX};
 
-const PLAN_REFUSED: &str = "fleet.plan_refused";
+pub(super) const PLAN_REFUSED: &str = "fleet.plan_refused";
 const PLAN_UNNAMED: &str = "fleet.plan_unnamed";
 const PLAN_NONE: &str = "fleet.plan_none";
 const PLAN_STALE: &str = "fleet.plan_version_stale";
@@ -428,11 +428,48 @@ impl Fleet {
     }
 
     pub async fn plan_approved(self: Arc<Self>, approve: ApprovePlan) -> Result<SessionRecord, Refusal> {
+        self.plan_approved_by(approve, None).await
+    }
+
+    /// `plan`, written by `parent` for the Job `child` it starts, recorded for the child as `record_plan` records it and
+    /// approved by `parent` before the child's first turn, kept as `parent`'s answer. Answers the line the child's brief
+    /// ends with. **Nothing is told here**: the child has no turn yet, and the line rides on its brief.
+    pub(super) async fn started_with_plan(&self, parent: &str, child: &str, plan: RecordPlan) -> Result<String, Refusal> {
+        let record = RecordPlan { session_id: Some(SessionId::carried(child)), ask_again: false, ..plan };
+        self.plan_recorded(None, record, false, &[]).await?;
+        let kept = self
+            .store()
+            .lock()
+            .await
+            .session_plan(child)
+            .map_err(|why| self.ledger_fault(why))?
+            .ok_or_else(|| self.hosted_refusal(PLAN_NONE, "the plan was not kept"))?;
+        if kept.approved_at.is_none() {
+            let now = self.now().as_str().to_string();
+            self.store().lock().await.approve_session_plan(child, kept.version, &now).map_err(|why| self.ledger_fault(why))?;
+        }
+        let item = format!("plan:{}", kept.version);
+        let answered = super::answers_kept::Answered { by_job: Some(parent), ..super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved) };
+        self.answer_kept(child, answered).await;
+        let title = self.started_title(parent).await;
+        Ok(plan_marks::approved_by(&kept, &format!("Job \"{title}\" ({parent}), which started this job and not the person,")))
+    }
+
+    /// The Approve of plan `approve.version`, by the person or, where `by` names one, by a Job above this one through
+    /// `command_started_sessions`: told to the Job as that Job's and kept as its answer with `by_job`.
+    pub async fn plan_approved_by(self: Arc<Self>, approve: ApprovePlan, by: Option<&str>) -> Result<SessionRecord, Refusal> {
         let id = approve.session_id.as_str().trim().to_string();
         let plan = self.plan_at(&id, approve.version).await?;
         if plan.approved_at.is_none() {
             let asking = self.plan_sketches_asking(&id, &plan).await?;
-            let text = plan_marks::with_sketches(plan_marks::approved_message(&plan), &asking);
+            let message = match by {
+                Some(job) => {
+                    let title = self.started_title(job).await;
+                    plan_marks::approved_by(&plan, &format!("Job \"{title}\" ({job}), which is above this job and not the person,"))
+                }
+                None => plan_marks::approved_message(&plan),
+            };
+            let text = plan_marks::with_sketches(message, &asking);
             // Told before it is settled, so a send that fails leaves the plan to approve again.
             self.told_by_fleet(&id, &text, ipc::Notice::PlanApproved).await?;
             let now = self.now().as_str().to_string();
@@ -443,7 +480,8 @@ impl Fleet {
                 .map_err(|why| self.ledger_fault(why))?;
             self.feature_library().plan_decided(&id, &plan, crate::feature_library::deciding::APPROVED, None).await;
             let item = format!("plan:{}", plan.version);
-            self.answer_kept(&id, super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved)).await;
+            let kept = super::answers_kept::Answered { by_job: by, ..super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved) };
+            self.answer_kept(&id, kept).await;
             self.plan_sketches_settled(&id, plan.version, &asking).await?;
         }
         self.published_hosted(&id).await

@@ -1585,6 +1585,12 @@ pub struct SessionRecord {
     /// agent's first. Empty for an ended session.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_for: Vec<WaitingItem>,
+    /// What the Job asks that waits on the Job that started it first, and not on the person: a question, a lapsed
+    /// question or a plan to approve, while that Job is live and not paused, in no turn the person's own message
+    /// began, and not passed up to him. **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the
+    /// Job above answers it, approves it or passes it up with `command_started_sessions`. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with_parent: Vec<WaitingItem>,
     /// When the agent said, through `all_done`, that it has nothing left to work on. Cleared by the
     /// person's next message, by a non-empty `waiting_for`, and by a hosted turn starting again.
     #[serde(default, skip_serializing_if = "Option::is_none")]

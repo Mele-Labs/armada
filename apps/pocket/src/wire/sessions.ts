@@ -851,6 +851,13 @@ export type SessionRecord = {
    */
   waiting_for?: WaitingItem[];
   /**
+   * What the Job asks that waits on the Job that started it first, and not on the person: a question, a lapsed
+   * question or a plan to approve, while that Job is live and not paused, in no turn the person's own message
+   * began, and not passed up to him. **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the
+   * Job above answers it, approves it or passes it up with `command_started_sessions`. Since 1 Dec 2026.
+   */
+  with_parent?: WaitingItem[];
+  /**
    * When the agent said, through `all_done`, that it has nothing left to work on. Cleared by the
    * person's next message, by a non-empty `waiting_for`, and by a hosted turn starting again.
    */

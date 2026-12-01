@@ -98,6 +98,9 @@ pub struct LedgerReads {
     away: Vec<(String, String)>,
     /// What the start card is drawn from, for a Job that waits on it.
     start: Option<crate::session_host::start_card::StartReads>,
+    /// For a live Job whose starter is live and not paused, the items it passed up to the person: present, what it
+    /// asks goes to that Job first (`started_jobs::parent_first`).
+    parent_first: Option<Vec<String>>,
 }
 
 /// A report that names nothing it can be kept against. A 422.
