@@ -139,7 +139,7 @@ The Session is sent one message before the mark is set, so a send that fails lea
 **A set-aside version holds nothing and calls for nothing**: no window is listed in its `held_by`, and no item is raised for it.
 Recording again makes a new version without the mark, and its `plan:<version>` call waits as any first recording does.
 Approving a set-aside version is not refused.
-Bridge reads the plan first as its summary and a line for each group's `gives`, with the groups under Details, and draws a set-aside plan as a chip (*In Bridge*, *The plan card*).
+Bridge reads the plan first as its headline and one You'll see line, then a track of its groups with a stop after each group whose gate waits on him, and draws a set-aside plan as a chip (*In Bridge*, *The plan card*).
 
 **`approve_plan`** (`session_id`, `version`) is a Bridge route.
 It sets `approved` and sends the agent one message, before it settles, so a failed send leaves the plan to approve again.
