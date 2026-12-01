@@ -503,3 +503,19 @@ async fn a_titled_entry_is_read_with_its_title_and_an_edit_of_its_text_leaves_th
     let edited = rig.fleet.edit_logbook_entry(id, EditLogbookEntry { text: "Run one test, never the suite.".into() }).await.expect("edited");
     assert_eq!((edited.text.as_str(), edited.title.as_deref()), ("Run one test, never the suite.", Some("Focused tests only")));
 }
+
+#[tokio::test]
+async fn the_file_sync_of_a_long_logbook_holds_no_entry_twice_and_does_not_hold_the_store_for_seconds() {
+    let rig = rig_placing(None);
+    for n in 0..1_000 {
+        seeded(&rig, LogSection::Habits, &format!("Run focused test number {n} before landing."), LogState::Standing).await;
+    }
+    rig.fleet.logbook_written(&rig.root).await;
+
+    // Matched entry by entry, a Logbook this long took the store for many seconds while the file came back in.
+    let began = std::time::Instant::now();
+    rig.fleet.logbook_written(&rig.root).await;
+    let took = began.elapsed();
+    assert!(took < std::time::Duration::from_secs(3), "took {took:?}");
+    assert_eq!(read(&rig, false, Some(LogbookSection::Habits), None).await.len(), 1_000, "the file brought no entry back twice");
+}

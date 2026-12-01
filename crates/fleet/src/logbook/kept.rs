@@ -9,6 +9,7 @@
 //! **Never committed into the repository.** A write reads the file first and takes in what it holds
 //! that the store lacks and has not forgotten, so another Mac sharing a synced folder loses nothing.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -184,15 +185,18 @@ where
         let entries = {
             let mut store = self.store().lock().await;
             let ours = store.logbook_of(&key).map_err(|why| why.to_string())?;
+            // An earlier text of an entry is held too, or a rewrite would come back from the file as a second entry.
+            // **Each text's words are worked out once**: matched entry by entry, a Logbook of 1,800 held the store 10 s.
+            let held: HashSet<(LogSection, &str, String)> = ours
+                .iter()
+                .flat_map(|one| {
+                    std::iter::once(&one.text)
+                        .chain(one.history.iter().map(|was| &was.text))
+                        .map(move |text| (one.section, one.repository.as_str(), logbook_words(text)))
+                })
+                .collect();
             for entry in theirs {
-                let words = logbook_words(&entry.text);
-                // An earlier text of an entry is held too, or a rewrite would come back from the file as a second entry.
-                let held = ours.iter().any(|one| {
-                    one.section == section
-                        && one.repository == entry.repository
-                        && (logbook_words(&one.text) == words || one.history.iter().any(|was| logbook_words(&was.text) == words))
-                });
-                if !held {
+                if !held.contains(&(entry.section, entry.repository.as_str(), logbook_words(&entry.text))) {
                     store.save_logbook_entry(&entry).map_err(|why| why.to_string())?;
                 }
             }
