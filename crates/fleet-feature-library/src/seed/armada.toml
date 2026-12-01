@@ -38,10 +38,6 @@ slug = "landing-and-main"
 title = "Landing and main"
 
 [[areas]]
-slug = "operator"
-title = "Operator"
-
-[[areas]]
 slug = "needs-you"
 title = "Needs you"
 
@@ -104,6 +100,30 @@ title = "Model and context"
 summary = "Context ring, plan limit, downshift"
 paths = ["crates/fleet/src/model_downshift.rs", "crates/fleet/src/model_downshifting.rs", "crates/bridge-native/src/context_ring.rs", "docs/concepts/session/what-fills-the-context-window.md"]
 entry_points = ["crates/fleet/src/model_downshift.rs:23", "crates/fleet/src/model_downshifting.rs:81", "crates/bridge-native/src/context_ring.rs:72", "docs/concepts/session/which-model-and-a-fresh-start.md", "crates/bridge-native/src/job_view/tune.rs"]
+
+[[features]]
+slug = "routing-your-words"
+area = "running-a-job"
+title = "Routing your words"
+summary = "A thought sent to the right place"
+paths = ["crates/fleet/src/asks/telling.rs", "crates/fleet/src/on_your_words.rs", "docs/practices/protocol/routing-a-thought-helm-reads-words-for-where-they-belong.md", "crates/ipc/src/thought.rs"]
+entry_points = ["crates/fleet/src/asks/telling.rs:31", "crates/fleet/src/on_your_words.rs:55", "crates/fleet/src/session_host/message_reach.rs", "crates/bridge-native/src/operator/talk.rs", "crates/ipc/operations/tell_session.toml"]
+
+[[features]]
+slug = "dispatch"
+area = "running-a-job"
+title = "Dispatch"
+summary = "Start a Job, session or Autopilot"
+paths = ["crates/fleet/src/session_host/dispatching.rs", "crates/bridge-native/src/dispatch", "crates/ipc/src/job_dispatch.rs"]
+entry_points = ["crates/fleet/src/session_host/dispatching.rs:14", "crates/bridge-native/src/dispatch/mod.rs", "crates/ipc/operations/dispatch_job.toml"]
+
+[[features]]
+slug = "retros-and-teaching"
+area = "running-a-job"
+title = "Retros and teaching"
+summary = "What a Job learnt"
+paths = ["crates/fleet/src/retro", "crates/fleet/src/teaching", "docs/concepts/retro.md", "docs/concepts/teaching.md"]
+entry_points = ["crates/fleet/src/retro/mod.rs", "crates/fleet/src/teaching/mod.rs", "crates/bridge-native/src/job_view/teach.rs", "docs/concepts/session/a-jobs-retro-in-its-thread.md"]
 
 [[features]]
 slug = "thread-and-composer"
@@ -376,30 +396,6 @@ title = "Landing"
 summary = "Committing and attaching a PR"
 paths = ["crates/fleet/src/pull_attaching.rs", "crates/fleet/src/session_host/delivering.rs", "crates/fleet/src/session_host/auto_landing.rs", "docs/concepts/session/the-delivery-question.md"]
 entry_points = ["crates/fleet/src/pull_attaching.rs:34", "crates/fleet/src/session_host/delivering.rs:59", "crates/fleet/src/session_host/finishing.rs:31", "crates/fleet/src/session_host/auto_landing.rs", "crates/adapters/src/landing.rs"]
-
-[[features]]
-slug = "routing-your-words"
-area = "operator"
-title = "Routing your words"
-summary = "A thought sent to the right place"
-paths = ["crates/fleet/src/asks/telling.rs", "crates/fleet/src/on_your_words.rs", "docs/practices/protocol/routing-a-thought-helm-reads-words-for-where-they-belong.md", "crates/ipc/src/thought.rs"]
-entry_points = ["crates/fleet/src/asks/telling.rs:31", "crates/fleet/src/on_your_words.rs:55", "crates/fleet/src/session_host/message_reach.rs", "crates/bridge-native/src/operator/talk.rs", "crates/ipc/operations/tell_session.toml"]
-
-[[features]]
-slug = "dispatch"
-area = "operator"
-title = "Dispatch"
-summary = "Start a Job, session or Autopilot"
-paths = ["crates/fleet/src/session_host/dispatching.rs", "crates/bridge-native/src/dispatch", "crates/ipc/src/job_dispatch.rs"]
-entry_points = ["crates/fleet/src/session_host/dispatching.rs:14", "crates/bridge-native/src/dispatch/mod.rs", "crates/ipc/operations/dispatch_job.toml"]
-
-[[features]]
-slug = "retros-and-teaching"
-area = "operator"
-title = "Retros and teaching"
-summary = "What a Job learnt"
-paths = ["crates/fleet/src/retro", "crates/fleet/src/teaching", "docs/concepts/retro.md", "docs/concepts/teaching.md"]
-entry_points = ["crates/fleet/src/retro/mod.rs", "crates/fleet/src/teaching/mod.rs", "crates/bridge-native/src/job_view/teach.rs", "docs/concepts/session/a-jobs-retro-in-its-thread.md"]
 
 [[features]]
 slug = "waiting-items"
