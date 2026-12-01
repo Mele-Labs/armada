@@ -558,8 +558,8 @@ slug = "logbook"
 area = "kit-and-logbook"
 title = "Logbook"
 summary = "What Jobs learnt, kept for the next"
-paths = ["crates/fleet/src/logbook.rs", "crates/fleet/src/logbook", "docs/concepts/logbook.md"]
-entry_points = ["crates/fleet/src/logbook.rs:99", "crates/fleet/src/logbook/kept.rs:149", "crates/store/src/logbook.rs", "crates/ipc/src/logbook.rs"]
+paths = ["crates/fleet/src/logbook.rs", "crates/fleet/src/logbook", "crates/fleet-logbook", "docs/concepts/logbook.md"]
+entry_points = ["crates/fleet/src/logbook.rs:30", "crates/fleet/src/logbook/files.rs:25", "crates/fleet-logbook/src/lib.rs", "crates/store/src/logbook.rs", "crates/ipc/src/logbook.rs"]
 
 [[features]]
 slug = "the-claude-code-plugin"

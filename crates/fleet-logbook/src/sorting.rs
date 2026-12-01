@@ -9,14 +9,14 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 
+use fleet_context::prompts::fill;
+use fleet_context::store_lock::StoreLock;
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogState, LogTopic};
 
 use super::answer::lenient;
 use super::tidying::ask_model;
-use crate::daemon::Fleet;
-use crate::prompts::fill;
-use crate::store_lock::StoreLock;
+use crate::Logbooks;
 
 /// The most entries one call places. The rest are placed by the next pass.
 const MOST_OFFERED: usize = 150;
@@ -74,7 +74,7 @@ fn question(offered: &[&LogEntry]) -> Result<String, String> {
 /// The placements an answer makes, held to the entries offered. **Read whole**: one wrong placement
 /// is an `Err` for them all. `other` is a valid answer that places nothing.
 pub(super) fn read(said: &str, offered: &BTreeSet<i64>) -> Result<Vec<(i64, LogTopic)>, String> {
-    let said: Said = crate::review_runs::said(crate::review_runs::object_in(said)?)?;
+    let said: Said = fleet_context::answer::said(fleet_context::answer::object_in(said)?)?;
     let mut seen = BTreeSet::new();
     let mut placed = Vec::new();
     for one in said.topics {
@@ -121,17 +121,11 @@ where
     Ok(count)
 }
 
-impl Fleet {
-    /// Sort one served repository by its root, asking the retro model. **Quiet**: a failed call
-    /// places nothing and the next pass asks again. Never called where a noting waits on it.
-    pub async fn logbook_sorted(&self, root: &str, shared: bool) {
-        let Ok(explaining) = self.writing_retros() else { return };
-        let key = crate::run_memory::places::key_of(root);
+impl Logbooks {
+    /// Sort one repository by its key, asking the model `explaining` names. **Quiet**: a failed
+    /// call places nothing and the next pass asks again. Never called where a noting waits on it.
+    pub async fn sorted(&self, key: &str, shared: bool, explaining: &fleet_context::judging::Explaining) {
         // The files the Logbook mirrors carry no topic, so there is nothing to write out.
-        let _ = pass(self.store(), &key, shared, |question: String| {
-            let explaining = &explaining;
-            async move { ask_model(explaining, &question).await }
-        })
-        .await;
+        let _ = pass(self.ctx.store(), key, shared, |question: String| async move { ask_model(explaining, &question).await }).await;
     }
 }

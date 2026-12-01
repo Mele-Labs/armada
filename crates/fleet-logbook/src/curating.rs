@@ -35,7 +35,6 @@ impl Rules {
     }
 
     /// The values the settings ship with, for a test.
-    #[cfg(any(test, feature = "test-support"))]
     pub const SHIPPED: Rules = Rules { stands_at: 2, fades_after_ms: 30 * 24 * 60 * 60 * 1000, fades_after_sessions: 20 };
 }
 /// How alike two texts' words must be for a new one to be read as an entry already held.

@@ -842,6 +842,7 @@ dependencies = [
  "crypto-common",
  "fleet",
  "fleet-context",
+ "fleet-logbook",
  "fleet-retro",
  "fleet-support",
  "fleet-system-map",
@@ -881,6 +882,23 @@ dependencies = [
  "store",
  "tokio",
  "verification",
+]
+
+[[package]]
+name = "fleet-logbook"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "fleet-retro",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

@@ -13,19 +13,18 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 use adapter_traits::Ask;
 use core_model::{LandsIn, LessonState, Whose};
+use fleet_context::prompts::fill;
+use fleet_context::store_lock::StoreLock;
 use serde::{Deserialize, Serialize};
 use store::{KeptSessionLesson, LogEntry, LogKind, LogSection};
 
 use super::answer::{lenient, placed, written, Distilled, Learnt};
 use super::curating::{curate, Distil, Rules};
 use super::distilling::{offerable, Keeping};
-use crate::daemon::Fleet;
-use crate::prompts::fill;
-use crate::store_lock::StoreLock;
+use crate::Logbooks;
 
 /// The most lessons one call reads.
 const BATCH: usize = 20;
@@ -126,7 +125,7 @@ struct SaidFact {
 /// model spelt wrong costs that item. An item it names twice counts once, and a `repo` fact needs a
 /// repository to go in.
 pub(super) fn read(said: &str, ids: &BTreeSet<String>, repository: &str) -> Result<Vec<Fact>, String> {
-    let said: Said = crate::review_runs::said(crate::review_runs::object_in(said)?)?;
+    let said: Said = fleet_context::answer::said(fleet_context::answer::object_in(said)?)?;
     let mut seen = BTreeSet::new();
     Ok(said
         .facts
@@ -247,57 +246,38 @@ where
     Ok(())
 }
 
-impl Fleet {
-    /// Start the pass on a task of its own, once in this process. Called on the notice loop's
-    /// tick, so it never holds up a turn.
-    pub fn logbook_backlog_run(self: &Arc<Self>) {
-        if self.logbook_distils().backlog.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let fleet = Arc::clone(self);
-        tokio::spawn(async move {
-            // Quiet, as a distil is: a failed batch leaves its lessons open and the next start asks again.
-            let _ = fleet.logbook_backlog_moved().await;
-        });
+impl Logbooks {
+    /// Claim the pass, once in this process: `false` where it was already started.
+    pub fn backlog_claimed(&self) -> bool {
+        !self.distils.backlog.swap(true, Ordering::AcqRel)
     }
 
-    async fn logbook_backlog_moved(self: &Arc<Self>) -> Result<(), String> {
-        let open = {
-            let store = self.store().lock().await;
-            if store.logbook_backlog_moved().map_err(|why| why.to_string())? {
-                return Ok(());
-            }
-            store.session_lessons(u32::MAX, None, Some(LessonState::Open)).map_err(|why| why.to_string())?
-        };
-        let mut keys = BTreeMap::new();
-        for lesson in &open {
-            if !keys.contains_key(&lesson.session_id) {
-                keys.insert(lesson.session_id.clone(), self.repository_key_of(&lesson.session_id).await);
-            }
+    /// Every open lesson, or `None` where the pass already ran on this store.
+    pub async fn backlog_open(&self) -> Result<Option<Vec<KeptSessionLesson>>, String> {
+        let store = self.ctx.store().lock().await;
+        if store.logbook_backlog_moved().map_err(|why| why.to_string())? {
+            return Ok(None);
         }
-        let explaining = self.writing_retros().map_err(|_| "the call could not be put together on this machine")?;
-        let ask = |question: String| {
-            let explaining = &explaining;
-            async move {
-                let ask = Ask::put(explaining.model.clone(), &question, explaining.environment.clone())
-                    .map_err(|_| "the call could not be put together".to_string())?;
-                crate::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
-                    .await
-                    .map_err(|why| format!("the call failed: {why}"))
-            }
-        };
-        let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        pass(self.store(), open, &keys, ask, now, Rules::now(&self.machine_settings().now())).await
+        store.session_lessons(u32::MAX, None, Some(LessonState::Open)).map(Some).map_err(|why| why.to_string())
     }
 
-    /// The key of the repository a Job worked in. Empty where the Job names none or it is not served.
-    async fn repository_key_of(&self, session: &str) -> String {
-        let manifest = self.store().lock().await.session(session).ok().flatten().and_then(|one| one.manifest_id);
-        let Some(manifest) = manifest else { return String::new() };
-        match self.served_named(Some(&ipc::ManifestId::carried(&manifest))) {
-            Ok(served) => crate::run_memory::places::key_of(served.root()),
-            Err(_) => String::new(),
-        }
+    /// Run the [`pass`] over `open`, asking the model `explaining` names. `keys` is the
+    /// repository key of each lesson's Job, which Fleet reads.
+    pub async fn backlog_moved(
+        &self,
+        open: Vec<KeptSessionLesson>,
+        keys: &BTreeMap<String, String>,
+        explaining: &fleet_context::judging::Explaining,
+        rules: Rules,
+    ) -> Result<(), String> {
+        let ask = |question: String| async move {
+            let ask = Ask::put(explaining.model.clone(), &question, explaining.environment.clone())
+                .map_err(|_| "the call could not be put together".to_string())?;
+            fleet_context::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
+                .await
+                .map_err(|why| format!("the call failed: {why}"))
+        };
+        pass(self.ctx.store(), open, keys, ask, self.now_millis(), rules).await
     }
 }
 
@@ -309,7 +289,6 @@ mod tests {
     use store::{LogState, RetroLine, Store};
 
     use super::*;
-    use crate::test_support::tmp::TempDir;
 
     const REPO: &str = "owner--repo";
     const FACT: &str = "Run the desktop tests with `pnpm vitest --project desktop`.";
@@ -324,6 +303,29 @@ mod tests {
             evidence: vec!["ran:1".to_string()],
             lands_in: Some(lands_in),
             change: None,
+        }
+    }
+
+    /// A folder for one test's store, gone after it. Nothing here spawns a process, so it needs
+    /// none of fleet's `test_support::tmp`.
+    struct TempDir(std::path::PathBuf);
+
+    impl TempDir {
+        fn new() -> TempDir {
+            static NEXT: AtomicUsize = AtomicUsize::new(0);
+            let path = std::env::temp_dir().join(format!("fleet-logbook-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            std::fs::create_dir_all(&path).expect("makes the folder");
+            TempDir(path)
+        }
+
+        fn path(&self) -> &std::path::Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
         }
     }
 

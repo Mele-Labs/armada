@@ -1,5 +1,5 @@
 //! The Logbook written where a repository's Armada configuration is kept: the place chosen for its
-//! remembered runs, `crate::run_memory`. `docs/concepts/logbook.md`.
+//! remembered runs, Fleet's `run_memory`. `docs/concepts/logbook.md`.
 //!
 //! | section | kept in |
 //! |---|---|
@@ -10,14 +10,12 @@
 //! that the store lacks and has not forgotten, so another Mac sharing a synced folder loses nothing.
 
 use std::collections::HashSet;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 use store::{logbook_words, LogEntry, LogEvidence, LogHow, LogKind, LogSection, LogState};
 
-use crate::daemon::Fleet;
-use crate::run_memory::{cloud, places};
+use crate::Logbooks;
 
 /// The folder beside `runs/` that holds the Logbook's files.
 pub const FOLDER: &str = "logbook";
@@ -128,53 +126,16 @@ fn encode(section: LogSection, root: &str, entries: &[LogEntry]) -> Result<Strin
     toml::to_string_pretty(&file).map_err(|why| why.to_string())
 }
 
-/// Where one section's file goes.
-enum At {
-    File(PathBuf),
-    Object(adapters::BucketAddress, String),
-}
-
-impl Fleet {
-    /// Write a repository's section to its place and the habits and machine sections to Kit's
-    /// folder. Quiet on every failure: the store holds the record, and the next write tries again.
-    pub async fn logbook_written(&self, root: &str) {
-        let kit = PathBuf::from(&self.host().kit_home);
-        let held = self.kept_place(root).await.ok().flatten();
-        let repo = match places::where_kept(&kit, held.as_ref()).1 {
-            places::Where::Folder(base) => Some(At::File(places::file_for(&base, FOLDER, root))),
-            places::Where::Bucket(address, _) => Some(At::Object(address, places::object_for(FOLDER, root))),
-            places::Where::Nowhere(_) => None,
-        };
-        let shared = |name: &str| At::File(kit.join(FOLDER).join(format!("{name}.toml")));
-        let sections = [
-            (LogSection::Repo, repo),
-            (LogSection::Habits, Some(shared("habits"))),
-            (LogSection::Machine, Some(shared("machine"))),
-        ];
-        for (section, at) in sections {
-            if let Some(at) = at {
-                let _ = self.logbook_section_written(root, section, at).await;
-            }
-        }
-    }
-
-    async fn logbook_section_written(&self, root: &str, section: LogSection, at: At) -> Result<(), String> {
-        let key = match section {
-            LogSection::Repo => places::key_of(root),
-            LogSection::Habits | LogSection::Machine | LogSection::Project => String::new(),
-        };
-        let text = match &at {
-            At::File(path) => read_file(path)?,
-            At::Object(address, object) => {
-                let (reaching, address, object) = (Arc::clone(self.reaching()), address.clone(), object.clone());
-                let bytes = cloud::blocking(move || reaching.bucket(&address)?.get(&object)).await.map_err(|fault| fault.said().to_string())?;
-                bytes.map(|bytes| String::from_utf8(bytes).map_err(|_| String::from("it is not text"))).transpose()?
-            }
-        };
-        let theirs = decode(text.as_deref(), section, &key)?;
+impl Logbooks {
+    /// The text one section's file is written with: what `text`, the file as read, holds that the
+    /// store lacks and has not forgotten is kept first, then the store's whole section is encoded.
+    /// `key` is the repository's key for the `repo` section and empty for the others; `root` is
+    /// what a `repo` file names. **Fleet reads and writes the file**, which may be in a bucket.
+    pub async fn kept_merged(&self, section: LogSection, key: &str, root: &str, text: Option<&str>) -> Result<String, String> {
+        let theirs = decode(text, section, key)?;
         let entries = {
-            let mut store = self.store().lock().await;
-            let ours = store.logbook_of(&key).map_err(|why| why.to_string())?;
+            let mut store = self.ctx.store().lock().await;
+            let ours = store.logbook_of(key).map_err(|why| why.to_string())?;
             // An earlier text of an entry is held too, or a rewrite would come back from the file as a second entry.
             // **Each text's words are worked out once**: matched entry by entry, a Logbook of 1,800 held the store 10 s.
             let held: HashSet<(LogSection, &str, String)> = ours
@@ -190,22 +151,14 @@ impl Fleet {
                     store.save_logbook_entry(&entry).map_err(|why| why.to_string())?;
                 }
             }
-            store.logbook_of(&key).map_err(|why| why.to_string())?
+            store.logbook_of(key).map_err(|why| why.to_string())?
         };
-        let text = encode(section, if section == LogSection::Repo { root } else { "" }, &entries)?;
-        match at {
-            At::File(path) => write_file(&path, &text),
-            At::Object(address, object) => {
-                let reaching = Arc::clone(self.reaching());
-                cloud::blocking(move || reaching.bucket(&address)?.put(&object, text.as_bytes()))
-                    .await
-                    .map_err(|fault| fault.said().to_string())
-            }
-        }
+        encode(section, if section == LogSection::Repo { root } else { "" }, &entries)
     }
 }
 
-fn read_file(path: &Path) -> Result<Option<String>, String> {
+/// A file's text, or none where there is no file.
+pub fn read_file(path: &Path) -> Result<Option<String>, String> {
     match std::fs::read_to_string(path) {
         Ok(text) => Ok(Some(text)),
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => Ok(None),
@@ -214,7 +167,7 @@ fn read_file(path: &Path) -> Result<Option<String>, String> {
 }
 
 /// Write over a temporary file renamed into place.
-fn write_file(path: &Path, text: &str) -> Result<(), String> {
+pub fn write_file(path: &Path, text: &str) -> Result<(), String> {
     let folder = path.parent().ok_or_else(|| format!("{} has no folder", path.display()))?;
     std::fs::create_dir_all(folder).map_err(|why| format!("{} could not be made: {why}", folder.display()))?;
     let staging = path.with_extension("toml.writing");

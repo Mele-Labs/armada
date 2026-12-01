@@ -5,28 +5,21 @@
 //! the next distil of the Session reads the same stretch again.
 
 use std::collections::BTreeSet;
-use std::sync::Arc;
 
 use adapter_traits::Ask;
-use adapters::session_runs::Record;
 use config::settings::PROMPT_LOGBOOK_DISTIL;
-use core_model::Timestamp;
+use fleet_context::judging::Explaining;
+use fleet_context::prompts::Prompts;
 use ipc::RetroRecord;
 use serde::Serialize;
 use store::{LogEntry, LogSection, LogState, Store};
 
 use super::answer::{self, Known, Ran};
 use super::curating::{curate, Distil, Held, Rules};
-use crate::daemon::Fleet;
-use crate::retro::record::cut;
+use crate::{Logbooks, Logged, Source};
 
-/// The most commands a record carries, the newest.
-const MOST_RAN: usize = 80;
 /// The most entries Distil is shown, served order first.
 const MOST_OFFERED: usize = 80;
-/// The most of a command, or of what it printed.
-const COMMAND: usize = 300;
-const PRINTED: usize = 200;
 
 /// Distil's question as it ships: `prompts.logbookDistil`'s default.
 pub const QUESTION: &str = "\
@@ -110,30 +103,6 @@ struct Offered<'a> {
     state: &'static str,
 }
 
-/// The commands a Session ran after `since`, each with how it came back, newest [`MOST_RAN`].
-pub fn ran_since(records: &[Record], since: u64) -> Vec<Ran> {
-    let mut out: Vec<Ran> = Vec::new();
-    let mut calls: Vec<(String, String)> = Vec::new();
-    for record in records {
-        match record {
-            Record::Call { id, command, at_ms, .. } if *at_ms > since => calls.push((id.clone(), command.clone())),
-            Record::Call { .. } => {}
-            Record::Done { id, failed, exit, said } => {
-                if let Some(at) = calls.iter().position(|(call, _)| call == id) {
-                    let (_, command) = calls.remove(at);
-                    out.push(Ran { cite: String::new(), command: cut(&command, COMMAND), failed: *failed, exit: *exit, said: cut(said.trim(), PRINTED) });
-                }
-            }
-        }
-    }
-    let over = out.len().saturating_sub(MOST_RAN);
-    out.drain(..over);
-    for (n, one) in out.iter_mut().enumerate() {
-        one.cite = format!("ran:{}", n + 1);
-    }
-    out
-}
-
 /// The store, as Curate asks of it, for one repository's key.
 pub(super) struct Keeping<'a> {
     pub(super) store: &'a Store,
@@ -150,31 +119,24 @@ impl Held for Keeping<'_> {
     }
 }
 
-fn millis(at: &str) -> u64 {
-    Timestamp::from_rfc3339(at).epoch_millis().unwrap_or(0).max(0) as u64
+/// What a Session's distil reads, gathered by Fleet: its record since its last distil, until
+/// `until`, and the commands it ran in that stretch.
+pub struct Gathered<'a> {
+    pub session: &'a str,
+    /// The key of the repository the Session worked in.
+    pub key: &'a str,
+    pub until: &'a str,
+    pub record: &'a RetroRecord,
+    pub ran: &'a [Ran],
 }
 
-impl Fleet {
-    /// Distil one Session and curate what it says. `Err` is why nothing was kept.
-    pub async fn logbook_distilled(self: &Arc<Self>, id: &str) -> Result<(), String> {
-        let (session, since) = {
-            let store = self.store().lock().await;
-            let session = store.session(id).map_err(|why| why.to_string())?.ok_or("no such job")?;
-            (session, store.logbook_last_distil(id).map_err(|why| why.to_string())?)
-        };
-        let manifest = session.manifest_id.clone().ok_or("the job names no repository")?;
-        let served = self.served_named(Some(&ipc::ManifestId::carried(&manifest))).map_err(|_| "its repository is not served")?;
-        let root = served.root().to_string();
-        let key = crate::run_memory::places::key_of(&root);
-        let until = self.now().as_str().to_string();
-        let gathered = self.session_sources(&session, since.as_deref(), &until, None).await.map_err(|why| why.error().message.clone())?;
-        if !crate::retro::has_news(&gathered.thread, since.as_deref(), &until) {
-            return Ok(());
-        }
-        let ran = ran_since(self.hosts().of(id).state().runs.records(), since.as_deref().map_or(0, millis));
-        let mut offered = super::serving::ordered(
-            self.logbook_read(&root).await.into_iter().filter(|one| one.from == super::Source::Learnt && offerable(&one.entry)).collect(),
-        );
+impl Logbooks {
+    /// Distil one Session's gathered record and curate what it says. `held` is everything the
+    /// Logbook holds for its repository, as Fleet reads it; the learnt entries not faded are
+    /// offered. `Err` is why nothing was kept.
+    pub async fn distilled(&self, gathered: Gathered<'_>, held: Vec<Logged>, prompts: &Prompts, explaining: &Explaining, rules: Rules) -> Result<(), String> {
+        let Gathered { session: id, key, until, record, ran } = gathered;
+        let mut offered = super::serving::ordered(held.into_iter().filter(|one| one.from == Source::Learnt && offerable(&one.entry)).collect());
         offered.truncate(MOST_OFFERED);
         let shown: Vec<Offered<'_>> = offered
             .iter()
@@ -183,29 +145,23 @@ impl Fleet {
                 Some(Offered { id: entry.id?, section: entry.section.as_text(), kind: entry.kind.as_text(), title: entry.title.as_deref(), text: &entry.text, paths: &entry.paths, state: entry.state.as_text() })
             })
             .collect();
-        let record = ipc::encode(&Read { record: &gathered.record, ran: &ran }).map_err(|_| "the record would not encode")?;
+        let read = ipc::encode(&Read { record, ran }).map_err(|_| "the record would not encode")?;
         let entries = ipc::encode(&shown).map_err(|_| "the entries would not encode")?;
-        let question = self.prompts().fill(PROMPT_LOGBOOK_DISTIL, &[("record", &record), ("entries", &entries)]);
-        let explaining = self.writing_retros().map_err(|_| "the call could not be put together on this machine")?;
+        let question = prompts.fill(PROMPT_LOGBOOK_DISTIL, &[("record", &read), ("entries", &entries)]);
         let ask = Ask::put(explaining.model.clone(), &question, explaining.environment.clone()).map_err(|_| "the call could not be put together")?;
-        let said = crate::judging::said(explaining.client.as_ref(), &ask, explaining.budget).await.map_err(|why| format!("the call failed: {why}"))?;
-        let mut cites = crate::retro::record::cites(&gathered.record);
+        let said = fleet_context::judging::said(explaining.client.as_ref(), &ask, explaining.budget).await.map_err(|why| format!("the call failed: {why}"))?;
+        let mut cites = fleet_retro::record::cites(record);
         cites.extend(ran.iter().map(|one| one.cite.clone()));
         let ids: BTreeSet<i64> = shown.iter().map(|one| one.id).collect();
-        let distilled = answer::read(&said, &Known { cites: &cites, ids: &ids, ran: &ran })?;
-        let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        {
-            let mut store = self.store().lock().await;
-            store.logbook_distilled(id, &key, &until, now).map_err(|why| why.to_string())?;
-            let mut entries: Vec<LogEntry> = store.logbook_of(&key).map_err(|why| why.to_string())?;
-            let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: &key, now, rules: Rules::now(&self.machine_settings().now()) }, &Keeping { store: &store, repository: &key });
-            for at in changed {
-                store.save_logbook_entry(&entries[at]).map_err(|why| why.to_string())?;
-            }
+        let distilled = answer::read(&said, &Known { cites: &cites, ids: &ids, ran })?;
+        let now = self.now_millis();
+        let mut store = self.ctx.store().lock().await;
+        store.logbook_distilled(id, key, until, now).map_err(|why| why.to_string())?;
+        let mut entries: Vec<LogEntry> = store.logbook_of(key).map_err(|why| why.to_string())?;
+        let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: key, now, rules }, &Keeping { store: &store, repository: key });
+        for at in changed {
+            store.save_logbook_entry(&entries[at]).map_err(|why| why.to_string())?;
         }
-        self.logbook_written(&root).await;
-        // This task is the distil's own, so the sort never holds up a noting.
-        self.logbook_sorted(&root, true).await;
         Ok(())
     }
 }

@@ -13,17 +13,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::future::Future;
 use std::sync::atomic::Ordering;
-use std::sync::Arc;
 
 use adapter_traits::Ask;
+use fleet_context::prompts::fill;
+use fleet_context::store_lock::StoreLock;
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogRewrite, LogSection, LogState};
 
 use super::answer::{lenient, written};
 use super::curating::{rewrite, stand};
-use crate::daemon::Fleet;
-use crate::prompts::fill;
-use crate::store_lock::StoreLock;
+use crate::Logbooks;
 
 /// How long a repository goes between tidies.
 const EVERY_MS: u64 = 7 * 24 * 60 * 60 * 1000;
@@ -87,10 +86,10 @@ struct SaidGroup {
     absorb: Vec<i64>,
 }
 
-pub(super) async fn ask_model(explaining: &crate::judging::Explaining, question: &str) -> Result<String, String> {
+pub async fn ask_model(explaining: &fleet_context::judging::Explaining, question: &str) -> Result<String, String> {
     let ask = Ask::put(explaining.model.clone(), question, explaining.environment.clone())
         .map_err(|_| "the call could not be put together".to_string())?;
-    crate::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
+    fleet_context::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
         .await
         .map_err(|why| format!("the call failed: {why}"))
 }
@@ -123,7 +122,7 @@ pub(super) fn question(entries: &[LogEntry]) -> Result<String, String> {
 /// The groups an answer names, held to the entries offered. **Read whole**: one wrong group is an
 /// `Err` for them all.
 pub(super) fn read(said: &str, entries: &[LogEntry]) -> Result<Vec<Group>, String> {
-    let said: Said = crate::review_runs::said(crate::review_runs::object_in(said)?)?;
+    let said: Said = fleet_context::answer::said(fleet_context::answer::object_in(said)?)?;
     let offered: BTreeMap<i64, LogSection> =
         entries.iter().filter(|entry| tidyable(entry)).filter_map(|entry| Some((entry.id?, entry.section))).collect();
     let mut used = BTreeSet::new();
@@ -212,101 +211,45 @@ where
     Ok(folded)
 }
 
-impl Fleet {
-    /// Start tidying the repositories that are due, on a task of its own, one pass at a time.
-    /// Called on the notice loop's tick, so it never holds up a turn.
-    pub fn logbook_tidy_run(self: &Arc<Self>) {
-        if self.logbook_distils().tidying.swap(true, Ordering::AcqRel) {
-            return;
+impl Logbooks {
+    /// Claim the one tidy that runs at a time: `false` where a pass is already running (one Fleet
+    /// started or the tick's), and the one going will fold what is there. [`Self::tidy_ended`]
+    /// frees it.
+    pub fn tidy_claimed(&self) -> bool {
+        !self.distils.tidying.swap(true, Ordering::AcqRel)
+    }
+
+    /// The tidy [`Self::tidy_claimed`] claimed has ended.
+    pub fn tidy_ended(&self) {
+        self.distils.tidying.store(false, Ordering::Release);
+    }
+
+    /// Whether the tick tidies a repository's key now: it is [`due`], and its last call was not
+    /// asked within a day. A key it says so of is marked asked now.
+    pub async fn tidy_due(&self, key: &str) -> bool {
+        let now = self.now_millis();
+        let tried = self.distils.tried.lock().expect("the tidy times are not held across a panic").get(key).copied();
+        if tried.is_some_and(|at| now.saturating_sub(at) < RETRY_MS) || !due(self.ctx.store(), key, now).await.unwrap_or(false) {
+            return false;
         }
-        let fleet = Arc::clone(self);
-        tokio::spawn(async move {
-            fleet.logbook_tidy_due().await;
-            fleet.logbook_distils().tidying.store(false, Ordering::Release);
-        });
+        self.distils.tried.lock().expect("the tidy times are not held across a panic").insert(key.to_string(), now);
+        true
     }
 
-    /// Start a tidy on a task of its own, and return at once. Where a pass is already running
-    /// (this one's or the tick's) nothing starts: the one going will fold what is there.
-    pub fn logbook_tidy_started_with<F, Fut>(self: &Arc<Self>, repository: Option<String>, ask: F)
-    where
-        F: Fn(String) -> Fut + Send + Sync + 'static,
-        Fut: Future<Output = Result<String, String>> + Send,
-    {
-        if self.logbook_distils().tidying.swap(true, Ordering::AcqRel) {
-            return;
-        }
-        let fleet = Arc::clone(self);
-        tokio::spawn(async move {
-            // Quiet: a failed pass changes nothing and leaves the last result as it was.
-            let _ = fleet.logbook_tidied_asking(repository.as_deref(), ask).await;
-            fleet.logbook_distils().tidying.store(false, Ordering::Release);
-        });
-    }
-
-    /// [`Self::logbook_tidy_started_with`] asking the retro model.
-    pub fn logbook_tidy_started(self: &Arc<Self>, repository: Option<String>) -> Result<(), String> {
-        let explaining = Arc::new(self.writing_retros().map_err(|_| "the call could not be put together on this machine")?);
-        self.logbook_tidy_started_with(repository, move |question: String| {
-            let explaining = Arc::clone(&explaining);
-            async move { ask_model(&explaining, &question).await }
-        });
-        Ok(())
-    }
-
-    async fn logbook_tidy_due(self: &Arc<Self>) {
-        let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        for served in self.repositories().served() {
-            let root = served.root().to_string();
-            let key = crate::run_memory::places::key_of(&root);
-            let tried = self.logbook_distils().tried.lock().expect("the tidy times are not held across a panic").get(&key).copied();
-            if tried.is_some_and(|at| now.saturating_sub(at) < RETRY_MS) || !due(self.store(), &key, now).await.unwrap_or(false) {
-                continue;
-            }
-            self.logbook_distils().tried.lock().expect("the tidy times are not held across a panic").insert(key, now);
-            // Quiet, as a distil is: a failed call changes nothing and the tick asks again after a day.
-            let _ = self.logbook_tidied(Some(&root)).await;
-        }
-    }
-
-    /// Tidy one served repository by its root, or every one, now. The count is the entries folded
-    /// into another. `Err` is the last repository whose call failed; the others were tidied.
-    pub async fn logbook_tidied(&self, repository: Option<&str>) -> Result<usize, String> {
-        let explaining = self.writing_retros().map_err(|_| "the call could not be put together on this machine")?;
-        self.logbook_tidied_asking(repository, |question: String| {
-            let explaining = &explaining;
-            async move { ask_model(explaining, &question).await }
-        })
-        .await
-    }
-
-    /// [`Self::logbook_tidied`] with the model's answer from `ask`.
-    pub async fn logbook_tidied_asking<F, Fut>(&self, repository: Option<&str>, ask: F) -> Result<usize, String>
+    /// Tidy one repository's key now, with the model's answer from `ask`. The count is the entries
+    /// folded into another.
+    pub async fn tidy_pass<F, Fut>(&self, key: &str, ask: F, stands_at: usize) -> Result<usize, String>
     where
         F: Fn(String) -> Fut,
         Fut: Future<Output = Result<String, String>>,
     {
-        let roots: Vec<String> = match repository {
-            Some(root) => vec![root.to_string()],
-            None => self.repositories().served().iter().map(|served| served.root().to_string()).collect(),
-        };
-        let stands_at = usize::try_from(self.machine_settings().now().get(config::settings::LOGBOOK_STANDS_AT)).unwrap_or(0);
-        let (mut folded, mut failed) = (0, None);
-        for root in roots {
-            let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-            match pass(self.store(), &crate::run_memory::places::key_of(&root), &ask, now, stands_at).await {
-                Ok(count) => {
-                    folded += count;
-                    if count > 0 {
-                        self.logbook_written(&root).await;
-                    }
-                }
-                Err(why) => failed = Some(why),
-            }
-        }
-        let at = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        *self.logbook_distils().tidy_last.lock().expect("the last tidy is not held across a panic") =
-            Some((u32::try_from(folded).unwrap_or(u32::MAX), at, failed.is_some()));
-        failed.map_or(Ok(folded), Err)
+        pass(self.ctx.store(), key, ask, self.now_millis(), stands_at).await
+    }
+
+    /// What a tidy that ended folded, and whether a call failed, held for the page.
+    pub fn tidy_finished(&self, folded: usize, failed: bool) {
+        let at = self.now_millis();
+        *self.distils.tidy_last.lock().expect("the last tidy is not held across a panic") =
+            Some((u32::try_from(folded).unwrap_or(u32::MAX), at, failed));
     }
 }
