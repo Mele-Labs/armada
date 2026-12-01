@@ -118,7 +118,7 @@ fn sub(id: &str, name: &str, jobs: &[&str], features: &[&str]) -> ipc::SubProjec
 }
 
 #[test]
-fn a_sub_project_heads_its_jobs_on_top_with_a_joined_one_and_each_still_stands_in_its_group() {
+fn a_sub_project_heads_its_jobs_on_top_with_a_joined_one_and_each_stands_there_only() {
     let mut held = leads::Leads::default();
     // mock-01 he picked; mock-02 writes to the sub project's feature and joins it; one with no Job listed is not drawn.
     held.subs = vec![sub("s1", "Librarian rollout", &["mock-01"], &["job-list-and-live-status"]), sub("s2", "Gone quiet", &["mock-15"], &[])];
@@ -129,8 +129,35 @@ fn a_sub_project_heads_its_jobs_on_top_with_a_joined_one_and_each_still_stands_i
     assert!(lines[1..3].iter().all(|line| matches!(line, Line::Job(row) if row.depth == 1 && !row.again)), "nested under it, and the keys land there");
     assert!(!drawn.contains(&"# Gone quiet".to_string()));
     for id in ["mock-01", "mock-02"] {
-        let below = lines[3..].iter().filter(|line| matches!(line, Line::Job(row) if row.id == id && row.again && row.depth == 0)).count();
-        assert_eq!(below, 1, "{id} still stands in its own group below");
+        assert!(!lines[3..].iter().any(|line| matches!(line, Line::Job(row) if row.id == id)), "{id} is not drawn again in its own group below");
+    }
+    assert!(drawn[3..].contains(&"mock-09".to_string()), "a Job outside the sub project stands in its group");
+}
+
+#[test]
+fn an_orchestrator_and_its_jobs_stand_once_under_its_head_card_in_every_grouping() {
+    let mut led = sub("s1", "Librarian rollout", &["mock-01", "mock-02"], &[]);
+    led.orchestrator = Some(ipc::SessionId::carried("mock-09"));
+    let held = leads::Leads { libraries: leads().libraries, subs: vec![led] };
+    for group in [Group::Project, Group::Feature, Group::Area, Group::State] {
+        let lines = lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, &[], group, false, &held, &built::Builds::default());
+        let ids: Vec<&str> = lines.iter().filter_map(|line| match line { Line::Job(row) => Some(row.id.as_ref()), _ => None }).collect();
+        assert_eq!(ids, ["mock-09", "mock-01", "mock-02"], "{group:?}: the head card, then its Jobs, each once");
+        assert!(matches!(&lines[0], Line::Job(row) if row.orchestrator.is_some()), "{group:?}: the orchestrator's card heads them");
+        assert!(!lines.iter().any(|line| matches!(line, Line::Group(_))), "{group:?}: a group left with no Job is not drawn");
+    }
+}
+
+#[test]
+fn a_sub_project_ungrouped_or_folded_by_agree_puts_its_jobs_back_in_their_groups() {
+    let mut led = sub("s1", "Librarian rollout", &["mock-01", "mock-02"], &[]);
+    led.orchestrator = Some(ipc::SessionId::carried("mock-09"));
+    led.ended_at = Some(ipc::Instant::carried("2026-11-27T12:00:00Z"));
+    // Folded by Agree, Fleet keeps it ended; ungrouped, it is gone from the list Fleet sends.
+    for held in [leads::Leads { libraries: Vec::new(), subs: vec![led] }, leads::Leads::default()] {
+        let lines = lines_led(&three(), &[], Scope::Active, "", &[], &Names::default(), None, &[], Group::Area, false, &held, &built::Builds::default());
+        assert_eq!(drawn(&lines), drawn(&grouped(Group::Area)), "each Job stands in its own group, as with no sub project");
+        assert!(!lines.iter().any(|line| matches!(line, Line::Job(row) if row.orchestrator.is_some())));
     }
 }
 

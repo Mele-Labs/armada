@@ -7,7 +7,7 @@
 //! the rules that read them are not copied here. Only the glyph and the words for each state are.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -1075,9 +1075,10 @@ fn lines_led(
         }
     }
     // Each sub project of the listed Jobs heads them on top, in every grouping: its orchestrator's card, else a heading of its
-    // goal, then its Jobs nested under it, as sub-Jobs are, and each still in its own group below. One with no Job listed is
-    // not drawn, nor one his Agree folded away.
+    // goal, then its Jobs nested under it, as sub-Jobs are. They stand there only, not again in their own groups below. One
+    // with no Job listed is not drawn, nor one his Agree folded away or he ungrouped, so its Jobs stand in their groups.
     let mut lines = Vec::new();
+    let mut on_top: HashSet<&str> = HashSet::new();
     for sub in leads.subs.iter().filter(|sub| sub.ended_at.is_none()) {
         let orchestrator = leads::orchestrator_of(sub, &shown);
         let members: Vec<_> = leads.members(sub, &shown).into_iter().filter(|(job, _)| !orchestrator.is_some_and(|one| one.id == job.id)).collect();
@@ -1098,6 +1099,7 @@ fn lines_led(
             None => lines.push(Line::Group(Head { name: leads::heading_of(sub), count: members.len(), stand: None, lead: Some(leads::Lead::SubProject { id: sub.id.clone() }) })),
         }
         let held: Vec<&SessionRecord> = members.iter().map(|(job, _)| *job).collect();
+        on_top.extend(orchestrator.iter().chain(&held).map(|job| job.id.as_str()));
         let roots: Vec<&SessionRecord> = held.iter().copied().filter(|job| !starter_of(job).is_some_and(|id| held.iter().any(|one| one.id.as_str() == id))).collect();
         let from = lines.len();
         for (at, root) in roots.iter().enumerate() {
@@ -1113,7 +1115,12 @@ fn lines_led(
     }
     // By project one project draws no heading, unless a sub project heads Jobs over it.
     let headed = headed || (group == Group::Project && !lines.is_empty());
-    for (key, name, stand, held) in projects {
+    for (key, name, stand, mut held) in projects {
+        // A group whose Jobs all stand under a sub project, and that holds no idea, is not drawn.
+        held.retain(|job| !on_top.contains(job.id.as_str()));
+        if held.is_empty() && !waiting.iter().any(|idea| idea_key(idea) == key) {
+            continue;
+        }
         if !asleep_mac::open_line(&key, asleep, &mut lines) && headed {
             // Its Jobs but for a starter drawn only for its place, and its ideas.
             let count = held.iter().filter(|job| !places.contains(job.id.as_str())).count() + waiting.iter().filter(|idea| idea_key(idea) == key).count();
