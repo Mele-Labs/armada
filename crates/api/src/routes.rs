@@ -37,7 +37,7 @@ use crate::building::{
     skip_preview_refresh, swap_fleet_build, get_build_notes, mark_build_note_looked_at, send_build_note_feedback,
     answer_ready_to_try,
 };
-use crate::limiting::{change_limit, get_limits, get_vitals, save_limits};
+use crate::limiting::{change_limit, clean_disk, get_limits, get_vitals, save_limits};
 use crate::preferring::{get_home_layout, get_preferences, save_home_layout, save_preferences};
 use crate::queries::{
     get_manifest_drift, get_manifest_reading, list_manifests, list_models, list_workflows,
@@ -966,6 +966,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/limits", get(get_limits::<D>))
         .route("/limits/save", post(save_limits::<D>))
         .route("/limits/change", post(change_limit::<D>))
+        .route("/disk/cleanup", post(clean_disk::<D>))
         .route("/vitals", get(get_vitals::<D>))
         .route("/preferences", get(get_preferences::<D>))
         .route("/preferences/save", post(save_preferences::<D>))

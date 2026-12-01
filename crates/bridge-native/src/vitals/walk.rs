@@ -13,7 +13,7 @@ const fn fresh(say: &'static str, scenario: &'static str) -> Step {
     Step { id: None, say, verb: Verb::FreshIn(Screen::Reviews, scenario), target: Target { role: "tab", name: "Jobs" } }
 }
 
-pub static STEPS: [Step; 26] = [
+pub static STEPS: [Step; 30] = [
     step("⌘K finds the page by name", Verb::Key("cmd-k"), "dialog", "Command palette"),
     step("Typed words find Vitals", Verb::Type("Vitals"), "searchbox", "Search actions, jobs and settings"),
     step("Vitals is an act, found by its name", Verb::Look, "option", "Vitals"),
@@ -35,6 +35,10 @@ pub static STEPS: [Step; 26] = [
     step("1 reads the last 15 minutes", Verb::Key("1"), "radio", "15 minutes"),
     step("4 reads the whole day", Verb::Key("4"), "radio", "24 hours"),
     step("Compile CPU, stacked by who started it", Verb::Look, "img", "Chart: Compile CPU by who started it"),
+    step("Disk has its Cleanup button between its name and its reading", Verb::Look, "button", "Cleanup"),
+    step("Pressing it asks Fleet to free disk space", Verb::Press, "button", "Cleanup"),
+    step("While Fleet works the button is disabled and says Cleaning", Verb::Look, "button", "Cleaning"),
+    step("Once Fleet answers the line under the graph says what was freed and when, and the band follows the new free space", Verb::Look, "button", "Cleanup"),
     fresh("The page while the reading has not come", "vitals-loading"),
     step("⌘K finds the page", Verb::Key("cmd-k"), "dialog", "Command palette"),
     step("Typed words find Vitals", Verb::Type("Vitals"), "searchbox", "Search actions, jobs and settings"),

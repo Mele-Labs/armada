@@ -1,10 +1,10 @@
-//! The Vitals page on fixtures, as Fleet would answer `get_vitals` and `change_limit`: the day up to tonight's stall, 28 Nov 2026
+//! The Vitals page on fixtures, as Fleet would answer `get_vitals`, `change_limit` and `clean_disk`: the day up to tonight's stall, 28 Nov 2026
 //! 04:00 to 04:45Z, the settings that limit it, and the changes made to them. The stall is a reading every 10 s, its last three
 //! minutes the load gate Job's own samples; the day before it is a reading a minute. The page draws these through the same path
 //! as Fleet's answers (`mod.rs`).
 
 use chrono::NaiveDate;
-use ipc::{ChangeLimit, CompileCores, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+use ipc::{ChangeLimit, CompileCores, DiskCleanup, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
 
 use super::model::Span;
 use crate::settings::wire::Refused;
@@ -140,7 +140,7 @@ fn day() -> Vec<Sample> {
             let pressure = if hours > 22.2 { 2. } else { 1. };
             let tokens = (2. + 9. * busy_day + 3. * late + 2. * wobble(7, t / 7.)).round().clamp(0., 14.);
             let drones = (1. + 2. * busy_day + wobble(8, t / 41.)).round().clamp(1., 3.);
-            let disk = 142. - 64. * hours / 23.25 + 3. * wobble(9, t / 120.);
+            let disk = 142. - 88. * hours / 23.25 + 3. * wobble(9, t / 120.);
             let fleet = 8. + 10. * busy_day + 4. * wobble(10, t / 5.);
             let check = running * 1.4;
             let by_who = [check, (1.2 * busy_day * (wobble(11, t / 60.) + 1.)).max(0.), 1.2 + 1.3 * busy_day + 0.4 * wobble(12, t / 3.), (0.8 * busy_day * wobble(13, t / 25.)).max(0.)];
@@ -180,7 +180,7 @@ fn stall() -> Vec<Sample> {
                 longest: if held { minutes - 7. } else { 0. },
                 tokens: (13. + wobble(27, t / 4.)).round().clamp(0., 14.),
                 drones: 3.,
-                disk: 78.4 - 0.05 * minutes,
+                disk: 54.4 - 0.05 * minutes,
                 fleet,
                 by_who: [1.6, 0.3 + 0.2 * wobble(28, t / 8.), 2.5 + 0.4 * wobble(29, t / 3.), 0.8],
             }
@@ -205,7 +205,7 @@ fn stall() -> Vec<Sample> {
             longest: if started { minutes - 20. } else { minutes - 7. },
             tokens: if started { 14. } else { 13. },
             drones: 3.,
-            disk: 76.3,
+            disk: 52.3,
             fleet: 90. + 2. * wobble(30, minutes),
             by_who: [holders * 1.3, 0.2, 2.4, 0.8],
         });
@@ -252,18 +252,39 @@ pub struct MockVitals {
     held_before: std::collections::BTreeMap<u64, Option<SettingValue>>,
     /// Every change it was asked for, oldest first.
     pub asked: Vec<ChangeLimit>,
+    /// The free space the newest reading shows once a cleanup has freed some, in GiB.
+    cleaned_to: Option<f64>,
+    /// How many cleanups it was asked for.
+    pub cleanups: u32,
 }
 
 impl MockVitals {
     pub fn new() -> MockVitals {
         let limits = settings().settings;
         let held_before = [(3, None), (2, Some(SettingValue::Integer(10))), (1, None)].into_iter().collect();
-        MockVitals { limits, changes: changes(), held_before, asked: Vec::new() }
+        MockVitals { limits, changes: changes(), held_before, asked: Vec::new(), cleaned_to: None, cleanups: 0 }
     }
 
     /// `get_vitals` for `span`.
     pub fn vitals(&self, span: Span) -> Vitals {
-        Vitals { span: span.wire(), readings: readings(span.wire()), cores: CORES as u32, memory_gb: Some(MEMORY_GB), limits: self.limits.clone(), gate: gate(), changes: self.changes.clone() }
+        let mut readings = readings(span.wire());
+        if let Some(free) = self.cleaned_to {
+            if let Some(last) = readings.last_mut() {
+                last.disk_free_gib = Some(free);
+            }
+        }
+        Vitals { span: span.wire(), readings, cores: CORES as u32, memory_gb: Some(MEMORY_GB), limits: self.limits.clone(), gate: gate(), changes: self.changes.clone() }
+    }
+
+    /// `clean_disk`: the first press frees the build files nothing uses, a press after it finds none.
+    pub fn clean(&mut self) -> Result<DiskCleanup, Refused> {
+        const GIB: u64 = 1 << 30;
+        self.cleanups += 1;
+        let first = self.cleaned_to.is_none();
+        let freed_bytes = if first { 321 * GIB } else { 0 };
+        let free_after = self.cleaned_to.unwrap_or(52.3) + (freed_bytes / GIB) as f64;
+        self.cleaned_to = Some(free_after);
+        Ok(DiskCleanup { freed_bytes, free_after_bytes: Some((free_after * GIB as f64) as u64), dead_files: if first { 18_412 } else { 0 }, folders_removed: if first { 9 } else { 0 }, at: chrono::Utc::now().to_rfc3339() })
     }
 
     /// `change_limit`, as Fleet checks and logs it, by the owner.
