@@ -841,6 +841,7 @@ dependencies = [
  "core-model",
  "crypto-common",
  "fleet",
+ "fleet-context",
  "fleet-support",
  "futures-util",
  "hmac",
@@ -862,6 +863,21 @@ dependencies = [
  "toml",
  "tower",
  "tower-http",
+ "verification",
+]
+
+[[package]]
+name = "fleet-context"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
  "verification",
 ]
 

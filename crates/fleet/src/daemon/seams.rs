@@ -42,7 +42,11 @@ impl Fleet {
         &self.operator
     }
     pub fn store(&self) -> &crate::store_lock::StoreLock {
-        &self.store
+        self.context.store()
+    }
+    /// The store, the clock and the run id, to hand a subsystem crate.
+    pub fn context(&self) -> &fleet_context::Context {
+        &self.context
     }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness

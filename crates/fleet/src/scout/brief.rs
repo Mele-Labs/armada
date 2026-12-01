@@ -233,7 +233,7 @@ pub fn shipped_rescue() -> String {
 #[cfg(test)]
 mod tests {
     fn shipped() -> crate::prompts::Prompts {
-        crate::prompts::Prompts::shipped()
+        crate::prompts::shipped()
     }
 
     /// **The contract's drafted wording, whole**: section 5c, with its three

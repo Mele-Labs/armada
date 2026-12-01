@@ -895,18 +895,8 @@ struct FixOut {
     why: String,
 }
 
-/// The one JSON object in an answer: from the first `{` to the last `}`, which sees through a
-/// code fence or a sentence the model could not help adding.
-pub fn object_in(answer: &str) -> Result<&str, String> {
-    match (answer.find('{'), answer.rfind('}')) {
-        (Some(from), Some(to)) if from < to => Ok(&answer[from..=to]),
-        _ => Err("it holds no JSON object".to_string()),
-    }
-}
-
-pub fn said<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, String> {
-    ipc::decode::<T>("answer", json.as_bytes()).map_err(|why| why.why)
-}
+/// Reading a model's answer: below Fleet, so a subsystem in a crate of its own reads one the same way.
+pub use fleet_context::answer::{object_in, said};
 
 pub fn nothing(what: &str, text: &str) -> Result<(), String> {
     match text.trim().is_empty() {

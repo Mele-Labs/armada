@@ -44,7 +44,8 @@ impl<T: Vcs + Delivery + std::any::Any + Send + Sync> VersionControl for T {}
 
 /// The daemon core: **the only writer of Job state.**
 pub struct Fleet {
-    store: crate::store_lock::StoreLock,
+    /// The store, the clock and the run id, as a subsystem crate is handed them. `fleet_context`.
+    context: fleet_context::Context,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

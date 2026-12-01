@@ -92,7 +92,7 @@ mod tests {
     use super::*;
 
     fn ask(record: &RetroRecord) -> String {
-        question(&Prompts::shipped(), record, Some("tidy the gate")).expect("a record encodes")
+        question(&crate::prompts::shipped(), record, Some("tidy the gate")).expect("a record encodes")
     }
 
     #[test]

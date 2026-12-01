@@ -317,7 +317,11 @@ impl Fleet {
         let tuning = shipped_tuning.overlaid_by(&settings_now);
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
         Fleet {
-            store: crate::store_lock::StoreLock::new(fittings.store),
+            context: fleet_context::Context::new(
+                Arc::new(crate::store_lock::StoreLock::new(fittings.store)),
+                Arc::clone(&fittings.clock),
+                ipc::RunId::carried(run.as_str()),
+            ),
             harness: fittings.harness,
             vcs: fittings.vcs,
             work: fittings.work,
