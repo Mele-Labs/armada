@@ -290,7 +290,7 @@ Before the rebase onto part 1's Logbook, the same change read 4.74 and 4.72 GB a
 `fleet`'s peak falls with the code that leaves it, about 1.5% of it here, so the 3 GB target waits on the feature library and session hosting.
 
 Measured on 1 Dec 2026 on the same Mac, rustc 1.98.1, by the method of *Fleet's subsystems in crates of their own*, both sides in one sitting.
-The base is `ebed990c71`, part 1's tip; the change is `10c1629d3d`, armada-b6yr.3's second part on it.
+The base is `ebed990c71`, part 1's tip; the change is `ab9dd3ecdb`, armada-b6yr.3's second part on it, measured before its rebase onto `main` left its tree unchanged.
 The load average was 3 to 6; nothing waited for quiet.
 `ci-test-compile-crates.log` holds both sittings, after part 1's lines.
 

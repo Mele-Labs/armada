@@ -39,7 +39,7 @@ branch done 01:09:33 load={ 4.44 5.05 5.33 }
 base fleet lib crates/fleet/src/lib.rs wall=36s rss=5028118528 footprint=4737258128 rc=0 at=01:10:46
 base fleet lib crates/fleet/src/lib.rs wall=36s rss=5014503424 footprint=4723610208 rc=0 at=01:11:22
 all done 01:11:22 load={ 3.24 4.45 5.06 }
-# Second run, after rebasing onto part 1's tip: branch = 10c1629d3d, base = ebed990c71.
+# Second run, after rebasing onto part 1's tip: branch = 10c1629d3d (ab9dd3ecdb once rebased onto main, same tree), base = ebed990c71.
 measure start 01:14:19 load={ 6.24 4.86 5.07 }
 branch fleet_context lib crates/fleet-context/src/lib.rs wall=1s rss=314785792 footprint=141231280 rc=0 at=01:14:20
 branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=271695872 footprint=118326304 rc=0 at=01:14:20
