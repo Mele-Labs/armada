@@ -200,9 +200,6 @@ pub(super) fn icon_of(kind: NeedsYouGlyphKind) -> &'static str {
         NeedsYouGlyphKind::Draft | NeedsYouGlyphKind::Document => "file-text",
         NeedsYouGlyphKind::Restart => "rotate-cw",
         NeedsYouGlyphKind::Done => "circle-check",
-        // A kind this build does not draw: Fleet's Operator mark until the wire drops it.
-        #[allow(unreachable_patterns)]
-        _ => "bell-ring",
     }
 }
 
