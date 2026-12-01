@@ -59,7 +59,6 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
                 holders: Vec::new(),
                 creating_since: None,
                 create_refused: None,
-                operator_read: None,
                 artifact: None,
                 goal_met: None,
             })
@@ -91,7 +90,6 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }]

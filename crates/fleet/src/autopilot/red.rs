@@ -19,7 +19,6 @@ use crate::red_claim::Taker;
 use crate::repositories::Served;
 
 const FLEET: &str = "Fleet";
-const OPERATOR: &str = "Operator";
 
 fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
@@ -106,11 +105,4 @@ impl Fleet {
         self.red_still(manifest, commit).await.is_some()
     }
 
-    /// The person pressed Start a fix: a Job on `commit`'s red at once, **with no plan step**. The Job's
-    /// id, or why none was started.
-    pub async fn operator_started_fix(self: &Arc<Self>, manifest: &str, commit: &str) -> Result<String, String> {
-        let (served, main) = self.red_still(manifest, commit).await.ok_or("main is no longer red there, or a Job is on it already")?;
-        let how = "\n\nJust get the fix in and have a pull request ready. There is no plan step: do not write a plan or wait for one to be approved.";
-        self.red_started(&served, &main, OPERATOR, how, false).await.ok_or_else(|| "the Job did not start".to_string())
-    }
 }

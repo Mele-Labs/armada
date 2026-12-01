@@ -625,7 +625,6 @@ pub fn sketch_items<'a>(
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: Some(one.target.clone()),
         goal_met: None,
     })

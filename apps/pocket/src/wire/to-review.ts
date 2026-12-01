@@ -2,8 +2,7 @@
 
 import type { ArtifactPart } from "./artifact-parts";
 import type { NeedsYouRow } from "./needs-you";
-import type { OperatorTag } from "./operator-settings";
-import type { OperatorRead, SessionFeature, SessionId } from "./sessions";
+import type { SessionFeature, SessionId } from "./sessions";
 
 /**
  * Every item waiting on him, grouped: each sub project with one, oldest started first, then each feature in its
@@ -61,8 +60,6 @@ export type ToReviewItem = {
   job: ToReviewJob;
   /** The project the Job is filed in, by id. Absent for a Job in none. */
   project?: string;
-  /** That project's Operator: its name and accent. Absent where the Job is in no project. Since 28 Nov 2026. */
-  operator?: OperatorTag;
   /** The sub project the Job is one of. Absent for a Job in none. */
   sub_project?: ToReviewSubProject;
   /** The features the Job writes to now, as `SessionRecord.features` names them. */
@@ -70,20 +67,10 @@ export type ToReviewItem = {
   /** The operation that answers it here, with no Job to open. */
   answer: ToReviewAnswer;
   /**
-   * What the Operator read and the option it would pick, as the item's `WaitingItem.operator_read`. Absent otherwise,
-   * and never set on an Operator's card, whose facts are `read`.
-   */
-  operator_read?: OperatorRead;
-  /**
    * The one part of an artifact drawn as the item's body: a drawing, takes, a table, a page or buttons. Absent
    * where the item names no artifact, or its artifact holds only words or a prototype. Since 28 Nov 2026.
    */
   form?: ItemForm;
-  /**
-   * An Operator's card's own read: the facts he needs to decide, drawn under its form. Absent on a Job's item, whose
-   * Operator's view is `operator_read`. Since 28 Nov 2026.
-   */
-  read?: string;
 };
 
 /**
@@ -171,14 +158,6 @@ export type ToReviewAnswer =
    */
   | {
       op: "press";
-    }
-  /**
-   * An Operator's card: `operator_answer` with this id, `turn:<n>`, `answer` `yes` and the option he chose.
-   * Since 28 Nov 2026.
-   */
-  | {
-      op: "operator_answer";
-      id: string;
     };
 
 /** A Ready to try card, as `answer_ready_to_try` takes it. */

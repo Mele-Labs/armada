@@ -2,9 +2,9 @@
 //! hosted Job, whoever started it**, on its own tap beside the one that tells a parent
 //! (`linked_following`), which it leaves as it is.
 //!
-//! **Each is heard once** and goes in the Operator's journal of the week. The store keeps `operator_ended` and
-//! `operator_merged`, under names of their own so neither shadows what a parent was told. Nothing is raised or
-//! proposed: the feed reads the end and the merge from the ledger. **Nothing is replayed**: when the tap starts,
+//! **Each is heard once** and goes in the sessions' journal of the week, which the first mate wakes on. The store keeps
+//! `operator_ended` and `operator_merged`, under names of their own so neither shadows what a parent was told. Nothing is
+//! raised or proposed. **Nothing is replayed**: when the tap starts,
 //! every end and merge already there is marked heard. A Job handed on for context is no end: its work goes on
 //! in its successor.
 

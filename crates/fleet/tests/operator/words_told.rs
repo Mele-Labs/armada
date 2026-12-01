@@ -17,7 +17,7 @@ use fleet_support::session_host::{rig_placing, Rig};
 
 const TERMINAL: &str = "aaaa-2222";
 
-pub(crate) trait RigOperatorTelling {
+pub(crate) trait RigWordsTold {
     fn manifest_id(&self) -> ManifestId;
     async fn titled_hosted(&self, title: &str) -> SessionId;
     async fn terminal(&self, title: &str) -> SessionId;
@@ -25,7 +25,7 @@ pub(crate) trait RigOperatorTelling {
     async fn tells(&self, id: &SessionId, text: &str) -> Result<ipc::ThoughtTarget, String>;
 }
 
-impl RigOperatorTelling for Rig {
+impl RigWordsTold for Rig {
     fn manifest_id(&self) -> ManifestId {
         let one = self.fleet.repositories().first().expect("a served repository");
         ManifestId::carried(one.manifest().id().as_str())

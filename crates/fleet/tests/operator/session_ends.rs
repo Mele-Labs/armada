@@ -1,6 +1,6 @@
-//! A hosted Job ending and a pull request merging, as the Operator hears them: once each, for every Job
-//! whoever started it, **with no call, no card and no suggestion**. Each stays in what Discussion reads,
-//! the Jobs ended today and the pull requests merged today.
+//! A hosted Job ending and a pull request merging, as a project's session hears them: once each, for every Job whoever
+//! started it, **with no call and no card**, written to the journal whether a session runs or not.
+//! `fleet::project_session`, *hearing*.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -9,9 +9,9 @@ use std::time::Duration;
 use api::{HostedSessions, Sessions};
 use ipc::{AttachmentReport, CloseSession, SessionFact, SessionId, SessionRecord, SessionReport};
 
-use fleet_support::operator_sources::{filing, rulings, switched};
 use fleet_support::session_host::Rig;
-use fleet::operator::keep_the_ends_told;
+use fleet::project_session::keep_the_ends_told;
+use testkit::{FakeBeads, FakeBeadsRemote};
 
 const NOW: &str = "2026-11-06T09:00:00.000Z";
 
@@ -45,14 +45,14 @@ async fn heard(rig: &Rig, job: &SessionId, event: &str, key: &str) -> bool {
     rig.fleet.store().lock().await.linked_was_told(job.as_str(), event, key).expect("read")
 }
 
-async fn quiet(rig: &Rig) {
-    pause().await;
-    assert!(rulings(rig).await.is_empty(), "no Log row");
-    assert!(rig.fleet.store().lock().await.operator_suggestions_of("").expect("read").is_empty(), "no suggestion");
+/// A rig over beads, as a Job's work runs on one.
+async fn filing() -> Rig {
+    let copy = Arc::new(FakeBeads::on(&FakeBeadsRemote::new()));
+    fleet_support::backlog::machine("north", &copy).await
 }
 
 #[tokio::test]
-async fn an_end_after_the_tap_started_is_heard_once_and_makes_no_card() {
+async fn an_end_after_the_tap_started_is_heard_once() {
     let rig = filing().await;
     let before = rig.start_titled(Some("Old work")).await;
     let job = rig.start_titled(Some("Build the pane")).await;
@@ -63,15 +63,15 @@ async fn an_end_after_the_tap_started_is_heard_once_and_makes_no_card() {
     rig.fleet.store().lock().await.keep_done(job.as_str(), "2026-11-06T09:00:00.000Z", Some("Moved the pane to the store.")).expect("kept");
     end(&rig, &job).await;
 
-    quiet(&rig).await;
+    pause().await;
     assert!(heard(&rig, &job, "operator_ended", "").await, "the end was heard");
     // Published again, it is heard no more: nothing new is kept and nothing asked.
     rig.fleet.published_hosted(job.as_str()).await.expect("published");
-    quiet(&rig).await;
+    pause().await;
 }
 
 #[tokio::test]
-async fn a_pull_request_merging_after_the_tap_started_is_heard_once_and_makes_no_card() {
+async fn a_pull_request_merging_after_the_tap_started_is_heard_once() {
     let rig = filing().await;
     let job = rig.start_titled(Some("Build the pane")).await;
     merge(&rig, &job, "100", "An older change").await;
@@ -80,27 +80,25 @@ async fn a_pull_request_merging_after_the_tap_started_is_heard_once_and_makes_no
 
     merge(&rig, &job, "3042", "Make the pane keep scrollback").await;
 
-    quiet(&rig).await;
+    pause().await;
     assert!(heard(&rig, &job, "operator_merged", "3042").await, "the merge was heard");
     merge(&rig, &job, "3042", "Make the pane keep scrollback").await;
-    quiet(&rig).await;
+    pause().await;
 }
 
 #[tokio::test]
-async fn an_end_and_a_merge_are_heard_while_the_operator_is_off_and_make_no_card_when_it_comes_on() {
+async fn an_end_and_a_merge_are_heard_with_no_session_running_and_once() {
     let rig = filing().await;
     let job = rig.start_titled(Some("Build the pane")).await;
     keep_the_ends_told(Arc::clone(&rig.fleet)).await;
-    switched(&rig, "features.operator", false).await;
 
     merge(&rig, &job, "3042", "Make the pane keep scrollback").await;
     end(&rig, &job).await;
     pause().await;
     assert!(heard(&rig, &job, "operator_merged", "3042").await && heard(&rig, &job, "operator_ended", "").await);
 
-    switched(&rig, "features.operator", true).await;
     rig.fleet.published_hosted(job.as_str()).await.expect("published");
-    quiet(&rig).await;
+    pause().await;
 }
 
 #[tokio::test]

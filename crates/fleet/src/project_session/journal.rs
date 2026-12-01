@@ -1,18 +1,18 @@
-//! The Operator's journal of the week: one markdown file per ISO week in Fleet's own home, a heading
+//! The sessions' journal of the week: one markdown file per ISO week in Fleet's own home, a heading
 //! per local day and a line per entry with its local time. **Fleet writes it, and every reading call
-//! is handed this week's and last week's**, so the Operator wakes knowing what the week held.
+//! is to be handed this week's and last week's**, so a project's session wakes knowing what the week held. No call reads it
+//! until the first mate does.
 //!
-//! **Append only, and it never fails what it records**: a raise, a ruling or a message goes on
+//! **Append only, and it never fails what it records**: an end or a merge is heard
 //! whether or not its line was written, and a line that would not write is a warning in Fleet's log.
 
 use std::io::Write as _;
 use std::path::PathBuf;
 
-
 use crate::clock::LocalReading;
 use crate::daemon::Fleet;
 
-pub(super) const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /// The file of the week `at` falls in, as `2026-W46.md`.
 pub fn week_file(at: &LocalReading) -> String {
@@ -44,14 +44,14 @@ impl Fleet {
         let at = crate::clock::local_reading(self.now().epoch_millis().unwrap_or(0)).await;
         let path = self.journal_dir().join(week_file(&at));
         // One writer at a time, so two entries never both begin a day.
-        let _turn = self.operator_seat().journal.lock().await;
+        let _turn = self.project_session_seat().journal.lock().await;
         let written = (|| -> std::io::Result<()> {
             std::fs::create_dir_all(self.journal_dir())?;
             let before = std::fs::read_to_string(&path).unwrap_or_default();
             let heading = day_heading(&at);
             let mut out = String::new();
             if before.is_empty() {
-                out.push_str(&format!("# The Operator's journal, {}-W{:02}\n", at.week_year, at.week));
+                out.push_str(&format!("# The journal, {}-W{:02}\n", at.week_year, at.week));
             }
             if !before.lines().any(|line| line == heading) {
                 out.push_str(&format!("\n{heading}\n\n"));
@@ -60,7 +60,7 @@ impl Fleet {
             std::fs::OpenOptions::new().create(true).append(true).open(&path)?.write_all(out.as_bytes())
         })();
         if let Err(why) = written {
-            self.operator_warned("a line of the Operator's journal was not written", why);
+            self.warned("a line of the sessions' journal was not written", why);
         }
     }
 }

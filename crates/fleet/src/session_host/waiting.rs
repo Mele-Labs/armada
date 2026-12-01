@@ -323,7 +323,6 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -411,7 +410,6 @@ pub fn merged(
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }));
@@ -446,7 +444,6 @@ pub fn merged(
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
         })
@@ -498,7 +495,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
                 };
@@ -618,7 +614,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
                 });
@@ -718,7 +713,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
                 });
@@ -811,7 +805,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
                     })
@@ -845,7 +838,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
                     })
@@ -873,7 +865,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
                     })
@@ -1494,12 +1485,6 @@ impl Fleet {
                 let body = super::lapsed_asks::answer_line(&item.text, &answer);
                 self.send_known(terminal.then_some(session), message(body)).await
             }
-            // Fleet put his question back to him: his answer is the agent's to hear, and the item goes once it is sent.
-            WaitingSource::OperatorUndone => {
-                let body = reply(&item.text, both.as_deref(), line);
-                Arc::clone(&self).send_known(terminal.then_some(session), message(body)).await?;
-                self.drop_answered(&id, &item.id, None).await
-            }
             // Derived from the turn and `done_since`, never kept: the person's words are a message to
             // the Session, which is what makes either stop standing, so there is nothing to drop.
             // A call a Fleet rule raised is the same: his words are a message, and dismissing is what settles it.
@@ -1556,8 +1541,6 @@ impl Fleet {
             WaitingSource::JobConflict | WaitingSource::JobHeld => framed(|| self.job_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
             WaitingSource::ClashOrder => framed(|| self.clash_order_chosen(&id, &item.id, said.choice)).await,
-            // A suggestion the Operator kept before its session is no longer offered a press.
-            WaitingSource::OperatorSuggestion => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "the Operator no longer keeps suggestions to press")),
             WaitingSource::TaskDone => framed(|| self.task_done_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so the agent is told nothing: Agree folds the sub project away, Not yet keeps it open.
             WaitingSource::GoalMet => self.goal_met_chosen(&id, &item.id, said.choice).await,

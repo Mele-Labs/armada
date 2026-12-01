@@ -130,9 +130,6 @@ impl Fleet {
             | Event::StudioDeleted(_)
             | Event::StudioJobActed(_)
             | Event::WordsSent(_)
-            | Event::OperatorBoardChanged(_)
-            | Event::OperatorPageChanged(_)
-            | Event::OperatorDispatched(_)
             | Event::TerminalOpened(_)
             | Event::TerminalExited(_)
             | Event::TerminalShown(_)
@@ -212,10 +209,6 @@ impl Fleet {
     pub async fn event_for_phone(&self, event: Event) -> Option<Event> {
         let seen = match &event {
             Event::SessionChanged(record) => self.job_for_phone(record.id.as_str()).await,
-            Event::OperatorDispatched(dispatched) => match &dispatched.session_id {
-                Some(job) => self.job_for_phone(job.as_str()).await,
-                None => self.manifest_for_phone(&dispatched.manifest_id).await,
-            },
             // Only acts waiting for another Mac, which holds nothing but what it shared.
             Event::QueuedChanged(_) => true,
             _ => false,

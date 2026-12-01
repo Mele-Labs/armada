@@ -210,7 +210,7 @@ impl Fleet {
         let other_macs = match (&plan, &hosting) {
             (Some(plan), Some(hosting)) if session.state == store::SessionState::Live => {
                 let paths: Vec<String> = plan.groups.iter().flat_map(|group| group.paths.iter().cloned()).collect();
-                crate::operator::plan_overlap(store, &hosting.manifest_id, &paths, self.unix_seconds())
+                crate::plan_overlap::plan_overlap(store, &hosting.manifest_id, &paths, self.unix_seconds())
             }
             _ => Vec::new(),
         };

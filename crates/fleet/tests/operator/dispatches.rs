@@ -1,13 +1,11 @@
-//! The person's dispatch with the Operator's session not running: **the Job starts at once as he asked, and its
-//! sends follow, so his work is never lost.** What he marks it as is a plain field and picks no way and no
-//! workflow. `docs/concepts/operator.md`.
+//! The person's dispatch: **the Job starts at once as he asked, and its sends follow, so his work is never lost.** What he
+//! marks it as is a plain field and picks no way and no workflow. `crates/ipc/operations/dispatch_job.toml`.
 
 use std::sync::Arc;
 
 use api::HostedSessions;
 use ipc::{DispatchJob, DispatchKind, DispatchMessage, DispatchThen, JobDispatched, SessionId, StartSession};
 
-use fleet_support::operator_sources::on as operator_on;
 use fleet_support::session_host::{eventually, rig_placing, Rig};
 
 const BRIEF: &str = "Scrollback is lost on redraw in src/terminal/scrollback.rs. Keep it across a resize.";
@@ -54,36 +52,18 @@ async fn jobs_but(rig: &Rig, except: &SessionId) -> Vec<String> {
     found.into_iter().map(|one| one.id).filter(|id| id != except.as_str()).collect()
 }
 
-async fn dispatch_kept(rig: &Rig) -> usize {
-    rig.fleet.store().lock().await.operator_dispatches().expect("read").len()
-}
-
 #[tokio::test]
-async fn with_the_operator_off_a_dispatch_is_a_start_and_its_sends() {
+async fn a_dispatch_is_a_start_and_its_sends() {
     let rig = rig_placing(None);
     let answer = dispatched(&rig, the_dispatch(&rig)).await;
     let record = answer.session.expect("a Job");
-    assert_eq!(answer.operator, None);
+    assert_eq!(answer.parked, None);
     eventually(|| async { thread(&rig, record.id.as_str()).await.contains(ALSO) }).await;
 }
 
 #[tokio::test]
-async fn with_the_operator_on_and_its_session_not_running_a_dispatch_starts_as_he_asked() {
+async fn a_dispatch_he_held_is_a_plain_held_start() {
     let rig = rig_placing(None);
-    operator_on(&rig).await;
-    let mut plain = the_dispatch(&rig);
-    plain.then.clear();
-
-    let answer = dispatched(&rig, plain).await;
-
-    assert!(answer.session.is_some() && answer.operator.is_none() && answer.parked.is_none(), "{answer:?}");
-    assert_eq!(dispatch_kept(&rig).await, 0, "nothing is held for a ruling");
-}
-
-#[tokio::test]
-async fn a_dispatch_he_held_is_a_plain_held_start_whatever_the_operator_is() {
-    let rig = rig_placing(None);
-    operator_on(&rig).await;
     let mut dispatch = the_dispatch(&rig);
     dispatch.start.held = true;
 
@@ -94,25 +74,8 @@ async fn a_dispatch_he_held_is_a_plain_held_start_whatever_the_operator_is() {
 }
 
 #[tokio::test]
-async fn a_dispatch_kept_when_fleet_stopped_is_started_when_fleet_starts() {
-    let rig = rig_placing(None);
-    let body = ipc::encode(&the_dispatch(&rig)).expect("encoded");
-    rig.fleet.store().lock().await.keep_operator_dispatch("start:dispatch:01OLD", &body, "2026-11-12T08:00:00.000Z").expect("kept");
-    assert_eq!(dispatch_kept(&rig).await, 1);
-    let nobody = SessionId::carried("none");
-
-    rig.fleet.dispatches_resumed().await;
-
-    assert_eq!(dispatch_kept(&rig).await, 0);
-    let started = jobs_but(&rig, &nobody).await;
-    assert_eq!(started.len(), 1, "his work started");
-    eventually(|| async { thread(&rig, &started[0]).await.contains(ALSO) }).await;
-}
-
-#[tokio::test]
 async fn an_idea_is_started_at_once_whatever_he_calls_it() {
     let rig = rig_placing(None);
-    operator_on(&rig).await;
 
     let answer = dispatched(&rig, called(DispatchKind::Idea, &rig)).await;
 

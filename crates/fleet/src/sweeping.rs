@@ -226,8 +226,7 @@ impl Fleet {
         })
     }
 
-    /// What a look found: kept for `get_health`, and, where a repository's disk is under the hold
-    /// floor, said once in Your turn (`crate::operator`'s disk card).
+    /// What a look found: kept for `get_health`.
     pub async fn disk_looked(self: &Arc<Self>, looked: &Looked) {
         let first = self.repositories().served().first().map(|served| PathBuf::from(served.root()));
         if let Some(seen) = first.and_then(|root| looked.seen.iter().find(|seen| seen.root == root)) {
@@ -237,9 +236,7 @@ impl Fleet {
             }
             state.next = seen.next.clone();
         }
-        for seen in &looked.seen {
-            self.disk_card_for(seen).await;
-        }
+        // first-mate-handoff: a disk under the hold floor is due as a Needs you item, `Fleet::disk_due` of each of `looked.seen`; nothing asks it yet.
     }
 
     /// `limits.diskReclaimFloorGib` in bytes, as settings.json holds it now. Zero is off.

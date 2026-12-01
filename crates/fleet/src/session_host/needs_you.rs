@@ -91,9 +91,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::HeldChild => rule(Questions, Dismiss::None),
         WaitingSource::PreviewOffer => rule(ByAct, Dismiss::Skip),
         WaitingSource::RuleAct => rule(Questions, Dismiss::Skip),
-        WaitingSource::OperatorSuggestion => rule(Questions, Dismiss::Skip),
         WaitingSource::BrowserAsk => rule(Questions, Dismiss::Plain),
-        WaitingSource::OperatorUndone => rule(ByAct, Dismiss::Plain),
         WaitingSource::Gate => rule(Questions, Dismiss::None),
         WaitingSource::JobConflict => rule(Questions, Dismiss::None),
         WaitingSource::ClashOrder => rule(Questions, Dismiss::None),
@@ -147,9 +145,9 @@ fn restart_of(command: &str) -> Option<(&'static str, BuildSource, bool)> {
 }
 
 /// Whether words go as an answer besides the choices. Fleet refuses them on a slot call and a page's ask has
-/// no use for them, nor does what the Operator would do.
+/// no use for them.
 fn takes_words(source: WaitingSource) -> bool {
-    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::OperatorSuggestion | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
+    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
 }
 
 /// What pressing the item does. **An agent's item that asks nothing and runs nothing is something he does**, so
@@ -237,7 +235,6 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         _ => {}
     }

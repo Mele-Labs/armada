@@ -96,9 +96,9 @@ impl Fleet {
         if let Some(answer) = own_worktree(&gate) {
             return answer;
         }
-        // What the Operator's project switched off or holds, and another project's checkout, are refused before any lease.
+        // Another project's checkout is refused to a project's session before any lease.
         if let (true, Some(project)) = (hosting.operator, hosting.project.as_deref()) {
-            if let Some(answer) = self.operator_gated(&gate, &id, project).await {
+            if let Some(answer) = self.operator_gated(&gate, project) {
                 return answer;
             }
         }
@@ -113,11 +113,6 @@ impl Fleet {
         // Before the write rules: `armada` reads, so a lone check never reaches them.
         if let Some(answer) = in_the_background(&gate, mode_of(&hosting.mode)) {
             return answer;
-        }
-        if let Touch::File(path) = touch(&gate) {
-            if let Some(why) = self.order_holding(&id, &hosting.manifest_id, &absolute(&gate, &path)).await {
-                return GateAnswer::deny(why);
-            }
         }
         // A Mod Job writes its mods without asking him: the mods folder is outside its directory,
         // so Claude Code would otherwise ask about every file of a mod he asked for.

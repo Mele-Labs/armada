@@ -39,7 +39,7 @@ impl Fleet {
 
     /// The projects the seed does not fit, as this Fleet run found them.
     fn unseedable(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<String>> {
-        self.operator_seat().sources.unseedable.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.unseedable_projects().lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself, whether or not the Operator is

@@ -271,10 +271,10 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     (status, format!("The Job started, but your message did not reach it. {why}")).into_response()
 }
 
-/// What the phone sends the Operator: the words, a repository, a hint, and the Mac to dispatch on.
+/// What the phone dispatches: the words, a repository, a hint, and the Mac to dispatch on.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Operating {
+struct PhoneDispatch {
     text: String,
     repository: String,
     #[serde(default)]
@@ -290,8 +290,6 @@ struct Handled {
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<PhoneSession>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    operator: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     parked: Option<String>,
 }
 
@@ -299,8 +297,8 @@ struct Handled {
 /// on the Mac `mac` names where it names another. 200 with what the dispatch came to; 202 with the `Queued`
 /// act where that Mac is asleep and the send waits for it. A Job needs a shared project, this Mac's own or the copy
 /// held from another, which the Gateway finds, since the phone knows no project.
-pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
-    let Ok(operating) = ipc::decode::<Operating>("a dispatch", &body) else {
+pub async fn phone_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
+    let Ok(operating) = ipc::decode::<PhoneDispatch>("a dispatch", &body) else {
         return refusal(StatusCode::BAD_REQUEST, UNREADABLE_REQUEST);
     };
     let list = match manifests(&gateway).await {
@@ -368,7 +366,6 @@ pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> R
         200 => match ipc::decode::<JobDispatched>("a dispatch answer", &answer.body) {
             Ok(done) => json(&Handled {
                 session: done.session.map(|record| PhoneSession::of(&record, Some(manifest.repository.as_str()), &named, gateway.pairing.now())),
-                operator: done.operator,
                 parked: done.parked,
             }),
             Err(_) => refusal(StatusCode::BAD_GATEWAY, NOT_READABLE),
