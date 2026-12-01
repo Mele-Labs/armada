@@ -59,6 +59,7 @@ pub(super) fn row(activity: Option<SessionActivity>) -> SessionRecord {
         answers: Vec::new(),
         waits: None,
         also_waits: Vec::new(),
+        queued_for_place: false,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,

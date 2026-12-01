@@ -1,18 +1,19 @@
 //! How many of the Jobs a Job started run at once, and who begins the next when a place frees.
-//! `docs/concepts/session/a-job-that-started-jobs.md`, *Places*.
+//! `docs/concepts/session/a-job-that-started-jobs.md`, *Places* and *The queue*.
 //!
 //! **Only a begun Job takes a place**: [`crate::job_map::takes_a_place`] is the one rule, so a node the map
 //! draws as running is a Job Fleet counts. A Job on its start card, one still waiting and one paused take
-//! none. **Fleet does not begin a Job whose waits all hold while every place below its starter is taken**:
-//! it stays queued, and is read again whenever a Job below the same starter moves, in the order the Jobs
-//! were started. The number is the starter's own where it set one with `change_places`, else the machine's
-//! `limits.startedJobsAtOnce`.
+//! none. **Fleet does not begin a Job while every place below its starter is taken**, whether it waits
+//! on other Jobs or on none: it stays queued, and is read again whenever a Job below the same starter moves,
+//! in the order the Jobs were started. The number is the starter's own where it set one with `change_places`,
+//! else the value its project or Kit sets, else the machine's `limits.startedJobsAtOnce`.
 
 use std::sync::Arc;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
-use ipc::{ChangePlaces, Event, JobMapChanged, PlacesChanged, SessionId};
+use core_model::{FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE};
+use ipc::{ChangePlaces, Event, JobMapChanged, ManifestId, PlacesChanged, SessionId};
 
 use crate::daemon::Fleet;
 use crate::job_map::takes_a_place;
@@ -22,9 +23,8 @@ const PLACES_UNPLACED: &str = "fleet.places_unplaced";
 const PLACES_NOT_YOURS: &str = "fleet.places_not_yours";
 const PLACES_RANGE: &str = "fleet.places_out_of_range";
 
-/// The fewest and the most places a Job may be given: the bounds of `limits.startedJobsAtOnce`.
-const FEWEST: u8 = 1;
-const MOST: u8 = 8;
+const FEWEST: u8 = FEWEST_JOBS_AT_ONCE;
+const MOST: u8 = MOST_JOBS_AT_ONCE;
 
 impl<H, V, W> Fleet<H, V, W>
 where
@@ -36,13 +36,31 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
-    /// How many Jobs run at once below `parent`: its own number, else the machine's.
+    /// How many Jobs run at once below `parent`: its own number, else the one its project or Kit sets, else the machine's.
     pub(crate) async fn places_of(&self, parent: &str) -> u8 {
         let own = self.store().lock().await.started_places(parent).ok().flatten();
-        own.unwrap_or_else(|| {
-            let shipped = self.machine_settings().now().get(config::settings::STARTED_JOBS_AT_ONCE);
-            u8::try_from(shipped).unwrap_or(FEWEST).clamp(FEWEST, MOST)
-        })
+        if let Some(own) = own {
+            return own;
+        }
+        if let Ok((_, hosting)) = self.session_and_hosting(parent).await {
+            if let Some(laid) = self.jobs_at_once_laid(hosting.project.as_deref(), &hosting.manifest_id).await {
+                return laid;
+            }
+        }
+        let shipped = self.machine_settings().now().get(config::settings::STARTED_JOBS_AT_ONCE);
+        u8::try_from(shipped).unwrap_or(FEWEST).clamp(FEWEST, MOST)
+    }
+
+    /// What the layers say of how many Jobs run at once for `project` and `repository`, the nearest winning: the
+    /// project's `values:`, Kit's `values.yml`, the machine's saved setting, then 2. `None` where they cannot be read.
+    async fn jobs_at_once_laid(&self, project: Option<&str>, repository: &str) -> Option<u8> {
+        let repository = ManifestId::carried(repository);
+        let resolved = match self.values_resolved(project, Some(&repository)).await {
+            Ok(resolved) => Ok(resolved),
+            Err(_) if project.is_some() => self.values_resolved(None, Some(&repository)).await,
+            Err(why) => Err(why),
+        };
+        resolved.ok().and_then(|resolved| resolved.jobs_at_once.value).map(|places| places.clamp(FEWEST, MOST))
     }
 
     /// The Job that started `child`, as its `started_by` row names it, followed to the Job that took its
@@ -94,14 +112,39 @@ where
                     ids.push(one.target);
                 }
             }
-            ids.into_iter().filter(|id| store.wait_of(id).ok().flatten().is_some_and(|one| one.started_at.is_none())).collect()
+            ids.into_iter()
+                .filter(|id| store.session(id).ok().flatten().is_some_and(|one| one.state == store::SessionState::Live))
+                .filter(|id| {
+                    store.wait_of(id).ok().flatten().is_some_and(|one| one.started_at.is_none()) || store.started_queued(id).ok().flatten().is_some()
+                })
+                .collect()
         };
         for id in queued {
             if !self.place_free_for(&id).await {
                 return;
             }
-            self.session_waits_judged(&id).await;
+            if self.store().lock().await.started_queued(&id).ok().flatten().is_some() {
+                self.place_begun(&id).await;
+            } else {
+                self.session_waits_judged(&id).await;
+            }
         }
+    }
+
+    /// A Job started with no wait that was queued for a place begins now, with the brief it was started with.
+    /// **Once**: the call that takes it off the queue begins it.
+    async fn place_begun(self: &Arc<Self>, id: &str) {
+        let brief = {
+            let mut store = self.store().lock().await;
+            let Some(brief) = store.started_queued(id).ok().flatten() else { return };
+            if !matches!(store.claim_started_queued(id), Ok(true)) {
+                return;
+            }
+            brief
+        };
+        let Some(starter) = self.started_by_of(id).await else { return };
+        self.agent_start_begun(&starter, id, &brief).await;
+        let _ = self.published_hosted(id).await;
     }
 
     /// `change_places`.

@@ -19,7 +19,7 @@ use adapter_traits::{AgentHarness, Delivery, Review, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key as _};
 use config::{kit_values_text, parse_kit_values, shipped_values, Layers, ResolvedValue, ResolvedValues};
-use core_model::{AgentStarts, AutoMerge, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, Component, Envelope, FieldValue, Layer, Level, Look, ManifestId as Repository, PrMode, ReviewMode, Reviews, ReviewsNamed, ScopeId, TrackerNamed, Ulid, Values, WalkReview, DeliverySetting};
 use ipc::{KitValuesSaved, LookSet, ManifestId, ReviewsSet, SaveKitValues, ValuesSet};
 use store::KeptValue;
 
@@ -65,6 +65,7 @@ pub(crate) fn values_set(values: &Values) -> Option<ValuesSet> {
             walks: values.reviews.walks.map(|mode| mode.as_wire().to_string()),
         }),
         agent_starts: values.agent_starts.map(|starts| starts.as_wire().to_string()),
+        jobs_at_once: values.jobs_at_once,
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
@@ -131,6 +132,7 @@ pub(crate) fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
             [layer_wire(resolved.reviews.plans.from), layer_wire(resolved.reviews.pull_requests.from), layer_wire(resolved.reviews.walks.from)],
         )),
         agent_starts: Some(word(&resolved.agent_starts, |starts| starts.as_wire().to_string())),
+        jobs_at_once: Some(word(&resolved.jobs_at_once, |places| places.to_string())),
         delivery: Some(word(&resolved.delivery, |delivery| delivery.as_wire().to_string())),
         autonomy: resolved
             .autonomy
@@ -244,6 +246,7 @@ impl Frozen {
                 reviews_wire(&self.reviews(), layer_wire(nearest), kinds.map(layer_wire))
             }),
             agent_starts: self.row(AGENT_STARTS).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
+            jobs_at_once: None,
             delivery: self.row(DELIVERY).map(|row| ipc::ResolvedValue { value: row.value.clone(), from: layer_wire(layer_read(&row.layer)), learned: false, inherited: None, inherited_from: None }),
             autonomy: core_model::rule::ActKind::ALL
                 .iter()
@@ -314,6 +317,12 @@ where
                 self.values_refused(format!("`{word}` is not an agent start: it is `at_once` or `ask_me`"))
             })?),
         };
+        let jobs_at_once = match written.jobs_at_once {
+            Some(places) if !(FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(&places) => {
+                return Err(self.values_refused(format!("{places} is not a number of Jobs to run at once: it is from {FEWEST_JOBS_AT_ONCE} to {MOST_JOBS_AT_ONCE}")));
+            }
+            places => places,
+        };
         let delivery = match written.delivery.as_deref().map(str::trim) {
             None => None,
             Some(word) => Some(DeliverySetting::from_wire(word).ok_or_else(|| {
@@ -342,6 +351,7 @@ where
             tracker,
             reviews,
             agent_starts,
+            jobs_at_once,
             delivery,
             pr_mode: written.pr_mode.map(|mode| mode.domain()),
             auto_merge,
@@ -422,6 +432,7 @@ where
             tracker: None,
             reviews: ReviewsNamed::default(),
             agent_starts: None,
+            jobs_at_once: now.chosen(keys::STARTED_JOBS_AT_ONCE).and_then(|places| u8::try_from(places).ok()).filter(|places| (FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(places)),
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),

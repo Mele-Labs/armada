@@ -994,6 +994,12 @@ export type SessionRecord = {
    */
   also_waits?: SessionWait[];
   /**
+   * A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
+   * the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
+   * never queued. Since 30 Nov 2026.
+   */
+  queued_for_place?: boolean;
+  /**
    * The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
    * `all_done` is refused while any is open.
    */

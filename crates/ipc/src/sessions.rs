@@ -1713,6 +1713,11 @@ pub struct SessionRecord {
     /// these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_waits: Vec<crate::session_waits::SessionWait>,
+    /// A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
+    /// the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
+    /// never queued. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub queued_for_place: bool,
     /// The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
     /// `all_done` is refused while any is open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -63,7 +63,8 @@ where
             let live = session.state == SessionState::Live;
             let held = store.hosting(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.start_held);
             let waits = store.wait_of(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.started_at.is_none());
-            children.push(Child { id, live, begun: live && !held && !waits });
+            let queued = store.started_queued(&id).map_err(|why| self.ledger_fault(why))?.is_some();
+            children.push(Child { id, live, begun: live && !held && !waits && !queued });
         }
         Ok(children)
     }

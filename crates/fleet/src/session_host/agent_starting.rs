@@ -203,12 +203,18 @@ where
             self.held_with(&new, &brief).await?;
         }
         let mut held = self.held_for_person(&me, made, words, false, group.as_deref()).await?;
-        // A brief held for the person, or for a wait, is not sent as a message, so the hand is read here.
-        if held_by_word || after.is_some() {
+        // A Job that would begin at once waits for a place instead where every one below the caller is taken.
+        let queued = after.is_none() && !held_by_word && !self.place_free_for(&new).await;
+        // A brief held for the person, for a wait or for a place, is not sent as a message, so the hand is read here.
+        if held_by_word || after.is_some() || queued {
             self.handing_begun(&me, &new, &brief);
         }
-        // Otherwise it begins now, the brief its first turn from the caller; where that is not sent, it is held.
-        if after.is_none() && !held_by_word {
+        if queued {
+            let at = self.now().as_str().to_string();
+            self.store().lock().await.keep_started_queued(&new, &brief, &at).map_err(|why| self.ledger_fault(why))?;
+            self.published_hosted(&new).await?;
+        } else if after.is_none() && !held_by_word {
+            // Otherwise it begins now, the brief its first turn from the caller; where that is not sent, it is held.
             held.held = !self.agent_start_begun(&me, &new, &brief).await;
         }
         // A Session that waits holds its first message until the condition is met, and then for the person.
@@ -260,7 +266,7 @@ where
 
     /// The brief of a Job an agent made, sent to it as the caller's word, which is how it begins at once. `false`
     /// where it could not be, and the Job is then held on its start card with the brief for the person.
-    async fn agent_start_begun(self: &Arc<Self>, caller: &str, id: &str, brief: &str) -> bool {
+    pub(super) async fn agent_start_begun(self: &Arc<Self>, caller: &str, id: &str, brief: &str) -> bool {
         let named = self.store().lock().await.session(caller).ok().flatten().and_then(|one| one.title);
         let title = named.unwrap_or_else(|| caller.to_string());
         let voice = ipc::SessionVoice::Session { id: caller.to_string(), title, mac: None };

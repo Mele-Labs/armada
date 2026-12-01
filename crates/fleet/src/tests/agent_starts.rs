@@ -112,6 +112,11 @@ impl Rig {
         std::fs::write(self.home.path().join("kit/values.yml"), text).expect("Kit's values");
     }
 
+    /// Kit's `values.yml` as `text` says from now on.
+    pub(super) fn kit_says(&self, text: &str) {
+        std::fs::write(self.home.path().join("kit/values.yml"), text).expect("Kit's values");
+    }
+
     pub(super) async fn record(&self, id: &SessionId) -> SessionRecord {
         Arc::clone(&self.fleet).get_session(id.clone()).await.expect("read").session
     }
@@ -609,15 +614,28 @@ async fn the_person_handing_a_group_starts_the_session_and_sends_the_brief() {
 }
 
 #[tokio::test]
-async fn the_parent_is_not_told_when_a_linked_session_needs_the_owner_but_still_hears_it_end_and_merge() {
+async fn the_parents_agent_is_told_once_of_each_question_a_linked_session_asks_and_no_row_is_written_for_it() {
     let rig = rig(None);
     let agent = rig.a_parent_with_a_plan().await;
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), handing(&rig, "g1")).await.expect("held");
     let child = held.session_id.as_str().to_string();
 
-    let question = WaitingInput { approves: false, id: "q1".into(), text: "Sort by name or by version?".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
-    rig.fleet.waiting_for(None, SetWaitingFor { items: vec![question], session_id: Some(held.session_id.clone()) }).await.expect("set");
-    // Ended is told after the need, so by the time its row stands the need has been seen and passed over.
+    let question = |id: &str, text: &str| WaitingInput { approves: false, id: id.into(), text: text.into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+    let ask = |items: Vec<WaitingInput>| SetWaitingFor { items, session_id: Some(held.session_id.clone()) };
+    rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?")])).await.expect("set");
+    eventually_told(&rig, "is waiting on the person", 1).await;
+
+    // The same item read again is not news, and a second one is.
+    rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?")])).await.expect("set again");
+    rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?"), question("q2", "Keep the old column?")])).await.expect("a second");
+    eventually_told(&rig, "is waiting on the person", 2).await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(rig.told("is waiting on the person"), 2, "once for each item");
+    assert_eq!(rig.told("Sort by name or by version?"), 1);
+    assert_eq!(rig.told("command_started_sessions"), 2, "it says how to answer");
+    assert_eq!(rig.told("Do not write to the person about it"), 2, "and that the person is not written to");
+
+    // Ended is told after the need, and no `linked` row stands for the need.
     let attached = SessionFact::Attached { attachment: ipc::AttachmentReport { kind: "pr".into(), target: "2412".into(), detail: Default::default() } };
     rig.report(&held.session_id, attached).await;
     rig.report(&held.session_id, SessionFact::Settled { attachment: ipc::AttachmentNamed { kind: "pr".into(), target: "2412".into() }, state: ipc::AttachmentState::Spent }).await;
@@ -626,8 +644,19 @@ async fn the_parent_is_not_told_when_a_linked_session_needs_the_owner_but_still_
     let rows = rig.linked_rows(&agent, 2).await;
     assert!(rows.contains(&(child.clone(), LinkedEvent::Merged)) && rows.contains(&(child.clone(), LinkedEvent::Done)), "{rows:?}");
     assert_eq!(rows.len(), 2, "no row for the need: {rows:?}");
-    assert_eq!(rig.told("needs the owner"), 0, "the parent's agent is not woken with it");
     assert_eq!((rig.told("ended"), rig.told("pull request #2412 merged")), (1, 1));
+    assert_eq!(rig.told("is waiting on the person"), 2, "an ended Job asks nothing");
+}
+
+/// The parent's agent has been sent `text` `count` times.
+async fn eventually_told(rig: &Rig, text: &str, count: usize) {
+    for _ in 0..500 {
+        if rig.told(text) >= count {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("the parent's agent was not sent {text:?} {count} times within five seconds: {}", rig.told(text));
 }
 
 #[tokio::test]

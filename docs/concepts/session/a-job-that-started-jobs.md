@@ -51,8 +51,18 @@ A wait that can no longer be met, because the Job waited on ended without what t
 ## Places
 
 At most N of the Jobs a Job started run at once below it.
-N is `limits.startedJobsAtOnce`, 2 as it ships, and a Job may set its own with `change_places`, which is the route Bridge's minus and plus call too.
-The person names the Job. A Job's agent names none and sets its own, and may not set another's.
+N is read from the nearest of these:
+
+| Layer | Where it is set |
+|---|---|
+| The Job's own | `change_places`, which a Job's agent calls for itself and the person calls for any Job, and which bridge's minus and plus call too |
+| The project's | the `jobs_at_once` key of its `values:` block |
+| Kit's | the same key in Kit's `values.yml` |
+| The machine's | `limits.startedJobsAtOnce` in settings.json, where it was saved |
+| Shipped | 2 |
+
+A number is from 1 to 8, and a file or a call naming another is refused.
+A Job's agent names no Job and sets its own, and may not set another's.
 `get_job_map` answers the number in force as `places`, and `job_map.changed` goes out when it changes.
 Lowering N stops nothing that runs, and raising it begins queued Jobs at once.
 
@@ -62,12 +72,15 @@ The map's Now band and Fleet count the same Jobs, because both read one rule.
 
 ## The queue
 
-A started Job whose waits all hold, and which no person holds on a start card, begins when a place is free below its starter.
-With none free it stays queued: the state is `queued`, its edges read `met`, and nothing runs.
+A started Job begins when a place is free below its starter, whether it waits on other Jobs or on none.
+With none free it stays queued: the state is `queued`, and nothing runs.
+A Job that waits has its edges read `met` while it queues.
+A Job that waits on none reads `queued_for_place` on its record and in `list_started_sessions`, and Fleet keeps the brief it begins with.
 When a Job below the same starter ends, merges or pauses, Fleet begins the queued Jobs in the order they were started, until the places are full.
 The Next band numbers its Jobs in that order, so the number says which one begins first.
-A Job started with no wait begins at once, or waits on its start card, whatever runs: the places hold the Jobs that wait.
+A parent may withdraw a queued Job as it may one on its start card, and it never begins.
 A Job held for the person is not queued for a place: it reaches its start card when its waits hold, and takes a place when the person presses Start.
+A start the person makes himself is not held by the places.
 
 ## Planned groups
 
@@ -78,13 +91,19 @@ This reads titles and nothing else, so a Job titled differently from its group, 
 
 ## What a parent is told, and finishing
 
-A parent cannot finish while a Job it started runs.
-`all_done` is refused 409 `fleet.lifecycles_in_flight` while a child is begun, naming it, and Fleet tells the parent when the last one reaches an end.
-A child on its start card, or waiting on another Job, holds nothing.
-A Job held for the person is his to start, and a Job waiting on another begins by itself later, so a parent that finishes first leaves it to start.
+**A parent cannot finish while any Job below it has not ended.**
+`all_done` and `finish_up` are refused 409 `fleet.lifecycles_in_flight`, naming each one, and Fleet tells the parent when the last has ended.
+That holds for a Job that is running, one on its start card, one waiting on other Jobs, one queued for a place and one paused.
+One Job below it holds nothing: a Job that waits on the parent's own end, since that comes only after the parent finishes.
+It is listed at End, and ending the parent neither ends it nor stops it starting.
 
 Fleet tells the parent, once each, when a child leaves its start card, ends or has a pull request merged, with a message that wakes it and a `linked` row in its thread.
-A child that needs the person is not told to the parent: that call stays on the child's own row, and a second voice in the parent's thread would contradict it.
+
+**It also tells the parent's agent, and no one else, each question or approval a child raises**, once for each item: the item the child's agent set with `waiting_for`, its question card, a permission, a question that lapsed, or a plan waiting on approval.
+The message names the child and the item, says to answer it with `command_started_sessions` using the act `answer` or `approve` if the parent's brief or plan already settles it, and otherwise to leave it, and says not to write to the person about it.
+**The item stays the child's own.** The person sees it on that Job's row, nothing is written to the parent's thread as a `linked` row, and nothing reaches him through the parent.
+The owner, 19 Oct 2026, stopped the earlier notice because the parent's replies piled up in its thread as messages to him.
+This word asks the parent not to write to him, and what it answers is the child's.
 
 Nothing is drawn in Bridge.
 The thread of a child that was ended this way reads *ended by its starter* where Fleet told it why.
