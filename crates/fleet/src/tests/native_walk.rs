@@ -709,3 +709,18 @@ fn the_routes_a_native_walk_speaks_keep_the_paths_methods_and_fields_older_build
         ipc::decode_body("a closed window", br#"{"session_id":"S1","url":"armada://walk/sidebar"}"#).expect("the close the app sends");
     assert_eq!(closed.url, "armada://walk/sidebar");
 }
+
+/// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.
+#[tokio::test]
+async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
+    let (rig, id) = walking().await;
+    let commit = build_of(&rig, &id, URL).await.expect("a build").commit;
+
+    let (commits, jobs) = rig.fleet.walk_builds_held().await;
+    assert!(commits.contains(&commit), "{commits:?}");
+    assert!(jobs.contains(&crate::walk_builds::key_of(id.as_str())), "{jobs:?}");
+
+    rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+    let (commits, _) = rig.fleet.walk_builds_held().await;
+    assert!(!commits.contains(&commit), "an ended walk holds nothing: {commits:?}");
+}
