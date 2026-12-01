@@ -317,10 +317,18 @@ function Band({
   after?: ReactNode;
   children: ReactNode;
 }) {
+  // Only the band's own word is in capitals: `NEXT · in order`, as native draws it.
+  const [word, note] =
+    head === undefined
+      ? name.split(" · ")
+      : [
+          head,
+        ];
   return (
     <section className="pk-map__band" aria-label={name}>
       <div className="pk-map__band-head">
-        <h3 className="pk-map__band-name">{head ?? name}</h3>
+        <h3 className="pk-map__band-name">{note === undefined ? word : `${word} ·`}</h3>
+        {note === undefined ? null : <span className="pk-map__band-note">{note}</span>}
         {after}
       </div>
       {children}

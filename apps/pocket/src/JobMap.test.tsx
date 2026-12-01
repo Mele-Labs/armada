@@ -161,7 +161,9 @@ describe("the places stepper in the Now band", () => {
       "own",
     );
     expect(button("Fewer at once")?.type).toBe("button");
-    expect(host.querySelector('section[aria-label="Now · 4 at a time"]')).not.toBeNull();
+    expect(
+      host.querySelector('section[aria-label="Now · 4 at a time"] .pk-map__band-head')?.textContent,
+    ).toBe("Now ·4 at a time");
   });
 
   it("stops at 1 and at 8 and sends nothing past them", async () => {
@@ -212,7 +214,9 @@ describe("the places stepper in the Now band", () => {
       },
       "family",
     );
-    expect(host.textContent).toContain("Now · 4 at a time");
+    expect(
+      host.querySelector('section[aria-label="Now · 4 at a time"] .pk-map__band-head')?.textContent,
+    ).toBe("Now ·4 at a time");
     expect(button("Fewer at once")).toBeNull();
     expect(button("More at once")).toBeNull();
     expect(host.querySelector('[role="status"]')).toBeNull();

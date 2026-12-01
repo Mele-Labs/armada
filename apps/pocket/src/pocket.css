@@ -2800,6 +2800,10 @@ button.pk-send__title {
   font-size: var(--text-2xs);
   line-height: var(--leading-2xs);
 }
+.pk-map__band-note {
+  color: var(--fg-muted);
+  font-weight: var(--weight-heading);
+}
 .pk-map__places {
   display: inline-flex;
   align-items: center;
