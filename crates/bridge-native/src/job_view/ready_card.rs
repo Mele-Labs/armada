@@ -630,14 +630,13 @@ impl JobView {
         // With no answer row under it, the last part keeps a gap above the card's foot.
         let bottom = if foot_row.is_none() { look.length(token::SPACE_4) } else { px(0.) };
         if !framed {
-            // Unfolded under its row, which already names it: no title of its own, and a well that reads as the row's inside.
+            // Unfolded under its row, which already names it: no title of its own, and the card's own surface, so it reads as
+            // the row's inside and not a card within the card.
             let body = div()
                 .id(SharedString::from(format!("ready:{key}")))
                 .relative()
                 .flex()
                 .flex_col()
-                .rounded(look.length(token::RADIUS_MD))
-                .bg(look.color(token::SURFACE_WELL))
                 .border_l(look.length(token::BORDER_WIDTH) * 2.)
                 .border_color(ink.opacity(0.45))
                 .children(pictures)
