@@ -87,7 +87,7 @@ flowchart TD
     adapters --> checks
     adapters --> ipc
     fleet --> cm
-    fleet --> subs["fleet-retro, fleet-logbook,<br/>fleet-system-map, fleet-lifecycles,<br/>fleet-autopilot"]
+    fleet --> subs["fleet-retro, fleet-logbook,<br/>fleet-system-map, fleet-lifecycles,<br/>fleet-autopilot, fleet-feature-library"]
     fleet --> ctx
     subs --> ctx["fleet-context"]
     ctx --> store

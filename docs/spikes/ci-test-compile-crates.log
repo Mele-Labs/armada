@@ -56,3 +56,52 @@ branch done 01:15:50 load={ 5.15 4.81 5.03 }
 base fleet lib crates/fleet/src/lib.rs wall=45s rss=4942888960 footprint=4651176544 rc=0 at=01:17:24
 base fleet lib crates/fleet/src/lib.rs wall=41s rss=4963237888 footprint=4671525472 rc=0 at=01:18:06
 all done 01:18:06 load={ 5.89 5.38 5.23 }
+# armada-b6yr.3 part 4, the feature library. branch = 0b7f51d4e5, base = ccc69d683a
+warm start 02:03:58 load={ 2.87 5.12 4.46 }
+warm build_script_build bin crates/store/build.rs wall=1s rss=142311424 footprint=49316656 rc=0 at=02:03:59
+warm build_script_build bin crates/fleet/build.rs wall=1s rss=142589952 footprint=48808728 rc=0 at=02:03:59
+warm build_script_build bin crates/ipc/build.rs wall=1s rss=143622144 footprint=47743768 rc=0 at=02:03:59
+warm adapter_traits lib crates/adapter-traits/src/lib.rs wall=1s rss=218185728 footprint=122798944 rc=0 at=02:03:59
+warm core_model lib crates/core-model/src/lib.rs wall=2s rss=259833856 footprint=166101904 rc=0 at=02:04:00
+warm verification lib crates/verification/src/lib.rs wall=1s rss=160120832 footprint=62784328 rc=0 at=02:04:00
+warm checks_runner lib crates/checks-runner/src/lib.rs wall=1s rss=237158400 footprint=119178104 rc=0 at=02:04:03
+warm store lib crates/store/src/lib.rs wall=8s rss=827015168 footprint=708855104 rc=0 at=02:04:07
+warm config lib crates/config/src/lib.rs wall=3s rss=430866432 footprint=310625336 rc=0 at=02:04:08
+warm ipc lib crates/ipc/src/lib.rs wall=28s rss=3369893888 footprint=3274116360 rc=0 at=02:04:27
+warm api lib crates/api/src/lib.rs wall=3s rss=724926464 footprint=534889840 rc=0 at=02:04:28
+warm fleet_context lib crates/fleet-context/src/lib.rs wall=1s rss=283623424 footprint=117752864 rc=0 at=02:04:29
+warm fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=1s rss=273252352 footprint=116589600 rc=0 at=02:04:29
+warm fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=1s rss=301383680 footprint=140199064 rc=0 at=02:04:29
+warm fleet_retro lib crates/fleet-retro/src/lib.rs wall=1s rss=304988160 footprint=135463992 rc=0 at=02:04:29
+warm fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=2s rss=424263680 footprint=257623192 rc=0 at=02:04:30
+warm fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=1s rss=361660416 footprint=188023912 rc=0 at=02:04:30
+warm fleet_feature_library lib crates/fleet-feature-library/src/lib.rs wall=1s rss=484491264 footprint=297764040 rc=0 at=02:04:31
+warm adapters lib crates/adapters/src/lib.rs wall=9s rss=1462894592 footprint=1247872968 rc=0 at=02:04:34
+warm fleet lib crates/fleet/src/lib.rs wall=34s rss=4766466048 footprint=4472885688 rc=0 at=02:05:06
+measure start 02:05:06 load={ 3.49 4.93 4.45 }
+branch store lib crates/store/src/lib.rs wall=5s rss=861503488 footprint=742311256 rc=0 at=02:05:13
+branch config lib crates/config/src/lib.rs wall=2s rss=434176000 footprint=314000440 rc=0 at=02:05:14
+branch ipc lib crates/ipc/src/lib.rs wall=22s rss=3370401792 footprint=3274640648 rc=0 at=02:05:31
+branch api lib crates/api/src/lib.rs wall=3s rss=721879040 footprint=536184152 rc=0 at=02:05:33
+branch fleet_context lib crates/fleet-context/src/lib.rs wall=0s rss=297943040 footprint=135103616 rc=0 at=02:05:33
+branch fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=1s rss=424132608 footprint=260506752 rc=0 at=02:05:34
+branch fleet_feature_library lib crates/fleet-feature-library/src/lib.rs wall=1s rss=479854592 footprint=296142000 rc=0 at=02:05:35
+branch fleet_feature_library lib crates/fleet-feature-library/src/lib.rs wall=2s rss=482213888 footprint=295486640 rc=0 at=02:05:37
+branch fleet lib crates/fleet/src/lib.rs wall=33s rss=4788273152 footprint=4494709200 rc=0 at=02:06:09
+branch fleet_feature_library lib crates/fleet-feature-library/src/lib.rs wall=1s rss=480116736 footprint=296404144 rc=0 at=02:06:11
+branch fleet_feature_library lib crates/fleet-feature-library/src/lib.rs wall=1s rss=480559104 footprint=293831856 rc=0 at=02:06:12
+branch fleet lib crates/fleet/src/lib.rs wall=33s rss=4803182592 footprint=4509618640 rc=0 at=02:06:45
+branch done 02:06:45 load={ 3.37 4.45 4.31 }
+warm-base ipc lib crates/ipc/src/lib.rs wall=7s rss=3071344640 footprint=2787282160 rc=0 at=02:06:52
+warm-base api lib crates/api/src/lib.rs wall=1s rss=554287104 footprint=365954344 rc=0 at=02:06:52
+warm-base fleet_context lib crates/fleet-context/src/lib.rs wall=0s rss=286392320 footprint=112673872 rc=0 at=02:06:52
+warm-base fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=273072128 footprint=111477840 rc=0 at=02:06:52
+warm-base fleet_retro lib crates/fleet-retro/src/lib.rs wall=0s rss=313769984 footprint=138003536 rc=0 at=02:06:52
+warm-base fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=304988160 footprint=135726160 rc=0 at=02:06:52
+warm-base adapters lib crates/adapters/src/lib.rs wall=2s rss=971390976 footprint=731694784 rc=0 at=02:06:53
+warm-base fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=1s rss=433700864 footprint=251397296 rc=0 at=02:06:53
+warm-base fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=1s rss=379420672 footprint=194348184 rc=0 at=02:06:53
+warm-base fleet lib crates/fleet/src/lib.rs wall=34s rss=4937220096 footprint=4644934216 rc=0 at=02:07:27
+base fleet lib crates/fleet/src/lib.rs wall=35s rss=4942921728 footprint=4650619464 rc=0 at=02:08:02
+base fleet lib crates/fleet/src/lib.rs wall=34s rss=4897587200 footprint=4605268504 rc=0 at=02:08:36
+all done 02:08:36 load={ 3.06 3.92 4.11 }
