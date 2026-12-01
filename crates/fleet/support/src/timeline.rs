@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ipc::{
     HubPullCi, HubQueue, HubPullRequest, MainCiState, MainStanding,
-    MergeLine, MergeLineHub, MergeLines, RunId, TimelineAsk, TimelineEvent,
+    MergeLine, MergeLineHub, MergeLines, TimelineAsk, TimelineEvent,
 };
 use testkit::FakeWorkProduct;
 
@@ -20,8 +20,7 @@ pub fn kept(home: &TempDir) -> (Arc<Fixture>, axum::Router) {
     let fleet = Arc::new(a_fleet(home, FakeWorkProduct::changed(&["src/log.rs"])));
     assert!(keep_timeline(Arc::clone(&fleet)).is_some(), "started once");
     assert!(keep_timeline(Arc::clone(&fleet)).is_none(), "and not twice");
-    let events = fleet.events();
-    let app = api::router(api::Served::sharing(Arc::clone(&fleet), RunId::carried("01RUN"), events));
+    let app = fleet_router::served(&fleet);
     (fleet, app)
 }
 

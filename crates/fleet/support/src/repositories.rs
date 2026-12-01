@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use ipc::{RunId, WireError};
+use ipc::WireError;
 use testkit::{FakeHarness, FakeWorkProduct};
 
 use fleet::daemon::Fleet;
@@ -367,11 +367,7 @@ pub fn a_fleet_reading(home: &TempDir, planted: &Arc<Planted>) -> Fixture {
 }
 
 pub fn served(fleet: &Arc<Fixture>) -> axum::Router {
-    api::router(api::Served::sharing(
-        Arc::clone(fleet),
-        RunId::carried("01RUN"),
-        fleet.events(),
-    ))
+    fleet_router::served(fleet)
 }
 
 pub fn body_of(path: &str) -> String {

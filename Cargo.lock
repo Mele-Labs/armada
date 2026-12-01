@@ -866,6 +866,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-router"
+version = "0.0.0"
+dependencies = [
+ "api",
+ "axum",
+ "fleet",
+ "ipc",
+]
+
+[[package]]
 name = "fleet-support"
 version = "0.0.0"
 dependencies = [
@@ -877,6 +887,7 @@ dependencies = [
  "config",
  "core-model",
  "fleet",
+ "fleet-router",
  "http-body-util",
  "ipc",
  "serde",

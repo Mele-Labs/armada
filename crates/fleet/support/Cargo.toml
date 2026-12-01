@@ -17,6 +17,8 @@ workspace = true
 
 [dependencies]
 fleet = { path = "..", features = ["test-support"] }
+# The router over a Fleet, which costs a compile of its own.
+fleet-router = { path = "../router" }
 adapter-traits = { path = "../../adapter-traits" }
 adapters = { path = "../../adapters" }
 api = { path = "../../api" }
