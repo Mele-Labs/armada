@@ -68,6 +68,10 @@ impl Fleet {
     pub fn autopilot_book(&self) -> &fleet_autopilot::AutopilotBook {
         &self.autopilot
     }
+    /// The feature library over the store, for the glue in `crate::feature_library`. `fleet_feature_library`.
+    pub fn feature_library(&self) -> &fleet_feature_library::Library {
+        &self.feature_library
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }

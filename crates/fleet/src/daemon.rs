@@ -57,6 +57,8 @@ pub struct Fleet {
     lifecycles: fleet_lifecycles::LifecycleBook,
     /// What the Autopilots keep, over the store. `fleet_autopilot`; the glue is `crate::autopilot`.
     autopilot: fleet_autopilot::AutopilotBook,
+    /// The feature library over the store. `fleet_feature_library`; the glue is `crate::feature_library`.
+    feature_library: fleet_feature_library::Library,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

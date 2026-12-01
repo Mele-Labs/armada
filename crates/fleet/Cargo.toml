@@ -56,6 +56,8 @@ fleet-logbook = { path = "../fleet-logbook" }
 fleet-lifecycles = { path = "../fleet-lifecycles" }
 # Autopilot: its caps, its three questions, the decisions it keeps and what it reads of the store. The glue is `crate::autopilot`.
 fleet-autopilot = { path = "../fleet-autopilot" }
+# A project's feature library over the store. The glue is `crate::feature_library`.
+fleet-feature-library = { path = "../fleet-feature-library" }
 # `fs` is the transcript sink's: a Drone's rows are appended to a file on a
 # task of their own, and a blocking write there would hold a runtime thread.
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }
