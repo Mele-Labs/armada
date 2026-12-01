@@ -101,7 +101,6 @@ impl Fleet {
     }
 
     /// Whether `commit`'s red in `manifest` stands with no Job on it.
-    // first-mate-handoff: a red main's item stops being due once this is false; nothing asks it yet.
     pub async fn red_is_standing(&self, manifest: &str, commit: &str) -> bool {
         self.red_still(manifest, commit).await.is_some()
     }

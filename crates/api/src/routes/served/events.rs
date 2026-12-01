@@ -214,6 +214,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // Fleet raised, answered or closed one of its own asks in To review.
+    Route {
+        operation: "fleet_asks.changed",
+        method: "GET",
+        path: "/events",
+    },
     // A background act failed after its reply.
     Route {
         operation: "act.failed",

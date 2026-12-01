@@ -268,9 +268,8 @@ The lifeboat is untouched.
 
 A project's `values.review_on_new_pr` is a list of review tool ids, and it is the project's alone: a Kit file that names it is refused with `fleet.project_values_refused`.
 No list means nothing happens.
-When Fleet sees an open pull request in a project's repository that it has not seen before, from any author and draft or not, `crates/fleet/src/due_asks.rs` decides to ask `Run <tools> on #N?` with Run and Not now, under the id `review:<manifest>:<number>`.
-Nothing asks it now; it moves to Needs you with the first mate.
-Run starts one review run per tool through `start_review_run`, and Not now dismisses the pull request for good.
+When Fleet sees an open pull request in a project's repository that it has not seen before, from any author and draft or not, it asks `New pull request #N` with Run review and Not now, under the id `review:<manifest>:<number>`, as a row of To review's `fleet`: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
+Run review starts one review run per tool through `start_review_run`, and Not now puts the row away for good.
 A tool is offered only when the repository defines it as a review tool, and the item is withdrawn when the pull request closes.
 The first look at a repository records what is open and offers none of it, so turning the setting on does not offer the backlog.
 Fleet keeps the numbers it has seen in the store table `review_offered`, so a restart offers nothing twice.

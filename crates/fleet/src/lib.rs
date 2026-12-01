@@ -250,6 +250,7 @@ pub mod notes_left;
 mod warning;
 /// A red main, a short disk and a new pull request, found due and not yet asked.
 pub mod due_asks;
+pub mod fleet_asks;
 /// What a Job may do to the Jobs it started, decided on values.
 pub mod started_jobs;
 pub mod noticing;

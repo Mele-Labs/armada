@@ -64,6 +64,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `rule_act` | questions | skip |
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
+/// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -99,6 +100,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
         WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
         WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
+        WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
     }
 }
 
@@ -146,7 +148,7 @@ fn restart_of(command: &str) -> Option<(&'static str, BuildSource, bool)> {
 /// Whether words go as an answer besides the choices. Fleet refuses them on a slot call and a page's ask has
 /// no use for them.
 fn takes_words(source: WaitingSource) -> bool {
-    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
+    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld | WaitingSource::FleetAsk)
 }
 
 /// What pressing the item does. **An agent's item that asks nothing and runs nothing is something he does**, so

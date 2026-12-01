@@ -118,6 +118,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => OwedKind::Needs,
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => OwedKind::Needs,
     }
 }

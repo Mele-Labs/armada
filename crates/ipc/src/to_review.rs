@@ -18,6 +18,56 @@ pub struct ToReview {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     pub groups: Vec<ToReviewGroup>,
+    /// What Fleet asks itself, of a repository and in no Job's list, oldest first. In no group, since no Job holds
+    /// it. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fleet: Vec<FleetAsk>,
+}
+
+/// One thing Fleet asks him itself, belonging to no Job. Answered with `answer_fleet_ask`, the row's id and a choice.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetAsk {
+    pub kind: FleetAskKind,
+    /// Its id, text, since and options, drawn as a Job's question row is. `source` is `fleet_ask`, `act` an `answer`
+    /// with the choices and no words, and `dismiss` `none`: a choice puts it away.
+    pub row: NeedsYouRow,
+    /// What Fleet read, one or two sentences.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub why: String,
+    /// The repository it is about, by Manifest id.
+    pub manifest: String,
+    /// The project asked, else the first that holds the repository. Absent where none does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+}
+
+/// What Fleet asks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FleetAskKind {
+    /// Main is red and no Job is on it: `Start a fix`.
+    RedMain,
+    /// The disk is under the hold, so no new Job starts: `Drop them` where a pass has folders to drop, and `Leave them`.
+    ShortDisk,
+    /// A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`.
+    NewPullRequest,
+}
+
+/// `answer_fleet_ask`: his pick on one of Fleet's asks.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AnswerFleetAsk {
+    /// The row's id.
+    pub id: String,
+    /// An index into the row's options.
+    pub choice: u32,
+}
+
+/// What a pick did.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetAskAnswered {
+    /// The Job a pick started: `Start a fix`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started: Option<SessionId>,
 }
 
 /// One heading and its items, each in the order its Job set with `order_waiting`, then oldest first.

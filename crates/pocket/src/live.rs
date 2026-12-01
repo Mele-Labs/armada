@@ -8,7 +8,8 @@ use serde::Serialize;
 
 #[derive(Debug, Serialize)]
 pub struct Change {
-    /// `session`, `queued`, or `resync` when the phone should read its lists again.
+    /// `session`, `queued`, `to_review` when Fleet's own asks changed, or `resync` when the phone should read its lists
+    /// again.
     pub change: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub session_id: Option<String>,
@@ -25,6 +26,8 @@ pub fn change(text: &str) -> Option<Change> {
                 session_id: Some(record.id.as_str().to_string()),
             }),
             Event::QueuedChanged(_) => Some(Change { change: "queued", session_id: None }),
+            // Fleet's own asks are in To review and in no Job, so the phone reads its lists again.
+            Event::FleetAsksChanged => Some(Change { change: "to_review", session_id: None }),
             _ => None,
         },
     }

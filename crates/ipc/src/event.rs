@@ -284,6 +284,10 @@ pub enum Event {
     // A rule or a lifecycle a Job kept for every Job was begun, approved or dismissed in a repository, with the repository alone.
     #[serde(rename = "keep_drafts.changed")]
     KeepDraftsChanged(KeepDraftsChanged),
+    // Fleet raised, settled or closed one of its own asks: a client that draws To review reads `list_to_review` again.
+    // `docs/practices/protocol/fleet-asks-in-to-review.md`.
+    #[serde(rename = "fleet_asks.changed")]
+    FleetAsksChanged,
     // One entry Fleet just kept for the timeline. Since 23.82.
     #[serde(rename = "timeline.appended")]
     TimelineAppended(TimelineAppended),

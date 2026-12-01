@@ -1,0 +1,22 @@
+[operations.answer_fleet_ask]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Pick one of the choices on something Fleet asks the person itself, in To review and in no Job"
+notes = """
+`POST /sessions/fleet_asks/answer`, body `AnswerFleetAsk` `{ id, choice }`: the row's id, as `list_to_review` answers it in `fleet`, and an index into the row's options. Answered 200 with `FleetAskAnswered` `{ started? }`.
+
+**Fleet carries the pick out, then puts the row away.** Each kind keeps the press it had:
+
+| Kind | Id | Choices |
+| --- | --- | --- |
+| `red_main` | `red:<manifest>:<commit>` | `Start a fix` (0) starts a Job titled Fix main on that red at once, with no plan step, and claims the red for it. `started` is its id |
+| `short_disk` | `disk:<manifest>` | `Drop them` (0) drops the first three build folders a reclaim pass would drop now, as the pass would; `Leave them` (1) drops nothing. A disk with nothing a pass would drop offers `Leave them` alone |
+| `new_pull_request` | `review:<manifest>:<number>` | `Run review` (0) starts one review run on the pull request for each review tool its project names that the repository defines; `Not now` (1) starts none |
+
+**A pick that could not be carried out leaves the row standing** and is a 409 `fleet.fleet_ask_not_done` whose message says why: main is no longer red there or a Job is on it, no build folder was free to drop, or no review tool is named or defined any more. A row that does not stand, or was answered already, is a 409 `fleet.fleet_ask_unheld`. A choice past the row's options is a 422 `fleet.fleet_ask_not_offered`. Every pick that is carried out sends `fleet_asks.changed`.
+
+**When each row stands.** A red is raised when main's CI goes red, or back to red, on a commit no Job is on and nobody held, once a commit, and closes once it is green or a Job is on it. A disk is raised when a look at a served repository's volume finds it under the hold floor, once while it is short: an answered one stays put away until a look finds it back over the hold, and the next shortage is asked again. A pull request is raised once, when a look at the repository's open pull requests first finds it and its project names review tools; it closes when it is no longer open. **A restart asks nothing again**: what was raised and settled is kept.
+
+`agent_access` is `No`: the choice is the person's. The phone reaches it through the Phone Gateway's `/api/sessions/fleet_asks/answer`; a row of a repository in a project he does not share is answered as one that does not stand.
+"""

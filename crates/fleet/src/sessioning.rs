@@ -1084,6 +1084,10 @@ impl Sessions for Fleet {
         self.to_review_listed(project).await
     }
 
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        self.fleet_ask_answered(said).await
+    }
+
     async fn all_done(
         &self,
         caller: Option<api::Caller>,

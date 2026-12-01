@@ -17,7 +17,7 @@ Bridge's half is `classic-final:packages/protocol/src/health.ts`, written by han
 | `DiskHealth.last_pass?` | Fleet writes, Bridge reads | A `ReclaimPass` `{ at, freed_bytes }` for the last pass since Fleet started that dropped anything: `at` RFC 3339, `freed_bytes` what the volume gained over the pass. Absent where none has |
 | `DiskHealth.next_to_drop?` | Fleet writes, Bridge reads | Build folder paths in the order the next pass would drop them, at most ten. Set by the last look, and absent when that look ended over the reclaim floor, since nothing would be dropped |
 
-**Of the first served repository only.** Every served repository is looked at, and `crates/fleet/src/due_asks.rs` decides when a short one is asked; nothing asks it now, and it moves to Needs you with the first mate.
+**Of the first served repository only.** Every served repository is looked at, and a short one is asked as a row of To review's `fleet`: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
 The wire carries the first's volume, the one admission reads.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

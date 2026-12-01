@@ -967,7 +967,11 @@ impl Sessions for FakeDaemon {
     }
 
     async fn list_to_review(&self, project: Option<String>) -> Result<ipc::ToReview, Refusal> {
-        Ok(ipc::ToReview { project, groups: Vec::new() })
+        Ok(ipc::ToReview { project, groups: Vec::new(), fleet: Vec::new() })
+    }
+
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, _said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        Ok(ipc::FleetAskAnswered::default())
     }
 
     async fn all_done(

@@ -446,7 +446,13 @@ export type WaitingSource =
    * account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
    * 30 Nov 2026.
    */
-  | "account_sign_in";
+  | "account_sign_in"
+  /**
+   * Fleet asks itself, of a repository and in no Job's list: a red main nobody is on, a short disk, a new pull
+   * request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
+   * Since 1 Dec 2026.
+   */
+  | "fleet_ask";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,

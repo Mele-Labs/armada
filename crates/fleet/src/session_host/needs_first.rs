@@ -68,7 +68,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => Band::Blocks,
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => Band::Blocks,
     }
 }
 

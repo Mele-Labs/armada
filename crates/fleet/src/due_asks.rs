@@ -1,7 +1,6 @@
-//! Three things Fleet finds due for the person, decided here and asked nowhere yet: a red main nobody is on, a disk under
-//! the hold floor, and a new pull request his project names review tools for. The Operator put each on its page as a card,
-//! and that went with it on 1 Dec 2026. Each moves to Needs you next, beside the press that answers it
-//! (`first-mate-handoff` marks each place). `.armada/documents/first-mate.html`, *What goes first*.
+//! Three things Fleet finds due for the person: a red main nobody is on, a disk under the hold floor, and a new pull
+//! request his project names review tools for, each with the press that answers it. [`crate::fleet_asks`] asks each in
+//! To review. `.armada/documents/first-mate.html`, *What goes first*.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

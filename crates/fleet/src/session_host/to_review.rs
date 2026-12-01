@@ -5,6 +5,8 @@
 //! here is a row there. This adds the Job, its sub project and features, the kind, and the operation that answers it.
 //!
 //! **An item's body is one part of its artifact**, read once per Job that names one.
+//!
+//! **What Fleet asks itself is beside the groups**, in `fleet`, since no Job holds it: [`crate::fleet_asks`].
 
 use api::Refusal;
 use ipc::{
@@ -93,7 +95,8 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => match section {
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => match section {
             Section::Questions | Section::ToReview => Kind::Question,
             Section::ToDo => Kind::ToDo,
             Section::Walks => Kind::Walk,
@@ -145,7 +148,8 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => Answer::AnswerWaiting,
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => Answer::AnswerWaiting,
     }
 }
 
@@ -220,7 +224,7 @@ pub fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, subs: &[Kept
             _ => groups.push((place, ToReviewGroup { head, items: vec![item] })),
         }
     }
-    ToReview { project, groups: groups.into_iter().map(|(_, group)| group).collect() }
+    ToReview { project, groups: groups.into_iter().map(|(_, group)| group).collect(), fleet: Vec::new() }
 }
 
 impl crate::daemon::Fleet {
@@ -261,7 +265,8 @@ impl crate::daemon::Fleet {
             jobs.push(JobWaiting { id: record.id, title: record.title, features: record.features, waiting: record.waiting_for, projects, cards, artifacts });
         }
         let subs = self.store().lock().await.sub_projects(project.as_deref(), false).map_err(|why| self.ledger_fault(why))?;
-        Ok(to_review_of(project, jobs, &subs))
+        let fleet = self.fleet_asks_listed(project.as_deref()).await?;
+        Ok(ToReview { fleet, ..to_review_of(project, jobs, &subs) })
     }
 
     /// The Job's Ready to try cards still open, past those he dismissed the row for.
