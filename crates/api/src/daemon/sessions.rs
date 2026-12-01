@@ -628,6 +628,11 @@ pub trait Sessions: Send + Sync + 'static {
     /// row of its Job's Needs you with the operation that answers it.
     fn list_to_review(&self, project: Option<String>) -> impl Future<Output = Result<ipc::ToReview, Refusal>> + Send;
 
+    /// `answer_fleet_ask` — his pick on one of To review's `fleet` rows, carried out by Fleet. [`Refusal::IllegalMove`]
+    /// for a row that does not stand or a pick that could not be carried out, [`Refusal::Unacceptable`] for a choice it
+    /// does not offer.
+    fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> impl Future<Output = Result<ipc::FleetAskAnswered, Refusal>> + Send;
+
     /// `all_done` — the agent says it has nothing left to work on. `caller` places a hosted session as
     /// `waiting_for`'s does. Answers with the row. [`Refusal::Unacceptable`] for a call that places no session.
     fn all_done(

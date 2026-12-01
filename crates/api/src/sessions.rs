@@ -650,6 +650,19 @@ pub(crate) async fn list_to_review<D: Sessions>(State(served): State<Served<D>>,
     }
 }
 
+/// His pick on one of Fleet's own asks in To review. 200 with what it did; 409 for a row that does not stand or a pick
+/// that could not be carried out, 422 for a choice it does not offer.
+pub(crate) async fn answer_fleet_ask<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let said: ipc::AnswerFleetAsk = match ipc::decode_body("a pick on one of Fleet's asks", &body) {
+        Ok(said) => said,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().answer_fleet_ask(said).await {
+        Ok(done) => answer(StatusCode::OK, &done, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The agent says it has nothing left to work on. 200 with the row, or a [`Receipt`] through the door; 422 for a call that places no
 /// session. **The session is placed by the connection**, as `waiting_for`'s is.
 pub(crate) async fn all_done<D: Sessions>(

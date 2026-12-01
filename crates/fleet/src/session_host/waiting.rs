@@ -1523,6 +1523,8 @@ impl Fleet {
                 SESSION_WAITING_EMPTY,
                 "a Ready to try card is answered from its own card",
             )),
+            // No Job's list holds one: it is answered with `answer_fleet_ask`.
+            WaitingSource::FleetAsk => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an ask of Fleet's own is answered in To review")),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
                 Some(choice) => self.browser_ask_settled(&id, &item.id, Some(choice)).await,

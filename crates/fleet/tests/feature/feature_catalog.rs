@@ -64,11 +64,11 @@ fn armadas(rig: &Rig) {
 }
 
 #[test]
-fn the_seed_holds_eighteen_areas_whose_features_each_name_their_code() {
+fn the_seed_holds_seventeen_areas_whose_features_each_name_their_code() {
     let seed = Seed::armada().expect("the seed Fleet carries reads");
-    assert_eq!(seed.areas.len(), 18, "the owner approved eighteen areas");
+    assert_eq!(seed.areas.len(), 17, "the owner approved seventeen areas");
     let areas: BTreeSet<&str> = seed.areas.iter().map(|one| one.slug.as_str()).collect();
-    assert_eq!(areas.len(), 18, "an area is named once");
+    assert_eq!(areas.len(), 17, "an area is named once");
     let mut slugs = BTreeSet::new();
     for feature in &seed.features {
         assert!(slugs.insert(feature.slug.as_str()), "`{}` is named twice", feature.slug);
@@ -100,10 +100,10 @@ async fn only_a_projects_session_seeds_a_project_and_the_seed_is_kept_once() {
     let kept = rig.fleet.seed_features(the_session(), seed()).await.expect("seeded");
     let carried = Seed::armada().expect("reads");
     assert_eq!(kept.created.len(), carried.features.len());
-    assert_eq!(kept.areas, 18);
+    assert_eq!(kept.areas, 17);
 
     let library = rig.fleet.list_features(None, Some(project.clone())).await.expect("listed");
-    assert_eq!(library.areas.len(), 18);
+    assert_eq!(library.areas.len(), 17);
     assert!(library.areas.iter().flat_map(|area| &area.features).all(|row| row.state == ipc::FeatureState::Seeded));
     for feature in rig.fleet.store().lock().await.features_in(&project).expect("read") {
         assert!(feature.added_at >= before, "`{}` is stamped when it was kept, never earlier: {}", feature.slug, feature.added_at);

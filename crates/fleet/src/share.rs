@@ -147,6 +147,7 @@ impl Fleet {
             | Event::GraphsChanged(_)
             | Event::JobLifecyclesChanged(_)
             | Event::KeepDraftsChanged(_)
+            | Event::FleetAsksChanged
             | Event::TimelineAppended(_)
             | Event::LibrarianStep(_)
             | Event::NoteClaimed(_)
@@ -211,6 +212,8 @@ impl Fleet {
             Event::SessionChanged(record) => self.job_for_phone(record.id.as_str()).await,
             // Only acts waiting for another Mac, which holds nothing but what it shared.
             Event::QueuedChanged(_) => true,
+            // Names no Job: the phone reads To review again, which is cut to what it sees.
+            Event::FleetAsksChanged => true,
             _ => false,
         };
         seen.then_some(event)

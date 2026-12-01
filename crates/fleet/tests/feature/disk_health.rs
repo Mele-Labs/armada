@@ -1,13 +1,15 @@
 //! What Fleet says of a short disk: `get_health` carries the floors and the free bytes, and a look that ends under the
-//! hold floor is due for the person, which a look over the floor is not. Nothing asks it yet: it moves to Needs you with
-//! the first mate (`fleet::due_asks`).
+//! hold floor is due for the person, which a look over the floor is not. It is asked as Fleet's own row of To review
+//! (`fleet::fleet_asks`).
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use api::Sessions;
 use fleet_support::session_host::{rig_fitted, rig_placing, Rig};
+use ipc::{AnswerFleetAsk, FleetAsk, FleetAskKind, NeedsYouAct};
 use fleet::headroom::{Bytes, InUse, Machine, Reading};
 use fleet::sweeping::{Looked, Seen};
 
@@ -134,4 +136,42 @@ async fn a_drop_removes_build_output_the_way_a_pass_would() {
 
     assert!(!target.join("debug/incremental").exists(), "the drop takes the caches a pass would");
     assert!(target.join("debug/deps").exists(), "and nothing a pass would not");
+}
+
+/// Fleet's own asks in To review.
+async fn asked(rig: &Rig) -> Vec<FleetAsk> {
+    rig.fleet.list_to_review(None).await.expect("listed").fleet
+}
+
+fn labels(ask: &FleetAsk) -> Vec<&str> {
+    match &ask.row.act {
+        NeedsYouAct::Answer { options, other: false } => options.iter().map(|one| one.label.as_str()).collect(),
+        other => panic!("a row with choices and no words: {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_short_disk_is_a_row_of_to_review_whose_drop_them_drops_and_that_is_asked_again_only_after_it_was_over_the_hold() {
+    let rig = rig_placing(None);
+    let target = a_build_folder(&rig, "idle");
+    let short = looked(&rig, 1, &[".armada/worktrees/idle/target"]);
+    rig.fleet.disk_looked(&short).await;
+    rig.fleet.disk_looked(&short).await;
+
+    let listed = asked(&rig).await;
+    assert_eq!(listed.len(), 1, "asked once while short");
+    let ask = &listed[0];
+    assert_eq!((ask.kind, ask.row.text.as_str(), ask.manifest.as_str()), (FleetAskKind::ShortDisk, "The disk is short", rig.manifest.as_str()));
+    assert_eq!(labels(ask), ["Drop them", "Leave them"]);
+    assert!(ask.why.starts_with("Disk has 1 GB free"), "{}", ask.why);
+
+    rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await.expect("pressed");
+    assert!(!target.join("debug/incremental").exists(), "Drop them drops what a pass would");
+    assert!(asked(&rig).await.is_empty(), "his pick puts it away");
+
+    rig.fleet.disk_looked(&short).await;
+    assert!(asked(&rig).await.is_empty(), "the same shortage is not asked again");
+    rig.fleet.disk_looked(&looked(&rig, hold_gib(&rig) + 1, &[])).await;
+    rig.fleet.disk_looked(&short).await;
+    assert_eq!(asked(&rig).await.len(), 1, "a new shortage is");
 }

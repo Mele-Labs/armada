@@ -29,6 +29,8 @@ Within a group, items stand by `order`, the place `order_waiting` gave them in t
 A `goal_met` item is the orchestrator's Goal met? card, answered with `answer_waiting`.
 **One seam.** A clash is the `job_conflict` item today; the kind and answer rules in `crates/fleet/src/session_host/to_review.rs` match every source with no fallback, so a source added for a clash does not build until it is placed.
 
+**Fleet's own asks** are beside the groups, in `fleet`, since no Job holds them: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
+
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** No new event: the list is read, not pushed, so a client that draws it reads it again on `session.changed`.
 Nothing here adds to what the WebSocket sink carries, so the unbounded sink is no better and no worse.

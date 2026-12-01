@@ -411,6 +411,9 @@ mod uat_rounds;
 pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
 mod uat_asks;
 pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
+/// What Fleet asks the person itself, in no Job's list.
+mod fleet_asks;
+pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
 pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};

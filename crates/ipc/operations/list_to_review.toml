@@ -4,7 +4,7 @@ transport = "HTTP"
 agent_access = "No"
 description = "List everything waiting on the person across a project's Jobs, or every project's, grouped by sub project, then feature, each with the operation that answers it in place"
 notes = """
-`GET /sessions/to_review?project=`. Answers 200 with `ToReview` `{ project?, groups[] }`. **It replaces Needs you as the place he looks**: one list across Jobs, so he answers each thing with no Job to open. Read off this Mac's live Jobs, with no forge call and no model.
+`GET /sessions/to_review?project=`. Answers 200 with `ToReview` `{ project?, groups[], fleet[] }`. **It replaces Needs you as the place he looks**: one list across Jobs, so he answers each thing with no Job to open. Read off this Mac's live Jobs, with no forge call and no model.
 
 **`project` is optional.** Named, the list holds the Jobs filed in that project, as `list_features` files them: the project the Job was started for, else those holding its repository. Left out, every live Job is listed, a Job in no project among them. A project with nothing waiting answers no groups.
 
@@ -19,4 +19,6 @@ notes = """
 `agent_access` is `No`: the list is the person's.
 
 **`form`** (since 28 Nov 2026) is the item's body, an `ItemForm` `{ artifact, part }`: one `ArtifactPart` of one of the Job's artifacts, as `get_job_artifacts` reads it, and the artifact's id, which `answer_part` names. **The artifact** is the one the item's `WaitingItem.artifact` names, else the one its own id names (`sketch:<title>`, or a page's path after `document:`), else the one holding a part of that id. **The part** is the first that asks and is open, else the first drawing, page, table or buttons part. Words and a prototype are never a form, so an artifact of only those leaves `form` out, and so does an item that names no artifact. The Job's artifacts are read once per Job with an item that may name one.
+
+**`fleet`** (since 1 Dec 2026) is what Fleet asks the person itself, of a repository and in no Job, oldest first and in no group: a red main nobody is on, a disk under the hold, a new pull request whose project names review tools. Each is a `FleetAsk` `{ kind, row, why?, manifest, project? }`. `kind` is `red_main`, `short_disk` or `new_pull_request`. `row` is a `NeedsYouRow` drawn as a Job's question row is: `source` `fleet_ask`, `text` `Main is red`, `The disk is short` or `New pull request #<number>`, an `answer` act with the choices and no words, and `dismiss` `none`. `why` is what Fleet read, such as `Disk has 12 GB free, under the 20 GB hold. No new Jobs start.` `project` is the project asked, else the first that holds the repository. **With `project`, only the rows of repositories it holds are listed.** A row is answered with `answer_fleet_ask`, which says what each choice does, and the list is read again on `fleet_asks.changed`. Left out where there are none.
 """

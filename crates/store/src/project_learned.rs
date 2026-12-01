@@ -32,6 +32,18 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
+    /// Every note whose key starts with `prefix`, as `(project, key, word)`, by project then key.
+    pub fn project_learned_under(&self, prefix: &str) -> Result<Vec<(String, String, String)>, WriteError> {
+        let doing = "reading what projects learned";
+        let mut statement = self
+            .conn
+            .prepare("SELECT project, key, word FROM project_learned WHERE substr(key, 1, length(?1)) = ?1 ORDER BY project, key")
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement.query_map(params![prefix], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?))).map_err(fault(doing)).map_err(WriteError::Database)?;
+        rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
     /// Drop the note for `key` of `project`. A key with no note is left as it was.
     pub fn clear_project_learned(&mut self, project: &str, key: &str) -> Result<(), WriteError> {
         self.conn

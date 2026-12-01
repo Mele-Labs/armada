@@ -1,12 +1,13 @@
 //! A pull request Fleet has not seen, in a repository whose project names review tools: **due once, naming the tools the
-//! repository defines**, and a press starts a review run for each. Nothing asks it yet: it moves to Needs you with the
-//! first mate (`fleet::due_asks`). `docs/practices/protocol/projects.md`, *Review on a new pull request*.
+//! repository defines**, and a press starts a review run for each. It is asked as Fleet's own row of To review
+//! (`fleet::fleet_asks`). `docs/practices/protocol/projects.md`, *Review on a new pull request*.
 
 use std::path::Path;
 use std::time::Duration;
 
 use adapter_traits::{FromOutside, OpenPull, PullRequestFacts, PullRequestStanding};
-use api::PullRequestPanel;
+use api::{PullRequestPanel, Sessions};
+use ipc::{AnswerFleetAsk, FleetAskKind, NeedsYouAct};
 
 use crate::pull_request_panel::a_page;
 use crate::review_runs::HEAD;
@@ -82,10 +83,8 @@ async fn a_look_keeps_every_number_seen() {
     assert!(due(&rig, &[7, 8]).await.is_empty(), "the look kept 8 seen");
 }
 
-#[tokio::test]
-async fn a_press_starts_one_review_run_for_each_tool() {
-    let rig = rig_naming("security, style", &["security", "style"]).await;
-    // What the forge says of pull request 8, so a run can start on it.
+/// What the forge says of pull request 8, so a run can start on it.
+fn pull_eight_answers(rig: &Rig) {
     rig.fleet.fake_vcs().now_pull_request(Some(PullRequestFacts {
         merge_state: adapter_traits::MergeState::Unknown,
         standing: PullRequestStanding::Open,
@@ -99,6 +98,12 @@ async fn a_press_starts_one_review_run_for_each_tool() {
     }));
     rig.fleet.fake_vcs().now_pull_request_page(Some(a_page()));
     rig.fleet.fake_vcs().reading_pull_requests_at(HEAD);
+}
+
+#[tokio::test]
+async fn a_press_starts_one_review_run_for_each_tool() {
+    let rig = rig_naming("security, style", &["security", "style"]).await;
+    pull_eight_answers(&rig);
 
     rig.fleet.review_run_pressed(rig.manifest.as_str(), 8).await.expect("pressed");
 
@@ -125,4 +130,27 @@ async fn only_tools_the_repository_defines_are_due() {
     let none = rig_naming("ghost", &["security"]).await;
     due(&none, &[7]).await;
     assert!(due(&none, &[7, 8]).await.is_empty(), "a tool nobody defined is not due");
+}
+
+#[tokio::test]
+async fn a_new_pull_request_is_a_row_of_to_review_whose_run_review_starts_the_runs_and_puts_it_away() {
+    let rig = rig_naming("security, style", &["security", "style"]).await;
+    look(&rig, &[7]).await;
+    look(&rig, &[7, 8]).await;
+    look(&rig, &[7, 8]).await;
+
+    let listed = rig.fleet.list_to_review(None).await.expect("listed").fleet;
+    assert_eq!(listed.len(), 1, "asked once, and not of what was open at the first look");
+    let ask = &listed[0];
+    assert_eq!((ask.kind, ask.row.text.as_str(), ask.project.as_deref()), (FleetAskKind::NewPullRequest, "New pull request #8", Some("mine")));
+    assert_eq!(ask.why, "Run review starts security, style on it.");
+    let NeedsYouAct::Answer { options, other: false } = &ask.row.act else { panic!("a row with choices: {:?}", ask.row.act) };
+    assert_eq!(options.iter().map(|one| one.label.as_str()).collect::<Vec<_>>(), ["Run review", "Not now"]);
+
+    pull_eight_answers(&rig);
+    rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await.expect("pressed");
+    assert_eq!(rig.fleet.get_review_runs(rig.manifest.clone(), 8).await.expect("read").runs.len(), 2, "a run for each tool");
+    assert!(rig.fleet.list_to_review(None).await.expect("listed").fleet.is_empty(), "his pick puts it away");
+    let again = rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await;
+    assert!(again.is_err(), "a second pick finds nothing standing");
 }

@@ -12,7 +12,37 @@ export type ToReview = {
   /** The project asked, by id. Absent where every project's Jobs are listed, and the Jobs in no project with them. */
   project?: string;
   groups: ToReviewGroup[];
+  /**
+   * What Fleet asks itself, of a repository and in no Job's list, oldest first. In no group, since no Job holds
+   * it. Since 1 Dec 2026.
+   */
+  fleet?: FleetAsk[];
 };
+
+/** One thing Fleet asks him itself, belonging to no Job. Answered with `answer_fleet_ask`, the row's id and a choice. */
+export type FleetAsk = {
+  kind: FleetAskKind;
+  /**
+   * Its id, text, since and options, drawn as a Job's question row is. `source` is `fleet_ask`, `act` an `answer`
+   * with the choices and no words, and `dismiss` `none`: a choice puts it away.
+   */
+  row: NeedsYouRow;
+  /** What Fleet read, one or two sentences. */
+  why?: string;
+  /** The repository it is about, by Manifest id. */
+  manifest: string;
+  /** The project asked, else the first that holds the repository. Absent where none does. */
+  project?: string;
+};
+
+/** What Fleet asks. */
+export type FleetAskKind =
+  /** Main is red and no Job is on it: `Start a fix`. */
+  | "red_main"
+  /** The disk is under the hold, so no new Job starts: `Drop them` where a pass has folders to drop, and `Leave them`. */
+  | "short_disk"
+  /** A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`. */
+  | "new_pull_request";
 
 /** One heading and its items, each in the order its Job set with `order_waiting`, then oldest first. */
 export type ToReviewGroup = {

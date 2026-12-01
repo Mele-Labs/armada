@@ -5,8 +5,9 @@
 use std::sync::Arc;
 
 use adapter_traits::{CiState, FollowedPull, PullQueue};
-use api::Autopilots;
-use ipc::{AutopilotDecision, AutopilotSettings, AutopilotWork};
+use api::{Autopilots, Sessions};
+use fleet::main_ci::{MainChange, MainChanged};
+use ipc::{AnswerFleetAsk, AutopilotDecision, AutopilotSettings, AutopilotWork, FleetAskKind, NeedsYouAct};
 use testkit::{FakeJudge, FakeTracker, FakeTrackers};
 
 use fleet_support::autopilot_decisions::{item, keep, rig_calling, started, told, waiting, SURE_OF_THE_FIRST};
@@ -118,6 +119,32 @@ async fn a_red_main_is_fixed_by_one_job_once_for_each_red_commit_with_autopilot_
     assert!(judge.asked().is_empty(), "no call is made for a red");
     let main = rig.fleet.store().lock().await.main_ci(&rig.root).unwrap().unwrap();
     assert!(rig.fleet.taking(&main).await.is_some(), "the red is claimed for the Job it started");
+}
+
+/// A red nobody is on, as one whose fix Job ended without fixing it leaves, is Fleet's own row of To review.
+#[tokio::test]
+async fn a_red_main_nobody_is_on_is_a_row_of_to_review_whose_start_a_fix_starts_the_fix_and_puts_it_away() {
+    let (rig, _) = rig_calling(SURE_OF_THE_FIRST);
+    red_main(&rig, &"b".repeat(40)).await;
+    let main = rig.fleet.store().lock().await.main_ci(&rig.root).unwrap().unwrap();
+    let changed = [MainChanged { change: MainChange::WentRed, now: main }];
+    rig.fleet.red_asks_kept(&changed).await;
+    rig.fleet.red_asks_kept(&changed).await;
+
+    let listed = rig.fleet.list_to_review(None).await.expect("listed").fleet;
+    assert_eq!(listed.len(), 1, "asked once for its commit");
+    let ask = &listed[0];
+    assert_eq!((ask.kind, ask.row.text.as_str()), (FleetAskKind::RedMain, "Main is red"));
+    assert!(ask.why.starts_with("Main is red at bbbbbbb."), "{}", ask.why);
+    let NeedsYouAct::Answer { options, other: false } = &ask.row.act else { panic!("a row with choices: {:?}", ask.row.act) };
+    assert_eq!(options.iter().map(|one| one.label.as_str()).collect::<Vec<_>>(), ["Start a fix"]);
+
+    let answered = rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await.expect("pressed");
+    assert!(answered.started.is_some(), "the fix Job's id comes back");
+    assert_eq!(jobs_titled(&rig, "Fix main").await, 1);
+    assert!(rig.fleet.list_to_review(None).await.expect("listed").fleet.is_empty(), "his pick puts it away");
+    rig.fleet.red_asks_kept(&changed).await;
+    assert!(rig.fleet.list_to_review(None).await.expect("listed").fleet.is_empty(), "a Job is on it, so it is not asked again");
 }
 
 #[tokio::test]

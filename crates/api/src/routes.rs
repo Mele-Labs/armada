@@ -505,6 +505,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         )
         .route("/sessions/needs_you", get(crate::sessions::get_needs_you::<D>))
         .route("/sessions/to_review", get(crate::sessions::list_to_review::<D>))
+        .route("/sessions/fleet_asks/answer", post(crate::sessions::answer_fleet_ask::<D>))
         .route(
             "/sessions/waiting/done",
             post(crate::hosted_sessions::done_waiting::<D>),

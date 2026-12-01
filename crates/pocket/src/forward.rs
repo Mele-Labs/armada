@@ -61,6 +61,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/sessions/to_review"),
     (Method::POST, "/api/sessions/items/answer"),
     (Method::POST, "/api/sessions/waiting/done"),
+    // A pick on one of Fleet's own asks in To review, which no Job holds.
+    (Method::POST, "/api/sessions/fleet_asks/answer"),
     // The Judge on demand: a press, a note sent or dismissed, a reading opened, and the judge types a press offers.
     (Method::POST, "/api/sessions/judge"),
     (Method::POST, "/api/sessions/judge/send"),

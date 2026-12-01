@@ -852,6 +852,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/to_review",
     },
     Route {
+        operation: "answer_fleet_ask",
+        method: "POST",
+        path: "/sessions/fleet_asks/answer",
+    },
+    Route {
         operation: "done_waiting",
         method: "POST",
         path: "/sessions/waiting/done",

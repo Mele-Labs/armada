@@ -191,6 +191,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `account_sign_in` | questions | skip: the account stays signed out, its cases wait, and the agent is told |
 | `uat_command` | questions | skip: the command does not run, and the session is told |
 | `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
+| `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -332,6 +333,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `account_sign_in` | Needs you |
 | `uat_command` | Needs you |
 | `uat_write` | Needs you |
+| `fleet_ask` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 
@@ -435,6 +437,10 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
 The part is the first that asks and is open, else the first drawing, page, table or buttons part.
 Words and a prototype are never a body, so an item about only those has none.
+
+**What Fleet asks itself is beside the groups, in `fleet`**, since no Job holds it (since 1 Dec 2026): a red main nobody is on (`Main is red`, Start a fix), a disk under the hold (`The disk is short`, Drop them or Leave them) and a new pull request whose project names review tools (`New pull request #N`, Run review or Not now).
+Each row is drawn as a Job's question row is, and a pick goes to `answer_fleet_ask`, which carries it out and puts the row away.
+[Fleet's own asks in To review](../../practices/protocol/fleet-asks-in-to-review.md).
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).

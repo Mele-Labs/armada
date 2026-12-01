@@ -440,7 +440,7 @@ While the librarian holds a ranking for the project, `list_ranked_issues` answer
 
 ## Seeding
 
-Armada's own catalog is kept once from a data file Fleet carries, `crates/fleet-feature-library/src/seed/armada.toml`: the eighteen areas and the features the owner approved on 16 Nov 2026, each with its path prefixes and entry points.
+Armada's own catalog is kept once from a data file Fleet carries, `crates/fleet-feature-library/src/seed/armada.toml`: the seventeen areas and the features the owner approved on 16 Nov 2026, each with its path prefixes and entry points.
 Fleet keeps the seed itself, on its own tick, when a project holds Armada's repository and no feature, and logs what it left out.
 A project the seed does not fit is checked once in a Fleet run.
 A project's session's `seed_features` is the same act on his word, and is refused once the project holds a feature.

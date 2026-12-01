@@ -236,7 +236,7 @@ impl Fleet {
             }
             state.next = seen.next.clone();
         }
-        // first-mate-handoff: a disk under the hold floor is due as a Needs you item, `Fleet::disk_due` of each of `looked.seen`; nothing asks it yet.
+        self.disk_asks_kept(looked).await;
     }
 
     /// `limits.diskReclaimFloorGib` in bytes, as settings.json holds it now. Zero is off.
