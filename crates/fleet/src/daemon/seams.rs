@@ -52,6 +52,10 @@ impl Fleet {
     pub fn system_maps(&self) -> &fleet_system_map::SystemMaps {
         &self.system_maps
     }
+    /// The retros over the store, and a person's answers to their items. `fleet_retro`.
+    pub fn retro_book(&self) -> &fleet_retro::RetroBook {
+        &self.retro
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }

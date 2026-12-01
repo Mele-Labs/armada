@@ -5,7 +5,7 @@ use config::settings::{
 };
 use ipc::RetroRecord;
 
-use crate::prompts::{fill, Prompts};
+use fleet_context::prompts::{fill, Prompts};
 
 /// The session retro's question as it ships: `prompts.retroSession`'s default.
 pub const SESSION_QUESTION: &str =
@@ -65,7 +65,7 @@ pub const SESSION_QUESTION: &str =
 /// The question, with the record fenced as data. **The same road as a Job's**:
 /// the places a fix lands and how the texts are written are its words, and the
 /// refuse-to-guess rules are as strict.
-pub(super) fn question(
+pub fn question(
     prompts: &Prompts,
     record: &RetroRecord,
     title: Option<&str>,
@@ -91,8 +91,17 @@ mod tests {
 
     use super::*;
 
+    /// The three prompts the question is made of, as they ship.
+    fn shipped() -> Prompts {
+        Prompts::of([
+            (PROMPT_RETRO_SESSION, SESSION_QUESTION.to_string()),
+            (PROMPT_RETRO_WHERE_FIXES_LAND, crate::writing::LANDS_IN.to_string()),
+            (PROMPT_RETRO_HOW_TO_WRITE, crate::writing::TEXTS.to_string()),
+        ])
+    }
+
     fn ask(record: &RetroRecord) -> String {
-        question(&crate::prompts::shipped(), record, Some("tidy the gate")).expect("a record encodes")
+        question(&shipped(), record, Some("tidy the gate")).expect("a record encodes")
     }
 
     #[test]
