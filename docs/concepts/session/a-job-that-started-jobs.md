@@ -131,6 +131,7 @@ The pass is kept, so the item stays his whoever writes to the child next.
 
 **What the child asks in reply to him is his.** An item raised after his own message to the child, with no message from Fleet or another Job between, waits on him at once (his pick, 1 Dec 2026).
 A message from Fleet or the parent after his takes the next asks back to the parent.
+Its first message is the brief the parent wrote, even when he pressed Start on its card, so it is not his.
 **A parent that ended or is paused holds nothing**: every item waits on him, as it would for a Job nobody started.
 His own answer on the child's thread still settles a held item, as any answer does.
 

@@ -390,7 +390,12 @@ impl Fleet {
         self.hosts().calls.told_noted(&session.id, waited.told.as_deref());
         record.waiting_for = waited.items;
         if let Some(passed_up) = reads.parent_first.as_deref() {
-            let (his, theirs) = crate::started_jobs::parent_first(std::mem::take(&mut record.waiting_for), passed_up, &waited.incoming);
+            // Its first message is the brief the Job above wrote, kept in his voice when he pressed Start on its card.
+            let mut incoming = waited.incoming.clone();
+            if let Some(brief) = incoming.first_mut() {
+                brief.1 = false;
+            }
+            let (his, theirs) = crate::started_jobs::parent_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming);
             record.waiting_for = his;
             record.with_parent = theirs;
         }
