@@ -12,7 +12,6 @@ import type {
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
-  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
@@ -28,9 +27,9 @@ import {
   uatRound,
 } from "./artifacts";
 import { childMap, phoneMap } from "./jobMap";
-import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
+import { RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -60,8 +59,6 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
-  /** The Operator's cards To review lists, which `operator_answer` takes off. */
-  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
   /**
@@ -78,12 +75,6 @@ export type FixtureMac = {
   repositories: string[];
   /** What `/api/features` serves, by project id. */
   features?: Record<string, FeaturesBody>;
-  /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
-  asleep?: string[];
-  /** A dispatch naming another Mac is refused as in no shared project (409). */
-  unshared?: boolean;
-  /** What waits for a Mac in `asleep`, oldest first. */
-  queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
 };
@@ -1406,10 +1397,6 @@ export function fixtureMacs(
               label: "Keep open",
             },
           ],
-          operator_read: {
-            read: "Every task in the tracker mod's plan is ticked, and its pull request merged.",
-            pick: "Mark done",
-          },
         },
         {
           id: "rule_act:41",
@@ -2264,7 +2251,6 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
-      cards: operatorCards(),
       artifacts: {
         rv: rvArtifacts(),
       },

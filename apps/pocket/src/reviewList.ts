@@ -236,16 +236,6 @@ export function useToReview(): ToReviewRead {
   };
 }
 
-/**
- * `operator_answer` as an Operator's card takes it: the card's `turn:<n>` id, `yes`, and the label of the option he chose.
- * Not in Pocket's generated wire, which lists only the operations a phone's To review names.
- */
-export type OperatorAnswerPress = {
-  id: string;
-  answer: "yes";
-  option: string;
-};
-
 /** The answers an item takes here, each posted to its Mac and followed by a read of that Mac's list. */
 export function answersOn(machine: Machine) {
   const after = () => {
@@ -275,15 +265,6 @@ export function answersOn(machine: Machine) {
         body.items.forEach((one) => settle(machine.origin, one.session_id, one.item));
       after();
       if (refused?.kind === "refused") throw new Refused(409, refused.message);
-    },
-    /** A card names no Job in its body, so the Operator's session, which lists it, is passed beside it. */
-    operatorAnswer: async (body: OperatorAnswerPress, operator: string) => {
-      await call(machine, "/api/operator/page/answer", {
-        method: "POST",
-        body,
-      });
-      settle(machine.origin, operator, body.id);
-      after();
     },
     answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
     doneWaiting: send("/api/sessions/waiting/done") as (body: DoneWaiting) => Promise<void>,
