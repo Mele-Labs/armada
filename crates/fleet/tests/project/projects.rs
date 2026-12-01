@@ -339,3 +339,24 @@ async fn moving_a_subtask_an_issue_row_or_a_row_there_is_not_or_to_a_repository_
     assert_eq!(nowhere, (422, "fleet.unacceptable_proposal".to_string()), "a repository Fleet does not serve");
     assert_eq!(fleet.list_projects().await.expect("listed"), before, "nothing refused was kept");
 }
+
+/// The project file broken on 30 Nov: a member with no repository was written, and the file stopped reading.
+#[tokio::test]
+async fn a_project_write_whose_file_would_not_read_is_refused_and_the_file_stays_as_it_was() {
+    use core_model::{ManifestId as Repository, Member, Project, ScopeId, Ulid};
+    use fleet_support::projects_kept::{file, planted};
+    let home = TempDir::new();
+    let fleet = a_fleet(&home, &Arc::new(FakeTracker::empty()));
+    let at = manifest(&fleet);
+    planted(&fleet, &home, "p-shop", "Shop", &[at.as_str()]).await;
+    let before = std::fs::read_to_string(file(&home, "p-shop")).expect("its file");
+    let held = fleet.projects_held().get(&ScopeId::new("p-shop").expect("an id")).cloned().expect("held");
+    let mut members = held.members().to_vec();
+    members.push(Member::whole(Repository::carried(Ulid::carried(""))));
+    let broken = Project::declared(held.id().clone(), held.name().clone(), members).expect("declared takes it");
+
+    let refused = fleet.project_stored(&broken).await.expect_err("refused");
+
+    assert_eq!(code_of(refused), (422, "fleet.project_malformed".to_string()));
+    assert_eq!(std::fs::read_to_string(file(&home, "p-shop")).expect("its file"), before, "nothing was written");
+}
