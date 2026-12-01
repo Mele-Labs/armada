@@ -79,7 +79,7 @@ impl Store {
     }
 
     /// Round `id` of the Job, where there is one.
-    pub fn quiz_round(&mut self, session: &str, id: &str) -> Result<Option<KeptQuizRound>, WriteError> {
+    pub fn quiz_round(&self, session: &str, id: &str) -> Result<Option<KeptQuizRound>, WriteError> {
         let doing = "reading a round of a quiz";
         self.conn
             .query_row(&format!("SELECT {COLUMNS} FROM quiz_rounds WHERE session_id = ?1 AND id = ?2"), params![session, id], round_of)
@@ -89,7 +89,7 @@ impl Store {
     }
 
     /// The Job's rounds, oldest first, of the quiz titled `quiz` or of every quiz; only the open ones where `open`.
-    pub fn quiz_rounds(&mut self, session: &str, quiz: Option<&str>, open: bool) -> Result<Vec<KeptQuizRound>, WriteError> {
+    pub fn quiz_rounds(&self, session: &str, quiz: Option<&str>, open: bool) -> Result<Vec<KeptQuizRound>, WriteError> {
         let doing = "reading the rounds of a Job's quizzes";
         let read = (|| {
             let mut statement = self.conn.prepare(&format!(

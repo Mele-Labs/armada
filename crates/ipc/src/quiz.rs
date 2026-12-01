@@ -1,4 +1,4 @@
-//! A quiz a Job runs through Fleet: rounds of questions, each round one Needs you item. `docs/concepts/quiz.md`.
+//! A quiz a Job runs through Fleet: rounds of questions, each round one Needs you item.
 
 use serde::{Deserialize, Serialize};
 
@@ -47,6 +47,17 @@ pub struct QuizQuestion {
 pub struct QuizOption {
     pub label: String,
     pub cost: String,
+}
+
+/// What `quiz` answers the Job: the round as Fleet kept it, and what to do next.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct QuizRoundSent {
+    /// The round's id.
+    pub round: String,
+    /// The round's place in its quiz, 1 first.
+    pub number: u32,
+    /// What the Job does now: end its turn, and Fleet tells it when he sends the round.
+    pub next: String,
 }
 
 /// What Bridge reads: a round waiting on the person, carried on its Needs you item (`WaitingItem::quiz`).
