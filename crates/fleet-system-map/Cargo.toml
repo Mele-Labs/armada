@@ -1,0 +1,28 @@
+[package]
+name = "fleet-system-map"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# A project's system map, read from its own files with no model, and the module and file reads the
+# feature library shares with it. Below `fleet`, handed a `fleet_context::Context`, so it names no
+# `Fleet`. armada-b6yr.3, `docs/practices/protocol/projects.md`, *The system map*.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fleet-context = { path = "../fleet-context" }
+store = { path = "../store" }
+ipc = { path = "../ipc" }
+# A request is answered with `api::Refusal`, as Fleet does.
+api = { path = "../api" }
+# A map is read on a blocking thread, off the runtime.
+tokio = { version = "1", features = ["rt"] }
+# `known.toml`, the table detection reads, is TOML shipped in the binary.
+serde = { version = "1", features = ["derive"] }
+toml = "1"

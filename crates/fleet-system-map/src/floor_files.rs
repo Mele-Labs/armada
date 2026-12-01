@@ -24,7 +24,7 @@ pub(super) fn skipped(path: &str) -> bool {
 /// Every file tracked at `HEAD` in the checkout at `root` and its size in bytes, skipped ones left out. Empty where `root`
 /// is no repository or git cannot be run. **Blocking**: the caller runs it off the main thread.
 pub fn tracked(root: &Path) -> Vec<(String, u64)> {
-    let Ok(out) = crate::files::git_in(root).args(["ls-tree", "-r", "-l", "-z", "HEAD"]).output() else { return Vec::new() };
+    let Ok(out) = crate::git_in(root).args(["ls-tree", "-r", "-l", "-z", "HEAD"]).output() else { return Vec::new() };
     if !out.status.success() {
         return Vec::new();
     }
@@ -43,12 +43,12 @@ pub fn tracked(root: &Path) -> Vec<(String, u64)> {
 }
 
 /// A file placed in a room, before the cap.
-pub(super) struct Placed {
-    pub(super) room: usize,
-    pub(super) path: String,
-    pub(super) bytes: u64,
-    pub(super) lit: bool,
-    pub(super) changing: bool,
+pub struct Placed {
+    pub room: usize,
+    pub path: String,
+    pub bytes: u64,
+    pub lit: bool,
+    pub changing: bool,
 }
 
 impl Placed {
@@ -68,7 +68,7 @@ fn folder_at(path: &str, root: &str, depth: usize) -> String {
 /// Each room's entries, largest first, from `placed` and the rooms' roots, at most `most` of them across every room where
 /// the files the feature owns or a Job wrote leave room. **Deterministic**: the deepest folder level whose groups take at
 /// most half of what is left is chosen, and the largest of the rest fill the other half.
-pub(super) fn capped(placed: Vec<Placed>, roots: &[&str], most: usize) -> Vec<Vec<FloorFile>> {
+pub fn capped(placed: Vec<Placed>, roots: &[&str], most: usize) -> Vec<Vec<FloorFile>> {
     let mut rooms: Vec<Vec<FloorFile>> = vec![Vec::new(); roots.len()];
     let (kept, mut rest): (Vec<Placed>, Vec<Placed>) = placed.into_iter().partition(|one| one.lit || one.changing);
     let left = most.saturating_sub(kept.len());

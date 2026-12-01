@@ -5,15 +5,15 @@ use ipc::{SystemLink, SystemPart};
 
 /// One part of level one, and what detection knows of it that the wire does not carry.
 #[derive(Clone, Debug)]
-pub(super) struct Part {
+pub struct Part {
     pub(super) wire: SystemPart,
     /// The modules of the repository's layout that are this part's own.
     pub(super) modules: Vec<usize>,
     /// The library modules attributed to it: those its own modules reach.
     pub(super) libs: Vec<usize>,
     /// It draws a screen a person looks at.
-    pub(super) screen: bool,
-    pub(super) port: Option<u16>,
+    pub screen: bool,
+    pub port: Option<u16>,
     /// An HTTP server the code only describes: others run it.
     pub(super) api: bool,
     /// What kind of server or app it is, in a word: `native app`, `FastAPI`.
@@ -49,21 +49,21 @@ pub(super) struct Edge {
 
 /// A repository read: its parts, their pieces and the edges between them.
 #[derive(Debug, Default)]
-pub(super) struct Mapped {
-    pub(super) manifest: String,
+pub struct Mapped {
+    pub manifest: String,
     /// The folders it was read by, empty where it was read whole.
-    pub(super) folders: Vec<String>,
-    pub(super) parts: Vec<Part>,
+    pub folders: Vec<String>,
+    pub parts: Vec<Part>,
     pub(super) pieces: Vec<Piece>,
     pub(super) edges: Vec<Edge>,
     /// Level one's links between parts, people left out.
     pub(super) links: Vec<SystemLink>,
     /// Every tracked file and its size.
-    pub(super) files: Vec<(String, u64)>,
+    pub files: Vec<(String, u64)>,
     /// Whether Kit declares a server for each part, by part index: what to watch it by.
-    pub(super) kit: Vec<(usize, super::repo::KitServer)>,
+    pub kit: Vec<(usize, super::repo::KitServer)>,
     /// The routes the code serves, as declared, and the part each is in.
-    pub(super) routes: Vec<(usize, String)>,
+    pub routes: Vec<(usize, String)>,
 }
 
 impl Mapped {
@@ -93,14 +93,14 @@ impl Mapped {
 }
 
 /// Whether `prefix`, a folder with or without its `/` or a file, holds `path`. The repository's own root, `./`, holds all.
-pub(super) fn holds(prefix: &str, path: &str) -> bool {
+pub fn holds(prefix: &str, path: &str) -> bool {
     let prefix = prefix.trim_matches('/');
-    prefix.is_empty() || prefix == "." || crate::feature_library::mapping::owns(prefix, path)
+    prefix.is_empty() || prefix == "." || crate::mapping::owns(prefix, path)
 }
 
 /// `paths` kept to `folders`: a path inside one stays, and a path that holds one is that folder. All of them where there are
 /// no folders.
-pub(super) fn within(folders: &[String], paths: &[String]) -> Vec<String> {
+pub fn within(folders: &[String], paths: &[String]) -> Vec<String> {
     if folders.is_empty() {
         return paths.to_vec();
     }

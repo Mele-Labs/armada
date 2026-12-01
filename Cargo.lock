@@ -843,6 +843,7 @@ dependencies = [
  "fleet",
  "fleet-context",
  "fleet-support",
+ "fleet-system-map",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -911,6 +912,19 @@ dependencies = [
  "testkit",
  "tokio",
  "tower",
+]
+
+[[package]]
+name = "fleet-system-map"
+version = "0.0.0"
+dependencies = [
+ "api",
+ "fleet-context",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

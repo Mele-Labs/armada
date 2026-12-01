@@ -11,7 +11,7 @@ use ipc::{PartOrigin, SystemPart, SystemPartKind};
 use super::model::{holds, Part};
 use super::repo::{extension_of, is_proof, Repo};
 use super::tables::{known, plain, words};
-use crate::feature_library::{json_scan, Module, ModuleDep, ModuleKind};
+use crate::modules::{json_scan, Dep as ModuleDep, Kind as ModuleKind, Module};
 
 /// What a module is to the map.
 #[derive(Clone, Debug, PartialEq, Eq)]

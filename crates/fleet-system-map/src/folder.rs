@@ -5,14 +5,14 @@ use std::collections::BTreeSet;
 use api::Refusal;
 use ipc::{SystemFolder, WireError};
 
-use crate::daemon::Fleet;
+use crate::{Member, SystemMaps};
 
 const UNKNOWN: &str = "fleet.system_folder_unknown";
 
 /// The names directly in `folder` at `HEAD` of the checkout at `root`, folders first and each ending in `/`. `None` where
 /// git would not list it. **Blocking**.
 fn listed(root: &std::path::Path, folder: &str) -> Option<Vec<String>> {
-    let mut git = crate::files::git_in(root);
+    let mut git = crate::git_in(root);
     git.args(["ls-tree", "-z", "HEAD"]);
     if !folder.is_empty() {
         git.arg(format!("{folder}/"));
@@ -36,15 +36,14 @@ fn listed(root: &std::path::Path, folder: &str) -> Option<Vec<String>> {
     Some(folders)
 }
 
-impl Fleet {
+impl SystemMaps {
     /// `list_system_folder`. Where the project holds several repositories the path starts with the repository's folder name.
     /// **Where the project picked folders of a repository, a folder above them lists only the way down to them and a folder
-    /// outside them is refused** as one the repository does not hold.
-    pub async fn system_folder_read(&self, project: String, path: String) -> Result<SystemFolder, Refusal> {
-        let members = self.system_members(&project).await?;
+    /// outside them is refused** as one the repository does not hold. `members` are the project's repositories as Fleet read them.
+    pub async fn folder_read(&self, project: String, path: String, members: Vec<Member>) -> Result<SystemFolder, Refusal> {
         let wanted = path.trim_matches('/').to_string();
         if wanted.split('/').any(|segment| segment == ".." || segment == ".") {
-            return Err(Refusal::Unacceptable(WireError::raised(UNKNOWN, "a folder is named from the repository's root, with nothing above it", self.run_id())));
+            return Err(Refusal::Unacceptable(WireError::raised(UNKNOWN, "a folder is named from the repository's root, with nothing above it", self.ctx.run_id())));
         }
         let several = members.len() > 1;
         let chosen = members.into_iter().find_map(|member| {
@@ -55,7 +54,7 @@ impl Fleet {
             let rest = if wanted == own { Some("") } else { wanted.strip_prefix(&format!("{own}/")) };
             rest.map(|rest| (member.root.clone(), rest.to_string(), member.folders.clone()))
         });
-        let unknown = || Refusal::NotFound(WireError::raised(UNKNOWN, format!("the repository holds no folder `{wanted}` at its head"), self.run_id()));
+        let unknown = || Refusal::NotFound(WireError::raised(UNKNOWN, format!("the repository holds no folder `{wanted}` at its head"), self.ctx.run_id()));
         let (root, folder, picked) = chosen.ok_or_else(unknown)?;
         // Above the picked folders: the first name on the way down to each.
         let ways: Option<BTreeSet<String>> = (!picked.is_empty() && !super::repo::inside(&picked, &folder)).then(|| {
