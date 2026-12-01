@@ -97,6 +97,7 @@ fn cases() -> Vec<Case> {
         case(item("uat_command:1", Source::UatCommand, Some((Act::Answer, "uat_command:1")), &["Allow", "Refuse"], &[]), Section::Questions, Dismiss::Skip, false),
         case(item("uat_write:1", Source::UatWrite, Some((Act::Answer, "uat_write:1")), &["Allow", "Refuse"], &[]), Section::Questions, Dismiss::Skip, false),
         case(item("account_sign_in:1", Source::AccountSignIn, Some((Act::Answer, "account_sign_in:1")), &["Signed in", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
+        case(item("quiz:1", Source::Quiz, Some((Act::Answer, "quiz:1")), &[], &[]), Section::Questions, Dismiss::None, false),
     ]
 }
 
@@ -139,6 +140,7 @@ fn counted(source: Source) -> usize {
         Source::AccountSignIn => 33,
         Source::UatCommand => 34,
         Source::UatWrite => 35,
+        Source::Quiz => 36,
     }
 }
 
