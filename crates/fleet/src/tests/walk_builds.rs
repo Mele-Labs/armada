@@ -119,7 +119,7 @@ fn the_newest_three_builds_of_a_repository_stay_and_the_one_just_made_is_never_p
         std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
     }
     // `a` is the oldest, and is the one just made.
-    pruned_for_test(scratch.path(), "a");
+    pruned_for_test(scratch.path(), "a", &[]);
 
     let mut kept: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
     kept.sort();
@@ -144,7 +144,7 @@ fn the_builds_kept_and_the_budget_of_a_build_are_what_the_settings_say() {
         let at = std::time::SystemTime::now() - std::time::Duration::from_secs(100 - n as u64);
         std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
     }
-    pruned(scratch.path(), "a", kept);
+    pruned(scratch.path(), "a", kept, &std::collections::HashSet::new());
     let mut left: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
     left.sort();
     assert_eq!(left, ["a", "d", "e", "f", "g"], "the one just made and the newest four");
@@ -175,4 +175,22 @@ fn an_ask_for_the_commit_that_is_running_is_not_queued_again() {
     queue.done_for_test();
 
     assert!(queue.next_for_test().is_none());
+}
+
+/// On 30 Nov 2026 three other Jobs' walks built after his and deleted his walk's build before he opened it, twice.
+#[test]
+fn a_build_an_open_walk_points_at_is_kept_whatever_its_age() {
+    let scratch = crate::tests::tmp::TempDir::new();
+    for (n, name) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).expect("a build");
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(100 - n as u64);
+        std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
+    }
+    // `e` is the newest and just made; `b` is old, and his open walk points at it.
+    pruned_for_test(scratch.path(), "e", &["b"]);
+
+    let mut kept: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    kept.sort();
+    assert_eq!(kept, ["b", "c", "d", "e"]);
 }
