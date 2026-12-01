@@ -89,6 +89,41 @@ pub(super) fn in_band_order(map: &JobMap) -> Vec<&JobMapNode> {
     all
 }
 
+/// The most Jobs the folded line draws as a dot each. The open card still shows every Job.
+pub(super) const MOST_DOTS: usize = 12;
+
+/// What the folded line draws of a map: a dot for each Job still going, up to `MOST_DOTS`, a mark where more went uncounted,
+/// and one mark for every Job that is done.
+pub(super) struct Fold<'a> {
+    /// The dots, in band order. The Job the thread is of is among them whatever its place.
+    pub dots: Vec<&'a JobMapNode>,
+    /// Live Jobs the dots leave out.
+    pub more: bool,
+    /// Some Job is done, so the line draws the done mark.
+    pub done: bool,
+}
+
+/// Fold a map for the line. The Job the thread is of always has its dot: where the cut would drop it, it takes the last place.
+/// A done Job draws no dot unless it is that Job.
+pub(super) fn fold<'a>(map: &'a JobMap, this: Option<&str>) -> Fold<'a> {
+    let ordered = in_band_order(map);
+    let done = ordered.iter().any(|node| node.band == JobMapBand::Done);
+    let mine = this.and_then(|id| ordered.iter().copied().find(|node| node.session_id.as_ref().is_some_and(|own| own.as_str() == id)));
+    let live: Vec<&JobMapNode> = ordered.into_iter().filter(|node| node.band != JobMapBand::Done).collect();
+    let mine_done = mine.is_some_and(|node| node.band == JobMapBand::Done);
+    let mut dots: Vec<&JobMapNode> = live.iter().copied().take(MOST_DOTS - usize::from(mine_done)).collect();
+    if let Some(node) = mine {
+        if mine_done {
+            dots.push(node);
+        } else if !dots.iter().any(|dot| dot.id == node.id) {
+            dots.pop();
+            dots.push(node);
+        }
+    }
+    let shown = dots.iter().filter(|dot| dot.band != JobMapBand::Done).count();
+    Fold { more: live.len() > shown, dots, done }
+}
+
 /// The Job that asks the person, the first by the order they were started.
 pub(super) fn asking(map: &JobMap) -> Option<&JobMapNode> {
     map.nodes.iter().find(|node| node.state == JobMapState::Asking)
@@ -195,6 +230,9 @@ pub(crate) mod fixture {
     pub(crate) const TROUBLE: &str = "mock-20";
     pub(crate) const CAPPED: &str = "mock-21";
     pub(crate) const ALL_DONE: &str = "mock-22";
+    /// A Job that started sixty, and one of them: the line folds them into twelve dots, an ellipsis and one done mark.
+    pub(crate) const REBUILD: &str = "mock-30";
+    pub(crate) const REBUILD_CHILD: &str = "mock-31";
 
     /// The Jobs whose cards a mock scenario opens.
     pub(crate) fn open() -> std::collections::HashSet<String> {
@@ -203,7 +241,7 @@ pub(crate) mod fixture {
 
     /// Every map the mock scenario carries.
     pub(crate) fn maps() -> Vec<JobMap> {
-        vec![map(), trouble(), capped(), all_done()]
+        vec![map(), trouble(), capped(), all_done(), rebuild_map()]
     }
 
     fn merged(id: &str, parent: &str, title: &str, number: u64) -> JobMapNode {
@@ -256,6 +294,37 @@ pub(crate) mod fixture {
             .map(|(at, (title, number))| merged(&format!("done-{at}"), ALL_DONE, title, number))
             .collect();
         JobMap { session_id: SessionId::carried(ALL_DONE), places: 2, nodes, edges: Vec::new() }
+    }
+
+    /// Sixty Jobs: fifty-two done, three running, one asking, two queued, two planned.
+    pub(crate) fn rebuild_map() -> JobMap {
+        const VERBS: [&str; 4] = ["Port", "Wire", "Check", "Draw"];
+        const AREAS: [&str; 13] = ["Jobs list", "Thread header", "Composer", "Settings", "Doctor", "Cleanup", "Lessons", "Mods", "Palette", "Toasts", "Title bar", "Walk bar", "Terminal"];
+        let mut nodes = vec![
+            working(REBUILD_CHILD, REBUILD, "Fold the job map line", "Folding the dots into one mark", 4, 4150),
+            working("rail-job", REBUILD, "Rail tab", "Narrowing the rail", 12, 4151),
+            working("keys-job", REBUILD, "Keymap source", "Reading actions.toml", 7, 4152),
+        ];
+        let mut asking = node("overlay-job", REBUILD, "Settings overlay", JobMapBand::Now, JobMapState::Asking);
+        asking.track = Some(JobMapTrack { steps: steps(), current: Some(1) });
+        asking.ask = Some(JobMapAsk { id: "overlay-ask".into(), text: "Should the overlay keep its last page?".into() });
+        nodes.push(asking);
+        for (at, title) in ["Account page", "Projects tab"].into_iter().enumerate() {
+            let mut queued = node(&format!("queued-{at}"), REBUILD, title, JobMapBand::Next, JobMapState::Queued);
+            queued.order = Some(at as u32 + 1);
+            nodes.push(queued);
+        }
+        for (at, title) in ["Command palette", "Quick dispatch"].into_iter().enumerate() {
+            let mut planned = node(&format!("plan:{REBUILD}:{at}"), REBUILD, title, JobMapBand::Later, JobMapState::Planned);
+            planned.session_id = None;
+            planned.group = Some(format!("later-{at}"));
+            nodes.push(planned);
+        }
+        for at in 0..52 {
+            let title = format!("{} {}", VERBS[at / AREAS.len()], AREAS[at % AREAS.len()]);
+            nodes.push(if at % 5 == 0 { node(&format!("done-{at}"), REBUILD, &title, JobMapBand::Done, JobMapState::Ended) } else { merged(&format!("done-{at}"), REBUILD, &title, 4000 + at as u64) });
+        }
+        JobMap { session_id: SessionId::carried(REBUILD), places: 3, nodes, edges: Vec::new() }
     }
 
     fn steps() -> Vec<String> {
@@ -398,5 +467,66 @@ mod tests {
         assert_eq!(elapsed("2026-11-30T11:59:50Z", now).as_deref(), Some("<1m"));
         assert_eq!(elapsed("2026-11-30T10:55:00Z", now).as_deref(), Some("1h 05m"));
         assert_eq!(elapsed("nonsense", now), None);
+    }
+
+    #[test]
+    fn sixty_jobs_fold_to_twelve_dots_an_ellipsis_and_one_done_mark() {
+        let map = fixture::rebuild_map();
+        assert_eq!(map.nodes.len(), 60);
+        let folded = fold(&map, None);
+        assert_eq!(folded.dots.len(), 8, "eight Jobs are still going, a dot each");
+        assert!(folded.dots.iter().all(|node| node.band != JobMapBand::Done));
+        assert!(!folded.more, "nothing is left out of eight");
+        assert!(folded.done);
+        let mut more = map.clone();
+        let template = more.nodes[0].clone();
+        for at in 0..10 {
+            let mut extra = template.clone();
+            extra.id = format!("extra-{at}");
+            extra.session_id = Some(ipc::SessionId::carried(&extra.id));
+            more.nodes.push(extra);
+        }
+        let folded = fold(&more, None);
+        assert_eq!(folded.dots.len(), MOST_DOTS);
+        assert!(folded.more);
+        assert!(folded.dots.iter().all(|node| node.band != JobMapBand::Done), "a done Job draws no dot of its own");
+    }
+
+    #[test]
+    fn the_job_the_thread_is_of_keeps_its_dot_past_the_cut() {
+        let mut map = fixture::rebuild_map();
+        let template = map.nodes[1].clone();
+        for at in 0..10 {
+            let mut extra = template.clone();
+            extra.id = format!("extra-{at}");
+            extra.session_id = Some(ipc::SessionId::carried(&extra.id));
+            map.nodes.push(extra);
+        }
+        let last = map.nodes.iter().find(|node| node.id == "plan:mock-30:1").unwrap().clone();
+        let mut mine = last.clone();
+        mine.session_id = Some(ipc::SessionId::carried("mock-99"));
+        mine.id = "mine".into();
+        map.nodes.push(mine);
+        let folded = fold(&map, Some("mock-99"));
+        assert_eq!(folded.dots.len(), MOST_DOTS);
+        assert_eq!(folded.dots.last().map(|node| node.id.as_str()), Some("mine"), "it takes the twelfth place");
+        assert!(folded.more);
+        let own_done = {
+            let mut map = fixture::rebuild_map();
+            map.nodes.iter_mut().find(|node| node.id == "done-1").unwrap().session_id = Some(ipc::SessionId::carried("mock-98"));
+            map
+        };
+        let folded = fold(&own_done, Some("mock-98"));
+        assert_eq!(folded.dots.last().map(|node| node.id.as_str()), Some("done-1"), "a done Job is a dot only where the thread is of it");
+        assert!(folded.done);
+    }
+
+    #[test]
+    fn the_done_mark_is_drawn_only_when_some_job_is_done() {
+        let mut map = fixture::rebuild_map();
+        assert!(fold(&map, None).done);
+        map.nodes.retain(|node| node.band != JobMapBand::Done);
+        assert!(!fold(&map, None).done);
+        assert_eq!(fold(&map, None).dots.len(), 8);
     }
 }

@@ -4299,7 +4299,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "job-map",
-        title: "Jobs below a Job: one surface that folds to a line, in four situations, and the Child Jobs tab",
+        title: "Jobs below a Job: one surface that folds to a line, in four situations, a starter with many Jobs, and the Child Jobs tab",
         screen: Screen::JobsInApp,
         scenario: "job-workflow",
         steps: &[
@@ -4315,6 +4315,8 @@ pub static WALKS: &[Walk] = &[
             press_on("Only done Jobs: the card is the Done rows alone", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Tax table, merged"),
             step("A Job that another Job started carries a second line under its own card: Started by, with who asks and its own dot ringed", Verb::Look, "button", "Started by Move the review sheet into its own pane, folded"),
             press_on("A press opens the Jobs its starter started, with this Job's box marked and its dot ringed", "button", "Started by Move the review sheet into its own pane, folded", "status", "This Job"),
+            press_on("A starter with many Jobs, folded: the title keeps its place, a dot for each Job still going with this Job's ringed, and one check for the done ones", "row", "Fold the job map line, Linked Job, started by Native Rebuild Orchestrator in armada", "button", "Started by Native Rebuild Orchestrator, folded"),
+            press_on("Opened, the card shows every Job it started", "button", "Started by Native Rebuild Orchestrator, folded", "status", "This Job"),
         ],
     },
 ];

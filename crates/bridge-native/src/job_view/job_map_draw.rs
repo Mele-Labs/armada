@@ -184,7 +184,8 @@ impl JobView {
             labelled(
                 div()
                     .id(SharedString::from(format!("map-asks:{uid}")))
-                    .flex_none()
+                    .flex_shrink_1()
+                    .min_w_0()
                     .max_w(look.length(token::SPACE_12) * 5.)
                     .flex()
                     .items_center()
@@ -209,30 +210,51 @@ impl JobView {
             .text_size(look.length(token::TEXT_XS))
             .text_color(look.color(token::FG_MUTED))
             .children((!open && asks.is_none()).then(|| model::newest_working(map)).flatten().map(SharedString::from));
-        let dots = div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(model::in_band_order(map).into_iter().map(|node| {
-            let (_, _, words) = model::state_look(node.state);
-            let said = format!("{}, {}", node.title, words.to_lowercase());
-            let hue = dot_hue(look, node.state);
-            let size = look.length(token::SPACE_2);
-            let dot = div().id(SharedString::from(format!("map-dot:{uid}:{}", node.id))).flex_none().size(size).rounded_full();
-            let dot = if node.state == JobMapState::Planned { dot.border(look.length(token::BORDER_WIDTH)).border_dashed().border_color(hue) } else { dot.bg(hue) };
-            let is_this = this.is_some() && node.session_id.as_ref().map(|job| job.as_str()) == this;
-            if is_this {
-                // This Job's dot: a gap of two, then a ring in its hue.
-                div()
-                    .id(SharedString::from(format!("map-this-dot:{uid}")))
-                    .flex_none()
-                    .p(look.length(token::BORDER_WIDTH) * 2.)
-                    .rounded_full()
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(hue)
-                    .tooltip(tip(format!("{said}, this Job")))
-                    .child(dot)
-                    .into_any_element()
-            } else {
-                dot.tooltip(tip(said)).into_any_element()
-            }
-        }));
+        // Folded, a dot for each Job still going, up to a dozen; one mark for every Job that is done, and one for the rest.
+        let fold = model::fold(map, this);
+        let dots = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .children(fold.dots.iter().map(|node| {
+                let (_, _, words) = model::state_look(node.state);
+                let said = format!("{}, {}", node.title, words.to_lowercase());
+                let hue = dot_hue(look, node.state);
+                let size = look.length(token::SPACE_2);
+                let dot = div().id(SharedString::from(format!("map-dot:{uid}:{}", node.id))).flex_none().size(size).rounded_full();
+                let dot = if node.state == JobMapState::Planned { dot.border(look.length(token::BORDER_WIDTH)).border_dashed().border_color(hue) } else { dot.bg(hue) };
+                let is_this = this.is_some() && node.session_id.as_ref().map(|job| job.as_str()) == this;
+                if is_this {
+                    // This Job's dot: a gap of two, then a ring in its hue.
+                    div()
+                        .id(SharedString::from(format!("map-this-dot:{uid}")))
+                        .flex_none()
+                        .p(look.length(token::BORDER_WIDTH) * 2.)
+                        .rounded_full()
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(hue)
+                        .tooltip(tip(format!("{said}, this Job")))
+                        .child(dot)
+                        .into_any_element()
+                } else {
+                    dot.tooltip(tip(said)).into_any_element()
+                }
+            }))
+            .children(fold.more.then(|| {
+                labelled(
+                    div().id(SharedString::from(format!("map-more:{uid}"))).flex_none().tooltip(tip("More in the map")).child(glyph(look, "ellipsis", Size::Small, look.color(token::FG_MUTED))),
+                    Role::Status,
+                    "More in the map",
+                )
+            }))
+            .children(fold.done.then(|| {
+                labelled(
+                    div().id(SharedString::from(format!("map-done:{uid}"))).flex_none().tooltip(tip("Done Jobs")).child(glyph(look, "circle-check", Size::Small, dot_hue(look, JobMapState::Merged))),
+                    Role::Status,
+                    "Done Jobs",
+                )
+            }));
         let key = uid.clone();
         let press = uid.clone();
         let name = match &head {
@@ -244,7 +266,7 @@ impl JobView {
             Head::StartedBy(title) => format!("{} the Jobs {title} started", if open { "Fold" } else { "Open" }),
         };
         let title = match &head {
-            Head::Started => div().flex_none().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child("Jobs it started").into_any_element(),
+            Head::Started => div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child("Jobs it started").into_any_element(),
             Head::StartedBy(title) => div()
                 .min_w_0()
                 .flex()
@@ -259,6 +281,7 @@ impl JobView {
             div()
                 .id(SharedString::from(format!("map-pin:{uid}")))
                 .flex_none()
+                .overflow_hidden()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))

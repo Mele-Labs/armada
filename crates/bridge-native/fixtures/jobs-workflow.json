@@ -1898,6 +1898,187 @@
         }
       ],
       "standing": "working"
+    },
+    {
+      "id": "mock-30",
+      "mark": {
+        "state": "working",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Native Rebuild Orchestrator",
+      "workflow": "orchestrate",
+      "workflow_step": 1,
+      "workflow_copy": {
+        "id": "orchestrate",
+        "name": "Orchestrate",
+        "version": 1,
+        "manifest_id": "armada",
+        "lands": "pull_request",
+        "steps": [
+          {
+            "step_id": "plan",
+            "label": "Plan",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "dispatch-and-oversee",
+            "label": "Dispatch and oversee",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "summarise",
+            "label": "Summarise",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          }
+        ]
+      },
+      "workflow_visits": [
+        {
+          "step": 0,
+          "since": "2026-11-09T08:30:00Z"
+        },
+        {
+          "step": 1,
+          "since": "2026-11-09T09:15:00Z"
+        }
+      ],
+      "workflow_waiting_on": [
+        "Waiting on Fold the job map line: Ended"
+      ],
+      "workflow_strip": {
+        "tabs": [
+          "jobs",
+          "pulls",
+          "now"
+        ],
+        "usual_secs": 7200,
+        "ends_when": [
+          "every Job it started is merged or ended"
+        ]
+      },
+      "state": "live",
+      "started_at": "2026-11-09T08:30:00Z",
+      "last_seen_at": "2026-11-09T14:40:00Z",
+      "usage": {},
+      "attachments": [
+        {
+          "kind": "started_to",
+          "manifest_id": "armada",
+          "target": "mock-31",
+          "state": "standing",
+          "since": "2026-11-09T09:00:00Z",
+          "changed_at": "2026-11-09T09:00:00Z"
+        }
+      ],
+      "standing": "working"
+    },
+    {
+      "id": "mock-31",
+      "mark": {
+        "state": "running",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Fold the job map line",
+      "workflow": "feature",
+      "workflow_step": 2,
+      "workflow_copy": {
+        "id": "feature",
+        "name": "Feature",
+        "version": 1,
+        "manifest_id": "armada",
+        "lands": "pull_request",
+        "steps": [
+          {
+            "step_id": "propose",
+            "label": "Propose",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "walk",
+            "label": "Walk",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "build-and-deliver",
+            "label": "Build and deliver",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          }
+        ]
+      },
+      "workflow_visits": [
+        {
+          "step": 0,
+          "since": "2026-11-09T09:25:00Z"
+        },
+        {
+          "step": 1,
+          "since": "2026-11-09T10:05:00Z"
+        },
+        {
+          "step": 2,
+          "since": "2026-11-09T11:50:00Z"
+        }
+      ],
+      "workflow_waiting_on": [
+        "Waiting on checks: Green"
+      ],
+      "workflow_strip": {
+        "tabs": [
+          "now",
+          "plan"
+        ],
+        "usual_secs": 3600,
+        "ends_when": [
+          "you approve the plan"
+        ],
+        "stalled": {
+          "since": "2026-11-09T10:15:00Z",
+          "cause": "The step waits on the checks of its pull request, and Fleet has seen none run."
+        }
+      },
+      "state": "live",
+      "started_at": "2026-11-09T09:25:00Z",
+      "last_seen_at": "2026-11-09T14:40:00Z",
+      "usage": {},
+      "attachments": [
+        {
+          "kind": "started_by",
+          "manifest_id": "armada",
+          "target": "mock-30",
+          "state": "spent",
+          "since": "2026-11-09T09:00:00Z",
+          "changed_at": "2026-11-09T09:00:00Z"
+        }
+      ],
+      "standing": "working"
     }
   ]
 }
