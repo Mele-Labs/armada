@@ -20,7 +20,7 @@ use crate::labels::labelled;
 use super::workflow::PICKS;
 use crate::dropdown::Entry;
 use crate::look::{token, Look, Token};
-use crate::operator::view::{press, pressed, Weight};
+use crate::card::press::{press, pressed, Weight};
 
 /// What one cell of the strip says of its step.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

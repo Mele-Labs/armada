@@ -106,7 +106,6 @@ pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismisse
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: Some(id.clone()),
         id,
         goal_met: None,
@@ -364,7 +363,7 @@ impl Fleet {
                     .map_err(|why| self.ledger_fault(why))?;
             }
             ReadyAnswer::Remind { until } => {
-                let millis = crate::operator::utc_millis(until.as_str())
+                let millis = utc_millis(until.as_str())
                     .ok_or_else(|| self.hosted_refusal(REMIND_PAST, "a time to remind him at: that one could not be read"))?;
                 if millis <= self.now().epoch_millis().unwrap_or(0) {
                     return Err(self.hosted_refusal(REMIND_PAST, "a time to remind him at that has not passed"));
@@ -474,4 +473,20 @@ impl Fleet {
     fn build_note_unknown(&self, branch: &str, tip: &str) -> Refusal {
         Refusal::NotFound(WireError::raised(NOTE_UNKNOWN, format!("no preview note is kept for {branch} at {tip}"), self.run_id()))
     }
+}
+
+/// An RFC 3339 instant in milliseconds since the epoch, its zone read: `Z`, or `+HH:MM` and `-HH:MM`
+/// as a zone Bridge sends from his clock. `None` where it does not read.
+pub fn utc_millis(text: &str) -> Option<i64> {
+    let at = core_model::Timestamp::from_rfc3339(text).epoch_millis()?;
+    let zone = text.get(19..)?.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let offset = match zone.as_bytes() {
+        b"Z" | b"z" => 0,
+        [sign @ (b'+' | b'-'), ..] if zone.len() == 6 && zone.as_bytes()[3] == b':' => {
+            let minutes = zone[1..3].parse::<i64>().ok()? * 60 + zone[4..6].parse::<i64>().ok()?;
+            if *sign == b'+' { minutes } else { -minutes }
+        }
+        _ => return None,
+    };
+    Some(at - offset * 60_000)
 }

@@ -11,8 +11,56 @@ use ipc::Instant;
 use store::KeptInLine;
 
 use super::queueing::{Lines, SlotQueue};
+use api::Refusal;
+
 use crate::daemon::Fleet;
-use crate::operator::Place;
+
+/// Where a Job goes in Waiting to start, among the Jobs waiting there.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Place {
+    Ahead(String),
+    Behind(String),
+    Last,
+}
+
+impl Place {
+    /// As the store keeps it.
+    pub fn word(&self) -> String {
+        match self {
+            Place::Ahead(id) => format!("ahead:{id}"),
+            Place::Behind(id) => format!("behind:{id}"),
+            Place::Last => "last".to_string(),
+        }
+    }
+
+    /// The Job it is placed against, where it names one.
+    pub fn against(&self) -> Option<&str> {
+        match self {
+            Place::Ahead(id) | Place::Behind(id) => Some(id),
+            Place::Last => None,
+        }
+    }
+}
+
+impl std::fmt::Display for Place {
+    fn fmt(&self, out: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Place::Ahead(id) => write!(out, "ahead of {id}"),
+            Place::Behind(id) => write!(out, "behind {id}"),
+            Place::Last => write!(out, "last"),
+        }
+    }
+}
+
+const LINE_UNORDERED: &str = "fleet.line_unordered";
+
+impl Fleet {
+    /// `move_in_line`: **refused, with nothing moved.** Waiting to start is first come, first served, as it was while the
+    /// Operator was off; the Operator that ordered it was deleted, and [`Fleet::line_reordered`] stays for the first mate.
+    pub async fn line_corrected(self: &Arc<Self>, _id: &str, _place: Place) -> Result<(), Refusal> {
+        Err(self.hosted_refusal(LINE_UNORDERED, "Waiting to start is first come, first served"))
+    }
+}
 
 impl SlotQueue {
     /// The repository whose line `session` is in.

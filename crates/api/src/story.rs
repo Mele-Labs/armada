@@ -80,7 +80,7 @@ pub(crate) async fn list_feature_asks(State(served): State<Served>, Query(of): Q
     }
 }
 
-/// The Operator files an ask said outside a Job. **Placed by its connection**, as `raise_card` is. 200 with the ask; 404 for
+/// The Operator files an ask said outside a Job. **Placed by its connection**, as `all_done`'s is. 200 with the ask; 404 for
 /// a slug the library lacks; 422 for a caller that is not the Operator, an unknown project or blank words.
 pub(crate) async fn file_ask(State(served): State<Served>, body: Bytes) -> Response {
     let file: ipc::FileAsk = match ipc::decode_body("an ask to file", &body) {

@@ -35,7 +35,7 @@ pub fn holds_the_turn(source: WaitingSource) -> bool {
     use WaitingSource::*;
     matches!(
         source,
-        AskCard | Permission | WindowAsk | Plan | SlotChoice | Delivery | FleetCall | BrowserAsk | Draft | Sketch | Document | TaskDone | RuleAct | OperatorSuggestion
+        AskCard | Permission | WindowAsk | Plan | SlotChoice | Delivery | FleetCall | BrowserAsk | Draft | Sketch | Document | TaskDone | RuleAct
     )
 }
 
@@ -229,7 +229,6 @@ impl Job {
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: None,
             goal_met: None,
             quiz: None,

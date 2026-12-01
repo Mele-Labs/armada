@@ -91,7 +91,7 @@ impl JobView {
             let words: SharedString = step.said(&name).into();
             let (ink, ground) = if *step == at { (look.color(token::FG_INVERSE), amber) } else { (look.color(token::FG_MUTED), look.color(token::FG_DEFAULT).opacity(0.08)) };
             labelled(
-                crate::operator::view::chip(words.clone(), ink, ground, look).id(SharedString::from(format!("moving-step:{}", step.key()))),
+                crate::card::press::chip(words.clone(), ink, ground, look).id(SharedString::from(format!("moving-step:{}", step.key()))),
                 Role::Status,
                 if *step == at { format!("{words}, current") } else { words.to_string() },
             )

@@ -293,7 +293,7 @@ impl Fleet {
         self.main_acted_on(&changed).await;
         self.red_given_to_sessions(&changed).await;
         self.reds_fixed().await;
-        self.red_offered(&changed).await;
+        self.red_asks_kept(&changed).await;
         self.pulls_told_when_due().await;
         self.builds_told_when_due().await;
         self.build_asks_settled().await;

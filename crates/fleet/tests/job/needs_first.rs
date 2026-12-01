@@ -33,7 +33,6 @@ fn item(id: &str, source: Source) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
         quiz: None,

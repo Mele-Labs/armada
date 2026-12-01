@@ -88,7 +88,7 @@ pub struct NamingCommit {
 
 impl Library {
     /// `named`, the commits of `job` that name features, filed. **A slug the library lacks files under a pending feature**,
-    /// made now for the Operator to bring to the owner.
+    /// made now for the owner to confirm.
     pub fn commits_filed_in(&self, store: &mut Store, job: &str, named: &[NamingCommit], now: &str, held: &config::Projects) {
         for project in self.projects_of_job_in(store, job, held) {
             let Ok(loaded) = Loaded::read(store, &project) else {
@@ -125,7 +125,7 @@ impl Library {
 impl Library {
     /// An artifact a Job made, linked to the features its act named. **Only an act that names a feature links**: the
     /// attachment's `feature` detail is slugs, comma separated, and `form` says whether it is a sketch, a page, a draft or a
-    /// walk. **A slug the project does not hold is kept for the Operator to confirm**, never refused and never linked.
+    /// walk. **A slug the project does not hold is kept for the owner to confirm**, never refused and never linked.
     pub fn artifact_filed(&self, store: &mut Store, job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str, held: &config::Projects) {
         let Some(named) = detail.get(ipc::ARTIFACT_FEATURE) else {
             return;
@@ -157,7 +157,7 @@ impl Library {
                 continue;
             }
             // Named where no project holds it: a pending feature in the first project that keeps a library, for the
-            // Operator to bring the owner on a card, as a trailer's unknown slug is.
+            // owner to confirm, as a trailer's unknown slug is.
             for project in &projects {
                 let Ok(loaded) = Loaded::read(store, project) else {
                     continue;

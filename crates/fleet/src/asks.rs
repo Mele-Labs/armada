@@ -14,6 +14,8 @@
 internal! {
 mod permitting;
 mod serving;
+/// `tell_session`: a Job on your words passes words to a live Job.
+mod telling;
 }
 
 pub use permitting::SHIPPED_ASK_HOLD;

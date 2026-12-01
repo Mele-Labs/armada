@@ -5,7 +5,7 @@
 //! call, never claimed: a call no connection places is his from Bridge, and every other is a Job's.
 //!
 //! **Fleet's half.** `fleet_feature_library::test_cases` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use api::Refusal;
 use ipc::{ConfirmTestCase, DraftTestCases, ImportTestCases, ListTestCases, SessionId, TestCase, TestCaseHistory, TestCaseWords, TestCases, TestCasesKept, WriteTestCase};
@@ -140,7 +140,7 @@ impl Fleet {
         self.feature_library().case_history(&store, case).map(|history| history.case)
     }
 
-    /// `confirm_test_case`. **His alone**: any call a connection places is refused, the Operator's too.
+    /// `confirm_test_case`. **His alone**: any call a connection places is refused, a project's session's too.
     pub(super) async fn test_case_confirmed(&self, caller: Option<api::Caller>, confirm: ConfirmTestCase) -> Result<TestCase, Refusal> {
         if caller.is_some() {
             return Err(self.hosted_refusal(HIS, "only the person confirms a test case, from Bridge"));

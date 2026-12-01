@@ -6,7 +6,7 @@
 //! read of the library, so a restart loses at most a few seconds of writes.
 //!
 //! **Fleet's half.** `fleet_feature_library::filing` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use ipc::ManifestId;
 use store::{feature_link_kind, KeptFeatureLink, KeptFeatureMerge};

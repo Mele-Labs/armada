@@ -3,11 +3,11 @@
 //! `features_upserted`, so each feature's `added_at` is the moment it was kept and is never rewritten; the earliest across a
 //! project is when its library was seeded. `docs/concepts/feature-catalog.md`, *How the catalog grows*.
 //!
-//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick, with the Operator on or off; the Operator's `seed_features` is the same act on his word. A project that holds any feature is refused, and so is one none of
+//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick; a project's session's `seed_features` is the same act on his word. A project that holds any feature is refused, and so is one none of
 //! whose repositories holds the seed's marker paths. A path the repositories do not hold is left out and named.
 //!
 //! **Fleet's half.** `fleet_feature_library::seeding` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::path::PathBuf;
 use api::Refusal;
@@ -39,11 +39,10 @@ impl Fleet {
 
     /// The projects the seed does not fit, as this Fleet run found them.
     fn unseedable(&self) -> std::sync::MutexGuard<'_, std::collections::BTreeSet<String>> {
-        self.operator_seat().sources.unseedable.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+        self.unseedable_projects().lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself, whether or not the Operator is
-    /// on. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
+    /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
     /// seeded holds features and is passed over. What was left out is logged.
     pub async fn projects_seeded(&self) {
         let Ok(carried) = Seed::armada() else { return };

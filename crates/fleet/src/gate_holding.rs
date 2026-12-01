@@ -129,7 +129,6 @@ pub fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<Wai
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
         quiz: None,

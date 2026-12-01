@@ -7,7 +7,7 @@
 //! half of this file needs no Fleet: what a row matches, which Jobs count, and the order the rows go in.
 //!
 //! **Fleet's half.** `fleet_feature_library::ranking` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use api::{Issues, Refusal};
 use ipc::{ManifestId, RankedIssue, RankedIssues, RankedPull};

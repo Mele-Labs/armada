@@ -110,10 +110,8 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
         | WaitingSource::Gate
-        | WaitingSource::OperatorUndone
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
@@ -121,6 +119,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => OwedKind::Needs,
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => OwedKind::Needs,
     }
 }

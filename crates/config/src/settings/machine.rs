@@ -26,8 +26,6 @@ pub const LIBRARIAN_MODEL_SHARE: Integer = Integer("features.librarianModelShare
 pub const LIBRARIAN_ASK_SHARE: Integer = Integer("features.librarianAskShare");
 /// Whether Fleet reads the close of an agent's reply for something it asks, and raises a Needs you item for it.
 pub const READ_REPLIES_FOR_NEEDS: Flag = Flag("features.readRepliesForNeeds");
-/// The Operator as a whole: off, nothing is handed to it, no call runs and nothing waits on it.
-pub const OPERATOR: Flag = Flag("features.operator");
 /// Read by Bridge alone: whether a job needing the owner posts a macOS notification.
 pub const NOTIFICATIONS: Flag = Flag("features.notifications");
 /// Read by Bridge alone: whether moves and presses make their quiet sound.
@@ -198,19 +196,6 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("dispute-reviews"),
-        env: None,
-        tip: None,
-    },
-    // Off as it ships, until the owner turns it on (the owner, 4 Nov 2026).
-    Entry {
-        key: OPERATOR.0,
-        section: Section::Features,
-        title: "Operator",
-        description: "Each project has its own Operator, which rules on the work that arrives and keeps a Log of it. A project can turn its own off. Off here, no Operator runs: nothing is handed to one, none makes calls, and every start, plan and quiet Job goes on as it did before the Operator.",
-        kind: Kind::Boolean,
-        shipped: Shipped::Boolean(false),
-        applies: Applies::Live,
-        row: Some("operator"),
         env: None,
         tip: None,
     },

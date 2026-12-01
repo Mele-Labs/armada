@@ -1,8 +1,8 @@
 //! His reasons for how a project's catalog is shaped, kept as the catalog's rules, and his Not this feature and Doesn't go
 //! together. `docs/concepts/feature-catalog.md`, *His rules*.
 //!
-//! **A rule reaches whoever shapes the catalog by being in what it is given**: the librarian's question and the Operator's
-//! catalog tells carry [`rules_text`] whole, so neither has to choose to read them.
+//! **A rule reaches whoever shapes the catalog by being in what it is given**: the librarian's question carries
+//! [`rules_text`] whole, so it does not have to choose to read them.
 
 use api::Refusal;
 use ipc::{CatalogReject, CatalogRule, CatalogRuleAct, CatalogRuleKept, CatalogRules, DropCatalogRule, Instant, RejectInCatalog};

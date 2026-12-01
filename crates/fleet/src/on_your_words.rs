@@ -79,8 +79,7 @@ impl Admitting for Fleet {
         if !self.session_is_the_operator(&id) {
             return Some(reach);
         }
-        // What its project switched off, and what its level holds until he has said so, is read at this call.
-        Some(self.operator_reach_narrowed(&id, reach.the_operator()).await)
+        Some(reach.the_operator())
     }
 
     async fn call_held(&self, caller: Caller, call: &ipc::door::Call) -> Option<String> {

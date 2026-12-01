@@ -180,10 +180,8 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `held_child` | questions | none: Fleet refuses it |
 | `preview_offer` | by act: commands | skip; Fleet no longer raises it |
 | `rule_act` | questions | skip |
-| `operator_suggestion` | questions | skip |
 | `browser_ask` | questions | plain |
 | `gate` | questions | none: Fleet refuses it |
-| `operator_undone` | by act: a question | plain; the agent is told nothing, and an answer goes to it as `Re: <question>` |
 | `job_conflict` | questions | none: Fleet refuses it |
 | `clash_order` | questions | none: Fleet refuses it |
 | `job_held` | questions | plain; the ask is settled with no answer and the Job that asked is sent `held? <pull or branch>: He dismissed it with no answer.` |
@@ -193,6 +191,8 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `account_sign_in` | questions | skip: the account stays signed out, its cases wait, and the agent is told |
 | `uat_command` | questions | skip: the command does not run, and the session is told |
 | `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
+| `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
+| `quiz` | questions | none: Fleet refuses it; the round is answered with `answer_quiz_round` |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -329,13 +329,13 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `clash_order` | Needs you |
 | `gate` | Needs you |
 | `rule_act` | Needs you |
-| `operator_suggestion` | Needs you |
-| `operator_undone` | Needs you |
 | `goal_met` | Needs you |
 | `secret_commands` | Needs you |
 | `account_sign_in` | Needs you |
 | `uat_command` | Needs you |
 | `uat_write` | Needs you |
+| `fleet_ask` | Needs you |
+| `quiz` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 
@@ -434,17 +434,15 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 | `answer_items` | `walk` | `walk` |
 | none: the row's act is the press | `command`, `pull_request`, `restart` | by act |
 | `dismiss_waiting` | `done` | `done` |
-| `operator_answer` with the card's `turn:<n>` and the option he chose | `question` | an Operator's open card |
 
 **An item's body is one part of its artifact** (`form`, since 28 Nov 2026).
 The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
 The part is the first that asks and is open, else the first drawing, page, table or buttons part.
 Words and a prototype are never a body, so an item about only those has none.
 
-**An Operator's open card is an item too** (since 28 Nov 2026), so he decides it where he decides a Job's.
-It is the Operator's, titled with the Operator's name, and carries the card's body but never the Operator's read of a Job's item.
-It stands in the group of the first Job it is about that has an item there, else under neither.
-A card he picked and the Operator is working on, one put Later, and one settled are not listed.
+**What Fleet asks itself is beside the groups, in `fleet`**, since no Job holds it (since 1 Dec 2026): a red main nobody is on (`Main is red`, Start a fix), a disk under the hold (`The disk is short`, Drop them or Leave them) and a new pull request whose project names review tools (`New pull request #N`, Run review or Not now).
+Each row is drawn as a Job's question row is, and a pick goes to `answer_fleet_ask`, which carries it out and puts the row away.
+[Fleet's own asks in To review](../../practices/protocol/fleet-asks-in-to-review.md).
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).
@@ -467,7 +465,7 @@ The job settles one with `settle_later`, and the person has two presses on its r
 | `settle_later` `done` | The job | Nothing |
 | `settle_later` `filed` | The job | The issue, a forge number or a tracker key |
 | `settle_later` `dropped` | The job | A reason in a sentence |
-| `settle_later` `handed` | The job, while the Operator is on | Nothing: the Operator links it to an open issue that covers it, or, with Operator files on, files it in the repository's beads |
+| `settle_later` `handed` | The job | Refused with `fleet.later_not_settleable`: nothing takes a Later item over |
 | Drop | The person | Nothing: the same call as `dropped`, placed by no connection |
 | Remind | The person | Nothing: messages the job to do it, file it or drop it |
 

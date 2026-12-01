@@ -14,7 +14,7 @@ use std::sync::Arc;
 use api::{Projects, Refusal};
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{
-    EditProject, EditedTaskFields, Event, JobAct, ManifestId, MacAct, MoveProjectRow, Project, ProjectAct, ProjectActFromMac, ProjectRow, ProjectTask, ProjectTaskState,
+    EditProject, EditedTaskFields, Event, JobAct, MacAct, MoveProjectRow, Project, ProjectAct, ProjectActFromMac, ProjectRow, ProjectTask, ProjectTaskState,
     WireError,
 };
 use store::{Edited, FromMac, KeptQueuedAct};
