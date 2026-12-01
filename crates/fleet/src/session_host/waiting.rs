@@ -101,6 +101,16 @@ pub(crate) enum Answerer<'a> {
     Job(&'a str),
 }
 
+/// `make`'s future, built in this function's frame and boxed. In a debug build each await in an async fn holds a stack
+/// slot the size of the future it awaits, even one boxed in place, so the press arms of `settle_answer_picking` (15 to
+/// 22 KB each) overflowed a 2 MiB test thread; awaited through this, an arm's slot is a pointer.
+fn framed<'a, T, F>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>
+where
+    F: std::future::Future<Output = T> + Send + 'a,
+{
+    Box::pin(make())
+}
+
 /// The pictures a list of options is offered as, the way the store keeps them: the JSON of an array as long as
 /// the options, each entry null or one picture. Empty where no option has one.
 fn pictures_kept(options: &[WaitingOption]) -> String {
@@ -1456,7 +1466,7 @@ where
             WaitingSource::Agent => {
                 let mut body = reply(&item.text, both.as_deref(), line);
                 if let Answerer::Job(job) = by {
-                    let title = self.started_title(job).await;
+                    let title = framed(|| self.started_title(job)).await;
                     body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
                 }
                 body.push('\n');
@@ -1476,8 +1486,8 @@ where
                     let dropped = self.drop_approved(&id, &approval).await;
                     // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
                     if dropped.is_ok() && by_job.is_some() {
-                        keep_answer(Arc::clone(&fleet), id.clone()).await;
-                        return fleet.published_hosted(&id).await;
+                        framed(|| keep_answer(Arc::clone(&fleet), id.clone())).await;
+                        return framed(|| fleet.published_hosted(&id)).await;
                     }
                     return dropped;
                 }
