@@ -17,7 +17,7 @@ use crate::pull_review_kept::{limited, Reading};
 
 impl Fleet {
     /// A read that reached the forge: kept in memory and in the store, so a Fleet that starts has it.
-    pub(crate) async fn keep_lists(&self, project: Option<&str>, lists: &PullReviewLists) {
+    pub async fn keep_lists(&self, project: Option<&str>, lists: &PullReviewLists) {
         self.review_lists_kept().keep(project, lists);
         let Ok(text) = ipc::encode(lists) else { return };
         let kept = KeptReviewLists { project: project.unwrap_or_default().to_string(), fetched_at: lists.fetched_at.clone(), lists: text };
@@ -29,7 +29,7 @@ impl Fleet {
 
     /// The lists last kept for a project: what this Fleet read, else what the store holds. **A row that
     /// does not decode, as an older build wrote it, is nothing kept**, never an error to the person.
-    pub(crate) async fn kept_lists(&self, project: Option<&str>) -> Option<PullReviewLists> {
+    pub async fn kept_lists(&self, project: Option<&str>) -> Option<PullReviewLists> {
         if let Some(lists) = self.review_lists_kept().last(project) {
             return Some(lists);
         }
@@ -40,7 +40,7 @@ impl Fleet {
     }
 
     /// `get_review_lists`: kept lists at once with the forge read behind them; none kept, the read itself.
-    pub(crate) async fn review_lists_answered(self: Arc<Self>, project: Option<String>) -> Result<PullReviewLists, Refusal> {
+    pub async fn review_lists_answered(self: Arc<Self>, project: Option<String>) -> Result<PullReviewLists, Refusal> {
         let key = project.as_deref();
         let began = std::time::Instant::now();
         let mut joined = false;

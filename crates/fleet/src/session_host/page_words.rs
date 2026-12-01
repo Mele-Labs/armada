@@ -99,7 +99,7 @@ pub(super) fn words_changed(base: &str, his: &str, revision: u32) -> Result<Vec<
 
 /// Where a margin thread's quote stands in a page: `Some` with the `h2` it comes under, `None` where the page no
 /// longer holds it. Whitespace is read as one space, and a quote across blocks is looked for in the page's words whole.
-pub(crate) fn passage_in(html: &str, quote: &str) -> Option<Option<String>> {
+pub fn passage_in(html: &str, quote: &str) -> Option<Option<String>> {
     let quote = squeezed(quote);
     if quote.is_empty() {
         return None;
@@ -131,7 +131,7 @@ fn blocks_of(html: &str) -> Vec<(String, Option<String>)> {
 
 /// The page with `struck` read as `added`, the first time it stands in one run of text: in the block that holds
 /// `quote` where one does, else in any words block. Why not, where no run holds it.
-pub(crate) fn edit_applied(html: &str, quote: &str, struck: &str, added: &str) -> Result<String, String> {
+pub fn edit_applied(html: &str, quote: &str, struck: &str, added: &str) -> Result<String, String> {
     if struck.trim().is_empty() {
         return Err(String::from("an edit strikes words the page holds: `struck` is empty"));
     }

@@ -13,16 +13,16 @@ use crate::daemon::Fleet;
 use crate::session_host::artifact_parts::stored;
 
 /// What he chose on a sketch, a page or a part he approved.
-pub(crate) const APPROVED: &str = "Approved";
+pub const APPROVED: &str = "Approved";
 /// What he chose when he sent one back.
-pub(crate) const ASKED_FOR_CHANGES: &str = "Asked for changes";
+pub const ASKED_FOR_CHANGES: &str = "Asked for changes";
 /// What he chose on a Ready to try card.
-pub(crate) const LOOKS_GOOD: &str = "Looks good";
+pub const LOOKS_GOOD: &str = "Looks good";
 /// His Skip on a Ready to try card: the look was approved on the walk, and the change lands untried.
-pub(crate) const SKIPPED: &str = "Skipped the preview";
+pub const SKIPPED: &str = "Skipped the preview";
 
 /// One answer of his, before it is kept.
-pub(crate) struct Decided<'a> {
+pub struct Decided<'a> {
     pub job: &'a str,
     /// Names the act, so hearing it again keeps one row.
     pub key: String,
@@ -55,7 +55,7 @@ impl Decided<'_> {
 /// How he settled an artifact, as its detail says: a sketch or a page he approved or sent back, and each part of it he
 /// answered. **One decision a settling**, keyed by when it was settled, so the same detail reported again keeps the
 /// same rows, and a redrawn artifact he answers again is a new one.
-pub(crate) fn artifact_decisions(job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) -> Vec<KeptFeatureDecision> {
+pub fn artifact_decisions(job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) -> Vec<KeptFeatureDecision> {
     let title = detail.get("title").map(String::as_str).unwrap_or(target);
     let swept = detail.contains_key(SKETCH_IN_PLAN);
     let mut found = Vec::new();
@@ -88,7 +88,7 @@ pub(crate) fn artifact_decisions(job: &str, target: &str, detail: &BTreeMap<Stri
 
 impl Fleet {
     /// Keep one answer of his. **A failure to keep it is not a failure to answer**, so nothing is returned.
-    pub(crate) fn owner_decision_kept(&self, store: &mut Store, decided: Decided<'_>) {
+    pub fn owner_decision_kept(&self, store: &mut Store, decided: Decided<'_>) {
         if let Some(kept) = decided.kept() {
             let _ = store.keep_feature_decision(&kept);
         }
@@ -96,7 +96,7 @@ impl Fleet {
 
     /// Every answer an artifact's detail holds, kept. Called wherever an artifact is reported, so each place that settles
     /// a sketch, a page or a part is heard once.
-    pub(crate) fn artifact_decided(&self, store: &mut Store, job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) {
+    pub fn artifact_decided(&self, store: &mut Store, job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) {
         for kept in artifact_decisions(job, target, detail, now) {
             let _ = store.keep_feature_decision(&kept);
         }
@@ -104,7 +104,7 @@ impl Fleet {
 
     /// His Approve of a plan, or the changes he asked for on it. A plan is approved once, and each set of changes he sends
     /// is its own decision.
-    pub(crate) async fn plan_decided(&self, job: &str, plan: &store::KeptPlan, choice: &str, note: Option<&str>) {
+    pub async fn plan_decided(&self, job: &str, plan: &store::KeptPlan, choice: &str, note: Option<&str>) {
         let line = plan.summary.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
         let question = format!("Plan v{}: {line}", plan.version);
         let at = self.now().as_str().to_string();
@@ -113,7 +113,7 @@ impl Fleet {
     }
 
     /// What he chose on each question of an `AskUserQuestion` card. His note on the card goes with the first.
-    pub(crate) async fn questions_decided(&self, job: &str, said: &ipc::AnswerSessionAsk) {
+    pub async fn questions_decided(&self, job: &str, said: &ipc::AnswerSessionAsk) {
         let at = self.now().as_str().to_string();
         let mut store = self.store().lock().await;
         for (at_question, answer) in said.answers.iter().enumerate() {
@@ -125,7 +125,7 @@ impl Fleet {
     }
 
     /// How he settled a draft: approved, approved with his fixes, or sent back. A withdrawn one is the Job's own and is no decision.
-    pub(crate) async fn draft_decided(&self, job: &str, row: &str, title: &str, how: ipc::DraftHow, note: Option<&str>) {
+    pub async fn draft_decided(&self, job: &str, row: &str, title: &str, how: ipc::DraftHow, note: Option<&str>) {
         let choice = match how {
             ipc::DraftHow::Approved => APPROVED,
             ipc::DraftHow::Fixed => "Approved with fixes",
@@ -141,14 +141,14 @@ impl Fleet {
 
     /// His Looks good on a Ready to try card. **One a branch at a tip**, whichever of the card's press or the build note's
     /// mark heard it.
-    pub(crate) async fn looked_good(&self, job: &str, branch: &str, tip: &str, about: &str, at: &str, skipped: bool) {
+    pub async fn looked_good(&self, job: &str, branch: &str, tip: &str, about: &str, at: &str, skipped: bool) {
         let key = format!("ready:{branch}@{tip}");
         let choice = if skipped { SKIPPED } else { LOOKS_GOOD };
         self.owner_decision_filed(Decided { job, key, artifact: "", question: about, choice, note: None, at }).await;
     }
 
     /// [`Self::owner_decision_kept`] for a caller that does not hold the store.
-    pub(crate) async fn owner_decision_filed(&self, decided: Decided<'_>) {
+    pub async fn owner_decision_filed(&self, decided: Decided<'_>) {
         let mut store = self.store().lock().await;
         self.owner_decision_kept(&mut store, decided);
     }

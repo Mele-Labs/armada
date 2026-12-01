@@ -107,7 +107,7 @@ fn rule_of(source: WaitingSource) -> Rule {
 
 /// Why `dismiss_waiting` refuses an item of `source`: it is answered, not dismissed. **The one place that
 /// says so**: `dismiss_waited` reads it, and the table above is held to it.
-pub(crate) fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
+pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
     match source {
         WaitingSource::Delivery => Some("how the work is delivered is answered, not dismissed"),
         WaitingSource::SlotChoice => Some("whether a job waits for a slot or has one added is answered, not dismissed"),
@@ -293,7 +293,7 @@ const ORDER: [(Section, &str); 8] = [
 ];
 
 /// The Job's Needs you from its `waiting_for`. **Every item is one row of exactly one section.**
-pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
+pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
     let rows: Vec<(Section, NeedsYouRow)> = items
         .iter()
         .map(|item| {
@@ -342,7 +342,7 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
 
 impl crate::daemon::Fleet {
     /// `get_needs_you`: the Job's `waiting_for` as the sections the band draws.
-    pub(crate) async fn needs_you_read(
+    pub async fn needs_you_read(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,

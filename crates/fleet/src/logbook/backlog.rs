@@ -38,7 +38,7 @@ const MOST_OFFERED: usize = 80;
 const CLOSED_AS: LessonState = LessonState::Discarded;
 
 /// The question as it ships. Run once, so it is not a setting.
-pub(crate) const QUESTION: &str = "\
+pub const QUESTION: &str = "\
 A person keeps a list of open retro items. Each says what got in the way of a coding agent, whose \
 way it got in, and where the fix lands. A retro now keeps only what Armada itself got wrong. What \
 an agent should know goes in a Logbook instead. Say which items are repository facts: items whose \
@@ -250,7 +250,7 @@ where
 impl Fleet {
     /// Start the pass on a task of its own, once in this process. Called on the notice loop's
     /// tick, so it never holds up a turn.
-    pub(crate) fn logbook_backlog_run(self: &Arc<Self>) {
+    pub fn logbook_backlog_run(self: &Arc<Self>) {
         if self.logbook_distils().backlog.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -309,7 +309,7 @@ mod tests {
     use store::{LogState, RetroLine, Store};
 
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
 
     const REPO: &str = "owner--repo";
     const FACT: &str = "Run the desktop tests with `pnpm vitest --project desktop`.";

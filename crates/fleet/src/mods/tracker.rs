@@ -114,7 +114,7 @@ fn keep(dir: &Path, text: &str, tried: &TrackerTry) -> Result<(), String> {
 }
 
 /// Why a try did not run at all.
-pub(crate) enum NotTried {
+pub enum NotTried {
     /// The mod is not a tracker. A 422.
     NotATracker(String),
     /// The record could not be written. A 500.
@@ -125,7 +125,7 @@ pub(crate) enum NotTried {
 /// first issue it listed. **Blocking**, and every call in it bounded by the adapter. A mod that is
 /// not valid answers why and keeps nothing, since no file passed to be tried. `built_in` is the
 /// built-in mod `name` names, whose try is kept in this machine's mods folder all the same.
-pub(crate) fn try_it(
+pub fn try_it(
     mods_dir: &Path,
     name: &str,
     built_in: Option<&BuiltIn>,
@@ -188,7 +188,7 @@ fn outcome(file: &TrackerFile, root: &str) -> Result<(u32, Option<String>), (u32
 pub struct ModSwitches(Arc<RwLock<BTreeMap<String, bool>>>);
 
 impl ModSwitches {
-    pub(crate) fn replace(&self, now: &BTreeMap<String, bool>) {
+    pub fn replace(&self, now: &BTreeMap<String, bool>) {
         *self.0.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = now.clone();
     }
 

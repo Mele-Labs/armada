@@ -19,7 +19,7 @@ use crate::daemon::Fleet;
 
 /// A screen a feature is tied to.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub(crate) enum Screen {
+pub enum Screen {
     /// A page of a web app, by its path from the server's root: `/votes?tab=open`.
     Page(String),
     /// A native walk, by its name.
@@ -54,7 +54,7 @@ fn screen_of(picture: &KeptPicture) -> Option<Screen> {
 /// The page a web app serves the file at `path` as, where its framework routes by file: Next's `app/…/page.tsx` and
 /// `pages/…`, and SvelteKit's `routes/…/+page.svelte`. `None` for any other file, and for a route with a segment filled
 /// in at request time (`[id]`), which has no one address.
-pub(crate) fn route_of(path: &str) -> Option<String> {
+pub fn route_of(path: &str) -> Option<String> {
     let segments: Vec<&str> = path.split('/').collect();
     let (last, folders) = segments.split_last()?;
     let (stem, ending) = last.rsplit_once('.')?;
@@ -88,15 +88,15 @@ fn routed(feature: &KeptFeature, loaded: &Loaded, tracked: &[String]) -> Option<
 
 /// Where the project's app can be reached now: the root of a running web server, and Armada's kept native Bridge.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Reach {
+pub struct Reach {
     /// The server's root and the commit its checkout stood at when it started.
-    pub(crate) web: Option<(String, String)>,
+    pub web: Option<(String, String)>,
     /// The kept native Bridge and the commit it was built from.
-    pub(crate) native: Option<(PathBuf, String)>,
+    pub native: Option<(PathBuf, String)>,
 }
 
 /// The running server of `repositories` a page is taken on: a main checkout's before a Job's slot's.
-pub(crate) fn web_of(servers: &[ServerState], repositories: &[String]) -> Option<(String, String)> {
+pub fn web_of(servers: &[ServerState], repositories: &[String]) -> Option<(String, String)> {
     let mut serving: Vec<&ServerState> = servers
         .iter()
         .filter(|one| one.phase == ServerPhase::Serving)

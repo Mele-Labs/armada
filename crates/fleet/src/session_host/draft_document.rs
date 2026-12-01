@@ -29,7 +29,7 @@ const DRAFT_CONVERT_UNWRITTEN: &str = "fleet.draft_convert_unwritten";
 const DOCUMENTS: &str = ".armada/documents";
 
 /// What the Job is sent. `name` is the page's name without `.html`.
-pub(crate) fn told(title: &str, name: &str) -> String {
+pub fn told(title: &str, name: &str) -> String {
     format!(
         "The owner turned your draft \"{title}\" into the Document {DOCUMENTS}/{name}.html. \
          Revise it there as a Document from now on, and don't propose it as a draft again."
@@ -63,7 +63,7 @@ fn written(worktree: &Path, slug: &str, html: &str) -> io::Result<Option<(String
 impl Fleet {
     /// **Nothing is written for a refusal.** The draft is claimed as an answer claims it, so his answer and
     /// this cannot both settle the row. The row settles only once the page is on disk.
-    pub(crate) async fn draft_made_a_document(self: Arc<Self>, convert: ConvertDraftToDocument) -> Result<DraftDocument, Refusal> {
+    pub async fn draft_made_a_document(self: Arc<Self>, convert: ConvertDraftToDocument) -> Result<DraftDocument, Refusal> {
         let id = convert.session_id.as_str().trim().to_string();
         let named = convert.draft_id.trim().to_string();
         let row = named.strip_prefix(DRAFT_PREFIX).unwrap_or(&named).trim().to_string();

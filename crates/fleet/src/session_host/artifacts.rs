@@ -18,13 +18,13 @@ use crate::daemon::Fleet;
 
 impl Fleet {
     /// Every artifact the Job holds, newest first by when its newest revision was kept.
-    pub(crate) async fn job_artifacts(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
+    pub async fn job_artifacts(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
         self.artifacts_read(id, true).await
     }
 
     /// Every sketch, draft and page on its own, as each row reads, **whatever it joined**: a page he opens, edits
     /// or votes on is named by its path still, and so is a draft by its title.
-    pub(crate) async fn artifacts_unfolded(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
+    pub async fn artifacts_unfolded(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
         self.artifacts_read(id, false).await
     }
 

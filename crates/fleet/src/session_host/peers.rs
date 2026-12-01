@@ -39,7 +39,7 @@ fn socket_pid(name: &str) -> Option<u32> {
 impl Fleet {
     /// Name the Job on each row's other end: the peer of a `SendMessage` row and the voice of a message
     /// a terminal Job received. **A row whose name does not place a Job is left as it is.**
-    pub(crate) async fn peers_named(&self, rows: &mut [SessionRow]) {
+    pub async fn peers_named(&self, rows: &mut [SessionRow]) {
         let mut known: HashMap<String, Option<Peer>> = HashMap::new();
         for row in rows {
             let name = match row {

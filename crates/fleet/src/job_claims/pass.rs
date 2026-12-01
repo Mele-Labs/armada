@@ -171,7 +171,7 @@ fn waits_kept(job: &JobRead, held: &mut JobHeld, person_held: &BTreeMap<String, 
 
 impl Fleet {
     /// Keep every live Job's claims, once [`PASS_EVERY`] has gone by since the last pass.
-    pub(crate) async fn claims_kept(self: &Arc<Self>) {
+    pub async fn claims_kept(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let due = self.job_claims().with(|kept| {
             let due = kept.passed_at.is_none_or(|at| now.saturating_sub(at) >= PASS_EVERY.as_millis() as i64);
@@ -186,7 +186,7 @@ impl Fleet {
     }
 
     /// One pass over every live Job, whatever the time.
-    pub(crate) async fn claims_passed(self: &Arc<Self>) {
+    pub async fn claims_passed(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let since = self.now().as_str().to_string();
         let configured: String = self.machine_settings().now().get(config::settings::MACHINE_NAME);
@@ -365,7 +365,7 @@ impl Fleet {
 
     /// A Job ended: give back every claim it holds, so another Job need not wait the 30 minutes
     /// of its lapse. A store that does not answer leaves them to lapse.
-    pub(crate) async fn claims_given_back(&self, session: &str) {
+    pub async fn claims_given_back(&self, session: &str) {
         let _ = self.store().lock().await.forget_claims_told(session, None);
         let Some(held) = self.job_claims().with(|kept| kept.jobs.remove(session)) else { return };
         if held.sent.is_empty() {

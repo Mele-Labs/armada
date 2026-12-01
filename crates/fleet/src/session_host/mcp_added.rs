@@ -26,7 +26,7 @@ const SET_SCOPE: &str = "dynamic";
 /// What this Fleet set on one process. In memory, and begun again for each process, which reads
 /// its files whole when it starts.
 #[derive(Debug, Default)]
-pub(crate) struct Added {
+pub struct Added {
     generation: u64,
     /// The files as they stood when last read. `None` until they are.
     stamp: Option<ConfigStamp>,
@@ -72,7 +72,7 @@ fn wanted(configured: &BTreeMap<String, Configured>, listed: &[McpServer]) -> BT
 impl Fleet {
     /// Job `id`'s servers as its process `listed` them, after loading any its files gained since it
     /// started.
-    pub(crate) async fn with_servers_added(&self, id: &str, listed: Vec<McpServer>) -> Result<Vec<McpServer>, Refusal> {
+    pub async fn with_servers_added(&self, id: &str, listed: Vec<McpServer>) -> Result<Vec<McpServer>, Refusal> {
         let runtime = self.hosts().of(id);
         let (directory, generation) = {
             let state = runtime.state();

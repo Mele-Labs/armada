@@ -21,7 +21,7 @@ use crate::walk_builds::Ask;
 
 /// How long before its pull request opens a Job waits for its commit to build: the mod gives up on Fleet
 /// at five minutes, and a build that goes on is found kept by the Job's next try.
-pub(crate) const BUILD_WAIT: Duration = Duration::from_secs(150);
+pub const BUILD_WAIT: Duration = Duration::from_secs(150);
 
 /// How long a push waits for the build of what was pushed: nobody is waiting on it.
 const PUSH_BUILD_WAIT: Duration = Duration::from_secs(40 * 60);
@@ -30,20 +30,20 @@ const PUSH_BUILD_WAIT: Duration = Duration::from_secs(40 * 60);
 const CHECKED: &str = "look_checked";
 
 /// Where a build's binary is sent, for an ask no row waits on: the path, or why there is none.
-pub(crate) type Answer = Arc<tokio::sync::watch::Sender<Option<Result<PathBuf, String>>>>;
+pub type Answer = Arc<tokio::sync::watch::Sender<Option<Result<PathBuf, String>>>>;
 
 impl Ask {
     /// Whether this ask, waiting or running, is the one `newer` replaces: the same Job and address.
     /// **An ask no row waits on is never replaced and replaces none**: a look checked against the one he
     /// approved needs the binary of a commit and nothing else, and writes no row.
-    pub(crate) fn replaced_by(&self, newer: &Ask) -> bool {
+    pub fn replaced_by(&self, newer: &Ask) -> bool {
         self.answer.is_none() && newer.answer.is_none() && self.session == newer.session && self.url == newer.url
     }
 }
 
 /// What one kept look came to against the Job's commit.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Compared {
+pub enum Compared {
     /// The screen is as he approved it.
     Same,
     /// It drifted: what the Job is told, with the paths of the two pictures of each step.
@@ -86,7 +86,7 @@ fn drift_told(look: &KeptLook, commit: &str, report: &LookReport, out: &Path) ->
 impl Fleet {
     /// One ask to build: its row written as it ends, or, where nobody's row waits, its binary sent to
     /// whoever asked.
-    pub(crate) async fn walk_driven(self: &Arc<Self>, ask: &Ask) {
+    pub async fn walk_driven(self: &Arc<Self>, ask: &Ask) {
         match &ask.answer {
             Some(answer) => {
                 answer.send_replace(Some(self.walk_compiled(ask).await));
@@ -97,7 +97,7 @@ impl Fleet {
 
     /// Every look the Job kept, against `commit` (the Job's head where `None`). **Nothing runs for a Job
     /// that kept none.**
-    pub(crate) async fn looks_compared(&self, session: &str, commit: Option<&str>, wait: Duration) -> Vec<(KeptLook, Compared)> {
+    pub async fn looks_compared(&self, session: &str, commit: Option<&str>, wait: Duration) -> Vec<(KeptLook, Compared)> {
         let kept = self.store().lock().await.kept_looks(session).unwrap_or_default();
         if kept.is_empty() {
             return Vec::new();
@@ -183,7 +183,7 @@ impl Fleet {
     /// **A push to a pull request that is open**, read at its head: each look its owner kept is checked
     /// there, once a commit, and a drift, or a look that could not be compared, is told to the Job.
     /// Fleet writes nothing to the forge.
-    pub(crate) async fn pull_looks_told(self: &Arc<Self>, served: &Served, number: u64, branch: &str, head: &str) {
+    pub async fn pull_looks_told(self: &Arc<Self>, served: &Served, number: u64, branch: &str, head: &str) {
         for Owner::Session(id) in self.owners_of(served, number, branch, false).await {
             let recipient = Owner::Session(id.clone()).key();
             let first = {
@@ -204,7 +204,7 @@ impl Fleet {
     /// Each look the Job kept, against what was pushed. **Silence never reads as a match**: a look that
     /// drifted and one that could not be compared (a build that failed or ran out of time, a walk that
     /// would not play) are both told to the Job, with why.
-    pub(crate) async fn pushed_looks_told(self: &Arc<Self>, id: &str, number: u64, head: &str, wait: Duration) {
+    pub async fn pushed_looks_told(self: &Arc<Self>, id: &str, number: u64, head: &str, wait: Duration) {
         for (_, answer) in self.looks_compared(id, Some(head), wait).await {
             if let Compared::Drifted(text) | Compared::Unrun(text) = answer {
                 let text = format!("#{number} was pushed at {}. {text}", short(head));

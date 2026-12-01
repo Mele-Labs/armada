@@ -18,7 +18,7 @@ use crate::daemon::Fleet;
 use crate::retro::ARMADAS_OWN;
 
 /// What the review job's title is asked for in; a test's model double answers on it.
-pub(crate) const NAMING: &str = "Name what this notice is about";
+pub const NAMING: &str = "Name what this notice is about";
 /// A review job's title where the model named nothing usable.
 const UNNAMED: &str = "Disputed notice";
 /// The most words a title the model gave may have.
@@ -223,7 +223,7 @@ fn joined_words(dispute: &KeptDispute, title: &str, thread: &str) -> String {
 }
 
 /// About twenty rows around the notice, one paragraph each, the notice marked.
-pub(crate) fn thread_around(rows: &[SessionRow], notice_row: &str) -> String {
+pub fn thread_around(rows: &[SessionRow], notice_row: &str) -> String {
     let at = rows.iter().position(|row| row.id() == notice_row).unwrap_or(rows.len().saturating_sub(1));
     let from = at.saturating_sub(AROUND);
     let to = (at + AROUND).min(rows.len());

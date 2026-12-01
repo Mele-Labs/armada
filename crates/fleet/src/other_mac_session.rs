@@ -13,7 +13,7 @@ impl Fleet {
     /// A Job held from Mac `mac`: its row and thread, read from that Mac's own Fleet. **The window is cut there**, so
     /// only the newest rows cross a link whose body stops at 1 MiB and not the whole of a long Job; nothing is cut
     /// where `window` is `None`. The row carries `mac`, as it does in the list.
-    pub(crate) async fn session_from_other_mac(&self, mac: &str, job: &SessionId, window: Option<&SessionWindow>) -> Result<SessionThread, Refusal> {
+    pub async fn session_from_other_mac(&self, mac: &str, job: &SessionId, window: Option<&SessionWindow>) -> Result<SessionThread, Refusal> {
         let mut path = format!("/other_mac/session?session_id={}", ipc::door::encoded(job.as_str()));
         if let Some(SessionWindow { last, before }) = window {
             path.push_str(&format!("&last={last}"));
@@ -28,7 +28,7 @@ impl Fleet {
 
     /// Job `job` of this Mac's, for another Mac: its row and thread as `get_session` answers them, cut to `window`.
     /// **Refused as an act on a Job that does not exist** where the Job is not shared.
-    pub(crate) async fn job_session_shared(self: Arc<Self>, job: SessionId, window: Option<SessionWindow>) -> Result<SessionThread, Refusal> {
+    pub async fn job_session_shared(self: Arc<Self>, job: SessionId, window: Option<SessionWindow>) -> Result<SessionThread, Refusal> {
         self.act_from_other_mac(&job).await?;
         let mut thread = api::HostedSessions::get_session(Arc::clone(&self), job).await?;
         thread.session = sent_on(thread.session);

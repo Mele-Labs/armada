@@ -21,7 +21,7 @@ struct Touched {
 impl Fleet {
     /// The features `job` is on, most touched first. **A naming the commit gate kept with no commit read from git yet
     /// counts as one commit**: the gate keeps a naming once a Job, and the commits are linked when its checkout is read.
-    pub(crate) fn features_of_job_in(&self, store: &Store, job: &str, asks: &[Ask]) -> Result<Vec<JobFeature>, WriteError> {
+    pub fn features_of_job_in(&self, store: &Store, job: &str, asks: &[Ask]) -> Result<Vec<JobFeature>, WriteError> {
         let mut touched: BTreeMap<String, Touched> = BTreeMap::new();
         for file in store.feature_files_of_job(job)? {
             touched.entry(file.feature_id).or_default().files.insert(file.path);

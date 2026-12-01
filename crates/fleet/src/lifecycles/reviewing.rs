@@ -25,7 +25,7 @@ fn number_of(row: &KeptRuleAct, held: &[String]) -> Option<u64> {
 
 impl Fleet {
     /// Start the runs and keep the set. `Ok` says what was started, `Err` why nothing was.
-    pub(crate) async fn rule_review_tools_run(self: &Arc<Self>, row: &KeptRuleAct, picks: &[ReviewToolPick]) -> Result<String, String> {
+    pub async fn rule_review_tools_run(self: &Arc<Self>, row: &KeptRuleAct, picks: &[ReviewToolPick]) -> Result<String, String> {
         let job = row.session_id.as_str();
         let (manifest, workflow, held) = {
             let store = self.store().lock().await;

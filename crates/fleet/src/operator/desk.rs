@@ -16,7 +16,7 @@ pub(super) fn first_line(words: &str) -> String {
 
 impl Fleet {
     /// The Operator's own switch, as settings.json reads now. Off is Fleet as it was before it.
-    pub(crate) fn operator_on(&self) -> bool {
+    pub fn operator_on(&self) -> bool {
         self.machine_settings().now().get(keys::OPERATOR)
     }
 
@@ -48,7 +48,7 @@ impl Fleet {
 
     /// The master switch was possibly moved by a save or a hand edit: keep the moment where it differs
     /// from `was_on`, and tell Bridge to read the page again. A save that left it alone keeps and tells nothing.
-    pub(crate) async fn operator_switched(&self, was_on: bool) {
+    pub async fn operator_switched(&self, was_on: bool) {
         let on = self.operator_on();
         if on == was_on {
             return;
@@ -88,7 +88,7 @@ impl Fleet {
     }
 
     /// What went wrong for the Operator, in Fleet's log.
-    pub(crate) fn operator_warned(&self, msg: &str, why: impl std::fmt::Display) {
+    pub fn operator_warned(&self, msg: &str, why: impl std::fmt::Display) {
         let envelope = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), msg).with_field("why", FieldValue::Str(why.to_string()));
         crate::transcript::note_aloud(&envelope);
     }

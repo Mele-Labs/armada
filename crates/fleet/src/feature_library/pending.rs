@@ -51,17 +51,17 @@ impl Fleet {
 }
 
 /// What the Operator is told of a pending feature: who named it, the files filed under it, and the features whose prefixes cover those files.
-pub(crate) struct PendingFacts {
+pub struct PendingFacts {
     /// Each Job that named it, with its title and how: `trailer` or `artifact`.
-    pub(crate) jobs: Vec<(String, String, String)>,
+    pub jobs: Vec<(String, String, String)>,
     /// The files the most Jobs wrote under it.
-    pub(crate) files: Vec<String>,
+    pub files: Vec<String>,
     /// The features that own those files by a prefix, the most files first.
-    pub(crate) owners: Vec<(String, usize)>,
+    pub owners: Vec<(String, usize)>,
 }
 
 /// The facts of one pending feature, read from what Fleet saw.
-pub(crate) fn pending_facts(store: &Store, feature: &KeptFeature) -> Result<PendingFacts, WriteError> {
+pub fn pending_facts(store: &Store, feature: &KeptFeature) -> Result<PendingFacts, WriteError> {
     let mut jobs: Vec<(String, String, String)> = Vec::new();
     for link in store.feature_links(&feature.id)? {
         if link.job.is_empty() || jobs.iter().any(|(job, _, _)| *job == link.job) {

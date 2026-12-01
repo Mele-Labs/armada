@@ -12,8 +12,8 @@ use crate::daemon::Fleet;
 impl Fleet {
     /// How long a running turn may be heard nothing from before the Session reads as stuck:
     /// `timeouts.turnStuckMinutes`, read where the check runs so a change reaches the next look.
-    pub(crate) fn stuck_after(&self) -> std::time::Duration {
-        #[cfg(test)]
+    pub fn stuck_after(&self) -> std::time::Duration {
+        #[cfg(any(test, feature = "test-support"))]
         if let Some(planted) = self.hosts().planted_stuck_after() {
             return planted;
         }

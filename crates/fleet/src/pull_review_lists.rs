@@ -23,7 +23,7 @@ use crate::pull_owners::Owner;
 use crate::pull_request_panel::review_state;
 
 /// No list could be read, or nobody is known to ask as. A 500.
-pub(crate) const LISTS_UNREADABLE: &str = "fleet.review_lists_unreadable";
+pub const LISTS_UNREADABLE: &str = "fleet.review_lists_unreadable";
 /// The forge would not resolve the thread, in its own sentence. A 409.
 const THREAD_REFUSED: &str = "fleet.review_thread_refused";
 
@@ -42,15 +42,15 @@ const REVIEWING_KINDS: [&str; 5] = ["tool", "explanation", "change_sets", "overv
 const MOST_READ_BY_NUMBER: usize = 2 * MOST_PER_LIST;
 
 /// A served repository as the forge names it, lowercase, with the id it answers to.
-pub(crate) struct Named {
-    pub(crate) manifest_id: ManifestId,
-    pub(crate) slug: String,
+pub struct Named {
+    pub manifest_id: ManifestId,
+    pub slug: String,
     /// Where the repository is on this machine, which is where the forge is asked about it.
-    pub(crate) root: String,
+    pub root: String,
 }
 
 /// A row of a list, if its repository is one Fleet serves.
-pub(crate) fn row_of(pull: ListedPull, served: &[Named]) -> Option<PullReviewRow> {
+pub fn row_of(pull: ListedPull, served: &[Named]) -> Option<PullReviewRow> {
     let manifest_id = served
         .iter()
         .find(|it| it.slug.eq_ignore_ascii_case(&pull.repository))?
@@ -87,7 +87,7 @@ pub(crate) fn row_of(pull: ListedPull, served: &[Named]) -> Option<PullReviewRow
 impl Fleet {
     /// Every served repository the forge knows by name. One with no remote has none, and is not
     /// searched.
-    pub(crate) async fn named_repositories(&self) -> Vec<Named> {
+    pub async fn named_repositories(&self) -> Vec<Named> {
         let held: Vec<(ManifestId, String)> = self
             .repositories()
             .served()
@@ -108,7 +108,7 @@ impl Fleet {
     }
 
     /// The Session that holds a pull request, as the pull request owners say.
-    pub(crate) async fn holder_of(&self, row: &PullReviewRow) -> Option<PullReviewHolder> {
+    pub async fn holder_of(&self, row: &PullReviewRow) -> Option<PullReviewHolder> {
         let served = self.served_named(Some(&row.manifest_id)).ok()?;
         let owners = self.owners_of(&served, row.number, &row.branch, false).await;
         let id = owners.into_iter().next().map(|Owner::Session(id)| id)?;
@@ -120,7 +120,7 @@ impl Fleet {
     }
 
     /// Each pull request of a served repository he ran a review tool on, newest run first.
-    pub(crate) async fn reviewed_pulls(&self, served: &[Named]) -> Vec<(ManifestId, u64)> {
+    pub async fn reviewed_pulls(&self, served: &[Named]) -> Vec<(ManifestId, u64)> {
         let ran = self.store().lock().await.review_run_pulls(&REVIEWING_KINDS).unwrap_or_default();
         ran.into_iter()
             .filter(|it| served.iter().any(|named| named.manifest_id.as_str() == it.manifest_id))
@@ -134,7 +134,7 @@ impl Fleet {
     ///
     /// With `project`, only that project's member repositories are asked about, so every list keeps
     /// the rows of its members and no others. A project with no served member has five empty lists.
-    pub(crate) async fn review_lists_read(&self, project: Option<&str>) -> Result<PullReviewLists, Refusal> {
+    pub async fn review_lists_read(&self, project: Option<&str>) -> Result<PullReviewLists, Refusal> {
         let members = match project {
             Some(id) => Some(self.project_repositories(id).await?),
             None => None,
@@ -260,7 +260,7 @@ impl Fleet {
     }
 
     /// The lists last read, marked as kept for the rate limit; with none read, the refusal that names it.
-    pub(crate) async fn lists_limited(
+    pub async fn lists_limited(
         &self,
         project: Option<&str>,
         hold: crate::pull_review_kept::Hold,
@@ -274,7 +274,7 @@ impl Fleet {
     /// What Fleet knows locally of each row: the Session that holds it, his review written here where the
     /// forge does not show it yet, and where it stands in his inbox, from it and the head he last left it at.
     /// Cheap and local, so it is applied again to lists kept. Answers how long each took, for the timing line.
-    pub(crate) async fn overlays_onto(&self, lists: &mut [&mut Vec<PullReviewRow>]) -> String {
+    pub async fn overlays_onto(&self, lists: &mut [&mut Vec<PullReviewRow>]) -> String {
         let began = std::time::Instant::now();
         let mut rows = 0;
         for row in lists.iter_mut().flat_map(|list| list.iter_mut()) {
@@ -320,7 +320,7 @@ impl Fleet {
     }
 
     /// Resolve or reopen a thread, as the forge now holds it.
-    pub(crate) fn review_thread_resolved(
+    pub fn review_thread_resolved(
         &self,
         root: &str,
         resolve: ResolvePullThread,

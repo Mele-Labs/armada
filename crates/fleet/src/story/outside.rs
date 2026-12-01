@@ -21,14 +21,14 @@ use crate::feature_library::PROJECT_UNKNOWN as PROJECT;
 
 impl Fleet {
     /// `file_ask`. **Nothing is kept on a refusal**, and a note already filed answers the ask it made.
-    pub(crate) async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
+    pub async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
         self.operator_called(caller)?;
         self.ask_kept(file).await
     }
 
     /// The ask `file` makes, whoever files it: the Operator through `file_ask`, or Fleet for a note while the Operator is off
     /// (`operator::noting`). One rule for both, so a note is one ask whichever filed it.
-    pub(crate) async fn ask_kept(&self, file: FileAsk) -> Result<Ask, Refusal> {
+    pub async fn ask_kept(&self, file: FileAsk) -> Result<Ask, Refusal> {
         let project = file.project.trim().to_string();
         let words = file.words.trim().to_string();
         if words.is_empty() {
@@ -88,7 +88,7 @@ impl Fleet {
     /// Each note that waited out its ten minutes open and sent to no Job, filed as an ask while the Operator is off. **The note's
     /// own id is the key**, so a note seen twice is one ask, as the Operator's `file_ask` keeps it. With it on, the Operator reads
     /// them, and nothing here runs.
-    pub(crate) async fn notes_filed(&self) {
+    pub async fn notes_filed(&self) {
         for (manifest, read) in self.notes_left().await {
             if let Err(why) = self.note_filed(&manifest, &read).await {
                 self.operator_warned("a note left on a screen was not filed as an ask", format!("{}: {why:?}", read.id));
@@ -99,7 +99,7 @@ impl Fleet {
     /// `read` filed under the features of where it was left, in the first project of `manifest` that holds any, else the first
     /// project holding it. **Talk and a question are no ask**, as in a Job; a sorter that failed leaves it a change request,
     /// since he left the note to be built.
-    pub(crate) async fn note_filed(&self, manifest: &str, read: &NoteRead) -> Result<(), Refusal> {
+    pub async fn note_filed(&self, manifest: &str, read: &NoteRead) -> Result<(), Refusal> {
         let words = read.text.trim();
         let projects: Vec<String> = self.projects_held().holding(&ipc::ManifestId::carried(manifest).to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect();
         if words.is_empty() || projects.is_empty() {

@@ -13,8 +13,10 @@
 //! ([`Fleet::projects_held`]), so a lifecycle read never waits on a bucket. A place that cannot be
 //! read leaves that project's file out with the reason and stops nothing: Fleet runs without it.
 
+internal! {
 mod built_in;
 mod migrating;
+}
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,24 +34,24 @@ use crate::run_memory::{cloud, place_word, places};
 
 /// A project's file could not be written, or removed, a 500; or it would not read, so it is not
 /// written over, a 422.
-pub(crate) const UNWRITABLE: &str = "fleet.project_unwritable";
+pub const UNWRITABLE: &str = "fleet.project_unwritable";
 /// A Job was started for a project that does not hold its repository. A 422.
-pub(crate) const NOT_MEMBER: &str = "fleet.project_not_member";
+pub const NOT_MEMBER: &str = "fleet.project_not_member";
 /// A Job was started for a project whose file did not read, so Fleet cannot say what it holds. A 422.
-pub(crate) const UNREADABLE: &str = "fleet.project_unreadable";
+pub const UNREADABLE: &str = "fleet.project_unreadable";
 /// The members given do not make a project: a folder that is not a path inside its repository, a member
 /// listed twice, a whole repository beside a folder of it. A 422.
-pub(crate) const MALFORMED: &str = "fleet.project_malformed";
+pub const MALFORMED: &str = "fleet.project_malformed";
 /// The place chosen for a project cannot be used. A 422.
-pub(crate) const PLACE_REFUSED: &str = "fleet.project_place_refused";
-pub(crate) use crate::projects::NO_SUCH_PROJECT as NO_SUCH;
+pub const PLACE_REFUSED: &str = "fleet.project_place_refused";
+pub use crate::projects::NO_SUCH_PROJECT as NO_SUCH;
 
 /// The projects as last read, and whether a read has finished. A `std` lock, never held across an `.await`.
 #[derive(Default)]
-pub(crate) struct Held(RwLock<Arc<Projects>>, AtomicBool);
+pub struct Held(RwLock<Arc<Projects>>, AtomicBool);
 
 /// Whether `id` may name a file: no separator, and not a dot-file.
-pub(crate) fn file_safe(id: &str) -> bool {
+pub fn file_safe(id: &str) -> bool {
     !id.is_empty() && !id.starts_with('.') && id.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
@@ -62,7 +64,7 @@ fn place_of_file(place: RunPlace) -> ProjectPlace {
 }
 
 impl Fleet {
-    pub(crate) fn kit_folder(&self) -> PathBuf {
+    pub fn kit_folder(&self) -> PathBuf {
         PathBuf::from(&self.host().kit_home)
     }
 
@@ -73,7 +75,7 @@ impl Fleet {
 
     /// [`Fleet::projects_held`], read first where no read has finished, so an ask that comes before
     /// `reconcile` reads them is not answered with every project unread.
-    pub(crate) async fn projects_held_read(&self) -> Arc<Projects> {
+    pub async fn projects_held_read(&self) -> Arc<Projects> {
         if self.project_files().1.load(Ordering::Acquire) {
             return self.projects_held();
         }
@@ -85,7 +87,7 @@ impl Fleet {
     }
 
     /// Where the file of project `id` is, from the place chosen for it.
-    pub(crate) async fn project_kept(&self, id: &str) -> Result<(ProjectPlace, places::Where), Refusal> {
+    pub async fn project_kept(&self, id: &str) -> Result<(ProjectPlace, places::Where), Refusal> {
         let held = self.store().lock().await.project_place(id).map_err(|why| self.ledger_fault(why))?;
         let (place, at) = places::where_kept(&self.kit_folder(), held.as_ref());
         Ok((place_of_file(place), at))
@@ -106,7 +108,7 @@ impl Fleet {
 
     /// [`Fleet::projects_reload`] told to nobody, and whether what is held moved. **For a caller that
     /// publishes itself**, and for the wire answer, which `projects_reload` would otherwise call back into.
-    pub(crate) async fn projects_read(&self) -> (Arc<Projects>, bool) {
+    pub async fn projects_read(&self) -> (Arc<Projects>, bool) {
         let (projects, moved) = self.projects_read_once().await;
         // **A store named before a project picked a login takes the profile enrolled at it**, and what was written
         // is read once more. Once, so a place that reads back what it was not given cannot loop.
@@ -195,13 +197,13 @@ impl Fleet {
     }
 
     /// Write `project` as the file its place keeps. **The staged write**, over a temporary file.
-    pub(crate) async fn project_stored(&self, project: &Project) -> Result<(), Refusal> {
+    pub async fn project_stored(&self, project: &Project) -> Result<(), Refusal> {
         let held = self.store().lock().await.project_place(project.id().as_str()).map_err(|why| self.ledger_fault(why))?;
         self.project_stored_at(project, held.as_ref()).await
     }
 
     /// Write `project` as the file the place `held` keeps, which is chosen and not yet recorded.
-    pub(crate) async fn project_stored_at(&self, project: &Project, held: Option<&KeptPlace>) -> Result<(), Refusal> {
+    pub async fn project_stored_at(&self, project: &Project, held: Option<&KeptPlace>) -> Result<(), Refusal> {
         let id = project.id().as_str().to_string();
         if !file_safe(&id) {
             return Err(self.project_unwritable(&id, "its id cannot name a file"));
@@ -229,7 +231,7 @@ impl Fleet {
 
     /// Take the file of project `id` away wherever it is kept: Kit's, a synced folder and a bucket. `Some` names a
     /// bucket's file that stayed because the bucket refused the delete, which does not stop the act.
-    pub(crate) async fn project_file_removed_everywhere(&self, id: &str) -> Result<Option<ipc::ProjectLeftOut>, Refusal> {
+    pub async fn project_file_removed_everywhere(&self, id: &str) -> Result<Option<ipc::ProjectLeftOut>, Refusal> {
         self.project_file_taken_away(id).await
     }
 
@@ -267,7 +269,7 @@ impl Fleet {
     /// hold the repository, and a 422 `fleet.project_unreadable` where its file did not read and Fleet cannot say.
     /// **A copy of another Mac's project takes it where the copy lists the repository**, and is otherwise a 422
     /// `fleet.project_copy_not_member`.
-    pub(crate) async fn project_started_for(&self, id: &str, repository: &str) -> Result<String, Refusal> {
+    pub async fn project_started_for(&self, id: &str, repository: &str) -> Result<String, Refusal> {
         let named = ScopeId::new(id).ok();
         let read = named.as_ref().and_then(|scope| self.projects_held().get(scope).cloned());
         let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
@@ -298,7 +300,7 @@ impl Fleet {
 
     /// `start`, with the one project that holds its repository where it names none, is not rooted and has a
     /// repository. A fork, a handoff and a Job an agent starts keep their own rules and do not come here.
-    pub(crate) fn start_in_its_only_project(&self, mut start: ipc::StartSession) -> ipc::StartSession {
+    pub fn start_in_its_only_project(&self, mut start: ipc::StartSession) -> ipc::StartSession {
         let named = start.project.as_deref().is_some_and(|one| !one.trim().is_empty());
         if !named && start.root.is_none() && start.fork.is_none() {
             let served = self.served_named(Some(&start.manifest_id)).ok();
@@ -309,7 +311,7 @@ impl Fleet {
 
     /// The project a Job in `repository` is in when its start names none: the one project that holds it,
     /// or `None` where none does or more than one.
-    pub(crate) fn only_project_holding(&self, repository: &str) -> Option<String> {
+    pub fn only_project_holding(&self, repository: &str) -> Option<String> {
         let held = self.projects_held();
         match held.holding(&Repository::carried(Ulid::carried(repository))).as_slice() {
             [only] => Some(only.id().as_str().to_string()),
@@ -320,7 +322,7 @@ impl Fleet {
     /// The repositories project `id` holds, or a copy of another Mac's lists, a folder member counting as its repository: a 404
     /// `fleet.no_such_project` where he has none by that id, and a 422 `fleet.project_unreadable`
     /// where its file did not read and Fleet cannot say.
-    pub(crate) async fn project_repositories(&self, id: &str) -> Result<Vec<Repository>, Refusal> {
+    pub async fn project_repositories(&self, id: &str) -> Result<Vec<Repository>, Refusal> {
         let named = ScopeId::new(id).ok();
         if let Some(project) = named.as_ref().and_then(|scope| self.projects_held().get(scope).cloned()) {
             return Ok(project.repositories().into_iter().cloned().collect());
@@ -338,7 +340,7 @@ impl Fleet {
     }
 
     /// The members a person wrote, or the first thing wrong with them: a 422 `fleet.project_malformed`.
-    pub(crate) fn members_read(&self, written: &[ProjectMember]) -> Result<Vec<Member>, Refusal> {
+    pub fn members_read(&self, written: &[ProjectMember]) -> Result<Vec<Member>, Refusal> {
         let malformed = |said: String| Refusal::Unacceptable(self.project_refusal(MALFORMED, said));
         written
             .iter()
@@ -356,7 +358,7 @@ impl Fleet {
 
     /// The project `id` named `name` with `members`: a 422 `fleet.project_blank` for a blank name and
     /// `fleet.project_malformed` for members that do not make a project.
-    pub(crate) fn project_declared(&self, id: &str, name: &str, members: Vec<Member>) -> Result<Project, Refusal> {
+    pub fn project_declared(&self, id: &str, name: &str, members: Vec<Member>) -> Result<Project, Refusal> {
         let blank = || Refusal::Unacceptable(self.project_refusal(crate::projects::BLANK, "a project needs a name"));
         let (scope, title) = (ScopeId::new(id).map_err(|_| blank())?, Title::new(name).map_err(|_| blank())?);
         Project::declared(scope, title, members)
@@ -365,7 +367,7 @@ impl Fleet {
 
     /// The project `id` as its file reads, or a 422 where the file would not read: **a file that will not
     /// read is not written over**, so the project keeps what it had.
-    pub(crate) fn project_read(&self, id: &str) -> Result<Project, Refusal> {
+    pub fn project_read(&self, id: &str) -> Result<Project, Refusal> {
         ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).cloned()).ok_or_else(|| {
             Refusal::Unacceptable(self.project_refusal(
                 UNWRITABLE,
@@ -376,7 +378,7 @@ impl Fleet {
 
     /// `place` as chosen for a project, or why it cannot be: **`repository` is refused**, a folder that is not
     /// there, a cloud with no address, a bucket that cannot be reached. Nothing is written.
-    pub(crate) async fn project_place_chosen(
+    pub async fn project_place_chosen(
         &self,
         id: &str,
         place: RunPlace,
@@ -405,7 +407,7 @@ impl Fleet {
     /// Write `project` at the place `chosen` and record the choice. **The old place's file is taken away**, Kit's, a
     /// synced folder's and a bucket's, unless the new place keeps it at the same path. `Some` names a file that stayed:
     /// the bucket refused the delete, or the folder would not let it go. Neither stops the move.
-    pub(crate) async fn project_relocated(&self, project: &Project, chosen: &KeptPlace) -> Result<Option<ipc::ProjectLeftOut>, Refusal> {
+    pub async fn project_relocated(&self, project: &Project, chosen: &KeptPlace) -> Result<Option<ipc::ProjectLeftOut>, Refusal> {
         let id = project.id().as_str();
         let (was_place, was) = self.project_kept(id).await?;
         // The old place stays unless the new one takes the file.

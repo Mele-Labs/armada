@@ -147,7 +147,7 @@ fn logs_named(root: &Path, map: &Mapped, paths: &[String]) -> Vec<String> {
 
 impl Fleet {
     /// `get_system_part`: one part, one feature, or neither, which is the whole project.
-    pub(crate) async fn system_part_read(&self, project: String, part: Option<String>, feature: Option<String>) -> Result<SystemPartAnswers, Refusal> {
+    pub async fn system_part_read(&self, project: String, part: Option<String>, feature: Option<String>) -> Result<SystemPartAnswers, Refusal> {
         let maps = self.system_mapped(&project).await?;
         let (features, filed, additions, librarian_at) = self.system_ground(&project, &maps).await?;
         let map = FeatureMap::new(features.clone(), filed);

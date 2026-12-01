@@ -13,7 +13,7 @@ use crate::pull_requesting::PR;
 
 impl Fleet {
     /// The agent's For line with the links Fleet knows of Job `id` after it. None where both are empty.
-    pub(crate) async fn for_line(&self, id: &str, said: Option<ArtifactFor>) -> Option<ArtifactFor> {
+    pub async fn for_line(&self, id: &str, said: Option<ArtifactFor>) -> Option<ArtifactFor> {
         let (plan, held) = {
             let store = self.store().lock().await;
             (store.session_plan(id).ok().flatten(), store.attachments_of(&Holder::session(id)).unwrap_or_default())
@@ -49,7 +49,7 @@ fn known_links(plan: Option<&KeptPlan>, held: &[KeptAttachment]) -> Vec<Artifact
 }
 
 /// `detail` with the For line written where there is one.
-pub(crate) fn with_for(detail: &mut BTreeMap<String, String>, line: Option<&ArtifactFor>) {
+pub fn with_for(detail: &mut BTreeMap<String, String>, line: Option<&ArtifactFor>) {
     if let Some(encoded) = line.and_then(|line| ipc::encode(line).ok()) {
         detail.insert(ARTIFACT_FOR.to_string(), encoded);
     }

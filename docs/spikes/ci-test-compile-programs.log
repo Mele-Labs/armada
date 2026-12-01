@@ -1,0 +1,21 @@
+branch start 23:26:38 load={ 2.17 2.17 2.45 }
+branch fleet lib src/lib.rs wall=41s rss=5164941312 footprint=4873310960 rc=0 at=23:28:00
+branch fleet_support lib support/src/lib.rs wall=39s rss=6662422528 footprint=6297130720 rc=0 at=23:28:39
+branch session test crates/fleet/tests/session/main.rs wall=10s rss=2114404352 footprint=1606634160 rc=0 at=23:28:49
+branch fleet test crates/fleet/tests/fleet/main.rs wall=10s rss=2682486784 footprint=1126369608 rc=0 at=23:28:59
+branch project test crates/fleet/tests/project/main.rs wall=7s rss=2954428416 footprint=1210829248 rc=0 at=23:29:07
+branch operator test crates/fleet/tests/operator/main.rs wall=6s rss=2657992704 footprint=1081854256 rc=0 at=23:29:13
+branch pull test crates/fleet/tests/pull/main.rs wall=4s rss=2054586368 footprint=828000368 rc=0 at=23:29:18
+branch job test crates/fleet/tests/job/main.rs wall=5s rss=2661646336 footprint=950110392 rc=0 at=23:29:24
+branch workflow test crates/fleet/tests/workflow/main.rs wall=5s rss=2630467584 footprint=764250200 rc=0 at=23:29:29
+branch feature test crates/fleet/tests/feature/main.rs wall=5s rss=2073690112 footprint=895191176 rc=0 at=23:29:34
+branch fleet test src/lib.rs wall=25s rss=3753394176 footprint=3464417216 rc=0 at=23:29:59
+branch fleet lib src/lib.rs wall=37s rss=5229379584 footprint=4940075808 rc=0 at=23:30:52
+branch done 23:30:52
+armada armada lib crates/armada/src/lib.rs wall=39s rss=6785187840 footprint=6403954520 rc=0 at=23:34:00
+branch-router fleet_router lib router/src/lib.rs wall=36s rss=6473760768 footprint=6129784424 rc=0 at=23:35:27
+branch-router fleet_support lib support/src/lib.rs wall=3s rss=911507456 footprint=590104136 rc=0 at=23:35:30
+main start 23:39:39 load={ 4.43 3.67 3.19 }
+main fleet test src/lib.rs wall=121s rss=15469772800 footprint=15133356992 rc=0 at=23:41:42
+main fleet lib src/lib.rs wall=39s rss=5109399552 footprint=4819096256 rc=0 at=23:42:22
+main done 23:42:22

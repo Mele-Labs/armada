@@ -30,7 +30,7 @@ fn key_of(repository: &str, number: u64) -> String {
 
 /// Whether a page read at `read` was of this request: any read for a first one, else a read after his
 /// review before it. An instant that does not parse reads as not since.
-pub(crate) fn read_since(after: &str, read: &str) -> bool {
+pub fn read_since(after: &str, read: &str) -> bool {
     let millis = |at: &str| Timestamp::from_rfc3339(at.to_string()).epoch_millis();
     after.is_empty() || matches!((millis(read), millis(after)), (Some(read), Some(after)) if read > after)
 }
@@ -114,7 +114,7 @@ impl Fleet {
     /// One look: the list that asks him by name, each request not told before told once and kept as
     /// told, and every one standing as a call. **A note for the log where the tick was skipped**, and
     /// then what stood stands and nothing is told.
-    pub(crate) async fn review_requests_looked(&self) -> Option<String> {
+    pub async fn review_requests_looked(&self) -> Option<String> {
         let skipped = |why: &str| Some(format!("reviews asked of you were not read: {why}"));
         let Ok(from) = self.served_named(None) else {
             return skipped("no repository is served");
@@ -192,14 +192,14 @@ impl Fleet {
 
     /// [`asked_told_of`] for the rows of the list that asks him by name. Unreadable, the rows keep
     /// what the forge gave.
-    pub(crate) async fn asked_told_onto(&self, rows: &mut [PullReviewRow]) {
+    pub async fn asked_told_onto(&self, rows: &mut [PullReviewRow]) {
         let kept = self.store().lock().await.review_requests_told().unwrap_or_default();
         asked_told_of(rows, &kept);
     }
 
     /// He opened a pull request's page in Bridge (`PullRequestPanel::pull_request_opened`). Kept for the
     /// next look, and a review call on it opened now.
-    pub(crate) async fn review_pull_opened(&self, manifest_id: &ManifestId, number: u64) {
+    pub async fn review_pull_opened(&self, manifest_id: &ManifestId, number: u64) {
         let kept = KeptPullOpened { manifest_id: manifest_id.as_str().to_string(), number, opened_at: self.clock().now().as_str().to_string() };
         // Unkept, the next look reads it unopened again until his next read; the page is served either way.
         let _ = self.store().lock().await.keep_pull_request_opened(&kept);

@@ -5,6 +5,7 @@
 //! what, `levels` draws the three levels, `answers` the nine sections of a part. A repository's map is held per `HEAD`, so a
 //! read after the first costs nothing until a commit lands.
 
+internal! {
 mod answers;
 mod detect;
 mod edges;
@@ -16,6 +17,7 @@ mod pieces;
 mod repo;
 mod scanning;
 mod tables;
+}
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -34,11 +36,11 @@ const NO_PART: &str = "fleet.system_part_unknown";
 const NO_FEATURE: &str = "fleet.system_feature_unknown";
 
 /// One repository of a project, as it is read.
-pub(crate) struct Member {
-    pub(crate) manifest: String,
-    pub(crate) root: PathBuf,
+pub struct Member {
+    pub manifest: String,
+    pub root: PathBuf,
     /// The folders the project picked in it, `/`-separated from its root. Empty for the whole of it.
-    pub(crate) folders: Vec<String>,
+    pub folders: Vec<String>,
     kit: Vec<KitServer>,
 }
 
@@ -139,7 +141,7 @@ fn mapped(member: &Member) -> Arc<Mapped> {
 impl Fleet {
     /// The repositories of `project` Fleet serves, each with the folders the project picked in it and the servers its
     /// Manifest declares. A repository listed whole anywhere in the project is read whole.
-    pub(crate) async fn system_members(&self, project: &str) -> Result<Vec<Member>, Refusal> {
+    pub async fn system_members(&self, project: &str) -> Result<Vec<Member>, Refusal> {
         let held = self.project_held(project).await?;
         let mut members = Vec::new();
         for id in held.repositories() {
@@ -169,7 +171,7 @@ impl Fleet {
     }
 
     /// `get_system_map`.
-    pub(crate) async fn system_map_read(&self, project: String, part: Option<String>, feature: Option<String>, lit: Option<String>) -> Result<SystemMap, Refusal> {
+    pub async fn system_map_read(&self, project: String, part: Option<String>, feature: Option<String>, lit: Option<String>) -> Result<SystemMap, Refusal> {
         let maps = self.system_mapped(&project).await?;
         let (features, filed, additions, librarian_at) = self.system_ground(&project, &maps).await?;
         let map = FeatureMap::new(features.clone(), filed);
@@ -194,8 +196,8 @@ impl Fleet {
 }
 
 /// Level one of the map of the checkout at `root` with `feature` lit, for the tests.
-#[cfg(test)]
-pub(crate) fn read_lit_for_test(root: &Path, manifest: &str, feature: &store::KeptFeature) -> SystemMap {
+#[cfg(any(test, feature = "test-support"))]
+pub fn read_lit_for_test(root: &Path, manifest: &str, feature: &store::KeptFeature) -> SystemMap {
     let maps = vec![mapped(&Member { manifest: manifest.to_string(), root: root.to_path_buf(), folders: Vec::new(), kit: Vec::new() })];
     let features = vec![feature.clone()];
     let filed = |_: &str, _: &str| false;
@@ -203,14 +205,14 @@ pub(crate) fn read_lit_for_test(root: &Path, manifest: &str, feature: &store::Ke
 }
 
 /// One level of the map of the checkout at `root`, for the tests: no store, no Fleet, features given.
-#[cfg(test)]
-pub(crate) fn read_for_test(root: &Path, manifest: &str, part: Option<&str>, feature: Option<&store::KeptFeature>) -> SystemMap {
+#[cfg(any(test, feature = "test-support"))]
+pub fn read_for_test(root: &Path, manifest: &str, part: Option<&str>, feature: Option<&store::KeptFeature>) -> SystemMap {
     read_in_for_test(root, manifest, &[], part, feature)
 }
 
 /// [`read_for_test`] of a project that picked `folders` of the repository.
-#[cfg(test)]
-pub(crate) fn read_in_for_test(root: &Path, manifest: &str, folders: &[&str], part: Option<&str>, feature: Option<&store::KeptFeature>) -> SystemMap {
+#[cfg(any(test, feature = "test-support"))]
+pub fn read_in_for_test(root: &Path, manifest: &str, folders: &[&str], part: Option<&str>, feature: Option<&store::KeptFeature>) -> SystemMap {
     let folders = folders.iter().map(|folder| (*folder).to_string()).collect();
     let maps = vec![mapped(&Member { manifest: manifest.to_string(), root: root.to_path_buf(), folders, kit: Vec::new() })];
     let features: Vec<store::KeptFeature> = feature.cloned().into_iter().collect();

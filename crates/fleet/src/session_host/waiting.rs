@@ -69,7 +69,7 @@ use crate::session_host::walk_asks::{asks_to_walk, walk_item_refusal};
 use crate::session_host::FIRST_MESSAGE_ITEM;
 
 pub(super) const SESSION_WAITING_UNNAMED: &str = "fleet.session_waiting_unnamed";
-pub(crate) const SESSION_WAITING_EMPTY: &str = "fleet.session_waiting_empty";
+pub const SESSION_WAITING_EMPTY: &str = "fleet.session_waiting_empty";
 const SESSION_WAITING_UNHELD: &str = "fleet.session_waiting_unheld";
 const SESSION_WAITING_UNREOPENABLE: &str = "fleet.session_waiting_unreopenable";
 const SESSION_WAITING_WALK: &str = "fleet.session_waiting_walk";
@@ -86,12 +86,12 @@ pub(super) const HELD_CHILD_SETTLED_BY: &str = "a held Job is settled by pressin
 /// stated the item again. Bridge leaves the line off the person's row, so keep it in step there.
 /// The two options of an agent item that asks for his approval, which replace any it passed. Only
 /// [`APPROVE`], pressed by him, closes a `you_approved` gate.
-pub(crate) const APPROVE: &str = "Approve";
-pub(crate) const ASK_FOR_CHANGES: &str = "Ask for changes";
+pub const APPROVE: &str = "Approve";
+pub const ASK_FOR_CHANGES: &str = "Ask for changes";
 
 /// Who pressed an answer: an Approve closes a `you_approved` gate when it was him or a Job above the one asked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Answerer<'a> {
+pub enum Answerer<'a> {
     /// The person, through a client's route.
     Him,
     /// The Operator or Autopilot, answering in his place.
@@ -126,10 +126,10 @@ fn options_served(labels: Vec<String>, pictures: &str) -> Vec<WaitingOption> {
     labels.into_iter().zip(pictures).map(|(label, picture)| WaitingOption { label, description: None, picture }).collect()
 }
 
-pub(crate) const TAKEN_OFF: &str = "This settles the item, so Fleet took it off your waiting list. Do not add it back.";
+pub const TAKEN_OFF: &str = "This settles the item, so Fleet took it off your waiting list. Do not add it back.";
 
 /// A walk window a session showed, as the merge reads it.
-pub(crate) struct Window {
+pub struct Window {
     pub url: String,
     pub title: String,
     pub since: String,
@@ -137,18 +137,18 @@ pub(crate) struct Window {
 
 /// What [`Fleet::waiting_from`] needs from the store: SQL only, taken under the lock.
 #[derive(Clone)]
-pub(crate) struct WaitingReads {
+pub struct WaitingReads {
     kept: Vec<KeptWaiting>,
     rows: Vec<String>,
     dismissed: Vec<String>,
     /// The items the person closed, kept whole, newest first.
     closed: Vec<store::KeptClosed>,
     /// When the agent said it was done, if that still stands.
-    pub(crate) done: Option<String>,
+    pub done: Option<String>,
     /// What the agent said the Job achieved, with the done.
-    pub(crate) done_summary: Option<String>,
+    pub done_summary: Option<String>,
     /// The running summary of what the Job has done.
-    pub(crate) so_far: Option<String>,
+    pub so_far: Option<String>,
     /// How the last turn ended while nothing has followed it: when, and the end of what the agent said.
     turn_end: Option<(String, String)>,
     /// That turn put a question card to him, which was its ask.
@@ -191,7 +191,7 @@ pub(crate) struct WaitingReads {
     /// The asks it made the Operator that stand on its Needs you, or in Your turn.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
-    pub(crate) clashes: Vec<store::KeptClash>,
+    pub clashes: Vec<store::KeptClash>,
     /// The notes it offered, which its Ready to try cards are.
     ready: Vec<store::KeptBuildNote>,
     /// The branches it has on the preview list.
@@ -204,13 +204,13 @@ pub(crate) struct WaitingReads {
 
 impl WaitingReads {
     /// A Check of its own is running, and its thread holds a row: what the row's mark reads beside the record.
-    pub(crate) fn thread_facts(&self) -> (bool, bool) {
+    pub fn thread_facts(&self) -> (bool, bool) {
         (self.checks_running, !self.rows.is_empty())
     }
 }
 
 /// What [`Fleet::waiting_from`] read: the items, and how the Session stands.
-pub(crate) struct Waited {
+pub struct Waited {
     pub items: Vec<WaitingItem>,
     /// The items the person closed, newest first, and whether each would wait again.
     pub closed: Vec<ipc::ClosedWaiting>,
@@ -236,7 +236,7 @@ pub(crate) struct Waited {
     pub held: Vec<WaitingItem>,
 }
 
-pub(crate) fn waiting_reads(
+pub fn waiting_reads(
     store: &Store,
     session: &KeptSession,
 ) -> Result<WaitingReads, store::WriteError> {
@@ -295,7 +295,7 @@ impl WaitingReads {
 
     /// When the last turn ended, while nothing has followed it, the Job is not paused and he has not
     /// dismissed what that turn raised: what a step that ends on his reply waits from.
-    pub(crate) fn reply_owed_since(&self) -> Option<String> {
+    pub fn reply_owed_since(&self) -> Option<String> {
         let (at, _) = self.turn_end.as_ref().filter(|_| !self.paused && self.done.is_none())?;
         let id = format!("replied:{at}");
         let dismissed = self.dismissed.iter().any(|one| one == &id || one.starts_with(&format!("{id}:")));
@@ -306,7 +306,7 @@ impl WaitingReads {
 /// The item a step that ends on his reply raises once a turn ends, a reply that only reports
 /// included: the step waits on him whatever the reply said. Its id is the one a reply that asks takes,
 /// so dismissing either settles both.
-pub(crate) fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
+pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
     WaitingItem {
         order: 0,
         why: String::new(),
@@ -380,7 +380,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
 /// The agent's items, then Fleet's: the open card, then each walk window. **Where an agent item
 /// names the same act and target as one of Fleet's, Fleet's stands** and the agent's is left off,
 /// and so is one with a `walk` act (`walk_asks.rs`), kept before `waiting_for` refused it.
-pub(crate) fn merged(
+pub fn merged(
     kept: Vec<KeptWaiting>,
     asked: Option<(&CallInFlight, &[QuestionAnswer])>,
     windows: &[Window],
@@ -462,7 +462,7 @@ pub(crate) fn merged(
 impl Fleet {
     /// What the session waits on now: its agent's list with Fleet's own merged in, off what
     /// [`waiting_reads`] took, so decoding a thread's rows happens after the store lock is let go.
-    pub(crate) fn waiting_from(
+    pub fn waiting_from(
         &self,
         reads: WaitingReads,
         session: &KeptSession,
@@ -923,7 +923,7 @@ impl Fleet {
     }
 
     /// `waiting_for`: replace the agent's list. An item keeps the `since` its id first had.
-    pub(crate) async fn set_waiting(
+    pub async fn set_waiting(
         &self,
         caller: Option<api::Caller>,
         mut set: SetWaitingFor,
@@ -1068,7 +1068,7 @@ impl Fleet {
     }
 
     /// The session a call is about: the hosted one holding the connection, else the named one.
-    pub(crate) fn waiting_session(
+    pub fn waiting_session(
         &self,
         caller: Option<api::Caller>,
         named: Option<&ipc::SessionId>,
@@ -1083,7 +1083,7 @@ impl Fleet {
     /// `all_done`: the agent has nothing left to work on. **It gives back what `finish_up` gives back
     /// first**, so one call finishes a Job, and where it is refused it names every reason at once.
     /// A second call keeps the first instant.
-    pub(crate) async fn say_done(
+    pub async fn say_done(
         &self,
         caller: Option<api::Caller>,
         done: AllDone,
@@ -1183,7 +1183,7 @@ impl Fleet {
 
     /// The agent's word that it was done no longer stands. Whether it had stood.
     /// **A call held at a gate stops standing with it.**
-    pub(crate) async fn done_cleared(&self, id: &str) -> bool {
+    pub async fn done_cleared(&self, id: &str) -> bool {
         let mut store = self.store().lock().await;
         let held = store.clear_session_gate_hold(id).unwrap_or(false);
         store.clear_done(id).unwrap_or(false) || held
@@ -1192,7 +1192,7 @@ impl Fleet {
     /// A turn ended at `at`, on `said` where the agent said something to the person: its end is kept, so
     /// the Session reads as having replied, and as asking where the close asks. A turn that ended on tools alone leaves what stood as it was: the turn that
     /// began it already forgot the reply before.
-    pub(crate) async fn turn_end_kept(&self, id: &str, at: &str, said: Option<&str>, carded: bool) {
+    pub async fn turn_end_kept(&self, id: &str, at: &str, said: Option<&str>, carded: bool) {
         let tail = said.map(super::standing::tail).filter(|tail| !tail.is_empty());
         if let Some(tail) = tail {
             let _ = self.store().lock().await.keep_turn_end(id, at, &tail, carded);
@@ -1200,18 +1200,18 @@ impl Fleet {
     }
 
     /// The reply the last turn left no longer stands: he wrote, or another turn began. Whether it had.
-    pub(crate) async fn turn_end_cleared(&self, id: &str) -> bool {
+    pub async fn turn_end_cleared(&self, id: &str) -> bool {
         self.store().lock().await.clear_turn_end(id).unwrap_or(false)
     }
 
     /// An answer the Operator or Autopilot gives in his place: it never stands as his approval.
-    pub(crate) async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
         // Boxed: the answer's future is near a megabyte in a debug build, too much for a test thread's stack inline.
         Box::pin(self.settle_answer(said, Answerer::InHisPlace)).await
     }
 
     /// `answer_waiting`: route the answer by where the item came from.
-    pub(crate) async fn settle_answer(
+    pub async fn settle_answer(
         self: Arc<Self>,
         said: AnswerWaiting,
         by: Answerer<'_>,
@@ -1222,7 +1222,7 @@ impl Fleet {
 
     /// `answer_waiting_parts`: the answer is parts picked across the item's pictures, and nothing else. The
     /// same settling as any answer, so the item goes the way a pick of a whole option sends it.
-    pub(crate) async fn settle_parts(self: Arc<Self>, said: AnswerWaitingParts) -> Result<SessionRecord, Refusal> {
+    pub async fn settle_parts(self: Arc<Self>, said: AnswerWaitingParts) -> Result<SessionRecord, Refusal> {
         if said.parts_picked.is_empty() {
             return Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an answer by parts needs at least one part"));
         }
@@ -1234,7 +1234,7 @@ impl Fleet {
     /// His Approve or Ask for changes on an item `answer_items` routes through `answer_waiting`: a draft, a walk, or an
     /// agent item that asks for his approval. `approving` lets a walk carry words with its approval, which a walk
     /// item's own answer cannot say, since it has no options to pick.
-    pub(crate) async fn settle_verdict(self: Arc<Self>, said: AnswerWaiting, approving: bool) -> Result<SessionRecord, Refusal> {
+    pub async fn settle_verdict(self: Arc<Self>, said: AnswerWaiting, approving: bool) -> Result<SessionRecord, Refusal> {
         Box::pin(self.settle_answer_picking(said, Answerer::Him, &[], approving)).await
     }
 
@@ -1666,7 +1666,7 @@ impl Fleet {
     /// reason. **A walk, or a sentence read from the agent's reply, is told too**: the session is sent
     /// `Owner dismissed "<item text>"`. Any other item Fleet derived is only dropped.
     /// The message goes first, so a send that fails leaves the item standing to try again.
-    pub(crate) async fn dismiss_waited(
+    pub async fn dismiss_waited(
         self: Arc<Self>,
         dismiss: DismissWaiting,
     ) -> Result<SessionRecord, Refusal> {
@@ -1727,7 +1727,7 @@ impl Fleet {
     }
 
     /// What the Job waits on him for now, as `dismiss_waiting` and `dismiss_items` read it.
-    pub(crate) async fn waiting_now(&self, id: &str) -> Result<Vec<WaitingItem>, Refusal> {
+    pub async fn waiting_now(&self, id: &str) -> Result<Vec<WaitingItem>, Refusal> {
         let store = self.store().lock().await;
         let session = store
             .session(id)
@@ -1739,7 +1739,7 @@ impl Fleet {
 
     /// A dismissal, once the Job was told what it is told: the item is closed as his Dismiss closes it. Shared by
     /// `dismiss_waiting` and `dismiss_items`, which tell the Job differently.
-    pub(crate) async fn dismissal_closed(
+    pub async fn dismissal_closed(
         self: &Arc<Self>,
         id: &str,
         item: &WaitingItem,
@@ -1843,7 +1843,7 @@ impl Fleet {
     /// `done_waiting`: the person did what an agent's item asked of him. **Closed as a dismissed one is**, and the
     /// job is sent one turn, `Done: <text>` and his note. The turn goes first, so a send that fails leaves the item
     /// standing to try again, and a paused job keeps it for its Resume as it keeps any turn.
-    pub(crate) async fn done_waited(self: Arc<Self>, done: DoneWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn done_waited(self: Arc<Self>, done: DoneWaiting) -> Result<SessionRecord, Refusal> {
         let id = done.session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         if terminal.is_some() {
@@ -1880,7 +1880,7 @@ impl Fleet {
     /// `reopen_waiting`: let an item the person closed wait again. **The agent's own item goes back on
     /// its list as it was stated**, and the agent is told, so its next `waiting_for` keeps it. An item whose subject has ended is
     /// refused, as the record's `closed` says of it.
-    pub(crate) async fn waiting_reopened(self: Arc<Self>, reopen: ReopenWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn waiting_reopened(self: Arc<Self>, reopen: ReopenWaiting) -> Result<SessionRecord, Refusal> {
         let id = reopen.session_id.as_str().to_string();
         let terminal = self.terminal_session(&id).await?;
         if terminal.is_some() {
@@ -1954,7 +1954,7 @@ impl Fleet {
     }
 
     /// `list_closed_waiting`: what the person closed from the Job's list, newest first.
-    pub(crate) async fn closed_waiting_listed(
+    pub async fn closed_waiting_listed(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,
@@ -1972,7 +1972,7 @@ impl Fleet {
     /// `confirm_waiting`: thumbs up on a question read from a reply. Its sentence is kept for good as one
     /// that asks, the item stays, and every read from then on carries it as confirmed. The agent is told
     /// nothing: the item was never its own.
-    pub(crate) async fn confirm_waited(
+    pub async fn confirm_waited(
         self: Arc<Self>,
         confirm: ConfirmWaiting,
     ) -> Result<SessionRecord, Refusal> {
@@ -2017,7 +2017,7 @@ impl Fleet {
     }
 
     /// An item no longer waiting, or one another answer or removal is being delivered for.
-    pub(crate) fn settled_already(&self) -> Refusal {
+    pub fn settled_already(&self) -> Refusal {
         Refusal::IllegalMove(WireError::raised(
             SESSION_WAITING_UNHELD,
             "nothing is waiting under that item. It was settled already, or the job stopped waiting",
@@ -2065,7 +2065,7 @@ impl Fleet {
     /// A run the person made ended clean: take off the agent's `run` items for that command, so Bridge
     /// has none to settle. Whether any was taken off. **An item with steps stays**: its command is one
     /// step of several, and Bridge ticks that step where the run was pressed.
-    pub(crate) async fn run_item_settled(&self, id: &str, command: &str) -> bool {
+    pub async fn run_item_settled(&self, id: &str, command: &str) -> bool {
         let record = {
             let mut store = self.store().lock().await;
             let Ok(Some(session)) = store.session(id) else {

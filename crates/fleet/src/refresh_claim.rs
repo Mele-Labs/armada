@@ -26,7 +26,7 @@ const SEND_WITHIN: Duration = Duration::from_secs(10);
 
 /// What a Fleet holds of Refreshes: its own, and each another Mac told it of.
 #[derive(Clone, Default)]
-pub(crate) struct Claims(Arc<Mutex<Held>>);
+pub struct Claims(Arc<Mutex<Held>>);
 
 #[derive(Default)]
 struct Held {
@@ -64,25 +64,25 @@ impl Claims {
 
 impl Building {
     /// This Mac pressed a Refresh.
-    pub(crate) fn refresh_pressed(&self, mac: &str, name: &str, now: SystemTime) {
+    pub fn refresh_pressed(&self, mac: &str, name: &str, now: SystemTime) {
         self.refresh.held().own = Some(Own { mac: mac.to_string(), name: name.to_string(), at: now });
     }
 
     /// Mac `from` told this Mac of its Refresh. **Kept under `from`**, the id the link's signature named, and
     /// not under whatever the claim says.
-    pub(crate) fn refresh_heard(&self, from: &str, mut claim: RefreshClaim, build: Option<String>, now: SystemTime) {
+    pub fn refresh_heard(&self, from: &str, mut claim: RefreshClaim, build: Option<String>, now: SystemTime) {
         claim.mac = from.to_string();
         self.refresh.held().others.insert(from.to_string(), Heard { claim, heard: now, build });
     }
 
     /// Mac `from` said its Refresh ended.
-    pub(crate) fn refresh_dropped(&self, from: &str) {
+    pub fn refresh_dropped(&self, from: &str) {
         self.refresh.held().others.remove(from);
     }
 
     /// Forget the claim of each Mac that is no longer paired, or whose build is no longer the one it had when it
     /// told its claim: it restarted, and what it restarted onto is the build.
-    pub(crate) fn refresh_forget_rebuilt(&self, builds: &[(String, Option<String>)]) {
+    pub fn refresh_forget_rebuilt(&self, builds: &[(String, Option<String>)]) {
         self.refresh.held().others.retain(|mac, heard| match builds.iter().find(|(id, _)| id == mac) {
             None => false,
             Some((_, now)) => heard.build.is_none() || now.is_none() || *now == heard.build,
@@ -91,7 +91,7 @@ impl Building {
 
     /// This Mac's own Refresh, where its wrapper still works: **the status file's stage, read now**. A Refresh
     /// whose wrapper stopped, failed or went quiet is over, and is forgotten.
-    pub(crate) fn refresh_own(&self, support: &Path, now: SystemTime) -> Option<RefreshClaim> {
+    pub fn refresh_own(&self, support: &Path, now: SystemTime) -> Option<RefreshClaim> {
         let mut held = self.refresh.held();
         let own = held.own.as_ref()?;
         let Some(Status::Running(_, stage)) = status_in(support, now) else {
@@ -102,7 +102,7 @@ impl Building {
     }
 
     /// The Refresh to show: this Mac's own, else the latest of those another Mac told it of that has not lapsed.
-    pub(crate) fn refresh_shown(&self, support: &Path, now: SystemTime) -> Option<RefreshClaim> {
+    pub fn refresh_shown(&self, support: &Path, now: SystemTime) -> Option<RefreshClaim> {
         if let Some(own) = self.refresh_own(support, now) {
             return Some(own);
         }
@@ -112,7 +112,7 @@ impl Building {
     }
 
     /// Whether a Refresh another Mac told this one of stands.
-    pub(crate) fn refresh_held(&self, now: SystemTime) -> bool {
+    pub fn refresh_held(&self, now: SystemTime) -> bool {
         self.refresh.held().others.values().any(|heard| standing(heard, now))
     }
 }
@@ -150,7 +150,7 @@ fn follow(switch: Arc<dyn PhoneSwitch>, building: Building, support: PathBuf, ot
 impl Fleet {
     /// A Refresh was accepted here: claim it, and tell `tell`, else every Mac linked to this one. **Nothing is
     /// claimed where no other Mac is linked**, since there is no one to show it to.
-    pub(crate) async fn refresh_pressed(&self, tell: Option<&str>) {
+    pub async fn refresh_pressed(&self, tell: Option<&str>) {
         let (me, others) = {
             let store = self.store().lock().await;
             let Some(me) = store.this_mac().ok().flatten() else {
@@ -179,7 +179,7 @@ impl Fleet {
     }
 
     /// `hold_refresh_claim`: Mac `mac` told this Mac of its Refresh, or that it ended.
-    pub(crate) async fn refresh_claim_held(&self, mac: String, sent: RefreshClaimSent) -> Result<(), Refusal> {
+    pub async fn refresh_claim_held(&self, mac: String, sent: RefreshClaimSent) -> Result<(), Refusal> {
         let mac = self.mac_named(&mac)?;
         match sent.claim {
             Some(claim) => {
@@ -193,7 +193,7 @@ impl Fleet {
 
     /// Refused while another Mac's Refresh stands, as a restart under way is: a second press cannot start another.
     /// **A call another Mac makes is let through**: the build a claim announces reaches this Mac as one.
-    pub(crate) fn refresh_unclaimed(&self) -> Result<(), Refusal> {
+    pub fn refresh_unclaimed(&self) -> Result<(), Refusal> {
         if api::via().is_some_and(|via| via.as_wire() == api::MAC) || !self.building().refresh_held(SystemTime::now()) {
             return Ok(());
         }
@@ -202,7 +202,7 @@ impl Fleet {
     }
 
     /// Forget the claims of Macs that have since come back on another build, as the store last heard.
-    pub(crate) async fn refresh_forget_rebuilt(&self) {
+    pub async fn refresh_forget_rebuilt(&self) {
         let paired = self.store().lock().await.paired_macs().unwrap_or_default();
         let builds: Vec<(String, Option<String>)> = paired.into_iter().map(|mac| (mac.id, mac.build)).collect();
         self.building().refresh_forget_rebuilt(&builds);

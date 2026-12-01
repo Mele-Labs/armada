@@ -84,7 +84,7 @@ fn card_state(note: &KeptBuildNote, newest: bool, now: &str) -> ReadyState {
 /// The one item that waits on him while any of the Job's cards is open: id and artifact `try:<session>`, text
 /// `Ready to try`, since the oldest open card, opening the Job. It goes once no card is open. A card he dismissed
 /// the row for (`dismissed` holds its id) does not raise it, so a card offered later does.
-pub(crate) fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
+pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
     let since = cards_of(notes, &|_, _| false, now)
         .into_iter()
         .filter(|card| card.state == ReadyState::Open && !dismissed.contains(&card.id))
@@ -207,7 +207,7 @@ fn started_brief(note: &KeptBuildNote, title: &str, words: &str) -> String {
 impl Fleet {
     /// `get_build_notes`: the note of each (branch, tip) the running preview build holds, in the order the branches
     /// were offered. Empty, and no `commit`, off the preview.
-    pub(crate) async fn build_notes_read(&self) -> BuildNotes {
+    pub async fn build_notes_read(&self) -> BuildNotes {
         let Some((commit, tips)) = self.preview_build() else {
             return BuildNotes { commit: None, notes: Vec::new() };
         };
@@ -237,7 +237,7 @@ impl Fleet {
 
     /// Publish the notes where they differ from the ones last sent. The first answer after Fleet starts is sent.
     /// **The cards of every Job a change touched move with them**, since a card says whether the build holds it.
-    pub(crate) async fn build_notes_moved(self: &Arc<Self>) {
+    pub async fn build_notes_moved(self: &Arc<Self>) {
         for session in self.build_notes_published().await {
             self.ready_cards_moved(&session).await;
         }
@@ -245,7 +245,7 @@ impl Fleet {
 
     /// Publish the notes where they differ from the ones last sent, and name the Jobs whose notes the change
     /// touched. None where nothing changed.
-    pub(crate) async fn build_notes_published(&self) -> BTreeSet<String> {
+    pub async fn build_notes_published(&self) -> BTreeSet<String> {
         let now = self.build_notes_read().await;
         let before = {
             let mut sent = self.previewing().notes_sent.lock().expect("not poisoned");
@@ -263,7 +263,7 @@ impl Fleet {
     }
 
     /// The Job's Ready to try cards as they stand now, oldest offer first. None where the store will not read.
-    pub(crate) async fn ready_cards_of(&self, session: &str) -> Vec<ThreadReadyToTry> {
+    pub async fn ready_cards_of(&self, session: &str) -> Vec<ThreadReadyToTry> {
         let notes = self.store().lock().await.build_notes_of_session(session).unwrap_or_default();
         if notes.is_empty() {
             return Vec::new();
@@ -274,7 +274,7 @@ impl Fleet {
 
     /// Each Ready to try card in `items` of a Job held from another Mac, read against the build he runs here: that
     /// Mac read it against its own build.
-    pub(crate) fn ready_cards_restamped(&self, items: &mut [ThreadItem]) {
+    pub fn ready_cards_restamped(&self, items: &mut [ThreadItem]) {
         let mut cards = items.iter_mut().filter_map(|item| match item {
             ThreadItem::ReadyToTry(card) => Some(card),
             _ => None,
@@ -290,7 +290,7 @@ impl Fleet {
 
     /// His answer on a card of a Job held from another Mac goes there only where the build he runs here holds the
     /// card's branch at its tip.
-    pub(crate) fn ready_in_build_here(&self, asked: &AnswerReadyToTry) -> Result<(), Refusal> {
+    pub fn ready_in_build_here(&self, asked: &AnswerReadyToTry) -> Result<(), Refusal> {
         let build = self.preview_build();
         if self.build_holds(build.as_ref(), &asked.branch, &asked.tip) {
             return Ok(());
@@ -301,7 +301,7 @@ impl Fleet {
 
     /// The Job's cards moved: its thread, where a client holds it, is folded again with them, and its record, whose
     /// Needs you holds each open card, is published.
-    pub(crate) async fn ready_cards_moved(self: &Arc<Self>, session: &str) {
+    pub async fn ready_cards_moved(self: &Arc<Self>, session: &str) {
         let cards = self.ready_cards_of(session).await;
         self.job_thread_changed(session, vec![Change::Ready(cards)]).await;
         let _ = self.published_hosted(session).await;
@@ -309,7 +309,7 @@ impl Fleet {
 
     /// Bring back each card whose reminder came: drawn at that time, open again. **A tick of the notice loop
     /// calls it**; the store writes only where one is due.
-    pub(crate) async fn ready_cards_come_back(self: &Arc<Self>) {
+    pub async fn ready_cards_come_back(self: &Arc<Self>) {
         let now = self.now().as_str().to_string();
         let due = self.store().lock().await.build_notes_come_back(&now).unwrap_or_default();
         let sessions: BTreeSet<String> = due.into_iter().map(|(session, ..)| session).collect();
@@ -320,7 +320,7 @@ impl Fleet {
 
     /// `answer_ready_to_try`: his answer on a card that is open or later. **Nothing changes on a refusal**: the
     /// words of a rework are sent before its verdict is kept, so a send that fails leaves the card as it was.
-    pub(crate) async fn ready_to_try_answered(self: &Arc<Self>, asked: AnswerReadyToTry) -> Result<ThreadReadyToTry, Refusal> {
+    pub async fn ready_to_try_answered(self: &Arc<Self>, asked: AnswerReadyToTry) -> Result<ThreadReadyToTry, Refusal> {
         let session = asked.session_id.as_str();
         let card = self.ready_card(session, &asked.branch, &asked.tip).await?;
         let settled = match card.state {
@@ -387,7 +387,7 @@ impl Fleet {
     }
 
     /// `mark_build_note_looked_at`: keep the mark and the verdict against the (branch, tip), and answer the notes now.
-    pub(crate) async fn build_note_looked_at(self: &Arc<Self>, asked: MarkBuildNoteLookedAt) -> Result<BuildNotes, Refusal> {
+    pub async fn build_note_looked_at(self: &Arc<Self>, asked: MarkBuildNoteLookedAt) -> Result<BuildNotes, Refusal> {
         let at = self.now().as_str().to_string();
         let before = self.store().lock().await.build_note_of(&asked.branch, &asked.tip).map_err(|why| self.ledger_fault(why))?;
         let verdict = asked.verdict.map(verdict_kept);
@@ -416,7 +416,7 @@ impl Fleet {
     }
 
     /// `send_build_note_feedback`: his words to the note's Job where it is live, else to a new Job started at once.
-    pub(crate) async fn build_note_answered(self: &Arc<Self>, asked: SendBuildNoteFeedback) -> Result<BuildNoteFeedbackSent, Refusal> {
+    pub async fn build_note_answered(self: &Arc<Self>, asked: SendBuildNoteFeedback) -> Result<BuildNoteFeedbackSent, Refusal> {
         let words = asked.words.trim().to_string();
         if words.is_empty() {
             return Err(self.hosted_refusal(WORDS_EMPTY, "words on the note: there are none to send"));

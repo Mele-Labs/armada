@@ -5,7 +5,7 @@
 //! the last of these go first, except that line.
 
 /// The cap in characters, a thousand tokens at four to a token.
-pub(crate) const CAP_CHARS: usize = 4000;
+pub const CAP_CHARS: usize = 4000;
 const LINE_CHARS: usize = 240;
 const ENTRY_POINTS: usize = 5;
 const BUGS: usize = 3;
@@ -14,30 +14,30 @@ const JOBS: usize = 5;
 
 /// What a page is made of, already read.
 #[derive(Default)]
-pub(crate) struct BriefFacts {
-    pub(crate) slug: String,
-    pub(crate) title: String,
-    pub(crate) area: String,
+pub struct BriefFacts {
+    pub slug: String,
+    pub title: String,
+    pub area: String,
     /// The newest merge kept, and its date `YYYY-MM-DD`.
-    pub(crate) current_as_of: Option<(u64, String)>,
+    pub current_as_of: Option<(u64, String)>,
     /// Each stale section's name and the merge it is stale since.
-    pub(crate) stale: Vec<(String, u64)>,
+    pub stale: Vec<(String, u64)>,
     /// The titles of the Jobs on it now.
-    pub(crate) jobs_now: Vec<String>,
+    pub jobs_now: Vec<String>,
     /// One line for each open pull request of somebody else that touches the feature.
-    pub(crate) elsewhere: Vec<String>,
+    pub elsewhere: Vec<String>,
     /// `path` or `path:line`, most useful first.
-    pub(crate) entry_points: Vec<String>,
-    pub(crate) test: Option<String>,
+    pub entry_points: Vec<String>,
+    pub test: Option<String>,
     /// Open bugs, newest first.
-    pub(crate) bugs: Vec<String>,
-    pub(crate) runs: Option<String>,
-    pub(crate) designs: Vec<String>,
-    pub(crate) debt: Option<String>,
+    pub bugs: Vec<String>,
+    pub runs: Option<String>,
+    pub designs: Vec<String>,
+    pub debt: Option<String>,
 }
 
 /// The first non-blank line of a written section, cut to a line's length.
-pub(crate) fn first_line(text: &str) -> Option<String> {
+pub fn first_line(text: &str) -> Option<String> {
     text.lines().map(str::trim).find(|line| !line.is_empty()).map(cut)
 }
 
@@ -49,12 +49,12 @@ fn cut(line: &str) -> String {
 }
 
 /// `chars / 4`, rounded up: the estimate a page is held to.
-pub(crate) fn tokens_of(text: &str) -> u32 {
+pub fn tokens_of(text: &str) -> u32 {
     text.chars().count().div_ceil(4) as u32
 }
 
 /// The page as text, in priority order and cut from the end to fit.
-pub(crate) fn condensed(facts: &BriefFacts) -> String {
+pub fn condensed(facts: &BriefFacts) -> String {
     let mut blocks: Vec<String> = Vec::new();
     let mut head = format!("{} ({})", facts.title, facts.area);
     match &facts.current_as_of {

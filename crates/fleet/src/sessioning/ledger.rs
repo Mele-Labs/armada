@@ -8,7 +8,7 @@ use crate::tree_paths::Tree;
 
 /// Where a directory is, as far as Fleet can tell.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Placed {
+pub struct Placed {
     pub manifest: Option<String>,
     pub slot: Option<u32>,
 }
@@ -16,7 +16,7 @@ pub(crate) struct Placed {
 /// The repository and pool slot `cwd` stands in, over `roots` of
 /// `(manifest, repository root)`. **The deepest root wins**, so a repository
 /// nested in another is its own.
-pub(crate) fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
+pub fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
     let mut best: Option<(usize, &str, &str)> = None;
     for (manifest, root) in roots {
         let root = root.trim_end_matches('/');
@@ -48,7 +48,7 @@ pub(crate) fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
 }
 
 impl Fleet {
-    pub(crate) fn ledger_roots(&self) -> Vec<(String, String)> {
+    pub fn ledger_roots(&self) -> Vec<(String, String)> {
         self.repositories()
             .hosted()
             .iter()
@@ -63,7 +63,7 @@ impl Fleet {
 
     /// The worktree `cwd` stands in: the pool slot's folder where it is in one, else `cwd` itself.
     /// The one place Fleet can tell where the tree starts, which a Job's touches are named from.
-    pub(crate) fn worktree_of(&self, cwd: &str) -> String {
+    pub fn worktree_of(&self, cwd: &str) -> String {
         let roots = self.ledger_roots();
         let place = placed(cwd, &roots);
         match (place.manifest, place.slot) {
@@ -80,7 +80,7 @@ impl Fleet {
     /// `cwd` is in. **A Job still being moved into its slot edits there while its `cwd` names the checkout
     /// it came from**, and rooted at that checkout every edit read `.armada/slots/slot-N/...`, under no
     /// group's paths (spike 47).
-    pub(crate) fn worktree_of_touch(&self, cwd: &str, path: &str) -> String {
+    pub fn worktree_of_touch(&self, cwd: &str, path: &str) -> String {
         if path.starts_with('/') {
             let held = self.worktree_of(path);
             if held != path {
@@ -90,7 +90,7 @@ impl Fleet {
         self.worktree_of(cwd)
     }
 
-    pub(crate) fn ledger_unnamed(&self, what: &str) -> Refusal {
+    pub fn ledger_unnamed(&self, what: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(
             SESSION_UNNAMED,
             format!("a job report needs {what}"),
@@ -98,14 +98,14 @@ impl Fleet {
         ))
     }
 
-    pub(crate) fn ledger_fault(&self, why: store::WriteError) -> Refusal {
+    pub fn ledger_fault(&self, why: store::WriteError) -> Refusal {
         self.refusal(Adrift::Writing(why))
     }
 
     /// The reading the store kept, for a Fleet no session has reported to since it started: the
     /// windows not yet reset, taken as the one held so the next report is judged against it. Nothing
     /// is published or judged for it; only a session's own report does that.
-    pub(crate) async fn plan_usage_restored(&self) -> ipc::PlanUsage {
+    pub async fn plan_usage_restored(&self) -> ipc::PlanUsage {
         let Ok(Some(kept)) = self.store().lock().await.plan_reading() else {
             return self.hosts().plan_usage();
         };
@@ -124,7 +124,7 @@ impl Fleet {
     }
 
     /// The row, with everything its holder holds, as the wire carries it.
-    pub(crate) fn ledger_row(
+    pub fn ledger_row(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -134,7 +134,7 @@ impl Fleet {
 
     /// Everything [`ledger_built`](Self::ledger_built) needs from the store, and nothing else:
     /// a caller that holds the lock takes this and lets go before the row is drawn.
-    pub(crate) fn ledger_reads(
+    pub fn ledger_reads(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -143,7 +143,7 @@ impl Fleet {
     }
 
     /// [`ledger_reads`](Self::ledger_reads) for many rows under one hold of the lock, which share `forecasts`.
-    pub(crate) fn ledger_reads_with(
+    pub fn ledger_reads_with(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -277,7 +277,7 @@ impl Fleet {
     /// What the session waits on, off what [`ledger_reads`](Self::ledger_reads) took, for a caller that
     /// wants no more of the row than that. **The row's own list**, drawn whole, so the wait a step
     /// raises is answered and dismissed as any other item is.
-    pub(crate) fn ledger_waiting(
+    pub fn ledger_waiting(
         &self,
         session: &KeptSession,
         reads: LedgerReads,
@@ -288,13 +288,13 @@ impl Fleet {
 
     /// The row off what [`ledger_reads`](Self::ledger_reads) took: the disk is read here, not
     /// under the store lock.
-    pub(crate) fn ledger_built(&self, session: &KeptSession, reads: LedgerReads) -> SessionRecord {
+    pub fn ledger_built(&self, session: &KeptSession, reads: LedgerReads) -> SessionRecord {
         self.ledger_parts(session, reads).0
     }
 
     /// The row, and the sketches drawn in the turn still running that it does not raise yet, off the one look at
     /// the turn its items took, so an answer finds what the row held back.
-    pub(crate) fn ledger_parts(&self, session: &KeptSession, reads: LedgerReads) -> (SessionRecord, Vec<ipc::WaitingItem>) {
+    pub fn ledger_parts(&self, session: &KeptSession, reads: LedgerReads) -> (SessionRecord, Vec<ipc::WaitingItem>) {
         let mut record = session_wire(session, &reads.held);
         record.clashes = reads.waiting.clashes.iter().map(crate::session_host::clash_order::clash_wire).collect();
         if session.state == store::SessionState::Live {

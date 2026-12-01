@@ -19,11 +19,11 @@ use crate::daemon::Fleet;
 
 /// How long an open note sent to no Job is read again each tick, for the person to send it, before
 /// it is handed on as it stands.
-pub(crate) const NOTE_SENT_WAIT: Duration = Duration::from_secs(10 * 60);
+pub const NOTE_SENT_WAIT: Duration = Duration::from_secs(10 * 60);
 
 /// What is waiting to be handed.
 #[derive(Default)]
-pub(crate) struct Sources {
+pub struct Sources {
     /// Reports kept since the last tick.
     reports: Mutex<Vec<String>>,
     /// The issues each repository's last read held.
@@ -38,7 +38,7 @@ pub(crate) struct Sources {
     /// How long a note waits, where a test has set it.
     wait: Mutex<Option<Duration>>,
     /// The projects no seed describes, so a tick does not look at their repositories again. Fleet's own seeding keeps it.
-    pub(crate) unseedable: Mutex<BTreeSet<String>>,
+    pub unseedable: Mutex<BTreeSet<String>>,
 }
 
 /// An open note the person may still send to a Job.
@@ -50,13 +50,13 @@ struct Watched {
 
 impl Seat {
     /// Report `id` was kept: it is handed on the next tick.
-    pub(crate) fn report_noted(&self, id: &str) {
+    pub fn report_noted(&self, id: &str) {
         held(&self.sources.reports).push(id.to_string());
     }
 
     /// What a fresh read of `manifest`'s tracker held. **The first read since Fleet started only
     /// marks what is there**, so the Operator meets what is new and not the whole backlog.
-    pub(crate) fn issues_read(&self, manifest: &str, issues: &[OpenIssue]) {
+    pub fn issues_read(&self, manifest: &str, issues: &[OpenIssue]) {
         let now: BTreeSet<String> = issues.iter().map(|one| one.reference.clone()).collect();
         let Some(was) = held(&self.sources.issues).insert(manifest.to_string(), now) else { return };
         let mut fresh = held(&self.sources.fresh);
@@ -96,8 +96,8 @@ impl Seat {
     }
 
     /// A test's own wait, so a note matures without ten minutes passing.
-    #[cfg(test)]
-    pub(crate) fn note_wait_is(&self, wait: Duration) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn note_wait_is(&self, wait: Duration) {
         *held(&self.sources.wait) = Some(wait);
     }
 }
@@ -105,7 +105,7 @@ impl Seat {
 impl Fleet {
     /// Tell the session of `arrival`, once. Whether it was told or had been told already: **`false` where the
     /// Operator is off or its session is not running**, and the arrival reaches nobody.
-    pub(crate) async fn hand_once(self: &Arc<Self>, arrival: Arrival) -> bool {
+    pub async fn hand_once(self: &Arc<Self>, arrival: Arrival) -> bool {
         self.operator_on() && self.arrival_told(&arrival).await
     }
 
@@ -165,7 +165,7 @@ impl Fleet {
 
     /// The notes that waited out [`NOTE_SENT_WAIT`] open and sent to no Job, each with the repository it was left in. **The same
     /// watch whether the Operator is on or off**: what is done with them is the caller's.
-    pub(crate) async fn notes_left(&self) -> Vec<(String, NoteRead)> {
+    pub async fn notes_left(&self) -> Vec<(String, NoteRead)> {
         let mut found = Vec::new();
         let seat = self.operator_seat();
         let wait = seat.note_wait();

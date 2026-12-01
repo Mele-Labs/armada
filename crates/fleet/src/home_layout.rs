@@ -20,7 +20,7 @@ const UNACCEPTABLE_HOME_LAYOUT: &str = "fleet.unacceptable_home_layout";
 
 impl Fleet {
     /// The layout settings.json holds and when its save was made, **none where it holds none** or holds what is not a layout.
-    pub(crate) fn home_layout_in_force(&self) -> HomeLayout {
+    pub fn home_layout_in_force(&self) -> HomeLayout {
         match self.machine_settings().now().get(keys::HOME_LAYOUT) {
             Some(value) => ipc::home_layout::read(&value.to_json_text()),
             None => HomeLayout::default(),
@@ -44,7 +44,7 @@ impl Fleet {
 
     /// `save_home_layout`: kept whole and stamped, or forgotten where absent, and the linked Macs told. A forgetting
     /// keeps its stamp, so it beats an earlier layout on another Mac. Nothing else of the file changes.
-    pub(crate) async fn home_layout_saved(&self, save: SaveHomeLayout) -> Result<HomeLayout, Refusal> {
+    pub async fn home_layout_saved(&self, save: SaveHomeLayout) -> Result<HomeLayout, Refusal> {
         if let Some(first) = save.layout.as_ref().and_then(|layout| ipc::home_layout::layout_problems(layout).into_iter().next()) {
             return Err(self.unacceptable_home_layout(&first));
         }
@@ -55,13 +55,13 @@ impl Fleet {
     }
 
     /// `share_home_layout`: what this Mac keeps, for a linked Mac to take where it is the later.
-    pub(crate) fn home_layout_shared(&self) -> HomeLayout {
+    pub fn home_layout_shared(&self) -> HomeLayout {
         self.home_layout_in_force()
     }
 
     /// `hold_other_mac_home_layout`: Mac `held.mac`'s layout, taken where its save is later than the one here. **Kept
     /// with its stamp and not told on**, so the two Macs settle on one layout and stop.
-    pub(crate) async fn home_layout_held(&self, held: OtherMacHomeLayout) -> Result<MacNamed, Refusal> {
+    pub async fn home_layout_held(&self, held: OtherMacHomeLayout) -> Result<MacNamed, Refusal> {
         let mac = self.mac_named(&held.mac)?;
         if let Some(first) = held.home.layout.as_ref().and_then(|layout| ipc::home_layout::layout_problems(layout).into_iter().next()) {
             return Err(self.unacceptable_home_layout(&first));

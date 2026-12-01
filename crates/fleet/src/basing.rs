@@ -16,7 +16,7 @@ impl Fleet {
     ///
     /// `adapters` cannot read a Manifest — the layers forbid it — so this is
     /// where the base is attached.
-    pub(crate) fn based(&self, base: Option<&str>, worktree: Worktree) -> Worktree {
+    pub fn based(&self, base: Option<&str>, worktree: Worktree) -> Worktree {
         match base {
             Some(base) => worktree.from_base(base),
             None => worktree,

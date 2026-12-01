@@ -85,7 +85,7 @@ fn kept_as(standing: &BranchInBuild) -> String {
 }
 
 /// The branches each live Session of `served` stands on, as the slot pool allows, by Session.
-pub(crate) fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, BTreeSet<String>> {
+pub fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, BTreeSet<String>> {
     let manifest = served.manifest().id().as_str();
     let live = |id: &str| store.session(id).ok().flatten().is_some_and(|one| one.state != SessionState::Ended);
     let mut held: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -103,7 +103,7 @@ pub(crate) fn branches_held(store: &Store, served: &Served) -> BTreeMap<String, 
 
 impl Fleet {
     /// The build on file, once an interval. Its own gate, beside the pull requests'.
-    pub(crate) async fn builds_told_when_due(self: &Arc<Self>) {
+    pub async fn builds_told_when_due(self: &Arc<Self>) {
         let now = self.now();
         {
             let mut sweep = self.sweeping().lock().await;
@@ -121,7 +121,7 @@ impl Fleet {
     /// Tell each live Session holding a branch a failed preview round named, once per failed commit.
     /// **Not held back by a restart under way**: a round can fail and the script go again while the status
     /// says running, and the Jobs should hear at once. Nothing here fails the turn.
-    pub(crate) async fn broken_builds_told(self: &Arc<Self>) {
+    pub async fn broken_builds_told(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let broke = broke_in(&support);
         if broke.is_empty() {
@@ -164,7 +164,7 @@ impl Fleet {
     /// was raised. **The build is the one this process came from**, as the runtime file names it
     /// (`runtime::kept_build_of`), and not whatever `builds/current` points at: a build kept and not yet swapped
     /// onto is not the one he runs. Fleet tells the Job as a dismissal does, so it does not raise the item again.
-    pub(crate) async fn build_asks_settled(self: &Arc<Self>) {
+    pub async fn build_asks_settled(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let running = std::env::current_exe().ok().and_then(|exe| crate::runtime::kept_build_of(&exe, &support));
         self.build_asks_settled_on(running).await;
@@ -172,7 +172,7 @@ impl Fleet {
 
     /// [`Self::build_asks_settled`] for the build named: an item raised before it was made goes, one raised on or
     /// after stays. Nothing here fails the turn.
-    pub(crate) async fn build_asks_settled_on(self: &Arc<Self>, running: Option<String>) {
+    pub async fn build_asks_settled_on(self: &Arc<Self>, running: Option<String>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let Some(running) = running.and_then(|name| crate::kept_builds::kept_named(&support.join(crate::kept_builds::BUILDS), &name)) else {
             return;
@@ -199,7 +199,7 @@ impl Fleet {
 
     /// Tell the sessions that care about the build on file, unless this process settled it
     /// already. **Nothing here fails the turn.**
-    pub(crate) async fn builds_told(self: &Arc<Self>) {
+    pub async fn builds_told(self: &Arc<Self>) {
         let support = crate::runtime::support_dir(&self.host().home);
         let (Ok(build), Some(commit)) = (source_in(&support), commit_in(&support)) else {
             return;

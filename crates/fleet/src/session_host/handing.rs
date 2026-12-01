@@ -41,7 +41,7 @@ impl Fleet {
     /// named none. **The target and the choice are checked before anything moves**, so a refusal
     /// changes nothing. A slot is moved before its rows, takes the `branch` row of what it has checked
     /// out with it, and where the pool would not move it keeps both.
-    pub(crate) async fn session_holds_released(
+    pub async fn session_holds_released(
         &self,
         asked: ReleaseSessionHolds,
     ) -> Result<SessionHoldsReleased, Refusal> {

@@ -11,10 +11,10 @@ use store::settings_file::SettingValue as Held;
 use store::{CacheEstimate, ChangeRead, CompactionEstimate, WasteKind};
 
 /// The window `get_usage_adjustments` reads where a caller names none.
-pub(crate) const DEFAULT_WINDOW: &str = "week";
+pub const DEFAULT_WINDOW: &str = "week";
 
 /// The point the page suggests compacting a Job at, where it is set past it.
-pub(crate) const SUGGESTED_COMPACTION: u64 = 200_000;
+pub const SUGGESTED_COMPACTION: u64 = 200_000;
 const COMPACTION_CHOICES: [i64; 5] = [150_000, 200_000, 250_000, 300_000, 400_000];
 const QUIET_CHOICES: [i64; 4] = [300, 600, 1_800, 3_300];
 
@@ -32,7 +32,7 @@ const TRACKED: [Tracked; 3] = [
 ];
 
 /// The kind a key cuts, for a key the page changes.
-pub(crate) fn cuts_of(key: &str) -> Option<WasteKind> {
+pub fn cuts_of(key: &str) -> Option<WasteKind> {
     TRACKED.iter().find(|one| one.key == key).map(|one| one.cuts)
 }
 
@@ -52,7 +52,7 @@ fn held(resolved: &Resolved) -> Vec<(&'static str, String)> {
 }
 
 /// The tracked keys whose value differs between `before` and `after`, with what each was and became.
-pub(crate) fn changed(before: &Resolved, after: &Resolved) -> Vec<(&'static str, String, String)> {
+pub fn changed(before: &Resolved, after: &Resolved) -> Vec<(&'static str, String, String)> {
     held(before)
         .into_iter()
         .zip(held(after))
@@ -71,7 +71,7 @@ fn spoken_seconds(seconds: i64) -> String {
 }
 
 /// A value of `key` as a person reads it: `1 hour`, `250k`, `55 min`. A value no label is written for reads as it is.
-pub(crate) fn spoken(key: &str, text: &str) -> String {
+pub fn spoken(key: &str, text: &str) -> String {
     let number = text.parse::<i64>().ok();
     match (key, number) {
         ("tokens.subagentCacheTtl", _) => match text {
@@ -110,7 +110,7 @@ fn share(net: f64, burn: f64) -> Option<f64> {
 }
 
 /// What the store priced for the window.
-pub(crate) struct Priced {
+pub struct Priced {
     pub burn: f64,
     pub cache: Option<CacheEstimate>,
     /// Compacting at [`SUGGESTED_COMPACTION`].
@@ -118,7 +118,7 @@ pub(crate) struct Priced {
     pub changes: Vec<ChangeRead>,
 }
 
-pub(crate) fn wire(settings: &Resolved, priced: Priced) -> UsageAdjustments {
+pub fn wire(settings: &Resolved, priced: Priced) -> UsageAdjustments {
     let now = held(settings);
     let now_of = |key: &str| now.iter().find(|(one, _)| *one == key).map(|(_, text)| text.clone()).unwrap_or_default();
     let mut rows = Vec::new();

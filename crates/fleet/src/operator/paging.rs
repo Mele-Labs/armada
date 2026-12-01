@@ -36,7 +36,7 @@ fn urgency_of(row: &KeptTurn) -> OperatorUrgency {
 
 impl Fleet {
     /// `operator_page`: read now. **Off, Your turn is empty**: nothing is queued while the Operator is off.
-    pub(crate) async fn operator_page_wire(self: &Arc<Self>) -> Result<OperatorPage, Refusal> {
+    pub async fn operator_page_wire(self: &Arc<Self>) -> Result<OperatorPage, Refusal> {
         let on = self.operator_on();
         if on {
             self.red_turns_swept().await;

@@ -11,14 +11,14 @@ use store::{KeptFeatureMerge, KeptSection};
 use super::mapping::FeatureMap;
 
 /// A merge with the ids of the features that own one of its files.
-pub(crate) struct OwnedMerge {
-    pub(crate) merge: KeptFeatureMerge,
+pub struct OwnedMerge {
+    pub merge: KeptFeatureMerge,
     owners: BTreeSet<String>,
 }
 
 /// Each of `merges` with the features `map` gives one of its files to. **Worked out once for every section read against
 /// them**: asking each section's every merged file which features own it went through every feature's prefixes each time.
-pub(crate) fn owned(map: &FeatureMap, merges: Vec<KeptFeatureMerge>) -> Vec<OwnedMerge> {
+pub fn owned(map: &FeatureMap, merges: Vec<KeptFeatureMerge>) -> Vec<OwnedMerge> {
     merges
         .into_iter()
         .map(|merge| {
@@ -31,7 +31,7 @@ pub(crate) fn owned(map: &FeatureMap, merges: Vec<KeptFeatureMerge>) -> Vec<Owne
 
 /// The number of the first merge in `merges`, oldest first, after `section` was written and not the writer's own,
 /// that changed a file of `feature`.
-pub(crate) fn stale_since<'a>(feature: &str, section: &KeptSection, merges: impl IntoIterator<Item = &'a OwnedMerge>) -> Option<u64> {
+pub fn stale_since<'a>(feature: &str, section: &KeptSection, merges: impl IntoIterator<Item = &'a OwnedMerge>) -> Option<u64> {
     merges
         .into_iter()
         .filter(|one| one.merge.merged_at.as_str() > section.written_at.as_str())

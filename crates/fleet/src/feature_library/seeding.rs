@@ -17,34 +17,34 @@ const ARMADA: &str = include_str!("seed/armada.toml");
 
 const SEEDED: &str = "fleet.feature_seeded";
 const NOT_FOR: &str = "fleet.seed_not_for_project";
-pub(crate) const PROJECT: &str = "fleet.feature_project";
+pub const PROJECT: &str = "fleet.feature_project";
 
 /// A seed as its file holds it.
 #[derive(Debug, serde::Deserialize)]
-pub(crate) struct Seed {
+pub struct Seed {
     /// Paths that tell a repository is the one this seed describes. All of them are in one repository, or the seed is not for
     /// the project.
-    pub(crate) marker: Vec<String>,
+    pub marker: Vec<String>,
     #[serde(default)]
-    pub(crate) areas: Vec<AreaSeed>,
+    pub areas: Vec<AreaSeed>,
     #[serde(default)]
-    pub(crate) features: Vec<FeatureSeed>,
+    pub features: Vec<FeatureSeed>,
     #[serde(default)]
-    pub(crate) glossary: Vec<GlossarySeed>,
+    pub glossary: Vec<GlossarySeed>,
 }
 
 /// A term of the seed's glossary, as its file holds it.
 #[derive(Debug, serde::Deserialize)]
-pub(crate) struct GlossarySeed {
-    pub(crate) term: String,
-    pub(crate) meaning: String,
+pub struct GlossarySeed {
+    pub term: String,
+    pub meaning: String,
     #[serde(default)]
-    pub(crate) not: Vec<String>,
+    pub not: Vec<String>,
 }
 
 impl Seed {
     /// Armada's own, read from the file compiled in.
-    pub(crate) fn armada() -> Result<Seed, toml::de::Error> {
+    pub fn armada() -> Result<Seed, toml::de::Error> {
         toml::from_str(ARMADA)
     }
 }
@@ -63,7 +63,7 @@ impl Fleet {
     }
 
     /// Whether a repository of the project holds the seed's marker paths, so the seed describes it.
-    pub(crate) async fn seed_fits(&self, project: &str, seed: &Seed) -> bool {
+    pub async fn seed_fits(&self, project: &str, seed: &Seed) -> bool {
         let Some(roots) = self.seed_roots(project) else { return false };
         let marker = seed.marker.clone();
         tokio::task::spawn_blocking(move || roots.iter().any(|root| marker.iter().all(|path| root.join(path).exists()))).await.unwrap_or(false)
@@ -83,7 +83,7 @@ impl Fleet {
     /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself, whether or not the Operator is
     /// on. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
     /// seeded holds features and is passed over. What was left out is logged.
-    pub(crate) async fn projects_seeded(&self) {
+    pub async fn projects_seeded(&self) {
         let Ok(carried) = Seed::armada() else { return };
         let projects: Vec<String> = self.projects_held().running().map(|one| one.id().as_str().to_string()).collect();
         for id in projects {
@@ -113,7 +113,7 @@ impl Fleet {
     /// Each running project whose glossary was never seeded and that the seed fits, given Armada's glossary, whether or not
     /// it holds features. **Once**: the project's seed is marked in the same write as its terms, and a term a Job already
     /// wrote is left as it is.
-    pub(crate) async fn glossaries_seeded(&self) {
+    pub async fn glossaries_seeded(&self) {
         let Ok(carried) = Seed::armada() else { return };
         if carried.glossary.is_empty() {
             return;

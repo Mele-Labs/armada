@@ -17,7 +17,7 @@ use crate::daemon::Fleet;
 
 /// What reads the queue against the lists, held by the seat.
 #[derive(Default)]
-pub(crate) struct Raising {
+pub struct Raising {
     /// Held while a list is read against the items standing, and while an item is kept, so an item is queued once.
     pub(super) turn: tokio::sync::Mutex<()>,
 }
@@ -28,7 +28,7 @@ const FLEETS_OWN: &[WaitingSource] = &[WaitingSource::HeldChild, WaitingSource::
 
 /// A Job's items as they stand: **an ask read off a reply is left out while one of Fleet's own items stands**,
 /// since the reply only repeats what that item asks.
-pub(crate) fn without_echoes(items: Vec<WaitingItem>) -> Vec<WaitingItem> {
+pub fn without_echoes(items: Vec<WaitingItem>) -> Vec<WaitingItem> {
     let owned = items.iter().any(|one| FLEETS_OWN.contains(&one.source));
     items.into_iter().filter(|one| !(owned && one.source == WaitingSource::Replied)).collect()
 }
@@ -54,7 +54,7 @@ pub async fn keep_the_raises(fleet: Arc<Fleet>) -> JoinHandle<()> {
 
 impl Fleet {
     /// The page is not what it was: Bridge reads it again.
-    pub(crate) fn operator_page_changed(&self) {
+    pub fn operator_page_changed(&self) {
         self.events().publish(Event::OperatorPageChanged(OperatorPageChanged {}));
     }
 

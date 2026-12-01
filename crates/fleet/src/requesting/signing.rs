@@ -27,17 +27,17 @@ const MOST_ANSWER: usize = 64 * 1024;
 
 /// The test account a Job signed in last, whose profile its browser acts run in.
 #[derive(Clone)]
-pub(crate) struct SignedAccount {
+pub struct SignedAccount {
     root: Option<String>,
     environment: RequestEnvironment,
     account: TestAccount,
-    pub(crate) profile: String,
+    pub profile: String,
     /// The agent is signing in itself: a page at the sign-in address is its own doing, not an end.
-    pub(crate) by_hand: bool,
+    pub by_hand: bool,
 }
 
 /// Seconds since the epoch: when a code is made.
-pub(crate) fn epoch_seconds() -> u64 {
+pub fn epoch_seconds() -> u64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| since.as_secs())
 }
 
@@ -77,7 +77,7 @@ impl SignInPorts for Ports<'_> {
 
 impl Fleet {
     /// `sign_in` through the door.
-    pub(crate) async fn sign_in_asked(&self, caller: Option<api::Caller>, asked: AccountSignIn) -> Result<AccountSignInAnswer, Refusal> {
+    pub async fn sign_in_asked(&self, caller: Option<api::Caller>, asked: AccountSignIn) -> Result<AccountSignInAnswer, Refusal> {
         let session = self
             .requesting_job(caller, asked.session_id.as_ref())
             .ok_or_else(|| self.unplaced("Name a Job: a test account is signed in for a Job, and this call gave no Job id."))?;
@@ -88,7 +88,7 @@ impl Fleet {
     /// Job's browser acts run in from now on. A round's Set up calls this for each account it needs:
     /// `standing` is `signed_in`, `by_hand` (the agent finishes) or `yours` (the person signs it in
     /// once, asked through Needs you, and only this account's cases wait). Kept for Review.
-    pub(crate) async fn account_signed_in(
+    pub async fn account_signed_in(
         &self,
         session: &str,
         environment: &str,
@@ -184,7 +184,7 @@ impl Fleet {
     }
 
     /// The ticket for the secret an agent's `browser_type` names, and the secrets, to mask its answer.
-    pub(crate) async fn agent_secret_ticket(
+    pub async fn agent_secret_ticket(
         &self,
         session: &str,
         signed: Option<&SignedAccount>,
@@ -209,7 +209,7 @@ impl Fleet {
     }
 
     /// The agent typed an account's password itself: kept for Review, and its session looked after again.
-    pub(crate) async fn agent_typed_password(&self, session: &str, signed: &SignedAccount) {
+    pub async fn agent_typed_password(&self, session: &str, signed: &SignedAccount) {
         self.job_browser().typed_by_hand(session);
         let logged = AccountSignInLogged {
             at: self.now().as_str().to_string(),
@@ -226,7 +226,7 @@ impl Fleet {
 
     /// The page an agent's act landed on: at the account's sign-in page, Fleet signs in again and the
     /// agent is told to rerun its step.
-    pub(crate) async fn agent_page_looked_at(
+    pub async fn agent_page_looked_at(
         &self,
         session: &str,
         signed: &SignedAccount,
@@ -253,7 +253,7 @@ impl Fleet {
     }
 
     /// `take_browser_secret`: Bridge takes a ticket's value, once.
-    pub(crate) fn browser_secret_taken(&self, asked: TakeBrowserSecret) -> Result<BrowserSecret, Refusal> {
+    pub fn browser_secret_taken(&self, asked: TakeBrowserSecret) -> Result<BrowserSecret, Refusal> {
         self.job_browser().tickets.take(asked.ticket.trim()).map(|value| BrowserSecret { value }).ok_or_else(|| {
             let why = String::from("no secret is held under that ticket: it was taken, or it waited too long");
             Refusal::NotFound(WireError::raised(SECRET_GONE, why, self.run_id()))
@@ -261,7 +261,7 @@ impl Fleet {
     }
 
     /// `get_sign_ins`: every sign-in of the Job, oldest first.
-    pub(crate) async fn account_sign_ins(&self, caller: Option<api::Caller>, asked: GetAccountSignIns) -> Result<AccountSignIns, Refusal> {
+    pub async fn account_sign_ins(&self, caller: Option<api::Caller>, asked: GetAccountSignIns) -> Result<AccountSignIns, Refusal> {
         let session = self
             .requesting_job(caller, asked.session_id.as_ref())
             .ok_or_else(|| self.unplaced("Name a Job: sign-ins are kept for a Job, and this call gave no Job id."))?;

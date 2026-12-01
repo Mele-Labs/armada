@@ -119,7 +119,7 @@ impl Fleet {
     }
 
     /// `map_system_with_librarian`.
-    pub(crate) async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
+    pub async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
         if self.librarian_running().now(&project).is_some() {
             return Err(Refusal::IllegalMove(WireError::raised(RUNNING, "the project's librarian is running; its map is added to when it ends", self.run_id())));
         }
@@ -156,7 +156,7 @@ impl Fleet {
     }
 
     /// `answer_system_addition`.
-    pub(crate) async fn system_addition_answered(&self, project: String, answer: AnswerSystemAddition) -> Result<SystemMap, Refusal> {
+    pub async fn system_addition_answered(&self, project: String, answer: AnswerSystemAddition) -> Result<SystemMap, Refusal> {
         self.project_held(&project).await?;
         let (state, note) = match &answer.answer {
             AdditionAnswer::Keep => (addition_state::KEPT, String::new()),

@@ -119,7 +119,7 @@ impl Fleet {
         }
     }
 
-    pub(crate) async fn piece_draft_read(&self, piece: DeleteLifecyclePiece) -> Result<PieceDraft, Refusal> {
+    pub async fn piece_draft_read(&self, piece: DeleteLifecyclePiece) -> Result<PieceDraft, Refusal> {
         let identity = Identity::of(piece.kind, &piece.id, piece.scope);
         let kept = self.store().lock().await.workflow_draft(&key_of(&identity)).map_err(|why| self.piece_draft_not_kept(why))?;
         let draft = kept.ok_or_else(|| self.no_piece_draft(&identity))?;
@@ -128,7 +128,7 @@ impl Fleet {
 
     /// Keep the owner's text: begin the draft from what Kit holds if there is none, and add a change by `you`. A text the
     /// draft already ends on adds nothing.
-    pub(crate) async fn piece_draft_put(&self, put: PutPieceDraft) -> Result<PieceDraft, Refusal> {
+    pub async fn piece_draft_put(&self, put: PutPieceDraft) -> Result<PieceDraft, Refusal> {
         let identity = Identity::of(put.kind, &put.id, put.scope);
         let key = key_of(&identity);
         let base = self.published_piece(&identity);
@@ -150,7 +150,7 @@ impl Fleet {
         Ok(self.piece_draft_wire(&identity, &kept))
     }
 
-    pub(crate) async fn piece_draft_discarded(&self, piece: DeleteLifecyclePiece) -> Result<PieceDraftDiscarded, Refusal> {
+    pub async fn piece_draft_discarded(&self, piece: DeleteLifecyclePiece) -> Result<PieceDraftDiscarded, Refusal> {
         let identity = Identity::of(piece.kind, &piece.id, piece.scope);
         if !self.store().lock().await.discard_draft(&key_of(&identity)).map_err(|why| self.piece_draft_not_kept(why))? {
             return Err(self.no_piece_draft(&identity));
@@ -159,7 +159,7 @@ impl Fleet {
     }
 
     /// Decode the draft and save it over what Kit holds, then delete the draft.
-    pub(crate) async fn piece_draft_published(&self, publish: PublishPieceDraft) -> Result<PiecePublished, Refusal> {
+    pub async fn piece_draft_published(&self, publish: PublishPieceDraft) -> Result<PiecePublished, Refusal> {
         let identity = Identity::of(publish.kind, &publish.id, publish.scope);
         let key = key_of(&identity);
         let kept = self.store().lock().await.workflow_draft(&key).map_err(|why| self.piece_draft_not_kept(why))?;

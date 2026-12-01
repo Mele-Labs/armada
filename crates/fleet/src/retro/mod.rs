@@ -8,6 +8,7 @@
 //! Session or reaches an agent**, and the one thing a retro does, a person's
 //! pressing Start, is to start a Session on the item.
 
+internal! {
 mod agreeing;
 mod asking;
 pub(crate) mod live;
@@ -24,10 +25,11 @@ mod starting;
 mod timing_read;
 pub(crate) mod streamed;
 mod writing;
+}
 
-pub(crate) use agreeing::ARMADAS_OWN;
-pub(crate) use asking::ASK;
-pub(crate) use reviewing::REVIEW;
-pub(crate) use session_question::SESSION_QUESTION;
-pub(crate) use session_record::has_news;
-pub(crate) use writing::{LANDS_IN, TEXTS};
+pub use agreeing::ARMADAS_OWN;
+pub use asking::ASK;
+pub use reviewing::REVIEW;
+pub use session_question::SESSION_QUESTION;
+pub use session_record::has_news;
+pub use writing::{LANDS_IN, TEXTS};

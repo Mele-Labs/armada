@@ -50,7 +50,7 @@ impl Loaded {
 }
 
 /// The slug `slug` names in `project`, as the library keeps it: `None` for one the project does not hold.
-pub(crate) fn slug_held(store: &Store, project: &str, slug: &str) -> Result<Option<String>, WriteError> {
+pub fn slug_held(store: &Store, project: &str, slug: &str) -> Result<Option<String>, WriteError> {
     Ok(Loaded::read(store, project)?.feature_named(slug.trim()).map(|feature| feature.slug.clone()))
 }
 
@@ -69,7 +69,7 @@ fn stem(path: &str) -> String {
 /// The slugs of the features a note on a screen points to in `project`: those that own a file the note's element was drawn from,
 /// and where it names none, those with an entry point or a prefix whose file is named for the component. **Read off the paths the
 /// library keeps, never guessed.** Empty where the note names neither.
-pub(crate) fn features_of_note(store: &Store, project: &str, manifest: &str, files: &[String], component: Option<&str>) -> Result<Vec<String>, WriteError> {
+pub fn features_of_note(store: &Store, project: &str, manifest: &str, files: &[String], component: Option<&str>) -> Result<Vec<String>, WriteError> {
     let loaded = Loaded::read(store, project)?;
     let mut found: Vec<String> = Vec::new();
     for file in files {
@@ -149,7 +149,7 @@ impl Fleet {
     }
 
     /// The projects a Job's work is filed in: the one it was started for, else those that hold its repository.
-    pub(crate) fn projects_of_job_in(&self, store: &Store, job: &str) -> Vec<String> {
+    pub fn projects_of_job_in(&self, store: &Store, job: &str) -> Vec<String> {
         let hosting = store.hosting(job).ok().flatten();
         if let Some(project) = hosting.as_ref().and_then(|hosting| hosting.project.clone()) {
             return vec![project];
@@ -180,7 +180,7 @@ impl Fleet {
         self.ledger_fault(why)
     }
 
-    pub(crate) fn feature_unknown(&self, slug: &str) -> Refusal {
+    pub fn feature_unknown(&self, slug: &str) -> Refusal {
         Refusal::NotFound(ipc::WireError::raised(UNKNOWN, format!("no feature `{slug}` in this project"), self.run_id()))
     }
 

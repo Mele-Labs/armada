@@ -18,7 +18,7 @@ const WHY_AT_MOST: usize = 280;
 impl Fleet {
     /// Keep the mark and draw the set again. Refused unless the set has ended, the finding is one of its own,
     /// and a `fixed` commit is on the pull request's branch.
-    pub(crate) async fn check_finding_marked(
+    pub async fn check_finding_marked(
         &self,
         caller: Option<api::Caller>,
         mark: MarkCheckFinding,

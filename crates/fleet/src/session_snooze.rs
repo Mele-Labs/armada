@@ -27,7 +27,7 @@ impl Fleet {
     /// resume it if the snooze paused it. **Refused, nothing changes**, but for a pause that ends the
     /// turn before the pool refuses the park, as `pause_session` is. Waking a Job that is not snoozed
     /// answers its row.
-    pub(crate) async fn session_snoozed(self: &Arc<Self>, asked: SnoozeSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_snoozed(self: &Arc<Self>, asked: SnoozeSession) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         let Some(until) = &asked.until else {
             let (paused_at, woken) = {
@@ -108,7 +108,7 @@ impl Fleet {
 
     /// Wake each Job whose snooze has ended, and resume the ones the snooze paused. **A tick of the
     /// notice loop calls it.** A time nothing can read wakes the Job, so nothing it raised stays hidden.
-    pub(crate) async fn snoozes_ended(self: &Arc<Self>) {
+    pub async fn snoozes_ended(self: &Arc<Self>) {
         // A store that will not answer is asked again on the next tick.
         let Ok(snoozed) = self.store().lock().await.sessions_snoozed() else {
             return;

@@ -23,7 +23,7 @@ pub(super) fn shows_a_page(url: &str) -> bool {
 
 /// An address a Job opened outside Bridge, as its reminder row shows it: **no query, fragment or
 /// sign-in**, which is where a token rides, and at most 300 characters. `None` where it is blank.
-pub(crate) fn address_shown(address: &str) -> Option<String> {
+pub fn address_shown(address: &str) -> Option<String> {
     let address = address.trim().split(['?', '#']).next().unwrap_or_default();
     let address = match address.split_once("://") {
         Some((scheme, rest)) => {
@@ -177,7 +177,7 @@ fn step_problem(step: &ipc::WalkStep) -> Option<&'static str> {
 
 /// The steps a call named, trimmed, or what the report needs of them. **The first step that is
 /// wrong is named by its place**, so the session fixes that one and not the whole list.
-pub(crate) fn steps_shown(named: Vec<ipc::WalkStep>) -> Result<Vec<ipc::WalkStep>, String> {
+pub fn steps_shown(named: Vec<ipc::WalkStep>) -> Result<Vec<ipc::WalkStep>, String> {
     if named.len() > MOST_STEPS {
         return Err(String::from("no more than 200 steps"));
     }

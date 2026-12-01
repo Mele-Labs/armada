@@ -22,23 +22,23 @@ use crate::repositories::{Served, WorkflowNotSaved};
 
 /// The definition does not fit this repository. **A 422 carrying the loader's
 /// own sentence**, and nothing is written.
-pub(crate) const WORKFLOW_UNFIT: &str = "fleet.workflow_unfit";
+pub const WORKFLOW_UNFIT: &str = "fleet.workflow_unfit";
 /// The id is not usable as a file's name. A 422.
 const WORKFLOW_NOT_A_NAME: &str = "fleet.workflow_id_not_a_name";
 /// A definition of this id is already in that scope and `overwrite` was not
 /// set. A 422 naming the file, so the caller can say what it would replace.
 const WORKFLOW_EXISTS: &str = "fleet.workflow_exists";
 /// The folder or the file could not be written. A 500.
-pub(crate) const WORKFLOW_UNWRITABLE: &str = "fleet.workflow_unwritable";
+pub const WORKFLOW_UNWRITABLE: &str = "fleet.workflow_unwritable";
 /// A project's copy was asked for a project Fleet holds none of. A 404.
-pub(crate) const WORKFLOW_PROJECT_UNKNOWN: &str = "fleet.workflow_project_unknown";
+pub const WORKFLOW_PROJECT_UNKNOWN: &str = "fleet.workflow_project_unknown";
 /// A project's copy was asked for a project that does not hold the repository, so the repository
 /// would never run it. A 422.
-pub(crate) const WORKFLOW_PROJECT_NOT_MEMBER: &str = "fleet.workflow_project_not_member";
+pub const WORKFLOW_PROJECT_NOT_MEMBER: &str = "fleet.workflow_project_not_member";
 
 impl Fleet {
     /// Check, write, and hold.
-    pub(crate) fn save_workflow_file(
+    pub fn save_workflow_file(
         &self,
         asked: SaveWorkflow,
         served: &Served,
@@ -64,7 +64,7 @@ impl Fleet {
     }
 
     /// Check without writing: what [`Self::save_workflow_file`] would refuse.
-    pub(crate) fn check_workflow_file(&self, asked: &SaveWorkflow, served: &Served) -> Result<(), Refusal> {
+    pub fn check_workflow_file(&self, asked: &SaveWorkflow, served: &Served) -> Result<(), Refusal> {
         self.workflow_scope_held(&asked.scope, served)?;
         self.lifecycle_ends_unnamed(served.manifest().id().as_str(), &asked.definition).map_err(|why| self.not_saved(why))?;
         self.locating()
@@ -89,7 +89,7 @@ impl Fleet {
 
     /// A project's copy is for a project Fleet holds, and one that holds this repository. **Checked
     /// where it is read**, so a copy is never written that this repository would not run.
-    pub(crate) fn workflow_scope_held(&self, scope: &ipc::WorkflowScope, served: &Served) -> Result<(), Refusal> {
+    pub fn workflow_scope_held(&self, scope: &ipc::WorkflowScope, served: &Served) -> Result<(), Refusal> {
         let Some(id) = scope.project() else { return Ok(()) };
         let held = self.projects_held();
         let Some(project) = ScopeId::new(id).ok().and_then(|scope| held.get(&scope).cloned()) else {
@@ -115,13 +115,13 @@ impl Fleet {
     }
 
     /// The projects that hold this repository, whose copies of a workflow it runs.
-    pub(crate) fn projects_of(&self, served: &Served) -> Vec<ScopeId> {
+    pub fn projects_of(&self, served: &Served) -> Vec<ScopeId> {
         self.projects_held().holding(served.manifest().id()).into_iter().map(|project| project.id().clone()).collect()
     }
 
     /// [`Self::read_workflows_again`] for a repository whose projects changed, **taken only where a project's copy
     /// is held now or was before**: a project that keeps no workflow changes nothing the repository runs.
-    pub(crate) fn project_copies_read_again(&self, served: &Served) {
+    pub fn project_copies_read_again(&self, served: &Served) {
         let project = |source: &str| source == core_model::WorkflowSource::Project.as_wire();
         let read = self.locating().workflows(
             Path::new(served.root()),
@@ -139,7 +139,7 @@ impl Fleet {
         }
     }
 
-    pub(crate) fn read_workflows_again(&self, served: &Served) {
+    pub fn read_workflows_again(&self, served: &Served) {
         let read = self.locating().workflows(
             Path::new(served.root()),
             served.manifest(),

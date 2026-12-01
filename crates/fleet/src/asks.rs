@@ -11,8 +11,10 @@
 //! one process inside one tool call, and a Fleet that restarts has lost the
 //! process whose call it was. A restart leaves nothing to resume.
 
+internal! {
 mod permitting;
 mod serving;
+}
 
 pub use permitting::SHIPPED_ASK_HOLD;
 

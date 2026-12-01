@@ -40,7 +40,7 @@ struct Read<'a> {
 
 impl Fleet {
     /// A pull request in the merge queue, told to the Jobs that read what it changes.
-    pub(crate) async fn wire_told(self: &Arc<Self>, served: &Served, pull: &FollowedPull) {
+    pub async fn wire_told(self: &Arc<Self>, served: &Served, pull: &FollowedPull) {
         let held = format!("{}@{}", pull.number, pull.head.as_deref().unwrap_or_default());
         self.wire_told_of(served, pull.number, pull.branch.as_written(), &held, false, None).await;
     }
@@ -48,7 +48,7 @@ impl Fleet {
     /// A pull request that merged, told to the Jobs the queue did not reach and, in a line, to
     /// those it did. **A branch that already has the merge commit is not told**: it was cut or
     /// caught up after the merge, so it reads the type as changed.
-    pub(crate) async fn wire_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str, commit: Option<&str>) {
+    pub async fn wire_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str, commit: Option<&str>) {
         self.wire_told_of(served, number, branch, &format!("{number}@merged"), true, commit).await;
     }
 

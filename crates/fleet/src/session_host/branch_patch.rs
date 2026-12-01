@@ -20,7 +20,7 @@ const BRANCH_PATCH_LINES: usize = 20_000;
 const BRANCH_PATCH_BYTES: usize = 2 * 1024 * 1024;
 
 impl Fleet {
-    pub(crate) async fn branch_patch_served(&self, id: SessionId) -> Result<SessionBranchPatch, Refusal> {
+    pub async fn branch_patch_served(&self, id: SessionId) -> Result<SessionBranchPatch, Refusal> {
         let (session, hosting) = self.session_and_hosting(id.as_str()).await?;
         let raised = |code: &'static str, said: String| WireError::raised(code, said, self.run_id());
         let Some(branch) = hosting.lease_branch.clone() else {

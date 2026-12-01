@@ -17,7 +17,7 @@ use crate::daemon::Fleet;
 
 /// What a shell line does that a tool switch covers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ShellAct {
+pub enum ShellAct {
     /// `gh pr merge`, or `gh api` on a merge path.
     Merge,
     /// `gh issue create`, `bd create`, `bd new`.
@@ -40,7 +40,7 @@ fn merges_by_api(word: &str) -> bool {
 }
 
 /// The acts `command` runs that a tool switch covers, in the order they appear.
-pub(crate) fn shell_acts(command: &str) -> Vec<ShellAct> {
+pub fn shell_acts(command: &str) -> Vec<ShellAct> {
     let mut acts = Vec::new();
     for words in segments(command) {
         for (at, word) in words.iter().enumerate() {
@@ -108,7 +108,7 @@ fn paths_of(gate: &SessionGate) -> Vec<String> {
 
 impl Fleet {
     /// The deny for a call of the Operator `session` of `project` that its settings refuse, or none.
-    pub(crate) async fn operator_gated(self: &Arc<Self>, gate: &SessionGate, session: &str, project: &str) -> Option<GateAnswer> {
+    pub async fn operator_gated(self: &Arc<Self>, gate: &SessionGate, session: &str, project: &str) -> Option<GateAnswer> {
         if gate.tool_name == "Bash" {
             let command = gate.tool_input.get("command").and_then(|command| command.as_str())?;
             return self.operator_shell_refused(command, project).await.map(GateAnswer::deny);

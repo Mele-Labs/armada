@@ -28,7 +28,7 @@ fn session_target(record: &SessionRecord) -> ThoughtTarget {
 impl Fleet {
     /// `tell_session`. **The send is Bridge's own**, so a terminal Job that is not listening is refused in the
     /// same words, and `operator.words_sent` is published once it is sent. **A refused send publishes nothing**.
-    pub(crate) async fn session_told(self: Arc<Self>, tell: TellSession, manifest_id: Option<ManifestId>) -> Result<ThoughtTarget, Refusal> {
+    pub async fn session_told(self: Arc<Self>, tell: TellSession, manifest_id: Option<ManifestId>) -> Result<ThoughtTarget, Refusal> {
         let served = self.served_named(manifest_id.as_ref())?;
         let record = Arc::clone(&self)
             .send_session_message(SendSessionMessage { session_id: tell.session_id, text: tell.text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() })

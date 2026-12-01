@@ -122,25 +122,25 @@ fn percent_decoded(text: &str) -> Option<String> {
 }
 
 /// The address a session's file is served at: `GET /sessions/shown` with the session and the path.
-pub(crate) fn served_address(session: &str, path: &str) -> String {
+pub fn served_address(session: &str, path: &str) -> String {
     format!("{SERVED_AT}?session_id={}&path={}", percent_encoded(session), percent_encoded(path))
 }
 
 /// The path an address of this session's names, where `given` is one.
-pub(crate) fn address_path(session: &str, given: &str) -> Option<String> {
+pub fn address_path(session: &str, given: &str) -> Option<String> {
     let query = given.strip_prefix(SERVED_AT)?.strip_prefix('?')?;
     let field = |name: &str| query.split('&').find_map(|pair| pair.strip_prefix(name)?.strip_prefix('=')).and_then(percent_decoded);
     (field("session_id")? == session).then(|| field("path")).flatten()
 }
 
 /// Whether `path` is under `folder` by its own components, with no way up out of it.
-pub(crate) fn lies_under(folder: &Path, path: &Path) -> bool {
+pub fn lies_under(folder: &Path, path: &Path) -> bool {
     path.starts_with(folder) && !path.components().any(|part| part == Component::ParentDir)
 }
 
 impl Fleet {
     /// Where a Job's pictures are kept, one file to each still, named for its bytes.
-    pub(crate) fn pictures_of(&self, id: &str) -> PathBuf {
+    pub fn pictures_of(&self, id: &str) -> PathBuf {
         Path::new(&self.host().attachments_dir).join("pictures").join(id)
     }
 

@@ -84,14 +84,14 @@ fn note_of(thread: &KeptMarginThread, note: &str, plan: Option<&KeptPlan>) -> Ke
 
 impl Fleet {
     /// `get_margin_threads`.
-    pub(crate) async fn margin_threads_read(&self, said: GetMarginThreads) -> Result<MarginThreads, Refusal> {
+    pub async fn margin_threads_read(&self, said: GetMarginThreads) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let page = self.margin_page(&id, &said.document).await?;
         self.margin_threads_of(&id, &page.round.name).await
     }
 
     /// `comment_margin`: a new thread on a passage, or his reply on one, sent as its own round or held.
-    pub(crate) async fn margin_commented(self: Arc<Self>, said: CommentMargin) -> Result<MarginThreads, Refusal> {
+    pub async fn margin_commented(self: Arc<Self>, said: CommentMargin) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let text = said.text.trim().to_string();
         if text.is_empty() {
@@ -166,7 +166,7 @@ impl Fleet {
     }
 
     /// `send_held_margin`: every comment he holds on the page, in one message.
-    pub(crate) async fn margin_held_sent(self: Arc<Self>, said: SendHeldMargin) -> Result<MarginThreads, Refusal> {
+    pub async fn margin_held_sent(self: Arc<Self>, said: SendHeldMargin) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let page = self.margin_page(&id, &said.document).await?;
         let threads = self.store().lock().await.margin_threads(&id, Some(&page.round.name)).map_err(|why| self.ledger_fault(why))?;
@@ -203,7 +203,7 @@ impl Fleet {
     }
 
     /// `act_on_margin_thread`: Make this change, Accept, Reject or Settle.
-    pub(crate) async fn margin_acted(self: Arc<Self>, said: ActOnMargin) -> Result<MarginThreads, Refusal> {
+    pub async fn margin_acted(self: Arc<Self>, said: ActOnMargin) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let mut thread = self.open_thread(&id, &said.thread).await?;
         let page = self.margin_page(&id, &thread.document).await?;

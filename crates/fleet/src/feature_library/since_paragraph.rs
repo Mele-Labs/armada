@@ -58,7 +58,7 @@ pub(super) fn question(facts: &[LookedFeature]) -> String {
 }
 
 /// The model's answer as the paragraph kept: one line, no dashes, at most three sentences. `None` where nothing is left.
-pub(crate) fn paragraph_of(reply: &str) -> Option<String> {
+pub fn paragraph_of(reply: &str) -> Option<String> {
     let flat = reply.split_whitespace().collect::<Vec<_>>().join(" ");
     let flat = flat.trim_matches(|c: char| c == '"' || c == '\'').replace(" - ", ", ").replace(['\u{2014}', '\u{2013}'], ",").replace(" ,", ",");
     let mut kept = String::new();

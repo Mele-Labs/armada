@@ -10,7 +10,7 @@ use crate::daemon::Fleet;
 
 /// The item a call is on the Needs you list: the words the Session was told, and the Job to open. A stuck
 /// merge queue's names its repository instead, so the row offers what main's merge card does.
-pub(crate) fn call_item(call: &store::KeptCall) -> WaitingItem {
+pub fn call_item(call: &store::KeptCall) -> WaitingItem {
     let act = match call.notice.strip_prefix(crate::queue_watch::NOTICE) {
         Some(root) => WaitingAct { kind: WaitingActKind::QueueStuck, target: root.to_string(), on: None },
         None => WaitingAct { kind: WaitingActKind::Message, target: call.session_id.clone(), on: None },
@@ -39,7 +39,7 @@ pub(crate) fn call_item(call: &store::KeptCall) -> WaitingItem {
 
 impl Fleet {
     /// Raise `notice`, as the Session was told it in `text`, on the Session's Needs you list.
-    pub(crate) async fn call_raised(&self, session: &str, notice: ipc::Notice, text: &str) {
+    pub async fn call_raised(&self, session: &str, notice: ipc::Notice, text: &str) {
         let at = self.now().as_str().to_string();
         let kept = self.store().lock().await.keep_call(session, notice.word(), text.trim(), &at);
         if kept.is_ok() {

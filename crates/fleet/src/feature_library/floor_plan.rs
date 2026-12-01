@@ -21,7 +21,7 @@ use crate::daemon::Fleet;
 const CONTRACT_WORDS: &[&str] = &["api", "apis", "ipc", "proto", "protos", "protobuf", "contract", "contracts", "schema", "schemas", "openapi"];
 
 /// Whether `module` is where a contract lives: its name or its folder says so, or a `.proto` or OpenAPI file lies in it.
-pub(crate) fn is_contract(module: &Module) -> bool {
+pub fn is_contract(module: &Module) -> bool {
     let last = module.root.rsplit('/').next().unwrap_or("");
     module.spec_files
         || [module.name.as_str(), last]
@@ -44,14 +44,14 @@ fn lit_rooms(layout: &Layout, map: &FeatureMap, feature: &KeptFeature, manifest:
 }
 
 /// The layout of the repository at `root` with its tracked files' sizes. **Blocking**: the caller runs it off the main thread.
-pub(crate) fn read(root: &Path) -> Layout {
+pub fn read(root: &Path) -> Layout {
     Layout { files: floor_files::tracked(root), ..modules::read(root) }
 }
 
 /// The plan for `feature` over the layouts of its project's repositories, each with its manifest's id, with `changing` the
 /// files live Jobs wrote by manifest and at most `most` file entries. A feature that names a repository is planned in that
 /// one alone.
-pub(crate) fn plan(layouts: &[(String, Layout)], map: &FeatureMap, feature: &KeptFeature, changing: &BTreeMap<String, BTreeSet<String>>, most: usize) -> FloorPlan {
+pub fn plan(layouts: &[(String, Layout)], map: &FeatureMap, feature: &KeptFeature, changing: &BTreeMap<String, BTreeSet<String>>, most: usize) -> FloorPlan {
     let held: Vec<&(String, Layout)> = layouts.iter().filter(|(manifest, _)| feature.manifest_id.is_empty() || *manifest == feature.manifest_id).collect();
     let several = held.len() > 1;
     let mut plan = FloorPlan::default();

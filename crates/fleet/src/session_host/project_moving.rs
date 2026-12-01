@@ -23,7 +23,7 @@ impl Fleet {
     /// shared project and is not any more** also has `projects.changed` published once, whatever the move: the
     /// other Mac reads its Jobs again on that and drops the row. `session.changed` for it is cut by the share
     /// filter, and nothing is sent naming the Job, so a private Job's id never crosses.
-    pub(crate) async fn sessions_project_set(&self, asked: SetSessionProject) -> Result<SessionList, Refusal> {
+    pub async fn sessions_project_set(&self, asked: SetSessionProject) -> Result<SessionList, Refusal> {
         if asked.session_ids.is_empty() {
             return Err(self.hosted_refusal(SESSION_COMMAND_REFUSED, "no job was named to move into a project"));
         }
@@ -93,7 +93,7 @@ impl Fleet {
     /// checked and nothing else of a Job changes**: its frozen values and the tasks it holds stay, as in
     /// [`Fleet::sessions_project_set`]. Each is published as `session.changed`, and the projects once where one
     /// of them was in a shared project and is not now.
-    pub(crate) async fn jobs_repointed(&self, gone: &str, kept: &str) -> Result<(), Refusal> {
+    pub async fn jobs_repointed(&self, gone: &str, kept: &str) -> Result<(), Refusal> {
         let ids: Vec<String> = {
             let store = self.store().lock().await;
             let hostings = store.hostings().map_err(|why| self.ledger_fault(why))?;

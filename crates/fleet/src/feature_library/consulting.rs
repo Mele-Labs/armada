@@ -33,7 +33,7 @@ pub(super) fn cut(text: &str, most: usize) -> String {
 impl Fleet {
     /// A read the mod heard: kept where it is a doc or a ticket, and nothing otherwise. **Kept for any Job**, since the
     /// project's library is read when a write links it.
-    pub(crate) fn feature_read_kept(&self, store: &mut Store, job: &str, tool: &str, target: &str, title: &str, gist: &str) -> Result<(), WriteError> {
+    pub fn feature_read_kept(&self, store: &mut Store, job: &str, tool: &str, target: &str, title: &str, gist: &str) -> Result<(), WriteError> {
         let Some(Consulted { kind, target }) = adapters::consulted(tool, target) else {
             return Ok(());
         };
@@ -49,7 +49,7 @@ impl Fleet {
 
     /// `job` wrote `paths` in `manifest`: what it has read so far is linked to each feature that owns one. **A read that
     /// came after is not here yet**, which is the whole of the order.
-    pub(crate) fn feature_reads_linked(&self, store: &mut Store, job: &str, manifest: &str, paths: &[String]) -> Result<(), WriteError> {
+    pub fn feature_reads_linked(&self, store: &mut Store, job: &str, manifest: &str, paths: &[String]) -> Result<(), WriteError> {
         if paths.is_empty() {
             return Ok(());
         }

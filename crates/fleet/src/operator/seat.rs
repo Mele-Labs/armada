@@ -7,9 +7,9 @@ use std::sync::Mutex;
 use super::held;
 
 #[derive(Default)]
-pub(crate) struct Seat {
+pub struct Seat {
     /// Reports, issues and notes waiting to be told.
-    pub(crate) sources: super::Sources,
+    pub sources: super::Sources,
     /// The standing orders, as the store keeps them: read where no lock on the store may be taken.
     orders: Mutex<super::Orders>,
     /// What reads Your turn against the Jobs' lists, one at a time.
@@ -32,36 +32,36 @@ pub(crate) struct Seat {
 }
 
 impl Seat {
-    pub(crate) fn orders(&self) -> super::Orders {
+    pub fn orders(&self) -> super::Orders {
         held(&self.orders).clone()
     }
 
-    pub(crate) fn orders_are(&self, orders: super::Orders) {
+    pub fn orders_are(&self, orders: super::Orders) {
         *held(&self.orders) = orders;
     }
 
     /// `project`'s Operator was said something to at `at`.
-    pub(crate) fn said_at(&self, project: &str, at: i64) {
+    pub fn said_at(&self, project: &str, at: i64) {
         held(&self.says).insert(project.to_string(), at);
     }
 
     /// When `project`'s Operator was last said something to.
-    pub(crate) fn last_said(&self, project: &str) -> Option<i64> {
+    pub fn last_said(&self, project: &str) -> Option<i64> {
         held(&self.says).get(project).copied()
     }
 
     /// The project he last said something to, where he has said any since Fleet started.
-    pub(crate) fn last_said_project(&self) -> Option<String> {
+    pub fn last_said_project(&self) -> Option<String> {
         held(&self.says).iter().max_by_key(|(_, at)| **at).map(|(project, _)| project.clone())
     }
 
     /// `from`'s Operator may reach `to` until `until`.
-    pub(crate) fn granted(&self, from: &str, to: &str, until: i64) {
+    pub fn granted(&self, from: &str, to: &str, until: i64) {
         held(&self.grants).insert((from.to_string(), to.to_string()), until);
     }
 
     /// Whether `from`'s Operator may reach `to` at `now`.
-    pub(crate) fn grant_open(&self, from: &str, to: &str, now: i64) -> bool {
+    pub fn grant_open(&self, from: &str, to: &str, now: i64) -> bool {
         held(&self.grants).get(&(from.to_string(), to.to_string())).is_some_and(|until| *until > now)
     }
 }

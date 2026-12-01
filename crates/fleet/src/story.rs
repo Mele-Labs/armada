@@ -13,6 +13,7 @@ use ipc::{JobQuestion, JobQuestions, MarkAnswerRead};
 use crate::daemon::Fleet;
 use crate::session_host::serving::NO_SUCH_SESSION;
 
+internal! {
 mod asks;
 mod outside;
 mod progress;
@@ -20,6 +21,7 @@ pub(crate) mod questions;
 mod reading;
 pub(crate) mod sorting;
 pub(crate) mod telling;
+}
 
 
 impl Story for Fleet {

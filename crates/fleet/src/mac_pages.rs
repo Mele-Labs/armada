@@ -15,7 +15,7 @@ const MAC_ASLEEP: &str = "fleet.other_mac_asleep";
 
 /// The port and the rest (path, query and fragment, `/` first) of a page on this Mac's loopback over `http`.
 /// `None` for any other address.
-pub(crate) fn on_loopback(url: &str) -> Option<(u16, String)> {
+pub fn on_loopback(url: &str) -> Option<(u16, String)> {
     let after = url.trim().strip_prefix("http://").or_else(|| url.trim().strip_prefix("HTTP://"))?;
     let end = after.find(['/', '?', '#']).unwrap_or(after.len());
     let (authority, rest) = after.split_at(end);
@@ -73,7 +73,7 @@ impl Fleet {
     }
 
     /// `share_job_page`: Job `job` is shared, and shows `port`.
-    pub(crate) async fn job_page_shared(&self, job: SessionId, port: u16) -> Result<(), Refusal> {
+    pub async fn job_page_shared(&self, job: SessionId, port: u16) -> Result<(), Refusal> {
         self.act_from_other_mac(&job).await?;
         if self.page_ports(&job).await?.contains(&port) {
             return Ok(());
@@ -86,7 +86,7 @@ impl Fleet {
     }
 
     /// `open_other_mac_page`: the page, through the link where another Mac holds the Job.
-    pub(crate) async fn other_mac_page_opened(&self, open: OpenOtherMacPage) -> Result<OtherMacPageOpened, Refusal> {
+    pub async fn other_mac_page_opened(&self, open: OpenOtherMacPage) -> Result<OtherMacPageOpened, Refusal> {
         let job = open.session_id.as_str();
         let Some(mac) = self.mac_holding(job).await else {
             let here = self.store().lock().await.session(job).map_err(|why| self.ledger_fault(why))?.is_some();

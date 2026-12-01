@@ -15,8 +15,8 @@ const MOST_ROWS: usize = 40;
 
 /// One project's ranking: each row it named, in its order, with its why.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Ranking {
-    pub(crate) at: Instant,
+pub struct Ranking {
+    pub at: Instant,
     /// The repository it was listed from, absent for the project's own tracker, and its reference.
     issues: Vec<(Option<String>, String, String)>,
     /// The repository and the number.
@@ -95,7 +95,7 @@ pub(super) fn read(reply: &str, lists: &RankedIssues, at: Instant) -> Option<Ran
 }
 
 /// `issues` and `pulls` in `ranking`'s order: the rows it named first with their why, the rest after as they were.
-pub(crate) fn apply(ranking: &Ranking, issues: &mut Vec<RankedIssue>, pulls: &mut Vec<RankedPull>) {
+pub fn apply(ranking: &Ranking, issues: &mut Vec<RankedIssue>, pulls: &mut Vec<RankedPull>) {
     let mut rest = std::mem::take(issues);
     for (manifest, reference, why) in &ranking.issues {
         if let Some(at) = rest.iter().position(|row| row.manifest_id.as_ref().map(|one| one.as_str()) == manifest.as_deref() && row.issue.reference == *reference) {

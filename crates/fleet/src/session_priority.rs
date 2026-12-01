@@ -15,7 +15,7 @@ const SESSION_NOT_PRIORITISABLE: &str = "fleet.session_not_prioritisable";
 impl Fleet {
     /// `prioritise_session`: move the mark to this Job, or clear it where this Job holds it, and
     /// publish each row whose mark moved. **Refused, nothing changes**, for an ended Job.
-    pub(crate) async fn session_prioritised(&self, asked: PrioritiseSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_prioritised(&self, asked: PrioritiseSession) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         let before = {
             let mut store = self.store().lock().await;
@@ -44,7 +44,7 @@ impl Fleet {
 
     /// The live prioritised Job's id. **None** when none is, when it has ended, or when the store
     /// will not answer.
-    pub(crate) async fn prioritised_session_id(&self) -> Option<String> {
+    pub async fn prioritised_session_id(&self) -> Option<String> {
         let store = self.store().lock().await;
         let id = store.prioritised_session().ok().flatten()?;
         let live = store.session(&id).ok().flatten().is_some_and(|one| one.state != store::SessionState::Ended);

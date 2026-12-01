@@ -50,7 +50,7 @@ struct OfProject {
 
 /// Each project's last asks, for Undo and Move, and the librarian's ranking of its might-lists. In memory.
 #[derive(Default)]
-pub(crate) struct Asks(Mutex<BTreeMap<String, OfProject>>);
+pub struct Asks(Mutex<BTreeMap<String, OfProject>>);
 
 impl Asks {
     fn with<T>(&self, project: &str, act: impl FnOnce(&mut OfProject) -> T) -> T {
@@ -85,7 +85,7 @@ impl Asks {
     }
 
     /// The ranking held for `project`, where one is.
-    pub(crate) fn ranking(&self, project: &str) -> Option<Ranking> {
+    pub fn ranking(&self, project: &str) -> Option<Ranking> {
         self.with(project, |held| held.ranking.clone())
     }
 

@@ -18,7 +18,7 @@ const REPAIR_RUNNING: &str = "fleet.repair_running";
 /// The Job holds no checkout to repair in, or a slot for one could not be had.
 const REPAIR_NO_CHECKOUT: &str = "fleet.repair_no_checkout";
 /// Fleet is unhealthy, so a repair would fail the way the Job did.
-pub(crate) const REPAIR_UNHEALTHY: &str = "fleet.repair_unhealthy";
+pub const REPAIR_UNHEALTHY: &str = "fleet.repair_unhealthy";
 
 /// A slot leased for a repair, given back when it ends. **A repair never runs in the repository's own
 /// checkout**, which is the main checkout and is never written: it has a slot of its own. `cut` is
@@ -70,7 +70,7 @@ impl Fleet {
     /// **The one call every trigger makes.** It refuses while Fleet is unhealthy and while a repair is
     /// already running for the Job, picks the checkout the break asks for, writes the start note and
     /// starts the host. `saw` is what Fleet saw, each as a label and a value, told to the repair last.
-    pub(crate) async fn repair_started(
+    pub async fn repair_started(
         self: &Arc<Self>,
         job: &str,
         broke: RepairBreak,
@@ -190,7 +190,7 @@ impl Fleet {
 
     /// Give back every slot a repair held when Fleet stopped. **Called once at boot**, before those
     /// repairs are ended as abandoned: a repair does not outlive the Fleet, so nothing holds the slot.
-    pub(crate) async fn open_repair_slots_given_back(&self) {
+    pub async fn open_repair_slots_given_back(&self) {
         let open = self.store().lock().await.open_repairs().unwrap_or_default();
         for one in open {
             let Some(slot) = one.slot else { continue };
@@ -203,7 +203,7 @@ impl Fleet {
     }
 
     /// How long a repair runs before it is stopped: `timeouts.repairMinutes`, as it stands when the repair starts.
-    pub(crate) fn repair_limit(&self) -> std::time::Duration {
+    pub fn repair_limit(&self) -> std::time::Duration {
         std::time::Duration::from_secs(60 * u64::try_from(self.machine_settings().now().get(config::settings::REPAIR_MINUTES)).unwrap_or(0))
     }
 

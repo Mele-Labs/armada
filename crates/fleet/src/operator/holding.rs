@@ -32,7 +32,7 @@ fn segments(path: &str) -> Vec<&str> {
 impl Fleet {
     /// `Admitting::call_held`: why `call` is refused to the Operator at `caller`, where it names another project. `None` for
     /// any other caller and for a call that stays inside.
-    pub(crate) async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {
+    pub async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {
         let (session, _) = self.session_placed(&caller)?;
         if !self.session_is_the_operator(&session) {
             return None;

@@ -61,7 +61,7 @@ pub(super) struct Doing<'a> {
 
 /// An RFC 3339 instant in milliseconds since the epoch, its zone read: `Z`, or `+HH:MM` and `-HH:MM`
 /// as a zone Bridge sends from his clock. `None` where it does not read.
-pub(crate) fn utc_millis(text: &str) -> Option<i64> {
+pub fn utc_millis(text: &str) -> Option<i64> {
     let at = core_model::Timestamp::from_rfc3339(text).epoch_millis()?;
     let zone = text.get(19..)?.trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
     let offset = match zone.as_bytes() {
@@ -144,7 +144,7 @@ impl Fleet {
     }
 
     /// `operator_answer`: one press on an item of Your turn.
-    pub(crate) async fn operator_answered(self: &Arc<Self>, press: OperatorAnswerPress) -> Result<OperatorAnswered, Refusal> {
+    pub async fn operator_answered(self: &Arc<Self>, press: OperatorAnswerPress) -> Result<OperatorAnswered, Refusal> {
         if !self.operator_on() {
             return Err(self.hosted_refusal(OPERATOR_OFF, "the Operator is off"));
         }
@@ -216,7 +216,7 @@ impl Fleet {
     }
 
     /// `operator_turn_order`: the open items he named go first, in his order.
-    pub(crate) async fn operator_turn_ordered(self: &Arc<Self>, order: OperatorTurnOrder) -> Result<OperatorPage, Refusal> {
+    pub async fn operator_turn_ordered(self: &Arc<Self>, order: OperatorTurnOrder) -> Result<OperatorPage, Refusal> {
         let ids: Vec<i64> = order.ids.iter().filter_map(|id| turn_number(id)).collect();
         self.store().lock().await.order_operator_turn(&ids).map_err(|why| self.ledger_fault(why))?;
         self.operator_page_changed();
@@ -225,7 +225,7 @@ impl Fleet {
 
     /// A Later that ran out since the last look puts its item back, which no event says, so the page
     /// is announced changed then. Called on each tick; the store is read only when the soonest is due.
-    pub(crate) async fn laters_run_out(self: &Arc<Self>) {
+    pub async fn laters_run_out(self: &Arc<Self>) {
         let now = self.now().as_str().to_string();
         let soonest = held(&self.operator_seat().next_later).clone();
         if let Some(None) = &soonest {
@@ -246,7 +246,7 @@ impl Fleet {
 
     /// `operator_later`: the item goes last until `until`, or until the local day ends. **Refused with
     /// nothing changed** where `until` has passed or does not read as a time.
-    pub(crate) async fn operator_turn_later(self: &Arc<Self>, later: OperatorLater) -> Result<OperatorPage, Refusal> {
+    pub async fn operator_turn_later(self: &Arc<Self>, later: OperatorLater) -> Result<OperatorPage, Refusal> {
         let row = self.turn_open(&later.id).await?;
         let now = self.now();
         let until = match &later.until {
@@ -281,7 +281,7 @@ impl Fleet {
     /// A red main nobody is on joins Your turn, with the pick Start a fix, and one that is fixed or
     /// green leaves it. Called with what main's CI just did. **Main turning red or green moves the
     /// head's pills, so the page is announced changed here, once, whether or not an item came of it.**
-    pub(crate) async fn red_offered(self: &Arc<Self>, changes: &[MainChanged]) {
+    pub async fn red_offered(self: &Arc<Self>, changes: &[MainChanged]) {
         if !changes.is_empty() {
             self.operator_page_changed();
         }
@@ -294,7 +294,7 @@ impl Fleet {
     }
 
     /// Queued once for each red commit, however many times it is offered.
-    pub(crate) async fn red_item_offered(self: &Arc<Self>, main: &store::MainCi) {
+    pub async fn red_item_offered(self: &Arc<Self>, main: &store::MainCi) {
         if !self.operator_on() || main.held() || self.taking(main).await.is_some() {
             return;
         }
@@ -351,7 +351,7 @@ impl Fleet {
     }
 
     /// Every red main still in Your turn that is green now, or has a Job on it, has left it.
-    pub(crate) async fn red_turns_swept(self: &Arc<Self>) {
+    pub async fn red_turns_swept(self: &Arc<Self>) {
         let present = self.store().lock().await.operator_turn_present().unwrap_or_default();
         let mut left = false;
         for row in present.iter().filter(|row| row.item.starts_with(RED)) {

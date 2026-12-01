@@ -7,7 +7,7 @@
 use super::document_page::{open_tag, tag_end, unescaped, without_tags};
 
 /// The most words of body text a page that asks may put before the block that holds the ask.
-pub(crate) const MOST_WORDS_BEFORE_THE_ASK: usize = 120;
+pub const MOST_WORDS_BEFORE_THE_ASK: usize = 120;
 
 /// Headings, and what is not text at all: they are not read as the words before the ask.
 const NOT_BODY_TEXT: [&str; 11] = ["head", "script", "style", "template", "h1", "h2", "h3", "h4", "h5", "h6", "title"];
@@ -15,7 +15,7 @@ const NOT_BODY_TEXT: [&str; 11] = ["head", "script", "style", "template", "h1", 
 /// What is wrong with a page that asks, as one sentence for its Job, or `None` where its ask is up front: some
 /// opening words before the first block that holds the ask, and no more than [`MOST_WORDS_BEFORE_THE_ASK`].
 /// Called only for a page that asks, by its Approve mark, a vote or buttons. Nothing is read of a page that does not.
-pub(crate) fn buried_ask(html: &str, path: &str) -> Option<String> {
+pub fn buried_ask(html: &str, path: &str) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let from = open_tag(&lower, "body", 0).map_or(0, |(_, after)| after);
     let (at, holder) = ["armada-vote", "armada-action", "h2"]

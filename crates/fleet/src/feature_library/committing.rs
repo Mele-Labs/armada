@@ -18,7 +18,7 @@ const MOST_LISTED: usize = 5;
 
 /// Whether the line is a `git commit` that gives its message inline, with `-m` or `--message`, so the message can be read.
 /// A commit that takes its message from a file, another commit or an editor is not read, and so not refused.
-pub(crate) fn gives_message(command: &str) -> bool {
+pub fn gives_message(command: &str) -> bool {
     let words: Vec<&str> = command.split_whitespace().collect();
     let Some(commit) = words.iter().enumerate().position(|(at, word)| *word == "commit" && words[..at].contains(&"git")) else {
         return false;

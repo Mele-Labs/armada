@@ -12,7 +12,7 @@ impl Fleet {
     /// Keep that he opened `mark.revision`, where it is newer than what is kept. **An older one is answered with
     /// the newest, not refused.** Archived or not: opening changes nothing else. `SessionChanged` is published
     /// where `seen` moved, so a Bridge reads it again, and not otherwise.
-    pub(crate) async fn artifact_seen_marked(&self, mark: MarkArtifactSeen) -> Result<ArtifactSeen, Refusal> {
+    pub async fn artifact_seen_marked(&self, mark: MarkArtifactSeen) -> Result<ArtifactSeen, Refusal> {
         let id = mark.session_id.as_str().trim().to_string();
         let held = self.artifact_held(&id, &mark.artifact).await?;
         let newest = held.revisions.last().map_or(1, |one| one.number);

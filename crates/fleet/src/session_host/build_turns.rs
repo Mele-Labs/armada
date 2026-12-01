@@ -25,7 +25,7 @@ fn held_said(leader: Option<&str>, why: &str) -> String {
 impl Fleet {
     /// Hold every live Job's builds but one while the machine is short by
     /// [`crate::limits::gate_limits`], and let them go when it recovers. Logs each change of turn.
-    pub(crate) async fn builds_taken_in_turns(self: &Arc<Self>) {
+    pub async fn builds_taken_in_turns(self: &Arc<Self>) {
         // A store that will not answer is asked again on the next look.
         let Ok(ids) = self.store().lock().await.live_session_ids_oldest_first() else {
             return;

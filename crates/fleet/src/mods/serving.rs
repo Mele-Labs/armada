@@ -38,16 +38,16 @@ pub(super) enum Named {
 }
 
 impl Fleet {
-    pub(crate) fn mods_dir(&self) -> PathBuf {
+    pub fn mods_dir(&self) -> PathBuf {
         PathBuf::from(&self.host().mods_dir)
     }
 
-    pub(crate) fn mod_fault(&self, said: String) -> Refusal {
+    pub fn mod_fault(&self, said: String) -> Refusal {
         Refusal::Fault(WireError::raised(MOD_NOT_WRITTEN, said, self.run_id()))
     }
 
     /// This machine's switches, by mod name.
-    pub(crate) async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
+    pub async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
         self.store()
             .lock()
             .await
@@ -72,7 +72,7 @@ impl Fleet {
 
     /// Say the list now, because something here just changed it. The rescan
     /// would find it in a moment; this is for the Bridge that is waiting.
-    pub(crate) async fn mods_announced(&self) -> Result<ModList, Refusal> {
+    pub async fn mods_announced(&self) -> Result<ModList, Refusal> {
         let list = self.mods_listed().await?;
         self.mods().published(&list);
         self.publish(Event::ModsChanged(list.clone()));

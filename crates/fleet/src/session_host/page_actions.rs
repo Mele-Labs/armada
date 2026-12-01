@@ -33,7 +33,7 @@ const MOST_NAMED: usize = 20;
 
 /// The one line that tells a Job which actions of its page will not run, or `None` where all will. `closes` says,
 /// for each repository a close button names, whether its tracker closes an issue. The page is never refused.
-pub(crate) fn actions_that_will_not_run(html: &str, path: &str, closes: &BTreeMap<String, Result<(), String>>) -> Option<String> {
+pub fn actions_that_will_not_run(html: &str, path: &str, closes: &BTreeMap<String, Result<(), String>>) -> Option<String> {
     let mut seen = BTreeSet::new();
     let failing: Vec<String> = actions_in(html)
         .iter()
@@ -130,7 +130,7 @@ fn started_brief(action: &PageAction, title: &str, words: Option<&str>) -> Strin
 
 impl Fleet {
     /// `press_page_action`: the action read off the kept revision, run, and the press kept.
-    pub(crate) async fn page_action_pressed(self: Arc<Self>, press: PressPageAction) -> Result<PagePress, Refusal> {
+    pub async fn page_action_pressed(self: Arc<Self>, press: PressPageAction) -> Result<PagePress, Refusal> {
         let id = press.session_id.as_str().trim().to_string();
         let artifact = self.artifact_held(&id, &press.artifact).await?;
         let action = if artifact.id.starts_with(TARGET_PREFIX) {
@@ -357,13 +357,13 @@ impl Fleet {
 
 /// The presses revision `number` of a page draws, `html` being that revision: each made on it or an earlier one whose
 /// action is still on it, so a revision that rewrote other sections keeps what he pressed.
-pub(crate) fn presses_standing(kept: &[KeptPress], artifact: &str, html: &str, number: u32) -> Vec<PagePress> {
+pub fn presses_standing(kept: &[KeptPress], artifact: &str, html: &str, number: u32) -> Vec<PagePress> {
     let on_page = actions_in(html);
     presses_of(kept, artifact).into_iter().filter(|press| press.revision <= number && on_page.iter().any(|action| action.id == press.action)).collect()
 }
 
 /// The presses kept for a page, as the wire reads them. One whose act or result no longer reads is left out.
-pub(crate) fn presses_of(kept: &[KeptPress], artifact: &str) -> Vec<PagePress> {
+pub fn presses_of(kept: &[KeptPress], artifact: &str) -> Vec<PagePress> {
     kept.iter()
         .filter(|one| one.artifact == artifact)
         .filter_map(|one| {

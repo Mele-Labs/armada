@@ -117,7 +117,7 @@ fn comment_of(comment: &PullReviewComment) -> FactComment {
 }
 
 /// What the reviews have come to, in the wire's words.
-pub(crate) fn review_state(review: ReviewStanding) -> PullRequestReviewState {
+pub fn review_state(review: ReviewStanding) -> PullRequestReviewState {
     match review {
         ReviewStanding::Approved => PullRequestReviewState::Approved,
         ReviewStanding::ChangesRequested => PullRequestReviewState::ChangesRequested,
@@ -135,7 +135,7 @@ fn verdict_of(said: ReviewSaid) -> PullRequestVerdict {
 }
 
 /// One file the forge listed, as the wire carries it.
-pub(crate) fn file_patch_of(manifest_id: &ManifestId, number: u64, file: PatchedFile) -> PullRequestFilePatch {
+pub fn file_patch_of(manifest_id: &ManifestId, number: u64, file: PatchedFile) -> PullRequestFilePatch {
     let (patch, said) = patch_or_said(file.patch);
     PullRequestFilePatch { manifest_id: manifest_id.clone(), number, path: file.path, patch, said, blob: file.blob }
 }

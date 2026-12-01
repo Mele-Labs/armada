@@ -10,7 +10,7 @@ use crate::daemon::Fleet;
 
 /// The repositories that have a clash, each as it was read, in the order given. One with none is left
 /// out, so an empty set is the same whether one repository is served or ten.
-pub(crate) fn across(repositories: Vec<(ManifestId, Vec<WriteClash>)>) -> AllWriteClashes {
+pub fn across(repositories: Vec<(ManifestId, Vec<WriteClash>)>) -> AllWriteClashes {
     AllWriteClashes {
         repositories: repositories
             .into_iter()
@@ -22,14 +22,14 @@ pub(crate) fn across(repositories: Vec<(ManifestId, Vec<WriteClash>)>) -> AllWri
 
 /// `now` where it differs from the set last sent, which `last` then becomes. **The first read sets the
 /// baseline and sends nothing**, so a Bridge that connects is told by the read and not by the push.
-pub(crate) fn moved(last: &mut Option<AllWriteClashes>, now: AllWriteClashes) -> Option<AllWriteClashes> {
+pub fn moved(last: &mut Option<AllWriteClashes>, now: AllWriteClashes) -> Option<AllWriteClashes> {
     let before = last.replace(now.clone())?;
     (before != now).then_some(now)
 }
 
 impl Fleet {
     /// The clashes standing in every served repository.
-    pub(crate) async fn all_write_clashes(&self) -> AllWriteClashes {
+    pub async fn all_write_clashes(&self) -> AllWriteClashes {
         let mut read = Vec::new();
         for served in self.repositories().served() {
             let id = ManifestId::carried(served.manifest().id().as_str());
@@ -40,7 +40,7 @@ impl Fleet {
 
     /// Publish `write_clashes.changed` when the set differs from the one last sent. Run on the notice
     /// loop's tick, after the checks that make a clash and the holders that end take one away.
-    pub(crate) async fn clashes_published(self: &Arc<Self>) {
+    pub async fn clashes_published(self: &Arc<Self>) {
         let now = self.all_write_clashes().await;
         if let Some(moved) = self.writes().sent(now) {
             self.publish(Event::WriteClashesChanged(moved));

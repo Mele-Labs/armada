@@ -27,7 +27,7 @@ A route with its own event would have raised it from each of those places and fr
 
 ## What Fleet reads
 
-The reading is a port, branch for branch and in the same order, and `crates/fleet/src/tests/job_lanes.rs` holds the cases of `session-lanes.test.ts` on the same inputs.
+The reading is a port, branch for branch and in the same order, and `crates/fleet/tests/workflow/job_lanes.rs` holds the cases of `session-lanes.test.ts` on the same inputs.
 A change to one side is a change to the other until Electron reads this field too.
 
 | Input | Read from |

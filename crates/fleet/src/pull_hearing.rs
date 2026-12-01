@@ -6,7 +6,9 @@
 //! An account with events off, a stream that dropped and a pull request past the limit are all the
 //! sweep's to read, a minute late. `engine` holds the subscriptions.
 
+internal! {
 mod engine;
+}
 
 use std::sync::Arc;
 
@@ -17,7 +19,7 @@ use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 use engine::{Hearing, Timing, Want};
-pub(crate) use engine::Live;
+pub use engine::Live;
 
 impl Fleet {
     /// The open pull requests a Session holds, as the sweep last read them. **No forge read**: the
@@ -42,7 +44,7 @@ impl Fleet {
     }
 
     /// The pull requests whose stream is attached now, which the minute sweep leaves to their events.
-    pub(crate) async fn heard_live(&self) -> Live {
+    pub async fn heard_live(&self) -> Live {
         self.sweeping().lock().await.heard_live.clone()
     }
 

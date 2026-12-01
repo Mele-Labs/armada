@@ -22,7 +22,7 @@ const KIT_NOT_KEPT: &str = "fleet.kit_link_not_kept";
 const NO_CLASH: &str = "fleet.kit_no_clash";
 
 /// Whether a settle reached the Mac it was for.
-pub(crate) enum SettleSent {
+pub enum SettleSent {
     /// It answered, taking it or refusing it: either way it is not sent again.
     Answered,
     Unreachable,
@@ -159,7 +159,7 @@ impl Fleet {
 
     /// `share_kit`: what this Mac sends, cut by `crate::share`, each piece marked with what it last agreed with
     /// `asking`.
-    pub(crate) async fn kit_offered(&self, asking: Option<&str>) -> Result<KitOffer, Refusal> {
+    pub async fn kit_offered(&self, asking: Option<&str>) -> Result<KitOffer, Refusal> {
         let syncs = self.kit_syncs().await?;
         let context = self.kit_context(syncs.clone()).await?;
         let (mine, _) = self.kit_mine(context.as_ref()).await?;
@@ -212,7 +212,7 @@ impl Fleet {
     }
 
     /// `hold_other_mac_kit`. **Never refused for want of Kit's folders**, so the link stays up on a Fleet without them.
-    pub(crate) async fn kit_held(self: &Arc<Self>, held: OtherMacKit) -> Result<MacNamed, Refusal> {
+    pub async fn kit_held(self: &Arc<Self>, held: OtherMacKit) -> Result<MacNamed, Refusal> {
         let mac = self.mac_named(&held.mac)?;
         let kept = store::KeptKitOffer { mac: mac.clone(), at: Instant::from(&self.now()).as_str().to_string(), offer: self.encoded(&held.kit)? };
         self.store().lock().await.hold_kit_offer(&kept).map_err(|why| self.kit_not_kept(format!("{why:?}")))?;
@@ -223,7 +223,7 @@ impl Fleet {
     }
 
     /// `kit_settle_from_mac`: Mac `mac` settled a clash; both now record the side not kept.
-    pub(crate) async fn kit_settle_held(&self, mac: String, settled: KitSettled) -> Result<(), Refusal> {
+    pub async fn kit_settle_held(&self, mac: String, settled: KitSettled) -> Result<(), Refusal> {
         let mac = self.mac_named(&mac)?;
         let key = key_asked(&settled.item);
         self.store().lock().await.agree_kit_link(&mac, &kept_item(&key), &settled.agreed).map_err(|why| self.kit_not_kept(format!("{why:?}")))?;
@@ -232,7 +232,7 @@ impl Fleet {
 
     /// `get_kit_link`, and what every act answers. Tells Bridge and the linked Macs where this Mac's offer or a mark
     /// moved since it last told them.
-    pub(crate) async fn kit_link_read(&self) -> Result<KitLink, Refusal> {
+    pub async fn kit_link_read(&self) -> Result<KitLink, Refusal> {
         let syncs = self.kit_syncs().await?;
         let context = self.kit_context(syncs.clone()).await?;
         let (mine, unreadable) = self.kit_mine(context.as_ref()).await?;
@@ -289,14 +289,14 @@ impl Fleet {
     }
 
     /// `set_kit_link_kind`: switched, then what the linked Macs last offered of it is taken.
-    pub(crate) async fn kit_link_kind_switched(&self, switch: SetKitLinkKind) -> Result<KitLink, Refusal> {
+    pub async fn kit_link_kind_switched(&self, switch: SetKitLinkKind) -> Result<KitLink, Refusal> {
         self.store().lock().await.switch_kit_link_kind(switch.kind.as_wire(), switch.on).map_err(|why| self.kit_not_kept(format!("{why:?}")))?;
         self.kit_exchanged(None).await?;
         self.kit_link_read().await
     }
 
     /// `set_kit_link_item`.
-    pub(crate) async fn kit_link_item_switched(&self, switch: SetKitLinkItem) -> Result<KitLink, Refusal> {
+    pub async fn kit_link_item_switched(&self, switch: SetKitLinkItem) -> Result<KitLink, Refusal> {
         let key = key_asked(&switch.item);
         self.store().lock().await.switch_kit_link_item(&kept_item(&key), switch.on).map_err(|why| self.kit_not_kept(format!("{why:?}")))?;
         self.kit_exchanged(None).await?;
@@ -304,7 +304,7 @@ impl Fleet {
     }
 
     /// `settle_kit_clash`: record the side not kept, tell the other Mac or queue it, and take theirs where it is kept.
-    pub(crate) async fn kit_clash_settled(&self, settle: SettleKitClash) -> Result<KitLink, Refusal> {
+    pub async fn kit_clash_settled(&self, settle: SettleKitClash) -> Result<KitLink, Refusal> {
         let key = key_asked(&settle.item);
         let syncs = self.kit_syncs().await?;
         let context = self.kit_context(syncs).await?;
@@ -341,7 +341,7 @@ impl Fleet {
     }
 
     /// `settled` handed to Mac `mac` through the link. A refusal there is said aloud and not sent again.
-    pub(crate) async fn kit_settle_sent(&self, mac: &str, settled: &KitSettled) -> SettleSent {
+    pub async fn kit_settle_sent(&self, mac: &str, settled: &KitSettled) -> SettleSent {
         let Ok(body) = self.encoded(settled) else { return SettleSent::Answered };
         let Ok(switch) = self.phone_switch() else { return SettleSent::Unreachable };
         let Ok((status, _)) = switch.send_other_mac(mac, "/other_mac/kit_settle", body.into_bytes()).await else {
@@ -361,4 +361,4 @@ impl Fleet {
 }
 
 /// What the linked Macs last read of this Mac, so a read that changed nothing tells nobody.
-pub(crate) type Told = std::sync::Mutex<Option<String>>;
+pub type Told = std::sync::Mutex<Option<String>>;

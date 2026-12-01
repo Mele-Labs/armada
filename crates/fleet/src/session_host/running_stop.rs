@@ -19,7 +19,7 @@ const RUNNING_READ_FAILED: &str = "fleet.running_read_failed";
 impl Fleet {
     /// `stop_running`: the command's process and what it started ended where Fleet finds them, else
     /// the agent asked to stop the task. Refused for an id the record's `running` does not hold.
-    pub(crate) async fn running_stopped(self: Arc<Self>, stop: StopRunning) -> Result<RunningStopped, Refusal> {
+    pub async fn running_stopped(self: Arc<Self>, stop: StopRunning) -> Result<RunningStopped, Refusal> {
         let id = stop.session_id.as_str().trim().to_string();
         let (session, hosting) = self.session_and_hosting(&id).await?;
         if session.state == store::SessionState::Ended {
@@ -55,7 +55,7 @@ impl Fleet {
     /// The Job's processes that run background task `task`: the one the harness started for it
     /// first, then what it started. **Found by the task's output file**, which the command's shell
     /// writes to; none where no process of the Job does. Blocking: it runs `ps` and `lsof`.
-    pub(crate) fn task_processes(&self, id: &str, held: &[String], task: &str) -> Vec<Process> {
+    pub fn task_processes(&self, id: &str, held: &[String], task: &str) -> Vec<Process> {
         let ours = self.processes_of(id, held);
         let pids: Vec<u32> = ours.iter().map(|one| one.pid).collect();
         let writing = adapters::writing_task_output(&pids, task);

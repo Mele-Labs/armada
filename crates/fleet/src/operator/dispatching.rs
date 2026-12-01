@@ -39,7 +39,7 @@ pub(super) const DISPATCH: &str = "start:dispatch:";
 impl Fleet {
     /// `dispatch_job`. **A dispatch he held, forked, rooted or made to wait is a plain start**, and so is every
     /// dispatch while the Operator's session is not running.
-    pub(crate) async fn job_dispatched(self: &Arc<Self>, dispatch: DispatchJob) -> Result<JobDispatched, Refusal> {
+    pub async fn job_dispatched(self: &Arc<Self>, dispatch: DispatchJob) -> Result<JobDispatched, Refusal> {
         let start = &dispatch.start;
         let request = start.request.as_deref().map(str::trim).filter(|words| !words.is_empty()).map(str::to_string);
         let plain = start.fork.is_none() && start.root.is_none() && start.after.is_none() && !start.held;
@@ -90,7 +90,7 @@ impl Fleet {
     }
 
     /// The Job `dispatch` makes, and what followed it sent into it.
-    pub(crate) async fn dispatch_started(self: &Arc<Self>, dispatch: DispatchJob) -> Result<SessionRecord, Refusal> {
+    pub async fn dispatch_started(self: &Arc<Self>, dispatch: DispatchJob) -> Result<SessionRecord, Refusal> {
         let DispatchJob { start, then, .. } = dispatch;
         let manifest = start.manifest_id.as_str().to_string();
         let words = start.request.clone().unwrap_or_default();
@@ -104,7 +104,7 @@ impl Fleet {
     }
 
     /// `list_parked_ideas`.
-    pub(crate) async fn parked_ideas_wire(&self) -> Result<ParkedIdeas, Refusal> {
+    pub async fn parked_ideas_wire(&self) -> Result<ParkedIdeas, Refusal> {
         let kept = self.store().lock().await.parked_ideas().map_err(|why| self.ledger_fault(why))?;
         let mut ideas = Vec::new();
         for one in kept {
@@ -117,7 +117,7 @@ impl Fleet {
     }
 
     /// `remove_parked_idea`.
-    pub(crate) async fn parked_idea_removed(&self, id: &str) -> Result<ParkedIdeas, Refusal> {
+    pub async fn parked_idea_removed(&self, id: &str) -> Result<ParkedIdeas, Refusal> {
         let removed = self.store().lock().await.remove_parked_idea(id).map_err(|why| self.ledger_fault(why))?;
         if !removed {
             let wire = WireError::raised("fleet.parked_idea_unknown", format!("no idea is kept for later under {id}"), self.run_id());

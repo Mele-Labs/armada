@@ -17,12 +17,12 @@ use super::mapping::FeatureMap;
 use crate::daemon::Fleet;
 
 /// How far back a Job counts, in days.
-pub(crate) const DAYS: u32 = 30;
+pub const DAYS: u32 = 30;
 const DAY_MS: i64 = 86_400_000;
 
 /// The Jobs that filed a file under each feature within [`DAYS`] of `now` (epoch milliseconds), by feature id. A time that
 /// does not read counts for nothing, so a row Fleet cannot date never lifts a feature.
-pub(crate) fn recent_jobs(times: &[(String, String, String)], now: i64) -> BTreeMap<String, BTreeSet<String>> {
+pub fn recent_jobs(times: &[(String, String, String)], now: i64) -> BTreeMap<String, BTreeSet<String>> {
     let since = now - i64::from(DAYS) * DAY_MS;
     let mut recent: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     for (feature, job, last_at) in times {
@@ -34,12 +34,12 @@ pub(crate) fn recent_jobs(times: &[(String, String, String)], now: i64) -> BTree
 }
 
 /// What a row is matched against.
-pub(crate) struct Ground<'a> {
-    pub(crate) map: &'a FeatureMap,
+pub struct Ground<'a> {
+    pub map: &'a FeatureMap,
     /// The Jobs that filed a file under each feature in the window, by feature id.
-    pub(crate) recent: &'a BTreeMap<String, BTreeSet<String>>,
+    pub recent: &'a BTreeMap<String, BTreeSet<String>>,
     /// The project's open pull requests, with their files.
-    pub(crate) pulls: &'a [KeptOpenPull],
+    pub pulls: &'a [KeptOpenPull],
 }
 
 /// The matches of one row as they build up, by feature id.
@@ -84,7 +84,7 @@ fn names(text: &str, name: &str) -> bool {
 }
 
 /// Whether `title` names the issue `reference`, as `#123` or `ABC-123` does: whole, so `#12` is not in `#123`.
-pub(crate) fn mentions(title: &str, reference: &str) -> bool {
+pub fn mentions(title: &str, reference: &str) -> bool {
     let (title, reference) = (title.to_lowercase(), reference.trim().to_lowercase());
     if reference.is_empty() {
         return false;
@@ -104,7 +104,7 @@ fn live(feature: &&KeptFeature) -> bool {
 impl Ground<'_> {
     /// The features an issue matches: by the files of an open pull request that names it, a label and its own title.
     /// `manifest` is the repository it was listed from, and a pull request of another repository does not name it.
-    pub(crate) fn issue(&self, manifest: Option<&str>, issue: &ipc::TrackedIssue) -> (Vec<MatchedFeature>, u32) {
+    pub fn issue(&self, manifest: Option<&str>, issue: &ipc::TrackedIssue) -> (Vec<MatchedFeature>, u32) {
         let mut found = Matches::default();
         for pull in self.pulls.iter().filter(|pull| manifest.is_none_or(|one| one == pull.manifest_id) && mentions(&pull.title, &issue.reference)) {
             for file in &pull.files {
@@ -128,7 +128,7 @@ impl Ground<'_> {
     }
 
     /// The features a pull request's own files fall in.
-    pub(crate) fn pull(&self, pull: &KeptOpenPull) -> (Vec<MatchedFeature>, u32) {
+    pub fn pull(&self, pull: &KeptOpenPull) -> (Vec<MatchedFeature>, u32) {
         let mut found = Matches::default();
         for file in &pull.files {
             for owner in self.map.owners(Some(&pull.manifest_id), file).into_iter().filter(|owner| live(&owner.feature)) {
@@ -141,7 +141,7 @@ impl Ground<'_> {
 
 /// The order of the issues: those that matched a feature before those that matched none, then the most Jobs, then the
 /// newest, then the reference so the order never wobbles.
-pub(crate) fn order_issues(rows: &mut [RankedIssue]) {
+pub fn order_issues(rows: &mut [RankedIssue]) {
     rows.sort_by(|a, b| {
         a.features
             .is_empty()
@@ -153,20 +153,20 @@ pub(crate) fn order_issues(rows: &mut [RankedIssue]) {
 }
 
 /// The order of the pull requests: those that matched a feature first, then the most Jobs, then the newest number.
-pub(crate) fn order_pulls(rows: &mut [RankedPull]) {
+pub fn order_pulls(rows: &mut [RankedPull]) {
     rows.sort_by(|a, b| {
         a.features.is_empty().cmp(&b.features.is_empty()).then_with(|| b.jobs.cmp(&a.jobs)).then_with(|| b.number.cmp(&a.number))
     });
 }
 
 /// An issue he might pick up: open, assigned to nobody, held by no Job and closed by no pull request.
-pub(crate) fn pickable(issue: &ipc::TrackedIssue) -> bool {
+pub fn pickable(issue: &ipc::TrackedIssue) -> bool {
     issue.state == ipc::IssueState::Open && issue.assignees.is_empty() && issue.holders.is_empty() && !issue.linked_pull_request
 }
 
 impl Fleet {
     /// `list_ranked_issues`: by features, then in the librarian's order where it ranked them.
-    pub(crate) async fn ranked_issues_read(&self, project: String) -> Result<RankedIssues, Refusal> {
+    pub async fn ranked_issues_read(&self, project: String) -> Result<RankedIssues, Refusal> {
         let mut ranked = self.ranked_by_features(project).await?;
         if let Some(ranking) = self.librarian_asks().ranking(&ranked.project) {
             super::asking_rank::apply(&ranking, &mut ranked.might_pick_up, &mut ranked.might_be_interested);

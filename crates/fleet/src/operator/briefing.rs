@@ -15,7 +15,7 @@ const AWAY: i64 = 15 * 60 * 1000;
 
 impl Fleet {
     /// `operator_in_front`: Bridge's window came to the front. **Answers at once**, `false`: no top line is rewritten.
-    pub(crate) async fn operator_in_front_now(self: &Arc<Self>) -> bool {
+    pub async fn operator_in_front_now(self: &Arc<Self>) -> bool {
         if !self.operator_on() {
             return false;
         }

@@ -158,7 +158,7 @@ impl Fleet {
 
     /// A package's collections and environments put into the person's own for `root`, each in
     /// place of one of its id or name. Checked before it is written.
-    pub(crate) async fn requests_added(&self, root: &str, adding: &RequestsFile) -> Result<(), Refusal> {
+    pub async fn requests_added(&self, root: &str, adding: &RequestsFile) -> Result<(), Refusal> {
         let collections: Vec<String> = adding.collections.iter().map(|one| one.id.clone()).collect();
         let environments: Vec<String> = adding.environments.iter().map(|one| one.name.clone()).collect();
         let _one_save = SAVING.lock().await;

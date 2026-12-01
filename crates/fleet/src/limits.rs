@@ -92,7 +92,7 @@ fn key_name(key: impl config::settings::Key) -> String {
 impl Fleet {
     /// The limits in force and what shipped, read under the roster so the bound
     /// and the headroom are one instant.
-    pub(crate) async fn limits_in_force(&self) -> FleetLimits {
+    pub async fn limits_in_force(&self) -> FleetLimits {
         FleetLimits {
             values: Limits {
                 concurrency: self.concurrency(),
@@ -105,7 +105,7 @@ impl Fleet {
     }
 
     /// Save into settings.json, then answer with what is in force.
-    pub(crate) async fn save_limits_now(&self, save: SaveLimits) -> Result<FleetLimits, Refusal> {
+    pub async fn save_limits_now(&self, save: SaveLimits) -> Result<FleetLimits, Refusal> {
         self.save_settings_now(as_changes(&save)).await?;
         Ok(self.limits_in_force().await)
     }
@@ -114,7 +114,7 @@ impl Fleet {
     ///
     /// The file is already written by the time this runs, so nothing in memory moves on a save
     /// that did not land.
-    pub(crate) async fn relimited(&self, settings: &Resolved) {
+    pub async fn relimited(&self, settings: &Resolved) {
         let limits = self.shipped().overlaid_by(settings);
         self.reconcurred(limits.concurrency);
         self.rehoused(limits.headroom);
@@ -128,7 +128,7 @@ impl Fleet {
 
     /// Resize the machine's compiler pool to `limits.compilerCoresKeptBack` fewer than the cores, where this Fleet
     /// runs one. A build keeps what it holds: `checks_runner::CompilerPool::keep_back`.
-    pub(crate) fn compilers_kept_back(&self, settings: &Resolved) {
+    pub fn compilers_kept_back(&self, settings: &Resolved) {
         let Some(pool) = self.vitals().pool() else { return };
         let kept = u32::try_from(settings.get(keys::COMPILER_CORES_KEPT_BACK)).unwrap_or(0);
         if let Err(why) = pool.keep_back(kept) {

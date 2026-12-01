@@ -21,7 +21,7 @@ use crate::projects::NO_SUCH_PROJECT;
 use crate::session_host::NO_SUCH_SESSION;
 
 /// A Mac this one has nothing from: not paired, or forgotten. A 404.
-pub(crate) const MAC_NOT_LINKED: &str = "fleet.other_mac_not_linked";
+pub const MAC_NOT_LINKED: &str = "fleet.other_mac_not_linked";
 /// No act waits under an id. A 404.
 const QUEUED_NOT_FOUND: &str = "fleet.queued_not_found";
 /// The Mac's queue is being sent, so the act may already be on its way. A 409.
@@ -32,7 +32,7 @@ const START_REACHES: &str = "fleet.start_from_mac_reaches";
 const ACT_UNNAMED: &str = "fleet.other_mac_act_unnamed";
 
 /// What the other Mac made of an act sent to it.
-pub(crate) enum JobSent {
+pub enum JobSent {
     /// It answered, `status` and all: a refusal is an answer.
     Answered(ActAnswered),
     /// It could not be reached, or its Fleet was not answering: the act waits.
@@ -40,7 +40,7 @@ pub(crate) enum JobSent {
 }
 
 /// What the drain did with one queued act.
-pub(crate) enum Flushed {
+pub enum Flushed {
     /// Answered: it leaves the queue.
     Sent,
     /// Refused: it stays, with why, and the rest go on.
@@ -81,7 +81,7 @@ impl Fleet {
 
     /// `act_from_mac`, before the act runs: the share filter, then whether it ran already. **Anything the filter
     /// refuses is answered as an act on nothing, and nothing is written**, a repeat's answer included.
-    pub(crate) async fn act_from_mac_begun(&self, mac: String, sent: &MacAct) -> Result<ActBegun, Refusal> {
+    pub async fn act_from_mac_begun(&self, mac: String, sent: &MacAct) -> Result<ActBegun, Refusal> {
         let mac = self.mac_named(&mac)?;
         if sent.id.trim().is_empty() {
             return Err(Refusal::Unacceptable(WireError::raised(ACT_UNNAMED, "An act from another Mac needs an id.", self.run_id())));
@@ -143,7 +143,7 @@ impl Fleet {
 
     /// `act_from_mac`, after it ran: `status` and `body` kept under the sending Mac and its id, and which door it ran as.
     /// A fault is not kept, so the retry of one runs.
-    pub(crate) async fn act_from_mac_ran(&self, turn: ActTurn, status: u16, body: &[u8]) {
+    pub async fn act_from_mac_ran(&self, turn: ActTurn, status: u16, body: &[u8]) {
         if status >= 500 {
             return;
         }
@@ -165,7 +165,7 @@ impl Fleet {
 
     /// The Mac Job `job` is held from, for an act on it. **None for a call that came from another Mac**: it is
     /// run where it landed and never sent on to a third.
-    pub(crate) async fn mac_holding_for_act(&self, job: &str) -> Option<String> {
+    pub async fn mac_holding_for_act(&self, job: &str) -> Option<String> {
         match Self::from_a_mac() {
             true => None,
             false => self.mac_holding(job).await,
@@ -174,7 +174,7 @@ impl Fleet {
 
     /// The Mac and Job that own pull request `number` of `repository`, where no Job of this Mac does and a Job held
     /// from another Mac does.
-    pub(crate) async fn pull_held_by_other_mac(&self, repository: &str, number: u64) -> Option<(String, SessionId)> {
+    pub async fn pull_held_by_other_mac(&self, repository: &str, number: u64) -> Option<(String, SessionId)> {
         if Self::from_a_mac() {
             return None;
         }
@@ -196,7 +196,7 @@ impl Fleet {
     }
 
     /// Whether anything is held from Mac `mac`: a Job it shares or a project, which is all a start needs of it.
-    pub(crate) async fn mac_known(&self, mac: &str) -> bool {
+    pub async fn mac_known(&self, mac: &str) -> bool {
         let store = self.store().lock().await;
         if store.paired_macs().is_ok_and(|paired| paired.iter().any(|one| one.id == mac && one.state == store::MacState::Linked)) {
             return true;
@@ -208,7 +208,7 @@ impl Fleet {
 
     /// `sent` handed to Mac `mac` through the link. **A Mac that cannot be reached, or whose Fleet is not answering,
     /// is told apart from one that refused**: the first is queued, the second is the answer.
-    pub(crate) async fn send_job_act(&self, mac: &str, sent: &MacAct) -> Result<JobSent, Refusal> {
+    pub async fn send_job_act(&self, mac: &str, sent: &MacAct) -> Result<JobSent, Refusal> {
         let body = self.encoded(sent)?.into_bytes();
         let size = body.len();
         let Ok(switch) = self.phone_switch() else {
@@ -257,7 +257,7 @@ impl Fleet {
     }
 
     /// What a Mac answered `act` with, taken in: **a Job it started is kept as its row and answered with its `mac`**.
-    pub(crate) async fn act_answered(&self, mac: &str, act: &JobAct, answered: ActAnswered) -> ActAnswered {
+    pub async fn act_answered(&self, mac: &str, act: &JobAct, answered: ActAnswered) -> ActAnswered {
         if !(200..300).contains(&answered.status) {
             return answered;
         }
@@ -285,7 +285,7 @@ impl Fleet {
 
     /// `act` on a Job Mac `mac` holds, or a start there. Sent at once where it answers and nothing waits ahead of
     /// it, and otherwise **kept in order, answered 202 with the `Queued`**, to go when it next speaks.
-    pub(crate) async fn acted_on_other_mac(&self, mac: String, act: JobAct) -> Result<ActAnswered, Refusal> {
+    pub async fn acted_on_other_mac(&self, mac: String, act: JobAct) -> Result<ActAnswered, Refusal> {
         let mac = self.mac_named(&mac)?;
         if !self.mac_known(&mac).await {
             return Err(Refusal::NotFound(WireError::raised(MAC_NOT_LINKED, format!("This Mac is not linked to Mac {mac}."), self.run_id())));
@@ -305,7 +305,7 @@ impl Fleet {
     }
 
     /// One queued act of Mac `mac`'s sent, by the drain. A refusal keeps it, with the Mac's own words.
-    pub(crate) async fn job_act_flushed(&self, mac: &str, seq: i64, sent: MacAct) -> Flushed {
+    pub async fn job_act_flushed(&self, mac: &str, seq: i64, sent: MacAct) -> Flushed {
         match self.send_job_act(mac, &sent).await {
             Ok(JobSent::Answered(answered)) if (200..300).contains(&answered.status) => {
                 self.act_answered(mac, &sent.act, answered).await;
@@ -330,20 +330,20 @@ impl Fleet {
     }
 
     /// The acts on Jobs waiting for Mac `mac`, or for every Mac, oldest first, those a Mac refused among them.
-    pub(crate) async fn queued_listed(&self, mac: Option<&str>) -> Result<QueuedList, Refusal> {
+    pub async fn queued_listed(&self, mac: Option<&str>) -> Result<QueuedList, Refusal> {
         let kept = self.store().lock().await.queued_acts(mac, false).map_err(|why| self.ledger_fault(why))?;
         Ok(QueuedList { queued: kept.into_iter().filter(|one| one.kind == "job").filter_map(queued_of).collect() })
     }
 
     /// What waits now, sent to Bridge alone.
-    pub(crate) async fn queued_relayed(&self) {
+    pub async fn queued_relayed(&self) {
         if let Ok(list) = self.queued_listed(None).await {
             self.events().relay(Event::QueuedChanged(list));
         }
     }
 
     /// An act that waits, removed. **Refused while its Mac's queue is being sent**: the act may be on its way.
-    pub(crate) async fn queued_taken_back(&self, take: TakeBack) -> Result<QueuedList, Refusal> {
+    pub async fn queued_taken_back(&self, take: TakeBack) -> Result<QueuedList, Refusal> {
         let kept = self.store().lock().await.queued_job_act(&take.id).map_err(|why| self.ledger_fault(why))?;
         let Some(kept) = kept else {
             return Err(Refusal::NotFound(WireError::raised(QUEUED_NOT_FOUND, format!("Nothing waits under {}.", take.id), self.run_id())));

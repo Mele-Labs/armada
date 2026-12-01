@@ -196,7 +196,7 @@ On 30 Nov, on the Mac and by the method of *Memory on a developer Mac*, the prot
 A second build of `aaacebe710`'s harness, after removing its incremental folder, took 16 s at 3.8 GB, which no cold build can, so it is left out.
 
 `fleet`'s source has grown from 221,000 lines then to 336,000, and its harness's peak to 14.7 GB.
-Not taken, so `docs/practices/rust.md`'s rule that unit tests live beside their code stands.
+Not taken then, so `docs/practices/rust.md`'s rule that unit tests live beside their code stood until *Fleet's tests out of its library*.
 
 ## Fleet over trait objects
 
@@ -215,6 +215,43 @@ Measured on 1 Dec 2026 on an 18-core, 48 GB Mac, rustc 1.98.1, one build at a ti
 | Test harness, cold | 3.9 GB, see below | 14.8 GB |
 
 `main`'s cold harness read 3.9 GB footprint against 11.4 GB resident: Fleet paused it partway, and a footprint below resident is not a reading, so its first build, which had no incremental folder either, stands for it.
+
+## Fleet's tests out of its library
+
+**Moving `fleet`'s 5,074 tests into eight test programs took its largest test compile from 15.1 GB to 3.5 GB, and every program compiles under 1.7 GB.**
+The harness had compiled the whole library again under `cfg(test)` beside the tests.
+A program links the library already built and compiles only its own tests, in 4 to 10 seconds.
+One compile stays over 5 GB: `api::router` built over `Fleet`, which `armada` builds too.
+
+Measured on 30 Nov 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*: one `cargo` build at a time, cold (the crate's incremental folder removed, `lib.rs` touched) with every dependency warm, and `ci-test-compile-programs.log` beside this holds every line the wrapper wrote.
+The load average was 2 to 4; nothing waited for quiet.
+`main` is `1054531358`, step 1 merged; the change is armada-b6yr.2's branch on it.
+
+| `fleet`, peak footprint, cold | `main` | Tests as programs |
+|---|---|---|
+| Library, as `armada` builds it | 4.82 GB, 39 s | 4.94 GB, 37 s |
+| Library, with `test-support` | — | 4.87 GB, 41 s |
+| Test harness: the library under `cfg(test)` | 15.13 GB, 121 s | 3.46 GB, 25 s, its inline tests only |
+| `fleet-support`, the fixtures the programs share | — | 0.59 GB, 3 s |
+| `fleet-router`, the router over `Fleet` | — | 6.13 GB, 36 s |
+| `session` program, 1,041 tests | — | 1.61 GB, 10 s |
+| `project`, 442 | — | 1.21 GB, 7 s |
+| `fleet`, 881 | — | 1.13 GB, 10 s |
+| `operator`, 656 | — | 1.08 GB, 6 s |
+| `job`, 486 | — | 0.95 GB, 5 s |
+| `feature`, 381 | — | 0.90 GB, 5 s |
+| `pull`, 495 | — | 0.83 GB, 4 s |
+| `workflow`, 454 | — | 0.76 GB, 5 s |
+
+**The router is the weight the tests carried.**
+`fleet-support` first held the two helpers that build `api::router` over a Fleet, and peaked at 6.3 GB; with them stubbed it peaked at 1.1 GB.
+`api::router` is generic over the daemon, so the crate that names `Fleet` builds every route again: `armada`'s own library, which builds the same instantiation, peaked at 6.40 GB on the same Mac.
+`fleet-router` holds that one instantiation so its cost is one crate's, and taking it under 5 GB is a change to `api`, not to `fleet`'s tests.
+
+The library peaks at 4.8 to 4.9 GB with or without the feature, so opening its modules to the programs cost it nothing measurable; two builds of one commit differ by 0.1 GB.
+The test programs' footprints sit below their resident memory, unlike the harness's: they map `fleet`'s metadata from disk, which resident memory counts and the footprint does not.
+
+Every test name on `main` is on the branch, once: 5,074 each, counted as `cargo nextest list -p fleet` counts them, from each test binary's `--list --format terse`.
 
 ## What was not measured
 

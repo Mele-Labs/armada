@@ -11,22 +11,22 @@ use std::collections::HashSet;
 use ipc::{AppliedLifecycle, AppliedRule, LifecycleDefinition, LifecycleRule, PieceKept, PieceScope};
 
 /// The level every repository reads until a narrower one sets a piece.
-pub(crate) const DEFAULT: &str = "default";
+pub const DEFAULT: &str = "default";
 
 const WORKSPACE: &str = "workspace:";
 
 /// The level a Workspace's pieces are kept at.
-pub(crate) fn workspace_level(id: &str) -> String {
+pub fn workspace_level(id: &str) -> String {
     format!("{WORKSPACE}{id}")
 }
 
-pub(crate) fn is_workspace_level(level: &str) -> bool {
+pub fn is_workspace_level(level: &str) -> bool {
     level.starts_with(WORKSPACE)
 }
 
 /// A Workspace that holds the repository the editor is on: a project it is a member of.
 #[derive(Clone, Debug)]
-pub(crate) struct WorkspaceRead {
+pub struct WorkspaceRead {
     pub id: String,
     pub name: String,
     /// Manifest ids, each once, in the order the project lists them.
@@ -35,7 +35,7 @@ pub(crate) struct WorkspaceRead {
 
 /// What one repository applies: `list_lifecycles`' and `list_lifecycle_rules`' lists for it.
 #[derive(Clone, Debug)]
-pub(crate) struct RepositoryRead {
+pub struct RepositoryRead {
     pub id: String,
     /// What its tab and its marks call it.
     pub name: String,
@@ -46,14 +46,14 @@ pub(crate) struct RepositoryRead {
 /// Everything read for a workflow's editor: the Workspaces that hold the repository it is on, and that
 /// repository's pieces **first**, then those of the other repositories of its Workspaces.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct PiecesRead {
+pub struct PiecesRead {
     pub workspaces: Vec<WorkspaceRead>,
     pub repositories: Vec<RepositoryRead>,
 }
 
 impl PiecesRead {
     /// The levels the editor has a tab for, widest first: the default's, each Workspace's, each repository's.
-    pub(crate) fn levels(&self) -> Vec<String> {
+    pub fn levels(&self) -> Vec<String> {
         levels_of_read(self)
     }
 }

@@ -14,6 +14,7 @@
 //! characters is left, since replacing every `dark` in a body would wreck the body and hide
 //! nothing worth hiding. An encoded echo (percent, base64) is not caught.
 
+internal! {
 pub(crate) mod batching;
 mod copying;
 mod files;
@@ -24,6 +25,7 @@ mod running;
 mod saving;
 mod serving;
 mod signing;
+}
 
 use std::path::Path;
 use std::time::Duration;
@@ -36,9 +38,9 @@ pub use files::{
     check, check_collection, check_environment, environment_written, parse, written, SecretChange,
 };
 pub use filling::{commands_of, hidden, round_environment, site_hosts, Filling, RoundWrite, RoundWrites};
-pub(crate) use filling::Values;
-pub(crate) use kept::{read_file, IN_REPOSITORY};
-pub(crate) use signing::{epoch_seconds, SignedAccount};
+pub use filling::Values;
+pub use kept::{read_file, IN_REPOSITORY};
+pub use signing::{epoch_seconds, SignedAccount};
 
 /// `settings.request-timeout`: how long a request may take, connecting included.
 pub const TIMEOUT: Duration = Duration::from_secs(30);
@@ -55,7 +57,7 @@ pub const REQUEST_BODY_CAP: usize = 64 * 1024;
 pub const FILE_CAP: usize = 16 * 1024 * 1024;
 
 /// The methods a request may use.
-pub(crate) const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+pub const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
 /// What sends a request, what holds the secrets, and the shell a UAT environment's commands run in. **A seam so a
 /// test plants all three**: the shipped ones open sockets, ask the Keychain and start processes.
@@ -272,7 +274,7 @@ pub fn host_of(url: &str) -> Result<String, String> {
 }
 
 /// `text` cut to at most `most` bytes on a character's edge, and whether it was.
-pub(crate) fn cut(text: &str, most: usize) -> (String, bool) {
+pub fn cut(text: &str, most: usize) -> (String, bool) {
     if text.len() <= most {
         return (text.to_string(), false);
     }
@@ -284,7 +286,7 @@ pub(crate) fn cut(text: &str, most: usize) -> (String, bool) {
 }
 
 /// Whether `name` is a header name a request line may carry.
-pub(crate) fn header_named(name: &str) -> bool {
+pub fn header_named(name: &str) -> bool {
     let token = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+-.^_`|~".contains(c);
     !name.is_empty() && name.chars().all(token)
 }
@@ -299,7 +301,7 @@ fn header_fits(name: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
-pub(crate) fn is_named(name: &str, wanted: &str) -> bool {
+pub fn is_named(name: &str, wanted: &str) -> bool {
     name.trim().eq_ignore_ascii_case(wanted.trim())
 }
 

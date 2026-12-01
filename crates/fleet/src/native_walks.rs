@@ -23,7 +23,7 @@ use crate::daemon::Fleet;
 use crate::walk_builds::words_of;
 
 /// What a native walk's address begins with.
-pub(crate) const PREFIX: &str = "armada://walk/";
+pub const PREFIX: &str = "armada://walk/";
 
 /// The native Bridge of the build he runs, under `Armada/builds/current`: the one his preview
 /// restart kept, so a merged preview carries every offered branch's walks. Never a Job's slot.
@@ -37,12 +37,12 @@ const BUNDLE: &str = "walk/Armada.app";
 const ICON: &str = "Armada.app/Contents/Resources/AppIcon.icns";
 
 /// The kept build he runs: `Armada/builds/current`.
-pub(crate) fn running_build(home: &str) -> PathBuf {
+pub fn running_build(home: &str) -> PathBuf {
     crate::runtime::support_dir(home).join(crate::kept_builds::BUILDS).join(crate::kept_builds::CURRENT)
 }
 
 /// The walks the program at `binary` plays, as `walks.list` asks it, or why it cannot say.
-pub(crate) async fn walks_listed(walks: &Walks, binary: &Path) -> Result<Vec<String>, String> {
+pub async fn walks_listed(walks: &Walks, binary: &Path) -> Result<Vec<String>, String> {
     if !binary.is_file() {
         return Err(format!("there is no program at {}", binary.display()));
     }
@@ -107,20 +107,20 @@ const NOT_BUILT: &str = "fleet.native_walk_not_built";
 const NOT_STARTED: &str = "fleet.native_walk_not_started";
 
 /// The walk's name where `url` is a native walk's address: a slug of lowercase letters, digits and `-`.
-pub(crate) fn walk_name(url: &str) -> Option<&str> {
+pub fn walk_name(url: &str) -> Option<&str> {
     let name = url.strip_prefix(PREFIX)?;
     let slug = !name.is_empty() && name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
     slug.then_some(name)
 }
 
 /// Why a native walk's address cannot be shown, or `None` for one that can.
-pub(crate) fn address_problem(url: &str) -> Option<&'static str> {
+pub fn address_problem(url: &str) -> Option<&'static str> {
     (url.starts_with(PREFIX) && walk_name(url).is_none())
         .then_some("a native walk's address is armada://walk/<name>, the name made of lowercase letters, digits and -")
 }
 
 /// Why a native walk takes what `show_window` was passed, or `None` where it takes it.
-pub(crate) fn takes_no(show: &ipc::ShowWindow) -> Option<&'static str> {
+pub fn takes_no(show: &ipc::ShowWindow) -> Option<&'static str> {
     if !show.origins.is_empty() {
         Some("a native walk takes no origins: it is not a web page")
     } else if !show.sign_in.is_empty() {
@@ -150,7 +150,7 @@ struct Held {
 
 /// The native apps Fleet started and has not stopped, one per Job and address.
 #[derive(Default)]
-pub(crate) struct NativeWalks {
+pub struct NativeWalks {
     held: Mutex<Vec<Held>>,
 }
 
@@ -191,22 +191,22 @@ impl NativeWalks {
     }
 
     /// The walk on `url` ended: closed, withdrawn or approved.
-    pub(crate) fn stopped_for_walk(&self, session: &str, url: &str) {
+    pub fn stopped_for_walk(&self, session: &str, url: &str) {
         self.stopped_where(|one| one.session == session && one.url == url);
     }
 
     /// Every walk of the Job: it ended, or showed another window.
-    pub(crate) fn stopped_for_job(&self, session: &str) {
+    pub fn stopped_for_job(&self, session: &str) {
         self.stopped_where(|one| one.session == session);
     }
 
     /// Every walk: Fleet is stopping.
-    pub(crate) fn stopped_all(&self) {
+    pub fn stopped_all(&self) {
         self.stopped_where(|_| true);
     }
 
-    #[cfg(test)]
-    pub(crate) fn running(&self, session: &str, url: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn running(&self, session: &str, url: &str) -> bool {
         let mut held = self.held.lock().expect("not poisoned");
         held.retain_mut(|one| one.child.try_wait().map(|ended| ended.is_none()).unwrap_or(false));
         held.iter().any(|one| one.session == session && one.url == url)
@@ -221,7 +221,7 @@ impl Fleet {
 
     /// `open_native_walk`: start the native Bridge of the build he runs on the walk the Job has open
     /// on `open.url`, **or answer that it is already running** from that build.
-    pub(crate) async fn native_walk_opened(&self, open: OpenNativeWalk) -> Result<NativeWalkOpened, Refusal> {
+    pub async fn native_walk_opened(&self, open: OpenNativeWalk) -> Result<NativeWalkOpened, Refusal> {
         let (id, url) = (open.session_id.as_str().trim().to_string(), open.url.trim().to_string());
         let Some(name) = walk_name(&url) else {
             return Err(self.hosted_refusal(NOT_NATIVE, &format!("{url} is not a native walk: its address is armada://walk/<name>")));

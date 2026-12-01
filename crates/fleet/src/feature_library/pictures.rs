@@ -26,7 +26,7 @@ const UNREADABLE: &str = "fleet.picture_unreadable";
 const PNG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 
 /// The width and height a PNG's header gives, or `None` for bytes that are no PNG.
-pub(crate) fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
     if bytes.len() < 24 || &bytes[..8] != PNG || &bytes[12..16] != b"IHDR" {
         return None;
     }

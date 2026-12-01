@@ -64,7 +64,7 @@ pub(super) fn showed_as_file(one: &store::KeptAttachment, path: &str) -> bool {
 }
 
 impl Fleet {
-    pub(crate) async fn file_shown(
+    pub async fn file_shown(
         &self,
         caller: Option<api::Caller>,
         show: ShowFile,
@@ -176,7 +176,7 @@ impl Fleet {
 
     /// `get_shown_file`: the file at `path`, only where this session showed it or kept it as a revision
     /// of its document. The page in the worktree is never read: another Job's slot may hold it by then.
-    pub(crate) async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
+    pub async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
         let not_found = |code: &'static str, why: String| Refusal::NotFound(WireError::raised(code, why, self.run_id()));
         let showed = {
             let store = self.store().lock().await;

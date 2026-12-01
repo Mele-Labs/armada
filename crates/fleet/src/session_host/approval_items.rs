@@ -8,7 +8,7 @@ use ipc::{ArtifactState, SessionRecord};
 use crate::daemon::Fleet;
 
 /// What the agent reads when its list is refused for an `approves` item naming an artifact that asks him itself.
-pub(crate) fn artifact_asks_refusal(id: &str, artifact: &str) -> String {
+pub fn artifact_asks_refusal(id: &str, artifact: &str) -> String {
     format!(
         "Refused: item \"{id}\" asks him to approve \"{artifact}\", which already asks him with its own Approve, so the \
          item is not needed. Call waiting_for again without it: Fleet lists the artifact on his Needs you."
@@ -17,14 +17,14 @@ pub(crate) fn artifact_asks_refusal(id: &str, artifact: &str) -> String {
 
 impl Fleet {
     /// Whether the artifact the Job holds as `named` is put to him and not yet answered.
-    pub(crate) async fn artifact_asks_him(&self, id: &str, named: &str) -> bool {
+    pub async fn artifact_asks_him(&self, id: &str, named: &str) -> bool {
         self.artifact_held(id, named).await.is_ok_and(|artifact| artifact.state == ArtifactState::Asking)
     }
 
     /// **His approval of an artifact settles the agent's `approves` items that name it**, as his answer to one settles
     /// it: the item goes and the Job is told nothing more, since the approval reached it already. An item naming no
     /// artifact stands. Returns the Job's row as it reads now, or `record` where nothing went.
-    pub(crate) async fn approved_items_settled(self: &Arc<Self>, id: &str, record: SessionRecord) -> SessionRecord {
+    pub async fn approved_items_settled(self: &Arc<Self>, id: &str, record: SessionRecord) -> SessionRecord {
         let kept = {
             let store = self.store().lock().await;
             store.waiting_for(id).unwrap_or_default()

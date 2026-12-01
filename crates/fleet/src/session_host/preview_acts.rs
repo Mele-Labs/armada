@@ -69,7 +69,7 @@ fn act_ids_in(registry: &str) -> BTreeSet<String> {
 impl Fleet {
     /// `offer_preview`: keep the Job's offer of a branch at the tip it stands at, and ask for a check.
     /// **The answer is that the check has begun**: what it found reaches the Job as a notice.
-    pub(crate) async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
+    pub async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
         let id = self.waiting_session(caller, offer.session_id.as_ref())?;
         let Some((checkout, served)) = self.preview_place() else {
             return Err(self.hosted_refusal(UNAVAILABLE, "the repository this Fleet serves has no scripts/preview to offer a branch to"));
@@ -131,7 +131,7 @@ impl Fleet {
     }
 
     /// `withdraw_preview`: take the Job's offer of a branch away and check the rest again.
-    pub(crate) async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
+    pub async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
         let id = self.waiting_session(caller, withdraw.session_id.as_ref())?;
         let served = self.preview_place().map(|(_, served)| served);
         let branch = self.preview_branch(&id, withdraw.branch.as_deref(), served.as_ref()).await?;

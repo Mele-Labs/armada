@@ -49,7 +49,7 @@ fn filed_under(store: &mut Store, loaded: &Loaded, job: &str, manifest: &str, pa
 impl Fleet {
     /// The files each Job wrote since the last time, filed under the features that own them. Cheap where nothing was
     /// written or nothing grew.
-    pub(crate) async fn feature_writes_filed(&self) {
+    pub async fn feature_writes_filed(&self) {
         let holders = self.writes().holders();
         if holders.is_empty() {
             return;
@@ -98,7 +98,7 @@ impl Fleet {
 
     /// Every Job's writes filed again against the library as it stands now, after the catalog was rewritten: a file a
     /// feature took on since is filed under it.
-    pub(crate) async fn feature_writes_refiled(&self) {
+    pub async fn feature_writes_refiled(&self) {
         let me = format!("{}:", std::ptr::from_ref(self) as usize);
         filed_before().lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|key, _| !key.starts_with(&me));
         self.feature_writes_filed().await;
@@ -107,7 +107,7 @@ impl Fleet {
     /// A pull request Fleet attached to a Job, or one that merged: its files filed under the features that own them,
     /// the Job linked to those features, and the pull request linked beside it. A merge is kept with its files, which is
     /// what makes a section stale. **One forge call, and none where the project has no library.**
-    pub(crate) async fn feature_pull_filed(&self, served: &Served, number: u64, merged: Option<(&str, Option<&str>, &str)>) {
+    pub async fn feature_pull_filed(&self, served: &Served, number: u64, merged: Option<(&str, Option<&str>, &str)>) {
         let manifest = served.manifest().id().as_str().to_string();
         let (job, projects) = {
             let store = self.store().lock().await;
@@ -178,7 +178,7 @@ impl Fleet {
 
     /// The commits of a Job's checkout that name features, their files filed under what they name and each commit linked.
     /// **Read from git, never from the Job's account of itself.** A checkout already gone files nothing.
-    pub(crate) async fn feature_commits_filed(&self, served: &Served, job: &str) {
+    pub async fn feature_commits_filed(&self, served: &Served, job: &str) {
         let Some(standing) = self.writing_in(&Who::Session(job.to_string())).await else {
             return;
         };
@@ -200,7 +200,7 @@ impl Fleet {
 
     /// `named`, the commits of `job` that name features, filed. **A slug the library lacks files under a pending feature**,
     /// made now for the Operator to bring to the owner.
-    pub(crate) fn commits_filed_in(&self, store: &mut Store, job: &str, named: &[adapters::feature_commits::NamingCommit], now: &str) {
+    pub fn commits_filed_in(&self, store: &mut Store, job: &str, named: &[adapters::feature_commits::NamingCommit], now: &str) {
         for project in self.projects_of_job_in(store, job) {
             let Ok(loaded) = Loaded::read(store, &project) else {
                 continue;
@@ -235,7 +235,7 @@ impl Fleet {
     /// An artifact a Job made, linked to the features its act named. **Only an act that names a feature links**: the
     /// attachment's `feature` detail is slugs, comma separated, and `form` says whether it is a sketch, a page, a draft or a
     /// walk. **A slug the project does not hold is kept for the Operator to confirm**, never refused and never linked.
-    pub(crate) fn artifact_filed(&self, store: &mut Store, job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) {
+    pub fn artifact_filed(&self, store: &mut Store, job: &str, target: &str, detail: &BTreeMap<String, String>, now: &str) {
         let Some(named) = detail.get(ipc::ARTIFACT_FEATURE) else {
             return;
         };

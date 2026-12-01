@@ -22,7 +22,7 @@ pub trait ModelReader: Send + Sync + 'static {
 
 /// The last answer, and who gives the next.
 #[derive(Default)]
-pub(crate) struct ModelsHeld {
+pub struct ModelsHeld {
     reader: OnceLock<Arc<dyn ModelReader>>,
     answer: Mutex<Option<Result<Vec<OfferedModel>, String>>>,
     /// One ask at a time, so a press of fresh during the start's ask waits and reads the same answer.
@@ -72,7 +72,7 @@ impl Fleet {
 
     /// The models as served: the rows with their switches, the ones switched on, and whether
     /// the harness was read. `default` and `session` are the settings' as they stand.
-    pub(crate) fn models_now(&self) -> ModelChoices {
+    pub fn models_now(&self) -> ModelChoices {
         let now = self.machine_settings().now();
         let on = now.models();
         let (rows, read) = match self.models_held().answer().clone() {
@@ -138,7 +138,7 @@ impl Fleet {
 
 /// The models the proposer may pick: `held` kept to the ones `allowed` names. A narrowing that
 /// leaves nothing is no narrowing, so the proposer is never left with no model to name.
-pub(crate) fn proposer_choices(held: Vec<String>, allowed: &[String]) -> Vec<String> {
+pub fn proposer_choices(held: Vec<String>, allowed: &[String]) -> Vec<String> {
     let narrowed: Vec<String> = held.iter().filter(|name| allowed.contains(name)).cloned().collect();
     if narrowed.is_empty() { held } else { narrowed }
 }
