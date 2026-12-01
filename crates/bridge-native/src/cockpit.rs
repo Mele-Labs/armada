@@ -21,7 +21,7 @@ pub enum Front {
     Cockpit,
     /// The pull requests waiting on him, where a screen holds them.
     Reviews,
-    /// The owner's Claude Code setup, kind by kind.
+    /// The owner's agent setup, kind by kind.
     Kit,
     /// The project's place: its dashboard and its feature library, on the project the bar is scoped to.
     Features,
