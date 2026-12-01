@@ -7,9 +7,6 @@ use rusqlite::{params, OptionalExtension};
 use crate::error::{fault, WriteError};
 use crate::open::Store;
 
-/// What a retry could still arrive after is a week; an older run is forgotten when the next is kept.
-const RUNS_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
-
 /// One thing queued for Mac `mac`, of either kind. The next stage's Job message to another Mac is one more
 /// `kind` of send behind `/api/mac/act`, kept in this queue and drained with the rest.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,11 +104,12 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
-    /// `ran` kept under its Mac and id, and every run older than a week forgotten.
+    /// `ran` kept under its Mac and id, and every run older than [`Retention::mac_act_run_days`](crate::Retention::mac_act_run_days) forgotten.
+    /// What a retry could still arrive after is a week, which is what it ships at.
     pub fn keep_act_run(&mut self, ran: &KeptActRun) -> Result<(), WriteError> {
         let doing = "keeping an act another Mac sent";
         let tx = self.conn.transaction().map_err(fault(doing)).map_err(WriteError::Database)?;
-        tx.execute("DELETE FROM other_mac_acts_run WHERE at < ?1", [ran.at - RUNS_KEPT_MS]).map_err(fault(doing)).map_err(WriteError::Database)?;
+        tx.execute("DELETE FROM other_mac_acts_run WHERE at < ?1", [ran.at - i64::from(self.retention.mac_act_run_days) * 24 * 60 * 60 * 1000]).map_err(fault(doing)).map_err(WriteError::Database)?;
         tx.execute(
             "INSERT OR REPLACE INTO other_mac_acts_run (mac, id, at, via, what, status, body) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![ran.mac, ran.id, ran.at, ran.via, ran.what, ran.status, ran.body],

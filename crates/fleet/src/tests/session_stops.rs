@@ -8,7 +8,7 @@ use api::{HostedSessions, Watches};
 use ipc::{SessionId, SessionRecord, SessionRow, SessionStanding, SetWaitingFor, StartWatch, StopReason, StopRepair, StopRestart, StopSession, WaitingInput, WatchStarts};
 use store::KeptStop;
 
-use crate::session_host::stopping::{self, read, Read};
+use crate::session_host::stopping::{self, read as read_after, Read};
 use crate::session_host::Heard;
 
 use super::session_host::{eventually, rig_placing, Rig};
@@ -16,6 +16,11 @@ use super::session_host::{eventually, rig_placing, Rig};
 const ENDED: &str = "2026-11-03T10:00:00.000Z";
 const LATER: &str = "2026-11-03T10:03:00.000Z";
 const TOLD: &str = "2026-11-03T10:01:00.000Z";
+
+/// `stopping::read` with the minute `timeouts.stopNoticeSeconds` ships at.
+fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64) -> Read {
+    read_after(stop, kept, spoke, now, stopping::STOP_AFTER)
+}
 
 fn millis(at: &str) -> i64 {
     core_model::Timestamp::from_rfc3339(at).epoch_millis().unwrap()
@@ -135,6 +140,22 @@ async fn a_job_that_stops_is_told_once_and_stopping_again_reads_stopped_with_no_
 
     rig.fleet.stops_told().await;
     assert_eq!(nudges(&rig.rows(&id).await), 1, "never a second nudge");
+}
+
+/// `timeouts.stopNoticeSeconds` is the wait before the word and the time the record says it is due by.
+/// Ten minutes saved: a stop two minutes old is not ripe, where the minute it ships at would have told it.
+#[tokio::test]
+async fn a_stop_is_told_after_the_seconds_the_setting_says() {
+    let (rig, _home) = super::subagent_cache_ttl::rig_with(r#"{"timeouts.stopNoticeSeconds": 600}"#);
+    let id = stopped_a_while_ago(&rig).await;
+    let owed = record(&rig, &id).await.stop_told_by.expect("a word is owed");
+    let wait = millis(owed.as_str()) - rig.fleet.now().epoch_millis().unwrap();
+    assert!(wait > 300_000 && wait <= 600_000, "due ten minutes after the stop, not one: {wait} ms from now");
+
+    let stop = rig.fleet.store().lock().await.session(id.as_str()).unwrap().unwrap().last_turn_at.unwrap();
+    rig.fleet.hosts().stops_owed().noted(id.as_str(), Some((&stop, rig.fleet.now().epoch_millis().unwrap() - 120_000)));
+    rig.fleet.stops_told().await;
+    assert_eq!(nudges(&rig.rows(&id).await), 0, "two minutes into ten");
 }
 
 #[tokio::test]

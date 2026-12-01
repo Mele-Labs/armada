@@ -7,16 +7,37 @@
 
 use std::collections::{BTreeSet, HashSet};
 
+use config::settings as keys;
 use store::{logbook_words, LogEntry, LogEvidence, LogHistory, LogHow, LogRewrite, LogSection, LogState};
 
 use super::answer::{Claim, Distilled, Learnt, Titled};
 
-/// The distinct Sessions that stand an entry.
-pub(crate) const STANDS_AT: usize = 2;
-/// How long a standing entry may go unconfirmed and unserved before it fades, with
-/// [`FADES_AFTER_SESSIONS`] of its repository's Sessions distilled in that time.
-pub(crate) const FADES_AFTER_MS: u64 = 30 * 24 * 60 * 60 * 1000;
-pub(crate) const FADES_AFTER_SESSIONS: usize = 20;
+/// What stands an entry and what fades it: the distinct Sessions that stand it, and how long a standing
+/// entry may go unconfirmed and unserved before it fades, with that many of its repository's Sessions
+/// distilled in that time. `limits.logbookStandsAt`, `retention.logbookFadeDays` and
+/// `retention.logbookFadeSessions` say them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Rules {
+    pub(crate) stands_at: usize,
+    pub(crate) fades_after_ms: u64,
+    pub(crate) fades_after_sessions: usize,
+}
+
+impl Rules {
+    /// What the three settings are on this machine now.
+    pub(crate) fn now(settings: &config::settings::Resolved) -> Rules {
+        let whole = |value: i64| u64::try_from(value).unwrap_or(0);
+        Rules {
+            stands_at: usize::try_from(settings.get(keys::LOGBOOK_STANDS_AT)).unwrap_or(0),
+            fades_after_ms: whole(settings.get(keys::LOGBOOK_FADE_DAYS)) * 24 * 60 * 60 * 1000,
+            fades_after_sessions: usize::try_from(settings.get(keys::LOGBOOK_FADE_SESSIONS)).unwrap_or(0),
+        }
+    }
+
+    /// The values the settings ship with, for a test.
+    #[cfg(test)]
+    pub(crate) const SHIPPED: Rules = Rules { stands_at: 2, fades_after_ms: 30 * 24 * 60 * 60 * 1000, fades_after_sessions: 20 };
+}
 /// How alike two texts' words must be for a new one to be read as an entry already held.
 const ALIKE: f64 = 0.8;
 
@@ -25,6 +46,7 @@ pub(crate) struct Distil<'a> {
     pub session: &'a str,
     pub repository: &'a str,
     pub now: u64,
+    pub rules: Rules,
 }
 
 /// What Curate asks of the store, so the rules read without one.
@@ -113,10 +135,10 @@ pub(crate) fn curate(entries: &mut Vec<LogEntry>, answer: &Distilled, distil: &D
         }
     }
     for at in changed.iter().copied() {
-        stand(&mut entries[at]);
+        stand(&mut entries[at], distil.rules.stands_at);
     }
     for (at, entry) in entries.iter_mut().enumerate() {
-        if fade(entry, distil.now, held) {
+        if fade(entry, distil.now, held, distil.rules) {
             changed.insert(at);
         }
     }
@@ -170,22 +192,22 @@ fn learnt_into(entries: &mut Vec<LogEntry>, learnt: &Learnt, distil: &Distil<'_>
     Some(entries.len() - 1)
 }
 
-/// A candidate stands at [`STANDS_AT`] distinct Sessions, or on one Session's hard evidence.
-pub(crate) fn stand(entry: &mut LogEntry) {
+/// A candidate stands at `stands_at` distinct Sessions, or on one Session's hard evidence.
+pub(crate) fn stand(entry: &mut LogEntry, stands_at: usize) {
     let hard = entry.evidence.iter().any(|one| one.hard && one.how != LogHow::Contradicted);
-    if entry.state == LogState::Candidate && (entry.confirmations() >= STANDS_AT || hard) {
+    if entry.state == LogState::Candidate && (entry.confirmations() >= stands_at || hard) {
         entry.state = LogState::Standing;
     }
 }
 
-/// Whether a standing entry fades now: neither confirmed nor served for [`FADES_AFTER_MS`], and
-/// [`FADES_AFTER_SESSIONS`] of its repository's Sessions since. A locked entry never fades.
-pub(crate) fn fade(entry: &mut LogEntry, now: u64, held: &dyn Held) -> bool {
+/// Whether a standing entry fades now: neither confirmed nor served for `rules.fades_after_ms`, and
+/// `rules.fades_after_sessions` of its repository's Sessions since. A locked entry never fades.
+pub(crate) fn fade(entry: &mut LogEntry, now: u64, held: &dyn Held, rules: Rules) -> bool {
     if entry.state != LogState::Standing || entry.locked {
         return false;
     }
     let used = entry.last_confirmed.max(entry.last_served.unwrap_or(0));
-    let fades = now.saturating_sub(used) >= FADES_AFTER_MS && held.sessions_since(entry.section, used) >= FADES_AFTER_SESSIONS;
+    let fades = now.saturating_sub(used) >= rules.fades_after_ms && held.sessions_since(entry.section, used) >= rules.fades_after_sessions;
     if fades {
         entry.state = LogState::Faded;
     }

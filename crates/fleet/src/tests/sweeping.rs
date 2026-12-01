@@ -4,6 +4,7 @@ use std::cell::Cell;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use adapters::leasing::disk::PruneMemory;
 use adapters::leasing::Trim;
 
 use crate::sweeping::{look, Reach};
@@ -31,17 +32,17 @@ fn trim() -> Trim {
 fn a_look_under_the_floor_drops_a_nested_builds_incremental_caches_and_one_over_it_drops_nothing() {
     let root = a_main_checkout_with_a_build();
     let incremental = root.join("crates/bridge-native/target/debug/incremental");
-    let reach = Reach { roots: vec![(root.clone(), "main".into())], floor: 100 * GIB };
+    let reach = Reach { roots: vec![(root.clone(), "main".into())], floor: 100 * GIB, policy: Default::default() };
 
-    let over = look(&reach, false, trim(), &|_| Some(150 * GIB));
+    let over = look(&reach, false, trim(), &mut PruneMemory::default(), &|_| Some(150 * GIB));
     assert!(over.lines.is_empty());
     assert!(incremental.exists());
 
     let reads = Cell::new(0u64);
-    let under = look(&reach, false, trim(), &|_| {
+    let under = look(&reach, false, trim(), &mut PruneMemory::default(), &|_| {
         reads.set(reads.get() + 1);
-        // The look's own reading, the pass's first, then one after its act.
-        Some(if reads.get() <= 2 { 40 * GIB } else { 130 * GIB })
+        // The look's own reading for the prune, the pass's gate and its first, then one after its act.
+        Some(if reads.get() <= 3 { 40 * GIB } else { 130 * GIB })
     });
     assert!(!incremental.exists(), "the main checkout's own caches go");
     assert_eq!(under.lines.len(), 1, "{:?}", under.lines);
@@ -52,9 +53,9 @@ fn a_look_under_the_floor_drops_a_nested_builds_incremental_caches_and_one_over_
 #[test]
 fn a_floor_of_zero_never_reclaims() {
     let root = a_main_checkout_with_a_build();
-    let reach = Reach { roots: vec![(root.clone(), "main".into())], floor: 0 };
+    let reach = Reach { roots: vec![(root.clone(), "main".into())], floor: 0, policy: Default::default() };
 
-    look(&reach, false, trim(), &|_| Some(1));
+    look(&reach, false, trim(), &mut PruneMemory::default(), &|_| Some(1));
 
     assert!(root.join("crates/bridge-native/target/debug/incremental").exists());
     std::fs::remove_dir_all(&root).ok();

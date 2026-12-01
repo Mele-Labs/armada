@@ -7,11 +7,12 @@
 
 use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, FontWeight, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
 use gpui::{point, px};
-use ipc::{PlanChanges, PlanGate, PlanTaskState, SessionPlan, SessionPlanGroup};
+use ipc::{PlanChanges, PlanGate, PlanTaskState, ReadyState, SessionPlan, SessionPlanGroup, SessionRow, ThreadItem};
 
 use std::rc::Rc;
 
 use super::plan::task_look;
+use super::plan_sketches::drawn_at;
 use super::rows::{glyph, mono, tip, Size};
 use super::spine::Offer;
 use super::workflow::Work;
@@ -108,6 +109,21 @@ impl Tests {
             Tests::Failed => ("shield-x", token::STEP_FAILED, "tests failed"),
         }
     }
+}
+
+/// A thing made for a stop, and what a press on it opens.
+struct Made {
+    glyph: &'static str,
+    title: String,
+    name: String,
+    said: &'static str,
+    opens: Opens,
+}
+
+enum Opens {
+    Sketch(String),
+    Walk(String),
+    Ready(String),
 }
 
 /// One row of the track.
@@ -602,7 +618,7 @@ impl JobView {
         let flip = hooks.flip.clone();
         let key = id.clone();
         let named = format!("{}: {}", kind.word(), group.title);
-        let looks = if before { Some(group.sketches.iter().map(|sketch| sketch.title.as_str()).collect::<Vec<_>>().join(", ")) } else { group.look.clone() };
+        let looks = if before { None } else { group.look.clone() };
         let row = if looks.is_some() { labelled(pressed(row, look, cx, move |this, cx| flip(this, &key, cx)), Role::Button, named) } else { labelled(row, Role::ListItem, named) };
         let body = looks.filter(|_| open).map(|words| {
             div()
@@ -614,7 +630,137 @@ impl JobView {
                 .text_color(look.color(token::FG_MUTED))
                 .child(SharedString::from(words))
         });
-        div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).into_any_element()
+        let made = self.made_chips(track, group, kind, before, approved, &id, look, cx);
+        div().flex().flex_col().when(revising, |column| column.opacity(0.55)).child(row).children(body).children(made).into_any_element()
+    }
+
+    /// What was made for a stop, as small chips under its row: each sketch a group names, or each walk shown for it. A press opens
+    /// the thing in the Job. A stop with nothing made yet has none, and stays one line.
+    #[allow(clippy::too_many_arguments)]
+    fn made_chips(&self, track: &Track<'_>, group: &SessionPlanGroup, kind: StopKind, before: bool, approved: bool, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let job = self.shown.clone()?;
+        // Only the plan this Job holds: the sheet draws other Jobs' plans too, whose things this view does not hold.
+        self.record(&job, cx)?.plan.as_ref().filter(|plan| std::ptr::eq(*plan, track.plan))?;
+        let mut made: Vec<Made> = Vec::new();
+        if before && kind == StopKind::Sketch {
+            let first = track.plan.groups.iter().find(|one| !one.sketches.is_empty()).is_some_and(|one| one.id == group.id);
+            let named = drawn_at(track.plan, Some(&group.id)).into_iter().chain(drawn_at(track.plan, None).into_iter().filter(|_| first));
+            made.extend(named.map(|sketch| Made { glyph: "pencil", title: sketch.title.clone(), name: format!("Open sketch: {}", sketch.title), said: "Open the sketch", opens: Opens::Sketch(sketch.id.clone()) }));
+        } else if !before && kind == StopKind::Walk {
+            for row in self.thread_rows(&job, cx) {
+                let SessionRow::Window { url, title, group: Some(of), .. } = row else { continue };
+                if of != group.id {
+                    continue;
+                }
+                let one = Made { glyph: "circle-play", name: format!("Open walk: {title}"), title, said: "Open the walk", opens: Opens::Walk(url.clone()) };
+                match made.iter_mut().find(|held| matches!(&held.opens, Opens::Walk(other) if *other == url)) {
+                    Some(held) => *held = one,
+                    None => made.push(one),
+                }
+            }
+        }
+        if !before && kind == StopKind::Preview {
+            // A Job has one open offer at a time. It stands on the stop that is next for him, else on the latest preview stop that has
+            // had a round: the wire ties an offer to no group.
+            let rows = rows_of(track.plan, track.live);
+            let next = rows.iter().find_map(|row| match row {
+                Row::Stop { group, kind: StopKind::Preview, stand: StopStand::Next, before: false } => Some(group.id.as_str()),
+                _ => None,
+            });
+            let latest = || {
+                rows.iter().rev().find_map(|row| match row {
+                    Row::Stop { group, kind: StopKind::Preview, before: false, .. } if group.rounds > 0 => Some(group.id.as_str()),
+                    _ => None,
+                })
+            };
+            if next.or_else(latest) == Some(group.id.as_str()) {
+                let offer = self.thread(&job, cx).and_then(|held| {
+                    held.items.iter().rev().find_map(|item| match item {
+                        ThreadItem::ReadyToTry(card) if card.state == ReadyState::Open => Some(card),
+                        _ => None,
+                    })
+                });
+                if let Some(card) = offer {
+                    let title = Some(card.about.trim()).filter(|about| !about.is_empty()).unwrap_or(card.branch.as_str()).to_string();
+                    made.push(Made { glyph: "app-window", name: format!("Open build: {title}"), title, said: "Open the build to try", opens: Opens::Ready(card.id.clone()) });
+                }
+            }
+        }
+        if made.is_empty() {
+            return None;
+        }
+        let chips = made.into_iter().enumerate().map(|(at, one)| {
+            let opens = one.opens;
+            let act = Rc::new(move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| match &opens {
+                Opens::Sketch(sketch) => {
+                    let card = this.shown.clone().and_then(|job| {
+                        this.thread(&job, cx).and_then(|held| {
+                            held.items.iter().rev().find_map(|item| match item {
+                                ThreadItem::Sketch(card) if card.sketch == *sketch => Some(card.id.clone()),
+                                _ => None,
+                            })
+                        })
+                    });
+                    if let Some(card) = card {
+                        if this.review_open() {
+                            this.close_review(window, cx);
+                        }
+                        this.read_sketch(&card, &card, window, cx);
+                    }
+                }
+                Opens::Walk(url) => {
+                    if this.review_open() {
+                        this.close_review(window, cx);
+                    }
+                    this.press_walk(url, window, cx);
+                }
+                Opens::Ready(card) => {
+                    if this.review_open() {
+                        this.close_review(window, cx);
+                    }
+                    if let Some(job) = this.shown.clone() {
+                        this.go_to_ready(&job, card, window, cx);
+                    }
+                }
+            });
+            let by_key = act.clone();
+            // A real chip in the stop's hue: its tint, its hairline and its ink.
+            let ink = look.color(if approved { token::STEP_ADVANCED } else { token::YOU });
+            let chip = div()
+                .id(SharedString::from(format!("{id}:made:{at}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .min_w_0()
+                .max_w_full()
+                .px(look.length(token::SPACE_2))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(ink.opacity(0.4))
+                .bg(ink.opacity(0.16))
+                .text_size(look.length(token::TEXT_2XS))
+                .line_height(look.length(token::LEADING_2XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(ink)
+                .child(div().flex_none().child(glyph(look, one.glyph, Size::Small, ink)))
+                .child(div().min_w_0().overflow_hidden().whitespace_nowrap().text_ellipsis().child(SharedString::from(one.title)))
+                .focusable()
+                .tab_stop(true)
+                .cursor_pointer()
+                .hover(move |style| style.bg(ink.opacity(0.26)))
+                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                .tooltip(tip(one.said))
+                .on_click(cx.listener(move |this, _, window, cx| act(this, window, cx)))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window: &mut Window, cx| {
+                    let key = &event.keystroke;
+                    if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                        cx.stop_propagation();
+                        by_key(this, window, cx);
+                    }
+                }));
+            labelled(chip, Role::Button, one.name).into_any_element()
+        });
+        Some(div().flex().flex_wrap().gap(look.length(token::SPACE_1)).pl(text_start(look)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_1)).children(chips).into_any_element())
     }
 
     /// The small shield row after a group whose gate is the tests going green. Failed, it opens on a
@@ -907,4 +1053,177 @@ fn text_start(look: &Look) -> Pixels {
 /// Where the hairline runs: the middle of the glyph slots.
 fn slot_centre(look: &Look) -> Pixels {
     look.length(token::SPACE_1) + look.length(token::BORDER_WIDTH) + slot_side(look) / 2.
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job_view::parts_fold::{drawn, drawn_like, redraw, rooted_job, rooted_job_with};
+    use gpui::size;
+
+    fn plan_of(job: &str) -> SessionPlan {
+        crate::mock::jobs("plan-track").expect("the fixture decodes").into_iter().find(|one| one.id.as_str() == job).and_then(|one| one.plan).expect("the Job holds a plan")
+    }
+
+    /// Each row as one word: what it is, which group, where it stands.
+    fn shape(plan: &SessionPlan, live: bool) -> Vec<String> {
+        rows_of(plan, live)
+            .into_iter()
+            .map(|row| match row {
+                Row::Step { group, stand, done, total } => format!("step:{}:{stand:?}:{done}/{total}", group.id),
+                Row::Stop { group, kind, stand, before } => format!("{}:{kind:?}:{}:{stand:?}", if before { "before" } else { "stop" }, group.id),
+                Row::Shield { group, tests } => format!("tests:{}:{tests:?}", group.id),
+                Row::Landed => "landed".to_string(),
+            })
+            .collect()
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds.center()))
+            .unwrap_or_else(|| panic!("{name} was not drawn"));
+        cx.simulate_click(at, gpui::Modifiers::none());
+        redraw(cx);
+    }
+
+    fn open_sheet(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.open_review(window, cx)));
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet is open");
+    }
+
+    /// Whether the window drew `name` with `role` inside the dialog `Review`.
+    fn in_sheet(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(sheet) = book.find(id, Role::Dialog, "Review").map(|one| one.bounds) else { return false };
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()))
+        })
+    }
+
+    #[test]
+    fn a_groups_sketches_stand_as_a_stop_before_it_and_its_gate_as_a_stop_after() {
+        assert_eq!(
+            shape(&plan_of("plan-tr-1"), false),
+            [
+                "before:Sketch:g1:Waiting",
+                "step:g1:Open:0/4",
+                "stop:Walk:g1:Waiting",
+                "step:g2:Open:0/3",
+                "step:g3:Open:0/2",
+                "stop:Preview:g3:Waiting",
+            ],
+            "the sketches ahead of their group, its walk gate after it, and no stop for a gate that waits on nobody"
+        );
+    }
+
+    #[test]
+    fn a_live_plan_rings_what_is_done_marks_the_step_under_way_and_names_the_next_stop_for_him() {
+        assert_eq!(
+            shape(&plan_of("plan-tr-2"), true),
+            [
+                "before:Sketch:g1:Approved",
+                "step:g1:Done:4/4",
+                "stop:Walk:g1:Approved",
+                "step:g2:Now:2/3",
+                "step:g3:Open:0/2",
+                "stop:Preview:g3:Next",
+            ],
+            "a finished group is Done, the one with a task working is Now, and the first gate still open is next for him"
+        );
+        let shields = shape(&plan_of("plan-tr-3"), true);
+        assert_eq!(shields.iter().filter(|row| row.starts_with("tests:")).count(), 2, "a Checks gate draws its tests: {shields:?}");
+        assert_eq!(shape(&plan_of("plan-tr-4"), true).last().map(String::as_str), Some("landed"), "a merged pull request ends the track");
+    }
+
+    #[test]
+    fn a_new_version_marks_the_groups_it_changed_and_leaves_the_rest_to_dim() {
+        let plan = plan_of("plan-tr-5");
+        let changes = plan.changes.clone().expect("the second version carries what changed");
+        let all = revised(&plan, &changes);
+        let by = |id: &str| all.iter().find(|one| one.group.id == id).unwrap_or_else(|| panic!("no group {id}"));
+        assert!(by("g1").changed() && by("g2").changed(), "the groups with a renamed, removed or added task are marked");
+        assert!(!by("g3").changed(), "a group it left alone is not, and so draws dimmed");
+        assert_eq!(by("g2").added, ["t10"], "an added task");
+        assert_eq!(by("g1").renamed, [("t2", "Add Resume to paused rows")], "a renamed task keeps what it was called");
+        assert_eq!(by("g1").gone, ["Keep a paused row in its place"], "a removed task stands struck in its group");
+    }
+
+    #[gpui::test]
+    fn a_group_the_new_version_took_out_stands_struck_in_the_track(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == "plan-tr-5").expect("the fixture has it");
+            let changes = job.plan.as_mut().and_then(|plan| plan.changes.as_mut()).expect("changes");
+            changes.removed.push(ipc::PlanRemoved { group: "g9".into(), text: "Docs for the Paused list".into() });
+        });
+        assert!(drawn(cx, Role::ListItem, "Removed: Docs for the Paused list"), "the removed group stands in the track: {:?}", drawn_like(cx, Role::ListItem, ""));
+        assert!(drawn(cx, Role::Button, "Pause and Resume on the row"), "beside the groups that stay");
+    }
+
+    #[gpui::test]
+    fn an_approved_plan_folds_to_one_line_whose_press_opens_the_plan_tab(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-2", size(px(1440.), px(900.)), |_| {});
+        assert!(drawn(cx, Role::Button, "Open plan"), "the card is one line");
+        assert!(!drawn(cx, Role::Button, "Approve") && !drawn(cx, Role::Button, "Suggest") && !drawn(cx, Role::Button, "Not yet"), "with no answer left on it");
+        assert!(!drawn(cx, Role::Button, "Fleet keeps a paused Job's slot"), "and the steps are not drawn in the thread");
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::List, "Plan"), "the Plan tab holds the track");
+        assert!(drawn(cx, Role::Button, "Fleet keeps a paused Job's slot"), "its steps are in it");
+        assert!(view.read_with(cx, |view, cx| view.record("plan-tr-2", cx).and_then(|record| record.plan.as_ref().map(|plan| plan.approved))).unwrap_or(false));
+    }
+
+    #[gpui::test]
+    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_its_card_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
+            assert!(drawn(cx, Role::Button, answer), "the card offers {answer}");
+        }
+        for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
+            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}");
+        }
+        open_sheet(&view, cx);
+        for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
+            assert!(in_sheet(cx, Role::Button, answer), "the sheet offers {answer} on the plan");
+        }
+        for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
+            assert!(!in_sheet(cx, Role::Button, gone), "the sheet has no {gone} on the plan");
+        }
+        assert!(in_sheet(cx, Role::List, "Plan"), "and it draws the same track as the card");
+    }
+
+    #[gpui::test]
+    fn a_stop_names_the_sketches_the_walks_and_the_open_build_made_for_it(cx: &mut gpui::TestAppContext) {
+        // The waiting plan: the sketch ahead of its group and the walk shown for it.
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        assert!(drawn(cx, Role::Button, "Open sketch: Pause button on a row"), "a chip for the sketch the group names");
+        assert!(drawn(cx, Role::Button, "Open walk: Paused row and the Paused list"), "a chip for the walk shown for the group");
+        assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "no build is open on a plan that waits");
+    }
+
+    #[gpui::test]
+    fn the_open_ready_to_try_stands_on_the_preview_stop_next_for_him(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-2", size(px(1440.), px(900.)), |_| {});
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::Button, "Open build: Pause a running Job from its row and resume it from the Paused list"), "a chip for the offer on the stop next for him: {:?}", drawn_like(cx, Role::Button, "Open"));
+    }
+
+    #[gpui::test]
+    fn a_preview_stop_has_no_chip_without_an_offer(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job_with(
+            cx,
+            "plan-track",
+            "plan-tr-2",
+            size(px(1440.), px(900.)),
+            |_| {},
+            |threads| {
+                if let Some(held) = threads.get_mut("plan-tr-2") {
+                    held.items.retain(|item| !matches!(item, ThreadItem::ReadyToTry(_)));
+                }
+            },
+        );
+        press(cx, Role::Button, "Open plan");
+        assert!(drawn(cx, Role::Button, "Preview: Tests for pause and resume"), "the stop itself stands");
+        assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "with no offer there is no chip");
+    }
 }

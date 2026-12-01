@@ -41,10 +41,37 @@ pub const GITHUB_HOST: &str = "github.com";
 pub(crate) const API_BASE: &str = "https://api.github.com";
 /// The REST version every call is pinned to, so a change at GitHub is opted into.
 const API_VERSION: &str = "2022-11-28";
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
-/// A download read as it arrives, a job's log, may run longer than a call to the API.
-const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(120);
+
+/// The waits a client is built with. **Set once, before the first client is made**, by
+/// [`GitHubApi::timed`]; one never set holds the shipped values, which is what the CLI and a test get.
+/// The settings `timeouts.forgeConnectSeconds` and its four neighbours say them, and carry the arguments.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Timings {
+    pub(crate) connect: Duration,
+    pub(crate) request: Duration,
+    /// A download read as it arrives, a job's log, may run longer than a call to the API.
+    pub(crate) download: Duration,
+    /// The wait where GitHub named none, as a secondary limit's refusal may not; it doubles for each
+    /// refusal that follows a hold, up to `unnamed_longest`. GitHub asks for at least a minute.
+    pub(crate) unnamed: Duration,
+    pub(crate) unnamed_longest: Duration,
+}
+
+impl Timings {
+    pub(crate) const SHIPPED: Timings = Timings {
+        connect: Duration::from_secs(10),
+        request: Duration::from_secs(30),
+        download: Duration::from_secs(120),
+        unnamed: Duration::from_secs(180),
+        unnamed_longest: Duration::from_secs(900),
+    };
+
+    pub(crate) fn chosen() -> Timings {
+        TIMINGS.get().copied().unwrap_or(Timings::SHIPPED)
+    }
+}
+
+static TIMINGS: OnceLock<Timings> = OnceLock::new();
 /// How long one stream is read before it is cut and opened again: the blocking client has no timeout
 /// for a silence, only for a whole request, and a reconnect costs one read of the pull request.
 const STREAM_FOR: Duration = Duration::from_secs(600);
@@ -266,6 +293,7 @@ struct Inner {
     /// Until when every call is held after a rate-limit refusal.
     hold: Mutex<Hold>,
     read_token: Box<ReadToken>,
+    timings: Timings,
 }
 
 impl Drop for Inner {
@@ -289,6 +317,14 @@ impl GitHubApi {
         GitHubApi::against(API_BASE, || token_from_gh(GITHUB_HOST))
     }
 
+    /// Hold the forge client to these waits. **Only the first call counts, and only before the first
+    /// client is made**: the client is built once, on its first call, with its timeouts in it, so
+    /// Fleet says them as it starts and a change reaches the next start. `unnamed` is the hold after a
+    /// rate limit refusal that names none, doubled for each refusal that follows, up to `unnamed_longest`.
+    pub fn timed(connect: Duration, request: Duration, download: Duration, unnamed: Duration, unnamed_longest: Duration) {
+        let _ = TIMINGS.set(Timings { connect, request, download, unnamed, unnamed_longest });
+    }
+
     /// The one client for the whole process, so every reader of the forge shares its connections.
     /// Made on first use, like any other, and never dropped.
     pub fn shared() -> GitHubApi {
@@ -308,6 +344,7 @@ impl GitHubApi {
                 token: Mutex::new(None),
                 hold: Mutex::new(Hold::default()),
                 read_token: Box::new(read_token),
+                timings: Timings::chosen(),
             }),
         }
     }
@@ -353,7 +390,7 @@ impl GitHubApi {
             self.client()?
                 .get(url)
                 .header(ACCEPT, "*/*")
-                .timeout(DOWNLOAD_TIMEOUT)
+                .timeout(self.inner.timings.download)
                 .send()
                 .map_err(|why| ApiFailure::Unreachable(why.without_url().to_string()))
         })?;
@@ -576,7 +613,7 @@ impl GitHubApi {
         // A refusal soon after a hold ended means the hold was too short: the next one doubles.
         let again = hold.until.is_some_and(|until| now < until + AGAIN_WITHIN);
         let streak = if again { hold.streak.saturating_add(1) } else { 0 };
-        let until = now + hold_for(limit, streak, epoch, jitter_seed());
+        let until = now + hold_for(limit, streak, epoch, jitter_seed(), &self.inner.timings);
         hold.until = Some(hold.until.map_or(until, |was| was.max(until)));
         hold.streak = streak;
     }
@@ -587,7 +624,7 @@ impl GitHubApi {
         if let Some(client) = self.inner.client.get() {
             return Ok(client);
         }
-        let client = built(&self.inner.base)?;
+        let client = built(&self.inner.base, &self.inner.timings)?;
         Ok(self.inner.client.get_or_init(|| client))
     }
 }
@@ -602,7 +639,7 @@ fn apart<T: Send>(work: impl FnOnce() -> T + Send) -> T {
 /// **A redirect is followed only within the API's own origin**, a renamed repository's. One that
 /// leaves it, a log's download, is handed back as the answer, so the caller chooses what, if
 /// anything, goes with it: the client's redirect handling would carry the token.
-fn built(base: &str) -> Result<Client, ApiFailure> {
+fn built(base: &str, timings: &Timings) -> Result<Client, ApiFailure> {
     let within = reqwest::Url::parse(base).ok().map(|it| it.origin());
     let mut headers = HeaderMap::new();
     headers.insert(ACCEPT, HeaderValue::from_static("application/vnd.github+json"));
@@ -610,8 +647,8 @@ fn built(base: &str) -> Result<Client, ApiFailure> {
     Client::builder()
         .user_agent("armada")
         .default_headers(headers)
-        .connect_timeout(CONNECT_TIMEOUT)
-        .timeout(REQUEST_TIMEOUT)
+        .connect_timeout(timings.connect)
+        .timeout(timings.request)
         .pool_max_idle_per_host(IDLE_PER_HOST)
         .pool_idle_timeout(IDLE_FOR)
         .redirect(Policy::custom(move |attempt| match &within {
@@ -650,26 +687,22 @@ struct Hold {
     streak: u32,
 }
 
-/// The wait where GitHub named none, as a secondary limit's refusal may not; it doubles for each
-/// refusal that follows a hold, up to [`LONGEST_UNNAMED`]. GitHub asks for at least a minute.
-const UNNAMED_WAIT: Duration = Duration::from_secs(180);
-const LONGEST_UNNAMED: Duration = Duration::from_secs(900);
 /// No hold longer than this, whatever a header says.
 const LONGEST_HOLD: Duration = Duration::from_secs(3600);
 /// A refusal this soon after a hold ended counts as the same spell.
 const AGAIN_WITHIN: Duration = Duration::from_secs(600);
 
-/// How long to hold: `retry-after`, else a spent window's reset, else [`UNNAMED_WAIT`] doubled per
-/// `streak`. **Jitter of up to a quarter, at most a minute, is added**, so the callers a hold released
+/// How long to hold: `retry-after`, else a spent window's reset, else `unnamed`'s first wait doubled per
+/// `streak`, up to its longest. **Jitter of up to a quarter, at most a minute, is added**, so the callers a hold released
 /// do not all ask in the same second. `now` is seconds since the epoch, for the reset.
-pub(crate) fn hold_for(limit: Option<RateLimit>, streak: u32, now: u64, seed: u64) -> Duration {
+pub(crate) fn hold_for(limit: Option<RateLimit>, streak: u32, now: u64, seed: u64, timings: &Timings) -> Duration {
     let named = match limit {
         Some(RateLimit { retry_after: Some(seconds), .. }) => Some(Duration::from_secs(seconds)),
         Some(RateLimit { remaining: Some(0), reset_at: Some(at), .. }) => Some(Duration::from_secs(at.saturating_sub(now))),
         _ => None,
     };
     let base = named
-        .unwrap_or_else(|| (UNNAMED_WAIT * 2u32.saturating_pow(streak.min(8))).min(LONGEST_UNNAMED))
+        .unwrap_or_else(|| (timings.unnamed * 2u32.saturating_pow(streak.min(8))).min(timings.unnamed_longest))
         .clamp(Duration::from_secs(1), LONGEST_HOLD);
     let spread = (base.as_secs() / 4).min(60);
     base + Duration::from_secs(seed % (spread + 1))

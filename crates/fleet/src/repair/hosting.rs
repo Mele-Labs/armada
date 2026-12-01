@@ -24,7 +24,9 @@ use crate::detach::Detached;
 use crate::drone::{environment, HostPaths};
 use crate::scout::{Turn, COMPLAINT, GRACE};
 
-/// How long a repair runs before it is stopped. Twenty minutes, and nothing measured it.
+/// How long a repair runs before it is stopped, as `timeouts.repairMinutes` ships it. A test reads it
+/// here; Fleet reads the setting and hands it to [`RepairHost::run`].
+#[cfg(test)]
 pub(crate) const REPAIR_LIMIT: Duration = Duration::from_secs(20 * 60);
 
 /// The server file a repair is started against, beside a scout's own.
@@ -35,7 +37,7 @@ const SERVERS_FILE: &str = "repair-mcp.json";
 pub(crate) enum Finish {
     /// It ended its turn itself.
     Ended,
-    /// It was still going at [`REPAIR_LIMIT`].
+    /// It was still going at the limit it was run with.
     TimedOut,
     /// The Job moved on, and it was told to stop.
     Stopped,
@@ -60,7 +62,6 @@ pub struct RepairHost {
     user: String,
     width: checks_runner::CheckWidth,
     grace: Duration,
-    limit: Duration,
 }
 
 impl RepairHost {
@@ -74,7 +75,6 @@ impl RepairHost {
             user: host.user.to_string(),
             width: host.width,
             grace: GRACE,
-            limit: REPAIR_LIMIT,
         }
     }
 
@@ -88,17 +88,18 @@ impl RepairHost {
         )
     }
 
-    /// The same host, stopping a repair after `limit`: a test's, in place of twenty minutes.
+    /// The same host, ending a repair's group `grace` after it is stopped: a test's, in place of the scout's.
     #[cfg(test)]
-    pub(crate) fn stopping_after(mut self, limit: Duration, grace: Duration) -> RepairHost {
-        (self.limit, self.grace) = (limit, grace);
+    pub(crate) fn stopping_after(mut self, grace: Duration) -> RepairHost {
+        self.grace = grace;
         self
     }
 
-    /// Run one repair in `directory`, told `told` on its only turn, until it ends or is stopped.
-    pub(crate) async fn run(&self, directory: &str, told: &str, running: &Running) -> RepairEnded {
+    /// Run one repair in `directory`, told `told` on its only turn, until it ends, is stopped or has run
+    /// for `limit`.
+    pub(crate) async fn run(&self, directory: &str, told: &str, running: &Running, limit: Duration) -> RepairEnded {
         match self.start(directory, told).await {
-            Ok(started) => self.read(started, running).await,
+            Ok(started) => self.read(started, running, limit).await,
             Err(why) => RepairEnded { said: None, finish: Finish::Failed(why) },
         }
     }
@@ -127,7 +128,7 @@ impl RepairHost {
 
     /// Read a started repair to its end, keeping what it said last. Interrupted when `running` is
     /// stopped or the limit is reached, and its group ended if it has not ended [`GRACE`] after.
-    async fn read(&self, started: Started, running: &Running) -> RepairEnded {
+    async fn read(&self, started: Started, running: &Running, limit: Duration) -> RepairEnded {
         let Started { mut child, pid } = started;
         let (Some(output), Some(mut complaints)) = (child.stdout.take(), child.stderr.take()) else {
             let _ = child.wait().await;
@@ -147,7 +148,7 @@ impl RepairHost {
         let mut deadline: Option<tokio::time::Instant> = None;
         let stop = running.stop.notified();
         tokio::pin!(stop);
-        let limit = tokio::time::sleep(self.limit);
+        let limit = tokio::time::sleep(limit);
         tokio::pin!(limit);
         loop {
             let ending = async {

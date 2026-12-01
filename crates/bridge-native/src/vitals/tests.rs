@@ -5,7 +5,7 @@ use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
 use ipc::{ChangeLimit, Event, SettingValue, VitalsChanged, VitalsGate, VitalsReading, VitalsShort};
 
 use super::mock::MockVitals;
-use super::model::{Mark, Span, Tile};
+use super::model::{cleanup_said, Cleanup, Mark, Span, Tile};
 use super::VitalsScreen;
 use crate::labels::LabelBook;
 
@@ -50,7 +50,7 @@ fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> bool {
 /// What the stand-in was asked: the method and path, and the body.
 type Asked = (String, String);
 
-/// A stand-in Fleet on a port of its own that answers `get_vitals` and `change_limit` from the fixtures, with the gate given where
+/// A stand-in Fleet on a port of its own that answers `get_vitals`, `change_limit` and `clean_disk` from the fixtures, with the gate given where
 /// one is, and sends each request down `seen`.
 fn stand_in_fleet(gate: Option<VitalsGate>, seen: Sender<Asked>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
@@ -86,6 +86,7 @@ fn stand_in_fleet(gate: Option<VitalsGate>, seen: Sender<Asked>) -> u16 {
                         vitals.gate = gate.unwrap_or(vitals.gate);
                         ipc::encode(&vitals).ok()
                     }
+                    ("POST", "/disk/cleanup") => fleet.clean().ok().and_then(|done| ipc::encode(&done).ok()),
                     ("POST", "/limits/change") => ipc::decode::<ChangeLimit>("ChangeLimit", body.as_bytes()).ok().and_then(|ask| fleet.change(&ask).ok()).and_then(|changed| ipc::encode(&changed).ok()),
                     _ => None,
                 }
@@ -263,4 +264,54 @@ fn the_span_switch_asks_get_vitals_for_that_span(cx: &mut TestAppContext) {
     assert!(asked_for(&asked, &page, cx, |(what, _)| what == "GET /vitals?span=24h").is_some(), "4 asks for the day");
     until(&page, cx, |page, _| page.vitals.as_ref().is_some_and(|vitals| vitals.span == ipc::VitalsSpan::Day));
     assert_eq!(page.read_with(cx, |page, _| page.span), Span::Day);
+}
+
+/// A cleanup that ended at 13:04 on this Mac's clock, freeing `gib` GiB.
+fn cleaned(gib: u64) -> ipc::DiskCleanup {
+    use chrono::TimeZone;
+    let at = chrono::Local.with_ymd_and_hms(2026, 11, 30, 13, 4, 0).single().expect("a time on this Mac's clock");
+    ipc::DiskCleanup { freed_bytes: gib << 30, free_after_bytes: None, dead_files: 0, folders_removed: 0, at: at.to_rfc3339() }
+}
+
+#[test]
+fn the_cleanup_line_says_what_was_freed_and_when_on_this_macs_clock() {
+    assert_eq!(cleanup_said(&cleaned(321)), "Freed 321 GiB at 13:04");
+    assert_eq!(cleanup_said(&cleaned(0)), "Nothing to free at 13:04");
+    let part = ipc::DiskCleanup { freed_bytes: (5 << 30) / 2, ..cleaned(0) };
+    assert_eq!(cleanup_said(&part), "Freed 2.5 GiB at 13:04");
+    let small = ipc::DiskCleanup { freed_bytes: 300 << 20, ..cleaned(0) };
+    assert_eq!(cleanup_said(&small), "Freed 300 MiB at 13:04");
+}
+
+#[gpui::test]
+fn cleanup_sends_clean_disk_once_works_while_out_and_then_says_what_it_freed(cx: &mut TestAppContext) {
+    let (page, _fleet, asked, cx) = live(cx, None);
+    answered(&page, cx);
+    while asked.try_recv().is_ok() {}
+    assert!(drawn(cx, Role::Button, "Cleanup"), "the Disk tile's button, idle");
+    page.update_in(cx, |page, window, cx| page.clean(window, cx));
+    assert_eq!(page.read_with(cx, |page, _| page.cleanup.clone()), Cleanup::Running, "the press is working before Fleet answers");
+    cx.update(|window, cx| window.draw(cx).clear(cx));
+    assert!(drawn(cx, Role::Button, "Cleaning"), "the button says so while it is out");
+    page.update_in(cx, |page, window, cx| page.clean(window, cx));
+    assert!(asked_for(&asked, &page, cx, |(what, _)| what == "POST /disk/cleanup").is_some(), "clean_disk was sent");
+    until(&page, cx, |page, _| matches!(page.cleanup, Cleanup::Done(_)));
+    redraw(cx);
+    let done = page.read_with(cx, |page, _| page.cleanup.clone());
+    let Cleanup::Done(done) = done else { panic!("Fleet answered, so it is done: {done:?}") };
+    let said = cleanup_said(&done);
+    assert!(said.starts_with("Freed 321 GiB at "), "{said}");
+    assert!(drawn(cx, Role::Status, &said), "the line under the graph");
+    assert!(drawn(cx, Role::Button, "Cleanup"), "and the button is pressable again");
+    assert!(asked.try_iter().all(|(what, _)| what != "POST /disk/cleanup"), "a press while one was out sent no second ask");
+}
+
+#[gpui::test]
+fn enter_on_the_focused_cleanup_button_presses_it(cx: &mut TestAppContext) {
+    let (page, _fleet, asked, cx) = live(cx, None);
+    answered(&page, cx);
+    while asked.try_recv().is_ok() {}
+    page.update_in(cx, |page, window, cx| window.focus(&page.cleanup_stop, cx));
+    cx.simulate_keystrokes("enter");
+    assert!(asked_for(&asked, &page, cx, |(what, _)| what == "POST /disk/cleanup").is_some(), "Enter on the button asks Fleet to clean the disk");
 }

@@ -506,6 +506,7 @@ When no merged branch changed a file the errors name, the rustc errors are read 
 A module file the errors say is not found (`file not found for module`, and the paths in its `create file` help) is blamed on a merged branch that deleted it.
 An item a crate path no longer has (`unresolved import`, `cannot find <kind> ... in crate`, `no ... named ... found for enum`) is blamed on a merged branch that removed the name from that crate's `crates/<dir>` and added it nowhere in it.
 The table says `skipped (does not build: removed <thing> that <file> still uses)`.
+When that names none either, each merged branch is checked alone on main with `ARMADA_PREVIEW_CHECK` (default `cargo check --workspace --locked`, in `.armada/preview-check`), and one that fails is dropped: `skipped (does not build alone: <first error>)`.
 It stops when a restart takes, or when a failure names no branch still merged; that
 failure stands as it was.
 Each round drops at least one branch, so it ends.
@@ -1087,6 +1088,8 @@ armada disk reclaim --help   # what it does; exits 0 on a build that has the ver
 ```
 
 **It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG`, in the order Fleet's own pass drops them.
+First, whatever the free space, it removes the loose `.o` files in each profile's `deps/` that no binary of that profile names (macOS debug builds leave one set per incremental rebuild, and nothing else removes them), in every checkout including held slots.
+A profile is left alone where a binary cannot be read by `nm -ap`, and a folder a build holds is skipped.
 Incremental caches go first, then whole folders of checkouts the base already has, then free slots, then held slots unbuilt for six hours.
 The main checkout's and the preview's incremental caches go last, and their folders never go whole: every refresh builds on them.
 Fleet's hourly trim keeps them warm too, dropping only their stale files however large they grow.
@@ -1095,7 +1098,7 @@ A folder a build holds is skipped, and nothing else is touched.
 **It needs no Fleet.**
 It reads `limits.diskReclaimFloorGib` from settings.json, and the repository at the working directory.
 Where a Fleet answers, it also reads every repository that Fleet serves.
-It does nothing while free space is at or over the floor, and a floor of 0 is off.
+The pass under pressure does nothing while free space is at or over the floor, and a floor of 0 is off.
 
 **You run it when a build would fail for lack of disk and Fleet cannot do it for you**, as when the Fleet running is older than the reclaim.
 `scripts/restart` runs it before it builds, with the armada already installed, and goes on whether it worked or not: an armada without the verb answers `--help` with a failure and is skipped.

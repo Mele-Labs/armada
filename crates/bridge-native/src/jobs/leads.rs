@@ -229,7 +229,8 @@ impl JobsList {
             .gap(look.length(token::SPACE_2))
             .rounded_t(look.length(token::RADIUS_MD))
             .when(sub, |line| line.text_color(look.color(token::ACCENT)))
-            .when(focused, |line| line.bg(hovered))
+            .when(focused || head.stop().is_some_and(|stop| self.focused.as_ref() == Some(&stop)), |line| line.bg(hovered))
+            .children(head.foldable().then(|| self.fold_chevron(at, head, cx)))
             .child(mark)
             .child(div().min_w_0().truncate().child(name.clone()));
         // A feature's or a sub project's heading opens its board.

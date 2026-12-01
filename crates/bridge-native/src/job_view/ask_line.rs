@@ -537,7 +537,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_question_answered_in_the_sheet_leaves_the_thread_and_needs_you_at_once(cx: &mut gpui::TestAppContext) {
+    fn questions_submitted_in_the_sheet_leave_the_thread_and_needs_you_at_once(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |_| {});
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
         redraw(cx);
@@ -546,19 +546,37 @@ mod tests {
         let amber = bounds(cx, Role::RadioButton, "Amber").center();
         cx.simulate_click(amber, gpui::Modifiers::none());
         redraw(cx);
-        let send = bounds(cx, Role::Button, "Send answer").center();
-        cx.simulate_click(send, gpui::Modifiers::none());
+        let next = bounds(cx, Role::Button, "Next").center();
+        cx.simulate_click(next, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(sheet_holds(&view, cx, "ask:call-1"), "a held answer is not sent, so the question stays in the sheet");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "nor does it leave the thread before Submit");
+        // The Job's other questions hold their first option, and the first comes up again: Submit stands once each holds one.
+        cx.update(|window, cx| {
+            view.update(cx, |view, cx| {
+                let questions: Vec<String> = view.review_items("mock-01", cx).iter().filter(|item| item.kind == super::super::review::Kind::Question).map(|item| item.key()).collect();
+                if let Some(review) = view.review_mut() {
+                    for key in questions {
+                        review.held.entry(key).or_insert(super::super::review::Held::Choice(0));
+                    }
+                }
+                view.review_at("ask:call-1", window, cx);
+            })
+        });
+        redraw(cx);
+        let submit = bounds(cx, Role::Button, "Submit").center();
+        cx.simulate_click(submit, gpui::Modifiers::none());
         redraw(cx);
         if view.read_with(cx, |view, _| view.review_open()) {
             cx.simulate_keystrokes("escape");
             redraw(cx);
         }
         assert!(!view.read_with(cx, |view, _| view.review_open()), "Esc shuts the sheet");
-        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the question answered in the sheet leaves the thread");
-        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "the one still asking takes the card");
+        assert!(!drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the questions submitted in the sheet leave the thread");
+        assert!(!drawn(cx, Role::Article, &format!("Question: {SECOND}")), "both of them");
         cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(true, None, window, cx)));
         redraw(cx);
-        assert!(drawn_like(cx, Role::Button, FIRST).is_empty(), "nor does Needs you list it");
+        assert!(drawn_like(cx, Role::Button, FIRST).is_empty() && drawn_like(cx, Role::Button, SECOND).is_empty(), "nor does Needs you list them");
     }
 
     #[gpui::test]
@@ -707,7 +725,7 @@ mod tests {
         assert!(!view.read_with(cx, |view, _| view.review_open()), "the thread holds its card, so the sheet stays shut");
         let name = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).map(|first| format!("Plan: {}", first.name)).expect("the plan is first");
         let card = bounds(cx, Role::Article, &name);
-        within(cx, Role::Button, "Ask for changes", card);
+        within(cx, Role::Button, "Suggest", card);
         let approve = within(cx, Role::Button, "Approve", card).center();
         cx.simulate_click(approve, gpui::Modifiers::none());
         redraw(cx);
