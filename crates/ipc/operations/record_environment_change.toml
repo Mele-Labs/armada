@@ -1,0 +1,13 @@
+[operations.record_environment_change]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Say what a UAT session changed in its environment outside the app's screens and how it was put back, or how a change Fleet logged was put back. Give `round`, and either `what` and `put_back`, or `change` (the change's id) and `put_back`"
+notes = """
+`POST /features/uat_rounds/change`, body `RecordEnvironmentChange`: `round`, `change` (an `EnvironmentChange.id`) or `what`, `put_back`, and an optional `session_id`. Answered with the `UatRound` as it stands after.
+
+Fleet logs every allowed command it ran and every write a session sent its round's environment, each with an `id`; this says how one was put back. A change the session made itself, outside the app's screens, is logged with `what`.
+
+**A session Job of the round says it.** 422 `fleet.uat_session_not_running` from any other caller; 422 `fleet.uat_change_unknown` for a change the round does not hold, `fleet.uat_no_put_back` for a put-back with no words, and `fleet.uat_no_change` for no `what` and no `change`. 404 `fleet.uat_round_unknown`; 409 `fleet.uat_round_signed_off`.
+"""

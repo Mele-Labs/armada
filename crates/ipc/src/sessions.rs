@@ -968,7 +968,22 @@ pub enum WaitingSource {
     /// command, and `Refuse` (choice 1). The agent is told either answer. `Allow` stands until a command
     /// changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
     /// is live. Since 30 Nov 2026.
-    SecretCommands,    /// Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+    SecretCommands,
+    /// Fleet: the newest session Job of a UAT round asked to run one of its environment's allowed commands. Kept in the
+    /// store, never the agent's: id `uat_command:<n>`, text `Run <name> against <environment>?`, an `answer` act whose
+    /// `target` is the id, and exactly two options, `Allow` (choice 0), whose description shows the command, and
+    /// `Refuse` (choice 1). `Allow` runs it once in his login shell, logs the change on the round and tells the agent
+    /// what it printed; `Refuse` runs nothing and tells the agent. Each run asks again. Dismissing it is Refuse. Listed
+    /// only while the Job is live. Since 30 Nov 2026.
+    UatCommand,
+    /// Fleet: the newest session Job of a UAT round sent its round's environment a request that writes (not `GET`,
+    /// `HEAD` or `OPTIONS`) that he has not allowed for this session. Kept in the store, never the agent's: id
+    /// `uat_write:<n>`, text `Send <METHOD> <address as written> to <environment> during this session?`, an `answer`
+    /// act whose `target` is the id, and exactly two options, `Allow` (choice 0) and `Refuse` (choice 1). `Allow` lets
+    /// that request through for the rest of the session; `Refuse` sends nothing and the next send asks again. The
+    /// agent is told either answer. Dismissing it is Refuse. Listed only while the Job is live. Since 30 Nov 2026.
+    UatWrite,
+    /// Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
     /// Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
     /// Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
     /// <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two

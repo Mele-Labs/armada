@@ -44,6 +44,7 @@ the gate asserts about it.
 | Started Jobs | A parent Job reads all the Jobs it started in one act, stops them in one act, and is refused on another Job's | `crates/acceptance/tests/started_jobs.rs` |
 | UAT sign-in | An account with a form and an authenticator code is signed in by Fleet with the agent never holding a secret; its session expired by hand mid-case, Fleet signs in again, the step reruns, and Review lists the re-sign-in | `crates/acceptance/tests/uat_sign_in.rs` |
 | UAT environments | An environment keeps its sites, accounts and version check; a secret read from a command or a 1Password reference fills in only once he allows that environment's commands, a send reaching one he has not allowed runs nothing and names it, and a production environment is refused for a round | `crates/acceptance/tests/uat_environments.rs` |
+| UAT rounds | A round of six cases runs, one fails, a retest session runs only that case, it passes, sign-off unlocks, and the signed-off round is frozen | `crates/acceptance/tests/uat_rounds.rs` |
 
 The apparatus is `crates/acceptance/tests/bench/`, shared, with a file per
 milestone. Claim and apparatus are separated so that what a milestone claims and
