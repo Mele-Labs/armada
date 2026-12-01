@@ -8,13 +8,12 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Lifecycles;
 use crate::scoped::InManifest;
 use crate::served::Served;
 
 /// The lifecycles that apply to one repository.
-pub(crate) async fn list_lifecycles<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_lifecycles(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().list_lifecycles(scope.manifest()).await {
@@ -24,8 +23,8 @@ pub(crate) async fn list_lifecycles<D: Lifecycles>(
 }
 
 /// The lifecycle rules that apply to one repository.
-pub(crate) async fn list_lifecycle_rules<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_lifecycle_rules(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().list_lifecycle_rules(scope.manifest()).await {
@@ -45,8 +44,8 @@ pub(crate) struct LifecycleLanesAsked {
 
 /// The lifecycles and the rules of no workflow, as the Lifecycles page draws them. A 422 where `scope`
 /// names a level nothing is kept at.
-pub(crate) async fn get_lifecycle_lanes<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_lifecycle_lanes(
+    State(served): State<Served>,
     Query(asked): Query<LifecycleLanesAsked>,
 ) -> Response {
     match served.daemon().get_lifecycle_lanes(asked.scope, asked.manifest_id.map(ipc::ManifestId::carried)).await {
@@ -67,8 +66,8 @@ pub(crate) struct WorkflowLanesAsked {
 
 /// A workflow's lanes as its editor draws them. A 422 where the repository runs no such workflow,
 /// or `scope` names a level not served yet.
-pub(crate) async fn get_workflow_lanes<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_workflow_lanes(
+    State(served): State<Served>,
     Query(asked): Query<WorkflowLanesAsked>,
 ) -> Response {
     match served
@@ -82,8 +81,8 @@ pub(crate) async fn get_workflow_lanes<D: Lifecycles>(
 }
 
 /// The autonomy defaults that apply to one repository, layer by layer.
-pub(crate) async fn list_autonomy_defaults<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_autonomy_defaults(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().list_autonomy_defaults(scope.manifest()).await {
@@ -93,8 +92,8 @@ pub(crate) async fn list_autonomy_defaults<D: Lifecycles>(
 }
 
 /// The rules and lifecycles Jobs kept for every Job in one repository, waiting on the owner's Approve.
-pub(crate) async fn list_keep_drafts<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_keep_drafts(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().list_keep_drafts(scope.manifest()).await {
@@ -111,8 +110,8 @@ pub(crate) struct ForJobLifecycles {
 }
 
 /// What a Job holds and where it stands. **The Job is placed by the connection**, as a watch's is.
-pub(crate) async fn get_job_lifecycles<D: Lifecycles>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_job_lifecycles(
+    State(served): State<Served>,
     Query(asked): Query<ForJobLifecycles>,
 ) -> Response {
     let named = asked
@@ -127,7 +126,7 @@ pub(crate) async fn get_job_lifecycles<D: Lifecycles>(
 
 /// Write one piece in Kit's folder. **200 and not 201**, for `save_workflow`'s reason: the file is
 /// on disk, and read by the next read, when this answers.
-pub(crate) async fn save_lifecycle_piece<D: Lifecycles>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_lifecycle_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::SaveLifecyclePiece = match ipc::decode_body("a piece to save", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -139,7 +138,7 @@ pub(crate) async fn save_lifecycle_piece<D: Lifecycles>(State(served): State<Ser
 }
 
 /// A tracker's status read as one Ticket state, in the Workspace's Ticket and every live Job's copy.
-pub(crate) async fn teach_ticket_word<D: Lifecycles>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn teach_ticket_word(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::TeachTicketWord = match ipc::decode_body("a ticket's status to teach", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -151,7 +150,7 @@ pub(crate) async fn teach_ticket_word<D: Lifecycles>(State(served): State<Served
 }
 
 /// Delete the Kit file that declares one piece.
-pub(crate) async fn delete_lifecycle_piece<D: Lifecycles>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn delete_lifecycle_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::DeleteLifecyclePiece = match ipc::decode_body("a piece to delete", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -183,7 +182,7 @@ impl PieceOf {
 }
 
 /// The draft of one piece.
-pub(crate) async fn get_piece_draft<D: Lifecycles>(State(served): State<Served<D>>, Query(piece): Query<PieceOf>) -> Response {
+pub(crate) async fn get_piece_draft(State(served): State<Served>, Query(piece): Query<PieceOf>) -> Response {
     match served.daemon().get_piece_draft(piece.key()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -191,7 +190,7 @@ pub(crate) async fn get_piece_draft<D: Lifecycles>(State(served): State<Served<D
 }
 
 /// Keep the owner's text as a piece's draft.
-pub(crate) async fn put_piece_draft<D: Lifecycles>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn put_piece_draft(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::PutPieceDraft = match ipc::decode_body("a piece draft to keep", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -203,7 +202,7 @@ pub(crate) async fn put_piece_draft<D: Lifecycles>(State(served): State<Served<D
 }
 
 /// Throw away a piece's draft.
-pub(crate) async fn discard_piece_draft<D: Lifecycles>(State(served): State<Served<D>>, Query(piece): Query<PieceOf>) -> Response {
+pub(crate) async fn discard_piece_draft(State(served): State<Served>, Query(piece): Query<PieceOf>) -> Response {
     match served.daemon().discard_piece_draft(piece.key()).await {
         Ok(discarded) => answer(StatusCode::OK, &discarded, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -211,7 +210,7 @@ pub(crate) async fn discard_piece_draft<D: Lifecycles>(State(served): State<Serv
 }
 
 /// Write a piece's draft through the piece save. 200, for `save_lifecycle_piece`'s reason.
-pub(crate) async fn publish_piece_draft<D: Lifecycles>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn publish_piece_draft(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::PublishPieceDraft = match ipc::decode_body("a piece draft to publish", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

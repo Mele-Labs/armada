@@ -6,7 +6,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::Queries;
 use crate::served::Served;
 
 /// `?manifest_id=&slot=`, both asked for. A query missing either is refused by the extractor as any
@@ -17,8 +16,8 @@ pub(crate) struct Asked {
     slot: u32,
 }
 
-pub(crate) async fn get_slot_history<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_slot_history(
+    State(served): State<Served>,
     Query(asked): Query<Asked>,
 ) -> Response {
     let ask = ipc::BayHistoryAsk { manifest_id: ipc::ManifestId::carried(asked.manifest_id), slot: asked.slot };

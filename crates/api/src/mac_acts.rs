@@ -17,8 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acting::MAC_HEADER;
 use crate::answers::{answer, problem, refused, undecodable};
-use crate::daemon::{ActBegun, Commands, HostedSessions, Margins, OtherMacs, PullRequests, Refusal, Sessions};
-use crate::daemon::Story;
+use crate::daemon::{ActBegun, Refusal};
 use crate::served::Served;
 
 /// The most an act's answer is read to, which is the most a message may weigh and a record beside it.
@@ -34,7 +33,7 @@ pub(crate) fn said(status: u16, body: Vec<u8>) -> Response {
 }
 
 /// `act` sent to Mac `mac`, which holds its Job, and what it answered.
-pub(crate) async fn across<D: OtherMacs>(served: &Served<D>, mac: String, act: JobAct) -> Response {
+pub(crate) async fn across(served: &Served, mac: String, act: JobAct) -> Response {
     match served.shared().act_on_other_mac(mac, act).await {
         Ok(answered) => said(answered.status, answered.body),
         Err(refusal) => refused(refusal),
@@ -59,7 +58,7 @@ where
 }
 
 /// The act run by the handler its own route has.
-async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs + Story + Margins>(served: Served<D>, mac: String, act: JobAct) -> Response {
+async fn run(served: Served, mac: String, act: JobAct) -> Response {
     use crate::{hosted_sessions as hosted, pull_requests, sessions};
     let run_id = served.run_id().clone();
     macro_rules! through {
@@ -151,7 +150,7 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
 }
 
 /// `POST /sessions/move_to_mac`: the person moves a Job to another of his Macs.
-pub(crate) async fn move_job_to_mac<D: OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn move_job_to_mac(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::MoveJobToMac = match ipc::decode_body("a Job to move to another Mac", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -171,8 +170,8 @@ pub(crate) struct ConversationPiece {
 }
 
 /// `GET /other_mac/conversation`: a piece of a moving Job's conversation, as bytes, for the Mac it moves to.
-pub(crate) async fn share_job_conversation<D: OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn share_job_conversation(
+    State(served): State<Served>,
     headers: HeaderMap,
     Query(piece): Query<ConversationPiece>,
 ) -> Response {
@@ -187,8 +186,8 @@ pub(crate) async fn share_job_conversation<D: OtherMacs>(
 }
 
 /// `POST /other_mac/act`: what the Gateway hands in from the Mac it names in `x-armada-mac`.
-pub(crate) async fn act_from_mac<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs + Story + Margins>(
-    State(served): State<Served<D>>,
+pub(crate) async fn act_from_mac(
+    State(served): State<Served>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -219,14 +218,14 @@ pub(crate) struct WhichMac {
     mac: Option<String>,
 }
 
-pub(crate) async fn list_queued<D: OtherMacs>(State(served): State<Served<D>>, Query(which): Query<WhichMac>) -> Response {
+pub(crate) async fn list_queued(State(served): State<Served>, Query(which): Query<WhichMac>) -> Response {
     match served.daemon().list_queued(which.mac).await {
         Ok(queued) => answer(StatusCode::OK, &queued, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn take_back_queued<D: OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn take_back_queued(State(served): State<Served>, body: Bytes) -> Response {
     let take: ipc::TakeBack = match ipc::decode_body("an act to take back", &body) {
         Ok(take) => take,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

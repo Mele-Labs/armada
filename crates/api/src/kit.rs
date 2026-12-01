@@ -19,7 +19,6 @@ use ipc::{
 };
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::scoped::InManifest;
 use crate::served::Served;
 
@@ -28,7 +27,7 @@ use crate::served::Served;
 ///
 /// **Machine-wide**, so no Manifest scopes it: what somebody has is theirs and
 /// not a repository's.
-pub(crate) async fn get_kit_inventory<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_kit_inventory(State(served): State<Served>) -> Response {
     match served.daemon().get_kit_inventory().await {
         Ok(inventory) => answer(StatusCode::OK, &inventory, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -37,7 +36,7 @@ pub(crate) async fn get_kit_inventory<D: Queries>(State(served): State<Served<D>
 
 /// The Cockpit's flight controls, from `~/.armada/flight-controls.toml`. **Machine-wide**, as
 /// the inventory is.
-pub(crate) async fn get_flight_controls<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_flight_controls(State(served): State<Served>) -> Response {
     match served.daemon().get_flight_controls().await {
         Ok(controls) => answer(StatusCode::OK, &controls, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -45,8 +44,8 @@ pub(crate) async fn get_flight_controls<D: Queries>(State(served): State<Served<
 }
 
 /// Write the whole file, and answer with it read again.
-pub(crate) async fn save_flight_controls<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_flight_controls(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let controls: ipc::FlightControls = match ipc::decode_body("the flight controls to save", &body) {
@@ -68,8 +67,8 @@ pub(crate) struct OfRepositoryInJob {
 
 /// A repository's own actions, from where its Armada configuration is kept. `?repository=` is a
 /// root `list_repositories` names, as `crate::run_memory` takes it; `&session_id=` an open Job in it.
-pub(crate) async fn get_repository_flight_controls<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_repository_flight_controls(
+    State(served): State<Served>,
     Query(OfRepositoryInJob { repository, session_id }): Query<OfRepositoryInJob>,
 ) -> Response {
     let session_id = session_id.map(ipc::SessionId::carried);
@@ -80,8 +79,8 @@ pub(crate) async fn get_repository_flight_controls<D: Queries>(
 }
 
 /// Write a repository's whole file, and answer with it read again.
-pub(crate) async fn save_repository_flight_controls<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_repository_flight_controls(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let saving: ipc::SaveRepositoryFlightControls =
@@ -96,8 +95,8 @@ pub(crate) async fn save_repository_flight_controls<D: Commands>(
 }
 
 /// Keep a person's own `armada.yml` for a repository, where their Kit keeps it.
-pub(crate) async fn save_kit_manifest<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_kit_manifest(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let saving: ipc::SaveKitManifest = match ipc::decode_body("an armada.yml to keep in Kit", &body) {
@@ -111,8 +110,8 @@ pub(crate) async fn save_kit_manifest<D: Commands>(
 }
 
 /// Approve the command of a shell tile the repository committed, as it was shown.
-pub(crate) async fn approve_repository_tile<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn approve_repository_tile(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let approving: ipc::ApproveRepositoryTile = match ipc::decode_body("a repository tile to approve", &body) {
@@ -126,8 +125,8 @@ pub(crate) async fn approve_repository_tile<D: Commands>(
 }
 
 /// Copy one of the person's own pieces onto a Job's branch, and answer with what was committed.
-pub(crate) async fn commit_to_repository<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn commit_to_repository(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::CommitToRepository = match ipc::decode_body("a piece to commit to a repository", &body) {
@@ -142,8 +141,8 @@ pub(crate) async fn commit_to_repository<D: Commands>(
 
 /// Every server in Kit, and what a Drone dispatched against this Manifest
 /// resolves.
-pub(crate) async fn get_kit_servers<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_kit_servers(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().get_kit_servers(scope.manifest()).await {
@@ -152,8 +151,8 @@ pub(crate) async fn get_kit_servers<D: Queries>(
     }
 }
 
-pub(crate) async fn add_kit_server<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_kit_server(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -171,8 +170,8 @@ pub(crate) async fn add_kit_server<D: Commands>(
     }
 }
 
-pub(crate) async fn forget_kit_server<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn forget_kit_server(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -190,8 +189,8 @@ pub(crate) async fn forget_kit_server<D: Commands>(
     }
 }
 
-pub(crate) async fn set_kit_server_reach<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_kit_server_reach(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -209,8 +208,8 @@ pub(crate) async fn set_kit_server_reach<D: Commands>(
     }
 }
 
-pub(crate) async fn set_manifest_server_reach<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_manifest_server_reach(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -232,8 +231,8 @@ pub(crate) async fn set_manifest_server_reach<D: Commands>(
 /// Take a command out of Kit's allowlist, and answer with what it holds now.
 ///
 /// **No Manifest scopes it**: the allowlist is the machine's, in `~/.armada`.
-pub(crate) async fn remove_kit_allowed_command<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_kit_allowed_command(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let removing: RemoveKitAllowedCommand =
@@ -248,7 +247,7 @@ pub(crate) async fn remove_kit_allowed_command<D: Commands>(
 }
 
 /// What a pasted source is, before anything runs. **Machine-wide**, as the inventory is.
-pub(crate) async fn look_at_kit_source<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn look_at_kit_source(State(served): State<Served>, body: Bytes) -> Response {
     let asked: LookAtKitSource = match ipc::decode_body("a source to look at", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -260,7 +259,7 @@ pub(crate) async fn look_at_kit_source<D: Commands>(State(served): State<Served<
 }
 
 /// Install what a look found. A command that fails answers 200 with `failed`.
-pub(crate) async fn install_kit_piece<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn install_kit_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: InstallKitPiece = match ipc::decode_body("a plugin or skill to install", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -272,7 +271,7 @@ pub(crate) async fn install_kit_piece<D: Commands>(State(served): State<Served<D
 }
 
 /// A skill of the person's own to the Trash, or a plugin uninstalled.
-pub(crate) async fn remove_kit_piece<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn remove_kit_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: RemoveKitPiece = match ipc::decode_body("a plugin or skill to remove", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -284,7 +283,7 @@ pub(crate) async fn remove_kit_piece<D: Commands>(State(served): State<Served<D>
 }
 
 /// A trashed skill back where it was, answered with the inventory.
-pub(crate) async fn restore_kit_piece<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn restore_kit_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: RestoreKitPiece = match ipc::decode_body("a skill to put back", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

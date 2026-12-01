@@ -11,7 +11,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::Queries;
 use crate::served::Served;
 
 /// `?manifest_id=&paths=` on `get_tests_reaching`.
@@ -25,8 +24,8 @@ pub(crate) struct Reaching {
 }
 
 /// The tests reaching each of the paths, and the paths nothing reaches.
-pub(crate) async fn get_tests_reaching<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_tests_reaching(
+    State(served): State<Served>,
     Query(Reaching { manifest_id, paths }): Query<Reaching>,
 ) -> Response {
     let paths = paths

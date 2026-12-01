@@ -10,6 +10,7 @@ use std::future::Future;
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Features: Send + Sync + 'static {
     /// `list_features` — the project's areas and features in order, each with the live Jobs on it and the oldest merge
     /// a written section is stale since.

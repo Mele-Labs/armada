@@ -9,7 +9,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Features;
 use crate::served::Served;
 
 /// `?round=` on `get_uat_round`.
@@ -19,7 +18,7 @@ pub(crate) struct OfRound {
 }
 
 /// One round, whole.
-pub(crate) async fn get_uat_round<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfRound>) -> Response {
+pub(crate) async fn get_uat_round(State(served): State<Served>, Query(asked): Query<OfRound>) -> Response {
     match served.daemon().get_uat_round(crate::acting::asking(), asked.round).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -27,7 +26,7 @@ pub(crate) async fn get_uat_round<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// A project's rounds, or one suite's, newest first.
-pub(crate) async fn list_uat_rounds<D: Features>(State(served): State<Served<D>>, Query(asked): Query<ipc::ListUatRounds>) -> Response {
+pub(crate) async fn list_uat_rounds(State(served): State<Served>, Query(asked): Query<ipc::ListUatRounds>) -> Response {
     match served.daemon().list_uat_rounds(crate::acting::asking(), asked).await {
         Ok(rounds) => answer(StatusCode::OK, &rounds, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -35,7 +34,7 @@ pub(crate) async fn list_uat_rounds<D: Features>(State(served): State<Served<D>>
 }
 
 /// A round of a suite's confirmed cases, his from Bridge or a Job's on his words.
-pub(crate) async fn start_uat_round<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn start_uat_round(State(served): State<Served>, body: Bytes) -> Response {
     let start: ipc::StartUatRound = match ipc::decode_body("a UAT round to start", &body) {
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -47,7 +46,7 @@ pub(crate) async fn start_uat_round<D: Features>(State(served): State<Served<D>>
 }
 
 /// A case left out of a round in Pre-flight, or put back.
-pub(crate) async fn trim_round_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn trim_round_case(State(served): State<Served>, body: Bytes) -> Response {
     let trim: ipc::TrimRoundCase = match ipc::decode_body("a round's case to trim", &body) {
         Ok(trim) => trim,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -59,7 +58,7 @@ pub(crate) async fn trim_round_case<D: Features>(State(served): State<Served<D>>
 }
 
 /// The round's next session, a Job on the `uat` workflow.
-pub(crate) async fn start_uat_session<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn start_uat_session(State(served): State<Served>, body: Bytes) -> Response {
     let start: ipc::StartUatSession = match ipc::decode_body("a UAT session to start", &body) {
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -71,7 +70,7 @@ pub(crate) async fn start_uat_session<D: Features>(State(served): State<Served<D
 }
 
 /// A session Job's result for one of its cases. **The session is placed by the connection.**
-pub(crate) async fn record_case_result<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn record_case_result(State(served): State<Served>, body: Bytes) -> Response {
     let record: ipc::RecordCaseResult = match ipc::decode_body("a case's result", &body) {
         Ok(record) => record,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -83,7 +82,7 @@ pub(crate) async fn record_case_result<D: Features>(State(served): State<Served<
 }
 
 /// His waiver of a case. **His alone.**
-pub(crate) async fn waive_round_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn waive_round_case(State(served): State<Served>, body: Bytes) -> Response {
     let waive: ipc::WaiveRoundCase = match ipc::decode_body("a case to waive", &body) {
         Ok(waive) => waive,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -95,7 +94,7 @@ pub(crate) async fn waive_round_case<D: Features>(State(served): State<Served<D>
 }
 
 /// His sign-off of a round. **His alone.**
-pub(crate) async fn sign_off_uat_round<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn sign_off_uat_round(State(served): State<Served>, body: Bytes) -> Response {
     let sign: ipc::SignOffUatRound = match ipc::decode_body("a round to sign off", &body) {
         Ok(sign) => sign,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -107,7 +106,7 @@ pub(crate) async fn sign_off_uat_round<D: Features>(State(served): State<Served<
 }
 
 /// What the round's environment answers. **It only reads.**
-pub(crate) async fn set_up_uat_round<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn set_up_uat_round(State(served): State<Served>, body: Bytes) -> Response {
     let set: ipc::SetUpUatRound = match ipc::decode_body("a round to set up", &body) {
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -119,7 +118,7 @@ pub(crate) async fn set_up_uat_round<D: Features>(State(served): State<Served<D>
 }
 
 /// A session Job asks the person to run an allowed command. **The session is placed by the connection.**
-pub(crate) async fn run_allowed_command<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn run_allowed_command(State(served): State<Served>, body: Bytes) -> Response {
     let run: ipc::RunAllowedCommand = match ipc::decode_body("an allowed command to run", &body) {
         Ok(run) => run,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -131,7 +130,7 @@ pub(crate) async fn run_allowed_command<D: Features>(State(served): State<Served
 }
 
 /// A session Job's word on a change to the environment. **The session is placed by the connection.**
-pub(crate) async fn record_environment_change<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn record_environment_change(State(served): State<Served>, body: Bytes) -> Response {
     let record: ipc::RecordEnvironmentChange = match ipc::decode_body("an environment change", &body) {
         Ok(record) => record,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

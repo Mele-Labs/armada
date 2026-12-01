@@ -7,12 +7,11 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused};
-use crate::daemon::{OtherMacs, PullRequests};
 use crate::mac_acts::across;
 use crate::served::Served;
 
-pub(crate) async fn get_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
@@ -26,8 +25,8 @@ pub(crate) async fn get_pull_request<D: PullRequests>(
 }
 
 /// Draft to ready. 409 where it is not a draft, 422 for a number nothing names.
-pub(crate) async fn ready_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ready_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
@@ -42,8 +41,8 @@ pub(crate) async fn ready_pull_request<D: PullRequests>(
 
 /// Merge it. 409 with `fleet.merge_checks_not_passed` while the checks run or
 /// have failed, and with the forge's own kind where it refused.
-pub(crate) async fn merge_pull_request_by_number<D: PullRequests + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn merge_pull_request_by_number(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     // The Job runs on the Mac it was sent to, so the merge goes there and nothing is merged from this one.
@@ -61,8 +60,8 @@ pub(crate) async fn merge_pull_request_by_number<D: PullRequests + OtherMacs>(
 }
 
 /// Ask the forge to merge it when the checks pass. 409 once they have.
-pub(crate) async fn enable_auto_merge<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn enable_auto_merge(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
@@ -76,8 +75,8 @@ pub(crate) async fn enable_auto_merge<D: PullRequests>(
 }
 
 /// Read it now and do what the pull reading would. Bridge's press, never an agent's.
-pub(crate) async fn refresh_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn refresh_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served

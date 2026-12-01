@@ -13,6 +13,7 @@ use ipc::{AskingToRun, ManifestId, RunOrNot, TellSession, ThoughtTarget};
 use crate::daemon::Refusal;
 
 /// Everything a client does with a held call and with words for a Job.
+#[api_twin::twin]
 pub trait Conversations: Send + Sync + 'static {
     /// `tell_session` — a Job on your words passes words to a live Session. **Sent as
     /// `send_session_message` sends**, so a refusal is that send's, and on success

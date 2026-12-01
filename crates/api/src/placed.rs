@@ -4,7 +4,7 @@
 //! a placed Job's or anyone's.
 
 
-use crate::daemon::{Admitting, WordsReach};
+use crate::daemon::WordsReach;
 use crate::door::WordsCalled;
 use crate::mcp::Caller;
 
@@ -17,7 +17,7 @@ pub(crate) enum Placed {
 }
 
 impl Placed {
-    pub(crate) async fn of(daemon: &impl Admitting, caller: Caller) -> Placed {
+    pub(crate) async fn of(daemon: &dyn crate::daemon::DynDaemon, caller: Caller) -> Placed {
         match daemon.words_reach_at(caller).await {
             Some(reach) => Placed::Words(reach),
             None => Placed::Anyone,

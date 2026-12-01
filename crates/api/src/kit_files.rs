@@ -8,12 +8,11 @@ use axum::response::Response;
 use ipc::{GetKitFile, OpenKitPiece, SaveKitFile};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::served::Served;
 
 /// One piece's file, whole.
-pub(crate) async fn get_kit_file<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_kit_file(
+    State(served): State<Served>,
     Query(asked): Query<GetKitFile>,
 ) -> Response {
     match served.daemon().get_kit_file(asked).await {
@@ -23,7 +22,7 @@ pub(crate) async fn get_kit_file<D: Queries>(
 }
 
 /// A corrected file to disk, where it is still what the edit read.
-pub(crate) async fn save_kit_file<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_kit_file(State(served): State<Served>, body: Bytes) -> Response {
     let asked: SaveKitFile = match ipc::decode_body("a file to save", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -35,7 +34,7 @@ pub(crate) async fn save_kit_file<D: Commands>(State(served): State<Served<D>>, 
 }
 
 /// A piece in the person's editor, or shown in Finder.
-pub(crate) async fn open_kit_piece<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn open_kit_piece(State(served): State<Served>, body: Bytes) -> Response {
     let asked: OpenKitPiece = match ipc::decode_body("a piece to open", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

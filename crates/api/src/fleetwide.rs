@@ -11,7 +11,6 @@ use ipc::{Cursor, ManifestId};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::{Conversations, Queries};
 use crate::served::Served;
 
 
@@ -37,7 +36,7 @@ pub(crate) struct From {
 
 
 /// The probes Fleet can run on itself, and the Doctor modules it cannot.
-pub(crate) async fn get_health<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_health(State(served): State<Served>) -> Response {
     match served.daemon().get_health().await {
         Ok(health) => answer(StatusCode::OK, &health, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -52,8 +51,8 @@ pub(crate) struct DebugRoot {
 }
 
 /// The text a person pastes to whoever helps them.
-pub(crate) async fn get_debug_report<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_debug_report(
+    State(served): State<Served>,
     Query(which): Query<DebugRoot>,
 ) -> Response {
     let root = which.root.map(|root| root.trim().to_string()).filter(|root| !root.is_empty());
@@ -64,8 +63,8 @@ pub(crate) async fn get_debug_report<D: Queries>(
 }
 
 /// One Manifest as Fleet resolved it.
-pub(crate) async fn get_manifest<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_manifest(
+    State(served): State<Served>,
     Path(Which { manifest_id }): Path<Which>,
 ) -> Response {
     match served
@@ -83,8 +82,8 @@ pub(crate) async fn get_manifest<D: Queries>(
 /// **Answered from the broadcaster this listener already holds**, not from the
 /// daemon: the positions are this channel's own. It cannot refuse — a window
 /// that has lost rows says how many rather than failing.
-pub(crate) async fn get_events_since<D: Queries + Conversations>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_events_since(
+    State(served): State<Served>,
     Query(From { since, manifest_id }): Query<From>,
 ) -> Response {
     let Some(manifest_id) = manifest_id else {

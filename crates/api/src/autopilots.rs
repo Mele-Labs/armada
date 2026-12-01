@@ -8,7 +8,7 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Autopilots, Refusal};
+use crate::daemon::Refusal;
 use crate::served::Served;
 
 fn answered<T: serde::Serialize>(
@@ -22,8 +22,8 @@ fn answered<T: serde::Serialize>(
     }
 }
 
-pub(crate) async fn propose_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn propose_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -39,8 +39,8 @@ pub(crate) async fn propose_autopilot<D: Autopilots>(
 }
 
 /// 201 with the Autopilot, which is picking from the next interval.
-pub(crate) async fn start_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -56,8 +56,8 @@ pub(crate) async fn start_autopilot<D: Autopilots>(
 }
 
 /// New settings for one running or paused. 200 with the Autopilot, in the state it was in.
-pub(crate) async fn update_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn update_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -72,8 +72,8 @@ pub(crate) async fn update_autopilot<D: Autopilots>(
     answered(StatusCode::OK, updated, served.run_id())
 }
 
-pub(crate) async fn pause_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn pause_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let paused = served
@@ -83,8 +83,8 @@ pub(crate) async fn pause_autopilot<D: Autopilots>(
     answered(StatusCode::OK, paused, served.run_id())
 }
 
-pub(crate) async fn resume_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn resume_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let resumed = served
@@ -94,8 +94,8 @@ pub(crate) async fn resume_autopilot<D: Autopilots>(
     answered(StatusCode::OK, resumed, served.run_id())
 }
 
-pub(crate) async fn stop_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let stopped = served
@@ -105,13 +105,13 @@ pub(crate) async fn stop_autopilot<D: Autopilots>(
     answered(StatusCode::OK, stopped, served.run_id())
 }
 
-pub(crate) async fn list_autopilots<D: Autopilots>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn list_autopilots(State(served): State<Served>) -> Response {
     let listed = served.daemon().list_autopilots().await;
     answered(StatusCode::OK, listed, served.run_id())
 }
 
-pub(crate) async fn get_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let held = served
@@ -121,8 +121,8 @@ pub(crate) async fn get_autopilot<D: Autopilots>(
     answered(StatusCode::OK, held, served.run_id())
 }
 
-pub(crate) async fn dispatch_set_aside<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dispatch_set_aside(
+    State(served): State<Served>,
     Path((repository, pick_id)): Path<(String, String)>,
 ) -> Response {
     let dispatched = served
@@ -132,8 +132,8 @@ pub(crate) async fn dispatch_set_aside<D: Autopilots>(
     answered(StatusCode::OK, dispatched, served.run_id())
 }
 
-pub(crate) async fn dismiss_set_aside<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dismiss_set_aside(
+    State(served): State<Served>,
     Path((repository, pick_id)): Path<(String, String)>,
 ) -> Response {
     let dismissed = served
@@ -144,12 +144,12 @@ pub(crate) async fn dismiss_set_aside<D: Autopilots>(
 }
 
 /// The answers not yet reviewed, for every repository.
-pub(crate) async fn get_autopilot_decisions<D: Autopilots>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_autopilot_decisions(State(served): State<Served>) -> Response {
     let held = served.daemon().get_autopilot_decisions().await;
     answered(StatusCode::OK, held, served.run_id())
 }
 
-pub(crate) async fn review_autopilot_decision<D: Autopilots>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn review_autopilot_decision(State(served): State<Served>, body: Bytes) -> Response {
     let review: ipc::ReviewAutopilotDecision = match ipc::decode_body("a kept Autopilot decision", &body) {
         Ok(review) => review,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -158,7 +158,7 @@ pub(crate) async fn review_autopilot_decision<D: Autopilots>(State(served): Stat
     answered(StatusCode::OK, kept, served.run_id())
 }
 
-pub(crate) async fn override_autopilot_decision<D: Autopilots>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn override_autopilot_decision(State(served): State<Served>, body: Bytes) -> Response {
     let over: ipc::OverrideAutopilotDecision = match ipc::decode_body("a correction of an Autopilot decision", &body) {
         Ok(over) => over,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

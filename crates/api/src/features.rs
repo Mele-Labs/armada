@@ -9,7 +9,6 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Features;
 use crate::served::Served;
 
 /// `?project=&feature=` on the two reads of one feature.
@@ -83,63 +82,63 @@ pub(crate) struct Weeks {
     weeks: Option<u32>,
 }
 
-pub(crate) async fn list_features<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().list_features(crate::acting::asking(), asked.project).await {
         Ok(library) => answer(StatusCode::OK, &library, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_features_by_meaning<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfWords>) -> Response {
+pub(crate) async fn get_features_by_meaning(State(served): State<Served>, Query(asked): Query<OfWords>) -> Response {
     match served.daemon().get_features_by_meaning(crate::acting::asking(), asked.project, asked.words).await {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_feature_page<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfFeaturePage>) -> Response {
+pub(crate) async fn get_feature_page(State(served): State<Served>, Query(asked): Query<OfFeaturePage>) -> Response {
     match served.daemon().get_feature_page(crate::acting::asking(), asked.project, asked.feature, asked.section, asked.files).await {
         Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_glossary<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn get_glossary(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().get_glossary(crate::acting::asking(), asked.project).await {
         Ok(glossary) => answer(StatusCode::OK, &glossary, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_project_overview<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn get_project_overview(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().get_project_overview(crate::acting::asking(), asked.project).await {
         Ok(overview) => answer(StatusCode::OK, &overview, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_since_you_looked<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfSince>) -> Response {
+pub(crate) async fn get_since_you_looked(State(served): State<Served>, Query(asked): Query<OfSince>) -> Response {
     match served.daemon().get_since_you_looked(crate::acting::asking(), asked.project, asked.since).await {
         Ok(looked) => answer(StatusCode::OK, &looked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_whos_on_what<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn get_whos_on_what(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().get_whos_on_what(crate::acting::asking(), asked.project).await {
         Ok(who) => answer(StatusCode::OK, &who, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_feature_brief<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfFeature>) -> Response {
+pub(crate) async fn get_feature_brief(State(served): State<Served>, Query(asked): Query<OfFeature>) -> Response {
     match served.daemon().get_feature_brief(crate::acting::asking(), asked.project, asked.feature).await {
         Ok(brief) => answer(StatusCode::OK, &brief, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_features_of_path<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfPath>) -> Response {
+pub(crate) async fn get_features_of_path(State(served): State<Served>, Query(asked): Query<OfPath>) -> Response {
     match served.daemon().get_features_of_path(crate::acting::asking(), asked.project, asked.manifest_id, asked.path).await {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -147,7 +146,7 @@ pub(crate) async fn get_features_of_path<D: Features>(State(served): State<Serve
 }
 
 /// A Job rewrites sections of a feature. **The session is placed by the connection**, as `all_done`'s is.
-pub(crate) async fn write_feature_sections<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn write_feature_sections(State(served): State<Served>, body: Bytes) -> Response {
     let write: ipc::WriteFeatureSections = match ipc::decode_body("sections of a feature", &body) {
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -159,7 +158,7 @@ pub(crate) async fn write_feature_sections<D: Features>(State(served): State<Ser
 }
 
 /// A Job keeps a picture of a screen under a feature. **The session is placed by the connection**, as `all_done`'s is.
-pub(crate) async fn add_feature_picture<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn add_feature_picture(State(served): State<Served>, body: Bytes) -> Response {
     let add: ipc::AddFeaturePicture = match ipc::decode_body("a picture of a feature", &body) {
         Ok(add) => add,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -171,7 +170,7 @@ pub(crate) async fn add_feature_picture<D: Features>(State(served): State<Served
 }
 
 /// A Job drafts test cases for a feature or a sub project. **The session is placed by the connection**, as `all_done`'s is.
-pub(crate) async fn draft_test_cases<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn draft_test_cases(State(served): State<Served>, body: Bytes) -> Response {
     let draft: ipc::DraftTestCases = match ipc::decode_body("test cases to draft", &body) {
         Ok(draft) => draft,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -183,7 +182,7 @@ pub(crate) async fn draft_test_cases<D: Features>(State(served): State<Served<D>
 }
 
 /// A Job keeps test cases a sheet or a doc held. **Placed as `draft_test_cases` is.**
-pub(crate) async fn import_test_cases<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn import_test_cases(State(served): State<Served>, body: Bytes) -> Response {
     let import: ipc::ImportTestCases = match ipc::decode_body("test cases to import", &body) {
         Ok(import) => import,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -195,7 +194,7 @@ pub(crate) async fn import_test_cases<D: Features>(State(served): State<Served<D
 }
 
 /// One suite's test cases.
-pub(crate) async fn list_test_cases<D: Features>(State(served): State<Served<D>>, Query(asked): Query<ipc::ListTestCases>) -> Response {
+pub(crate) async fn list_test_cases(State(served): State<Served>, Query(asked): Query<ipc::ListTestCases>) -> Response {
     match served.daemon().list_test_cases(crate::acting::asking(), asked).await {
         Ok(cases) => answer(StatusCode::OK, &cases, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -209,7 +208,7 @@ pub(crate) struct OfTestCase {
 }
 
 /// One test case with every version of it.
-pub(crate) async fn get_test_case<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfTestCase>) -> Response {
+pub(crate) async fn get_test_case(State(served): State<Served>, Query(asked): Query<OfTestCase>) -> Response {
     match served.daemon().get_test_case(crate::acting::asking(), asked.case).await {
         Ok(history) => answer(StatusCode::OK, &history, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -217,7 +216,7 @@ pub(crate) async fn get_test_case<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// A new test case or a new version of one, his from Bridge or a Job's. **The caller decides whether it waits for his confirm.**
-pub(crate) async fn write_test_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn write_test_case(State(served): State<Served>, body: Bytes) -> Response {
     let write: ipc::WriteTestCase = match ipc::decode_body("a test case", &body) {
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -229,7 +228,7 @@ pub(crate) async fn write_test_case<D: Features>(State(served): State<Served<D>>
 }
 
 /// His confirm of a test case's version. **His alone**: the door refuses it inside a Job, and Fleet refuses a placed caller.
-pub(crate) async fn confirm_test_case<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn confirm_test_case(State(served): State<Served>, body: Bytes) -> Response {
     let confirm: ipc::ConfirmTestCase = match ipc::decode_body("a test case to confirm", &body) {
         Ok(confirm) => confirm,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -241,7 +240,7 @@ pub(crate) async fn confirm_test_case<D: Features>(State(served): State<Served<D
 }
 
 /// The owner's Not this feature on a picture, or the Operator's. **Placed as `answer_retire` is.**
-pub(crate) async fn remove_feature_picture<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn remove_feature_picture(State(served): State<Served>, body: Bytes) -> Response {
     let remove: ipc::RemoveFeaturePicture = match ipc::decode_body("a picture to take off its feature", &body) {
         Ok(remove) => remove,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -259,7 +258,7 @@ pub(crate) struct OfPicture {
 }
 
 /// One picture's bytes, as a PNG.
-pub(crate) async fn get_feature_picture<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfPicture>) -> Response {
+pub(crate) async fn get_feature_picture(State(served): State<Served>, Query(asked): Query<OfPicture>) -> Response {
     match served.daemon().get_feature_picture(asked.id).await {
         Ok(bytes) => crate::answers::file("picture.png", bytes),
         Err(refusal) => refused(refusal),
@@ -267,7 +266,7 @@ pub(crate) async fn get_feature_picture<D: Features>(State(served): State<Served
 }
 
 /// The Operator or the owner keeps areas and features. **Placed as `change_feature` is.**
-pub(crate) async fn upsert_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn upsert_features(State(served): State<Served>, body: Bytes) -> Response {
     let upsert: ipc::UpsertFeatures = match ipc::decode_body("areas and features to keep", &body) {
         Ok(upsert) => upsert,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -279,7 +278,7 @@ pub(crate) async fn upsert_features<D: Features>(State(served): State<Served<D>>
 }
 
 /// The owner or the Operator answers a proposal to retire a feature. **Placed as `upsert_features` is.**
-pub(crate) async fn answer_retire<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn answer_retire(State(served): State<Served>, body: Bytes) -> Response {
     let retiring: ipc::AnswerRetire = match ipc::decode_body("an answer to a proposal to retire a feature", &body) {
         Ok(retiring) => retiring,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -291,7 +290,7 @@ pub(crate) async fn answer_retire<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// The owner's Check on a feature's docs, or the Operator's. **Placed as `answer_retire` is.**
-pub(crate) async fn check_docs<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn check_docs(State(served): State<Served>, body: Bytes) -> Response {
     let check: ipc::CheckDocs = match ipc::decode_body("a feature whose docs to check", &body) {
         Ok(check) => check,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -303,7 +302,7 @@ pub(crate) async fn check_docs<D: Features>(State(served): State<Served<D>>, bod
 }
 
 /// The owner's Dismiss on a doc that disagrees with the code. **Placed as `answer_retire` is.**
-pub(crate) async fn dismiss_doc_flag<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn dismiss_doc_flag(State(served): State<Served>, body: Bytes) -> Response {
     let flag: ipc::DocFlag = match ipc::decode_body("a doc whose flag to dismiss", &body) {
         Ok(flag) => flag,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -315,7 +314,7 @@ pub(crate) async fn dismiss_doc_flag<D: Features>(State(served): State<Served<D>
 }
 
 /// The owner's Start a Job on a doc that disagrees with the code. **Placed as `answer_retire` is.**
-pub(crate) async fn start_doc_job<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn start_doc_job(State(served): State<Served>, body: Bytes) -> Response {
     let flag: ipc::DocFlag = match ipc::decode_body("a doc to start a Job on", &body) {
         Ok(flag) => flag,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -326,7 +325,7 @@ pub(crate) async fn start_doc_job<D: Features>(State(served): State<Served<D>>, 
     }
 }
 
-pub(crate) async fn get_library_start<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn get_library_start(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().get_library_start(crate::acting::asking(), asked.project).await {
         Ok(start) => answer(StatusCode::OK, &start, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -334,7 +333,7 @@ pub(crate) async fn get_library_start<D: Features>(State(served): State<Served<D
 }
 
 /// The owner's Draft as Pending on a project with no feature of its own, or the Operator's. **Placed as `answer_retire` is.**
-pub(crate) async fn draft_module_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn draft_module_features(State(served): State<Served>, body: Bytes) -> Response {
     let draft: ipc::DraftModules = match ipc::decode_body("a project whose modules to draft", &body) {
         Ok(draft) => draft,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -346,7 +345,7 @@ pub(crate) async fn draft_module_features<D: Features>(State(served): State<Serv
 }
 
 /// The owner groups the Jobs he picked in the Jobs list.
-pub(crate) async fn start_sub_project<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn start_sub_project(State(served): State<Served>, body: Bytes) -> Response {
     let start: ipc::StartSubProject = match ipc::decode_body("a name and the Jobs to group under it", &body) {
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -357,7 +356,7 @@ pub(crate) async fn start_sub_project<D: Features>(State(served): State<Served<D
     }
 }
 
-pub(crate) async fn list_sub_projects<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfSubProjects>) -> Response {
+pub(crate) async fn list_sub_projects(State(served): State<Served>, Query(asked): Query<OfSubProjects>) -> Response {
     match served.shared().list_sub_projects(asked.project, asked.ended).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -365,7 +364,7 @@ pub(crate) async fn list_sub_projects<D: Features>(State(served): State<Served<D
 }
 
 /// The owner turns a running Job into a sub project's orchestrator.
-pub(crate) async fn turn_into_orchestrator<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn turn_into_orchestrator(State(served): State<Served>, body: Bytes) -> Response {
     let turn: ipc::TurnIntoOrchestrator = match ipc::decode_body("a Job to turn into a sub project's orchestrator and a goal", &body) {
         Ok(turn) => turn,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -376,7 +375,7 @@ pub(crate) async fn turn_into_orchestrator<D: Features>(State(served): State<Ser
     }
 }
 
-pub(crate) async fn ungroup_sub_project<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn ungroup_sub_project(State(served): State<Served>, body: Bytes) -> Response {
     let ungroup: ipc::UngroupSubProject = match ipc::decode_body("a sub project to ungroup", &body) {
         Ok(ungroup) => ungroup,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -388,7 +387,7 @@ pub(crate) async fn ungroup_sub_project<D: Features>(State(served): State<Served
 }
 
 /// The Operator seeds a project. **Placed by its connection**, as `raise_card` is.
-pub(crate) async fn seed_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn seed_features(State(served): State<Served>, body: Bytes) -> Response {
     let seed: ipc::SeedFeatures = match ipc::decode_body("a project to seed", &body) {
         Ok(seed) => seed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -400,7 +399,7 @@ pub(crate) async fn seed_features<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// The owner or the Operator presses Catch up: the project's librarian runs now. **Placed as `upsert_features` is.**
-pub(crate) async fn run_librarian<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn run_librarian(State(served): State<Served>, body: Bytes) -> Response {
     let run: ipc::RunLibrarian = match ipc::decode_body("a project to run the librarian for", &body) {
         Ok(run) => run,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -412,7 +411,7 @@ pub(crate) async fn run_librarian<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// The owner or the Operator presses Stop on a running Catch up. **Placed as `run_librarian` is.**
-pub(crate) async fn stop_librarian<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn stop_librarian(State(served): State<Served>, body: Bytes) -> Response {
     let stop: ipc::StopLibrarian = match ipc::decode_body("a project whose librarian to stop", &body) {
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -424,7 +423,7 @@ pub(crate) async fn stop_librarian<D: Features>(State(served): State<Served<D>>,
 }
 
 /// He asks the librarian from the Ask box. **Placed as `run_librarian` is.**
-pub(crate) async fn ask_librarian<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn ask_librarian(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::AskLibrarian = match ipc::decode_body("an ask of the librarian", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -436,7 +435,7 @@ pub(crate) async fn ask_librarian<D: Features>(State(served): State<Served<D>>, 
 }
 
 /// He presses Undo under an answer. **Placed as `run_librarian` is.**
-pub(crate) async fn undo_librarian_ask<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn undo_librarian_ask(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::UndoLibrarianAsk = match ipc::decode_body("an ask to undo", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -448,7 +447,7 @@ pub(crate) async fn undo_librarian_ask<D: Features>(State(served): State<Served<
 }
 
 /// He presses Move under a filed doc. **Placed as `run_librarian` is.**
-pub(crate) async fn refile_librarian_ask<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn refile_librarian_ask(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::RefileLibrarianAsk = match ipc::decode_body("a filed doc to move", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -460,7 +459,7 @@ pub(crate) async fn refile_librarian_ask<D: Features>(State(served): State<Serve
 }
 
 /// He presses Rank with the librarian. **Placed as `run_librarian` is.**
-pub(crate) async fn rank_with_librarian<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn rank_with_librarian(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::RankWithLibrarian = match ipc::decode_body("a project to rank", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -472,7 +471,7 @@ pub(crate) async fn rank_with_librarian<D: Features>(State(served): State<Served
 }
 
 /// He presses Reset on the ranked lists. **Placed as `run_librarian` is.**
-pub(crate) async fn forget_librarian_ranking<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn forget_librarian_ranking(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::RankWithLibrarian = match ipc::decode_body("a project whose ranking to forget", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -485,7 +484,7 @@ pub(crate) async fn forget_librarian_ranking<D: Features>(State(served): State<S
 
 /// The mod's hook asks which pages a Job is owed. **The Job is named in the body**: the hook runs in the harness's process,
 /// not on the agent's connection.
-pub(crate) async fn hand_over_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn hand_over_features(State(served): State<Served>, body: Bytes) -> Response {
     let hand: ipc::HandOverFeatures = match ipc::decode_body("feature pages to hand over", &body) {
         Ok(hand) => hand,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -497,7 +496,7 @@ pub(crate) async fn hand_over_features<D: Features>(State(served): State<Served<
 }
 
 /// The Operator or the owner merges, renames or moves a feature. **A door call is placed by its connection**, as `raise_card` is; a call by no door is the owner's, from Bridge.
-pub(crate) async fn change_feature<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn change_feature(State(served): State<Served>, body: Bytes) -> Response {
     let change: ipc::ChangeFeature = match ipc::decode_body("a change to a feature", &body) {
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -509,7 +508,7 @@ pub(crate) async fn change_feature<D: Features>(State(served): State<Served<D>>,
 }
 
 /// The Operator or the owner makes, renames, splits or merges an area. **Placed as `change_feature` is.**
-pub(crate) async fn change_area<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn change_area(State(served): State<Served>, body: Bytes) -> Response {
     let change: ipc::ChangeArea = match ipc::decode_body("a change to an area", &body) {
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -521,7 +520,7 @@ pub(crate) async fn change_area<D: Features>(State(served): State<Served<D>>, bo
 }
 
 /// His Not this feature or Doesn't go together. **Placed as `change_feature` is.**
-pub(crate) async fn reject_in_catalog<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn reject_in_catalog(State(served): State<Served>, body: Bytes) -> Response {
     let reject: ipc::RejectInCatalog = match ipc::decode_body("a reject in the catalog", &body) {
         Ok(reject) => reject,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -532,7 +531,7 @@ pub(crate) async fn reject_in_catalog<D: Features>(State(served): State<Served<D
     }
 }
 
-pub(crate) async fn list_catalog_rules<D: Features>(State(served): State<Served<D>>, Query(asked): Query<OfProject>) -> Response {
+pub(crate) async fn list_catalog_rules(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
     match served.daemon().list_catalog_rules(asked.project).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -540,7 +539,7 @@ pub(crate) async fn list_catalog_rules<D: Features>(State(served): State<Served<
 }
 
 /// One catalog rule taken out. **Placed as `change_feature` is.**
-pub(crate) async fn drop_catalog_rule<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn drop_catalog_rule(State(served): State<Served>, body: Bytes) -> Response {
     let drop: ipc::DropCatalogRule = match ipc::decode_body("a catalog rule to drop", &body) {
         Ok(drop) => drop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -552,7 +551,7 @@ pub(crate) async fn drop_catalog_rule<D: Features>(State(served): State<Served<D
 }
 
 /// The mod's hook asks before a `git commit` runs. **The Job is named in the body**, as `hand_over_features`'s is.
-pub(crate) async fn check_commit_feature<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn check_commit_feature(State(served): State<Served>, body: Bytes) -> Response {
     let check: ipc::CheckCommitFeature = match ipc::decode_body("a commit about to run", &body) {
         Ok(check) => check,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -563,7 +562,7 @@ pub(crate) async fn check_commit_feature<D: Features>(State(served): State<Serve
     }
 }
 
-pub(crate) async fn get_first_edit_searches<D: Features>(State(served): State<Served<D>>, Query(asked): Query<Weeks>) -> Response {
+pub(crate) async fn get_first_edit_searches(State(served): State<Served>, Query(asked): Query<Weeks>) -> Response {
     match served.daemon().get_first_edit_searches(asked.weeks).await {
         Ok(figure) => answer(StatusCode::OK, &figure, served.run_id()),
         Err(refusal) => refused(refusal),

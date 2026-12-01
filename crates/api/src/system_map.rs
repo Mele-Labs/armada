@@ -6,7 +6,6 @@ use axum::http::StatusCode;
 use axum::response::Response;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Projects;
 use crate::served::Served;
 
 /// `?part=&feature=&lit=` on `get_system_map`: none is level one, `part` level two, `feature` level three, and `lit` level
@@ -31,35 +30,35 @@ pub(crate) struct OfPath {
     path: String,
 }
 
-pub(crate) async fn get_system_map<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, Query(asked): Query<Level>) -> Response {
+pub(crate) async fn get_system_map(State(served): State<Served>, Path(project): Path<String>, Query(asked): Query<Level>) -> Response {
     match served.daemon().get_system_map(project, asked.part.filter(|one| !one.is_empty()), asked.feature.filter(|one| !one.is_empty()), asked.lit.filter(|one| !one.is_empty())).await {
         Ok(map) => answer(StatusCode::OK, &map, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_system_part<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, Query(asked): Query<OfPart>) -> Response {
+pub(crate) async fn get_system_part(State(served): State<Served>, Path(project): Path<String>, Query(asked): Query<OfPart>) -> Response {
     match served.daemon().get_system_part(project, asked.part.filter(|one| !one.is_empty()), asked.feature.filter(|one| !one.is_empty())).await {
         Ok(answers) => answer(StatusCode::OK, &answers, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn list_system_folder<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, Query(asked): Query<OfPath>) -> Response {
+pub(crate) async fn list_system_folder(State(served): State<Served>, Path(project): Path<String>, Query(asked): Query<OfPath>) -> Response {
     match served.daemon().list_system_folder(project, asked.path).await {
         Ok(folder) => answer(StatusCode::OK, &folder, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn map_system_with_librarian<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn map_system_with_librarian(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().map_system_with_librarian(project).await {
         Ok(map) => answer(StatusCode::OK, &map, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn answer_system_addition<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn answer_system_addition(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let given: ipc::AnswerSystemAddition = match ipc::decode_body("an answer to a system addition", &body) {
         Ok(given) => given,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

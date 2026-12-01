@@ -10,10 +10,9 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Watches;
 use crate::served::Served;
 
-pub(crate) async fn start_watch<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn start_watch(State(served): State<Served>, body: Bytes) -> Response {
     let start: ipc::StartWatch = match ipc::decode_body("a watch to start", &body) {
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -24,7 +23,7 @@ pub(crate) async fn start_watch<D: Watches>(State(served): State<Served<D>>, bod
     }
 }
 
-pub(crate) async fn weigh_watch<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn weigh_watch(State(served): State<Served>, body: Bytes) -> Response {
     let weigh: ipc::WeighWatch = match ipc::decode_body("a watch weighed", &body) {
         Ok(weigh) => weigh,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -35,7 +34,7 @@ pub(crate) async fn weigh_watch<D: Watches>(State(served): State<Served<D>>, bod
     }
 }
 
-pub(crate) async fn stop_watch<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn stop_watch(State(served): State<Served>, body: Bytes) -> Response {
     let stop: ipc::StopWatch = match ipc::decode_body("a watch to stop", &body) {
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -46,7 +45,7 @@ pub(crate) async fn stop_watch<D: Watches>(State(served): State<Served<D>>, body
     }
 }
 
-pub(crate) async fn dismiss_wait<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn dismiss_wait(State(served): State<Served>, body: Bytes) -> Response {
     let dismiss: ipc::DismissWait = match ipc::decode_body("a wait to dismiss", &body) {
         Ok(dismiss) => dismiss,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -57,7 +56,7 @@ pub(crate) async fn dismiss_wait<D: Watches>(State(served): State<Served<D>>, bo
     }
 }
 
-pub(crate) async fn delete_watch<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn delete_watch(State(served): State<Served>, body: Bytes) -> Response {
     let delete: ipc::DeleteWatch = match ipc::decode_body("a watch to delete", &body) {
         Ok(delete) => delete,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -84,8 +83,8 @@ pub(crate) struct ListingWatches {
     ended: Option<String>,
 }
 
-pub(crate) async fn list_watches<D: Watches>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_watches(
+    State(served): State<Served>,
     Query(asked): Query<ListingWatches>,
 ) -> Response {
     let named = asked
@@ -110,8 +109,8 @@ pub(crate) struct ReadingWatchLog {
     log: String,
 }
 
-pub(crate) async fn read_watch_log<D: Watches>(
-    State(served): State<Served<D>>,
+pub(crate) async fn read_watch_log(
+    State(served): State<Served>,
     Query(asked): Query<ReadingWatchLog>,
 ) -> Response {
     let read = ipc::ReadWatchLog { watch: asked.watch, log: asked.log };
@@ -121,7 +120,7 @@ pub(crate) async fn read_watch_log<D: Watches>(
     }
 }
 
-pub(crate) async fn try_watch<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn try_watch(State(served): State<Served>, body: Bytes) -> Response {
     let tried: ipc::TryWatch = match ipc::decode_body("a watch to try", &body) {
         Ok(tried) => tried,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -132,8 +131,8 @@ pub(crate) async fn try_watch<D: Watches>(State(served): State<Served<D>>, body:
     }
 }
 
-pub(crate) async fn list_watch_recipes<D: Watches>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_watch_recipes(
+    State(served): State<Served>,
     Query(asked): Query<ForWatches>,
 ) -> Response {
     let named = asked
@@ -146,7 +145,7 @@ pub(crate) async fn list_watch_recipes<D: Watches>(
     }
 }
 
-pub(crate) async fn save_watch_recipe<D: Watches>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_watch_recipe(State(served): State<Served>, body: Bytes) -> Response {
     let save: ipc::SaveWatchRecipe = match ipc::decode_body("a watch recipe to save", &body) {
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

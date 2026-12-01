@@ -10,6 +10,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait JudgeReadings: Send + Sync + 'static {
     /// `ask_judge` — one read-only model call that reads one artifact of a Job. **Answers at once**, with the
     /// reading `reading`; the call runs in a task. A reading already going for the same artifact is answered,

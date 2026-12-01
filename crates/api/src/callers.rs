@@ -22,7 +22,6 @@ use axum::response::Response;
 use ipc::{RunId, WireError, WireValue};
 
 use crate::answers::problem;
-use crate::daemon::Admitting;
 use crate::mcp::Caller;
 use crate::served::Served;
 
@@ -177,8 +176,8 @@ pub(crate) fn the_persons(method: &str, path: &str) -> Option<(&'static str, &'s
 /// The layer: a call to a route in [`THE_PERSONS_OWN`] from inside a Job is refused, plainly and
 /// before the handler, and every other call passes. **A call with no peer passes**, which is a
 /// test's router; the served listener always records one.
-pub(crate) async fn refuse_a_job<D: Admitting>(
-    State(served): State<Served<D>>,
+pub(crate) async fn refuse_a_job(
+    State(served): State<Served>,
     request: Request,
     next: Next,
 ) -> Response {

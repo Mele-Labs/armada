@@ -16,7 +16,6 @@ use ipc::{NamedServer, StartServer};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::scoped::InManifest;
 use crate::served::Served;
 
@@ -26,8 +25,8 @@ pub(crate) struct Instance {
     server_id: String,
 }
 
-pub(crate) async fn list_servers<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_servers(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().list_servers(scope.manifest()).await {
@@ -38,8 +37,8 @@ pub(crate) async fn list_servers<D: Queries>(
 
 /// One server's output, as it prints. Asked before the upgrade, so an id naming
 /// no instance is a refusal read at the moment it was asked.
-pub(crate) async fn observe_server<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn observe_server(
+    State(served): State<Served>,
     Path(Instance { server_id }): Path<Instance>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -52,8 +51,8 @@ pub(crate) async fn observe_server<D: Queries>(
 }
 
 /// 202: starting, or already up — a second request gets the running one.
-pub(crate) async fn start_server<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_server(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -71,8 +70,8 @@ pub(crate) async fn start_server<D: Commands>(
     }
 }
 
-pub(crate) async fn stop_server<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_server(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let named: NamedServer = match ipc::decode_body("a server to stop", &body) {

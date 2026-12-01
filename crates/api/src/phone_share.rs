@@ -17,7 +17,6 @@ use serde::Deserialize;
 
 use crate::acting::{CALLER_HEADER, PHONE};
 use crate::answers::{answer, refused};
-use crate::daemon::{OtherMacs, Sessions};
 use crate::served::Served;
 
 /// An id no Job has, asked in place of a Job the phone does not see.
@@ -155,7 +154,7 @@ impl NamesAJob {
 }
 
 /// The layer: a call the Gateway makes as the phone goes on as its route's ruling says, and every other passes.
-pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<Served<D>>, request: Request, next: Next) -> Response {
+pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request, next: Next) -> Response {
     let phone = request.headers().get(CALLER_HEADER).is_some_and(|said| said.as_bytes() == PHONE.as_bytes());
     if !phone {
         return next.run(request).await;

@@ -10,16 +10,16 @@ use axum::routing::{get, post};
 use axum::Router;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{OtherMacs, TerminalShared};
+use crate::daemon::TerminalShared;
 use crate::served::Served;
 
-pub(crate) fn mounted<D: OtherMacs>() -> Router<Served<D>> {
+pub(crate) fn mounted() -> Router<Served> {
     Router::new()
-        .route("/other_mac/terminal", post(share_job_terminal::<D>))
-        .route("/other_mac/terminal/observe", get(share_job_terminal_output::<D>))
+        .route("/other_mac/terminal", post(share_job_terminal))
+        .route("/other_mac/terminal/observe", get(share_job_terminal_output))
 }
 
-async fn share_job_terminal<D: OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+async fn share_job_terminal(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::TerminalFromMac = match ipc::decode_body("an act on a terminal from another Mac", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -31,8 +31,8 @@ async fn share_job_terminal<D: OtherMacs>(State(served): State<Served<D>>, body:
     }
 }
 
-async fn share_job_terminal_output<D: OtherMacs>(
-    State(served): State<Served<D>>,
+async fn share_job_terminal_output(
+    State(served): State<Served>,
     Query(which): Query<ipc::TerminalOfJob>,
     upgrade: WebSocketUpgrade,
 ) -> Response {

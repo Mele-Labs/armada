@@ -9,14 +9,13 @@ use axum::response::{IntoResponse, Response};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{HostedSessions, OtherMacs};
 use crate::mac_acts::across;
 use crate::door::DoorCalled;
 use crate::receipts::Receipt;
 use crate::served::Served;
 
-pub(crate) async fn start_session<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_session(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -40,8 +39,8 @@ pub(crate) async fn start_session<D: HostedSessions + OtherMacs>(
 }
 
 /// The person dispatches work: a Job, or the Operator's hold of it. 200 with `JobDispatched`.
-pub(crate) async fn dispatch_job<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dispatch_job(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let on: ipc::DispatchOn = match ipc::decode_body("work to dispatch", &body) {
@@ -59,7 +58,7 @@ pub(crate) async fn dispatch_job<D: HostedSessions + OtherMacs>(
 }
 
 /// The dispatches kept for later. 200 with `ParkedIdeas`.
-pub(crate) async fn list_parked_ideas<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn list_parked_ideas(State(served): State<Served>) -> Response {
     match served.shared().list_parked_ideas().await {
         Ok(ideas) => answer(StatusCode::OK, &ideas, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -67,7 +66,7 @@ pub(crate) async fn list_parked_ideas<D: HostedSessions>(State(served): State<Se
 }
 
 /// One press removes an idea. 200 with the ideas left; 422 where none is kept under the id.
-pub(crate) async fn remove_parked_idea<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn remove_parked_idea(State(served): State<Served>, body: Bytes) -> Response {
     let remove: ipc::RemoveParkedIdea = match ipc::decode_body("an idea to remove", &body) {
         Ok(remove) => remove,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -79,8 +78,8 @@ pub(crate) async fn remove_parked_idea<D: HostedSessions>(State(served): State<S
 }
 
 /// The person hands a group of a Session's plan to a linked Session. 200 with `SessionHeld`.
-pub(crate) async fn hand_to_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn hand_to_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let hand: ipc::HandToSession = match ipc::decode_body("a group to hand to a job", &body) {
@@ -94,8 +93,8 @@ pub(crate) async fn hand_to_session<D: HostedSessions>(
 }
 
 /// The proposer reads a brief that tags a Session for the wait it names. 200 with `WaitReading`.
-pub(crate) async fn read_session_wait<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn read_session_wait(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let read: ipc::ReadSessionWait = match ipc::decode_body("a brief to read for a wait", &body) {
@@ -109,8 +108,8 @@ pub(crate) async fn read_session_wait<D: HostedSessions>(
 }
 
 /// The person starts a waiting Session at once. 200 with the `SessionRecord`.
-pub(crate) async fn start_waiting_now<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_waiting_now(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let start: ipc::StartWaitingNow = match ipc::decode_body("a waiting job to start", &body) {
@@ -125,8 +124,8 @@ pub(crate) async fn start_waiting_now<D: HostedSessions>(
 
 /// Whether a Job may send its `SendMessage`, asked by the mod before the tool runs. **Placed by
 /// the connection**, or by the body's `session_id` for a Job in a terminal.
-pub(crate) async fn message_reach<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn message_reach(
+    State(served): State<Served>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
     body: Bytes,
 ) -> Response {
@@ -143,8 +142,8 @@ pub(crate) async fn message_reach<D: HostedSessions>(
 
 /// The live Jobs with no process that the CLI's own `ListAgents` leaves out. **Placed by the
 /// connection**, or by `?session_id=` for a Job in a terminal, so the asking Job is not among them.
-pub(crate) async fn quiet_jobs<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn quiet_jobs(
+    State(served): State<Served>,
     peer: Option<axum::extract::ConnectInfo<std::net::SocketAddr>>,
     Query(of): Query<ipc::QuietJobsOf>,
 ) -> Response {
@@ -160,8 +159,8 @@ pub(crate) async fn quiet_jobs<D: HostedSessions>(
 pub(crate) const MOST_A_MESSAGE_MAY_BE: usize = 64 * 1024 * 1024;
 
 /// **202**: the message is taken and the reply is not here yet.
-pub(crate) async fn send_session_message<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_session_message(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let sent: ipc::SendSessionMessageBody = match ipc::decode_body("a message to a job", &body) {
@@ -178,8 +177,8 @@ pub(crate) async fn send_session_message<D: HostedSessions + OtherMacs>(
 }
 
 /// **202**, as a message is: the edit is taken, and the reply is the thread's.
-pub(crate) async fn edit_session_message<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_session_message(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let edit: ipc::EditSessionMessage = match ipc::decode_body("an edit to a message", &body) {
@@ -194,8 +193,8 @@ pub(crate) async fn edit_session_message<D: HostedSessions>(
 
 /// **202**, as a message is: the note is taken, with the lines it was handed, and the reply is the
 /// thread's.
-pub(crate) async fn send_session_note<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_session_note(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let note: ipc::SendSessionNote = match ipc::decode_body("a note to a session", &body) {
@@ -210,8 +209,8 @@ pub(crate) async fn send_session_note<D: HostedSessions>(
 
 /// **202**, as one note is: the notes are taken as one turn, with each note's lines. **Passed on to
 /// the Mac that holds the Job**, as a message is.
-pub(crate) async fn send_session_notes<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_session_notes(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let notes: ipc::SendSessionNotes = match ipc::decode_body("notes to a session", &body) {
@@ -228,7 +227,7 @@ pub(crate) async fn send_session_notes<D: HostedSessions + OtherMacs>(
 }
 
 /// **202**: notes on a screen, sent to the live Jobs on the features that own its files, or to a Job started for them.
-pub(crate) async fn send_notes_to_features<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn send_notes_to_features(State(served): State<Served>, body: Bytes) -> Response {
     let sent: ipc::SendNotesToFeatures = match ipc::decode_body("notes to a screen's features", &body) {
         Ok(sent) => sent,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -239,8 +238,8 @@ pub(crate) async fn send_notes_to_features<D: HostedSessions>(State(served): Sta
     }
 }
 
-pub(crate) async fn answer_session_ask<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn answer_session_ask(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let said: ipc::AnswerSessionAsk = match ipc::decode_body("an answer to a job's ask", &body) {
@@ -257,8 +256,8 @@ pub(crate) async fn answer_session_ask<D: HostedSessions + OtherMacs>(
 }
 
 /// The person settles one thing a session waits on. 200 with the row; 409 where nothing holds it.
-pub(crate) async fn answer_waiting<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn answer_waiting(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let said: ipc::AnswerWaiting = match ipc::decode_body("an answer to what a job waits on", &body) {
@@ -276,8 +275,8 @@ pub(crate) async fn answer_waiting<D: HostedSessions + OtherMacs>(
 
 /// The person answers a thing a session waits on by parts picked across its pictures. 200 with the row; 409
 /// where nothing holds it; 422 for no part or a part the item's pictures lack.
-pub(crate) async fn answer_waiting_parts<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn answer_waiting_parts(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let said: ipc::AnswerWaitingParts = match ipc::decode_body("parts picked for what a job waits on", &body) {
@@ -295,8 +294,8 @@ pub(crate) async fn answer_waiting_parts<D: HostedSessions + OtherMacs>(
 
 /// The person gives back a slot another Job holds, to the Job whose full-pool call lists it. 200 with the
 /// waiting Job's row; 409 where the call is gone, the holder runs or holds work, or the slot changed hands.
-pub(crate) async fn free_slot<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn free_slot(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let free: ipc::FreeSlot = match ipc::decode_body("the freeing of a held slot", &body) {
@@ -311,8 +310,8 @@ pub(crate) async fn free_slot<D: HostedSessions>(
 
 /// The person moves a Job waiting to start to another place. 200 with its row; 422 while the
 /// Operator is off, where it is not waiting, or where the place is not in its line.
-pub(crate) async fn move_in_line<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn move_in_line(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let moved: ipc::MoveInLine = match ipc::decode_body("a move in Waiting to start", &body) {
@@ -327,8 +326,8 @@ pub(crate) async fn move_in_line<D: HostedSessions>(
 
 /// One message from the person to the Operator. 200 with what it said; 422 while it is off, at the
 /// day's ceiling, or where the call came back with nothing.
-pub(crate) async fn talk_to_operator<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn talk_to_operator(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let talk: ipc::operator_talk::TalkToOperator = match ipc::decode_body("a message to the Operator", &body) {
@@ -342,7 +341,7 @@ pub(crate) async fn talk_to_operator<D: HostedSessions>(
 }
 
 /// The conversation with the Operator so far.
-pub(crate) async fn operator_talk<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn operator_talk(State(served): State<Served>) -> Response {
     match served.shared().operator_talk().await {
         Ok(talk) => answer(StatusCode::OK, &talk, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -350,7 +349,7 @@ pub(crate) async fn operator_talk<D: HostedSessions>(State(served): State<Served
 }
 
 /// The Operator's page: Your turn and the digest beside it.
-pub(crate) async fn operator_page<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn operator_page(State(served): State<Served>) -> Response {
     match served.shared().operator_page().await {
         Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -359,7 +358,7 @@ pub(crate) async fn operator_page<D: HostedSessions>(State(served): State<Served
 
 /// One press on an item of Your turn. 200 with what it did and the page; 404 where no open item has the
 /// id, 422 where the answer is not offered on it or the Operator is off.
-pub(crate) async fn operator_answer<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn operator_answer(State(served): State<Served>, body: Bytes) -> Response {
     let press: ipc::operator_page::OperatorAnswerPress = match ipc::decode_body("an answer to an item of Your turn", &body) {
         Ok(press) => press,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -371,7 +370,7 @@ pub(crate) async fn operator_answer<D: HostedSessions>(State(served): State<Serv
 }
 
 /// Your turn as he dragged it. 200 with the page.
-pub(crate) async fn operator_turn_order<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn operator_turn_order(State(served): State<Served>, body: Bytes) -> Response {
     let order: ipc::operator_page::OperatorTurnOrder = match ipc::decode_body("an order of Your turn", &body) {
         Ok(order) => order,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -383,7 +382,7 @@ pub(crate) async fn operator_turn_order<D: HostedSessions>(State(served): State<
 }
 
 /// One item goes last for the rest of the local day. 200 with the page; 404 where no open item has the id.
-pub(crate) async fn operator_later<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn operator_later(State(served): State<Served>, body: Bytes) -> Response {
     let later: ipc::operator_page::OperatorLater = match ipc::decode_body("an item put Later", &body) {
         Ok(later) => later,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -395,7 +394,7 @@ pub(crate) async fn operator_later<D: HostedSessions>(State(served): State<Serve
 }
 
 /// Bridge's window came to the front. 200 at once, saying whether the page's top line is being rewritten.
-pub(crate) async fn operator_in_front<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn operator_in_front(State(served): State<Served>) -> Response {
     match served.shared().operator_in_front().await {
         Ok(front) => answer(StatusCode::OK, &front, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -404,8 +403,8 @@ pub(crate) async fn operator_in_front<D: HostedSessions>(State(served): State<Se
 
 /// An error Bridge showed the person, handed to the Operator. 200 whatever became of it: `repeated` says
 /// whether it was already with the Operator that day.
-pub(crate) async fn report_bridge_error<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn report_bridge_error(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let error: ipc::operator_errors::ReportBridgeError = match ipc::decode_body("an error Bridge showed the person", &body) {
@@ -420,8 +419,8 @@ pub(crate) async fn report_bridge_error<D: HostedSessions>(
 
 /// The person presses to have an order stand. 200 with the orders; 422 while the Operator is off, or
 /// where the form names what Fleet does not know.
-pub(crate) async fn confirm_operator_order<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn confirm_operator_order(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let confirm: ipc::operator_talk::ConfirmOperatorOrder = match ipc::decode_body("a standing order", &body) {
@@ -435,7 +434,7 @@ pub(crate) async fn confirm_operator_order<D: HostedSessions>(
 }
 
 /// The standing orders in force now.
-pub(crate) async fn operator_orders<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn operator_orders(State(served): State<Served>) -> Response {
     match served.shared().operator_orders().await {
         Ok(orders) => answer(StatusCode::OK, &orders, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -443,8 +442,8 @@ pub(crate) async fn operator_orders<D: HostedSessions>(State(served): State<Serv
 }
 
 /// One press removes an order. 200 with the orders; 422 where it is not standing.
-pub(crate) async fn remove_operator_order<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_operator_order(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let remove: ipc::operator_talk::RemoveOperatorOrder = match ipc::decode_body("a standing order's removal", &body) {
@@ -458,8 +457,8 @@ pub(crate) async fn remove_operator_order<D: HostedSessions>(
 }
 
 /// The person drops one thing a session waits on for good. 200 with the row; 409 where nothing holds it.
-pub(crate) async fn dismiss_waiting<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dismiss_waiting(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let dismiss: ipc::DismissWaiting = match ipc::decode_body("a dismissal of what a job waits on", &body) {
@@ -474,7 +473,7 @@ pub(crate) async fn dismiss_waiting<D: HostedSessions>(
 
 /// His verdict on several items that ask for his approval. 200 with one outcome per item, even where some are refused;
 /// 422 for a body that does not decode. **An item whose Job another Mac holds is refused here**, not sent on.
-pub(crate) async fn answer_items<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn answer_items(State(served): State<Served>, body: Bytes) -> Response {
     let said: ipc::AnswerItems = match ipc::decode_body("verdicts on waiting items", &body) {
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -484,7 +483,7 @@ pub(crate) async fn answer_items<D: HostedSessions + OtherMacs>(State(served): S
 }
 
 /// Several items that ask for his approval, off his list with no verdict. 200 and 422 as for [`answer_items`].
-pub(crate) async fn dismiss_items<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn dismiss_items(State(served): State<Served>, body: Bytes) -> Response {
     let said: ipc::DismissItems = match ipc::decode_body("waiting items to pass on", &body) {
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -494,7 +493,7 @@ pub(crate) async fn dismiss_items<D: HostedSessions + OtherMacs>(State(served): 
 }
 
 /// Per item, the refusal for a Job another of his Macs holds: a batch is not sent on in pieces.
-async fn held_elsewhere<'a, D: OtherMacs>(served: &Served<D>, jobs: impl Iterator<Item = &'a str>) -> Vec<Option<ipc::ItemSettled>> {
+async fn held_elsewhere<'a>(served: &Served, jobs: impl Iterator<Item = &'a str>) -> Vec<Option<ipc::ItemSettled>> {
     let mut refused = Vec::new();
     for job in jobs {
         refused.push(served.daemon().mac_holding_job(job).await.map(|mac| ipc::ItemSettled::Refused {
@@ -507,8 +506,8 @@ async fn held_elsewhere<'a, D: OtherMacs>(served: &Served<D>, jobs: impl Iterato
 
 /// The person did what an agent's item asked of him. 200 with the row; 409 where nothing holds the item, 422 for an item the
 /// agent did not state.
-pub(crate) async fn done_waiting<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn done_waiting(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let done: ipc::DoneWaiting = match ipc::decode_body("that a thing a job waits on is done", &body) {
@@ -523,8 +522,8 @@ pub(crate) async fn done_waiting<D: HostedSessions>(
 
 /// The person turns a draft into a Document. 200 with the page's name and path; 404 for a draft the job has
 /// none of, 409 for one settled or a job with no worktree, 422 for a proposal's draft.
-pub(crate) async fn convert_draft_to_document<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn convert_draft_to_document(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let convert: ipc::ConvertDraftToDocument = match ipc::decode_body("a draft to turn into a document", &body) {
@@ -539,8 +538,8 @@ pub(crate) async fn convert_draft_to_document<D: HostedSessions>(
 
 /// The person lets an item he closed wait again. 200 with the row; 409 where no closed item has the id;
 /// 422 where it would not wait again.
-pub(crate) async fn reopen_waiting<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn reopen_waiting(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let reopen: ipc::ReopenWaiting = match ipc::decode_body("a reopening of what a job waited on", &body) {
@@ -555,8 +554,8 @@ pub(crate) async fn reopen_waiting<D: HostedSessions>(
 
 /// The person says a question Fleet read from a reply is one. 200 with the row; 409 where nothing holds
 /// the item, and where it was not read from a reply.
-pub(crate) async fn confirm_waiting<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn confirm_waiting(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let confirm: ipc::ConfirmWaiting = match ipc::decode_body("a confirmation of what a job waits on", &body) {
@@ -570,7 +569,7 @@ pub(crate) async fn confirm_waiting<D: HostedSessions>(
 }
 
 /// The person says a follow-up is one. 200 with the row; 409 where nothing open holds it.
-pub(crate) async fn confirm_later<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn confirm_later(State(served): State<Served>, body: Bytes) -> Response {
     let confirm: ipc::ConfirmLater = match ipc::decode("a confirmation of a follow-up", &body) {
         Ok(confirm) => confirm,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -582,7 +581,7 @@ pub(crate) async fn confirm_later<D: HostedSessions>(State(served): State<Served
 }
 
 /// The newest reading of the plan's windows.
-pub(crate) async fn get_plan_usage<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_plan_usage(State(served): State<Served>) -> Response {
     match served.daemon().get_plan_usage().await {
         Ok(usage) => answer(StatusCode::OK, &usage, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -590,7 +589,7 @@ pub(crate) async fn get_plan_usage<D: HostedSessions>(State(served): State<Serve
 }
 
 /// Where the default model's step down stands.
-pub(crate) async fn get_model_downshift<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_model_downshift(State(served): State<Served>) -> Response {
     match served.daemon().get_model_downshift().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -598,7 +597,7 @@ pub(crate) async fn get_model_downshift<D: HostedSessions>(State(served): State<
 }
 
 /// The owner takes the lower default. 200 with the state; 409 where nothing is offered.
-pub(crate) async fn accept_downshift<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn accept_downshift(State(served): State<Served>) -> Response {
     match served.daemon().accept_downshift().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -606,7 +605,7 @@ pub(crate) async fn accept_downshift<D: HostedSessions>(State(served): State<Ser
 }
 
 /// The owner puts the default back. 200 with the state; 409 unless shifted or reset.
-pub(crate) async fn restore_downshift<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn restore_downshift(State(served): State<Served>) -> Response {
     match served.daemon().restore_downshift().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -614,7 +613,7 @@ pub(crate) async fn restore_downshift<D: HostedSessions>(State(served): State<Se
 }
 
 /// The owner keeps the lower default after the reset. 200 with the state; 409 unless reset.
-pub(crate) async fn keep_downshift<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn keep_downshift(State(served): State<Served>) -> Response {
     match served.daemon().keep_downshift().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -622,7 +621,7 @@ pub(crate) async fn keep_downshift<D: HostedSessions>(State(served): State<Serve
 }
 
 /// The owner sets the default by hand. 200 with the state; 409 unless offered.
-pub(crate) async fn settle_downshift<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn settle_downshift(State(served): State<Served>) -> Response {
     match served.daemon().settle_downshift().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -630,7 +629,7 @@ pub(crate) async fn settle_downshift<D: HostedSessions>(State(served): State<Ser
 }
 
 /// Whether the agents' account is signed out, and whether Fleet is signing it in.
-pub(crate) async fn get_agent_sign_in<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_agent_sign_in(State(served): State<Served>) -> Response {
     match served.daemon().get_agent_sign_in().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -638,15 +637,15 @@ pub(crate) async fn get_agent_sign_in<D: HostedSessions>(State(served): State<Se
 }
 
 /// Fleet runs the agents' sign-in. 200 with the state, `signing_in` set.
-pub(crate) async fn start_agent_sign_in<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn start_agent_sign_in(State(served): State<Served>) -> Response {
     match served.shared().start_agent_sign_in().await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn tune_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn tune_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let tuned: ipc::TuneSession = match ipc::decode_body("a job's tuning", &body) {
@@ -659,8 +658,8 @@ pub(crate) async fn tune_session<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn run_session_command<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn run_session_command(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let run: ipc::RunSessionCommand = match ipc::decode_body("a job's command", &body) {
@@ -673,8 +672,8 @@ pub(crate) async fn run_session_command<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn close_session<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn close_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let closed: ipc::CloseSession = match ipc::decode_body("a job to close", &body) {
@@ -692,8 +691,8 @@ pub(crate) async fn close_session<D: HostedSessions + OtherMacs>(
 
 /// A Session moved to another repository. 200 with the new Session; 404 for an unknown Session or
 /// repository, 409 for its own repository or a terminal Session still listening.
-pub(crate) async fn move_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn move_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let moved: ipc::MoveSession = match ipc::decode_body("a job to move", &body) {
@@ -706,8 +705,8 @@ pub(crate) async fn move_session<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn stop_session<D: HostedSessions + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let stopped: ipc::StopSession = match ipc::decode_body("a job to stop", &body) {
@@ -723,8 +722,8 @@ pub(crate) async fn stop_session<D: HostedSessions + OtherMacs>(
     }
 }
 
-pub(crate) async fn retry_handoff<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn retry_handoff(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::RetryHandoff = match ipc::decode_body("a hand off to retry", &body) {
@@ -738,8 +737,8 @@ pub(crate) async fn retry_handoff<D: HostedSessions>(
 }
 
 /// A Job came on screen, or left it. 200 with the Job; 404 for one Fleet does not know.
-pub(crate) async fn view_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn view_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::ViewSession = match ipc::decode_body("a job on screen or off it", &body) {
@@ -753,7 +752,7 @@ pub(crate) async fn view_session<D: HostedSessions>(
 }
 
 /// Every call standing on the person.
-pub(crate) async fn get_calls<D: HostedSessions>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_calls(State(served): State<Served>) -> Response {
     match served.daemon().get_calls().await {
         Ok(calls) => answer(StatusCode::OK, &calls, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -761,8 +760,8 @@ pub(crate) async fn get_calls<D: HostedSessions>(State(served): State<Served<D>>
 }
 
 /// A main or pull request call he opened. 200 with the calls as they stand.
-pub(crate) async fn open_call<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn open_call(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::OpenStandingCall = match ipc::decode_body("a call opened", &body) {
@@ -775,8 +774,8 @@ pub(crate) async fn open_call<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn pause_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn pause_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::PauseSession = match ipc::decode_body("a job to pause", &body) {
@@ -789,8 +788,8 @@ pub(crate) async fn pause_session<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn snooze_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn snooze_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::SnoozeSession = match ipc::decode_body("a job to snooze", &body) {
@@ -803,8 +802,8 @@ pub(crate) async fn snooze_session<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn prioritise_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn prioritise_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::PrioritiseSession = match ipc::decode_body("a job to prioritise", &body) {
@@ -817,8 +816,8 @@ pub(crate) async fn prioritise_session<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn set_session_auto_land<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_session_auto_land(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::SetSessionAutoLand = match ipc::decode_body("an Auto land setting", &body) {
@@ -833,8 +832,8 @@ pub(crate) async fn set_session_auto_land<D: HostedSessions>(
 
 /// Jobs moved into a project, or out of any. 200 with the Jobs; 404 for a Job Fleet does not host or a
 /// project he has none of, 422 for no Job, a Job with no repository or a project whose file did not read.
-pub(crate) async fn set_session_project<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_session_project(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::SetSessionProject = match ipc::decode_body("a project for jobs", &body) {
@@ -847,8 +846,8 @@ pub(crate) async fn set_session_project<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn get_session_mcp<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_mcp(
+    State(served): State<Served>,
     Query(which): Query<Which>,
 ) -> Response {
     match served
@@ -861,8 +860,8 @@ pub(crate) async fn get_session_mcp<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn get_session_quick<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_quick(
+    State(served): State<Served>,
     Query(which): Query<Which>,
 ) -> Response {
     match served
@@ -875,8 +874,8 @@ pub(crate) async fn get_session_quick<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn get_job_artifacts<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_job_artifacts(
+    State(served): State<Served>,
     Query(which): Query<Which>,
 ) -> Response {
     match served
@@ -891,7 +890,7 @@ pub(crate) async fn get_job_artifacts<D: HostedSessions>(
 
 /// The Mac that holds the Job an artifact act names, where the act is the person's: **an agent's call through the door
 /// is never passed on**, so a Job cannot fold away or open an artifact on another Mac as him.
-pub(crate) async fn held_artifact_mac<D: OtherMacs>(served: &Served<D>, job: Option<&ipc::SessionId>) -> Option<String> {
+pub(crate) async fn held_artifact_mac(served: &Served, job: Option<&ipc::SessionId>) -> Option<String> {
     if crate::acting::asking().is_some() {
         return None;
     }
@@ -901,7 +900,7 @@ pub(crate) async fn held_artifact_mac<D: OtherMacs>(served: &Served<D>, job: Opt
 /// The agent or the person archives a stale artifact. 200 with the artifact; 422 for an id the Job does not hold, one
 /// archived already, or a call that places no Job. **Who pressed it is read off the door it came through**: a person's
 /// own press is his, and every other caller is the agent.
-pub(crate) async fn archive_artifact<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn archive_artifact(State(served): State<Served>, body: Bytes) -> Response {
     let archive: ipc::ArtifactRef = match ipc::decode_body("an artifact to archive", &body) {
         Ok(archive) => archive,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -922,7 +921,7 @@ pub(crate) async fn archive_artifact<D: HostedSessions + OtherMacs>(State(served
 
 /// An archived artifact is brought back. 200 with the artifact; 422 for an id the Job does not hold, one not archived, or a
 /// call that places no Job.
-pub(crate) async fn restore_artifact<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn restore_artifact(State(served): State<Served>, body: Bytes) -> Response {
     let restore: ipc::ArtifactRef = match ipc::decode_body("an artifact to restore", &body) {
         Ok(restore) => restore,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -938,7 +937,7 @@ pub(crate) async fn restore_artifact<D: HostedSessions + OtherMacs>(State(served
 
 /// His Edit of a page's or a draft's words. 200 with the artifact; 409 for a revision not the newest; 422 for a sketch,
 /// an edit that is not words alone, or an artifact archived, settled or not held.
-pub(crate) async fn save_artifact_edit<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_artifact_edit(State(served): State<Served>, body: Bytes) -> Response {
     let edit: ipc::SaveArtifactEdit = match ipc::decode_body("an edit to save", &body) {
         Ok(edit) => edit,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -951,7 +950,7 @@ pub(crate) async fn save_artifact_edit<D: HostedSessions>(State(served): State<S
 
 /// His press of a page's action. 200 with the press; 422 for an action the revision does not hold, an act off the
 /// list, an ask no longer open, or a page archived or not held.
-pub(crate) async fn press_page_action<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn press_page_action(State(served): State<Served>, body: Bytes) -> Response {
     let press: ipc::PressPageAction = match ipc::decode_body("a press of a page's action", &body) {
         Ok(press) => press,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -967,7 +966,7 @@ pub(crate) async fn press_page_action<D: HostedSessions + OtherMacs>(State(serve
 
 /// His vote on a page's vote. 200 with the cast; 422 for a vote the revision does not hold, a result of another
 /// form, a take or part the vote does not hold, or a page archived or not held.
-pub(crate) async fn cast_page_vote<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn cast_page_vote(State(served): State<Served>, body: Bytes) -> Response {
     let cast: ipc::CastPageVote = match ipc::decode_body("a vote on a page", &body) {
         Ok(cast) => cast,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -983,8 +982,8 @@ pub(crate) async fn cast_page_vote<D: HostedSessions + OtherMacs>(State(served):
 
 /// The Job puts a part on the artifact that asks him. 200 with the row, or a [`Receipt`] through the agent's door; 422 for a
 /// part that breaks a rule, naming each, or a call that places no session. **The session is placed by the connection.**
-pub(crate) async fn add_part<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_part(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1001,8 +1000,8 @@ pub(crate) async fn add_part<D: HostedSessions>(
 
 /// The Job shows a scene it wrote. 200 with the row, or a [`Receipt`] through the agent's door; 422 for a call that breaks a
 /// rule or names a file Fleet cannot read, or one that places no session. **The session is placed by the connection.**
-pub(crate) async fn show_prototype<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn show_prototype(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1019,7 +1018,7 @@ pub(crate) async fn show_prototype<D: HostedSessions>(
 
 /// He answers one asking part of an artifact. 200 with the artifact; 409 for a part put again since he read it; 422 for a part
 /// not open to an answer, a way it does not take, or a send back with no note.
-pub(crate) async fn answer_part<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn answer_part(State(served): State<Served>, body: Bytes) -> Response {
     let said: ipc::AnswerPart = match ipc::decode_body("an answer to a part", &body) {
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1035,8 +1034,8 @@ pub(crate) async fn answer_part<D: HostedSessions + OtherMacs>(State(served): St
 
 /// One kept revision of a page as the Job wrote it. 200 with the HTML as `text/html`; 422 for an artifact the Job does not
 /// hold as a page or a revision never kept.
-pub(crate) async fn get_artifact_page_source<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_artifact_page_source(
+    State(served): State<Served>,
     Query(which): Query<WhichPage>,
 ) -> Response {
     let asked = served.daemon().get_artifact_page_source(ipc::SessionId::carried(which.session_id), which.artifact, which.revision).await;
@@ -1053,7 +1052,7 @@ pub(crate) async fn get_artifact_page_source<D: HostedSessions>(
 
 /// He opened a revision of an artifact. 200 with the newest he has opened, an older revision included; 422 for a
 /// revision never kept or an artifact not held.
-pub(crate) async fn mark_artifact_seen<D: HostedSessions + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn mark_artifact_seen(State(served): State<Served>, body: Bytes) -> Response {
     let mark: ipc::MarkArtifactSeen = match ipc::decode_body("an artifact he opened", &body) {
         Ok(mark) => mark,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1080,8 +1079,8 @@ pub(crate) struct WhichPage {
 
 /// One kept revision of a page, sealed. 200 with the page as `text/html`, its policy sent again as the header, as
 /// `get_session_file` answers its bytes; 422 for an artifact the Job does not hold as a page or a revision never kept.
-pub(crate) async fn get_artifact_page<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_artifact_page(
+    State(served): State<Served>,
     Query(which): Query<WhichPage>,
 ) -> Response {
     let id = ipc::SessionId::carried(which.session_id);
@@ -1117,8 +1116,8 @@ pub(crate) struct WhichPrototype {
 }
 
 /// Whether a prototype part's revision is drawn, which the first ask starts.
-pub(crate) async fn get_prototype_pictures<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_prototype_pictures(
+    State(served): State<Served>,
     Query(which): Query<WhichPrototype>,
 ) -> Response {
     let id = ipc::SessionId::carried(which.session_id);
@@ -1129,8 +1128,8 @@ pub(crate) async fn get_prototype_pictures<D: HostedSessions>(
 }
 
 /// One state of a drawn prototype part, as a PNG.
-pub(crate) async fn get_prototype_picture<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_prototype_picture(
+    State(served): State<Served>,
     Query(which): Query<WhichPrototype>,
 ) -> Response {
     let id = ipc::SessionId::carried(which.session_id);
@@ -1141,8 +1140,8 @@ pub(crate) async fn get_prototype_picture<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn act_on_session_mcp<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn act_on_session_mcp(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::ActOnSessionMcp = match ipc::decode_body("an act on a job's MCP server", &body) {
@@ -1155,8 +1154,8 @@ pub(crate) async fn act_on_session_mcp<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn mend_session_tools<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn mend_session_tools(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::MendSessionTools = match ipc::decode_body("a job's tools to mend", &body) {
@@ -1169,8 +1168,8 @@ pub(crate) async fn mend_session_tools<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn start_again<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_again(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::StartAgain = match ipc::decode_body("a job to start again", &body) {
@@ -1183,8 +1182,8 @@ pub(crate) async fn start_again<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn resume_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn resume_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ipc::ResumeSession = match ipc::decode_body("a job to resume", &body) {
@@ -1199,8 +1198,8 @@ pub(crate) async fn resume_session<D: HostedSessions>(
 
 /// A Job's workflow set, by the person or by the Job itself. **Through the door the answer is a
 /// [`Receipt`]**, since the row is the agent's to keep for good.
-pub(crate) async fn set_session_workflow<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_session_workflow(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1216,8 +1215,8 @@ pub(crate) async fn set_session_workflow<D: HostedSessions>(
 }
 
 /// A Job's step skipped, by the person or by the Job itself.
-pub(crate) async fn skip_session_step<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn skip_session_step(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1233,8 +1232,8 @@ pub(crate) async fn skip_session_step<D: HostedSessions>(
 }
 
 /// A Job moved straight to a step to come, by the person. Not on the door, so the answer is the row.
-pub(crate) async fn jump_session_step<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn jump_session_step(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let jump: ipc::JumpSessionStep = match ipc::decode_body("a step to jump to", &body) {
@@ -1259,7 +1258,7 @@ pub(crate) struct AffectedOf {
 }
 
 /// The live Jobs a publish of one workflow in one place would pin, or has pinned.
-pub(crate) async fn get_affected_jobs<D: HostedSessions>(State(served): State<Served<D>>, Query(asked): Query<AffectedOf>) -> Response {
+pub(crate) async fn get_affected_jobs(State(served): State<Served>, Query(asked): Query<AffectedOf>) -> Response {
     match served
         .shared()
         .get_affected_jobs(ipc::WorkflowId::carried(asked.workflow_id), asked.source, asked.project, asked.manifest_id.map(ipc::ManifestId::carried))
@@ -1271,8 +1270,8 @@ pub(crate) async fn get_affected_jobs<D: HostedSessions>(State(served): State<Se
 }
 
 /// Jobs moved to the published workflow, by the person. **200 whatever each Job's result is**: a Job that cannot move says so in its own.
-pub(crate) async fn migrate_jobs<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn migrate_jobs(
+    State(served): State<Served>,
     Query(scope): Query<crate::scoped::InManifest>,
     body: Bytes,
 ) -> Response {
@@ -1288,8 +1287,8 @@ pub(crate) async fn migrate_jobs<D: HostedSessions>(
 
 /// A step added, moved, reworded or dropped in a Job's own copy of its workflow. 200 with the `JobCopy`,
 /// or a [`Receipt`] through the door.
-pub(crate) async fn change_session_steps<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn change_session_steps(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1306,8 +1305,8 @@ pub(crate) async fn change_session_steps<D: HostedSessions>(
 
 /// A lifecycle or a rule put in a Job's own copy, or taken out of it. 200 with the `JobCopy`, or a
 /// [`Receipt`] through the door.
-pub(crate) async fn change_job_copy<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn change_job_copy(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1331,7 +1330,7 @@ pub(crate) struct ForJobCopy {
 
 /// What a Job holds of its workflow, lifecycles and rules. **The Job is placed by the connection**, as a
 /// watch's is.
-pub(crate) async fn get_job_copy<D: HostedSessions>(State(served): State<Served<D>>, Query(asked): Query<ForJobCopy>) -> Response {
+pub(crate) async fn get_job_copy(State(served): State<Served>, Query(asked): Query<ForJobCopy>) -> Response {
     let named = asked.session_id.filter(|id| !id.trim().is_empty()).map(|id| ipc::SessionId::carried(id.trim()));
     match served.shared().get_job_copy(named).await {
         Ok(copy) => answer(StatusCode::OK, &copy, served.run_id()),
@@ -1340,7 +1339,7 @@ pub(crate) async fn get_job_copy<D: HostedSessions>(State(served): State<Served<
 }
 
 /// A Job's own For you. **The Job is placed by the connection**, else `?session_id=`.
-pub(crate) async fn get_for_you<D: HostedSessions>(State(served): State<Served<D>>, Query(asked): Query<ForJobCopy>) -> Response {
+pub(crate) async fn get_for_you(State(served): State<Served>, Query(asked): Query<ForJobCopy>) -> Response {
     let named = asked.session_id.filter(|id| !id.trim().is_empty()).map(|id| ipc::SessionId::carried(id.trim()));
     match served.shared().get_for_you(named).await {
         Ok(view) => answer(StatusCode::OK, &view, served.run_id()),
@@ -1349,7 +1348,7 @@ pub(crate) async fn get_for_you<D: HostedSessions>(State(served): State<Served<D
 }
 
 /// A row off a Job's For you, for good. 200 with the view after it.
-pub(crate) async fn withdraw_for_you<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn withdraw_for_you(State(served): State<Served>, body: Bytes) -> Response {
     let withdraw: ipc::WithdrawForYou = match ipc::decode_body("a For you row to withdraw", &body) {
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1362,8 +1361,8 @@ pub(crate) async fn withdraw_for_you<D: HostedSessions>(State(served): State<Ser
 
 /// The order of a Job's open asks, each with why. 200 with the row, or a [`Receipt`] of the order through the door;
 /// 422 naming ids that are not open asks.
-pub(crate) async fn order_waiting<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn order_waiting(
+    State(served): State<Served>,
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
@@ -1379,7 +1378,7 @@ pub(crate) async fn order_waiting<D: HostedSessions>(
 }
 
 /// The order of a Job's For you rows. 200 with the view after it; 422 naming ids that are not rows.
-pub(crate) async fn order_for_you<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn order_for_you(State(served): State<Served>, body: Bytes) -> Response {
     let order: ipc::OrderForYou = match ipc::decode_body("an order of For you rows", &body) {
         Ok(order) => order,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1391,7 +1390,7 @@ pub(crate) async fn order_for_you<D: HostedSessions>(State(served): State<Served
 }
 
 /// The line under one For you row. 200 with the view after it; 422 for an id that is not a row.
-pub(crate) async fn line_for_you<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn line_for_you(State(served): State<Served>, body: Bytes) -> Response {
     let line: ipc::LineForYou = match ipc::decode_body("a line for a For you row", &body) {
         Ok(line) => line,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1403,7 +1402,7 @@ pub(crate) async fn line_for_you<D: HostedSessions>(State(served): State<Served<
 }
 
 /// A row added to a Job's For you. 200 with its id.
-pub(crate) async fn add_for_you<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn add_for_you(State(served): State<Served>, body: Bytes) -> Response {
     let add: ipc::AddForYou = match ipc::decode_body("a For you row to add", &body) {
         Ok(add) => add,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1416,7 +1415,7 @@ pub(crate) async fn add_for_you<D: HostedSessions>(State(served): State<Served<D
 
 /// The owner presses Keep for every Job: the Job's workflow proposed as a change. 200 with the
 /// `WorkflowChange` kept.
-pub(crate) async fn keep_job_workflow<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn keep_job_workflow(State(served): State<Served>, body: Bytes) -> Response {
     let keep: ipc::KeepJobWorkflow = match ipc::decode_body("a job's workflow to keep", &body) {
         Ok(keep) => keep,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1429,7 +1428,7 @@ pub(crate) async fn keep_job_workflow<D: HostedSessions>(State(served): State<Se
 
 /// The owner presses Keep on a rule or a lifecycle the Job changed: it is proposed as a file in Kit. 200 with
 /// the `JobPieceProposed` kept.
-pub(crate) async fn keep_job_piece<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn keep_job_piece(State(served): State<Served>, body: Bytes) -> Response {
     let keep: ipc::KeepJobPiece = match ipc::decode_body("a job's piece to keep", &body) {
         Ok(keep) => keep,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -1440,8 +1439,8 @@ pub(crate) async fn keep_job_piece<D: HostedSessions>(State(served): State<Serve
     }
 }
 
-pub(crate) async fn begin_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn begin_session(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let begin: ipc::BeginSession = match ipc::decode_body("a job to begin", &body) {
@@ -1456,8 +1455,8 @@ pub(crate) async fn begin_session<D: HostedSessions>(
 
 /// What a Session held, given back or handed over. 200 with what moved and what stayed; 422 for a
 /// Session Fleet has no row for, 409 for a target that cannot take them.
-pub(crate) async fn release_session_holds<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn release_session_holds(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let release: ipc::ReleaseSessionHolds = match ipc::decode_body("a job's holds to release", &body) {
@@ -1485,8 +1484,8 @@ pub(crate) struct WhichSession {
     before: Option<String>,
 }
 
-pub(crate) async fn get_session<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session(
+    State(served): State<Served>,
     Query(which): Query<WhichSession>,
 ) -> Response {
     let id = ipc::SessionId::carried(which.session_id);
@@ -1509,8 +1508,8 @@ pub(crate) struct WhichThread {
     upto: Option<String>,
 }
 
-pub(crate) async fn get_job_thread<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_job_thread(
+    State(served): State<Served>,
     Query(which): Query<WhichThread>,
 ) -> Response {
     let read = ipc::JobThreadRead {
@@ -1532,8 +1531,8 @@ pub(crate) struct WhichSubagent {
     subagent_id: String,
 }
 
-pub(crate) async fn get_session_subagent<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_subagent(
+    State(served): State<Served>,
     Query(which): Query<WhichSubagent>,
 ) -> Response {
     match served
@@ -1553,8 +1552,8 @@ pub(crate) struct WhichRepositoryFile {
     path: String,
 }
 
-pub(crate) async fn get_repository_file<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_repository_file(
+    State(served): State<Served>,
     Query(which): Query<WhichRepositoryFile>,
 ) -> Response {
     match served
@@ -1567,8 +1566,8 @@ pub(crate) async fn get_repository_file<D: HostedSessions>(
     }
 }
 
-pub(crate) async fn get_session_branch_patch<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_branch_patch(
+    State(served): State<Served>,
     Query(which): Query<Which>,
 ) -> Response {
     match served.daemon().get_session_branch_patch(ipc::SessionId::carried(which.session_id)).await {
@@ -1585,8 +1584,8 @@ pub(crate) struct WhichFile {
 }
 
 /// The bytes, with the type they were sent as.
-pub(crate) async fn get_session_file<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_file(
+    State(served): State<Served>,
     Query(which): Query<WhichFile>,
 ) -> Response {
     match served
@@ -1605,8 +1604,8 @@ pub(crate) async fn get_session_file<D: HostedSessions>(
 }
 
 /// The terminal session's mod, asking what a person sent it.
-pub(crate) async fn take_held_messages<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn take_held_messages(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let ask: ipc::TakeHeld = match ipc::decode_body("a terminal job's ask for held messages", &body)
@@ -1622,8 +1621,8 @@ pub(crate) async fn take_held_messages<D: HostedSessions>(
 
 /// The terminal session's mod, putting a question to Bridge. Held open until
 /// it is answered, so it ends when the person does.
-pub(crate) async fn ask_from_terminal<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ask_from_terminal(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let ask: ipc::TerminalAsk = match ipc::decode_body("a terminal job's question", &body) {
@@ -1638,8 +1637,8 @@ pub(crate) async fn ask_from_terminal<D: HostedSessions>(
 
 /// The hook a hosted session runs before a tool. **Always 200**: a refusal is
 /// the answer's own `deny`, in the shape the harness reads.
-pub(crate) async fn gate_session_call<D: HostedSessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn gate_session_call(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let gate: ipc::SessionGate = match ipc::decode_body("a job's tool gate", &body) {

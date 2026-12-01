@@ -7,7 +7,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::Sessions;
 use crate::served::Served;
 
 /// `?path=` to search from, and `?session_id=` read only where the connection places no Job.
@@ -19,8 +18,8 @@ pub(crate) struct WhichStyles {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_style_sources<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_style_sources(
+    State(served): State<Served>,
     Query(which): Query<WhichStyles>,
 ) -> Response {
     let named = which
@@ -48,8 +47,8 @@ pub(crate) struct WhichCatalogue {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_design_catalogue<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_design_catalogue(
+    State(served): State<Served>,
     Query(which): Query<WhichCatalogue>,
 ) -> Response {
     let given = |one: Option<String>| one.map(|one| one.trim().to_string()).filter(|one| !one.is_empty());
@@ -71,8 +70,8 @@ pub(crate) struct WhichKept {
     hash: String,
 }
 
-pub(crate) async fn get_kept_styles<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_kept_styles(
+    State(served): State<Served>,
     Query(which): Query<WhichKept>,
 ) -> Response {
     match served.daemon().get_kept_styles(which.hash).await {

@@ -10,10 +10,9 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Graphs;
 use crate::served::Served;
 
-pub(crate) async fn show_graph<D: Graphs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn show_graph(State(served): State<Served>, body: Bytes) -> Response {
     let show: ipc::ShowGraph = match ipc::decode_body("a graph to show", &body) {
         Ok(show) => show,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -24,7 +23,7 @@ pub(crate) async fn show_graph<D: Graphs>(State(served): State<Served<D>>, body:
     }
 }
 
-pub(crate) async fn graph_points<D: Graphs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn graph_points(State(served): State<Served>, body: Bytes) -> Response {
     let points: ipc::GraphPoints = match ipc::decode_body("rows for a feed", &body) {
         Ok(points) => points,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -35,7 +34,7 @@ pub(crate) async fn graph_points<D: Graphs>(State(served): State<Served<D>>, bod
     }
 }
 
-pub(crate) async fn withdraw_graph<D: Graphs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn withdraw_graph(State(served): State<Served>, body: Bytes) -> Response {
     let withdraw: ipc::WithdrawGraph = match ipc::decode_body("a graph to withdraw", &body) {
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -53,7 +52,7 @@ pub(crate) struct ForGraphs {
     session_id: Option<String>,
 }
 
-pub(crate) async fn list_graphs<D: Graphs>(State(served): State<Served<D>>, Query(asked): Query<ForGraphs>) -> Response {
+pub(crate) async fn list_graphs(State(served): State<Served>, Query(asked): Query<ForGraphs>) -> Response {
     let named = asked.session_id.filter(|id| !id.trim().is_empty()).map(|id| ipc::SessionId::carried(id.trim()));
     match served.daemon().list_graphs(crate::acting::asking(), named).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),

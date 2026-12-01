@@ -8,7 +8,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Teaching;
 use crate::served::Served;
 
 /// `?repository=&session_id=` on `list_word_rules`.
@@ -21,7 +20,7 @@ pub(crate) struct Listing {
 }
 
 /// Read what a person pressed Teach on into a proposal. Nothing is kept.
-pub(crate) async fn read_teaching<D: Teaching>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn read_teaching(State(served): State<Served>, body: Bytes) -> Response {
     let teach: ipc::ReadTeaching = match ipc::decode_body("something to teach", &body) {
         Ok(teach) => teach,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -33,7 +32,7 @@ pub(crate) async fn read_teaching<D: Teaching>(State(served): State<Served<D>>, 
 }
 
 /// Keep a teaching: the Logbook entry for its note and the mods it changes, and tell a live Session.
-pub(crate) async fn save_teaching<D: Teaching>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_teaching(State(served): State<Served>, body: Bytes) -> Response {
     let save: ipc::SaveTeaching = match ipc::decode_body("a teaching to keep", &body) {
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -45,7 +44,7 @@ pub(crate) async fn save_teaching<D: Teaching>(State(served): State<Served<D>>, 
 }
 
 /// The patterns that have an address for a repository.
-pub(crate) async fn list_word_rules<D: Teaching>(State(served): State<Served<D>>, Query(listing): Query<Listing>) -> Response {
+pub(crate) async fn list_word_rules(State(served): State<Served>, Query(listing): Query<Listing>) -> Response {
     match served.shared().list_word_rules(listing.repository, listing.session_id).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),

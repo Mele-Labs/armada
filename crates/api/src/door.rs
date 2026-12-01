@@ -24,7 +24,7 @@ use ipc::door::{self, Answer, Answered, Asked, Reachable, Shape};
 use ipc::ManifestId;
 use tower::ServiceExt;
 
-use crate::daemon::{offerable, Admitting, Queries};
+use crate::daemon::offerable;
 use crate::placed::Placed;
 use crate::routes::SERVED;
 use crate::scoped::InManifest;
@@ -359,16 +359,16 @@ impl Scoped {
 /// is merged into — a router holding itself is not a value that exists. It is
 /// the same table built twice, which costs a clone of a route list at start
 /// and nothing afterwards.
-pub struct Doorway<D> {
-    served: Served<D>,
+pub struct Doorway {
+    served: Served,
     surface: Router,
 }
 
 /// Cloned per request like every other state on this listener. **Written out
 /// rather than derived**, because `#[derive(Clone)]` would demand `D: Clone`
 /// and the daemon is held by `Arc` precisely so it is not.
-impl<D> Clone for Doorway<D> {
-    fn clone(&self) -> Doorway<D> {
+impl Clone for Doorway {
+    fn clone(&self) -> Doorway {
         Doorway {
             served: self.served.clone(),
             surface: self.surface.clone(),
@@ -376,11 +376,11 @@ impl<D> Clone for Doorway<D> {
     }
 }
 
-pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Router {
+pub fn mounted(served: Served, surface: Router) -> Router {
     Router::new()
         .route(
             DOOR_PATH,
-            post(called::<D>).get(no_stream).delete(no_stream),
+            post(called).get(no_stream).delete(no_stream),
         )
         .layer(axum::extract::DefaultBodyLimit::max(MOST_A_CALL_MAY_BE))
         .with_state(Doorway { served, surface })
@@ -390,8 +390,8 @@ pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Ro
 ///
 /// A notification is acknowledged with 202 and no body, for
 /// JSON-RPC forbids answering one.
-async fn called<D: Queries + Admitting>(
-    State(doorway): State<Doorway<D>>,
+async fn called(
+    State(doorway): State<Doorway>,
     request: axum::extract::Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
@@ -475,8 +475,8 @@ struct Relayed {
 /// **Only a hosted session is answered**, because what is offered is that
 /// session's own acts and nothing else here has any. Anyone else is told so at
 /// the handshake and listed nothing.
-async fn without_a_manifest<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn without_a_manifest(
+    doorway: &Doorway,
     body: &[u8],
     placed: &Placed,
     caller: crate::mcp::Caller,
@@ -531,8 +531,8 @@ async fn without_a_manifest<D: Queries + Admitting>(
 
 /// Why the Operator's call is refused before the surface sees it: its project switched the act off, it is open only
 /// while he has said so lately, or it names something outside its project. `None` for any other caller.
-async fn operator_held<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn operator_held(
+    doorway: &Doorway,
     placed: &Placed,
     call: &door::Call,
     caller: crate::mcp::Caller,
@@ -572,7 +572,7 @@ fn within(shapes: Vec<Shape>, placed: &Placed) -> Vec<Shape> {
         .collect()
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// The Manifest this session is answered inside.
     ///
     /// **Asked per call rather than held.** A session that outlived a
@@ -673,7 +673,7 @@ fn within_scope(call: &door::Call, scope: &Scope) -> Result<door::Call, String> 
     Ok(call.clone())
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// Why a call naming a server by id is not the session's to make:
     /// another repository owns it. `None` lets the route answer, a miss included.
     async fn elsewhere(&self, call: &door::Call, scope: &Scope) -> Option<String> {

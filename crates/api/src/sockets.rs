@@ -13,7 +13,6 @@ use axum::response::Response;
 use ipc::{Delivered, Missed, ProtocolId, Resync, StreamMessage};
 
 use crate::answers::refused;
-use crate::daemon::{OtherMacs, Queries};
 use crate::served::Served;
 use crate::stream::Next;
 
@@ -30,8 +29,8 @@ pub(crate) struct LandCheck {
 /// **Its own socket**, for the reasons at the top of this module. The daemon
 /// resolves the three names before the upgrade, so a Check with no log to read
 /// is a refusal read at the moment it was asked.
-pub(crate) async fn observe_land_check<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn observe_land_check(
+    State(served): State<Served>,
     axum::extract::Query(asked): axum::extract::Query<LandCheck>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
@@ -54,15 +53,15 @@ pub(crate) async fn observe_land_check<D: Queries>(
 ///
 /// **Asked as the phone, each event passes the share filter** (`crate::phone_share`), read here since the door
 /// is known only while the upgrade is answered.
-pub(crate) async fn events<D: Queries + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn events(
+    State(served): State<Served>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let phone = crate::acting::via().is_some_and(|via| via.as_wire() == crate::acting::PHONE);
     upgrade.on_upgrade(move |socket| watch(socket, served, phone))
 }
 
-async fn watch<D: Queries + OtherMacs>(mut socket: WebSocket, served: Served<D>, phone: bool) {
+async fn watch(mut socket: WebSocket, served: Served, phone: bool) {
     // Subscribe first, then snapshot. The other order drops whatever lands in
     // between; this order can only repeat, and a repeat is detectable.
     let mut subscription = served.events().subscribe();
@@ -92,7 +91,7 @@ async fn watch<D: Queries + OtherMacs>(mut socket: WebSocket, served: Served<D>,
 /// Where the stream is, and what this build speaks. `false` where the socket is
 /// gone, and the caller stops. Nothing is read from the daemon: the state a
 /// client holds is fetched by its own reads, and this tells it when to.
-pub(crate) async fn resync<D: Queries>(socket: &mut WebSocket, served: &Served<D>) -> bool {
+pub(crate) async fn resync(socket: &mut WebSocket, served: &Served) -> bool {
     let cursor = served.events().cursor();
     send(
         socket,

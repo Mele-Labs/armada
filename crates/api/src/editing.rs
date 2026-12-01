@@ -16,13 +16,12 @@ use axum::response::Response;
 use ipc::SaveManifestFile;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::scoped::InManifest;
 use crate::served::Served;
 
 /// `armada.yml` as it is on disk, whole and unparsed.
-pub(crate) async fn get_manifest_file<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_manifest_file(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served.daemon().get_manifest_file(scope.manifest()).await {
@@ -36,8 +35,8 @@ pub(crate) async fn get_manifest_file<D: Queries>(
 /// **200 and not 202.** The bytes are on disk when this answers; what is still
 /// to come is Fleet's own re-read, which is `manifest.reread` and not this
 /// route's to promise.
-pub(crate) async fn save_manifest_file<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_manifest_file(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {

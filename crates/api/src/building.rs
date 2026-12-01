@@ -12,11 +12,10 @@ use axum::response::Response;
 use ipc::{AnswerReadyToTry, ChangeFleetBuild, MarkBuildNoteLookedAt, PickFleetBuildJob, SendBuildNoteFeedback, SkipPreviewRefresh, UpdateMac};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, OtherMacs, Queries};
 use crate::served::Served;
 
 /// Which build Fleet runs on, and where it stands against `origin/main`.
-pub(crate) async fn get_fleet_build<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_fleet_build(State(served): State<Served>) -> Response {
     match served.daemon().get_fleet_build().await {
         Ok(report) => answer(StatusCode::OK, &report, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -24,7 +23,7 @@ pub(crate) async fn get_fleet_build<D: Queries>(State(served): State<Served<D>>)
 }
 
 /// The branches Jobs offered for the preview and the one Refresh row.
-pub(crate) async fn get_preview_offers<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_preview_offers(State(served): State<Served>) -> Response {
     match served.daemon().get_preview_offers().await {
         Ok(offers) => answer(StatusCode::OK, &offers, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -32,7 +31,7 @@ pub(crate) async fn get_preview_offers<D: Queries>(State(served): State<Served<D
 }
 
 /// Skip the Refresh row with this id until the set of ready offers changes.
-pub(crate) async fn skip_preview_refresh<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn skip_preview_refresh(State(served): State<Served>, body: Bytes) -> Response {
     let asked: SkipPreviewRefresh = match ipc::decode_body("a Refresh row to skip", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -44,7 +43,7 @@ pub(crate) async fn skip_preview_refresh<D: Commands>(State(served): State<Serve
 }
 
 /// The notes of the branches the running preview build holds.
-pub(crate) async fn get_build_notes<D: Queries>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_build_notes(State(served): State<Served>) -> Response {
     match served.daemon().get_build_notes().await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -52,7 +51,7 @@ pub(crate) async fn get_build_notes<D: Queries>(State(served): State<Served<D>>)
 }
 
 /// Mark the note of a (branch, tip) looked at, and answer the notes now.
-pub(crate) async fn mark_build_note_looked_at<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn mark_build_note_looked_at(State(served): State<Served>, body: Bytes) -> Response {
     let asked: MarkBuildNoteLookedAt = match ipc::decode_body("a note to mark looked at", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -64,7 +63,7 @@ pub(crate) async fn mark_build_note_looked_at<D: Commands>(State(served): State<
 }
 
 /// Send the owner's words on a note to its Job, or to a new one where it has ended.
-pub(crate) async fn send_build_note_feedback<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn send_build_note_feedback(State(served): State<Served>, body: Bytes) -> Response {
     let asked: SendBuildNoteFeedback = match ipc::decode_body("feedback on a note", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -78,7 +77,7 @@ pub(crate) async fn send_build_note_feedback<D: Commands>(State(served): State<S
 /// His answer on a Ready to try card in a Job's thread, and the card as it stands after. **A card of a Job another Mac
 /// holds is answered there**, where the build he runs here holds its branch at its tip. The route is his alone, so no
 /// Job's call reaches this.
-pub(crate) async fn answer_ready_to_try<D: Commands + OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn answer_ready_to_try(State(served): State<Served>, body: Bytes) -> Response {
     let asked: AnswerReadyToTry = match ipc::decode_body("an answer on a ready to try card", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -96,8 +95,8 @@ pub(crate) async fn answer_ready_to_try<D: Commands + OtherMacs>(State(served): 
 }
 
 /// Start a restart onto `main` or the preview, and answer that it has begun.
-pub(crate) async fn change_fleet_build<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn change_fleet_build(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: ChangeFleetBuild = match ipc::decode_body("build to change to", &body) {
@@ -111,7 +110,7 @@ pub(crate) async fn change_fleet_build<D: Commands>(
 }
 
 /// Move this Mac, another of his Macs, or both onto one build, keeping running Jobs, and answer that it has begun.
-pub(crate) async fn update_mac<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn update_mac(State(served): State<Served>, body: Bytes) -> Response {
     let asked: UpdateMac = match ipc::decode_body("a Mac to update", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -124,7 +123,7 @@ pub(crate) async fn update_mac<D: Commands>(State(served): State<Served<D>>, bod
 
 /// Start the undo of the last restart, and answer that it has begun. No body: the build reverted
 /// to is the one `builds/previous` names.
-pub(crate) async fn revert_fleet_build<D: Commands>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn revert_fleet_build(State(served): State<Served>) -> Response {
     match served.daemon().revert_fleet_build().await {
         Ok(reverting) => answer(StatusCode::ACCEPTED, &reverting, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -132,8 +131,8 @@ pub(crate) async fn revert_fleet_build<D: Commands>(State(served): State<Served<
 }
 
 /// Pick a Job's branch for the next snapshot, or take it out, and start building the snapshot.
-pub(crate) async fn pick_fleet_build_job<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn pick_fleet_build_job(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: PickFleetBuildJob = match ipc::decode_body("a branch to pick for the snapshot", &body) {
@@ -148,7 +147,7 @@ pub(crate) async fn pick_fleet_build_job<D: Commands>(
 
 /// Start the swap onto the kept snapshot, and answer that it has begun. No body: the build swapped
 /// onto is the one `snapshot` names.
-pub(crate) async fn swap_fleet_build<D: Commands>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn swap_fleet_build(State(served): State<Served>) -> Response {
     match served.daemon().swap_fleet_build().await {
         Ok(swapping) => answer(StatusCode::ACCEPTED, &swapping, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -156,7 +155,7 @@ pub(crate) async fn swap_fleet_build<D: Commands>(State(served): State<Served<D>
 }
 
 /// Keep the running build's tried Jobs, and answer the titles of the Jobs told to land them.
-pub(crate) async fn keep_fleet_build<D: Commands>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn keep_fleet_build(State(served): State<Served>) -> Response {
     match served.shared().keep_fleet_build().await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),

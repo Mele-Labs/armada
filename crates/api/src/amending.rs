@@ -14,7 +14,6 @@ use axum::response::Response;
 use ipc::EditManifest;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Commands;
 use crate::scoped::InManifest;
 use crate::served::Served;
 
@@ -22,8 +21,8 @@ use crate::served::Served;
 ///
 /// **200 and not 202**, for `save_manifest_file`'s reason: the bytes are on
 /// disk when this answers, and the text that comes back is what is there.
-pub(crate) async fn edit_manifest<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_manifest(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {

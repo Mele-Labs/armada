@@ -8,12 +8,18 @@ use std::sync::Arc;
 
 use ipc::RunId;
 
+use crate::daemon::{Daemon, DynDaemon};
 use crate::stream::Broadcaster;
 
 /// Everything a handler needs. Cloned per request, so nothing here may be
 /// expensive to clone.
-pub struct Served<D> {
-    daemon: Arc<D>,
+///
+/// **Not generic over the daemon**, so every handler compiles once, here: it holds the daemon as a
+/// [`DynDaemon`], and only the constructors name its type. That type's crate builds the forwarding
+/// and nothing else of the router.
+#[derive(Clone)]
+pub struct Served {
+    daemon: Arc<dyn DynDaemon>,
     /// **This process's** run id, minted at start and never Fleet's-by-
     /// assumption. Every error the transport raises carries it.
     run_id: RunId,
@@ -22,13 +28,13 @@ pub struct Served<D> {
     reconciling: Option<tokio::sync::watch::Receiver<bool>>,
 }
 
-impl<D> Served<D> {
+impl Served {
     /// The daemon this listener answers from, handed over.
     ///
     /// The transport is the only holder. For a caller that also has to *drive*
     /// the daemon — anything calling a turn on an interval — see
     /// [`Served::sharing`].
-    pub fn by(daemon: D, run_id: RunId, events: Broadcaster) -> Served<D> {
+    pub fn by<D: Daemon>(daemon: D, run_id: RunId, events: Broadcaster) -> Served {
         Served::sharing(Arc::new(daemon), run_id, events)
     }
 
@@ -40,10 +46,9 @@ impl<D> Served<D> {
     /// per request; this only stops that `Arc` being made where nobody else can
     /// reach it.
     ///
-    /// No `Daemon` implementation for `Arc<D>` is needed for this and none is
-    /// stated: the handlers reach the daemon through the state's own `Arc`, so
-    /// `D` stays the concrete daemon and one indirection stays one.
-    pub fn sharing(daemon: Arc<D>, run_id: RunId, events: Broadcaster) -> Served<D> {
+    /// No `Daemon` implementation for `Arc<dyn DynDaemon>` is needed for this and none is
+    /// stated: the `Arc` becomes the state's own, as a [`DynDaemon`].
+    pub fn sharing<D: Daemon>(daemon: Arc<D>, run_id: RunId, events: Broadcaster) -> Served {
         Served {
             daemon,
             run_id,
@@ -53,7 +58,7 @@ impl<D> Served<D> {
     }
 
     /// Commands wait until this reconciliation has finished. Reads do not.
-    pub fn reconciling(mut self, reconciliation: &crate::reconciling::Reconciliation) -> Served<D> {
+    pub fn reconciling(mut self, reconciliation: &crate::reconciling::Reconciliation) -> Served {
         self.reconciling = Some(reconciliation.watched());
         self
     }
@@ -68,15 +73,15 @@ impl<D> Served<D> {
     }
 
     /// The daemon, for a handler in another module of this crate.
-    pub(crate) fn daemon(&self) -> &D {
-        &self.daemon
+    pub(crate) fn daemon(&self) -> &dyn DynDaemon {
+        &*self.daemon
     }
 
     /// The daemon as the `Arc` this listener holds it by, for the commands that
     /// hand their work to a task of their own — `show_again`, `start_run`. A spawned task
     /// has to own what it runs on, and a borrow of the state does not outlive
     /// the request.
-    pub(crate) fn shared(&self) -> Arc<D> {
+    pub(crate) fn shared(&self) -> Arc<dyn DynDaemon> {
         Arc::clone(&self.daemon)
     }
 
@@ -84,16 +89,5 @@ impl<D> Served<D> {
     /// carries. Read by the handlers next door and by nothing outside.
     pub(crate) fn run_id(&self) -> &RunId {
         &self.run_id
-    }
-}
-
-impl<D> Clone for Served<D> {
-    fn clone(&self) -> Served<D> {
-        Served {
-            daemon: Arc::clone(&self.daemon),
-            run_id: self.run_id.clone(),
-            events: self.events.clone(),
-            reconciling: self.reconciling.clone(),
-        }
     }
 }

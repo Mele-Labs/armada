@@ -13,7 +13,7 @@ use ipc::{RequestBy, RequestRunStatus, Via, WireError};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Refusal, Requests, RunsAsked};
+use crate::daemon::{Refusal, RunsAsked};
 use crate::served::Served;
 
 fn sent_by() -> RequestBy {
@@ -23,8 +23,8 @@ fn sent_by() -> RequestBy {
     }
 }
 
-pub(crate) async fn send_request<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_request(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let send: ipc::SendRequest = match ipc::decode_body("a request to send", &body) {
@@ -41,8 +41,8 @@ pub(crate) async fn send_request<D: Requests>(
     }
 }
 
-pub(crate) async fn send_requests<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_requests(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let send: ipc::SendRequests = match ipc::decode_body("requests to send", &body) {
@@ -65,8 +65,8 @@ pub(crate) struct ForRequests {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_requests<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_requests(
+    State(served): State<Served>,
     Query(asked): Query<ForRequests>,
 ) -> Response {
     let named = asked
@@ -114,8 +114,8 @@ fn given(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string()).filter(|text| !text.is_empty())
 }
 
-pub(crate) async fn list_request_runs<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_request_runs(
+    State(served): State<Served>,
     Query(asked): Query<ForRuns>,
 ) -> Response {
     let run_id = served.run_id();
@@ -171,8 +171,8 @@ pub(crate) struct ForRun {
     id: Option<String>,
 }
 
-pub(crate) async fn get_request_run<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_request_run(
+    State(served): State<Served>,
     Query(asked): Query<ForRun>,
 ) -> Response {
     let Some(id) = given(asked.id) else {
@@ -189,8 +189,8 @@ pub(crate) async fn get_request_run<D: Requests>(
     }
 }
 
-pub(crate) async fn save_request_collection<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_collection(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let save: ipc::SaveRequestCollection = match ipc::decode_body("a collection to save", &body) {
@@ -203,8 +203,8 @@ pub(crate) async fn save_request_collection<D: Requests>(
     }
 }
 
-pub(crate) async fn save_request_environment<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_environment(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     // The decode error names a field and never quotes the body, so a secret's value stays out of it.
@@ -218,8 +218,8 @@ pub(crate) async fn save_request_environment<D: Requests>(
     }
 }
 
-pub(crate) async fn delete_request_environment<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn delete_request_environment(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let delete: ipc::DeleteRequestEnvironment = match ipc::decode_body("an environment to delete", &body) {
@@ -232,8 +232,8 @@ pub(crate) async fn delete_request_environment<D: Requests>(
     }
 }
 
-pub(crate) async fn save_request_to_collection<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_to_collection(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let save: ipc::SaveRequestToCollection = match ipc::decode_body("a request to save", &body) {

@@ -1,0 +1,22 @@
+[package]
+name = "api-twin"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# `#[twin]` on each of `api`'s daemon traits writes the object-safe twin the router holds
+# Fleet by, so every route compiles once, in `api`, and not again in each crate that names
+# `Fleet`. `docs/spikes/ci-test-compile.md`, *The router over a trait object*.
+
+[lib]
+proc-macro = true
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+syn = { version = "2", features = ["full", "visit-mut"] }
+quote = "1"
+proc-macro2 = "1"

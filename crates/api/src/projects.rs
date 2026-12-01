@@ -9,28 +9,28 @@ use axum::response::Response;
 use serde::de::DeserializeOwned;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Projects, Refusal};
+use crate::daemon::Refusal;
 use crate::scoped::InManifest;
 use crate::served::Served;
 
-fn answered<D: Projects>(served: &Served<D>, result: Result<ipc::Projects, Refusal>) -> Response {
+fn answered(served: &Served, result: Result<ipc::Projects, Refusal>) -> Response {
     match result {
         Ok(projects) => answer(StatusCode::OK, &projects, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-fn decoded<T: DeserializeOwned, D: Projects>(served: &Served<D>, what: &'static str, body: &Bytes) -> Result<T, Response> {
+fn decoded<T: DeserializeOwned>(served: &Served, what: &'static str, body: &Bytes) -> Result<T, Response> {
     ipc::decode_body(what, body).map_err(|why| undecodable(&why.to_string(), served.run_id()))
 }
 
-pub(crate) async fn list_projects<D: Projects>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn list_projects(State(served): State<Served>) -> Response {
     let result = served.daemon().list_projects().await;
     answered(&served, result)
 }
 
-pub(crate) async fn add_project<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_project(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let project = match decoded(&served, "a project to add", &body) {
@@ -41,8 +41,8 @@ pub(crate) async fn add_project<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn edit_project<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_project(
+    State(served): State<Served>,
     Path(project): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -54,8 +54,8 @@ pub(crate) async fn edit_project<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn list_holding_projects<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_holding_projects(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     let result = served.daemon().list_holding_projects(scope.manifest()).await;
@@ -71,7 +71,7 @@ pub(crate) struct ValuesFor {
     manifest_id: Option<String>,
 }
 
-pub(crate) async fn get_values<D: Projects>(State(served): State<Served<D>>, Query(asked): Query<ValuesFor>) -> Response {
+pub(crate) async fn get_values(State(served): State<Served>, Query(asked): Query<ValuesFor>) -> Response {
     let result = served.daemon().get_values(asked.project, asked.manifest_id.map(ipc::ManifestId::carried)).await;
     match result {
         Ok(values) => answer(StatusCode::OK, &values, served.run_id()),
@@ -86,8 +86,8 @@ pub(crate) struct Refresh {
     refresh: bool,
 }
 
-pub(crate) async fn list_project_issues<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_project_issues(
+    State(served): State<Served>,
     Path(project): Path<String>,
     Query(asked): Query<Refresh>,
 ) -> Response {
@@ -97,8 +97,8 @@ pub(crate) async fn list_project_issues<D: Projects>(
     }
 }
 
-pub(crate) async fn set_project_workflow<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn set_project_workflow(
+    State(served): State<Served>,
     Path(project): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -110,14 +110,14 @@ pub(crate) async fn set_project_workflow<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn get_project_board<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn get_project_board(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().get_project_board(project).await {
         Ok(board) => answer(StatusCode::OK, &board, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn save_project_board<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn save_project_board(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let save: ipc::SaveProjectBoard = match decoded(&served, "a project's board", &body) {
         Ok(save) => save,
         Err(response) => return response,
@@ -128,14 +128,14 @@ pub(crate) async fn save_project_board<D: Projects>(State(served): State<Served<
     }
 }
 
-pub(crate) async fn read_metrics<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn try_metric<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn try_metric(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let ask: ipc::TryMetric = match decoded(&served, "a metric recipe", &body) {
         Ok(ask) => ask,
         Err(response) => return response,
@@ -146,7 +146,7 @@ pub(crate) async fn try_metric<D: Projects>(State(served): State<Served<D>>, Pat
     }
 }
 
-pub(crate) async fn save_metric<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn save_metric(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let ask: ipc::TryMetric = match decoded(&served, "a metric recipe", &body) {
         Ok(ask) => ask,
         Err(response) => return response,
@@ -157,14 +157,14 @@ pub(crate) async fn save_metric<D: Projects>(State(served): State<Served<D>>, Pa
     }
 }
 
-pub(crate) async fn remove_metric<D: Projects>(State(served): State<Served<D>>, Path((project, id)): Path<(String, String)>) -> Response {
+pub(crate) async fn remove_metric(State(served): State<Served>, Path((project, id)): Path<(String, String)>) -> Response {
     match served.daemon().remove_metric(project, id).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn save_metric_token<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn save_metric_token(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let save: ipc::SaveMetricToken = match decoded(&served, "a metric token", &body) {
         Ok(save) => save,
         Err(response) => return response,
@@ -175,28 +175,28 @@ pub(crate) async fn save_metric_token<D: Projects>(State(served): State<Served<D
     }
 }
 
-pub(crate) async fn list_ranked_issues<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn list_ranked_issues(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().list_ranked_issues(project).await {
         Ok(ranked) => answer(StatusCode::OK, &ranked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_project_store<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn get_project_store(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().get_project_store(project).await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn get_project_claims<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>) -> Response {
+pub(crate) async fn get_project_claims(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.daemon().get_project_claims(project).await {
         Ok(claims) => answer(StatusCode::OK, &claims, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn set_project_store<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn set_project_store(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let set: ipc::SetProjectStore = match decoded(&served, "a project's store", &body) {
         Ok(set) => set,
         Err(response) => return response,
@@ -207,7 +207,7 @@ pub(crate) async fn set_project_store<D: Projects>(State(served): State<Served<D
     }
 }
 
-pub(crate) async fn deploy_project_store<D: Projects>(State(served): State<Served<D>>, Path(project): Path<String>, body: Bytes) -> Response {
+pub(crate) async fn deploy_project_store(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
     let deploy: ipc::DeployProjectStore = match decoded(&served, "a store's deploy", &body) {
         Ok(deploy) => deploy,
         Err(response) => return response,
@@ -218,7 +218,7 @@ pub(crate) async fn deploy_project_store<D: Projects>(State(served): State<Serve
     }
 }
 
-pub(crate) async fn save_kit_values<D: Projects>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn save_kit_values(State(served): State<Served>, body: Bytes) -> Response {
     let save = match decoded(&served, "Kit's values", &body) {
         Ok(save) => save,
         Err(response) => return response,
@@ -229,7 +229,7 @@ pub(crate) async fn save_kit_values<D: Projects>(State(served): State<Served<D>>
     }
 }
 
-pub(crate) async fn merge_projects<D: Projects>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn merge_projects(State(served): State<Served>, body: Bytes) -> Response {
     let merge = match decoded(&served, "two projects to merge", &body) {
         Ok(merge) => merge,
         Err(response) => return response,
@@ -238,16 +238,16 @@ pub(crate) async fn merge_projects<D: Projects>(State(served): State<Served<D>>,
     answered(&served, result)
 }
 
-pub(crate) async fn delete_project<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn delete_project(
+    State(served): State<Served>,
     Path(project): Path<String>,
 ) -> Response {
     let result = served.daemon().delete_project(project).await;
     answered(&served, result)
 }
 
-pub(crate) async fn add_project_task<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_project_task(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let task = match decoded(&served, "a project task", &body) {
@@ -258,8 +258,8 @@ pub(crate) async fn add_project_task<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn edit_project_task<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_project_task(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -271,8 +271,8 @@ pub(crate) async fn edit_project_task<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn link_project_issue<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn link_project_issue(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let link = match decoded(&served, "an issue to link", &body) {
@@ -283,16 +283,16 @@ pub(crate) async fn link_project_issue<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn remove_project_row<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_project_row(
+    State(served): State<Served>,
     Path(row): Path<String>,
 ) -> Response {
     let result = served.daemon().remove_project_row(row).await;
     answered(&served, result)
 }
 
-pub(crate) async fn move_project_row<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn move_project_row(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -304,8 +304,8 @@ pub(crate) async fn move_project_row<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn move_project_task_repository<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn move_project_task_repository(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -317,8 +317,8 @@ pub(crate) async fn move_project_task_repository<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn tick_project_task<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn tick_project_task(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -330,8 +330,8 @@ pub(crate) async fn tick_project_task<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn add_project_subtask<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_project_subtask(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -343,8 +343,8 @@ pub(crate) async fn add_project_subtask<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn link_task_issue<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn link_task_issue(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -356,8 +356,8 @@ pub(crate) async fn link_task_issue<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn unlink_task_issue<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn unlink_task_issue(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -369,8 +369,8 @@ pub(crate) async fn unlink_task_issue<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn link_task_job<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn link_task_job(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -382,16 +382,16 @@ pub(crate) async fn link_task_job<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn unlink_task_job<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn unlink_task_job(
+    State(served): State<Served>,
     Path(row): Path<String>,
 ) -> Response {
     let result = served.daemon().unlink_task_job(row).await;
     answered(&served, result)
 }
 
-pub(crate) async fn link_task_pull<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn link_task_pull(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -403,8 +403,8 @@ pub(crate) async fn link_task_pull<D: Projects>(
     answered(&served, result)
 }
 
-pub(crate) async fn unlink_task_pull<D: Projects>(
-    State(served): State<Served<D>>,
+pub(crate) async fn unlink_task_pull(
+    State(served): State<Served>,
     Path(row): Path<String>,
     body: Bytes,
 ) -> Response {

@@ -6,11 +6,10 @@ use axum::http::StatusCode;
 use axum::response::Response;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Commands;
 use crate::served::Served;
 
 /// Mute the notice for a Job, a repository or an hour, or lift the mute; answers with the body.
-pub(crate) async fn set_notice_mute<D: Commands>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn set_notice_mute(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::SetNoticeMute = match ipc::decode_body("a notice to mute", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

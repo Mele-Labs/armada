@@ -13,13 +13,12 @@ use axum::response::Response;
 use ipc::RemoveRepositoryAllowedCommand;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::scoped::InManifest;
 use crate::served::Served;
 
 /// Every rule a person always-allowed for this Manifest's repository.
-pub(crate) async fn get_repository_allowed_commands<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_repository_allowed_commands(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served
@@ -34,8 +33,8 @@ pub(crate) async fn get_repository_allowed_commands<D: Queries>(
 
 /// Take back a rule a person always-allowed for this Manifest's repository,
 /// and answer with what remains.
-pub(crate) async fn remove_repository_allowed_command<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_repository_allowed_command(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {

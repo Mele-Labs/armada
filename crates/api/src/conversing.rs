@@ -8,13 +8,12 @@ use axum::response::Response;
 use ipc::{AskingToRun, TellSession};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Conversations;
 use crate::scoped::InManifest;
 use crate::served::Served;
 
 /// A Job on your words passes words to a live Session. 200 with where they went; the send's own refusal otherwise.
-pub(crate) async fn tell_session<D: Conversations>(
-    State(served): State<Served<D>>,
+pub(crate) async fn tell_session(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -33,8 +32,8 @@ pub(crate) async fn tell_session<D: Conversations>(
 /// The one route on this surface that waits on a person. It is reached from the
 /// agent door and from nowhere else: the caller is the CLI's own permission
 /// prompt, not a model. `#1389`.
-pub(crate) async fn ask_the_person<D: Conversations>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ask_the_person(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {

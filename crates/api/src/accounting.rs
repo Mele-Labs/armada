@@ -19,11 +19,11 @@ use ipc::{SetRepositoryProfile, SignOut};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Accounts, Refusal};
+use crate::daemon::Refusal;
 use crate::served::Served;
 
 /// The profiles, and the sign-in in flight.
-pub(crate) async fn get_accounts<D: Accounts>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn get_accounts(State(served): State<Served>) -> Response {
     match served.daemon().get_accounts().await {
         Ok(accounts) => answer(StatusCode::OK, &accounts, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -32,7 +32,7 @@ pub(crate) async fn get_accounts<D: Accounts>(State(served): State<Served<D>>) -
 
 /// Begin signing in. **No body**: which account signs in is whoever types the
 /// code at the forge.
-pub(crate) async fn start_sign_in<D: Accounts>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn start_sign_in(State(served): State<Served>) -> Response {
     match served.daemon().start_sign_in().await {
         Ok(accounts) => answer(StatusCode::OK, &accounts, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -40,7 +40,7 @@ pub(crate) async fn start_sign_in<D: Accounts>(State(served): State<Served<D>>) 
 }
 
 /// Begin registering the sign-in app. **No body.**
-pub(crate) async fn register_sign_in_app<D: Accounts>(State(served): State<Served<D>>) -> Response {
+pub(crate) async fn register_sign_in_app(State(served): State<Served>) -> Response {
     match served.daemon().register_sign_in_app().await {
         Ok(registration) => answer(StatusCode::OK, &registration, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -77,8 +77,8 @@ fn said_to_a_browser(refusal: Refusal) -> Response {
 }
 
 /// The page that posts the manifest. 200 with the page, which carries its own policy.
-pub(crate) async fn get_sign_in_app_form<D: Accounts>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_sign_in_app_form(
+    State(served): State<Served>,
     Query(asked): Query<AppState>,
 ) -> Response {
     match served.daemon().get_sign_in_app_form(asked.state).await {
@@ -88,8 +88,8 @@ pub(crate) async fn get_sign_in_app_form<D: Accounts>(
 }
 
 /// The forge sends the browser back here. 303 to the app's settings page.
-pub(crate) async fn sign_in_app_registered<D: Accounts>(
-    State(served): State<Served<D>>,
+pub(crate) async fn sign_in_app_registered(
+    State(served): State<Served>,
     Query(back): Query<AppCode>,
 ) -> Response {
     match served.daemon().sign_in_app_registered(back.code, back.state).await {
@@ -101,7 +101,7 @@ pub(crate) async fn sign_in_app_registered<D: Accounts>(
     }
 }
 
-pub(crate) async fn sign_out<D: Accounts>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn sign_out(State(served): State<Served>, body: Bytes) -> Response {
     let sign_out: SignOut = match ipc::decode_body("a profile to sign out", &body) {
         Ok(sign_out) => sign_out,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
@@ -112,7 +112,7 @@ pub(crate) async fn sign_out<D: Accounts>(State(served): State<Served<D>>, body:
     }
 }
 
-pub(crate) async fn set_repository_profile<D: Accounts>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn set_repository_profile(State(served): State<Served>, body: Bytes) -> Response {
     let set: SetRepositoryProfile = match ipc::decode_body("a repository and its profile", &body) {
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),

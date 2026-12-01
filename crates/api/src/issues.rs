@@ -13,7 +13,6 @@ use ipc::ManifestId;
 
 use crate::answers::{answer, refused, undecodable};
 use crate::autopilots as ap;
-use crate::daemon::{Autopilots, Issues};
 use crate::served::Served;
 
 /// `?refresh=true` asks the tracker again whatever is held.
@@ -23,8 +22,8 @@ pub(crate) struct Refresh {
     refresh: bool,
 }
 
-pub(crate) async fn list_issues<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_issues(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     Query(asked): Query<Refresh>,
 ) -> Response {
@@ -38,8 +37,8 @@ pub(crate) async fn list_issues<D: Issues>(
     }
 }
 
-pub(crate) async fn get_issue<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_issue(
+    State(served): State<Served>,
     Path((repository, reference)): Path<(String, String)>,
 ) -> Response {
     match served
@@ -53,8 +52,8 @@ pub(crate) async fn get_issue<D: Issues>(
 }
 
 /// A query in the tracker's own language, run once. A POST because a query is typed text.
-pub(crate) async fn search_issues<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn search_issues(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -69,8 +68,8 @@ pub(crate) async fn search_issues<D: Issues>(
 }
 
 /// Install the tool a refusal's `missing_tool` named. A POST because it changes the machine.
-pub(crate) async fn install_tool<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn install_tool(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -84,8 +83,8 @@ pub(crate) async fn install_tool<D: Issues>(
     }
 }
 
-pub(crate) async fn list_issue_queries<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_issue_queries(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     match served.daemon().list_issue_queries(ManifestId::carried(repository)).await {
@@ -94,8 +93,8 @@ pub(crate) async fn list_issue_queries<D: Issues>(
     }
 }
 
-pub(crate) async fn write_issue_query<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn write_issue_query(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -109,8 +108,8 @@ pub(crate) async fn write_issue_query<D: Issues>(
     }
 }
 
-pub(crate) async fn save_issue_query<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_issue_query(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -124,8 +123,8 @@ pub(crate) async fn save_issue_query<D: Issues>(
     }
 }
 
-pub(crate) async fn forget_issue_query<D: Issues>(
-    State(served): State<Served<D>>,
+pub(crate) async fn forget_issue_query(
+    State(served): State<Served>,
     Path((repository, id)): Path<(String, String)>,
 ) -> Response {
     match served.daemon().forget_issue_query(ManifestId::carried(repository), id).await {
@@ -135,49 +134,49 @@ pub(crate) async fn forget_issue_query<D: Issues>(
 }
 
 /// The issues route and Autopilot's, as one router the surface merges.
-pub(crate) fn mounted<D: Issues + Autopilots>() -> Router<Served<D>> {
+pub(crate) fn mounted() -> Router<Served> {
     Router::new()
-        .route("/issues/:repository", get(list_issues::<D>))
-        .route("/issues/:repository/:reference", get(get_issue::<D>))
-        .route("/issue_queries/:repository", get(list_issue_queries::<D>).post(save_issue_query::<D>))
-        .route("/issue_queries/:repository/search", post(search_issues::<D>))
-        .route("/issue_queries/:repository/install_tool", post(install_tool::<D>))
-        .route("/issue_queries/:repository/write", post(write_issue_query::<D>))
-        .route("/issue_queries/:repository/:id/forget", post(forget_issue_query::<D>))
-        .route("/autopilots", get(ap::list_autopilots::<D>))
+        .route("/issues/:repository", get(list_issues))
+        .route("/issues/:repository/:reference", get(get_issue))
+        .route("/issue_queries/:repository", get(list_issue_queries).post(save_issue_query))
+        .route("/issue_queries/:repository/search", post(search_issues))
+        .route("/issue_queries/:repository/install_tool", post(install_tool))
+        .route("/issue_queries/:repository/write", post(write_issue_query))
+        .route("/issue_queries/:repository/:id/forget", post(forget_issue_query))
+        .route("/autopilots", get(ap::list_autopilots))
         .route(
             "/autopilots/:repository",
-            get(ap::get_autopilot::<D>).post(ap::start_autopilot::<D>),
+            get(ap::get_autopilot).post(ap::start_autopilot),
         )
         .route(
             "/autopilots/:repository/proposal",
-            post(ap::propose_autopilot::<D>),
+            post(ap::propose_autopilot),
         )
         .route(
             "/autopilots/:repository/settings",
-            post(ap::update_autopilot::<D>),
+            post(ap::update_autopilot),
         )
         .route(
             "/autopilots/:repository/pause",
-            post(ap::pause_autopilot::<D>),
+            post(ap::pause_autopilot),
         )
         .route(
             "/autopilots/:repository/resume",
-            post(ap::resume_autopilot::<D>),
+            post(ap::resume_autopilot),
         )
         .route(
             "/autopilots/:repository/stop",
-            post(ap::stop_autopilot::<D>),
+            post(ap::stop_autopilot),
         )
         .route(
             "/autopilots/:repository/picks/:pick_id/dispatch",
-            post(ap::dispatch_set_aside::<D>),
+            post(ap::dispatch_set_aside),
         )
         .route(
             "/autopilots/:repository/picks/:pick_id/dismiss",
-            post(ap::dismiss_set_aside::<D>),
+            post(ap::dismiss_set_aside),
         )
-        .route("/autopilot/decisions", get(ap::get_autopilot_decisions::<D>))
-        .route("/autopilot/decisions/review", post(ap::review_autopilot_decision::<D>))
-        .route("/autopilot/decisions/override", post(ap::override_autopilot_decision::<D>))
+        .route("/autopilot/decisions", get(ap::get_autopilot_decisions))
+        .route("/autopilot/decisions/review", post(ap::review_autopilot_decision))
+        .route("/autopilot/decisions/override", post(ap::override_autopilot_decision))
 }

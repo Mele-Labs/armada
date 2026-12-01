@@ -9,6 +9,7 @@ use ipc::{Accounts as AccountsList, SetRepositoryProfile, SignInAppRegistration,
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Accounts: Send + Sync + 'static {
     /// `get_accounts` — the profiles joined, the repositories each is bound to,
     /// and the sign-in in flight. The only `Refusal` is a fault.
