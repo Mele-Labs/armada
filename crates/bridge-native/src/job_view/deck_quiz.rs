@@ -93,6 +93,14 @@ pub(super) fn checkbox(look: &Look, on: bool) -> gpui::Div {
         .children(on.then(|| glyph(look, "check", Size::Small, look.color(token::BG_SUNKEN))))
 }
 
+/// A button that stays lit while what it opened is on: an accent-muted fill, an accent outline and a check.
+fn lit_button(look: &Look, id: SharedString, said: &str, lit: bool, tip_said: &'static str) -> gpui::Stateful<gpui::Div> {
+    let accent = look.color(token::ACCENT);
+    button(look, id, said, Tone::Secondary, false, None, true)
+        .when(lit, |button| button.flex_row_reverse().bg(look.color(token::ACCENT_MUTED)).border_color(accent).child(glyph(look, "check", Size::Small, accent)))
+        .tooltip(tip(tip_said))
+}
+
 /// What the button row needs of the question in front.
 pub(super) struct Buttons {
     pub front: usize,
@@ -103,6 +111,8 @@ pub(super) struct Buttons {
     pub target: bool,
     pub skip: Skip,
     pub more: bool,
+    /// Whether the talk is open on this question.
+    pub talking: bool,
     pub answers: Vec<(String, Vec<String>)>,
 }
 
@@ -128,25 +138,25 @@ impl JobView {
     pub(super) fn deck_buttons(&self, id: &SharedString, key: &str, source: &Source, b: Buttons, look: &Look, cx: &Context<Self>) -> AnyElement {
         let quiz = matches!(source, Source::Quiz(_));
         let (front, total) = (b.front, b.total);
-        let accent = look.color(token::ACCENT);
         let discuss = quiz.then(|| {
             let deck_key = key.to_string();
+            let lit = b.talking;
             labelled(
-                button(look, SharedString::from(format!("answer-discuss:{key}")), "Discuss", Tone::Secondary, false, None, true)
+                lit_button(look, SharedString::from(format!("answer-discuss:{key}")), "Discuss", lit, if lit { "Put the talk away" } else { "Talk about this question" })
                     .on_click(cx.listener(move |this, _, window, cx| this.deck_discuss(&deck_key, front, total, window, cx))),
                 Role::Button,
-                "Discuss",
+                if lit { "Discuss, on" } else { "Discuss" },
             )
         });
         let more = quiz.then(|| {
             let deck_key = key.to_string();
             let lit = b.more;
-            let said = "More like this";
-            let pressed = button(look, SharedString::from(format!("answer-more:{key}")), said, Tone::Secondary, false, None, true)
-                .when(lit, |button| button.flex_row_reverse().bg(look.color(token::ACCENT_MUTED)).border_color(accent).child(glyph(look, "check", Size::Small, accent)))
-                .tooltip(tip(if lit { "Asked for more like this" } else { "Ask for more like this" }))
-                .on_click(cx.listener(move |this, _, _, cx| this.deck_more(&deck_key, front, total, cx)));
-            labelled(pressed, Role::Button, if lit { "More like this, on" } else { said })
+            labelled(
+                lit_button(look, SharedString::from(format!("answer-more:{key}")), "More like this", lit, if lit { "Asked for more like this" } else { "Ask for more like this" })
+                    .on_click(cx.listener(move |this, _, _, cx| this.deck_more(&deck_key, front, total, cx))),
+                Role::Button,
+                if lit { "More like this, on" } else { "More like this" },
+            )
         });
         let skip = (b.skip != Skip::Never).then(|| {
             let (skip_id, skip_key, skip_source, whole) = (id.clone(), key.to_string(), source.clone(), b.skip == Skip::Whole);
@@ -281,10 +291,16 @@ impl JobView {
         let typed = other_on.then(|| self.box_of(&format!("dock:{key}:end"), Mode::Note, "Other", look, cx)).flatten();
         let words = if other_on { self.typed_in(&format!("dock:{key}:end"), Mode::Note, cx) } else { String::new() };
         let ready = !deck.sending && deck.end_pick.is_some() && (!other_on || !words.trim().is_empty());
-        let row = |n: usize, label: &str, chip: Option<&str>| {
+        let left = card.left.join(", ");
+        let costs = {
+            let keep = if left.is_empty() { "The agent asks what it still needs".to_string() } else { format!("Next round: {left}") };
+            let wrap = if left.is_empty() { "The page goes to review".to_string() } else { "The page goes to review; what is left is marked not settled".to_string() };
+            if card.wrap_pick { [wrap, keep] } else { [keep, wrap] }
+        };
+        let row = |n: usize, label: &str, cost: &str, chip: Option<&str>| {
             let deck_key = key.to_string();
             labelled(
-                self.choice_row(format!("answer:{key}:end:{n}"), n + 1, label, "", deck.end_pick == Some(n), false, chip, look)
+                self.choice_row(format!("answer:{key}:end:{n}"), n + 1, label, cost, deck.end_pick == Some(n), false, chip, look)
                     .on_click(cx.listener(move |this, _, window, cx| this.deck_end_pick(&deck_key, n, window, cx))),
                 Role::RadioButton,
                 label.to_string(),
@@ -297,9 +313,9 @@ impl JobView {
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
-                .child(row(0, order[0], Some("My pick")))
-                .child(row(1, order[1], None))
-                .child(row(2, "Other", target.then_some("\u{2325}E"))),
+                .child(row(0, order[0], &costs[0], Some("My pick")))
+                .child(row(1, order[1], &costs[1], None))
+                .child(row(2, "Other", "", target.then_some("\u{2325}E"))),
             Role::Group,
             "Options",
         );

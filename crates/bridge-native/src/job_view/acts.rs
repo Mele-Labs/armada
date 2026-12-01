@@ -441,6 +441,8 @@ impl JobView {
         let area = cards.boxes.get(&format!("{key}:{mode:?}"))?;
         let note = cards.notes.get(&format!("{key}:{mode:?}")).cloned();
         let commit_key = key.to_string();
+        // A question's note and its talk's reply are one line, and grow as words come.
+        let lean = key.starts_with("dnote:") || key.starts_with("dtalk:");
         Some(
             labelled(
                 div()
@@ -455,7 +457,7 @@ impl JobView {
                     }))
                     .w_full()
                     .px(look.length(token::SPACE_3))
-                    .py(look.length(token::SPACE_2))
+                    .when(!lean, |frame| frame.py(look.length(token::SPACE_2)))
                     .rounded(look.length(token::RADIUS_MD))
                     .border(look.length(token::BORDER_WIDTH))
                     .border_color(look.color(token::BORDER_DEFAULT))
@@ -464,6 +466,7 @@ impl JobView {
                     .text_color(look.color(token::FG_DEFAULT))
                     .map(|frame| match note {
                         Some(note) => frame.child(note),
+                        None if lean => frame.child(Textarea::new(area).appearance(false).p_0().min_h_0().aria_label(name.clone())),
                         None => frame.child(Textarea::new(area).appearance(false).aria_label(name.clone())),
                     }),
                 Role::TextInput,

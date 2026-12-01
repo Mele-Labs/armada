@@ -920,7 +920,10 @@ impl JobView {
         // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
         let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
         let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
+        // A quiz card grows to fit its question, options, note and buttons: it may take the thread's whole height, with the composer below.
+        let quiz_open = matches!(detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)), Some(Thing::Row(row)) if row.source == WaitingSource::Quiz);
+        let share = if quiz_open { 1.0 } else { 0.95 };
+        let most = if thread > band { thread * share - band } else { room * 0.5 - band };
         let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
         // A run just started from a row shows whole under it, from where it was last drawn.
         if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {

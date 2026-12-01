@@ -306,7 +306,7 @@ impl JobView {
                 page.cards.kept_seen.borrow_mut().push((format!("dnote:{key}:{front}"), SHEET, true, false));
             }
         }
-        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], answers: answers.clone() }, look, cx);
+        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], talking: quiz.is_some() && deck.talking == Some(front), answers: answers.clone() }, look, cx);
         // Enter in the typed Other box does what the footer's primary press does.
         let typed_box = other_on
             .then(|| self.box_of(&format!("dock:{key}:{front}"), Mode::Note, "Other", look, cx))
