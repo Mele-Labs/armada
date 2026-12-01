@@ -538,12 +538,12 @@ pub(crate) async fn convert_draft_to_document(
 
 /// The Job sends one round of a quiz. 200 with the round's id and number, which `next` says to end the turn on; 422 for a
 /// round that breaks a rule, naming each, or a call that places no session. **The session is placed by the connection.**
-pub(crate) async fn quiz<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn quiz(State(served): State<Served>, body: Bytes) -> Response {
     let send: ipc::SendQuizRound = match ipc::decode_body("a quiz round to send", &body) {
         Ok(send) => send,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().send_quiz_round(crate::acting::asking(), send).await {
+    match served.hosted_sessions_shared().send_quiz_round(crate::acting::asking(), send).await {
         Ok(sent) => answer(StatusCode::OK, &sent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -551,12 +551,12 @@ pub(crate) async fn quiz<D: HostedSessions>(State(served): State<Served<D>>, bod
 
 /// The person sends a round of a quiz back, with how he ends it. 200 with the row; 404 for a round the job has none of,
 /// 409 for one answered already, 422 for an answer to no question of the round.
-pub(crate) async fn answer_quiz_round<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn answer_quiz_round(State(served): State<Served>, body: Bytes) -> Response {
     let said: ipc::AnswerQuizRound = match ipc::decode_body("an answer to a round of a quiz", &body) {
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().answer_quiz_round(said).await {
+    match served.hosted_sessions_shared().answer_quiz_round(said).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -564,12 +564,12 @@ pub(crate) async fn answer_quiz_round<D: HostedSessions>(State(served): State<Se
 
 /// The person talks to the job about one question of a quiz. 200 with the row; 404 for a round or question the job has
 /// none of, 422 for no words.
-pub(crate) async fn discuss_quiz_question<D: HostedSessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn discuss_quiz_question(State(served): State<Served>, body: Bytes) -> Response {
     let said: ipc::DiscussQuizQuestion = match ipc::decode_body("words on a question of a quiz", &body) {
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().discuss_quiz_question(said).await {
+    match served.hosted_sessions_shared().discuss_quiz_question(said).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }

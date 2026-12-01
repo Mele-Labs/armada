@@ -536,9 +536,9 @@ fn surface(served: Served) -> Router {
             "/sessions/draft/document",
             post(crate::hosted_sessions::convert_draft_to_document),
         )
-        .route("/sessions/quiz", post(crate::hosted_sessions::quiz::<D>))
-        .route("/sessions/quiz/answer", post(crate::hosted_sessions::answer_quiz_round::<D>))
-        .route("/sessions/quiz/discuss", post(crate::hosted_sessions::discuss_quiz_question::<D>))
+        .route("/sessions/quiz", post(crate::hosted_sessions::quiz))
+        .route("/sessions/quiz/answer", post(crate::hosted_sessions::answer_quiz_round))
+        .route("/sessions/quiz/discuss", post(crate::hosted_sessions::discuss_quiz_question))
         .route(
             "/sessions/waiting/reopen",
             post(crate::hosted_sessions::reopen_waiting),
