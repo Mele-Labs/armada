@@ -284,7 +284,7 @@ where
         let record = self.published_hosted(&sid).await?;
         let step = record.workflow_step.and_then(|at| new.get(at as usize));
         let name = self.workflow_name(&hosting.manifest_id, workflow);
-        self.copy_noted(&session, TimelineKind::SessionWorkflow, format!("workflow: moved to the newest {name}"), ChangedBy::You);
+        self.copy_noted(&session, TimelineKind::SessionWorkflow, format!("workflow: moved to the newest {name}"), &ChangedBy::You);
         if hosting.ran {
             let line = match step {
                 Some(step) => format!("Fleet: the person moved this Job to the newest {name} workflow; it is on the \"{}\" step.", step.label),

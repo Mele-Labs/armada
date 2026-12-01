@@ -406,7 +406,7 @@ impl Sessions for FakeDaemon {
             answers.push(match command.session_id.as_str() {
                 "01OTHERS" => Err(Refusal::Unacceptable(ipc::WireError::raised(
                     "fleet.started_not_yours",
-                    "job 01OTHERS was not started by this job, so it is not yours to end",
+                    "job 01OTHERS is not below this job, so it is not yours to end",
                     crate::tests::shapes::run_id(),
                 ))),
                 id => Ok(self.started_child(id).await),

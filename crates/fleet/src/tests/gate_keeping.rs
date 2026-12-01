@@ -299,7 +299,7 @@ async fn child_of(rig: &super::agent_starts::Rig, title: &str) -> SessionId {
 }
 
 async fn withdrawn(rig: &super::agent_starts::Rig, child: &SessionId) {
-    let command = ipc::StartedCommand { session_id: child.clone(), act: ipc::StartedAct::Withdraw, why: None, condition: None, base: None, waits: Vec::new() };
+    let command = ipc::StartedCommand { session_id: child.clone(), act: ipc::StartedAct::Withdraw, why: None, condition: None, base: None, waits: Vec::new(), item_id: None, choice: None, text: None, model: None, effort: None, workflow: None, delivery: None };
     let answers = Arc::clone(&rig.fleet).command_started_sessions(super::agent_starts::caller(), vec![command]).await.expect("placed");
     answers[0].as_ref().expect("withdrawn");
 }

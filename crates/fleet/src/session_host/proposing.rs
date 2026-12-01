@@ -761,11 +761,11 @@ where
                 named(&held, hosting.workflow.as_deref()),
                 named(&held, workflow.as_deref())
             ),
-            by,
+            &by,
         );
         // A Session that has not run is told with its first turn, which is when it starts. A Job that made
         // the change itself is not told what it did.
-        if hosting.ran && by == ipc::ChangedBy::You {
+        if hosting.ran && by != ipc::ChangedBy::Job {
             if let Some(words) = workflow_words(&held, workflow.as_deref(), true, &ways::plan_block(&self.preferences_in_force())) {
                 if let Err(why) = self.told_by_fleet(&id, &words, ipc::Notice::WorkflowChanged).await {
                     eprintln!("job {id}: the workflow change was not sent to the agent: {why:?}");

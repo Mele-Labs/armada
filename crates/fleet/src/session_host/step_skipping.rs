@@ -119,7 +119,7 @@ where
             since.filter(|_| skip.skipped && on == Some(skip.step))
         };
         let says = if skip.skipped { "skipped" } else { "skip undone" };
-        self.copy_noted(&session, TimelineKind::SessionStep, format!("{says}: {}", step.label), by);
+        self.copy_noted(&session, TimelineKind::SessionStep, format!("{says}: {}", step.label), &by);
         {
             let mut store = self.store().lock().await;
             let kept = if skip.skipped {
@@ -127,7 +127,7 @@ where
                     lane: WORKFLOW_LANE.into(),
                     item: step.id.clone(),
                     text: format!("Skipped by {}", if by == ChangedBy::Job { "the Job" } else { "you" }),
-                    by: who_kept(by).into(),
+                    by: who_kept(&by),
                     at: self.now().as_str().to_string(),
                 };
                 store.keep_job_copy_mark(&id, &mark)
@@ -223,7 +223,7 @@ where
             let since = kept.visits.iter().rev().find(|(visited, _)| *visited == on).map(|(_, since)| since.clone());
             (passed, since)
         };
-        self.copy_noted(&session, TimelineKind::SessionStep, format!("jumped to: {}", target.label), by);
+        self.copy_noted(&session, TimelineKind::SessionStep, format!("jumped to: {}", target.label), &by);
         {
             let mut store = self.store().lock().await;
             let at = self.now().as_str().to_string();
@@ -232,7 +232,7 @@ where
                     lane: WORKFLOW_LANE.into(),
                     item: step.id.clone(),
                     text: "Skipped by you".into(),
-                    by: who_kept(by).into(),
+                    by: who_kept(&by),
                     at: at.clone(),
                 };
                 if let Err(why) = store.keep_job_copy_mark(&id, &mark) {

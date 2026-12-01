@@ -456,6 +456,7 @@ mod tests {
                 attachments: vec![ipc::SessionUpload { name: "stale-chip.png".into(), media_type: "image/png".into(), data: String::new() }],
                 mentions: vec![ipc::SessionTag { kind: ipc::TagKind::Branch, id: "chip-colour".into(), title: "chip-colour".into(), url: None }],
             },
+            by_job: None,
             at: ipc::Instant::carried(at),
         }
     }

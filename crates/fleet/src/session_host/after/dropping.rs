@@ -46,7 +46,7 @@ where
             } else {
                 let starter_title = self.session_title(starter).await;
                 let text = format!(
-                    "Job \"{starter_title}\" ({starter}) dropped the wait of job \"{waiting_title}\" ({waiting}), which it started: it no longer waits on this job."
+                    "Job \"{starter_title}\" ({starter}) dropped the wait of job \"{waiting_title}\" ({waiting}), which is below it: it no longer waits on this job."
                 );
                 self.told_or_kept(&on, &text, for_waited_on).await;
             }
