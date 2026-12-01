@@ -130,12 +130,11 @@ Everything bound for another Mac passes one filter in Fleet, and only the filter
 | A Job's row, thread, live changes, documents, sketches and shown files | Its project is shared |
 | An act from the other Mac on a Job (message, answer, approve, stop, merge) | Its project is shared. Otherwise it is refused as not found, the same answer as a Job that does not exist |
 | A Job started from the other Mac | Only into a shared project, in one of its repositories, and never as a fork, in a folder or waiting on a Job of this Mac |
-| A dispatch from the other Mac or the phone, which the Operator may hand to a live Job | Only to a Job in a shared project. One in an unshared project is not shown to the Operator's call, as if it did not exist |
 | A message from a Job to a Job on the other Mac | Both Jobs' projects are shared |
 | A bug report | The Job that filed it is in a shared project, since a report's text can quote private work |
 | A project and its tasks | It is shared. Loose tasks never cross |
 
-A stream event that is not about one Job or a shared project, such as servers, settings, mods or the Operator, stays on its Mac.
+A stream event that is not about one Job or a shared project, such as servers, settings or mods, stays on its Mac.
 
 **A shared project is kept on the other Mac as a copy, with its tasks, and the Mac that holds it stays its authority.**
 The copy is listed beside that Mac's own projects with the Mac it is from, and turning the switch off removes it, at once or when the link next opens.
@@ -187,7 +186,6 @@ The merge ends with one project on each Mac: the kept one, its own on one Mac an
 > Why: on 19 Nov a merge deleted the other Mac's project while that Mac had no copy of the kept one, so the project vanished there and its Jobs stopped being shared.
 
 Sync never ticks a task: a copy is only what the holding Mac says, and a tick crosses only as his own.
-Each project's Operator reads that project's open tasks, the copies' among them, and only reads them.
 The phone passes the same filter: it sees a Job in a shared project, or one held from another Mac, and nothing of any other (`docs/concepts/pocket.md`, *What the phone sees*).
 
 ## What a project sets
@@ -221,7 +219,6 @@ Each is `off`, `review` or `review_and_approve`, and a walk takes only `off` or 
 A layer sets only the kinds it names, and a kind it leaves out falls through, kind by kind, from the project to Kit to `off`.
 A project can set plans and leave pull requests and walks to Kit, and clearing one kind gives it back to Kit's word or the default.
 Nothing is reviewed until a layer says so.
-[The Operator](operator.md), *Reviewing work before you see it*, says what each does.
 
 The Machine's own word stays live: a Job reads the Machine's pull request mode and review model as they stand, since a person moves them while a Job runs.
 The wire is [Projects](../practices/protocol/projects.md), *Values*.
@@ -280,7 +277,7 @@ No two blocks overlap and none has room above it: a move or a resize pins the bl
 
 | Block | What it draws |
 |---|---|
-| Needs you | The Jobs of the project waiting on him, then the Operator's cards no listed Job stands for |
+| Needs you | The Jobs of the project waiting on him |
 | Run | The project's servers and runs, started and stopped on the checkout the header names |
 | Reviews | The pull requests requested of him, assigned to him and his own, and under them the open pull requests of others he might be interested in |
 | Issues | The issues assigned to him, and under them the ones he might pick up |

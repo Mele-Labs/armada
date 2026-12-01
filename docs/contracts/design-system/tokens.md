@@ -182,6 +182,8 @@ read as the Operator at a glance and not as another panel. **Indigo sits between
 never on or beside a Job row. `--operator` reads 6.09:1 on `--bg-glass` and 4.82:1
 on its own chip.
 
+The Operator is deleted; the first mate replaces it later. These tokens stay in `packages/tokens/tokens.css`.
+
 ## You
 
 ```

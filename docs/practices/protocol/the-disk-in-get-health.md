@@ -17,11 +17,12 @@ Bridge's half is `classic-final:packages/protocol/src/health.ts`, written by han
 | `DiskHealth.last_pass?` | Fleet writes, Bridge reads | A `ReclaimPass` `{ at, freed_bytes }` for the last pass since Fleet started that dropped anything: `at` RFC 3339, `freed_bytes` what the volume gained over the pass. Absent where none has |
 | `DiskHealth.next_to_drop?` | Fleet writes, Bridge reads | Build folder paths in the order the next pass would drop them, at most ten. Set by the last look, and absent when that look ended over the reclaim floor, since nothing would be dropped |
 
-**Of the first served repository only.** Every served repository is looked at, and each short one raises its own card in Your turn; the wire carries the first's volume, the one admission reads.
+**Of the first served repository only.** Every served repository is looked at, and `crates/fleet/src/due_asks.rs` decides when a short one is asked; nothing asks it now, and it moves to Needs you with the first mate.
+The wire carries the first's volume, the one admission reads.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Were a pair to meet anyway, the field is optional on both sides: an older Bridge ignores it, and a newer one reads an older Fleet's answer as no disk.
 
-**The event stream.** Untouched. The disk is read with `get_health`; the card it raises in Your turn is `operator_page_changed`, which exists.
+**The event stream.** Untouched. The disk is read with `get_health`; no event announces it.
 
 **No migration and no store change.** The last pass and the folders to drop are held in Fleet's memory and are empty after a restart until the first look, which runs at start.

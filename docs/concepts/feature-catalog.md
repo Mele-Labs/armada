@@ -15,9 +15,9 @@ When the Job has pushed, `all_done` waits for the Job to say how each feature it
 
 | Part | Where it comes from |
 |---|---|
-| Area, slug, title, one line | Seeded by the Operator, then confirmed |
-| Path prefixes it owns | Seeded by the Operator |
-| Entry points, as `path` or `path:line` | Seeded by the Operator |
+| Area, slug, title, one line | Seeded, then confirmed |
+| Path prefixes it owns | Seeded |
+| Entry points, as `path` or `path:line` | Seeded |
 | Jobs on it, now and before | Detected from the files each Job wrote |
 | Pull requests and merges | Detected from the pull requests Fleet attached and the forge's merges |
 | Sketches, pages, walks and drafts | The act that made them names the feature: `feature` on `show_sketch`, `show_window` and `propose_draft`, `armada-feature` in a page's head |
@@ -74,7 +74,7 @@ An act that makes a sketch, a walk or a draft takes an optional `feature`, one s
 Fleet links the artifact to each feature the project holds, as a link of kind `sketch`, `walk`, `draft` or `page`.
 
 > **Rule.** A slug the project holds no feature of is kept, not refused.
-> Why: the Job may be making the first thing for a feature the Operator has not seeded yet, and the Operator confirms it.
+> Why: the Job may be making the first thing for a feature that is not seeded yet, and he confirms it.
 
 Fleet makes such a name a pending feature of the first project of the Job that holds features, and links the artifact to it, as it does a trailer's unknown slug.
 
@@ -96,7 +96,7 @@ No model reads anything: each place Fleet already records one of these answers f
 
 The Job's features are read when the page is served, so a feature the Job is linked to after he answered shows the decision too.
 An artifact's features are the ones its link says, so a feature renamed or merged keeps its decisions.
-Hearing the same answer twice files it once, and an answer given in his place by the Operator or Autopilot is not filed.
+Hearing the same answer twice files it once, and an answer given in his place by Autopilot is not filed.
 A plan's Approve settles the sketches it names, and those are filed with the plan, not again as their own.
 
 ## Stale
@@ -243,22 +243,22 @@ A pending feature is listed under the area `pending`, with no prefix and no line
 
 His Draft as Pending and Read them are the exceptions, see *Starting a library*.
 
-Fleet tells the Operator once, with the Jobs that named it, the files filed under it and the features whose prefixes cover those files.
-The Operator brings him one card, with three options.
+Fleet reads, for a pending feature, the Jobs that named it, the files filed under it and the features whose prefixes cover those files.
+He settles it with one of three options.
 
-| Option | What the Operator does |
+| Option | What it does |
 |---|---|
 | Confirm | `upsert_features` with state `confirmed`, an area, a title and a line. The feature keeps what was filed under it |
 | Merge into an existing feature | `change_feature` with `into`. Its prefixes, entry points, links, files, sections, asks, the Jobs that named it and its docs' checks move to the target, which keeps its id, its state and its `added_at` |
 | Rename | `change_feature` with `slug` and `title` |
 
-With the Operator off, he does each of the three himself from the Features screen, and Bridge makes the same calls the Operator would.
-Fleet accepts `upsert_features` and `change_feature` from the Operator's own session and from Bridge, and from no other session: a Job's agent is refused.
+He does each of the three from the Features screen, and Bridge makes the calls.
+Fleet accepts `upsert_features` and `change_feature` from a project's session and from Bridge, and from no other session: a Job's agent is refused.
 
 > **Rule.** A merged or renamed slug stays as an alias of the feature it became.
 > Why: a trailer already in git names the old slug, and Fleet reads it again each time, so without the alias it would make the pending feature again.
 
-The Operator may also merge two seeded features that are one, and tells him on a card that carries what was absorbed, with an Undo that keeps it again through `upsert_features`.
+Two seeded features that are one may be merged, and the merge is undone by keeping the feature again through `upsert_features`.
 That keeps the feature and its prefixes and entry points, and takes the alias away, but the links, files and asks that moved stay with the target.
 
 ## Floor plan
@@ -441,23 +441,20 @@ While the librarian holds a ranking for the project, `list_ranked_issues` answer
 ## Seeding
 
 Armada's own catalog is kept once from a data file Fleet carries, `crates/fleet-feature-library/src/seed/armada.toml`: the eighteen areas and the features the owner approved on 16 Nov 2026, each with its path prefixes and entry points.
-Fleet keeps the seed itself, on its own tick, when a project holds Armada's repository and no feature, whether or not the Operator is on, and logs what it left out.
+Fleet keeps the seed itself, on its own tick, when a project holds Armada's repository and no feature, and logs what it left out.
 A project the seed does not fit is checked once in a Fleet run.
-The Operator's `seed_features` is the same act on his word, and is refused once the project holds a feature.
+A project's session's `seed_features` is the same act on his word, and is refused once the project holds a feature.
 
 > **Rule.** A seed is kept once per project, and only where a repository of the project holds the seed's marker paths.
-> Why: a second seed would rewrite what Jobs and the Operator have since confirmed, merged and renamed.
+> Why: a second seed would rewrite what has since been confirmed, merged and renamed.
 
 Fleet leaves out a prefix or entry point none of the project's repositories holds, and the call names each.
 A feature's `added_at` is the moment it was kept and is never rewritten, so the earliest across a project is when its library was seeded.
 
 ## An area that grows
 
-An area that holds more than eight features is told to the Operator, who reads it with `list_features` and raises one card that proposes a split: the new areas and the features that go to each, with keeping the area as an option.
+An area that holds more than eight features is one he splits from the Features screen, with `change_area` and the act `split`, naming the features that go to each new area.
 Pending features are not counted.
-Nothing changes until he answers.
-After he picks, the Operator splits each new area off with `change_area` and the act `split`, naming the features that go to it.
-With the Operator off, he splits the area from the Features screen.
 A move changes the feature's area and nothing else: its slug, prefixes, asks and `added_at` stay.
 
 > **Rule.** An area is told again only when it has grown by another eight.
@@ -467,7 +464,7 @@ The seed's largest area holds eight, so seeding raises none.
 
 ## Areas
 
-He makes, renames, splits and merges areas from the Features screen, and the Operator does on his word, each with one `change_area` call.
+He makes, renames, splits and merges areas from the Features screen, each with one `change_area` call.
 
 | Act | What changes |
 |---|---|
@@ -491,10 +488,10 @@ A rule holds his words on one line, the act he gave them with, the features, are
 A reject he gave no words for is kept as what he rejected, from the titles, such as "Voting and Page actions do not go together.".
 `list_catalog_rules` reads a project's rules, newest first, and `drop_catalog_rule` takes one out.
 
-> **Rule.** Every model call and Operator tell that shapes the catalog carries the project's newest forty rules whole.
+> **Rule.** Every model call that shapes the catalog carries the project's newest forty rules whole.
 > Why: a rule he gave once has to hold on the next proposal, and an agent that had to choose to read the rules would not always read them.
 
-The ask of the librarian puts them in its question, after his words and before the features, and the Operator's tells of a pending feature and of a crowded area end with them.
+The ask of the librarian puts them in its question, after his words and before the features.
 A later rename of a feature or area does not rewrite a rule's slugs.
 
 ## Starting a library
@@ -767,7 +764,7 @@ Each ranked row shows its why under its title.
 | A feature slug the library does not hold | 404 `fleet.feature_unknown` |
 | A Job's agent | 422 `fleet.not_the_operator` |
 
-The owner's Bridge and the Operator may call the operations; the operation files carry each one's body and answer.
+The owner's Bridge and a project's session may call the operations; the operation files carry each one's body and answer.
 
 ### Rulings
 
@@ -807,7 +804,7 @@ Either keeps the batch whole or refuses it whole.
 **A case a Job wrote runs only after he confirms it**, `confirm_test_case` with the version he read, so a round never runs a case he has not seen.
 `list_test_cases` with `runnable` answers only the cases with a confirmed version, and each case carries `runnable`, the newest version he confirmed.
 
-> **Rule.** Only he confirms a case: no Job, and not the Operator.
+> **Rule.** Only he confirms a case: no Job.
 > Why: the confirm is the person's read of what an agent wrote, and an agent's confirm would be no read at all.
 
 **An edit makes a new version**, `write_test_case` with the case's id, and the versions before it stay as they were, so a round keeps the version it started with.
@@ -876,32 +873,32 @@ A Job whose turns were read before searches were counted is in no week until its
 | `get_test_case` | One test case with every version |
 | `write_test_case` | A new test case or a new version: his, confirmed as written, or a Job's, waiting for his confirm |
 | `confirm_test_case` | His confirm of the version of a test case he read |
-| `upsert_features` | The Operator, or he from the Features screen, keeps areas and features |
-| `seed_features` | The Operator keeps Armada's own catalog from the seed Fleet carries |
-| `run_librarian` | The owner's Catch up, or the Operator, runs a project's librarian now |
-| `stop_librarian` | The owner's Stop, or the Operator, stops a project's running librarian run before its next step |
+| `upsert_features` | A project's session, or he from the Features screen, keeps areas and features |
+| `seed_features` | A project's session keeps Armada's own catalog from the seed Fleet carries |
+| `run_librarian` | The owner's Catch up, or a project's session, runs a project's librarian now |
+| `stop_librarian` | The owner's Stop, or a project's session, stops a project's running librarian run before its next step |
 | `answer_retire` | The owner's Retire or Keep for a feature the librarian proposed to retire |
 | `ask_librarian` | His words to a project's librarian from the screen he asked on, answered in one line with at most one act done |
 | `undo_librarian_ask` | Takes back what one ask did |
 | `refile_librarian_ask` | Moves the doc one ask filed to another feature |
 | `rank_with_librarian` | Has the librarian rank the might lists with a why on each row, held until Reset |
 | `forget_librarian_ranking` | Puts the might lists back in feature order |
-| `check_docs` | The owner's Check, or the Operator, puts a feature's docs to the model against its code |
+| `check_docs` | The owner's Check, or a project's session, puts a feature's docs to the model against its code |
 | `dismiss_doc_flag` | The owner's Dismiss on a doc a check found disagreeing with the code |
 | `start_doc_job` | The owner's Start a Job on a doc a check found disagreeing with the code |
 | `get_library_start` | The modules a project's build files name and the docs at the top of its repositories, for the start panel |
-| `draft_module_features` | The owner's Draft as Pending, or the Operator, keeps each module of a project with no feature of its own as a pending feature |
+| `draft_module_features` | The owner's Draft as Pending, or a project's session, keeps each module of a project with no feature of its own as a pending feature |
 | `start_sub_project` | The owner groups the Jobs he picked under a name and a goal, with the features they are on now, and Fleet starts its orchestrator |
 | `list_sub_projects` | The open sub projects of a project, or of every project, oldest first, or the ones folded away |
 | `turn_into_orchestrator` | The owner turns a running Job into a new sub project's orchestrator, and its work moves to a new first child |
 | `ungroup_sub_project` | The owner's Ungroup drops a sub project and leaves its Jobs |
 | `librarian.step` | One step of a librarian run started or ended, with a line of what it did |
-| `change_feature` | The Operator, or he from the Features screen, merges a feature into another, renames it, or moves it to another area, with his reason as a rule |
-| `change_area` | The Operator, or he from the Features screen, makes, renames, splits or merges an area, with his reason as a rule |
+| `change_feature` | A project's session, or he from the Features screen, merges a feature into another, renames it, or moves it to another area, with his reason as a rule |
+| `change_area` | A project's session, or he from the Features screen, makes, renames, splits or merges an area, with his reason as a rule |
 | `reject_in_catalog` | His Not this feature or Doesn't go together, kept as a rule |
 | `list_catalog_rules` | A project's catalog rules, newest first |
 | `drop_catalog_rule` | Takes one catalog rule out |
-| `file_ask` | The Operator files an ask said outside a Job under features, see [Job story](job-story.md) |
+| `file_ask` | A project's session files an ask said outside a Job under features, see [Job story](job-story.md) |
 | `get_first_edit_searches` | The weekly figure above |
 
 ## Where it lives

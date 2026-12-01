@@ -22,7 +22,7 @@ A `TestCaseVersion` is `version`, `words`, `source` (`drafted`, `imported` or `w
 
 **Who calls what.** The draft, the import, the list, the read and the write are offered to a Job, placed by its connection.
 A Job's write is `drafted` and waits for his confirm; a write no connection places is his, `written`, and confirmed as he writes it.
-`confirm_test_case` is his alone, `agent_access` `Bridge only`: a 403 `api.the_persons_own` from inside a Job at the door, and Fleet answers 422 `fleet.test_case_his` to any call a connection places, the Operator's too.
+`confirm_test_case` is his alone, `agent_access` `Bridge only`: a 403 `api.the_persons_own` from inside a Job at the door, and Fleet answers 422 `fleet.test_case_his` to any call a connection places.
 The refusals are 422 `fleet.test_case_suite`, `fleet.test_case_blank` and `fleet.feature_unknown`, and 404 `fleet.test_case_unknown` and `fleet.test_case_version_unknown`.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
