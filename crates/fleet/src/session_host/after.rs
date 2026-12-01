@@ -3,7 +3,7 @@
 //!
 //! **A waiting Session is a blank Session and a wait.** It exists and is listed, holds its brief, takes
 //! no slot and runs no process. [`crate::after_following`] reads what Fleet observes of the Session waited
-//! on and calls [`Fleet::wait_met`] when the condition holds: the waiting Session then starts on that
+//! on and calls [`Fleet::waits_met`] when the condition holds: the waiting Session then starts on that
 //! Session's handoff followed by the brief. **The person may approve a waiting Session and pick what it
 //! starts on** (`change_waiting`): approved (`held` false) it starts at once when released, on the workflow,
 //! model and effort its hosting holds. **A Session an agent started waits the same way and is
@@ -38,6 +38,7 @@ use crate::judging::watched;
 use crate::session_proposer::{unread_wait, PlanPart, WaitBrief};
 
 mod dropping;
+mod replacing_waits;
 
 const WAIT_UNKNOWN: &str = "fleet.wait_session_unknown";
 const WAIT_ON_ITSELF: &str = "fleet.wait_on_itself";
@@ -45,6 +46,8 @@ const WAIT_PART_UNKNOWN: &str = "fleet.wait_part_unknown";
 const WAIT_OVER: &str = "fleet.wait_over";
 const WAIT_NOT_YOURS: &str = "fleet.wait_not_yours";
 const WAIT_UNPLACED: &str = "fleet.wait_unplaced";
+const WAIT_TWICE: &str = "fleet.wait_twice";
+pub(crate) const WAIT_WHICH: &str = "fleet.wait_which";
 
 // ---- The wire and the store, each in its own spelling ----------------------------------------------------
 
@@ -285,39 +288,67 @@ where
         by: WaitBy,
         tell: bool,
     ) -> Result<SessionRecord, Refusal> {
-        self.wait_kept(waiting, after, brief, held, by_kept(by), tell).await
+        let on = after.session.as_str().to_string();
+        self.waits_begun(waiting, vec![after], brief, held, by, (!tell).then_some(on.as_str())).await
     }
 
-    async fn wait_kept(
+    /// Every wait of a Job checked, before anything is made: each is one `after_checked` passes, and no Job is named
+    /// twice, since one Job waited on is one condition. Gives the Jobs waited on, as they are now.
+    pub(crate) async fn waits_checked(&self, waiting: &str, afters: &[StartAfter]) -> Result<Vec<String>, Refusal> {
+        let mut on: Vec<String> = Vec::new();
+        for after in afters {
+            self.after_checked(waiting, after).await?;
+            let now = self.job_now(after.session.as_str()).await;
+            if on.contains(&now) {
+                return Err(self.hosted_refusal(WAIT_TWICE, &format!("job {waiting} waits on {now} once: name each Job one time, with the condition it waits for")));
+            }
+            on.push(now);
+        }
+        Ok(on)
+    }
+
+    /// [`Self::wait_begun`] for a Session that waits on several: **every wait is checked before any is kept**,
+    /// so a refused one leaves none, and one Job is waited on once. The first is the Session's first wait.
+    /// Each Job waited on is told, except `silent_for`: the Job that asked for the wait.
+    pub(crate) async fn waits_begun(
         &self,
         waiting: &str,
-        after: StartAfter,
+        afters: Vec<StartAfter>,
         brief: String,
         held: bool,
-        by: &str,
-        tell: bool,
+        by: WaitBy,
+        silent_for: Option<&str>,
     ) -> Result<SessionRecord, Refusal> {
-        self.after_checked(waiting, &after).await?;
-        let (kind, part) = condition_kept(&after.condition);
-        let on = self.job_now(after.session.as_str()).await;
-        let wait = KeptWait {
-            session_id: waiting.to_string(),
-            on_session: on.clone(),
-            condition: kind.to_string(),
-            part,
-            base: base_kept(after.base).to_string(),
-            needs: after.needs.trim().to_string(),
-            brief,
-            held,
-            // The Session waited on is told by [`crate::after_following`], which sees the wait once it is published.
-            told: !tell,
-            by: by.to_string(),
-            pull_number: None,
-            pull_branch: None,
-            created_at: self.now().as_str().to_string(),
-            started_at: None,
-        };
-        self.store().lock().await.keep_wait(&wait).map_err(|why| self.ledger_fault(why))?;
+        let on = self.waits_checked(waiting, &afters).await?;
+        let created_at = self.now().as_str().to_string();
+        let mut waits = Vec::with_capacity(afters.len());
+        for (slot, (after, on)) in afters.into_iter().zip(on).enumerate() {
+            let told = silent_for == Some(after.session.as_str());
+            let (kind, part) = condition_kept(&after.condition);
+            waits.push(KeptWait {
+                session_id: waiting.to_string(),
+                on_session: on,
+                condition: kind.to_string(),
+                part,
+                base: base_kept(after.base).to_string(),
+                needs: after.needs.trim().to_string(),
+                brief: brief.clone(),
+                held,
+                // The Session waited on is told by [`crate::after_following`], which sees the wait once it is published.
+                told,
+                by: by_kept(by).to_string(),
+                pull_number: None,
+                pull_branch: None,
+                created_at: created_at.clone(),
+                started_at: None,
+                slot: slot as u32,
+            });
+        }
+        let mut store = self.store().lock().await;
+        for wait in &waits {
+            store.keep_wait(wait).map_err(|why| self.ledger_fault(why))?;
+        }
+        drop(store);
         self.published_hosted(waiting).await
     }
 
@@ -398,14 +429,23 @@ where
 
     /// [`Self::waiter_told_of_wait`], with `also` said after when and where from.
     async fn waiter_told(self: &Arc<Self>, waiting: &str, also: &str) {
-        let kept = self.store().lock().await.wait_of(waiting).ok().flatten();
-        let Some(wait) = kept.filter(|one| one.started_at.is_none() && !one.told) else { return };
+        let kept = self.store().lock().await.waits_of(waiting).unwrap_or_default();
+        let others = kept.len().saturating_sub(1);
+        for wait in kept.into_iter().filter(|one| one.started_at.is_none() && !one.told) {
+            self.waited_on_told(wait, others, also).await;
+        }
+    }
+
+    /// The Session `wait` waits on is told of it, once. `others` is how many more Jobs the Session waits on.
+    async fn waited_on_told(self: &Arc<Self>, wait: KeptWait, others: usize, also: &str) {
+        let waiting = wait.session_id.clone();
+        let waiting = waiting.as_str();
         // A word would start a Job that itself still waits, ahead of what it waits for: it is told once it has started.
         let on_waits = self.store().lock().await.wait_of(&wait.on_session).ok().flatten().is_some_and(|one| one.started_at.is_none());
         if on_waits {
             return;
         }
-        if !matches!(self.store().lock().await.claim_wait_told(waiting), Ok(true)) {
+        if !matches!(self.store().lock().await.claim_wait_told(waiting, wait.slot), Ok(true)) {
             return;
         }
         let wait = &wait;
@@ -417,6 +457,9 @@ where
             when_said(wait, "this Job", &parts),
             if base_of(wait) == StartBase::Branch { "the branch of your pull request" } else { "main" },
         );
+        if others > 0 {
+            text.push_str(&format!(" It waits on {others} other {} as well, and starts when every one holds.", if others == 1 { "Job" } else { "Jobs" }));
+        }
         text.push_str(also);
         if !wait.needs.is_empty() {
             text.push_str(&format!(" It needs: {}.", wait.needs));
@@ -494,21 +537,39 @@ where
         found.and_then(|one| one.title).filter(|one| !one.is_empty()).unwrap_or_else(|| first_line(&wait.brief))
     }
 
-    /// The condition is met: the waiting Session starts on the handoff followed by its brief. **Once**:
-    /// the first call to claim the wait starts it, and any other finds it started.
-    pub(crate) async fn wait_met(self: &Arc<Self>, wait: KeptWait, met: String) {
+    /// Every wait of a Session holds, each with the line that says so: the Session starts on the handoff of
+    /// each Job it waited on, in the order of its waits, followed by its brief. **Once**: the first call to claim the start starts it, and any other finds it started.
+    pub(crate) async fn waits_met(self: &Arc<Self>, waits: Vec<(KeptWait, String)>) {
+        let Some((first, _)) = waits.first().cloned() else { return };
         let at = self.now().as_str().to_string();
-        let claimed = self.store().lock().await.claim_wait_start(&wait.session_id, &at);
+        let claimed = self.store().lock().await.claim_wait_start(&first.session_id, &at);
         if !matches!(claimed, Ok(true)) {
             return;
         }
-        let waiting = wait.session_id.clone();
-        let on = wait.on_session.clone();
-        let on_title = self.session_title(&on).await;
-        let from = self.starts_from(&wait).await;
-        let handoff = self.handoff_of(&on).await.unwrap_or_else(|_| format!("Handoff from {on_title} ({on})"));
-        let message = format!("{handoff}\n\nWhy you start now: {met}.\nYou start from {from}.\n\nYour brief:\n{}", wait.brief);
-        if wait.held {
+        let waiting = first.session_id.clone();
+        let (mut handoffs, mut froms, mut whys): (Vec<String>, Vec<String>, Vec<String>) = (Vec::new(), Vec::new(), Vec::new());
+        for (wait, met) in &waits {
+            let on = wait.on_session.as_str();
+            let on_title = self.session_title(on).await;
+            handoffs.push(self.handoff_of(on).await.unwrap_or_else(|_| format!("Handoff from {on_title} ({on})")));
+            froms.push(self.starts_from(wait).await);
+            if !whys.contains(met) {
+                whys.push(met.clone());
+            }
+        }
+        // One place to start from reads as one; several that differ say which Job each is for.
+        let from = if froms.iter().all(|one| *one == froms[0]) {
+            froms[0].clone()
+        } else {
+            let mut named = Vec::with_capacity(froms.len());
+            for ((wait, _), from) in waits.iter().zip(&froms) {
+                named.push(format!("{from} for {}", self.session_title(&wait.on_session).await));
+            }
+            named.join("; ")
+        };
+        let (on, on_title) = (first.on_session.clone(), self.session_title(&first.on_session).await);
+        let message = format!("{}\n\nWhy you start now: {}.\nYou start from {from}.\n\nYour brief:\n{}", handoffs.join("\n\n"), whys.join("; "), first.brief);
+        if first.held {
             if let Err(why) = self.held_with(&waiting, &message).await {
                 self.session_warned(&waiting, "the start it waited for was not held for the person", format!("{why:?}"));
             }
@@ -518,24 +579,28 @@ where
         {
             eprintln!("job {waiting}: the start it waited for was not sent: {why:?}");
         }
-        let title = self.waiting_title(&wait).await;
-        self.row_put(
-            &on,
-            SessionRow::Waiter {
-                id: self.row_id(&on),
-                at: self.instant(),
-                session: SessionLink { id: ipc::SessionId::carried(&waiting), title },
-                event: WaiterEvent::Started,
-                side: WaiterSide::Waited,
-                says: Some(format!("From {from}")),
-                from: None,
-                to: None,
-                by: None,
-            },
-        )
-        .await;
+        let title = self.waiting_title(&first).await;
+        for ((wait, _), from) in waits.iter().zip(&froms) {
+            self.row_put(
+                &wait.on_session,
+                SessionRow::Waiter {
+                    id: self.row_id(&wait.on_session),
+                    at: self.instant(),
+                    session: SessionLink { id: ipc::SessionId::carried(&waiting), title: title.clone() },
+                    event: WaiterEvent::Started,
+                    side: WaiterSide::Waited,
+                    says: Some(format!("From {from}")),
+                    from: None,
+                    to: None,
+                    by: None,
+                },
+            )
+            .await;
+        }
         let _ = self.published_hosted(&waiting).await;
-        let _ = self.published_hosted(&on).await;
+        for (wait, _) in &waits {
+            let _ = self.published_hosted(&wait.on_session).await;
+        }
     }
 
     /// Where the waiting Session starts from, in words: main, or the branch the Session waited on works on.
@@ -602,27 +667,49 @@ where
         change: ChangeWaiting,
     ) -> Result<SessionWait, Refusal> {
         let waiting = change.waiting_session.as_str().to_string();
-        let was = self.open_wait_of(&waiting).await?;
-        let by = match caller.as_ref() {
-            None => WaitBy::You,
+        let waits = self.open_waits_of(&waiting).await?;
+        let (was, by) = match caller.as_ref() {
+            None => (self.one_wait_of(&waiting, waits)?, WaitBy::You),
             Some(caller) => {
                 let me = self.session_holding(caller).ok_or_else(|| {
                     self.hosted_refusal(WAIT_UNPLACED, "only a Job's own agent changes when a Job waiting on it starts, and this call comes from none")
                 })?;
-                // The agent of the Job that took the place of the one waited on is that Job's.
-                if me != self.job_now(&was.on_session).await {
-                    return Err(self.hosted_refusal(WAIT_NOT_YOURS, &format!("job {waiting} does not wait on you, so its start is not yours to change")));
+                // The agent of the Job that took the place of the one waited on is that Job's: of several waits, the one on it.
+                let mut mine = None;
+                for wait in waits {
+                    if me == self.job_now(&wait.on_session).await {
+                        mine = Some(wait);
+                        break;
+                    }
                 }
-                WaitBy::Agent
+                let Some(was) = mine else {
+                    return Err(self.hosted_refusal(WAIT_NOT_YOURS, &format!("job {waiting} does not wait on you, so its start is not yours to change")));
+                };
+                (was, WaitBy::Agent)
             }
         };
         self.wait_changed_by(waiting, was, by, None, change).await
     }
 
-    /// The wait of a Job that has not started, or the refusal that it does not wait.
-    pub(crate) async fn open_wait_of(&self, waiting: &str) -> Result<KeptWait, Refusal> {
-        let kept = self.store().lock().await.wait_of(waiting).map_err(|why| self.ledger_fault(why))?;
-        kept.filter(|one| one.started_at.is_none()).ok_or_else(|| self.wait_over(waiting))
+    /// Every wait of a Job that has not started, or the refusal that it does not wait.
+    pub(crate) async fn open_waits_of(&self, waiting: &str) -> Result<Vec<KeptWait>, Refusal> {
+        let kept = self.store().lock().await.waits_of(waiting).map_err(|why| self.ledger_fault(why))?;
+        let open: Vec<KeptWait> = kept.into_iter().filter(|one| one.started_at.is_none()).collect();
+        if open.is_empty() {
+            return Err(self.wait_over(waiting));
+        }
+        Ok(open)
+    }
+
+    /// The one wait of a Job, or the refusal that it waits on several and a single condition or base cannot say which.
+    pub(crate) fn one_wait_of(&self, waiting: &str, mut waits: Vec<KeptWait>) -> Result<KeptWait, Refusal> {
+        if waits.len() > 1 {
+            return Err(self.hosted_refusal(
+                WAIT_WHICH,
+                &format!("job {waiting} waits on {} Jobs, so one condition or base does not say which: send `waits`, each Job with its own condition", waits.len()),
+            ));
+        }
+        waits.pop().ok_or_else(|| self.wait_over(waiting))
     }
 
     fn wait_over(&self, waiting: &str) -> Refusal {
@@ -691,7 +778,7 @@ where
             self.told_or_kept(&now.on_session, &text, for_waited_on).await;
         } else if let Some(starter) = starter {
             let starter_title = self.session_title(starter).await;
-            let text = format!("Job \"{starter_title}\" ({starter}) changed when job \"{waiting_title}\" ({waiting}), which it started, starts: {from} -> {to}.");
+            let text = format!("Job \"{starter_title}\" ({starter}) changed when job \"{waiting_title}\" ({waiting}), which is below it, starts: {from} -> {to}.");
             self.told_or_kept(&now.on_session, &text, for_waited_on).await;
         } else {
             self.row_put(&now.on_session, for_waited_on).await;
@@ -705,15 +792,8 @@ where
 
     /// `start_waiting_now`: the person starts a waiting Session at once, whatever its condition.
     pub(crate) async fn waiting_started_now(self: &Arc<Self>, session: &str) -> Result<SessionRecord, Refusal> {
-        let kept = self.store().lock().await.wait_of(session).map_err(|why| self.ledger_fault(why))?;
-        let Some(wait) = kept.filter(|one| one.started_at.is_none()) else {
-            return Err(Refusal::IllegalMove(ipc::WireError::raised(
-                WAIT_OVER,
-                format!("job {session} does not wait: it started already, or never waited"),
-                self.run_id(),
-            )));
-        };
-        self.wait_met(wait, String::from("You started it")).await;
+        let waits = self.open_waits_of(session).await?;
+        self.waits_met(waits.into_iter().map(|wait| (wait, String::from("You started it"))).collect()).await;
         self.published_hosted(session).await
     }
 }

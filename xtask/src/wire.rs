@@ -48,6 +48,7 @@ pub const ROOTS: &[&str] = &[
     "BeginSession",
     "CallAnswer",
     "CastPageVote",
+    "ChangePlaces",
     "ChangeWaiting",
     "DeliveryChoice",
     "DismissJudgeNote",

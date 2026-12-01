@@ -77,6 +77,7 @@ const ACTS: &[&str] = &[
     "/sessions/waiting/dismiss",
     "/sessions/change_waiting",
     "/sessions/start_waiting",
+    "/sessions/change_places",
     "/sessions/artifacts/part/answer",
     "/sessions/artifacts/press",
     "/sessions/artifacts/vote",

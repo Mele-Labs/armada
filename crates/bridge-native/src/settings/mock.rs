@@ -399,6 +399,18 @@ impl MockFleet {
         Ok(lanes)
     }
 
+    /// `GET /lifecycles/lanes`: the mock lanes with the workflow's lane taken out, and the rules that run between its steps.
+    /// A project's level is a Workspace's, which the mock does not keep: it reads the default's.
+    pub fn lifecycle_lanes(&self, scope: &str) -> Result<ipc::JobLanesView, Refused> {
+        let level = if scope.starts_with("workspace:") { "default" } else { scope };
+        let mut lanes = self.workflow_lanes("feature", level)?;
+        let steps: Vec<String> = lanes.lanes.iter().filter(|lane| lane.kind == ipc::LaneKind::Workflow).flat_map(|lane| lane.nodes.iter().map(|node| node.id.clone())).collect();
+        lanes.lanes.retain(|lane| lane.kind != ipc::LaneKind::Workflow);
+        lanes.rules.retain(|edge| !steps.contains(&edge.from) && !steps.contains(&edge.to));
+        lanes.workflow.clear();
+        Ok(lanes)
+    }
+
     /// `GET /lifecycles`: the Ticket and Pull request the mock lanes draw, as Armada carries them.
     pub fn lifecycles(&self, manifest: &str) -> Result<ipc::RepositoryLifecycles, Refused> {
         if !self.connected {
@@ -591,6 +603,7 @@ impl MockFleet {
             tracker: Some(ipc::ResolvedTracker { from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default }, value: tracker }),
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
+            jobs_at_once: None,
             // The first project's word is the one Fleet learned from his first answer, until he changes it.
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),

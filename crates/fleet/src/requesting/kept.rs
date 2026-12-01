@@ -201,7 +201,7 @@ where
     }
 
     /// The repository a Job stands in, where Fleet serves it.
-    pub(super) async fn job_repository(&self, job: &str) -> Option<String> {
+    pub(crate) async fn job_repository(&self, job: &str) -> Option<String> {
         let session = self.store().lock().await.session(job).ok().flatten()?;
         let manifest = match session.manifest_id.filter(|id| !id.is_empty()) {
             Some(id) => id,
@@ -294,6 +294,7 @@ where
         match read {
             Ok(values) => Ok(Some(values)),
             Err(super::Unsent::Refused(why) | super::Unsent::Unkept(why)) => Err(format!("Its Requests environment: {why}.")),
+            Err(super::Unsent::WriteUnallowed { write, .. }) => Err(format!("Its Requests environment: {} asks the owner first.", write.what)),
             Err(super::Unsent::Unallowed { environment, commands }) => {
                 if let Some(repository) = &repository {
                     self.secret_commands_asked(job, repository, &environment, &commands).await;
@@ -303,9 +304,17 @@ where
         }
     }
 
+    /// The environments a UAT round in `root` may name: both files, the person's own over the repository's. A file
+    /// that will not read lends nothing, and a server's environment is never a round's.
+    pub(crate) async fn round_environments(&self, root: &str, job: Option<&str>) -> Result<Vec<RequestEnvironment>, Refusal> {
+        let own = self.own_requests(root).await?.1.unwrap_or_default();
+        let theirs = self.repository_requests(root, job).await.unwrap_or_default();
+        Ok(items(merged(&own.environments, &theirs.environments, |one| one.name.as_str())))
+    }
+
     /// What a send for `root` is filled from: both files, the person's own over the repository's,
     /// and `job`'s servers. A file that will not read lends nothing.
-    pub(super) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
+    pub(crate) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
         let mut filling = Filling::default();
         if let Some(root) = root {
             let own = self.own_requests(root).await?.1.unwrap_or_default();
@@ -325,6 +334,9 @@ where
                 .map(|one| one.name.clone())
                 .collect();
             filling.repository = Some(repository);
+            if let Some(job) = job {
+                filling.round_writes = self.round_writes_of(root, job).await;
+            }
         }
         filling.environments.extend(self.server_environments(job).await);
         Ok(filling)

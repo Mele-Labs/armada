@@ -1,0 +1,12 @@
+[operations.waive_round_case]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "The person waives a case of a UAT round that did not pass, with his reason, so sign-off does not wait on it. Give `round`, `case` and `reason`"
+notes = """
+`POST /features/uat_rounds/waive`, body `WaiveRoundCase`: `round`, `case` and `reason`. Answered with the `UatRound` as it stands after; the case's `waiver` holds the reason and when.
+
+**His alone**: 403 `api.the_persons_own` from inside a Job at the door, and Fleet refuses any call a connection places with 422 `fleet.uat_round_his`.
+
+422 `fleet.uat_case_passed` for a case whose latest run passed, `fleet.uat_no_reason` for a blank reason, `fleet.uat_case_unknown`; 404 `fleet.uat_round_unknown`; 409 `fleet.uat_round_signed_off`.
+"""

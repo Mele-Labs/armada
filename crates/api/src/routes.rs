@@ -610,6 +610,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             "/sessions/change_waiting",
             post(crate::sessions::change_waiting::<D>),
         )
+        .route("/sessions/change_places", post(crate::sessions::change_places::<D>))
         .route(
             "/sessions/fork_this",
             post(crate::sessions::fork_this_session::<D>),
@@ -1003,6 +1004,17 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/features/test_cases/import", post(crate::features::import_test_cases::<D>))
         .route("/features/test_cases/write", post(crate::features::write_test_case::<D>))
         .route("/features/test_cases/confirm", post(crate::features::confirm_test_case::<D>))
+        .route("/features/uat_rounds", get(crate::uat_rounds::list_uat_rounds::<D>))
+        .route("/features/uat_round", get(crate::uat_rounds::get_uat_round::<D>))
+        .route("/features/uat_rounds/start", post(crate::uat_rounds::start_uat_round::<D>))
+        .route("/features/uat_rounds/trim", post(crate::uat_rounds::trim_round_case::<D>))
+        .route("/features/uat_rounds/session", post(crate::uat_rounds::start_uat_session::<D>))
+        .route("/features/uat_rounds/result", post(crate::uat_rounds::record_case_result::<D>))
+        .route("/features/uat_rounds/waive", post(crate::uat_rounds::waive_round_case::<D>))
+        .route("/features/uat_rounds/sign_off", post(crate::uat_rounds::sign_off_uat_round::<D>))
+        .route("/features/uat_rounds/set_up", post(crate::uat_rounds::set_up_uat_round::<D>))
+        .route("/features/uat_rounds/command", post(crate::uat_rounds::run_allowed_command::<D>))
+        .route("/features/uat_rounds/change", post(crate::uat_rounds::record_environment_change::<D>))
         .route("/features/upsert", post(crate::features::upsert_features::<D>))
         .route("/features/retire", post(crate::features::answer_retire::<D>))
         .route("/features/docs/check", post(crate::features::check_docs::<D>))
@@ -1135,6 +1147,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/watches/recipes/save", post(crate::watches::save_watch_recipe::<D>))
         .route("/lifecycles", get(crate::lifecycles::list_lifecycles::<D>))
         .route("/lifecycles/rules", get(crate::lifecycles::list_lifecycle_rules::<D>))
+        .route("/lifecycles/lanes", get(crate::lifecycles::get_lifecycle_lanes::<D>))
         .route("/autonomy", get(crate::lifecycles::list_autonomy_defaults::<D>))
         .route("/lifecycles/keep_drafts", get(crate::lifecycles::list_keep_drafts::<D>))
         .route("/lifecycles/pieces/save", post(crate::lifecycles::save_lifecycle_piece::<D>))

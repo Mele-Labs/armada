@@ -283,7 +283,8 @@ where
     pub async fn bug_reports_for_other_mac(&self, reports: BugReports) -> Crosses<BugReports> {
         let mut kept = Vec::with_capacity(reports.reports.len());
         for report in reports.reports {
-            if self.job_shared(&report.session_id).await {
+            // One held from another Mac is that Mac's to share, and never goes back out.
+            if report.mac.is_none() && self.job_shared(&report.session_id).await {
                 kept.push(report);
             }
         }

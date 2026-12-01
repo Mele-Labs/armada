@@ -160,6 +160,8 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
+pub mod uat_rounds;
 /// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
 pub mod account_signing;
 pub mod picture_capture;

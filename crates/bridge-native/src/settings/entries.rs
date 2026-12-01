@@ -55,6 +55,8 @@ pub enum Body {
     Theme,
     /// Every workflow Fleet runs, by where it is kept, each with its switch (`WorkflowManager`).
     Workflows,
+    /// The lifecycle lanes and the rules of no workflow, for every Job in the project picked (`lifecycles.rs`).
+    Lifecycles,
     /// The models the harness offers and the model each run starts on (`KitModels`).
     Models,
     /// Each panel and place a layout arranges, with its switch, then the layout mods (`LayoutSettings`, `layout_choices`).
@@ -99,7 +101,7 @@ pub enum Side {
 /// A page goes under the project picked where a project layer can set anything it holds: a value of
 /// `ValuesSet`, the project's share switch, or a workflow (a project's own workflows come with #3505).
 pub fn side(entry: &Entry) -> Side {
-    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store | Body::Operator);
+    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Lifecycles | Body::Workflows | Body::Store | Body::Operator);
     if project {
         Side::Project
     } else {
@@ -182,6 +184,7 @@ pub const ENTRIES: &[Entry] = &[
     page("project:operator", "Operator", Group::Project, Body::Operator, "bot", token::OPERATOR),
     page("project:claims-store", "Claims store", Group::Project, Body::Store, "database", DELIVERY),
     page("project:shared", "Other Macs", Group::Project, Body::Shared, "globe", RUNNING),
+    page("kit:lifecycles", "Lifecycles", Group::Kit, Body::Lifecycles, "rows-3", DELIVERY),
     page("kit:workflows", "Workflows", Group::Kit, Body::Workflows, "git-branch", DELIVERY),
     page("kit:models", "Models", Group::Kit, Body::Models, "bot", ESCALATED),
     page("kit:prompts", "Prompts", Group::Kit, Body::Schema(&["prompts"]), "message-square", REVIEW),
@@ -284,7 +287,7 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Judges => &["judges"],
         Body::Operator => &["operator"],
         Body::Values(page) => &[page.section()],
-        Body::Repository | Body::Keyboard | Body::Workflows | Body::Tuning => &[],
+        Body::Repository | Body::Keyboard | Body::Lifecycles | Body::Workflows | Body::Tuning => &[],
     };
     let mut words = vec![entry.label.to_string()];
     if let Body::Keyboard = entry.body {
@@ -366,7 +369,7 @@ mod tests {
     #[test]
     fn the_projects_pages_are_those_a_project_layer_sets_and_this_mac_holds_the_rest_in_order() {
         let ids = |side_of: Side| ENTRIES.iter().filter(|one| side(one) == side_of).map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:operator", "project:claims-store", "project:shared", "kit:workflows"]);
+        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:operator", "project:claims-store", "project:shared", "kit:lifecycles", "kit:workflows"]);
         let mac = ids(Side::Mac);
         assert_eq!(
             mac,
@@ -392,6 +395,14 @@ mod tests {
         for word in ["accent", "dispatcher", "output style", "merge"] {
             assert!(visible(word, Some(&list)).iter().any(|one| one.id == "project:operator"), "{word} finds it");
         }
+    }
+
+    #[test]
+    fn the_lifecycles_page_is_listed_before_workflows_in_for_armada() {
+        let at = |id: &str| ENTRIES.iter().position(|one| one.id == id).expect("listed");
+        assert_eq!(ENTRIES[at("kit:lifecycles")].group, Group::Kit);
+        assert_eq!(at("kit:lifecycles") + 1, at("kit:workflows"), "right before Workflows");
+        assert!(visible("Lifecycles", None).iter().any(|one| one.id == "kit:lifecycles"), "a search finds it by name");
     }
 
     #[test]

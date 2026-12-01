@@ -164,6 +164,7 @@ where
                     message: prompt.as_str().to_string(),
                     group: None,
                     after: None,
+                    also_after: Vec::new(),
                     kind: None,
                     yields: false,
                 };

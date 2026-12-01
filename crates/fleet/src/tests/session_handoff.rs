@@ -913,7 +913,7 @@ async fn the_jobs_a_parent_started_follow_it_when_it_hands_on() {
     let map = Arc::clone(&rig.fleet).get_job_map(new.clone()).await.expect("a map");
     assert!(map.nodes.len() == 2 && map.nodes.iter().all(|one| one.parent == new), "the successor's map holds both: {:?}", map.nodes);
 
-    let ending = ipc::StartedCommand { session_id: children[0].clone(), act: ipc::StartedAct::End, why: Some("not needed".into()), condition: None, base: None };
+    let ending = ipc::StartedCommand { session_id: children[0].clone(), act: ipc::StartedAct::End, why: Some("not needed".into()), condition: None, base: None, waits: Vec::new(), item_id: None, choice: None, text: None, model: None, effort: None, workflow: None, delivery: None };
     let answers = Arc::clone(&rig.fleet).command_started_sessions(successor, vec![ending]).await.expect("placed");
     assert!(answers[0].is_ok(), "an end on a child of the old Job is the successor's to give: {:?}", answers[0]);
 

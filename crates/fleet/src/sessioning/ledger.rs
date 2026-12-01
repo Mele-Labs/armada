@@ -201,9 +201,10 @@ where
                 None => ipc::SessionStarted { by, ..Default::default() },
             }),
         };
-        let wait = store
-            .wait_of(&session.id)
+        let wait: Vec<_> = store
+            .waits_of(&session.id)
             .map_err(fault)?
+            .into_iter()
             .filter(|one| one.started_at.is_none())
             .map(|one| {
                 let title = store.session(&one.on_session).ok().flatten().and_then(|on| on.title);
@@ -212,7 +213,8 @@ where
                     .flatten()
                     .and_then(|plan| crate::session_host::after::plan_part_title(&crate::plan_record::wire(&plan), &one.part));
                 (one, title, part)
-            });
+            })
+            .collect();
         let plan = store.session_plan(&session.id).map_err(fault)?;
         let other_macs = match (&plan, &hosting) {
             (Some(plan), Some(hosting)) if session.state == store::SessionState::Live => {
@@ -243,6 +245,7 @@ where
         Ok(LedgerReads {
             values,
             wait,
+            queued: store.started_queued(&session.id).map_err(fault)?.is_some(),
             rail,
             held,
             build,
@@ -426,14 +429,14 @@ where
             .map(|one| ipc::SessionLater { id: one.id, sentence: one.sentence, said_at: wire_instant(&one.said_at), confirmed: one.confirmed })
             .collect();
         // A Session still waiting on another carries the wait until it starts.
-        record.waits = reads
-            .wait
-            .filter(|_| session.state == store::SessionState::Live)
-            .map(|(wait, title, part)| {
-                let mut wire = crate::session_host::after::wait_wire(&wait, title, part);
-                (wire.workflow, wire.model, wire.effort) = picks.unwrap_or_default();
-                wire
-            });
+        let mut waits = reads.wait.into_iter().filter(|_| session.state == store::SessionState::Live).map(|(wait, title, part)| {
+            let mut wire = crate::session_host::after::wait_wire(&wait, title, part);
+            (wire.workflow, wire.model, wire.effort) = picks.clone().unwrap_or_default();
+            wire
+        });
+        record.waits = waits.next();
+        record.also_waits = waits.collect();
+        record.queued_for_place = reads.queued && session.state == store::SessionState::Live;
         record.started = reads.started;
         self.rail_drawn(session, &reads.rail, reply_owed_since.as_deref(), &mut record);
         self.lanes_drawn(session, reads.lanes, &mut record);

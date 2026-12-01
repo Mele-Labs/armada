@@ -184,6 +184,7 @@ export type SessionNotice =
   | "red_streak"
   | "review_checks"
   | "secret_commands"
+  | "uat_asks"
   | "account_sign_in";
 export type NoticeChoice = "job" | "repo" | "hour";
 

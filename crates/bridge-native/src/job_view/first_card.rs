@@ -545,6 +545,7 @@ mod tests {
                     part: None,
                     notes: Default::default(),
                     extras: Default::default(),
+                    by_job: None,
                     at: ipc::Instant::carried(&later.to_rfc3339()),
                 });
             })

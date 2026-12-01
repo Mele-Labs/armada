@@ -282,6 +282,7 @@ fn wait(condition: &str, part: &str) -> KeptWait {
         pull_branch: None,
         created_at: "2026-10-16T10:00:00.000Z".into(),
         started_at: None,
+        slot: 0,
     }
 }
 

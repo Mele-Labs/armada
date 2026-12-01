@@ -50,26 +50,31 @@ pub(crate) const WORKFLOW_LANE: &str = "workflow";
 pub(crate) const RULE_LANE: &str = "rule";
 
 /// How a change is kept in a mark, and read back.
-pub(crate) fn who_kept(by: ChangedBy) -> &'static str {
+pub(crate) fn who_kept(by: &ChangedBy) -> String {
     match by {
-        ChangedBy::Job => "job",
-        ChangedBy::You => "you",
+        ChangedBy::Job => "job".into(),
+        ChangedBy::You => "you".into(),
+        ChangedBy::Parent { id, .. } => format!("{PARENT_MARK}{id}"),
     }
 }
 
+/// A mark kept for a Job above reads back with its id and no title, which only the timeline line carries.
 pub(crate) fn who_read(kept: &str) -> ChangedBy {
-    if kept == "job" {
-        ChangedBy::Job
-    } else {
-        ChangedBy::You
+    match kept.strip_prefix(PARENT_MARK) {
+        _ if kept == "job" => ChangedBy::Job,
+        Some(id) => ChangedBy::Parent { id: id.to_string(), title: String::new() },
+        None => ChangedBy::You,
     }
 }
+
+const PARENT_MARK: &str = "parent:";
 
 /// Who made a change, as a person reads it.
-fn who_said(by: ChangedBy) -> &'static str {
+fn who_said(by: &ChangedBy) -> String {
     match by {
-        ChangedBy::Job => "the Job",
-        ChangedBy::You => "you",
+        ChangedBy::Job => "the Job".into(),
+        ChangedBy::You => "you".into(),
+        ChangedBy::Parent { id, title } => format!("Job \"{title}\" ({id})"),
     }
 }
 
@@ -247,12 +252,13 @@ where
     }
 
     /// An entry on the Job's timeline that says who made it.
-    pub(crate) fn copy_noted(&self, session: &KeptSession, kind: TimelineKind, says: String, by: ChangedBy) {
+    pub(crate) fn copy_noted(&self, session: &KeptSession, kind: TimelineKind, says: String, by: &ChangedBy) {
         let detail = match by {
-            ChangedBy::Job => "by the Job",
-            ChangedBy::You => "by you",
+            ChangedBy::Job => "by the Job".to_string(),
+            ChangedBy::You => "by you".to_string(),
+            ChangedBy::Parent { .. } => format!("by {}", who_said(by)),
         };
-        self.session_noted_with(session, kind, says, Some(detail.to_string()));
+        self.session_noted_with(session, kind, says, Some(detail));
     }
 
     /// `change_session_steps`: a step added, moved, reworded or dropped in the Job's copy of its workflow.
@@ -281,7 +287,7 @@ where
             .map_err(|refusal| self.hosted_refusal(JOB_WORKFLOW_UNFIT, &refusal.error().message.clone()))?;
         let label_of = |steps: &[RailStep], step: &str| steps.iter().find(|one| one.id == step).map(|one| one.label.clone()).unwrap_or_else(|| step.to_string());
         let after_said = |after: &Option<String>| after.as_deref().map_or_else(|| String::from("first"), |after| format!("after {}", label_of(&new, after)));
-        let who = who_said(by);
+        let who = who_said(&by);
         let (noted, mark) = match &change.change {
             StepChange::Add { after, .. } => (
                 format!("step added: {}", label_of(&new, &edited.step)),
@@ -301,10 +307,10 @@ where
                 .keep_job_workflow_copy(&id, &KeptWorkflowCopy { workflow_id: workflow.clone(), path: base.path, text: edited.text, pinned: false })
                 .map_err(|why| self.ledger_fault(why))?;
             store
-                .keep_job_copy_mark(&id, &KeptCopyMark { lane: WORKFLOW_LANE.into(), item: edited.step.clone(), text: mark, by: who_kept(by).into(), at })
+                .keep_job_copy_mark(&id, &KeptCopyMark { lane: WORKFLOW_LANE.into(), item: edited.step.clone(), text: mark, by: who_kept(&by), at })
                 .map_err(|why| self.ledger_fault(why))?;
         }
-        self.copy_noted(&session, TimelineKind::SessionCopy, noted.clone(), by);
+        self.copy_noted(&session, TimelineKind::SessionCopy, noted.clone(), &by);
         // The person's change reaches a Job that has run; the Job's own does not need telling.
         if by == ChangedBy::You && hosting.ran {
             let words = format!(
@@ -377,7 +383,7 @@ where
                 self.store().lock().await.keep_job_copy_piece(&id, &kept).map_err(|why| self.ledger_fault(why))?;
                 (
                     format!("{said} {}: {piece_id}", if existing.is_some() { "changed" } else { "added" }),
-                    format!("{} by {}", if existing.is_some() { "Changed" } else { "Added" }, who_said(by)),
+                    format!("{} by {}", if existing.is_some() { "Changed" } else { "Added" }, who_said(&by)),
                 )
             }
             None => {
@@ -385,15 +391,15 @@ where
                     return Err(self.hosted_refusal(JOB_COPY_PIECE_REFUSED, &format!("the copy holds no {said} named `{piece_id}` to drop")));
                 }
                 self.store().lock().await.drop_job_copy_piece(&id, kind, &piece_id).map_err(|why| self.ledger_fault(why))?;
-                (format!("{said} dropped: {piece_id}"), format!("Dropped by {}", who_said(by)))
+                (format!("{said} dropped: {piece_id}"), format!("Dropped by {}", who_said(&by)))
             }
         };
         self.store()
             .lock()
             .await
-            .keep_job_copy_mark(&id, &KeptCopyMark { lane, item, text: mark, by: who_kept(by).into(), at })
+            .keep_job_copy_mark(&id, &KeptCopyMark { lane, item, text: mark, by: who_kept(&by), at })
             .map_err(|why| self.ledger_fault(why))?;
-        self.copy_noted(&session, TimelineKind::SessionCopy, noted, by);
+        self.copy_noted(&session, TimelineKind::SessionCopy, noted, &by);
         self.copy_published(&id).await;
         self.job_copy_read(&id).await
     }

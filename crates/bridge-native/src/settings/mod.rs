@@ -27,6 +27,7 @@ mod mock_account;
 mod account;
 mod store_login;
 mod mock_workflows;
+mod lifecycles;
 mod models;
 mod mods;
 mod prefs;

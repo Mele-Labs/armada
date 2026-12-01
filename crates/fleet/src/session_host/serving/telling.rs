@@ -251,6 +251,14 @@ where
         self.fleet_word(session, text, false, None).await
     }
 
+    /// Fleet's word to a Job that a Job it started has an item open for the person, which its agent may answer
+    /// or leave. Kept from no mute or rule, since it is the only way the parent learns of the ask. **Fleet's message
+    /// to the agent and no `linked` row**: the item stays on the child's own row, and the person is shown nothing of it
+    /// through the parent.
+    pub(crate) async fn told_of_a_linked_ask(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, false, None).await
+    }
+
     /// Fleet's word to a Job whose subagent or command the person asked stopped from its row. Kept
     /// from no mute or rule, since it answers his own press, and sent mid-turn as any word is.
     pub(crate) async fn told_to_stop_one(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {

@@ -144,10 +144,10 @@ where
         let workflow = self.story_kind_workflow(start.kind.as_deref())?;
         let mut manifest = start.manifest_id;
         // A Session it waits on is checked before anything is made, so a refused wait leaves no Session behind.
-        let after = start.after;
-        if let Some(after) = &after {
-            self.after_checked("", after).await?;
-        }
+        // `after` and `also_after` are the waits, in that order: a start that names only `also_after` waits on its first.
+        let afters: Vec<ipc::StartAfter> = start.after.into_iter().chain(start.also_after).collect();
+        self.waits_checked("", &afters).await?;
+        let after = (!afters.is_empty()).then_some(());
         // A group of the caller's plan: the Session is the caller's own repository and the group's work.
         let group = match start.group.as_deref().map(str::trim).filter(|one| !one.is_empty()) {
             Some(group) => {
@@ -203,18 +203,24 @@ where
             self.held_with(&new, &brief).await?;
         }
         let mut held = self.held_for_person(&me, made, words, false, group.as_deref(), start.yields).await?;
-        // A brief held for the person, or for a wait, is not sent as a message, so the hand is read here.
-        if held_by_word || after.is_some() {
+        // A Job that would begin at once waits for a place instead where every one below the caller is taken.
+        let queued = after.is_none() && !held_by_word && !self.place_free_for(&new).await;
+        // A brief held for the person, for a wait or for a place, is not sent as a message, so the hand is read here.
+        if held_by_word || after.is_some() || queued {
             self.handing_begun(&me, &new, &brief);
         }
-        // Otherwise it begins now, the brief its first turn from the caller; where that is not sent, it is held.
-        if after.is_none() && !held_by_word {
+        if queued {
+            let at = self.now().as_str().to_string();
+            self.store().lock().await.keep_started_queued(&new, &brief, &at).map_err(|why| self.ledger_fault(why))?;
+            self.published_hosted(&new).await?;
+        } else if after.is_none() && !held_by_word {
+            // Otherwise it begins now, the brief its first turn from the caller; where that is not sent, it is held.
             held.held = !self.agent_start_begun(&me, &new, &brief).await;
         }
         // A Session that waits holds its first message until the condition is met, and then for the person.
-        if let Some(after) = after {
-            let told = after.session.as_str() != me;
-            if let Err(refusal) = self.wait_begun(held.session_id.as_str(), after, brief, held_by_word, ipc::WaitBy::Agent, told).await {
+        if after.is_some() {
+            // The parent is told of no wait on itself; it asked for it.
+            if let Err(refusal) = self.waits_begun(held.session_id.as_str(), afters, brief, held_by_word, ipc::WaitBy::Agent, Some(me.as_str())).await {
                 let _ = self.closed_and_parked(ipc::CloseSession { session_id: held.session_id.clone() }).await;
                 return Err(refusal);
             }
@@ -260,7 +266,7 @@ where
 
     /// The brief of a Job an agent made, sent to it as the caller's word, which is how it begins at once. `false`
     /// where it could not be, and the Job is then held on its start card with the brief for the person.
-    async fn agent_start_begun(self: &Arc<Self>, caller: &str, id: &str, brief: &str) -> bool {
+    pub(super) async fn agent_start_begun(self: &Arc<Self>, caller: &str, id: &str, brief: &str) -> bool {
         let named = self.store().lock().await.session(caller).ok().flatten().and_then(|one| one.title);
         let title = named.unwrap_or_else(|| caller.to_string());
         let voice = ipc::SessionVoice::Session { id: caller.to_string(), title, mac: None };

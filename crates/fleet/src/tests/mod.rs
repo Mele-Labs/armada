@@ -425,4 +425,7 @@ mod feature_reads;
 mod feature_gists;
 mod feature_pictures;
 mod test_cases;
+mod uat_rounds;
+mod uat_asks;
+pub(crate) mod uat_set_up;
 mod feature_named;

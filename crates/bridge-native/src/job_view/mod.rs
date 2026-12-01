@@ -695,6 +695,7 @@ impl JobView {
         if let Some(fleet) = &fleet {
             subscriptions.push(cx.observe_in(fleet, window, |this, _, window, cx| {
                 this.synced(cx);
+                this.places_settled(cx);
                 this.review_sync(window, cx);
                 this.questions_replied(window, cx);
                 cx.notify();
@@ -796,7 +797,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
-            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() } },
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),

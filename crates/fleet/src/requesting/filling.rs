@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use adapter_traits::{RequestSecrets, SecretError, SecretRun, SecretVariable};
-use ipc::{RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SecretCommand, SendRequest};
+use ipc::{LogSource, RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SecretCommand, SendRequest, VersionCheck};
 
 use super::{is_named, Unsent};
 
@@ -28,19 +28,69 @@ pub struct Filling {
     /// The environments whose command secrets the person allowed as they stand now. **A command
     /// secret of any other is never run.**
     pub commands_allowed: BTreeSet<String>,
+    /// Where the send is from the newest session of a UAT round not signed off: its round's environment, and the
+    /// writes he allowed it. **A write to that environment he has not allowed is never sent.**
+    pub round_writes: Option<RoundWrites>,
 }
 
-/// Each command `environment`'s secrets run, as the person is shown it when asked to allow them, in
-/// the order written: what an allow is kept against, so a changed command asks again.
-pub fn commands_of(environment: &RequestEnvironment) -> Vec<String> {
-    environment
+/// What a UAT session may write to its round's environment.
+#[derive(Clone, Debug, Default)]
+pub struct RoundWrites {
+    pub round: String,
+    pub environment: String,
+    /// The requests he allowed for this session, by [`RoundWrite::key`].
+    pub allowed: BTreeSet<String>,
+    /// The hosts of the round's sites: a write naming no environment still asks where its address is on one.
+    pub hosts: BTreeSet<String>,
+}
+
+/// A request that writes, sent by a UAT session to its round's environment. **Holds no value**: the address is as
+/// written, before it is filled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoundWrite {
+    /// What an allow is kept against: a saved request's collection and id, or the method and the address as written.
+    pub key: String,
+    /// The method and the address as written, as he is shown it.
+    pub what: String,
+    /// The saved request's name. Absent for a request of the session's own.
+    pub ran: Option<String>,
+}
+
+/// The methods that only read, which a session sends without asking.
+const READS: &[&str] = &["GET", "HEAD", "OPTIONS"];
+
+/// The hosts of `environment`'s sites, each address filled from its plain variables. One still naming a secret, or
+/// no host, is left out.
+pub fn site_hosts(environment: &RequestEnvironment) -> BTreeSet<String> {
+    let plain: Vec<(&str, &str)> = environment
         .variables
         .iter()
         .filter_map(|variable| match variable {
-            RequestVariable::Command { command, .. } => Some(command.shown()),
+            RequestVariable::Plain { name, value } => Some((name.as_str(), value.as_str())),
             _ => None,
         })
-        .collect()
+        .collect();
+    let filled = |url: &str| plain.iter().fold(url.to_string(), |url, (name, value)| url.replace(&format!("{{{{{name}}}}}"), value));
+    environment.sites.iter().filter_map(|site| crate::requesting::host_of(&filled(&site.url)).ok()).collect()
+}
+
+/// Each command Fleet runs for `environment`, as the person is shown it when asked to allow them: its secrets', then
+/// its sites' version commands, then its log command, in the order written. What an allow is kept against, so a
+/// changed command asks again. An allowed command is not among them, since each of its runs asks.
+pub fn commands_of(environment: &RequestEnvironment) -> Vec<String> {
+    let secrets = environment.variables.iter().filter_map(|variable| match variable {
+        RequestVariable::Command { command, .. } => Some(command.shown()),
+        _ => None,
+    });
+    let versions = environment.sites.iter().filter_map(|site| match &site.version {
+        Some(VersionCheck::Command { command }) => Some(command.clone()),
+        _ => None,
+    });
+    let log = match &environment.log {
+        Some(LogSource::Command { command }) => Some(command.clone()),
+        _ => None,
+    };
+    secrets.chain(versions).chain(log).collect()
 }
 
 /// The environment `named` as a UAT round's: **a production one is refused**, and so is a name no
@@ -64,6 +114,8 @@ pub(super) struct Asked {
     pub(super) body: Option<String>,
     /// The collection's id and the request's own, where it is a saved one.
     pub(super) saved: Option<(String, String)>,
+    /// The saved request's name.
+    pub(super) name: Option<String>,
 }
 
 impl Asked {
@@ -116,6 +168,7 @@ impl Filling {
                     headers: layered(&layered(&collection.headers, &request.headers), &send.headers),
                     body: send.body.clone().or_else(|| request.body.clone()),
                     saved: Some((collection.id.clone(), request.id.clone())),
+                    name: Some(request.name.clone()),
                 })
             }
             RequestToSend::Own { method, url, collection } => {
@@ -129,9 +182,28 @@ impl Filling {
                     headers: layered(&under, &send.headers),
                     body: send.body.clone(),
                     saved: None,
+                    name: None,
                 })
             }
         }
+    }
+
+    /// The write `method` sends to its round's environment where the send is a UAT session's, and whether he allowed it.
+    /// `None` for a read, another environment's, or a send from anything but a session.
+    pub(super) fn round_write(&self, environment: Option<&str>, method: &str, asked: &Asked) -> Option<(RoundWrite, bool)> {
+        let writes = self.round_writes.as_ref()?;
+        let named = environment == Some(writes.environment.as_str());
+        let on_a_site = environment.is_none() && crate::requesting::host_of(asked.url.trim()).is_ok_and(|host| writes.hosts.contains(&host));
+        if !(named || on_a_site) || READS.contains(&method) {
+            return None;
+        }
+        let what = format!("{method} {}", asked.url.trim());
+        let key = match &asked.saved {
+            Some((collection, request)) => format!("{collection}/{request}"),
+            None => what.clone(),
+        };
+        let allowed = writes.allowed.contains(&key);
+        Some((RoundWrite { key, what, ran: asked.name.clone() }, allowed))
     }
 
     /// The values `environment` fills `texts` with: its plain ones, and the secrets they name read

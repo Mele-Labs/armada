@@ -175,6 +175,17 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
     }
 
+    /// `GET /lifecycles/lanes`: the lanes at a level with no workflow lane, holding only the rules that run on every Job, with a
+    /// workflow or without. A Manifest id left empty is the repository Fleet serves first.
+    pub fn lifecycle_lanes(&mut self, scope: &str, manifest: &str, cx: &App) -> Task<Result<ipc::JobLanesView, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.lifecycle_lanes(scope));
+        }
+        let route = format!("/lifecycles/lanes?scope={}", crate::link::percent_encoded(scope));
+        let path = if manifest.is_empty() { route } else { scoped(&route, manifest) };
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
+    }
+
     /// `GET /workflows/definition`: the file's text, as `save_workflow` takes it back.
     pub fn workflow_definition(&mut self, id: &str, source: &str, manifest: &str, cx: &App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
         if let Wire::Mock(mock) = self {

@@ -61,6 +61,8 @@ mod doc_checks;
 mod feature_pictures;
 /// A feature's test cases, and a sub project goal's.
 mod test_cases;
+/// A UAT round, its session Jobs, their evidence and his sign-off.
+mod uat_rounds;
 mod library_start;
 /// Groups of Jobs the owner named in the Jobs list.
 mod sub_projects;
@@ -442,6 +444,11 @@ pub use catalog_rules::{AreaChange, AreaChanged, CatalogReject, CatalogRule, Cat
 pub use doc_checks::{CheckDocs, CheckedDoc, DocCheck, DocDisagreement, DocFlag, DocJobStarted, DocsChecked};
 pub use feature_pictures::{AddFeaturePicture, FeaturePicture, FeaturePictureAdded, FeaturePictureRemoved, PictureBy, RemoveFeaturePicture};
 pub use test_cases::{CaseSource, CheckedBy, ConfirmTestCase, DraftTestCases, ImportTestCases, ListTestCases, TestCase, TestCaseHistory, TestCaseVersion, TestCaseWords, TestCases, TestCasesKept, TestStep, WriteTestCase};
+pub use uat_rounds::{
+    Artefact, CaseResult, CaseRun, EnvironmentChange, GetUatRound, ListUatRounds, RecordCaseResult, RecordEnvironmentChange, RoundCase, RoundSession, RunAllowedCommand, SessionKind, SetUpCheck,
+    SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding, SignOffUatRound, StartUatRound, StartUatSession, StepEvidence, TrimRoundCase, UatAsked, UatRound, UatRounds, UatSessionStarted, UatSetUp,
+    WaiveRoundCase, Waiver,
+};
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
 pub use sub_projects::{GoalMet, LandedPull, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
@@ -898,7 +905,7 @@ pub use session_starts::{
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
 pub use job_map::{
-    JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
+    ChangePlaces, PlacesChanged, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
 };
 pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,
