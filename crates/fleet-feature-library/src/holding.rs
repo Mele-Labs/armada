@@ -10,12 +10,15 @@ use store::{feature_gist_by, feature_link_kind, Holder, SessionState, Store, Wri
 
 use super::consulting::READ;
 
+/// The ledger's kind for a pull request a Session holds. Fleet's `pull_requesting::PR` is this one.
+pub const PR_KIND: &str = "pr";
+
 /// The code of the refusal.
 pub const OWED: &str = "fleet.feature_sections_owed";
 
 /// For each feature the Job's commits named, the sections it has not written since it started, in a page's order.
 /// A feature the Job wrote every section of is not listed.
-pub(super) fn owed_by(store: &Store, job: &str) -> Result<Vec<(String, Vec<FeatureSectionKind>)>, WriteError> {
+pub fn owed_by(store: &Store, job: &str) -> Result<Vec<(String, Vec<FeatureSectionKind>)>, WriteError> {
     let Some(session) = store.session(job)? else {
         return Ok(Vec::new());
     };
@@ -51,7 +54,7 @@ const MOST_GISTS_ASKED: usize = 8;
 
 /// A doc or ticket this Job read that is linked under a feature it owes, and has no gist of its own: the feature's slug,
 /// the address it was read by and its title. Each address once, under the first feature that holds it, at most eight.
-pub(super) fn gists_welcome(store: &Store, job: &str, owed: &[(String, Vec<FeatureSectionKind>)]) -> Result<Vec<(String, String, String)>, WriteError> {
+pub fn gists_welcome(store: &Store, job: &str, owed: &[(String, Vec<FeatureSectionKind>)]) -> Result<Vec<(String, String, String)>, WriteError> {
     let mut named: Vec<(String, String, String)> = Vec::new();
     for kind in [feature_link_kind::DOC, feature_link_kind::TICKET] {
         for link in store.feature_links_of_job(job, kind)? {
@@ -79,7 +82,7 @@ pub fn sections_owed_text(store: &Store, job: &str) -> Result<Option<String>, Wr
     if session.state == SessionState::Ended {
         return Ok(None);
     }
-    let pushed = store.attachments_of(&Holder::session(job))?.iter().any(|one| one.kind == crate::pull_requesting::PR);
+    let pushed = store.attachments_of(&Holder::session(job))?.iter().any(|one| one.kind == PR_KIND);
     if !pushed {
         return Ok(None);
     }

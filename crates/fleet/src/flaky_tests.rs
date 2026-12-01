@@ -37,7 +37,7 @@ use crate::repositories::Served;
 use crate::signing_in::this_machine;
 
 /// A Job fixing a failing test holds this row, its target the test.
-pub const TEST: &str = "test";
+pub const TEST: &str = fleet_feature_library::health::FLAKY_TEST_KIND;
 /// A Job waiting on a failing test holds this row, its target the test and its detail the pull
 /// request to queue again.
 pub const TEST_WAIT: &str = "test_wait";

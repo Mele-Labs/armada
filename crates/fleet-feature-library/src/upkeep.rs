@@ -156,7 +156,7 @@ fn short(hash: &str) -> &str {
 
 /// `14 May`, and the year where it is not this one's.
 fn day(millis: i64, now: i64) -> String {
-    let (stamp, this) = (crate::clock::rfc3339_utc(millis), crate::clock::rfc3339_utc(now));
+    let (stamp, this) = (fleet_context::clock::rfc3339_utc(millis), fleet_context::clock::rfc3339_utc(now));
     let month = stamp.get(5..7).and_then(|month| month.parse::<usize>().ok()).and_then(|month| MONTHS.get(month.checked_sub(1)?)).copied().unwrap_or("");
     let date = stamp.get(8..10).unwrap_or("").trim_start_matches('0');
     match stamp.get(..4) == this.get(..4) {

@@ -54,7 +54,7 @@ pub const AUTO_MERGE_REFUSED: &str = "fleet.auto_merge_refused";
 pub const SESSION_UNKNOWN: &str = "fleet.session_unknown";
 
 /// The ledger's kind for a pull request a Session holds, and the kind its owners are read under.
-pub const PR: &str = "pr";
+pub const PR: &str = fleet_feature_library::holding::PR_KIND;
 
 /// The `detail` key a Session's `pr` row keeps once the person dismissed that pull request from what holds
 /// the Job open. Every write of the row's detail carries it forward, so a later read of the forge keeps it.

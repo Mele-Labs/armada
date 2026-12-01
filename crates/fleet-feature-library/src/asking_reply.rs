@@ -6,15 +6,15 @@
 use ipc::{AskedBoard, BoardBlock};
 
 /// The longest answer kept, in characters.
-pub(super) const MOST_REPLY: usize = 200;
+pub const MOST_REPLY: usize = 200;
 /// The most features the prompt names.
 const MOST_FEATURES: usize = 80;
 /// The most features one draft keeps.
-pub(super) const MOST_DRAFTED: usize = 40;
+pub const MOST_DRAFTED: usize = 40;
 
 /// The screen he asked from, read from `context`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Screen {
+pub enum Screen {
     Dashboard,
     FeaturesEmpty,
     /// A feature's page: the feature a filed doc goes under unless his words say another.
@@ -24,7 +24,7 @@ pub(super) enum Screen {
 
 impl Screen {
     /// A word Fleet does not know reads as the dashboard.
-    pub(super) fn of(context: &str) -> Screen {
+    pub fn of(context: &str) -> Screen {
         let context = context.trim();
         if context == "features_empty" {
             return Screen::FeaturesEmpty;
@@ -39,7 +39,7 @@ impl Screen {
     }
 
     /// The acts an ask from here may do. A metric answers only, for now.
-    pub(super) fn acts(&self) -> &'static [&'static str] {
+    pub fn acts(&self) -> &'static [&'static str] {
         match self {
             Screen::Dashboard => &["board", "file", "rank", "answer"],
             Screen::Feature(_) => &["file", "answer"],
@@ -59,15 +59,15 @@ impl Screen {
 }
 
 /// A feature as the prompt names it.
-pub(super) struct Named {
-    pub(super) slug: String,
-    pub(super) title: String,
-    pub(super) area: String,
+pub struct Named {
+    pub slug: String,
+    pub title: String,
+    pub area: String,
 }
 
 /// What the model is asked. `docs` are the name and text of each doc he gave that Fleet read, and `rules` the project's
 /// catalog rules as `catalog_rules::rules_text` gives them, empty where it keeps none.
-pub(super) fn question(screen: &Screen, words: &str, files: &[String], docs: &[(String, String)], features: &[Named], rules: &str, board: Option<&AskedBoard>) -> String {
+pub fn question(screen: &Screen, words: &str, files: &[String], docs: &[(String, String)], features: &[Named], rules: &str, board: Option<&AskedBoard>) -> String {
     let acts = screen.acts();
     let mut text = format!(
         "You are the librarian of a software project's feature catalog. Its owner typed into the Ask box on {}. \
@@ -136,7 +136,7 @@ pub(super) fn question(screen: &Screen, words: &str, files: &[String], docs: &[(
 
 /// What the model said it did.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Said {
+pub enum Said {
     /// A board, or `None` where a block line did not read.
     Board(Option<Vec<BoardBlock>>),
     File { target: String, title: String, feature: String },
@@ -148,14 +148,14 @@ pub(super) enum Said {
 
 /// The model's reply, read.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Reading {
-    pub(super) said: Said,
+pub struct Reading {
+    pub said: Said,
     /// Its one line, or empty where it gave none.
-    pub(super) reply: String,
+    pub reply: String,
 }
 
 /// The reply as Fleet reads it. An act the screen does not allow, or none named, reads as an answer.
-pub(super) fn read(reply: &str, screen: &Screen) -> Reading {
+pub fn read(reply: &str, screen: &Screen) -> Reading {
     let mut act = None;
     let mut line = None;
     let mut blocks: Vec<Option<BoardBlock>> = Vec::new();
@@ -214,7 +214,7 @@ fn draft_of(rest: &str) -> Option<(String, String, String)> {
 
 /// Whether `blocks` may be kept on `board`: only its kinds and their views, inside its columns, none over another, none
 /// smaller than one cell.
-pub(super) fn fits(blocks: &[BoardBlock], board: &AskedBoard) -> bool {
+pub fn fits(blocks: &[BoardBlock], board: &AskedBoard) -> bool {
     let known = |block: &BoardBlock| board.kinds.iter().any(|kind| kind.kind == block.kind && kind.views.iter().any(|view| *view == block.view));
     let inside = |block: &BoardBlock| block.w >= 1 && block.h >= 1 && u16::from(block.x) + u16::from(block.w) <= u16::from(board.columns);
     let over = |a: &BoardBlock, b: &BoardBlock| {
@@ -228,7 +228,7 @@ pub(super) fn fits(blocks: &[BoardBlock], board: &AskedBoard) -> bool {
 }
 
 /// `text` on one line, whitespace folded, quotes off the ends, dashes made commas, at most `most` characters.
-pub(super) fn one_line(text: &str, most: usize) -> String {
+pub fn one_line(text: &str, most: usize) -> String {
     let flat = flat(text);
     let flat = flat.trim_matches(|c: char| c == '"' || c == '\'').replace(" - ", ", ").replace(['\u{2014}', '\u{2013}'], ", ").replace(" ,", ",").replace(",,", ",");
     let flat = flat.trim().to_string();

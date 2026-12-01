@@ -5,6 +5,22 @@
 //! `feature_library` glue, which calls [`Library`] for the store and hands it what else it needs
 //! as a value.
 
+pub mod asking_rank;
+pub mod asking_reply;
+pub mod brief;
+pub mod consulting;
+pub mod doc_drift;
+pub mod gisting;
+pub mod health;
+pub mod holding;
+pub mod reading;
+pub mod staleness;
+pub mod upkeep;
+pub mod whos_on_what;
+
+// Pure reads the system map shares, in a crate of their own since armada-b6yr.3.
+pub use fleet_system_map::{floor_files, mapping, modules};
+
 use api::Refusal;
 use fleet_context::Context;
 use ipc::WireError;

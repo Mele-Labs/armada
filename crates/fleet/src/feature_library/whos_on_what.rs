@@ -12,36 +12,17 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use api::Refusal;
 use ipc::{PullReviewLists, PullReviewRow, WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
-use store::{feature_state, KeptFeature, KeptOpenPull, Store};
+use store::{feature_state, KeptFeature, KeptOpenPull};
 
-use super::reading::Loaded;
 use crate::daemon::Fleet;
 use crate::my_pulls::Mine;
 
 /// The most files kept of a pull request. A pull request that changes more is kept with `files_capped`.
 pub const MOST_FILES: usize = 100;
-/// The most pull requests a feature's brief names as open elsewhere.
-const MOST_ELSEWHERE: usize = 5;
 /// The owner's login in a cell where nobody is known to be signed in to the forge.
 const ME_UNKNOWN: &str = "me";
 /// A pull request the forge named no author for.
 const NO_AUTHOR: &str = "unknown";
-
-/// The lines of a feature's brief for each open pull request of somebody else that changes a file the feature owns,
-/// newest first. **None where the owner's own login is not known**, since then nobody can be called a teammate.
-pub(super) fn elsewhere_of(store: &Store, loaded: &Loaded, feature: &KeptFeature, mine: &Mine) -> Vec<String> {
-    if mine.login().is_none() {
-        return Vec::new();
-    }
-    let Ok(mut pulls) = store.open_pulls_kept() else { return Vec::new() };
-    pulls.retain(|pull| !mine.knows(Some(&pull.author)) && pull.files.iter().any(|file| loaded.map.feature_owns(&feature.id, Some(&pull.manifest_id), file)));
-    pulls.sort_by_key(|pull| Reverse(pull.number));
-    pulls
-        .into_iter()
-        .take(MOST_ELSEWHERE)
-        .map(|pull| format!("Open elsewhere: #{} \"{}\" by {} touches this feature.", pull.number, pull.title, pull.author))
-        .collect()
-}
 
 /// The Fleets with a pass of [`Fleet::open_pulls_filed`] going, by address.
 fn filing() -> &'static Mutex<BTreeSet<usize>> {

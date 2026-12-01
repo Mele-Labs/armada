@@ -9,11 +9,11 @@ use store::{feature_link_kind, Store, WriteError};
 
 use super::consulting::{cut, GIST_MOST, READ};
 
-pub(super) const BLANK: &str = "fleet.gist_blank";
-pub(super) const NOT_READ: &str = "fleet.gist_not_read";
+pub const BLANK: &str = "fleet.gist_blank";
+pub const NOT_READ: &str = "fleet.gist_not_read";
 
 /// The first address in `gists` this Job never read and linked, if any.
-pub(super) fn unread<'a>(store: &Store, job: &str, gists: &'a [DocGist]) -> Result<Option<&'a str>, WriteError> {
+pub fn unread<'a>(store: &Store, job: &str, gists: &'a [DocGist]) -> Result<Option<&'a str>, WriteError> {
     if gists.is_empty() {
         return Ok(None);
     }
@@ -25,7 +25,7 @@ pub(super) fn unread<'a>(store: &Store, job: &str, gists: &'a [DocGist]) -> Resu
 }
 
 /// Keep each gist, cut to one line, on the read links of `job`. How many were kept.
-pub(super) fn gists_kept(store: &mut Store, job: &str, gists: &[DocGist]) -> Result<usize, WriteError> {
+pub fn gists_kept(store: &mut Store, job: &str, gists: &[DocGist]) -> Result<usize, WriteError> {
     let mut kept = 0;
     for one in gists {
         if store.keep_feature_job_gist(job, one.target.trim(), &cut(&one.gist, GIST_MOST))? > 0 {
