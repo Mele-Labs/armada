@@ -69,6 +69,8 @@ impl Sessions for FakeDaemon {
             closed: Vec::new(),
             answers: Vec::new(),
             waits: None,
+            also_waits: Vec::new(),
+            queued_for_place: false,
             later: Vec::new(),
             held_open_by: Vec::new(),
             slot_wait: None,
@@ -404,13 +406,21 @@ impl Sessions for FakeDaemon {
             answers.push(match command.session_id.as_str() {
                 "01OTHERS" => Err(Refusal::Unacceptable(ipc::WireError::raised(
                     "fleet.started_not_yours",
-                    "job 01OTHERS was not started by this job, so it is not yours to end",
+                    "job 01OTHERS is not below this job, so it is not yours to end",
                     crate::tests::shapes::run_id(),
                 ))),
                 id => Ok(self.started_child(id).await),
             });
         }
         Ok(answers)
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        _caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        Ok(ipc::PlacesChanged { session_id: change.session_id.unwrap_or_else(|| ipc::SessionId::carried("parent")), places: change.places })
     }
 
     async fn change_waiting(

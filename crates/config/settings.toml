@@ -1221,6 +1221,23 @@ How many live watches one Job may hold. **Enforced** at `start_watch`: one more 
 **The value lives in settings.json under `limits.watchesPerJob`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.started-jobs-at-once]
+name = "Jobs a Job runs at once"
+scope = "Kit → Manifest"
+default = "2"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "config, fleet"
+notes = """
+How many of the Jobs one Job started run at the same time. **Enforced**, `fleet::started_places`: a Job stays `queued` while that many of the Jobs below its starter run, and Fleet begins it in the order the Jobs were started when one ends, merges or pauses. **It counts every begun Job and queues every Job that would begin, whether it waits on other Jobs or on none**: a start the person makes himself is not held by it. **Only a begun Job takes a place**: one still held on its start card takes none, and neither does one still waiting. Two is the owner's number of 30 Nov 2026, the width `limits.dronesAtOnce` ships at.
+
+**Layers, the nearest winning**: the starter's own number, set with `change_places` and kept for it; the project's `values:` block, key `jobs_at_once`; Kit's `values.yml`, the same key; this machine's `limits.startedJobsAtOnce`; then 2. `config::values::resolve` is the one place the order of the three in the middle is written, and `fleet::started_places` reads the starter's own ahead of them. A number is from 1 to 8, and a file naming another does not load. Lowering any of them stops nothing that runs.
+
+**The machine's number lives in settings.json under `limits.startedJobsAtOnce`** (live), `docs/concepts/machine.md`, *settings.json*. A repository's `armada.yml` sets none: its Manifest layer reads only `pr_mode` and `auto_merge`.
+"""
+
 [settings.watch-run-timeout]
 name = "Watch run timeout"
 scope = "Machine"

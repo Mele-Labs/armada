@@ -15,10 +15,12 @@ import {
   GitMerge,
   GitPullRequest,
   MessageCircleQuestion,
+  Minus,
+  Plus,
   TriangleAlert,
   X,
 } from "lucide-react";
-import type { JobMap, JobMapEdge, JobMapNode, JobMapPull, JobMapState } from "./wire";
+import type { ChangePlaces, JobMap, JobMapEdge, JobMapNode, JobMapPull, JobMapState } from "./wire";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { useNow } from "./kit/components/clock";
@@ -36,6 +38,9 @@ import {
   waitsOf,
 } from "./mapBands";
 import type { Machine } from "./machines";
+import { call } from "./client";
+import { attempt } from "./jobState";
+import { Trouble } from "./ui";
 
 const GLYPH: Record<JobMapState, typeof CircleDot> = {
   working: CircleDot,
@@ -300,12 +305,123 @@ function Queued({
   );
 }
 
-function Band({ name, children }: { name: string; children: ReactNode }) {
+function Band({
+  name,
+  head,
+  after,
+  children,
+}: {
+  name: string;
+  /** What the band's head says where it is not the whole of `name`: the rest of the line is `after`. */
+  head?: string;
+  after?: ReactNode;
+  children: ReactNode;
+}) {
+  // Only the band's own word is in capitals: `NEXT · in order`, as native draws it.
+  const [word, note] =
+    head === undefined
+      ? name.split(" · ")
+      : [
+          head,
+        ];
   return (
     <section className="pk-map__band" aria-label={name}>
-      <h3 className="pk-map__band-name">{name}</h3>
+      <div className="pk-map__band-head">
+        <h3 className="pk-map__band-name">{note === undefined ? word : `${word} ·`}</h3>
+        {note === undefined ? null : <span className="pk-map__band-note">{note}</span>}
+        {after}
+      </div>
       {children}
     </section>
+  );
+}
+
+/** Jobs below one Job that may run at once: at least this many, and at most that many. */
+const PLACES_FEWEST = 1;
+const PLACES_MOST = 8;
+
+/**
+ * The Now band: `Now · [-] 2 at a time [+]` for the Job the map is of, which sets its own number, or the number plain
+ * where the card is another Job's. The number rises at once and the map confirms it; a refusal puts it back and is said.
+ */
+function NowBand({
+  machine,
+  map,
+  stepper,
+  children,
+}: {
+  machine: Machine;
+  map: JobMap;
+  stepper: boolean;
+  children: ReactNode;
+}) {
+  const [pending, setPending] = useState<{
+    from: number;
+    to: number;
+  }>();
+  const [says, setSays] = useState("");
+  if (!stepper) return <Band name={`Now · ${map.places} at a time`}>{children}</Band>;
+  // A press in flight shows until the map says anything but what it said before it.
+  const at = pending !== undefined && pending.from === map.places ? pending.to : map.places;
+  const press = (to: number) => {
+    const body: ChangePlaces = {
+      session_id: map.session_id,
+      places: to,
+    };
+    setSays("");
+    setPending({
+      from: map.places,
+      to,
+    });
+    void attempt(async () => {
+      await call(machine, "/api/sessions/change_places", {
+        method: "POST",
+        body,
+      });
+    }, machine).then((refused) => {
+      if (refused === null) return;
+      setPending(undefined);
+      setSays(refused);
+    });
+  };
+  const button = (name: string, to: number, ended: boolean, icon: ReactNode) => (
+    <button
+      type="button"
+      className="pk-map__step-button"
+      aria-label={name}
+      aria-disabled={ended}
+      onClick={() => {
+        if (!ended) press(to);
+      }}
+    >
+      {icon}
+    </button>
+  );
+  return (
+    <Band
+      name={`Now · ${at} at a time`}
+      head="Now ·"
+      after={
+        <span className="pk-map__places">
+          {button(
+            "Fewer at once",
+            at - 1,
+            at <= PLACES_FEWEST,
+            <Minus size={12} strokeWidth={2} aria-hidden="true" />,
+          )}
+          <span role="status">{`${at} at a time`}</span>
+          {button(
+            "More at once",
+            at + 1,
+            at >= PLACES_MOST,
+            <Plus size={12} strokeWidth={2} aria-hidden="true" />,
+          )}
+        </span>
+      }
+    >
+      <Trouble says={says} />
+      {children}
+    </Band>
   );
 }
 
@@ -346,14 +462,19 @@ function Row({ node, self, open }: { node: JobMapNode; self: string | undefined;
 }
 
 function Card({
+  machine,
   map,
   ownTitle,
   self,
+  stepper,
   open,
 }: {
+  machine: Machine;
   map?: JobMap;
   ownTitle: string;
   self?: string | undefined;
+  /** The Job the map is of sets its own number: the card of the Job that started this one holds no control. */
+  stepper: boolean;
   open: Open;
 }) {
   const now = useNow(60_000);
@@ -384,7 +505,7 @@ function Card({
       <div className="pk-map__scroll">
         <div className="pk-map__body">
           {bands.now.length === 0 ? null : (
-            <Band name={`Now · ${map.places} at a time`}>
+            <NowBand machine={machine} map={map} stepper={stepper}>
               <div className="pk-map__grid">
                 {bands.now.map(({ node, inside }) => (
                   <Working
@@ -397,7 +518,7 @@ function Card({
                   />
                 ))}
               </div>
-            </Band>
+            </NowBand>
           )}
           {bands.next.length === 0 ? null : (
             <Band name="Next · in order">
@@ -476,7 +597,15 @@ function MapLine({
           <GitBranch className="pk-map__branch" size={16} strokeWidth={2} aria-hidden="true" />
           <Skeleton width="40%" />
         </div>
-        {open ? <Card ownTitle={ownTitle} self={self} open={openJob} /> : null}
+        {open ? (
+          <Card
+            machine={machine}
+            ownTitle={ownTitle}
+            self={self}
+            stepper={self === undefined}
+            open={openJob}
+          />
+        ) : null}
       </div>
     );
   }
@@ -527,7 +656,14 @@ function MapLine({
       </div>
       {open ? (
         <div id={`pk-map-${keep}`}>
-          <Card map={map} ownTitle={ownTitle} self={self} open={openJob} />
+          <Card
+            machine={machine}
+            map={map}
+            ownTitle={ownTitle}
+            self={self}
+            stepper={self === undefined}
+            open={openJob}
+          />
         </div>
       ) : null}
     </div>

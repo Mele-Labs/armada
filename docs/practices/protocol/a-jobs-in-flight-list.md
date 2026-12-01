@@ -24,7 +24,7 @@ The order is the order the Job took them on.
 The lifecycles are the ones the Job reads its instances against: its frozen copy, else those that apply to its repository.
 
 **Set for a live Job only.** A Job that has ended, and one that holds nothing, have none.
-It is not `holds`: an unread or unmapped instance is listed here and keeps the Job open from nothing, and a Job it started that has not begun is listed and holds nothing either.
+It is not `holds`: an unread or unmapped instance is listed here and keeps the Job open from nothing, while a Job it started that has not ended is listed and does hold it open, but for one waiting on the Job's own `ends`.
 A client that wants only the instances that refuse `all_done` reads the lanes.
 
 ## The event

@@ -22,6 +22,7 @@ const ARTIFACT: &str = "artifact";
 const PART: &str = "part";
 const NOTES: &str = "notes";
 const EXTRAS: &str = "extras";
+const BY_JOB: &str = "by_job";
 
 /// What the person did, before Fleet stamps when.
 pub(crate) struct Answered<'a> {
@@ -34,6 +35,8 @@ pub(crate) struct Answered<'a> {
     pub part: Option<&'a str>,
     pub notes: &'a BTreeMap<String, String>,
     pub extras: &'a AnswerExtras,
+    /// The Job that answered for him, where one did.
+    pub by_job: Option<&'a str>,
 }
 
 impl<'a> Answered<'a> {
@@ -41,7 +44,7 @@ impl<'a> Answered<'a> {
     pub(crate) fn to(item: &'a str, question: &'a str, how: AnswerHow) -> Answered<'a> {
         static NONE: BTreeMap<String, String> = BTreeMap::new();
         static NO_EXTRAS: AnswerExtras = AnswerExtras { attachments: Vec::new(), mentions: Vec::new() };
-        Answered { item, question, how, words: None, pick: None, artifact: None, part: None, notes: &NONE, extras: &NO_EXTRAS }
+        Answered { item, question, how, words: None, pick: None, artifact: None, part: None, notes: &NONE, extras: &NO_EXTRAS, by_job: None }
     }
 }
 
@@ -64,7 +67,7 @@ where
             (QUESTION.to_string(), said.question.to_string()),
             (HOW.to_string(), said.how.as_str().to_string()),
         ]);
-        let some = [(WORDS, said.words), (PICK, said.pick), (ARTIFACT, said.artifact), (PART, said.part)];
+        let some = [(WORDS, said.words), (PICK, said.pick), (ARTIFACT, said.artifact), (PART, said.part), (BY_JOB, said.by_job)];
         for (key, value) in some {
             if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
                 detail.insert(key.to_string(), value.to_string());
@@ -114,6 +117,7 @@ fn answer_of(row: &KeptAttachment) -> Option<AnsweredAsk> {
         part: said(PART),
         notes: row.detail.get(NOTES).and_then(|notes| ipc::decode("his notes", notes.as_bytes()).ok()).unwrap_or_default(),
         extras: row.detail.get(EXTRAS).and_then(|extras| ipc::decode("his attachments and tags", extras.as_bytes()).ok()).unwrap_or_default(),
+        by_job: said(BY_JOB).map(|job| ipc::SessionId::carried(&job)),
         at: ipc::Instant::carried(&row.since),
     })
 }

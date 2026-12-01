@@ -69,7 +69,7 @@ pub use workflow::{
 pub use piece::PieceSource;
 pub use project::{Folder, MalformedFolder, MalformedProject, MalformedStore, Member, Project, ProjectStore, StoreAddress, StoreTeam, WorkerName};
 pub use metric::{MetricCall, MetricCredential, MetricRecipe};
-pub use values::{AgentStarts, Board, BoardBlock, Layer, Look, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+pub use values::{AgentStarts, Board, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, BoardBlock, Layer, Look, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 pub use kit::{
     a_drone_resolves, KitServer, ManifestReach, ReachesDrones, ServerAddress, ServerName,
 };

@@ -905,7 +905,7 @@ pub use session_starts::{
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
 pub use job_map::{
-    JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
+    ChangePlaces, PlacesChanged, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
 };
 pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,

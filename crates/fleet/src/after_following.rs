@@ -95,8 +95,19 @@ pub(crate) fn judged(wait: &KeptWait, on: &SessionRecord) -> Verdict {
     }
 }
 
+/// A Session that moved, as the watcher reads it.
+struct Moved {
+    id: String,
+    /// The Sessions it waits on, where it is itself a waiting one.
+    waits_on: Vec<String>,
+    /// It was started by a Job: a place may have freed below that Job.
+    started_by: bool,
+    /// It started Jobs: its places may have changed.
+    started: bool,
+}
+
 /// Start reading the Sessions that others wait on. Production starts it beside the rail's, and a test
-/// starts it itself.
+/// starts it itself. **The same task begins a queued Job when a place frees**, so nothing else counts one.
 pub fn keep_the_waiting<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
 where
     H: AgentHarness + Send + Sync + 'static,
@@ -107,11 +118,16 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
-    // Which Session moved, and the Session it waits on where it is itself a waiting one.
-    let (tell, mut heard) = mpsc::unbounded_channel::<(String, Option<String>)>();
+    let (tell, mut heard) = mpsc::unbounded_channel::<Moved>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
-            let _ = tell.send((record.id.as_str().to_string(), record.waits.as_ref().map(|wait| wait.on.id.as_str().to_string())));
+            let kind = |kind: &str| record.attachments.iter().any(|one| one.kind == kind && one.state != AttachmentState::GivenBack);
+            let _ = tell.send(Moved {
+                id: record.id.as_str().to_string(),
+                waits_on: record.all_waits().map(|wait| wait.on.id.as_str().to_string()).collect(),
+                started_by: kind(crate::started_jobs::STARTED_BY),
+                started: kind(crate::started_jobs::STARTED_TO),
+            });
         }
     });
     tokio::spawn(async move {
@@ -124,13 +140,24 @@ where
                 fleet.waits_judged(&wait.on_session).await;
             }
         }
-        while let Some((moved, waits_on)) = heard.recv().await {
-            if let Some(on) = waits_on {
-                fleet.waiter_told_of_wait(&moved).await;
-                watched.insert(on.clone());
-                fleet.waits_judged(&on).await;
-            } else if watched.contains(&moved) && fleet.waits_judged(&moved).await == 0 {
-                watched.remove(&moved);
+        while let Some(moved) = heard.recv().await {
+            if !moved.waits_on.is_empty() {
+                fleet.waiter_told_of_wait(&moved.id).await;
+                for on in &moved.waits_on {
+                    watched.insert(on.clone());
+                    fleet.waits_judged(on).await;
+                }
+            } else if watched.contains(&moved.id) && fleet.waits_judged(&moved.id).await == 0 {
+                watched.remove(&moved.id);
+            }
+            // A Job below a starter moved, or the starter's places did: a place may be free for one that queued.
+            if moved.started_by {
+                if let Some(parent) = fleet.started_by_of(&moved.id).await {
+                    fleet.queue_advanced(&parent).await;
+                }
+            }
+            if moved.started {
+                fleet.queue_advanced(&moved.id).await;
             }
         }
     })
@@ -146,34 +173,60 @@ where
     W: WorkProduct + Send + Sync + 'static,
     W::Error: std::error::Error + Send + Sync + 'static,
 {
-    /// Read every wait on `on` against it, and start the Sessions whose condition holds. Answers how many
-    /// still wait.
+    /// Read every Session that waits on `on` against all of its waits, and start the ones whose conditions
+    /// all hold. Answers how many still wait.
     pub(crate) async fn waits_judged(self: &Arc<Self>, on: &str) -> usize {
-        let (waits, record, live) = {
+        let waiting: Vec<String> = {
             let store = self.store().lock().await;
-            let waits = store.waits_on(on).unwrap_or_default();
-            if waits.is_empty() {
-                return 0;
+            let mut sessions: Vec<String> = Vec::new();
+            for wait in store.waits_on(on).unwrap_or_default() {
+                if !sessions.contains(&wait.session_id) {
+                    sessions.push(wait.session_id);
+                }
             }
-            let Some(session) = store.session(on).ok().flatten() else { return 0 };
-            let Ok(record) = self.ledger_row(&store, &session) else { return 0 };
-            let live: Vec<bool> = waits
-                .iter()
-                .map(|wait| store.session(&wait.session_id).ok().flatten().is_some_and(|one| one.state == store::SessionState::Live))
-                .collect();
-            (waits, record, live)
+            sessions
         };
         let mut remaining = 0;
-        for (mut wait, live) in waits.into_iter().zip(live) {
-            // A Session closed while it waited never starts.
-            if !live {
-                continue;
+        for session in waiting {
+            if self.session_waits_judged(&session).await {
+                remaining += 1;
             }
-            let (met, pull) = match judged(&wait, &record) {
+        }
+        remaining
+    }
+
+    /// Read each wait of `session` against the Session it waits on, and start it when **every one holds**
+    /// and a place is free below the Job that started it. A wait that can no longer be met sends it to the
+    /// person at once, as one wait did, and needs no place. Answers whether it still waits.
+    pub(crate) async fn session_waits_judged(self: &Arc<Self>, session: &str) -> bool {
+        let (mut waits, records, live) = {
+            let store = self.store().lock().await;
+            let waits: Vec<KeptWait> = store.waits_of(session).unwrap_or_default().into_iter().filter(|one| one.started_at.is_none()).collect();
+            if waits.is_empty() {
+                return false;
+            }
+            let live = store.session(session).ok().flatten().is_some_and(|one| one.state == store::SessionState::Live);
+            let mut records: Vec<Option<SessionRecord>> = Vec::with_capacity(waits.len());
+            for wait in &waits {
+                records.push(store.session(&wait.on_session).ok().flatten().and_then(|on| self.ledger_row(&store, &on).ok()));
+            }
+            (waits, records, live)
+        };
+        // A Session closed while it waited never starts.
+        if !live {
+            return false;
+        }
+        let mut said: Vec<String> = Vec::with_capacity(waits.len());
+        let (mut all_hold, mut stranded) = (true, None);
+        for (wait, record) in waits.iter_mut().zip(&records) {
+            let Some(record) = record else {
+                all_hold = false;
+                continue;
+            };
+            let (met, pull) = match judged(wait, record) {
                 Verdict::Met { said, pull } => (Some(said), pull),
-                // What he approved has not happened, so it is his to start, whatever he approved.
                 Verdict::Stranded { said, pull } => {
-                    wait.held = true;
+                    stranded.get_or_insert(said.clone());
                     (Some(said), pull)
                 }
                 Verdict::Waiting { pull } => (None, pull),
@@ -181,19 +234,35 @@ where
             if let Some(one) = pull.filter(|one| wait.pull_number.as_deref() != Some(one.number.to_string().as_str())) {
                 wait.pull_number = Some(one.number.to_string());
                 wait.pull_branch = Some(one.branch);
-                let _ = self.store().lock().await.keep_wait(&wait);
+                let _ = self.store().lock().await.keep_wait(wait);
                 if met.is_none() {
                     let _ = self.published_hosted(&wait.session_id).await;
                 }
             }
             match met {
-                Some(said) => self.wait_met(wait, said).await,
-                None => {
-                    self.waiter_told_of_wait(&wait.session_id).await;
-                    remaining += 1;
-                }
+                Some(line) => said.push(line),
+                None => all_hold = false,
             }
         }
-        remaining
+        // What he approved has not happened where one wait is stranded, so it is his to start, whatever he approved.
+        if let Some(why) = stranded {
+            for wait in &mut waits {
+                wait.held = true;
+            }
+            self.waits_met(waits.into_iter().map(|wait| (wait, why.clone())).collect()).await;
+            return false;
+        }
+        if !all_hold {
+            self.waiter_told_of_wait(session).await;
+            return true;
+        }
+        // Held for the person it takes no place; begun, it takes one, and none free leaves it queued.
+        if !waits[0].held && !self.place_free_for(session).await {
+            self.waiter_told_of_wait(session).await;
+            return true;
+        }
+        let said: Vec<(KeptWait, String)> = waits.into_iter().zip(said).collect();
+        self.waits_met(said).await;
+        false
     }
 }

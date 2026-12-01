@@ -73,8 +73,10 @@ pub(crate) struct LedgerReads {
     lanes: Option<crate::lane_keeping::LaneReads>,
     /// How the Job was started, and the Job that started it.
     started: Option<ipc::SessionStarted>,
-    /// The wait of a Session still waiting on another, and the title of the one it waits on.
-    wait: Option<(store::KeptWait, Option<String>, Option<String>)>,
+    /// The waits of a Session still waiting on others, the first first, each with the title of the one it waits on.
+    wait: Vec<(store::KeptWait, Option<String>, Option<String>)>,
+    /// A Job another Job started with no wait, queued for a place below it.
+    queued: bool,
     /// The follow-ups its agent keeps for itself, still open.
     later: Vec<store::KeptLater>,
     /// The names of its live watches, the oldest first.
@@ -619,6 +621,14 @@ where
         change: ipc::ChangeWaiting,
     ) -> Result<ipc::SessionWait, Refusal> {
         self.waiting_changed(caller, change).await
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        self.places_changed(caller, change).await
     }
 
     async fn fork_this_session(

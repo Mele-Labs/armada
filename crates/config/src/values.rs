@@ -13,16 +13,16 @@
 use std::path::Path;
 
 use core_model::rule::{ActKind, Autonomy, AutonomyDefaults};
-use core_model::{AgentStarts, AutoMerge, Board, BoardBlock, Layer, Look, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, Board, BoardBlock, Layer, Look, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 use serde_yaml_ng::{Mapping, Value};
 
 use crate::error::{Fault, LoadError, Refusal};
 use crate::settings::{SHIPPED_THEME, SPACINGS};
 use crate::yaml::{self, Table};
 
-const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "delivery", "workflows_off", "review_on_new_pr"];
+const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "delivery", "workflows_off", "review_on_new_pr"];
 /// Kit's keys: a tracker and the workflows switched off are a Project's, so Kit's block refuses it as it does any key it has no word for.
-const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "delivery"];
+const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "jobs_at_once", "delivery"];
 const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics"];
 const BOARD: &[&str] = &["blocks"];
 const BLOCK: &[&str] = &["kind", "x", "y", "w", "h", "view"];
@@ -76,6 +76,17 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
     let agent_starts = table
         .optional("agent_starts")
         .and_then(|value| yaml::word(&table.at("agent_starts"), value, AGENT_STARTS, AGENT_STARTS_LEGAL, AGENT_STARTS_LEGAL, out));
+    let jobs_at_once = table.optional("jobs_at_once").and_then(|value| {
+        let at = table.at("jobs_at_once");
+        let held = yaml::positive(&at, value, out)?;
+        match u8::try_from(held).ok().filter(|held| (FEWEST_JOBS_AT_ONCE..=MOST_JOBS_AT_ONCE).contains(held)) {
+            Some(held) => Some(held),
+            None => {
+                out.push(Refusal::new(&at, Fault::WrongType { wanted: "a number of Jobs from 1 to 8", found: "a number outside that range" }));
+                None
+            }
+        }
+    });
     let delivery = table
         .optional("delivery")
         .and_then(|value| yaml::word(&table.at("delivery"), value, DELIVERIES, DELIVERIES_LEGAL, DELIVERIES_LEGAL, out));
@@ -103,6 +114,7 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
         tracker,
         reviews,
         agent_starts,
+        jobs_at_once,
         delivery,
         workflows_off,
         review_on_new_pr,
@@ -243,6 +255,9 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     if let Some(starts) = values.agent_starts {
         block.insert(text("agent_starts"), text(starts.as_wire()));
     }
+    if let Some(places) = values.jobs_at_once {
+        block.insert(text("jobs_at_once"), Value::Number(places.into()));
+    }
     if let Some(delivery) = values.delivery {
         block.insert(text("delivery"), text(delivery.as_wire()));
     }
@@ -298,6 +313,7 @@ pub fn shipped_values() -> Values {
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: Some(AgentStarts::AtOnce),
+        jobs_at_once: Some(SHIPPED_JOBS_AT_ONCE),
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
@@ -360,6 +376,8 @@ pub struct ResolvedValues {
     pub reviews: ResolvedReviews,
     /// Whether a Job an agent or the Operator starts begins at once. **The shipped word is `AtOnce`.**
     pub agent_starts: ResolvedValue<AgentStarts>,
+    /// How many Jobs a Job runs at once below it. **The shipped number is 2.**
+    pub jobs_at_once: ResolvedValue<u8>,
     /// How a Job lands its work. **`None` is the question**: no layer sets it and the default has no word for it.
     pub delivery: ResolvedValue<DeliverySetting>,
     /// One for each kind of act, in the order of the kinds.
@@ -432,6 +450,7 @@ pub fn resolve(layers: &Layers) -> ResolvedValues {
             walks: nearest(layers, |values| values.reviews.walks),
         },
         agent_starts: nearest(layers, |values| values.agent_starts),
+        jobs_at_once: nearest(layers, |values| values.jobs_at_once),
         delivery: nearest(layers, |values| values.delivery),
         autonomy: ActKind::ALL
             .iter()

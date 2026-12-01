@@ -14,6 +14,7 @@ pub(crate) mod after;
 mod agent_starting;
 mod branch_patch;
 mod commanding;
+mod started_places;
 mod annotating;
 mod build_turns;
 mod note_resolving;

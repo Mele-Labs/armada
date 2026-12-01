@@ -8,14 +8,16 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::Backlog;
-use api::{Refusal, Sessions};
+use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    SessionHeld, SessionId, SessionRecord, SessionRow, SessionState, StartAfter, StartBase, StartCondition, StartedAct,
-    StartedCommand, StartedJob, StartedSessions, WaiterEvent,
+    AllDone, AnswerHow, AnswerWaiting, ChangePlaces, CloseSession, SessionHeld, SessionId, SessionRecord, SessionRow, SessionState,
+    SessionTurn, SetWaitingFor, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, StartedJob, StartedSessions, WaiterEvent,
+    WaitingInput, WaitingOption,
 };
 use testkit::{FakeBeads, FakeBeadsRemote, FakeTrackers};
 
 use super::agent_starts::{begins, caller, rig, rigged, rigged_fitted, Rig};
+use super::session_host::eventually;
 use crate::tests::backlog::{actor, BEADS};
 use crate::tests::peer::Placing;
 
@@ -31,7 +33,7 @@ fn at(port: u16) -> Option<api::Caller> {
 }
 
 fn command(id: &SessionId, act: StartedAct) -> StartedCommand {
-    StartedCommand { session_id: id.clone(), act, why: None, condition: None, base: None }
+    StartedCommand { session_id: id.clone(), act, why: None, condition: None, base: None, waits: Vec::new(), item_id: None, choice: None, text: None, model: None, effort: None, workflow: None, delivery: None }
 }
 
 fn ending(id: &SessionId, why: &str) -> StartedCommand {
@@ -273,13 +275,13 @@ async fn a_change_tells_a_live_job_waited_on_which_job_changed_the_wait() {
     rig.commanded(vec![change]).await[0].as_ref().expect("changed");
 
     for _ in 0..500 {
-        if !rig.sent_to(process).iter().all(|line| !line.contains("which it started")) {
+        if !rig.sent_to(process).iter().all(|line| !line.contains("which is below it")) {
             break;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let told = rig.sent_to(process).join("\n");
-    assert!(told.contains("changed when job") && told.contains("Waiting") && told.contains("which it started"), "{told}");
+    assert!(told.contains("changed when job") && told.contains("Waiting") && told.contains("which is below it"), "{told}");
 }
 
 #[tokio::test]
@@ -309,40 +311,37 @@ async fn a_dropped_wait_leaves_the_card_held_on_nothing_and_the_job_waited_on_is
 }
 
 #[tokio::test]
-async fn a_job_that_did_not_start_another_is_refused_on_every_act_a_grandchild_and_an_unplaced_call_included() {
+async fn a_job_outside_the_tree_is_refused_on_every_act_and_an_unplaced_call_is_refused_whole() {
     let peers = Placing::nothing();
     first_agent(&peers);
     peers.holding(1001, 52001, PORT);
     let rig = rig(Some(Arc::clone(&peers)));
-    rig.an_agent().await;
+    let top = rig.an_agent().await;
     let child = rig.started("Child").await;
     rig.begun(&child).await;
-    // The child starts a Job of its own: the parent's grandchild.
+    let sibling = rig.started("Sibling").await;
+    // The child starts a Job of its own: the top Job's grandchild.
     let grandchild: SessionHeld = Arc::clone(&rig.fleet)
         .start_another_session(at(52001), begins(&rig, "Grandchild", "Read it."))
         .await
         .expect("the child starts one");
 
-    for act in [StartedAct::Withdraw, StartedAct::Pause, StartedAct::Resume, StartedAct::Drop] {
-        let answers = rig.commanded(vec![command(&grandchild.session_id, act)]).await;
-        assert!(code(&answers[0]).contains("fleet.started_not_yours"), "{act:?}: {}", code(&answers[0]));
+    // The child is placed by its own connection: its parent and its sibling are outside what is below it.
+    for outside in [&top, &sibling] {
+        for act in [StartedAct::Withdraw, StartedAct::Pause, StartedAct::Resume, StartedAct::Drop] {
+            let refused = Arc::clone(&rig.fleet).command_started_sessions(at(52001), vec![command(outside, act)]).await.expect("placed");
+            assert!(code(&refused[0]).contains("fleet.started_not_yours"), "{act:?} on {}: {}", outside.as_str(), code(&refused[0]));
+        }
+        let refused = Arc::clone(&rig.fleet).command_started_sessions(at(52001), vec![ending(outside, "no longer needed")]).await.expect("placed");
+        let said = code(&refused[0]);
+        assert!(said.contains("fleet.started_not_yours") && said.contains("is not below this job"), "{said}");
     }
-    let answers = rig.commanded(vec![ending(&grandchild.session_id, "no longer needed")]).await;
-    let refused = code(&answers[0]);
-    assert!(refused.contains("fleet.started_not_yours") && refused.contains("was not started by this job"), "{refused}");
-    assert_eq!(rig.record(&grandchild.session_id).await.state, SessionState::Live, "nothing was done to it");
-    let top = rig.listed_children().await;
-    let below: Vec<(&str, &str)> = top.jobs.iter().map(|one| (one.summary.id.as_str(), one.started_by.as_str())).collect();
-    assert_eq!(below.len(), 2, "it is read, though not commanded: {below:?}");
-    assert_eq!(below[1], (grandchild.session_id.as_str(), child.as_str()), "started by the child");
-
-    // The child is placed by its own connection and reads only its own.
+    assert_eq!(rig.record(&sibling).await.state, SessionState::Live, "nothing was done to it, and its start card still waits");
+    assert!(rig.items(&sibling).await.iter().any(|one| one.starts_with("unsent:")));
     let read = Arc::clone(&rig.fleet).list_started_sessions(at(52001)).await.expect("placed");
     let ids: Vec<&str> = read.jobs.iter().map(|one| one.summary.id.as_str()).collect();
     assert_eq!(ids, [grandchild.session_id.as_str()]);
     assert_eq!(read.jobs[0].started_by, child, "the child started it");
-    let upward = Arc::clone(&rig.fleet).command_started_sessions(at(52001), vec![command(&child, StartedAct::Pause)]).await.expect("placed");
-    assert!(code(&upward[0]).contains("fleet.started_not_yours"), "a child cannot command its parent");
 
     // A call from no Job's process, or with no connection, places nobody.
     for unplaced in [at(40404), None] {
@@ -432,11 +431,24 @@ async fn a_job_reads_the_whole_tree_below_it_each_child_before_its_own_and_each_
         "each child followed by its own descendants, oldest first at each level"
     );
 
-    for below in [&grandchild, &great] {
-        let answers = rig.commanded(vec![ending(below, "no longer needed")]).await;
-        assert!(code(&answers[0]).contains("fleet.started_not_yours"), "a command stays for a direct child: {}", code(&answers[0]));
-    }
-    assert_eq!(rig.record(&great).await.state, SessionState::Live);
+}
+
+#[tokio::test]
+async fn a_job_commands_a_grandchild_and_a_great_grandchild_as_it_commands_a_child() {
+    let (rig, _top, _children, grandchild, great) = a_tree().await;
+
+    let paused = rig.commanded(vec![command(&grandchild, StartedAct::Pause)]).await;
+    assert!(paused[0].as_ref().expect("a grandchild is below it").paused);
+    let resumed = rig.commanded(vec![command(&grandchild, StartedAct::Resume)]).await;
+    assert!(!resumed[0].as_ref().expect("resumed").paused);
+
+    let ended = rig.commanded(vec![ending(&grandchild, "no longer needed")]).await;
+    assert_eq!(ended[0].as_ref().expect("ended").summary.state, SessionState::Ended);
+    let told = rig.sent_to(rig.stand_in.starts().len() - 1).join("\n");
+    assert!(told.contains("ended it: no longer needed") && !told.contains("which started this job"), "{told}");
+
+    let withdrawn = rig.commanded(vec![command(&great, StartedAct::Withdraw)]).await;
+    assert_eq!(withdrawn[0].as_ref().expect("a great-grandchild is below it").summary.state, SessionState::Ended);
 }
 
 /// `message_reach`: a Job writes to any live Job, in its tree or beside it, and is refused an ended
@@ -444,7 +456,6 @@ async fn a_job_reads_the_whole_tree_below_it_each_child_before_its_own_and_each_
 /// address, are allowed.
 #[tokio::test]
 async fn a_job_may_message_any_live_job_and_is_refused_an_ended_or_unknown_one() {
-    use api::HostedSessions;
     use crate::session_host::address_of;
 
     let (rig, top, [_, second], grandchild, great) = a_tree().await;
@@ -533,4 +544,548 @@ async fn a_child_that_moves_tells_the_job_above_it_to_read_its_map_again() {
     }
     assert!(told.lock().unwrap().iter().any(|one| one == parent.as_str()), "the parent was told: {:?}", told.lock().unwrap());
     assert!(!told.lock().unwrap().iter().any(|one| one == child.as_str()), "the child started nothing, so its own map did not move");
+}
+
+// ---- Waits on several Jobs, places and the queue ----------------------------------------------------------------
+
+/// A child that begins at once, the project's word being `at_once`.
+async fn running(rig: &Rig, title: &str) -> SessionId {
+    rig.agents_start("at_once");
+    rig.started(title).await
+}
+
+/// A child held on its start card.
+async fn on_a_card(rig: &Rig, title: &str) -> SessionId {
+    rig.agents_start("ask_me");
+    rig.started(title).await
+}
+
+/// A child that begins by itself once every Job in `on` holds its condition: each `Ends`, and the first is `after`.
+async fn begins_after(rig: &Rig, title: &str, on: &[&SessionId]) -> SessionId {
+    rig.agents_start("at_once");
+    let mut waits = on.iter().map(|one| StartAfter { session: (*one).clone(), condition: StartCondition::Ends, base: StartBase::Main, needs: String::new() });
+    let mut start = begins(rig, title, "Read crates/reader.");
+    start.after = waits.next();
+    start.also_after = waits.collect();
+    Arc::clone(&rig.fleet).start_another_session(caller(), start).await.expect("made to wait").session_id
+}
+
+async fn ended(rig: &Rig, id: &SessionId) {
+    rig.fleet.closed_and_parked(CloseSession { session_id: id.clone() }).await.expect("closed");
+}
+
+/// Time for the watcher to act on what it was told, for a thing that must not have happened.
+async fn settled() {
+    tokio::time::sleep(Duration::from_millis(400)).await;
+}
+
+async fn the_map(rig: &Rig, parent: &SessionId) -> ipc::JobMap {
+    Arc::clone(&rig.fleet).get_job_map(parent.clone()).await.expect("a map")
+}
+
+async fn state_of(rig: &Rig, parent: &SessionId, id: &SessionId) -> ipc::JobMapState {
+    the_map(rig, parent).await.nodes.iter().find(|one| one.id == id.as_str()).expect("a node").state
+}
+
+fn watching(rig: &Rig) {
+    crate::after_following::keep_the_waiting(Arc::clone(&rig.fleet));
+}
+
+#[tokio::test]
+async fn a_job_that_waits_on_two_jobs_begins_only_when_both_hold() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    let one = on_a_card(&rig, "One").await;
+    let two = on_a_card(&rig, "Two").await;
+    let both = begins_after(&rig, "Both", &[&one, &two]).await;
+    let up = rig.stand_in.starts().len();
+
+    let record = rig.record(&both).await;
+    assert_eq!(record.waits.as_ref().map(|wait| wait.on.id.clone()), Some(one.clone()), "the first wait is `after`");
+    assert_eq!(record.also_waits.iter().map(|wait| wait.on.id.clone()).collect::<Vec<_>>(), vec![two.clone()]);
+    let edges = the_map(&rig, &parent).await.edges;
+    assert_eq!(edges.iter().filter(|edge| edge.to == both.as_str()).map(|edge| (edge.from.clone(), edge.met)).collect::<Vec<_>>(), vec![(one.clone(), false), (two.clone(), false)], "an edge for each wait");
+
+    ended(&rig, &one).await;
+    settled().await;
+    let record = rig.record(&both).await;
+    assert!(record.waits.is_some() && rig.stand_in.starts().len() == up, "one holds, so it still waits");
+    let edges = the_map(&rig, &parent).await.edges;
+    assert_eq!(edges.iter().filter(|edge| edge.to == both.as_str()).map(|edge| edge.met).collect::<Vec<_>>(), vec![true, false]);
+
+    ended(&rig, &two).await;
+    eventually(|| async { rig.record(&both).await.waits.is_none() && rig.stand_in.starts().len() == up + 1 }).await;
+}
+
+#[tokio::test]
+async fn a_start_naming_one_job_twice_is_refused_and_leaves_no_job() {
+    let rig = placing_rig();
+    rig.an_agent().await;
+    let one = on_a_card(&rig, "One").await;
+    rig.agents_start("at_once");
+    let mut start = begins(&rig, "Twice", "Read crates/reader.");
+    let wait = StartAfter { session: one.clone(), condition: StartCondition::Ends, base: StartBase::Main, needs: String::new() };
+    start.after = Some(wait.clone());
+    start.also_after = vec![StartAfter { condition: StartCondition::PrLands, ..wait }];
+    let refused = Arc::clone(&rig.fleet).start_another_session(caller(), start).await.expect_err("refused");
+    assert_eq!(refused.error().code, "fleet.wait_twice");
+    assert_eq!(rig.listed_children().await.jobs.len(), 1, "only One is below the parent");
+}
+
+#[tokio::test]
+async fn a_parent_changes_the_waits_of_a_child_to_several_and_a_single_condition_is_refused_for_them() {
+    let rig = placing_rig();
+    rig.an_agent().await;
+    let one = on_a_card(&rig, "One").await;
+    let two = on_a_card(&rig, "Two").await;
+    let waiting = begins_after(&rig, "Waits", &[&one]).await;
+
+    let waits = vec![
+        StartAfter { session: one.clone(), condition: StartCondition::Ends, base: StartBase::Main, needs: String::new() },
+        StartAfter { session: two.clone(), condition: StartCondition::PrLands, base: StartBase::Branch, needs: String::new() },
+    ];
+    let answers = rig.commanded(vec![StartedCommand { waits, ..command(&waiting, StartedAct::Change) }]).await;
+    let child = answers[0].as_ref().expect("changed");
+    assert_eq!(child.waits.as_ref().map(|wait| wait.on.id.clone()), Some(one.clone()));
+    assert_eq!(child.also_waits.len(), 1);
+    assert_eq!((child.also_waits[0].on.id.clone(), child.also_waits[0].condition.clone(), child.also_waits[0].base), (two.clone(), StartCondition::PrLands, StartBase::Branch));
+
+    let single = StartedCommand { condition: Some(StartCondition::Ends), ..command(&waiting, StartedAct::Change) };
+    let answers = rig.commanded(vec![single]).await;
+    assert!(code(&answers[0]).contains("fleet.wait_which"), "{}", code(&answers[0]));
+
+    let back = vec![StartAfter { session: two.clone(), condition: StartCondition::Ends, base: StartBase::Main, needs: String::new() }];
+    let answers = rig.commanded(vec![StartedCommand { waits: back, ..command(&waiting, StartedAct::Change) }]).await;
+    let child = answers[0].as_ref().expect("changed again");
+    assert_eq!((child.waits.as_ref().map(|wait| wait.on.id.clone()), child.also_waits.len()), (Some(two.clone()), 0), "the new set replaces the old");
+}
+
+#[tokio::test]
+async fn the_cap_holds_a_third_job_as_queued_and_begins_it_when_a_place_frees() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    let first = running(&rig, "First").await;
+    let second = running(&rig, "Second").await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let third = begins_after(&rig, "Third", &[&gate]).await;
+    // The two that run have their processes up (and the parent's is the first) before the count is taken.
+    eventually(|| async { rig.stand_in.starts().len() >= 3 }).await;
+    let up = rig.stand_in.starts().len();
+    assert_eq!(the_map(&rig, &parent).await.places, 2, "the machine's number, until the parent sets its own");
+    assert_eq!(state_of(&rig, &parent, &first).await, ipc::JobMapState::Working, "the first holds a place");
+    assert_eq!(state_of(&rig, &parent, &second).await, ipc::JobMapState::Working, "the second holds a place");
+
+    ended(&rig, &gate).await;
+    settled().await;
+    let queued = rig.record(&third).await;
+    assert!(queued.waits.is_some(), "its wait holds while the two places are taken: {queued:?}");
+    assert_eq!(rig.stand_in.starts().len(), up, "and no process was started for it");
+    assert_eq!(state_of(&rig, &parent, &third).await, ipc::JobMapState::Queued);
+    let edges = the_map(&rig, &parent).await.edges;
+    assert!(edges.iter().any(|edge| edge.to == third.as_str() && edge.met), "its wait is met and it is still queued: {edges:?}");
+
+    ended(&rig, &first).await;
+    eventually(|| async { rig.record(&third).await.waits.is_none() && rig.stand_in.starts().len() == up + 1 }).await;
+    assert_eq!(state_of(&rig, &parent, &third).await, ipc::JobMapState::Working);
+    assert_eq!(state_of(&rig, &parent, &second).await, ipc::JobMapState::Working);
+}
+
+#[tokio::test]
+async fn queued_jobs_begin_in_the_order_they_were_started_and_the_map_numbers_them_so() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let early = begins_after(&rig, "Early", &[&gate]).await;
+    let late = begins_after(&rig, "Late", &[&gate]).await;
+    ended(&rig, &gate).await;
+    settled().await;
+
+    let map = the_map(&rig, &parent).await;
+    let order: Vec<(String, Option<u32>)> = map.nodes.iter().filter(|one| one.band == ipc::JobMapBand::Next).map(|one| (one.id.clone(), one.order)).collect();
+    assert_eq!(order, vec![(early.as_str().to_string(), Some(1)), (late.as_str().to_string(), Some(2))]);
+
+    let up = rig.stand_in.starts().len();
+    ended(&rig, &runner).await;
+    eventually(|| async { rig.record(&early).await.waits.is_none() }).await;
+    settled().await;
+    assert!(rig.record(&late).await.waits.is_some(), "one place frees one Job, and the first started is it");
+    assert_eq!(rig.stand_in.starts().len(), up + 1);
+}
+
+#[tokio::test]
+async fn a_job_held_on_its_start_card_takes_no_place() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let card = on_a_card(&rig, "Card").await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let waiting = begins_after(&rig, "Waiting", &[&gate]).await;
+
+    ended(&rig, &gate).await;
+    eventually(|| async { rig.record(&waiting).await.waits.is_none() }).await;
+    assert_eq!(state_of(&rig, &parent, &card).await, ipc::JobMapState::Held, "the card is still there, and the one place was free");
+}
+
+async fn ipc_places(rig: &Rig, session: Option<&SessionId>, places: u8) -> Result<ipc::PlacesChanged, Refusal> {
+    Arc::clone(&rig.fleet).change_places(None, ChangePlaces { session_id: session.cloned(), places }).await
+}
+
+#[tokio::test]
+async fn a_parent_sets_its_own_places_and_the_map_reads_them_and_a_queued_job_begins_on_a_raise() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    let moved: Arc<std::sync::Mutex<Vec<String>>> = Arc::default();
+    let heard = Arc::clone(&moved);
+    rig.fleet.events().tap(move |event| {
+        if let ipc::Event::JobMapChanged(one) = event {
+            heard.lock().unwrap().push(one.session_id.as_str().to_string());
+        }
+    });
+    let _first = running(&rig, "First").await;
+    let _second = running(&rig, "Second").await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let third = begins_after(&rig, "Third", &[&gate]).await;
+    ended(&rig, &gate).await;
+    settled().await;
+    assert!(rig.record(&third).await.waits.is_some(), "queued behind two");
+
+    let changed = ipc_places(&rig, Some(&parent), 3).await.expect("the person sets it");
+    assert_eq!((changed.session_id.clone(), changed.places), (parent.clone(), 3));
+    assert_eq!(the_map(&rig, &parent).await.places, 3);
+    assert!(moved.lock().unwrap().iter().any(|one| one == parent.as_str()), "job_map.changed went out for the parent");
+    eventually(|| async { rig.record(&third).await.waits.is_none() }).await;
+
+    let own = Arc::clone(&rig.fleet).change_places(caller(), ChangePlaces { session_id: None, places: 1 }).await.expect("its agent sets its own");
+    assert_eq!((own.session_id, own.places), (parent.clone(), 1));
+    assert_eq!(the_map(&rig, &parent).await.places, 1);
+
+    let other = Arc::clone(&rig.fleet).change_places(caller(), ChangePlaces { session_id: Some(SessionId::carried("another")), places: 1 }).await.expect_err("not its own");
+    assert_eq!(other.error().code, "fleet.places_not_yours");
+    for out in [0, 9] {
+        let refused = ipc_places(&rig, Some(&parent), out).await.expect_err("out of range");
+        assert_eq!(refused.error().code, "fleet.places_out_of_range", "{out}");
+    }
+    let unnamed = ipc_places(&rig, None, 2).await.expect_err("names no Job");
+    assert_eq!(unnamed.error().code, "fleet.places_unplaced");
+    assert!(matches!(ipc_places(&rig, Some(&SessionId::carried("nobody")), 2).await, Err(Refusal::NotFound(_))));
+}
+
+#[tokio::test]
+async fn a_parent_cannot_finish_while_a_job_below_it_runs_and_can_once_it_ends() {
+    let rig = placing_rig();
+    crate::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
+    let parent = rig.an_agent().await;
+    let child = on_a_card(&rig, "Child").await;
+    rig.begun(&child).await;
+    let done = |rig: &Rig| {
+        let fleet = Arc::clone(&rig.fleet);
+        let parent = parent.clone();
+        async move { fleet.all_done(None, AllDone { session_id: Some(parent), summary: None }).await }
+    };
+
+    let refused = done(&rig).await.expect_err("the child runs");
+    assert_eq!(refused.error().code, crate::lifecycles::ending::IN_FLIGHT);
+
+    ended(&rig, &child).await;
+    eventually(|| async { done(&rig).await.is_ok() }).await;
+}
+
+/// What reaches a parent of its child's end is `linked_following`'s word, once. Nothing is added to it.
+#[tokio::test]
+async fn the_parent_is_told_once_when_a_child_ends_and_by_nothing_else() {
+    let rig = placing_rig();
+    watching(&rig);
+    crate::linked_following::keep_the_linked(Arc::clone(&rig.fleet));
+    let parent = rig.an_agent().await;
+    let child = running(&rig, "Reader").await;
+    Arc::clone(&rig.fleet).close_session(CloseSession { session_id: child.clone() }).await.expect("closed");
+
+    assert_eq!(rig.linked_rows(&parent, 1).await, [(child.as_str().to_string(), ipc::LinkedEvent::Done)]);
+    settled().await;
+    assert_eq!(rig.linked_rows(&parent, 1).await.len(), 1, "one row, and the queue and the places added none");
+}
+
+// ---- A start with no wait queues behind the places, and every Job below a parent holds it ------------------------
+
+#[tokio::test]
+async fn a_job_started_with_no_wait_queues_while_every_place_is_taken_and_begins_in_start_order() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let up = rig.stand_in.starts().len();
+
+    let early = rig.started("Early").await;
+    let late = rig.started("Late").await;
+    settled().await;
+    for id in [&early, &late] {
+        let record = rig.record(id).await;
+        assert!(record.queued_for_place && record.waits.is_none(), "no place is free, and it waits on no Job: {}", id.as_str());
+        assert_eq!(state_of(&rig, &parent, id).await, ipc::JobMapState::Queued);
+    }
+    assert_eq!(rig.stand_in.starts().len(), up, "no process was started for either");
+    let order: Vec<(String, Option<u32>)> =
+        the_map(&rig, &parent).await.nodes.iter().filter(|one| one.band == ipc::JobMapBand::Next).map(|one| (one.id.clone(), one.order)).collect();
+    assert_eq!(order, vec![(early.as_str().to_string(), Some(1)), (late.as_str().to_string(), Some(2))]);
+
+    ended(&rig, &runner).await;
+    eventually(|| async { !rig.record(&early).await.queued_for_place && rig.stand_in.starts().len() == up + 1 }).await;
+    settled().await;
+    assert!(rig.record(&late).await.queued_for_place, "one place frees one Job, and the first started is it");
+    assert_eq!(state_of(&rig, &parent, &early).await, ipc::JobMapState::Working);
+    assert_eq!(rig.stand_in.starts().len(), up + 1);
+}
+
+#[tokio::test]
+async fn a_queued_job_with_no_wait_is_withdrawn_and_never_begins() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let up = rig.stand_in.starts().len();
+    let queued = rig.started("Queued").await;
+    settled().await;
+
+    let answers = rig.commanded(vec![command(&queued, StartedAct::Withdraw)]).await;
+    assert!(answers[0].is_ok(), "it has not begun, so it is withdrawn: {:?}", answers[0].as_ref().err().map(|why| why.error().code.clone()));
+    assert_eq!(rig.record(&queued).await.state, SessionState::Ended);
+
+    ended(&rig, &runner).await;
+    settled().await;
+    assert_eq!(rig.stand_in.starts().len(), up, "the place that freed began nothing");
+}
+
+#[tokio::test]
+async fn every_job_below_a_parent_that_has_not_ended_holds_its_all_done_whether_queued_waiting_on_a_card_or_paused() {
+    let rig = placing_rig();
+    watching(&rig);
+    crate::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let queued = rig.started("Queued").await;
+    let card = on_a_card(&rig, "Card").await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let waiting = begins_after(&rig, "Waiting", &[&gate]).await;
+    let answers = rig.commanded(vec![command(&runner, StartedAct::Pause)]).await;
+    assert!(answers[0].is_ok(), "paused");
+
+    let done = || {
+        let fleet = Arc::clone(&rig.fleet);
+        let parent = parent.clone();
+        async move { fleet.all_done(None, AllDone { session_id: Some(parent), summary: None }).await }
+    };
+    eventually(|| async {
+        let store = rig.fleet.store().lock().await;
+        let held = rig.fleet.lifecycles_flying(&store, parent.as_str());
+        ["Runner", "Queued", "Card", "Gate", "Waiting"].iter().all(|title| held.iter().any(|one| one.label == *title))
+    })
+    .await;
+    let refused = done().await.expect_err("five Jobs below it have not ended");
+    assert_eq!(refused.error().code, crate::lifecycles::ending::IN_FLIGHT);
+    for title in ["Runner", "Queued", "Card", "Gate", "Waiting"] {
+        assert!(refused.error().message.contains(&format!("- {title} is ")), "{title} holds it: {}", refused.error().message);
+    }
+
+    // Each is ended in turn, and the parent is held until the last.
+    for (at, id) in [&runner, &queued, &waiting, &card, &gate].into_iter().enumerate() {
+        assert!(done().await.is_err(), "still held with {} below it", 5 - at);
+        ended(&rig, id).await;
+        settled().await;
+    }
+    eventually(|| async { done().await.is_ok() }).await;
+}
+
+#[tokio::test]
+async fn a_kits_number_sets_the_places_below_a_job_and_its_own_beats_it() {
+    let rig = placing_rig();
+    let parent = rig.an_agent().await;
+    rig.agents_start("at_once");
+    rig.kit_says("version: 1\nvalues:\n  agent_starts: at_once\n  jobs_at_once: 1\n");
+    assert_eq!(the_map(&rig, &parent).await.places, 1, "Kit's number, over the machine's two");
+
+    ipc_places(&rig, Some(&parent), 3).await.expect("its own");
+    assert_eq!(the_map(&rig, &parent).await.places, 3, "the Job's own is read ahead of Kit's");
+}
+
+/// An item the agent of `id` raises for the person, with `options`, asking for his approval where `approves`.
+async fn raised(rig: &Rig, id: &SessionId, items: &[(&str, bool, &[&str])]) {
+    let items = items
+        .iter()
+        .map(|(item, approves, options)| WaitingInput {
+            id: (*item).into(),
+            text: format!("Settle {item}?"),
+            act: None,
+            options: options.iter().map(|label| WaitingOption { label: (*label).into(), description: None, picture: None }).collect(),
+            approves: *approves,
+            steps: Vec::new(),
+            artifact: None,
+        })
+        .collect();
+    rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(id.clone()), items }).await.expect("raised");
+}
+
+#[tokio::test]
+async fn a_job_starts_a_held_job_below_it_as_the_press_on_its_start_card_does() {
+    let (rig, _top, _children, _grandchild, great) = a_tree().await;
+    assert!(rig.items(&great).await.iter().any(|one| one.starts_with("unsent:")), "it waits on its start card");
+    let before = rig.stand_in.starts().len();
+
+    let answers = rig.commanded(vec![command(&great, StartedAct::Start)]).await;
+    answers[0].as_ref().expect("started");
+
+    // A press while its request is still being read is queued, and the Job begins when the reading ends.
+    for _ in 0..500 {
+        if rig.stand_in.starts().len() > before {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(rig.stand_in.starts().len() > before, "its agent ran");
+    assert!(rig.record(&great).await.hosted.expect("hosted").start.is_none(), "the hold is lifted");
+    let again = rig.commanded(vec![command(&great, StartedAct::Start)]).await;
+    assert!(code(&again[0]).contains("fleet.session_waiting_unheld"), "a Job that began is settled already: {}", code(&again[0]));
+}
+
+#[tokio::test]
+async fn a_job_stops_the_turn_of_a_job_below_it_and_the_job_stays_live() {
+    let (rig, _top, _children, grandchild, _great) = a_tree().await;
+
+    let answers = rig.commanded(vec![command(&grandchild, StartedAct::Stop)]).await;
+
+    assert_eq!(answers[0].as_ref().expect("stopped").summary.state, SessionState::Live);
+    let hosted = rig.record(&grandchild).await.hosted.expect("hosted");
+    assert_eq!(hosted.turn, SessionTurn::Idle, "its turn is stopped");
+    assert!(rig.record(&grandchild).await.state == SessionState::Live);
+}
+
+#[tokio::test]
+async fn a_job_sets_the_model_effort_and_workflow_of_a_job_it_started_and_refuses_what_is_unknown() {
+    let rig = super::agent_starts::rig_on_the_rail();
+    let parent = rig.an_agent().await;
+    let child = rig.started("Child").await;
+    let model = rig.fleet.models_on().into_iter().next().expect("a model is on");
+    let set = |one: StartedCommand| StartedCommand { session_id: child.clone(), ..one };
+
+    let answers = rig
+        .commanded(vec![set(StartedCommand { model: Some(model.clone()), effort: Some("high".into()), ..command(&child, StartedAct::Set) })])
+        .await;
+    answers[0].as_ref().expect("set");
+    let hosted = rig.record(&child).await.hosted.expect("hosted");
+    assert_eq!((hosted.model.as_deref(), hosted.effort.as_deref()), (Some(model.as_str()), Some("high")));
+
+    // One at a time leaves the other as it was, and an empty string clears a pick.
+    rig.commanded(vec![set(StartedCommand { effort: Some(String::new()), ..command(&child, StartedAct::Set) })]).await[0].as_ref().expect("cleared");
+    let hosted = rig.record(&child).await.hosted.expect("hosted");
+    assert_eq!((hosted.model.as_deref(), hosted.effort.as_deref()), (Some(model.as_str()), None));
+
+    let cleared = rig.commanded(vec![set(StartedCommand { workflow: Some(String::new()), ..command(&child, StartedAct::Set) })]).await;
+    cleared[0].as_ref().expect("workflow cleared");
+    assert_eq!(rig.record(&child).await.workflow, None, "a custom Job");
+    rig.commanded(vec![set(StartedCommand { workflow: Some("rail".into()), ..command(&child, StartedAct::Set) })]).await[0].as_ref().expect("workflow set");
+    assert_eq!(rig.record(&child).await.workflow.as_deref(), Some("rail"));
+    // The change reads as the parent's on the timeline, never as the person's.
+    rig.fleet.timeline().settled().await;
+    let events = rig.fleet.fleet_timeline(ipc::TimelineAsk::default()).await.expect("a timeline").events;
+    let marks: Vec<Option<String>> = events.into_iter().filter(|one| one.kind.as_wire() == "session.workflow").map(|one| one.detail).collect();
+    let by_parent = Some(format!("by Job \"The agent\" ({})", parent.as_str()));
+    assert!(!marks.is_empty() && marks.iter().all(|one| *one == by_parent), "{marks:?}");
+
+    for (refused, said) in [
+        (StartedCommand { model: Some("no-such-model".into()), ..command(&child, StartedAct::Set) }, "fleet.started_unknown_model"),
+        (StartedCommand { effort: Some("wild".into()), ..command(&child, StartedAct::Set) }, "fleet.started_unknown_effort"),
+        (StartedCommand { workflow: Some("no-such-workflow".into()), ..command(&child, StartedAct::Set) }, "fleet.session_workflow_not_held"),
+        (command(&child, StartedAct::Set), "fleet.started_needs_set"),
+    ] {
+        let answers = rig.commanded(vec![refused]).await;
+        assert!(code(&answers[0]).contains(said), "{said}: {}", code(&answers[0]));
+    }
+    let hosted = rig.record(&child).await.hosted.expect("hosted");
+    assert_eq!(hosted.model.as_deref(), Some(model.as_str()), "a refusal changed nothing");
+}
+
+#[tokio::test]
+async fn a_job_answers_a_question_a_job_below_it_asks_and_the_answer_is_marked_as_its_own() {
+    let (rig, top, _children, grandchild, _great) = a_tree().await;
+    raised(&rig, &grandchild, &[("which", false, &["Left", "Right"]), ("other", false, &["Yes", "No"])]).await;
+    assert!(rig.items(&grandchild).await.contains(&"which".to_string()), "it waits on the person");
+
+    let answers = rig.commanded(vec![StartedCommand { item_id: Some("which".into()), choice: Some(1), ..command(&grandchild, StartedAct::Answer) }]).await;
+
+    let done = answers[0].as_ref().expect("answered");
+    assert!(!done.waiting_for.iter().any(|one| one.id == "which"), "it leaves Needs you as if he had answered: {:?}", done.waiting_for);
+    let record = rig.record(&grandchild).await;
+    let [kept] = &record.answers[..] else { panic!("one answer kept: {:?}", record.answers) };
+    assert_eq!((kept.item.as_str(), kept.how, kept.pick.as_deref()), ("which", AnswerHow::Picked, Some("Right")));
+    assert_eq!(kept.by_job.as_ref(), Some(&top), "marked as the Job above's");
+    let told = rig.sent_to(rig.stand_in.starts().len() - 1).join("\n");
+    assert!(told.contains("Right") && told.contains("answered this, not the person"), "{told}");
+
+    // His own answer to another item is kept as before, with no Job named.
+    let said = AnswerWaiting { session_id: grandchild.clone(), item_id: "other".into(), choice: Some(0), text: None, mode: None, fixed: None, extras: Default::default() };
+    Arc::clone(&rig.fleet).answer_waiting(said).await.expect("his answer");
+    let record = rig.record(&grandchild).await;
+    let his = record.answers.iter().find(|one| one.item == "other").expect("kept");
+    assert_eq!(his.by_job, None, "his answers carry no Job");
+}
+
+#[tokio::test]
+async fn a_job_approves_what_a_job_below_it_raised_for_his_approval_and_only_that() {
+    let (rig, top, _children, grandchild, great) = a_tree().await;
+    raised(&rig, &grandchild, &[("design", true, &[]), ("plain", false, &["Yes", "No"])]).await;
+
+    let answers = rig.commanded(vec![StartedCommand { item_id: Some("design".into()), ..command(&grandchild, StartedAct::Approve) }]).await;
+
+    let done = answers[0].as_ref().expect("approved");
+    assert!(!done.waiting_for.iter().any(|one| one.id == "design"), "it leaves Needs you");
+    let record = rig.record(&grandchild).await;
+    let kept = record.answers.iter().find(|one| one.item == "design").expect("kept");
+    assert_eq!((kept.how, kept.by_job.as_ref()), (AnswerHow::Approved, Some(&top)));
+
+    for (refused, said) in [
+        (StartedCommand { item_id: Some("plain".into()), ..command(&grandchild, StartedAct::Approve) }, "fleet.started_not_approvable"),
+        (command(&grandchild, StartedAct::Approve), "fleet.started_needs_item"),
+        (StartedCommand { item_id: Some("plain".into()), ..command(&grandchild, StartedAct::Answer) }, "fleet.started_needs_answer"),
+        // A Fleet card, here the start card of the held Job below, stays the person's.
+        (StartedCommand { item_id: Some(format!("unsent:{}", great.as_str())), choice: Some(0), ..command(&great, StartedAct::Answer) }, "fleet.started_not_answerable"),
+    ] {
+        let answers = rig.commanded(vec![refused]).await;
+        assert!(code(&answers[0]).contains(said), "{said}: {}", code(&answers[0]));
+    }
+    assert!(rig.items(&grandchild).await.contains(&"plain".to_string()), "nothing else was settled");
+}
+
+#[tokio::test]
+async fn a_job_outside_the_tree_is_refused_start_stop_set_answer_and_approve() {
+    let (rig, top, [_first, second], _grandchild, _great) = a_tree().await;
+    raised(&rig, &second, &[("design", true, &[])]).await;
+    // The first child is placed by its own connection: its sibling and its parent are outside its tree.
+    for outside in [&second, &top] {
+        for refused in [
+            command(outside, StartedAct::Start),
+            command(outside, StartedAct::Stop),
+            StartedCommand { model: Some("any".into()), ..command(outside, StartedAct::Set) },
+            StartedCommand { item_id: Some("design".into()), choice: Some(0), ..command(outside, StartedAct::Answer) },
+            StartedCommand { item_id: Some("design".into()), ..command(outside, StartedAct::Approve) },
+        ] {
+            let act = refused.act;
+            let answers = Arc::clone(&rig.fleet).command_started_sessions(at(52001), vec![refused]).await.expect("placed");
+            assert!(code(&answers[0]).contains("fleet.started_not_yours"), "{act:?} on {}: {}", outside.as_str(), code(&answers[0]));
+        }
+    }
+    assert!(rig.items(&second).await.contains(&"design".to_string()), "nothing was settled");
+    assert!(rig.record(&second).await.answers.is_empty());
 }

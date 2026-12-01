@@ -959,8 +959,8 @@ mod tests {
     #[test]
     fn every_value_a_project_sets_is_on_one_page_under_the_project() {
         // Every key `ValuesSet` has, named so a key added to it fails here until a page holds it. `workflows_off` is
-        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on the Pull requests page, a project's alone.
-        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, delivery: _, workflows_off: _, review_on_new_pr: _ } = ValuesSet::default();
+        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on the Pull requests page, a project's alone. `jobs_at_once` is a number, which no page here edits yet: a project's file or Kit's `values.yml` sets it, and a save carries it through unchanged.
+        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, jobs_at_once: _, delivery: _, workflows_off: _, review_on_new_pr: _ } = ValuesSet::default();
         let keys: Vec<Key> = [Body::Values(Page::PullRequests), Body::Values(Page::StartingJobs), Body::Values(Page::Look), Body::Shared].into_iter().flat_map(|body| keys_of(body).iter().copied()).collect();
         let mut sorted = keys.clone();
         sorted.sort();

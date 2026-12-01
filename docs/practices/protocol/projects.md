@@ -113,7 +113,7 @@ A kind always has a word, so where nothing below sets one the pair reads `off` a
 | Machine | `settings.json`, only what is saved: `features.draftPullRequests`, `models.review`, `bridge.theme`, `bridge.layout`, `spacing.density` |
 | Kit | `values.yml` in Kit's folder, `version: 1` and a `values:` block. Read each time it is asked. **An absent file sets nothing**, and one that will not read sets nothing and is said on the log |
 | repository | The Manifest's `pr_mode:` and `auto_merge:`, **only where it writes them**: a repository that says nothing does not beat Kit. They stay in `armada.yml` and sit just under the project |
-| Project | The `values:` block of the project's file. **A project's auto merge replaces the repository's**, and so does its tracker; nothing is folded between them |
+| Project | The `values:` block of the project's file, which includes `jobs_at_once`, how many Jobs run at once under one Job (1 to 8; Kit's `values.yml` sets it for every project, and the machine setting `limits.startedJobsAtOnce` under both). **A project's auto merge replaces the repository's**, and so does its tracker; nothing is folded between them |
 | Job | What the Job itself was started with. Nothing sets one yet |
 
 **Autonomy has no second home.** The pieces it already has are read: those scoped to every repository are `kit`, those scoped to the named project are `project`, and those scoped to the repository are `repository`, a repository's laid over its project's as the pieces always were.

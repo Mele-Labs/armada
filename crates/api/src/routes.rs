@@ -610,6 +610,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
             "/sessions/change_waiting",
             post(crate::sessions::change_waiting::<D>),
         )
+        .route("/sessions/change_places", post(crate::sessions::change_places::<D>))
         .route(
             "/sessions/fork_this",
             post(crate::sessions::fork_this_session::<D>),
