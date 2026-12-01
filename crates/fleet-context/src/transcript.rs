@@ -3,9 +3,7 @@
 //! A line is `core_model::Envelope` in the shape `docs/concepts/log-envelope.md`
 //! names, so a query and the redactor reach it.
 
-internal! {
 mod row;
-}
 
 use std::io;
 

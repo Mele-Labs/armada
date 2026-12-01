@@ -55,7 +55,7 @@ fn uncovered(map: &Mapped) -> Vec<(String, String, SystemPartKind, String, Strin
         let first = segments.next().unwrap_or("");
         let Some(second) = segments.next() else { continue };
         let group = if HOLDERS.contains(&first) && file.matches('/').count() >= 2 { format!("{first}/{second}") } else { first.to_string() };
-        if known().tooling(group.rsplit('/').next().unwrap_or(&group)) || matches!(group.as_str(), "docs" | "scripts" | ".github" | "tests") {
+        if known().tooling(group.rsplit('/').next().unwrap_or(&group)) || known().tooling_folder(&group) {
             continue;
         }
         let entry = groups.entry(group).or_default();

@@ -62,6 +62,8 @@ pub(super) struct PieceRules {
 #[derive(Deserialize)]
 pub(super) struct Tooling {
     pub(super) names: Vec<String>,
+    /// Top folders whose code is never offered to the librarian as a part it missed.
+    pub(super) folders: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -124,6 +126,11 @@ impl Known {
         self.tooling.names.iter().any(|one| plain(one) == name)
     }
 
+    /// Whether `group` is a top folder the librarian is never offered, as written.
+    pub(super) fn tooling_folder(&self, group: &str) -> bool {
+        self.tooling.folders.iter().any(|one| one == group)
+    }
+
     /// The store an image names, as compose spells it: `postgres:16`, `library/redis`.
     pub(super) fn image_store(&self, image: &str) -> Option<&ImageRule> {
         let base = image.split(':').next().unwrap_or(image).rsplit('/').next().unwrap_or(image).to_ascii_lowercase();
@@ -136,7 +143,7 @@ pub(super) fn known() -> &'static Known {
     KNOWN.get_or_init(|| toml::from_str(include_str!("known.toml")).expect("known.toml is the shape Known reads"))
 }
 
-/// The words of a file name or a path: `github_api.rs` is `github`, `api`, `rs`.
+/// The words of a file name or a path: `forge_api.rs` is `forge`, `api`, `rs`.
 pub(super) fn words(text: &str) -> Vec<String> {
     text.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_ascii_lowercase).collect()
 }

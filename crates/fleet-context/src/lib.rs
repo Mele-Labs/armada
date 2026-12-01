@@ -14,6 +14,7 @@ pub mod clock;
 pub mod judging;
 pub mod prompts;
 pub mod store_lock;
+pub mod transcript;
 
 use std::sync::Arc;
 

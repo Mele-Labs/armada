@@ -146,3 +146,5 @@ skip = ["tests", "test", "__tests__", "__pycache__", "assets", "static", "public
 # Modules that are the project's own tooling, never a part.
 [tooling]
 names = ["xtask", "testkit", "acceptance", "e2e", "examples", "benches", "scripts", "tools", "fixtures"]
+# Top folders whose code is never offered to the librarian as a part it missed: docs, scripts, CI and tests.
+folders = ["docs", "scripts", ".github", "tests"]

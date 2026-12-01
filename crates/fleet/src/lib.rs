@@ -505,7 +505,6 @@ mod job_tracking;
 mod project_issues;
 /// Where a path an agent named lies in a repository, and its name from its worktree's root.
 mod tree_paths;
-pub mod transcript;
 /// The live dials settings.json moves, shipped and overlaid by saved.
 pub mod tuning;
 mod worktrees_kept;
@@ -540,7 +539,7 @@ pub mod test_support;
 
 /// The store lock, the clock and the model-call runner live below Fleet, in the crate every
 /// subsystem crate shares; they keep their paths here. armada-b6yr.3.
-pub use fleet_context::{clock, judging, store_lock};
+pub use fleet_context::{clock, judging, store_lock, transcript};
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
 pub use clock::{Clock, SystemClock};
