@@ -10,19 +10,19 @@ use std::collections::BTreeMap;
 use api::Refusal;
 use ipc::{FirstEditSearches, SearchWeek};
 
-use crate::daemon::Fleet;
+use crate::Library;
 
 /// How many weeks are read where none is asked for.
 const WEEKS: u32 = 8;
 /// The most weeks one read goes back.
 const MOST_WEEKS: u32 = 52;
 
-impl Fleet {
+impl Library {
     /// `get_first_edit_searches`.
-    pub(super) async fn first_edit_searches_read(&self, weeks: Option<u32>) -> Result<FirstEditSearches, Refusal> {
+    pub async fn first_edit_searches_read(&self, weeks: Option<u32>) -> Result<FirstEditSearches, Refusal> {
         let weeks = weeks.unwrap_or(WEEKS).clamp(1, MOST_WEEKS);
-        let now = self.now().as_str().to_string();
-        let edits = self.store().lock().await.first_edits(&now, weeks).map_err(|why| self.ledger_fault(why))?;
+        let now = self.ctx.now().as_str().to_string();
+        let edits = self.ctx.store().lock().await.first_edits(&now, weeks).map_err(|why| self.ctx.unwritten(why))?;
         let mut by_week: BTreeMap<String, (u32, u32)> = BTreeMap::new();
         let mut unmeasured = 0;
         for edit in edits {

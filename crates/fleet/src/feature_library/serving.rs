@@ -2,12 +2,10 @@
 
 use api::{Features, Refusal};
 use ipc::{
-    ChangeFeature, FeatureBrief, FeatureChanged, FeatureLibrary, FeatureOfPath, FeaturePage, FeatureSectionsWritten, FeaturesOfPath, FeaturesSeeded, FeaturesUpserted, FirstEditSearches,
-    PathHow, SeedFeatures, UpsertFeatures, WriteFeatureSections,
+    ChangeFeature, FeatureBrief, FeatureChanged, FeatureLibrary, FeaturePage, FeatureSectionsWritten, FeaturesOfPath, FeaturesSeeded, FeaturesUpserted, FirstEditSearches,
+    SeedFeatures, UpsertFeatures, WriteFeatureSections,
 };
 
-use super::mapping::How;
-use super::reading::Loaded;
 use crate::daemon::Fleet;
 
 impl Fleet {
@@ -20,47 +18,9 @@ impl Fleet {
         path: String,
     ) -> Result<FeaturesOfPath, Refusal> {
         self.feature_writes_filed().await;
-        let path = path.trim().trim_start_matches("./").to_string();
         let store = self.store().lock().await;
-        let mut features = Vec::new();
-        for one in self.projects_asked(&store, caller, project.as_deref())? {
-            let loaded = Loaded::read(&store, &one).map_err(|why| self.ledger_fault(why))?;
-            let on = self.jobs_on_features(&store, &loaded.project)?;
-            for owner in loaded.map.owners(manifest_id.as_deref(), &path) {
-                let area = loaded.areas.iter().find(|area| area.slug == owner.feature.area).map(|area| area.title.clone()).unwrap_or_else(|| owner.feature.area.clone());
-                features.push(FeatureOfPath {
-                    project: loaded.project.clone(),
-                    slug: owner.feature.slug.clone(),
-                    title: owner.feature.title.clone(),
-                    area,
-                    how: match owner.how {
-                        How::Prefix => PathHow::Prefix,
-                        How::Filed => PathHow::Filed,
-                    },
-                    prefix: owner.prefix.map(str::to_string),
-                    jobs: on.get(&owner.feature.id).cloned().unwrap_or_default(),
-                });
-            }
-        }
-        Ok(FeaturesOfPath { path, features })
-    }
-
-    /// The slugs of the features `paths` belong to, in the projects the Job works in, each once. A rule's review
-    /// tool narrowed by feature asks this of the paths its pull request changed.
-    pub async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
-        let store = self.store().lock().await;
-        let mut slugs = Vec::new();
-        for project in self.projects_of_job_in(&store, job) {
-            let Ok(loaded) = Loaded::read(&store, &project) else { continue };
-            for path in paths {
-                for owner in loaded.map.owners(Some(manifest), path.trim_start_matches("./")) {
-                    if !slugs.contains(&owner.feature.slug) {
-                        slugs.push(owner.feature.slug.clone());
-                    }
-                }
-            }
-        }
-        slugs
+        let projects = self.projects_asked(&store, caller, project.as_deref())?;
+        self.feature_library().features_of_path(&store, projects, manifest_id.as_deref(), path)
     }
 }
 
@@ -297,6 +257,6 @@ impl Features for Fleet {
     }
 
     async fn get_first_edit_searches(&self, weeks: Option<u32>) -> Result<FirstEditSearches, Refusal> {
-        self.first_edit_searches_read(weeks).await
+        self.feature_library().first_edit_searches_read(weeks).await
     }
 }

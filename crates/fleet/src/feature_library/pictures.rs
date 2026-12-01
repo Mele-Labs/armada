@@ -167,7 +167,7 @@ impl Fleet {
         let rule = match removed && !slug.is_empty() {
             true => {
                 let about = super::catalog_rules::About { features: vec![slug.clone()], ..Default::default() };
-                self.rule_kept(&mut store, &picture.project, Some(why), CatalogRuleAct::NotThisFeature, about).map_err(|why| self.ledger_fault(why))?
+                self.feature_library().rule_kept(&mut store, &picture.project, Some(why), CatalogRuleAct::NotThisFeature, about).map_err(|why| self.ledger_fault(why))?
             }
             false => None,
         };

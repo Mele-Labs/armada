@@ -207,7 +207,7 @@ impl Fleet {
             };
             for commit in named {
                 for slug in &commit.features {
-                    let Some(feature) = self.feature_or_pending(store, &loaded, slug, now) else {
+                    let Some(feature) = self.feature_library().feature_or_pending(store, &loaded, slug, now) else {
                         continue;
                     };
                     for path in &commit.files {
@@ -271,7 +271,7 @@ impl Fleet {
                 let Ok(loaded) = Loaded::read(store, project) else {
                     continue;
                 };
-                if let Some(feature) = self.feature_or_pending(store, &loaded, &slug, now) {
+                if let Some(feature) = self.feature_library().feature_or_pending(store, &loaded, &slug, now) {
                     self.artifact_linked(store, &feature, kind, job, target, &title, now);
                     break;
                 }

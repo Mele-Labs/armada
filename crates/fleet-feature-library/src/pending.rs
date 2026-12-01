@@ -12,15 +12,15 @@ use store::{feature_link_kind, feature_state, KeptFeature, Store, WriteError};
 use super::mapping::How;
 use super::reading::Loaded;
 use super::writing::slug_ok;
-use crate::daemon::Fleet;
+use crate::Library;
 
 /// The area pending features are listed under until the owner places one.
-pub(super) const PENDING_AREA: &str = "pending";
+pub const PENDING_AREA: &str = "pending";
 
-impl Fleet {
+impl Library {
     /// The feature `slug` names in the project `loaded` reads, or a pending one made now. `None` for a slug a trailer cannot
     /// carry, and for a project that holds no confirmed or seeded feature.
-    pub(super) fn feature_or_pending(&self, store: &mut Store, loaded: &Loaded, slug: &str, now: &str) -> Option<KeptFeature> {
+    pub fn feature_or_pending(&self, store: &mut Store, loaded: &Loaded, slug: &str, now: &str) -> Option<KeptFeature> {
         if let Some(held) = loaded.feature_named(slug) {
             return Some(held.clone());
         }

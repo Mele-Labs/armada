@@ -12,6 +12,7 @@
 pub mod answer;
 pub mod clock;
 pub mod judging;
+pub mod mint;
 pub mod mine;
 pub mod prompts;
 pub mod store_lock;

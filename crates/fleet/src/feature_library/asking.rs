@@ -226,7 +226,7 @@ impl Fleet {
                     Some((Vec::new(), Vec::new()))
                 } else {
                     let mut store = self.store().lock().await;
-                    self.pending_drafted(&mut store, &project, drafts, starting::FEATURES_AREA).map_err(|why| self.ledger_fault(why))?
+                    self.feature_library().pending_drafted(&mut store, &project, drafts, starting::FEATURES_AREA).map_err(|why| self.ledger_fault(why))?
                 };
                 match kept {
                     None => ("Nothing was drafted. This project holds features of its own.".to_string(), None, None),

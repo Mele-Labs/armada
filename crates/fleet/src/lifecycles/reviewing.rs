@@ -49,7 +49,7 @@ impl Fleet {
             .ok_or_else(|| format!("the forge would not give the files of pull request {number}"))?;
         // What a narrowing by feature reads is the library's, and only read where one asks.
         let features = match picks.iter().any(|pick| !pick.only.features.is_empty()) {
-            true => self.feature_slugs_of_paths(job, &manifest, &diff.files).await,
+            true => self.feature_library().feature_slugs_of_paths(job, &manifest, &diff.files, &self.projects_held()).await,
             false => Vec::new(),
         };
         let paths: Vec<&str> = diff.files.iter().map(String::as_str).collect();

@@ -6,7 +6,18 @@
 
 use ipc::{CaseResult, CaseRun, Instant, RecordCaseResult, RecordEnvironmentChange, RequestEnvironment, RoundCase, RoundSession, SessionId, SessionKind, TestCaseHistory, UatRound, Waiver};
 
-use crate::requesting::round_environment;
+/// The environment `named` as a UAT round's: **a production one is refused**, and so is a name no
+/// environment has.
+pub fn round_environment<'a>(environments: &'a [RequestEnvironment], named: &str) -> Result<&'a RequestEnvironment, String> {
+    let environment = environments
+        .iter()
+        .find(|one| one.name == named)
+        .ok_or_else(|| format!("there is no environment {named:?}"))?;
+    match environment.production {
+        true => Err(format!("{named} is marked production, and a round never runs against production")),
+        false => Ok(environment),
+    }
+}
 
 /// Why a rule refused. `code` is what Fleet answers it under.
 #[derive(Clone, Debug, PartialEq, Eq)]

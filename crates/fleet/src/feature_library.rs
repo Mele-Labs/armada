@@ -20,11 +20,8 @@ mod floor_plan;
 mod handoff;
 pub(crate) mod librarian;
 pub(crate) mod librarian_steps;
-mod measuring;
 pub(crate) mod note_claims;
 pub(crate) mod meaning;
-mod of_job;
-mod pending;
 mod pictures;
 mod picture_taking;
 mod test_cases;
@@ -49,7 +46,7 @@ mod whos_on_what;
 }
 
 // Moved whole into the feature library's crate, kept at the paths callers name them by.
-pub use fleet_feature_library::{asking_rank, asking_reply, doc_drift, gisting, health, holding, upkeep};
+pub use fleet_feature_library::{asking_rank, asking_reply, doc_drift, health, holding, pending, upkeep};
 #[cfg(any(test, feature = "test-support"))]
 pub use fleet_feature_library::{brief, staleness};
 

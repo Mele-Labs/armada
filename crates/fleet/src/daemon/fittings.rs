@@ -327,7 +327,7 @@ impl Fleet {
             logbook: fleet_logbook::Logbooks::new(context.clone()),
             lifecycles: fleet_lifecycles::LifecycleBook::new(context.clone()),
             autopilot: fleet_autopilot::AutopilotBook::new(context.clone()),
-            feature_library: fleet_feature_library::Library::new(context.clone()),
+            feature_library: fleet_feature_library::Library::new(context.clone(), Arc::clone(&fittings.mint)),
             context,
             harness: fittings.harness,
             vcs: fittings.vcs,

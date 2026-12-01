@@ -28,6 +28,8 @@ fleet-context = { path = "../fleet-context" }
 # The module and file reads the library shares with the system map.
 fleet-system-map = { path = "../fleet-system-map" }
 serde = { version = "1", features = ["derive"] }
+# A module scan and a file read run on a blocking thread, off the runtime.
+tokio = { version = "1", features = ["rt"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }
