@@ -183,6 +183,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "archive_artifact",
     "restore_artifact",
     "add_part",
+    "quiz",
     "show_prototype",
     "show_sketch",
     "show_graph",
