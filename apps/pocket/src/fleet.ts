@@ -341,10 +341,14 @@ export type Home = {
   /** Each project's other Jobs, in Fleet's order, a Job another started right under its starter. */
   repositories: {
     name: string;
-    /** The heading is a project's; else the repository's, for Jobs in no project, which only All shows. */
+    /** The heading is a project's; else the repository's, for Jobs in no project. */
     project: boolean;
     lines: Line[];
   }[];
+  /** Every project any Job is in, Needs you and Ready for you included, in the order they first appear. */
+  projects: string[];
+  /** Every repository with a Job in no project, in the order they first appear. */
+  lone: string[];
   /** Macs that need the owner: not paired any more, or not answering. */
   troubled: Mac[];
 };
@@ -435,11 +439,35 @@ export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
       });
     else kept.lines.push(...lines);
   }
+  const projects = [
+    ...new Set(
+      all.flatMap((one) =>
+        one.session.project === undefined
+          ? []
+          : [
+              one.session.project,
+            ],
+      ),
+    ),
+  ];
+  const lone = [
+    ...new Set(
+      all.flatMap((one) =>
+        one.session.project === undefined && one.session.repository
+          ? [
+              one.session.repository,
+            ]
+          : [],
+      ),
+    ),
+  ];
   return {
     several: macs.length > 1,
     needs,
     ready,
     repositories,
+    projects,
+    lone,
     troubled: macs.filter((mac) => !mac.paired || mac.error !== undefined),
   };
 }
