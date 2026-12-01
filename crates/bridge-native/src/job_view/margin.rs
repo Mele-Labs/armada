@@ -359,7 +359,7 @@ impl JobView {
         held.margin.settled = false;
         held.margin.said = None;
         held.notes_on = true;
-        area.update(cx, |area, cx| area.focus(window, cx));
+        self.margin_caret(id, name, &area, window, cx);
         self.margin_typed(id, name, &Typed::New, cx);
         self.margin_marks(id, name, cx);
     }
@@ -589,8 +589,17 @@ impl JobView {
     pub(super) fn margin_into(&mut self, id: &SharedString, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         let area = self.reader_of(id, name).and_then(|held| held.margin.on.as_ref().and_then(|on| held.margin.replies.get(on))).map(|(area, _)| area.clone());
         if let Some(area) = area {
-            area.update(cx, |area, cx| area.focus(window, cx));
+            self.margin_caret(id, name, &area, window, cx);
         }
+    }
+
+    /// The caret into a margin box, with the keys back from the page: N, Enter or a press in the page left them with its web
+    /// view, which passes on the letters it does not use but keeps Space, as a scroll.
+    fn margin_caret(&self, id: &str, name: &str, area: &Entity<TextareaState>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = self.reader_page(id, name) {
+            tab.read(cx).release_keys(cx);
+        }
+        area.update(cx, |area, cx| area.focus(window, cx));
     }
 
     /// The Open or the Resolved tab in front.
@@ -832,6 +841,32 @@ mod tests {
         assert_eq!(sent, Some(true), "\u{2318}\u{21b5} sends the comment now");
         assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.id)), Some("document:quiet".to_string()), "the page still asks: nothing was approved");
+    }
+
+    /// Types "a b" into a new comment on the page, with the app's own keys installed, and reads back the box.
+    fn typed_with_space(ask: bool, cx: &mut gpui::TestAppContext) -> String {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), move |jobs| if !ask { no_ask(jobs) });
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        let picked = crate::web::reader::Picked { quote: "Whether a merged pull request is worth a notice at all.".into(), ..Default::default() };
+        view.update_in(cx, |view, window, cx| view.margin_begin(&id, &name, picked, window, cx));
+        redraw(cx);
+        cx.update(|_, cx| crate::keymap::install(&crate::keymap::Rebinding::default(), cx));
+        cx.simulate_keystrokes("a space b");
+        redraw(cx);
+        let area = view.read_with(cx, |view, _| view.reader_of(&id, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone())).expect("the comment's box");
+        area.read_with(cx, |area, _| area.value().to_string())
+    }
+
+    #[gpui::test]
+    fn space_types_a_space_in_a_comment_in_the_sheet(cx: &mut gpui::TestAppContext) {
+        assert_eq!(typed_with_space(true, cx), "a b");
+    }
+
+    #[gpui::test]
+    fn space_types_a_space_in_a_comment_in_a_page_tab(cx: &mut gpui::TestAppContext) {
+        assert_eq!(typed_with_space(false, cx), "a b");
     }
 
     fn pressed(key: &'static str) -> gpui::KeyDownEvent {
