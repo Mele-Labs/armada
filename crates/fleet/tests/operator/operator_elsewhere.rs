@@ -219,6 +219,33 @@ async fn a_plan_meeting_another_macs_plan_carries_it_and_never_sends_it_back_out
     assert!(sent.iter().filter_map(|one| one.plan.as_ref()).all(|plan| plan.other_macs.is_empty()), "it names Jobs as this Mac sees them");
 }
 
+/// Work's Job with only what a plan is weighed on. Every other field of a whole row is left out, as a Mac on another
+/// build may send.
+fn weighed_alone(manifest: &str) -> String {
+    format!(r#"{{"id":"{THEIR_JOB}","title":"{THEIRS}","state":"live","manifest_id":"{manifest}","plan":{{"groups":[{{"paths":["{PLACE}"]}}]}}}}"#)
+}
+
+/// Each row this Mac draws read every row Work shares, whole, so the store lock was held for seconds.
+/// The overlap now reads only its own fields.
+#[tokio::test]
+async fn a_plan_meets_another_macs_row_read_for_its_plan_alone() {
+    let rig = rig_placing(None);
+    paired(&rig, None).await;
+    let mine = held_from_work(&rig).await;
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let manifest = store.session(mine.as_str()).expect("read").expect("kept").manifest_id.expect("a project");
+        store.keep_from_mac(store::FromMac::Sessions, WORK, THEIR_JOB, &weighed_alone(&manifest)).expect("kept");
+    }
+
+    plan_recorded(&rig, &mine).await;
+
+    let plan = Arc::clone(&rig.fleet).get_session(mine).await.expect("the Job").session.plan.expect("a plan");
+    let met: Vec<(&str, &str, &str, Vec<&str>)> =
+        plan.other_macs.iter().map(|one| (one.mac.as_str(), one.session_id.as_str(), one.title.as_str(), one.paths.iter().map(String::as_str).collect())).collect();
+    assert_eq!(met, [(WORK, THEIR_JOB, THEIRS, vec![PLACE])]);
+}
+
 #[tokio::test]
 async fn a_plan_meets_nothing_from_a_mac_asleep_past_two_hours() {
     let rig = rig_placing(None);

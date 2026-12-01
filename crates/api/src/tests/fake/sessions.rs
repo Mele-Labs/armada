@@ -41,6 +41,7 @@ impl Sessions for FakeDaemon {
             tools_missing: None,
             running: Vec::new(),
             waiting_for: Vec::new(),
+            with_parent: Vec::new(),
             done_since: None,
             done_summary: None,
             so_far: None,
