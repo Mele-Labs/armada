@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::artifact_parts::ArtifactPart;
 use crate::needs_you::NeedsYouRow;
-use crate::sessions::{OperatorRead, SessionFeature, SessionId};
+use crate::sessions::{SessionFeature, SessionId};
 
 /// Every item waiting on him, grouped: each sub project with one, oldest started first, then each feature in its
 /// library's order, then the items of Jobs in neither. No group is empty.
@@ -66,9 +66,6 @@ pub struct ToReviewItem {
     /// The project the Job is filed in, by id. Absent for a Job in none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
-    /// That project's Operator: its name and accent. Absent where the Job is in no project. Since 28 Nov 2026.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operator: Option<crate::OperatorTag>,
     /// The sub project the Job is one of. Absent for a Job in none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sub_project: Option<ToReviewSubProject>,
@@ -77,18 +74,10 @@ pub struct ToReviewItem {
     pub features: Vec<SessionFeature>,
     /// The operation that answers it here, with no Job to open.
     pub answer: ToReviewAnswer,
-    /// What the Operator read and the option it would pick, as the item's `WaitingItem.operator_read`. Absent otherwise,
-    /// and never set on an Operator's card, whose facts are `read`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operator_read: Option<OperatorRead>,
     /// The one part of an artifact drawn as the item's body: a drawing, takes, a table, a page or buttons. Absent
     /// where the item names no artifact, or its artifact holds only words or a prototype. Since 28 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub form: Option<ItemForm>,
-    /// An Operator's card's own read: the facts he needs to decide, drawn under its form. Absent on a Job's item, whose
-    /// Operator's view is `operator_read`. Since 28 Nov 2026.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub read: Option<String>,
 }
 
 /// An item's body: one part of one of the Job's artifacts, as `get_job_artifacts` reads it. **The Job's own artifact
@@ -162,9 +151,6 @@ pub enum ToReviewAnswer {
     /// No operation answers it: the row's act is the press, such as a command to copy, a restart or a pull request to
     /// open.
     Press,
-    /// An Operator's card: `operator_answer` with this id, `turn:<n>`, `answer` `yes` and the option he chose.
-    /// Since 28 Nov 2026.
-    OperatorAnswer { id: String },
 }
 
 /// A Ready to try card, as `answer_ready_to_try` takes it.

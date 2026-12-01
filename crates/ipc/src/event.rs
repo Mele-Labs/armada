@@ -15,8 +15,6 @@ use serde::{Deserialize, Serialize};
 use crate::act_failed::ActFailed;
 use crate::asides::Aside;
 use crate::story::StoryChanged;
-use crate::operator_board::{OperatorBoardChanged, OperatorDispatched};
-use crate::operator_page::OperatorPageChanged;
 use crate::thought::WordsSent;
 use crate::hosted_sessions::{SessionRowChanged, SessionSubagentChanged};
 use crate::merge_line::MergeLines;
@@ -183,15 +181,6 @@ pub enum Event {
     // A person's words were sent to a running Job.
     #[serde(rename = "operator.words_sent")]
     WordsSent(WordsSent),
-    // The Operator's board moved: an arrival came, went into a call, was ruled, or was reordered.
-    #[serde(rename = "operator.board_changed")]
-    OperatorBoardChanged(OperatorBoardChanged),
-    // The Operator did something with a dispatch it held: started a Job, folded it into a live one, or asked.
-    #[serde(rename = "operator.dispatched")]
-    OperatorDispatched(OperatorDispatched),
-    // The Operator's page moved: an item joined Your turn or settled, the order, the top line.
-    #[serde(rename = "operator.page_changed")]
-    OperatorPageChanged(OperatorPageChanged),
     // A session after any fact about it, whole, so a client replaces the row it
     // holds. `docs/concepts/session.md`.
     #[serde(rename = "session.changed")]
