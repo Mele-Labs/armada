@@ -54,6 +54,8 @@ fleet-retro = { path = "../fleet-retro" }
 fleet-logbook = { path = "../fleet-logbook" }
 # Lifecycles: what a Job holds, standing in the states of its lifecycles, and the rules and writes over them. The glue is `crate::lifecycles`.
 fleet-lifecycles = { path = "../fleet-lifecycles" }
+# Autopilot: its caps, its three questions, the decisions it keeps and what it reads of the store. The glue is `crate::autopilot`.
+fleet-autopilot = { path = "../fleet-autopilot" }
 # `fs` is the transcript sink's: a Drone's rows are appended to a file on a
 # task of their own, and a blocking write there would hold a runtime thread.
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }

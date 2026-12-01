@@ -64,6 +64,10 @@ impl Fleet {
     pub fn lifecycle_book(&self) -> &fleet_lifecycles::LifecycleBook {
         &self.lifecycles
     }
+    /// What the Autopilots keep, as the store keeps it. `fleet_autopilot`.
+    pub fn autopilot_book(&self) -> &fleet_autopilot::AutopilotBook {
+        &self.autopilot
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }

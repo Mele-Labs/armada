@@ -55,6 +55,8 @@ pub struct Fleet {
     logbook: fleet_logbook::Logbooks,
     /// What the Jobs hold, over the store. `fleet_lifecycles`; the glue is `crate::lifecycles`.
     lifecycles: fleet_lifecycles::LifecycleBook,
+    /// What the Autopilots keep, over the store. `fleet_autopilot`; the glue is `crate::autopilot`.
+    autopilot: fleet_autopilot::AutopilotBook,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

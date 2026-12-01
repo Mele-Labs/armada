@@ -18,33 +18,17 @@ use ipc::{
     AnswerWaiting, ApprovePlan, AutopilotDecision, CallAnswer, CallInFlight, SessionRow, WaitingItem,
     WaitingSource,
 };
-use store::{KeptAutopilot, KeptDecision, SessionState};
+use store::{KeptAutopilot, SessionState};
 use tokio::task::JoinHandle;
 
-use super::bounds::State;
-use super::deciding::{decided, Deciding, NotDecided, Reading, EARLIER};
-use super::destructive::destructive_text;
+use super::deciding::{Deciding, EARLIER};
 use super::sorting::sorted;
-use super::wire::{decision_from_word, decision_word};
-use super::Asking;
+use super::wire::decision_from_word;
+use super::bounds::State;
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 
-/// What one repository's pass carries.
-pub(super) struct Helping {
-    pub kept: KeptAutopilot,
-    pub kinds: BTreeSet<AutopilotDecision>,
-    asking: Asking,
-    earlier: Vec<KeptDecision>,
-    calls: usize,
-}
-
-/// One Job's waiting items, with its name.
-pub(super) struct Job {
-    pub id: String,
-    pub who: String,
-    pub items: Vec<WaitingItem>,
-}
+pub use fleet_autopilot::decisions::{waited_out, Helping, Job};
 
 /// Decide for every running Autopilot, every `tick`.
 pub fn keep_deciding(
@@ -217,45 +201,11 @@ impl Fleet {
         id: &str,
         deciding: &Deciding,
     ) -> Option<(usize, String)> {
-        let memory = &self.tracking().autopilot;
-        let what = format!("{}\n{:?}\n{:?}", deciding.subject, deciding.detail, deciding.ways);
-        let key = format!("decisions:{}", helping.kept.manifest_id);
-        let now_ms = self.now().epoch_millis().unwrap_or_default();
-        if helping.calls == 0 || memory.left_as_it_is(id, &what) || memory.picker_resting(&key, now_ms) {
-            return None;
-        }
-        helping.calls -= 1;
-        let read = decided(&helping.kept.instruction, deciding, &helping.earlier, &helping.asking).await;
-        // A Pause or a Stop pressed while the call was out wins over its answer.
-        if !self.still_deciding(&helping.kept).await {
-            return None;
-        }
-        match read {
-            Ok(Reading::Answer { way, because }) if !destructive_text(&deciding.ways[way]) => {
-                memory.picker_answered(&key);
-                Some((way, because))
-            }
-            Ok(_) | Err(NotDecided::Unreadable { .. }) => {
-                memory.picker_answered(&key);
-                memory.leave(id, what);
-                None
-            }
-            Err(NotDecided::Call(_)) => {
-                memory.picker_failed(&key, now_ms);
-                None
-            }
-        }
-    }
-
-    pub(super) async fn still_deciding(&self, kept: &KeptAutopilot) -> bool {
-        let now = self.store().lock().await.autopilot(&kept.manifest_id);
-        now.ok().flatten().is_some_and(|now| {
-            now.run_id == kept.run_id && State::from_stored(&now.state) == Some(State::Running)
-        })
+        self.autopilot_book().helper_says(&self.tracking().autopilot, helping, id, deciding).await
     }
 
     pub(super) async fn decision_kept(&self, id: &str) -> bool {
-        self.store().lock().await.autopilot_decision(id).ok().flatten().is_some()
+        self.autopilot_book().decision_kept(id).await
     }
 
     /// Put an answer on record. **Left once**: an id already there changes nothing.
@@ -270,21 +220,7 @@ impl Fleet {
         chose: &str,
         because: String,
     ) {
-        let one = KeptDecision {
-            id: id.to_string(),
-            manifest_id: helping.kept.manifest_id.clone(),
-            session_id: session.map(str::to_string),
-            who: who.to_string(),
-            kind: decision_word(kind).to_string(),
-            asked,
-            chose: chose.to_string(),
-            because,
-            at: self.now().as_str().to_string(),
-            reviewed: false,
-            corrected: None,
-        };
-        let new = self.store().lock().await.add_autopilot_decision(&one).unwrap_or(false);
-        if new {
+        if self.autopilot_book().decision_kept_as(helping, id, session, who, kind, asked, chose, because).await {
             let _ = self.autopilot_decisions_published().await;
         }
     }
@@ -326,10 +262,4 @@ impl Fleet {
             _ => Arc::clone(self).settle_waiting(said(Some(way as u32))).await.map(|_| ()),
         }
     }
-}
-
-/// Whether the item has waited out `grace`, so an agent could carry on by itself first.
-fn waited_out(item: &WaitingItem, now: Option<i64>, grace: std::time::Duration) -> bool {
-    let since = core_model::Timestamp::from_rfc3339(item.since.as_str()).epoch_millis();
-    now.zip(since).is_some_and(|(now, since)| now.saturating_sub(since) >= grace.as_millis() as i64)
 }

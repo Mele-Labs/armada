@@ -15,8 +15,8 @@ use store::KeptDecision;
 
 use super::sentence::line;
 use super::Asking;
-use crate::judging::{said, CallFailed};
-use crate::prompts::Prompts;
+use fleet_context::judging::{said, CallFailed};
+use fleet_context::prompts::Prompts;
 
 /// The question, with `{instruction}`, `{kind}`, `{decision}` and `{earlier}` to fill. As it ships:
 /// `prompts.autopilotDecider` is the setting that overrides it.

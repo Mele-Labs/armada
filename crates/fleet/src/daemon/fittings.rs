@@ -326,6 +326,7 @@ impl Fleet {
             retro: fleet_retro::RetroBook::new(context.clone()),
             logbook: fleet_logbook::Logbooks::new(context.clone()),
             lifecycles: fleet_lifecycles::LifecycleBook::new(context.clone()),
+            autopilot: fleet_autopilot::AutopilotBook::new(context.clone()),
             context,
             harness: fittings.harness,
             vcs: fittings.vcs,

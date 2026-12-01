@@ -518,7 +518,7 @@ slug = "autopilot"
 area = "projects-and-repositories"
 title = "Autopilot"
 summary = "A repository works its backlog"
-paths = ["crates/fleet/src/autopilot.rs", "crates/fleet/src/autopilot", "docs/concepts/autopilot.md"]
+paths = ["crates/fleet/src/autopilot.rs", "crates/fleet/src/autopilot", "crates/fleet-autopilot", "docs/concepts/autopilot.md"]
 entry_points = ["crates/fleet/src/autopilot.rs", "crates/fleet/src/autopilot/pass.rs:76", "crates/store/src/autopilot.rs", "crates/ipc/src/autopilot.rs"]
 
 [[features]]
