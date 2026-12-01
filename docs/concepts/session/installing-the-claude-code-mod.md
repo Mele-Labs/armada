@@ -36,7 +36,7 @@ A launch Fleet cannot fill starts without the mod.
 **Where the person enabled the official rust-analyzer plugin, a Job's process runs a quiet copy of it instead.**
 The official plugin runs `cargo check --workspace` when rust-analyzer starts and on every save the agent makes; one night that cost 6,234 compile CPU seconds for 5 errors handed back.
 Fleet writes `rust-analyzer-quiet` into its support folder, passes it as a second `--plugin-dir`, and turns the official one off in the process's `--settings`; the copy starts rust-analyzer with `checkOnSave: false`, which a `rust-analyzer.toml` does not do (it leaves the compile at start-up).
-A Mac whose `~/.claude/settings.json` does not enable the official plugin gets no new server, and the Operator, the person's own editor and terminal sessions are unchanged.
+A Mac whose `~/.claude/settings.json` does not enable the official plugin gets no new server, and the person's own editor and terminal sessions are unchanged.
 A Job that still came up without it is marked and mended once ([A Job that came up without its tools](a-job-that-came-up-without-its-tools.md)).
 A terminal job still loads only an installed copy.
 
@@ -55,7 +55,7 @@ The move reaches only a process that is still up, since the quiet spell has alre
 **The mod ships an output style, `Armada`** (`plugins/armada/output-styles/armada.md`), found from the folder with no entry in `plugin.json`, and picked with `/output-style` as `armada:Armada`.
 It keeps the coding instructions (`keep-coding-instructions: true`), states the job rules and sets plain, concise replies.
 A hosted job needs it no more than it needs the rules in its prompt; it is for a terminal job of a person who has no style of their own.
-It ships a second, `Operator` (`plugins/armada/output-styles/operator.md`), which Fleet pins in the [Operator](../operator.md)'s launch settings as `armada:Operator`, so no Job's rules reach it through a style.
+It ships a second, `Operator` (`plugins/armada/output-styles/operator.md`), which Fleet pins in a project session's launch settings as `armada:Operator`, so no Job's rules reach it through a style.
 
 **The mod ships a fleet of subagents** (`plugins/armada/agents/`), named `armada:` and the type, so a job in any repository can hand a decided change to `armada:mechanic` on `sonnet` or a test run to `armada:test-runner` on `haiku`.
 The job rules say to prefer the repository's own types first.

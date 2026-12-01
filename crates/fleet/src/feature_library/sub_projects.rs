@@ -7,7 +7,7 @@
 //! the sub project away and Not yet holds the card back until the orchestrator next calls `all_done`.
 //!
 //! **Fleet's half.** `fleet_feature_library::sub_projects` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::sync::Arc;
 use api::{HostedSessions, Refusal};

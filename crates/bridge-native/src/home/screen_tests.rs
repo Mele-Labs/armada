@@ -11,8 +11,7 @@ use crate::features::{mock, FeaturesScreen};
 use crate::grid::View;
 use crate::home::{HomeBlockKind, NeedsScope};
 use crate::jobs::{JobsList, JobsScreen};
-use crate::operator::page::OperatorPageView;
-use crate::operator::OperatorScreen;
+use crate::cockpit::CockpitScreen;
 
 fn ready(cx: &mut TestAppContext) {
     cx.update(|cx| {
@@ -60,9 +59,8 @@ fn home_alone(cx: &mut TestAppContext) -> (Entity<HomeScreen>, &mut VisualTestCo
     let (_, cx) = cx.add_window_view(|window, cx| {
         let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
         let list = cx.new(|cx| JobsList::mock(&records, cx));
-        let page = cx.new(|cx| OperatorPageView::mock(window, cx));
         let features = cx.new(|cx| FeaturesScreen::mock_holding(mock::floor_library(), window, cx));
-        let home = cx.new(|cx| HomeScreen::mock(page, features, list, cx));
+        let home = cx.new(|cx| HomeScreen::mock(features, list, cx));
         held = Some(home.clone());
         Rooted(home.into())
     });
@@ -246,7 +244,7 @@ fn the_scope_word_is_split_from_the_view_and_a_word_not_known_is_the_default() {
 // -- the Cockpit -----------------------------------------------------------------------------------------
 
 /// A window that draws the screen as the app does.
-struct Hosted(Entity<OperatorScreen>);
+struct Hosted(Entity<CockpitScreen>);
 
 impl Render for Hosted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -254,68 +252,45 @@ impl Render for Hosted {
     }
 }
 
-fn cockpit(off: bool, cx: &mut TestAppContext) -> (Entity<OperatorScreen>, &mut VisualTestContext) {
+fn cockpit(cx: &mut TestAppContext) -> (Entity<CockpitScreen>, &mut VisualTestContext) {
     ready(cx);
     let (host, cx) = cx.add_window_view(|window, cx| {
         let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
         let list = cx.new(|cx| JobsList::mock(&records, cx));
-        let threads = crate::operator::scenes::page_threads().expect("the threads decode");
+        let threads = crate::mock::threads("job-view").expect("the threads decode");
         let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-        Hosted(cx.new(|cx| OperatorScreen::mock_cockpit_holding(jobs, mock::floor_library(), window, cx)))
+        Hosted(cx.new(|cx| CockpitScreen::mock_cockpit_holding(jobs, mock::floor_library(), window, cx)))
     });
     cx.simulate_resize(gpui::size(gpui::px(1600.), gpui::px(1200.)));
     let screen = host.read_with(cx, |host, _| host.0.clone());
     redraw(cx);
-    if off {
-        screen.read_with(cx, |screen, _| screen.page.clone()).update(cx, |page, cx| page.scene("off", cx).expect("the off scene"));
-        redraw(cx);
-    }
     (screen, cx)
 }
 
 #[gpui::test]
-fn with_the_operator_off_the_right_side_is_the_home_under_a_slim_strip_with_switch_on(cx: &mut TestAppContext) {
-    let (_screen, cx) = cockpit(true, cx);
-    assert!(drawn(cx, Role::Group, "Home"), "the home stands in the page's place");
+fn the_right_side_is_the_home_under_a_slim_strip_with_edit(cx: &mut TestAppContext) {
+    let (screen, cx) = cockpit(cx);
+    assert!(screen.read_with(cx, |screen, cx| screen.home_shown(cx)));
+    assert!(drawn(cx, Role::Group, "Home"), "the home stands at the right");
     for title in ["Needs you", "Floor plan", "System overview"] {
         assert!(drawn(cx, Role::Region, title), "{title} is a block");
     }
-    assert!(drawn(cx, Role::Status, "Operator off"), "the strip says the Operator is off");
-    assert!(drawn(cx, Role::Button, "Switch the Operator on"), "and holds the page's Switch on");
     assert!(drawn(cx, Role::Button, "Edit"));
     assert!(!drawn(cx, Role::Region, "Floor"), "the old Floor view is gone");
     assert!(drawn(cx, Role::Region, "Feature map"), "the floor plan block draws the map");
 }
 
 #[gpui::test]
-fn a_press_on_switch_on_turns_the_operator_on_and_the_page_comes_back(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
-    press(cx, Role::Button, "Switch the Operator on");
-    let page = screen.read_with(cx, |screen, _| screen.page.clone());
-    assert!(page.read_with(cx, |page, _| !page.is_off()), "the Operator reads on");
-    assert!(!drawn(cx, Role::Group, "Home"), "the home gives the side back");
-    assert!(drawn(cx, Role::TextInput, "Message"), "the Operator's page is at the right again");
-}
-
-#[gpui::test]
-fn with_the_operator_on_the_page_is_unchanged_and_there_is_no_home(cx: &mut TestAppContext) {
-    let (_screen, cx) = cockpit(false, cx);
-    assert!(!drawn(cx, Role::Group, "Home"));
-    assert!(!drawn(cx, Role::Button, "Switch the Operator on"));
-    assert!(drawn(cx, Role::TextInput, "Message"));
-}
-
-#[gpui::test]
 fn a_job_open_takes_the_right_side_from_the_home(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
+    let (screen, cx) = cockpit(cx);
     press(cx, Role::Row, "Fix the merge line freshness chip");
-    assert!(!screen.read_with(cx, |screen, cx| screen.page_shown(cx)), "the press opened the Job");
+    assert!(!screen.read_with(cx, |screen, cx| screen.home_shown(cx)), "the press opened the Job");
     assert!(!drawn(cx, Role::Group, "Home"), "an open Job fills the right side");
 }
 
 #[gpui::test]
 fn a_press_on_a_jobs_chip_in_the_floor_plan_opens_that_job(cx: &mut TestAppContext) {
-    let (screen, cx) = cockpit(true, cx);
+    let (screen, cx) = cockpit(cx);
     press(cx, Role::Button, "Native Bridge foundation, Working");
-    assert!(!screen.read_with(cx, |screen, cx| screen.page_shown(cx)));
+    assert!(!screen.read_with(cx, |screen, cx| screen.home_shown(cx)));
 }

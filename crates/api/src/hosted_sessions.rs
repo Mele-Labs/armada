@@ -38,7 +38,7 @@ pub(crate) async fn start_session(
     }
 }
 
-/// The person dispatches work: a Job, or the Operator's hold of it. 200 with `JobDispatched`.
+/// The person dispatches work, started as a Job. 200 with `JobDispatched`.
 pub(crate) async fn dispatch_job(
     State(served): State<Served>,
     body: Bytes,
@@ -308,8 +308,7 @@ pub(crate) async fn free_slot(
     }
 }
 
-/// The person moves a Job waiting to start to another place. 200 with its row; 422 while the
-/// Operator is off, where it is not waiting, or where the place is not in its line.
+/// The person moves a Job waiting to start to another place. 422 while the line is first come, first served.
 pub(crate) async fn move_in_line(
     State(served): State<Served>,
     body: Bytes,
@@ -320,138 +319,6 @@ pub(crate) async fn move_in_line(
     };
     match served.hosted_sessions_shared().move_in_line(moved).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// One message from the person to the Operator. 200 with what it said; 422 while it is off, at the
-/// day's ceiling, or where the call came back with nothing.
-pub(crate) async fn talk_to_operator(
-    State(served): State<Served>,
-    body: Bytes,
-) -> Response {
-    let talk: ipc::operator_talk::TalkToOperator = match ipc::decode_body("a message to the Operator", &body) {
-        Ok(talk) => talk,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().talk_to_operator(talk).await {
-        Ok(said) => answer(StatusCode::OK, &said, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The conversation with the Operator so far.
-pub(crate) async fn operator_talk(State(served): State<Served>) -> Response {
-    match served.hosted_sessions_shared().operator_talk().await {
-        Ok(talk) => answer(StatusCode::OK, &talk, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The Operator's page: Your turn and the digest beside it.
-pub(crate) async fn operator_page(State(served): State<Served>) -> Response {
-    match served.hosted_sessions_shared().operator_page().await {
-        Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// One press on an item of Your turn. 200 with what it did and the page; 404 where no open item has the
-/// id, 422 where the answer is not offered on it or the Operator is off.
-pub(crate) async fn operator_answer(State(served): State<Served>, body: Bytes) -> Response {
-    let press: ipc::operator_page::OperatorAnswerPress = match ipc::decode_body("an answer to an item of Your turn", &body) {
-        Ok(press) => press,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().operator_answer(press).await {
-        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// Your turn as he dragged it. 200 with the page.
-pub(crate) async fn operator_turn_order(State(served): State<Served>, body: Bytes) -> Response {
-    let order: ipc::operator_page::OperatorTurnOrder = match ipc::decode_body("an order of Your turn", &body) {
-        Ok(order) => order,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().operator_turn_order(order).await {
-        Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// One item goes last for the rest of the local day. 200 with the page; 404 where no open item has the id.
-pub(crate) async fn operator_later(State(served): State<Served>, body: Bytes) -> Response {
-    let later: ipc::operator_page::OperatorLater = match ipc::decode_body("an item put Later", &body) {
-        Ok(later) => later,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().operator_later(later).await {
-        Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// Bridge's window came to the front. 200 at once, saying whether the page's top line is being rewritten.
-pub(crate) async fn operator_in_front(State(served): State<Served>) -> Response {
-    match served.hosted_sessions_shared().operator_in_front().await {
-        Ok(front) => answer(StatusCode::OK, &front, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// An error Bridge showed the person, handed to the Operator. 200 whatever became of it: `repeated` says
-/// whether it was already with the Operator that day.
-pub(crate) async fn report_bridge_error(
-    State(served): State<Served>,
-    body: Bytes,
-) -> Response {
-    let error: ipc::operator_errors::ReportBridgeError = match ipc::decode_body("an error Bridge showed the person", &body) {
-        Ok(error) => error,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().report_bridge_error(error).await {
-        Ok(taken) => answer(StatusCode::OK, &taken, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The person presses to have an order stand. 200 with the orders; 422 while the Operator is off, or
-/// where the form names what Fleet does not know.
-pub(crate) async fn confirm_operator_order(
-    State(served): State<Served>,
-    body: Bytes,
-) -> Response {
-    let confirm: ipc::operator_talk::ConfirmOperatorOrder = match ipc::decode_body("a standing order", &body) {
-        Ok(confirm) => confirm,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().confirm_operator_order(confirm).await {
-        Ok(orders) => answer(StatusCode::OK, &orders, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The standing orders in force now.
-pub(crate) async fn operator_orders(State(served): State<Served>) -> Response {
-    match served.hosted_sessions_shared().operator_orders().await {
-        Ok(orders) => answer(StatusCode::OK, &orders, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// One press removes an order. 200 with the orders; 422 where it is not standing.
-pub(crate) async fn remove_operator_order(
-    State(served): State<Served>,
-    body: Bytes,
-) -> Response {
-    let remove: ipc::operator_talk::RemoveOperatorOrder = match ipc::decode_body("a standing order's removal", &body) {
-        Ok(remove) => remove,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.hosted_sessions_shared().remove_operator_order(remove).await {
-        Ok(orders) => answer(StatusCode::OK, &orders, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

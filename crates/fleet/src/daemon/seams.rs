@@ -37,9 +37,17 @@ impl Fleet {
     pub fn rule_acts(&self) -> &crate::lifecycles::acting::Owed {
         &self.rule_acts
     }
-    /// The Operator as this Fleet holds it.
-    pub fn operator_seat(&self) -> &crate::operator::Seat {
-        &self.operator
+    /// What this Fleet holds for the projects' sessions.
+    pub fn project_session_seat(&self) -> &crate::project_session::Seat {
+        &self.project_session
+    }
+    /// The notes he left on Bridge, as this Fleet watches them.
+    pub fn notes_watch(&self) -> &crate::notes_left::NotesWatch {
+        &self.notes
+    }
+    /// The projects the seed of Armada's catalog does not fit.
+    pub fn unseedable_projects(&self) -> &std::sync::Mutex<std::collections::BTreeSet<String>> {
+        &self.unseedable
     }
     pub fn store(&self) -> &crate::store_lock::StoreLock {
         self.context.store()

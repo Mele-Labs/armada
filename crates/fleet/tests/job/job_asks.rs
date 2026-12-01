@@ -1,5 +1,5 @@
-//! `raise_conflict` and `ask_held`: what Fleet refuses, what it answers itself, where an ask stands while the
-//! Operator is off, what the Operator may tell a Job or raise to Your turn, and how a second conflict folds.
+//! `raise_conflict` and `ask_held`: what Fleet refuses, what it answers itself, where an ask stands, and how a second
+//! conflict folds.
 
 use std::sync::Arc;
 
@@ -7,7 +7,6 @@ use adapter_traits::PullRequestStanding;
 use api::{HostedSessions, Sessions};
 use ipc::{AnswerWaiting, AskHeld, CloseSession, DismissWaiting, NeedsYouDismiss, RaiseConflict, SessionId, WaitingSource, WithdrawHeld};
 
-use fleet_support::operator_sources::on;
 use fleet_support::pull_requesting::facts;
 use fleet_support::rule_acting::notices_in;
 use fleet_support::session_host::{eventually, rig_placing, Rig};
@@ -22,7 +21,7 @@ fn conflict(from: &SessionId, with: &SessionId) -> RaiseConflict {
     RaiseConflict {
         with: address(with),
         files: Vec::new(),
-        wire: vec!["OperatorTurnItem".into()],
+        wire: vec!["PageItem".into()],
         mine: "Adds a field to the card.".into(),
         theirs: "Renames the card.".into(),
         breaks: "The native card no longer reads the item.".into(),
@@ -31,7 +30,7 @@ fn conflict(from: &SessionId, with: &SessionId) -> RaiseConflict {
 }
 
 fn naming_files(from: &SessionId, with: &SessionId) -> RaiseConflict {
-    RaiseConflict { files: vec!["crates/ipc/src/operator_page.rs".into()], ..conflict(from, with) }
+    RaiseConflict { files: vec!["crates/ipc/src/page.rs".into()], ..conflict(from, with) }
 }
 
 fn holding(from: &SessionId, pull: Option<u64>, branch: Option<&str>) -> AskHeld {
@@ -140,7 +139,6 @@ async fn a_landing_question_about_a_pull_request_or_a_branch_the_repository_lack
 async fn a_merged_or_closed_pull_request_is_answered_by_fleet_to_the_job_and_nothing_is_kept() {
     let rig = rig_placing(None);
     let one = rig.start().await;
-    on(&rig).await;
 
     rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
     let merged = Arc::clone(&rig.fleet).ask_held(None, holding(&one, Some(12), None)).await.expect("answered");
@@ -191,7 +189,7 @@ async fn a_merge_the_timeline_kept_is_told_with_its_time() {
 }
 
 #[tokio::test]
-async fn while_the_operator_is_off_a_conflict_stands_in_the_senders_needs_you_with_three_buttons() {
+async fn a_conflict_stands_in_the_senders_needs_you_with_three_buttons() {
     let rig = rig_placing(None);
     let (one, two) = two(&rig).await;
 
@@ -299,7 +297,7 @@ async fn a_conflict_asked_again_after_it_was_answered_is_a_new_one() {
 }
 
 #[tokio::test]
-async fn while_the_operator_is_off_a_landing_question_stands_in_the_askers_needs_you_and_its_answer_reaches_the_asker() {
+async fn a_landing_question_stands_in_the_askers_needs_you_and_its_answer_reaches_the_asker() {
     let rig = rig_placing(None);
     let one = rig.start().await;
     rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
@@ -336,10 +334,9 @@ async fn a_branch_is_asked_about_and_land_it_tells_the_asker() {
 }
 
 #[tokio::test]
-async fn with_the_operator_on_and_its_session_not_running_a_conflict_goes_to_the_senders_needs_you() {
+async fn a_conflict_handed_on_goes_to_the_senders_needs_you() {
     let rig = rig_placing(None);
     let (one, two) = two(&rig).await;
-    on(&rig).await;
     let raised = Arc::clone(&rig.fleet).raise_conflict(None, conflict(&one, &two)).await.expect("raised");
 
     rig.fleet.sources_handed().await;
@@ -422,20 +419,19 @@ async fn a_landing_question_reads_the_pull_requests_title_and_the_job_that_asked
     assert_eq!(text(&by_branch.id), "Should fleet/add-the-field land? Asked by Add the field");
 }
 
-/// The owner's rule: nothing may wait on the Operator alone. With it on, a conflict naming files is still his to
-/// order, on the sender's Needs you, and his choice is the pair's order on both rows and told to both Jobs.
+/// A conflict naming files is his to order, on the sender's Needs you, and his choice is the pair's order on both rows
+/// and told to both Jobs.
 #[tokio::test]
 async fn a_conflict_naming_files_asks_him_which_lands_first_and_his_choice_settles_it_for_both() {
     let rig = rig_placing(None);
     let (one, two) = two(&rig).await;
-    on(&rig).await;
 
     let raised = Arc::clone(&rig.fleet).raise_conflict(None, naming_files(&one, &two)).await.expect("raised");
 
     let mut pair = [address(&one), address(&two)];
     pair.sort();
     let id = format!("clash:{}:{}", pair[0], pair[1]);
-    assert!(items(&rig, &one, WaitingSource::JobConflict).await.is_empty(), "the Operator holds the conflict: {}", raised.id);
+    assert!(items(&rig, &one, WaitingSource::JobConflict).await.is_empty(), "the clash's order stands for the conflict: {}", raised.id);
     let asked = items(&rig, &one, WaitingSource::ClashOrder).await;
     let [item] = asked.as_slice() else { panic!("one item: {asked:?}") };
     assert_eq!((item.id.as_str(), item.text.as_str()), (id.as_str(), "Which lands first, \"Add the field\" or \"Rename the card\"?"));
@@ -453,18 +449,18 @@ async fn a_conflict_naming_files_asks_him_which_lands_first_and_his_choice_settl
         let clashes = Arc::clone(&rig.fleet).get_session(job.clone()).await.expect("the Job").session.clashes;
         let [clash] = clashes.as_slice() else { panic!("one clash: {clashes:?}") };
         assert_eq!((clash.standing, clash.first.as_ref()), (ipc::ClashStanding::Ruled, Some(&two)));
-        assert_eq!(clash.files, ["crates/ipc/src/operator_page.rs"]);
+        assert_eq!(clash.files, ["crates/ipc/src/page.rs"]);
     }
-    let waits = format!("He chose that \"Rename the card\" ({}) lands first on `crates/ipc/src/operator_page.rs`. Wait until it lands before you land yours.", address(&two));
+    let waits = format!("He chose that \"Rename the card\" ({}) lands first on `crates/ipc/src/page.rs`. Wait until it lands before you land yours.", address(&two));
     assert!(notes_to(&rig, &one).await.contains(&waits), "{:?}", notes_to(&rig, &one).await);
-    let goes = format!("He chose that you land first on `crates/ipc/src/operator_page.rs`. \"Add the field\" ({}) waits until you land.", address(&one));
+    let goes = format!("He chose that you land first on `crates/ipc/src/page.rs`. \"Add the field\" ({}) waits until you land.", address(&one));
     assert!(notes_to(&rig, &two).await.contains(&goes), "{:?}", notes_to(&rig, &two).await);
 }
 
-/// One ask, one item: with the Operator off, a conflict naming files lists only its clash's order, before his choice
+/// One ask, one item: a conflict naming files lists only its clash's order, before his choice
 /// and after it.
 #[tokio::test]
-async fn with_the_operator_off_a_conflict_naming_files_is_one_item_on_the_senders_needs_you() {
+async fn a_conflict_naming_files_is_one_item_on_the_senders_needs_you() {
     let rig = rig_placing(None);
     let (one, two) = two(&rig).await;
 
@@ -474,7 +470,7 @@ async fn with_the_operator_off_a_conflict_naming_files_is_one_item_on_the_sender
     let asks: Vec<WaitingSource> = listed.iter().map(|item| item.source).filter(|source| matches!(source, WaitingSource::JobConflict | WaitingSource::ClashOrder)).collect();
     assert_eq!(asks, [WaitingSource::ClashOrder], "{listed:?}");
     let id = listed.iter().find(|item| item.source == WaitingSource::ClashOrder).map(|item| item.id.clone()).expect("the item");
-    assert!(rig.fleet.store().lock().await.open_job_ask(&id.replacen("clash:", "conflict:", 1)).expect("read").is_some(), "the conflict is still kept for the Operator");
+    assert!(rig.fleet.store().lock().await.open_job_ask(&id.replacen("clash:", "conflict:", 1)).expect("read").is_some(), "the conflict is still kept");
 
     chose(&rig, &one, &id, 0).await;
 

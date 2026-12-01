@@ -214,6 +214,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // Fleet raised, answered or closed one of its own asks in To review.
+    Route {
+        operation: "fleet_asks.changed",
+        method: "GET",
+        path: "/events",
+    },
     // A background act failed after its reply.
     Route {
         operation: "act.failed",
@@ -298,24 +304,6 @@ pub(super) const ROUTES: &[Route] = &[
     // A reading sent a person's words to a Job instead of asking.
     Route {
         operation: "operator.words_sent",
-        method: "GET",
-        path: "/events",
-    },
-    // The Operator's board changed: read it again.
-    Route {
-        operation: "operator.board_changed",
-        method: "GET",
-        path: "/events",
-    },
-    // The Operator did something with a dispatch it held.
-    Route {
-        operation: "operator.dispatched",
-        method: "GET",
-        path: "/events",
-    },
-    // The Operator's page moved: read it again.
-    Route {
-        operation: "operator.page_changed",
         method: "GET",
         path: "/events",
     },

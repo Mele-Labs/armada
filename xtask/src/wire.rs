@@ -35,6 +35,7 @@ const SOURCE: &str = "crates/ipc/src";
 /// The wire types `apps/pocket/src` imports by name.
 pub const ROOTS: &[&str] = &[
     "AnswerDocument",
+    "AnswerFleetAsk",
     "AnswerItems",
     "AnswerPart",
     "AnswerReadyToTry",
@@ -54,6 +55,7 @@ pub const ROOTS: &[&str] = &[
     "DismissJudgeNote",
     "DismissWaiting",
     "DoneWaiting",
+    "FleetAskAnswered",
     "HeldOpenBy",
     "HostToPage",
     "ItemsSettled",

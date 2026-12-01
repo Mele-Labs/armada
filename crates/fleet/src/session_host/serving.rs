@@ -105,7 +105,7 @@ pub enum Marked {
     /// A Mod Job where Armada's own repository is not served: it runs in the mods folder, with no
     /// Manifest, and so never leases a slot or cuts a branch.
     ModsFolder,
-    /// The Operator's own session: no repository, no slot and no Manifest, in a folder of its own.
+    /// A project's own session: no repository, no slot and no Manifest, in a folder of its own.
     Operator,
 }
 
@@ -256,49 +256,13 @@ impl HostedSessions for Fleet {
 
     async fn move_in_line(self: Arc<Self>, moved: ipc::MoveInLine) -> Result<SessionRecord, Refusal> {
         let place = match moved.place {
-            ipc::LinePlace::Ahead { session_id } => crate::operator::Place::Ahead(session_id.as_str().to_string()),
-            ipc::LinePlace::Behind { session_id } => crate::operator::Place::Behind(session_id.as_str().to_string()),
-            ipc::LinePlace::Last => crate::operator::Place::Last,
+            ipc::LinePlace::Ahead { session_id } => super::line_keeping::Place::Ahead(session_id.as_str().to_string()),
+            ipc::LinePlace::Behind { session_id } => super::line_keeping::Place::Behind(session_id.as_str().to_string()),
+            ipc::LinePlace::Last => super::line_keeping::Place::Last,
         };
         let id = moved.session_id.as_str();
         self.line_corrected(id, place).await?;
         self.published_hosted(id).await
-    }
-
-    async fn talk_to_operator(self: Arc<Self>, talk: ipc::operator_talk::TalkToOperator) -> Result<ipc::operator_talk::OperatorSaid, Refusal> {
-        self.operator_talked(talk).await
-    }
-
-    async fn operator_talk(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorTalk, Refusal> {
-        self.operator_talk_wire().await
-    }
-
-    async fn operator_in_front(self: Arc<Self>) -> Result<ipc::operator_page::OperatorInFront, Refusal> {
-        Ok(ipc::operator_page::OperatorInFront { rewriting: self.operator_in_front_now().await })
-    }
-
-    async fn operator_page(self: Arc<Self>) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_page_wire().await
-    }
-
-    async fn operator_answer(self: Arc<Self>, press: ipc::operator_page::OperatorAnswerPress) -> Result<ipc::operator_page::OperatorAnswered, Refusal> {
-        self.operator_answered(press).await
-    }
-
-    async fn operator_turn_order(self: Arc<Self>, order: ipc::operator_page::OperatorTurnOrder) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_turn_ordered(order).await
-    }
-
-    async fn operator_later(self: Arc<Self>, later: ipc::operator_page::OperatorLater) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        self.operator_turn_later(later).await
-    }
-
-    async fn report_bridge_error(self: Arc<Self>, error: ipc::operator_errors::ReportBridgeError) -> Result<ipc::operator_errors::BridgeErrorTaken, Refusal> {
-        Ok(self.bridge_error_taken(error).await)
-    }
-
-    async fn confirm_operator_order(self: Arc<Self>, confirm: ipc::operator_talk::ConfirmOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        self.operator_order_confirmed(confirm.form).await
     }
 
     async fn list_parked_ideas(self: Arc<Self>) -> Result<ipc::ParkedIdeas, Refusal> {
@@ -307,14 +271,6 @@ impl HostedSessions for Fleet {
 
     async fn remove_parked_idea(self: Arc<Self>, remove: ipc::RemoveParkedIdea) -> Result<ipc::ParkedIdeas, Refusal> {
         self.parked_idea_removed(&remove.id).await
-    }
-
-    async fn operator_orders(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Ok(self.operator_orders_wire().await)
-    }
-
-    async fn remove_operator_order(self: Arc<Self>, remove: ipc::operator_talk::RemoveOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        self.operator_order_removed(remove.id).await
     }
 
     async fn dismiss_waiting(

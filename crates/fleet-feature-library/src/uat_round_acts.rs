@@ -203,7 +203,7 @@ impl Library {
 }
 
 impl Library {
-    /// His alone: any call a connection places is refused, the Operator's too.
+    /// His alone: any call a connection places is refused, a project's session's too.
     pub fn his_alone(&self, caller: Option<&api::Caller>, act: &str) -> Result<(), Refusal> {
         match caller {
             Some(_) => Err(self.refused(HIS, &format!("only the person {act}, from Bridge"))),

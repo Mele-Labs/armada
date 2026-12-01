@@ -2,6 +2,7 @@
 // acceptance test. Times are counted back from `now`, so the ages read the same whenever it is opened.
 
 import type {
+  FleetAsk,
   JobArtifact,
   JobMap,
   KeptStyles,
@@ -12,7 +13,6 @@ import type {
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
-  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
@@ -28,9 +28,9 @@ import {
   uatRound,
 } from "./artifacts";
 import { childMap, phoneMap } from "./jobMap";
-import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
+import { fleetAsksAt, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -60,8 +60,6 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
-  /** The Operator's cards To review lists, which `operator_answer` takes off. */
-  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
   /**
@@ -69,6 +67,8 @@ export type FixtureMac = {
    * and the last one stands. `/api/sessions/artifacts/prototype`.
    */
   prototypes?: Record<string, PrototypePictures[]>;
+  /** What Fleet asks itself, in `/api/sessions/to_review`'s `fleet`: a pick takes its row off, and a red main's starts `a1`. */
+  fleetAsks?: FleetAsk[];
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
@@ -78,12 +78,6 @@ export type FixtureMac = {
   repositories: string[];
   /** What `/api/features` serves, by project id. */
   features?: Record<string, FeaturesBody>;
-  /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
-  asleep?: string[];
-  /** A dispatch naming another Mac is refused as in no shared project (409). */
-  unshared?: boolean;
-  /** What waits for a Mac in `asleep`, oldest first. */
-  queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
 };
@@ -1406,10 +1400,6 @@ export function fixtureMacs(
               label: "Keep open",
             },
           ],
-          operator_read: {
-            read: "Every task in the tracker mod's plan is ticked, and its pull request merged.",
-            pick: "Mark done",
-          },
         },
         {
           id: "rule_act:41",
@@ -2264,7 +2254,6 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
-      cards: operatorCards(),
       artifacts: {
         rv: rvArtifacts(),
       },
@@ -2301,6 +2290,7 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      fleetAsks: fleetAsksAt(now),
       features: {
         armada: ARMADA_FEATURES,
       },

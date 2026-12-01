@@ -272,13 +272,14 @@ fn a_press_on_a_sub_project_heading_opens_its_board_where_a_job_opens(cx: &mut g
 }
 
 #[gpui::test]
-fn a_press_on_a_feature_heading_in_the_cockpit_opens_its_board_over_the_page(cx: &mut gpui::TestAppContext) {
+fn a_press_on_a_feature_heading_in_the_cockpit_opens_its_board_over_the_home(cx: &mut gpui::TestAppContext) {
     cx.update(crate::init_app);
     let (screen, cx) = cx.add_window_view(|window, cx| {
         let list = cx.new(|cx| JobsList::mock(&three(), cx));
-        let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+        let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+        let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
         let mut screen = JobsScreen::new(list, None, window, cx);
-        screen.set_home(page, cx);
+        screen.set_home(home, cx);
         screen
     });
     let list = screen.read_with(cx, |screen, _| screen.list.clone());
@@ -301,7 +302,7 @@ fn a_press_on_a_feature_heading_in_the_window_opens_its_board_in_the_right_colum
     let held = list.clone();
     let (_window, cx) = cx.add_window_view(move |window, cx| {
         let jobs = cx.new(|cx| JobsScreen::new(held, None, window, cx));
-        crate::operator::screen::OperatorScreen::mock_cockpit_holding(jobs, leads().libraries.remove(0), window, cx)
+        crate::cockpit::CockpitScreen::mock_cockpit_holding(jobs, leads().libraries.remove(0), window, cx)
     });
     cx.run_until_parked();
     list.update(cx, |list, cx| {

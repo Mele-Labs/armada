@@ -41,7 +41,7 @@
    kind file of their own, as `tokens/tools.css`, `tokens/kinds.css` and
    `tokens/ask-tools.css` do, aliasing no status.
    **Outside status and accent, these hue families exist.** `--operator` marks
-   the Operator's own chrome and nothing else. `--you` marks the owner's own
+   the deleted Operator's chrome and nothing else. `--you` marks the owner's own
    messages in a Session thread and nothing else. The **tool families** in
    `tokens/tools.css` say what a Drone's call does, and they are a
    separate file because they alias no status and must never carry one —

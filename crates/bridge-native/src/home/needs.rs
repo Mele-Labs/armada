@@ -4,14 +4,15 @@
 
 use chrono::{DateTime, Utc};
 use gpui::{div, prelude::*, AnyElement, Context, Entity, EventEmitter, FontWeight, MouseButton, Render, Role, SharedString, Subscription, Toggled, Window};
-use ipc::{JobLamp, Projects, SessionRecord, SessionState, WaitingSource};
+use ipc::{FleetAsk, JobLamp, Projects, SessionRecord, SessionState, WaitingSource};
 
+use crate::card::press::pressed;
 use crate::grid::View;
 use crate::jobs::JobsList;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
 use crate::settings::view::{bone, ring_colour};
-use crate::titlebar::parts::{glyph, sans, tip};
+use crate::titlebar::parts::{glyph, sans, tip, Btn, Weight};
 
 /// The most of a Job's open items its card says; a Job with more says so and the Job holds the rest.
 const LINES: usize = 3;
@@ -115,6 +116,29 @@ pub fn needing(jobs: &[SessionRecord], projects: Option<&Projects>, scope: Needs
     cards
 }
 
+/// What Fleet asks him itself that the scope draws, oldest first. Fleet names the project each is asked in, else the first that
+/// holds its repository; under [`NeedsScope::Selected`] a project selected keeps its own and none selected keeps every one.
+pub fn asked(asks: &[FleetAsk], scope: NeedsScope, selected: Option<&str>) -> Vec<FleetAsk> {
+    let only = match scope {
+        NeedsScope::Selected => selected,
+        NeedsScope::All => None,
+    };
+    let mut kept: Vec<FleetAsk> = asks.iter().filter(|ask| only.is_none_or(|id| ask.project.as_deref() == Some(id))).cloned().collect();
+    kept.sort_by(|a, b| a.row.since.as_str().cmp(b.row.since.as_str()));
+    kept
+}
+
+/// Where a pick on one of Fleet's asks stands.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Pick {
+    /// Sent, the option at this index; Fleet has not answered.
+    Sending(usize),
+    /// Fleet carried it out: the row goes when Fleet says its asks changed.
+    Sent,
+    /// Fleet's sentence, or why the call failed. The row stands and can be answered again.
+    Refused(String),
+}
+
 /// `4m`, `3h`, `2d`: how long since `at`, as RFC 3339.
 fn age(at: &str, now: DateTime<Utc>) -> Option<String> {
     let then = DateTime::parse_from_rfc3339(at).ok()?;
@@ -133,6 +157,12 @@ pub struct NeedsCards {
     /// The project the title bar is on, by Fleet's id.
     selected: Option<String>,
     cards: Vec<NeedCard>,
+    /// What Fleet asks him itself, in no Job, oldest first, as the scope keeps it.
+    asks: Vec<FleetAsk>,
+    /// Where each ask's pick stands, by the row's id.
+    picks: std::collections::BTreeMap<String, Pick>,
+    /// The asks whose pick started a Job, with its id: each stands with an Open until it is pressed, though Fleet has put the row away.
+    started: std::collections::BTreeMap<String, (FleetAsk, String)>,
     /// Fleet has not yet said which Jobs there are.
     reading: bool,
     /// Cards, or a line to a Job.
@@ -147,10 +177,14 @@ impl EventEmitter<ScopeChanged> for NeedsCards {}
 impl NeedsCards {
     pub fn new(list: Entity<JobsList>, scope: NeedsScope, cx: &mut Context<Self>) -> Self {
         let mut subs = vec![cx.observe(&list, |this, _, cx| this.refresh(cx))];
+        // Fleet's own asks move with no Job's record: the connection says so, and only the asks are worked out again.
+        if let Some(fleet) = list.read(cx).fleet() {
+            subs.push(cx.observe(&fleet, |this, _, cx| this.refresh_asks(cx)));
+        }
         if let Some(bar) = crate::titlebar::live(cx) {
             subs.push(cx.observe(&bar, |this, _, cx| this.refresh(cx)));
         }
-        let mut this = NeedsCards { list, scope, selected: None, cards: Vec::new(), reading: false, view: View::Cards, hosted: false, _subs: subs };
+        let mut this = NeedsCards { list, scope, selected: None, cards: Vec::new(), asks: Vec::new(), picks: Default::default(), started: Default::default(), reading: false, view: View::Cards, hosted: false, _subs: subs };
         this.refresh(cx);
         this
     }
@@ -197,6 +231,11 @@ impl NeedsCards {
         &self.cards
     }
 
+    /// Fleet's own asks as drawn now, oldest first.
+    pub fn asks(&self) -> &[FleetAsk] {
+        &self.asks
+    }
+
     /// Work the cards out again and redraw only if they moved: the Jobs list changes far more often than who waits on him.
     fn refresh(&mut self, cx: &mut Context<Self>) {
         if let Some(bar) = crate::titlebar::live(cx) {
@@ -211,11 +250,96 @@ impl NeedsCards {
             None => (Some(crate::mock::projects()), false),
         };
         let cards = needing(list.records(), projects.as_ref(), self.scope, self.selected.as_deref());
-        if cards != self.cards || reading != self.reading {
-            self.cards = cards;
-            self.reading = reading;
+        let moved = cards != self.cards || reading != self.reading;
+        self.cards = cards;
+        self.reading = reading;
+        // Both are worked out before either notifies, so one redraw says both.
+        let asks_moved = self.hold_asks(cx);
+        if moved || asks_moved {
             cx.notify();
         }
+    }
+
+    /// Work Fleet's asks out again, and redraw only if they moved.
+    fn refresh_asks(&mut self, cx: &mut Context<Self>) {
+        if self.hold_asks(cx) {
+            cx.notify();
+        }
+    }
+
+    /// Take Fleet's asks as the scope keeps them, and let go of a pick whose row Fleet has put away. Whether the asks moved.
+    fn hold_asks(&mut self, cx: &mut Context<Self>) -> bool {
+        let held = match self.list.read(cx).fleet() {
+            Some(fleet) => fleet.read(cx).held().fleet_asks.clone().unwrap_or_default(),
+            None => crate::mock::fleet_asks(),
+        };
+        let asks = asked(&held, self.scope, self.selected.as_deref());
+        self.picks.retain(|id, _| held.iter().any(|ask| ask.row.id == *id));
+        if asks == self.asks {
+            return false;
+        }
+        self.asks = asks;
+        true
+    }
+
+    /// The port of the Fleet this block answers on, where one is connected.
+    fn port(&self, cx: &gpui::App) -> Option<u16> {
+        self.list.read(cx).fleet().and_then(|fleet| fleet.read(cx).held().port())
+    }
+
+    /// His pick, the option at `at` on `ask`: sent off the main thread, and the row says what came of it.
+    fn answer(&mut self, ask: &FleetAsk, at: usize, cx: &mut Context<Self>) {
+        let id = ask.row.id.clone();
+        if matches!(self.picks.get(&id), Some(Pick::Sending(_) | Pick::Sent)) {
+            return;
+        }
+        let sent = self.port(cx).ok_or_else(|| "Fleet is not connected".to_string()).and_then(|port| Ok((port, crate::fleet_asks::body(&id, at)?)));
+        let (port, body) = match sent {
+            Ok(sent) => sent,
+            Err(why) => {
+                crate::log::Note::warn("a pick on one of Fleet's asks was not sent").field("ask", id.as_str()).field("why", why.as_str()).emit();
+                self.picks.insert(id, Pick::Refused(why));
+                cx.notify();
+                return;
+            }
+        };
+        self.picks.insert(id.clone(), Pick::Sending(at));
+        cx.notify();
+        let ask = ask.clone();
+        cx.spawn(async move |this, cx| {
+            let read = cx
+                .background_executor()
+                .spawn(async move {
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                    runtime.block_on(crate::transport::post(port, crate::fleet_asks::ROUTE, body))
+                })
+                .await;
+            let answer = crate::fleet_asks::answered(read);
+            let _ = this.update(cx, |this, cx| {
+                match answer {
+                    Ok(done) => {
+                        this.picks.insert(id.clone(), Pick::Sent);
+                        if let Some(job) = done.started {
+                            this.started.insert(id, (ask, job.as_str().to_string()));
+                        }
+                    }
+                    Err(why) => {
+                        crate::log::Note::warn("Fleet refused a pick on one of its asks").field("ask", id.as_str()).field("why", why.as_str()).emit();
+                        this.picks.insert(id, Pick::Refused(why));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Open the Job a pick started, as any Job opens, and let the row go.
+    fn open_started(&mut self, ask: &str, cx: &mut Context<Self>) {
+        let Some((_, job)) = self.started.remove(ask) else { return };
+        self.picks.remove(ask);
+        self.open(&job, cx);
+        cx.notify();
     }
 
     /// The name the first segment of the scope control wears: the project selected, or where none is, the words that say so.
@@ -304,6 +428,104 @@ impl NeedsCards {
                 .child(bone(look, look.length(token::SPACE_12) * 3.0, look.length(token::SPACE_3)))
         };
         labelled(div().id("needs-loading").flex().flex_wrap().gap(look.length(token::SPACE_2)).child(card(0)).child(card(1)), Role::Image, "Loading").into_any_element()
+    }
+
+    /// One of Fleet's asks, drawn as a Job's question row is: its mark, its words and age, what Fleet read under them in the muted
+    /// ink, and an option's label on each press. A pick that started a Job leaves Open in the options' place; a refusal stands
+    /// under the row in Fleet's words.
+    fn ask_row(&self, ask: &FleetAsk, opens: bool, now: DateTime<Utc>, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let row = &ask.row;
+        let key = row.id.clone();
+        let age = age(row.since.as_str(), now);
+        let pick = self.picks.get(&row.id);
+        let busy = matches!(pick, Some(Pick::Sending(_) | Pick::Sent));
+        let options = match &row.act {
+            ipc::NeedsYouAct::Answer { options, .. } => options.as_slice(),
+            _ => &[],
+        };
+        let presses: Vec<AnyElement> = if opens {
+            let open_id = key.clone();
+            let open = Btn::new(SharedString::from(format!("fleet-ask-{key}-open")), "Open", Weight::Primary).icon("arrow-up-right").draw(look, cx);
+            let open = pressed(open, cx, move |this, _, cx| this.open_started(&open_id, cx));
+            vec![labelled(open, Role::Button, "Open").into_any_element()]
+        } else {
+            options
+                .iter()
+                .enumerate()
+                .map(|(at, option)| {
+                    let (ask, label) = (ask.clone(), option.label.clone());
+                    let button = Btn::new(SharedString::from(format!("fleet-ask-{key}-{at}")), label.clone(), if at == 0 { Weight::Primary } else { Weight::Secondary })
+                        .pending(pick == Some(&Pick::Sending(at)))
+                        .disabled(busy)
+                        .draw(look, cx)
+                        .when_some(option.description.clone().filter(|said| !said.trim().is_empty()), |button, said| button.tooltip(tip(said)));
+                    let button = if busy { button } else { pressed(button, cx, move |this, _, cx| this.answer(&ask, at, cx)) };
+                    labelled(button, Role::Button, label).into_any_element()
+                })
+                .collect()
+        };
+        let refusal = match pick {
+            Some(Pick::Refused(said)) => Some(
+                labelled(
+                    div().id(SharedString::from(format!("fleet-ask-{key}-refused"))).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::ERROR)).child(SharedString::from(said.clone())),
+                    Role::Alert,
+                    said.clone(),
+                )
+                .into_any_element(),
+            ),
+            _ => None,
+        };
+        let mark = labelled(
+            div()
+                .id(SharedString::from(format!("fleet-ask-{key}-mark")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::SPACE_6))
+                .tooltip(tip(row.glyph.said.clone()))
+                .child(glyph(crate::fleet_asks::glyph_of(ask.kind), look.length(token::SPACE_4), look.color(token::YOU))),
+            Role::Image,
+            row.glyph.said.clone(),
+        );
+        let element = div()
+            .id(SharedString::from(format!("fleet-ask-{key}")))
+            .w_full()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .p(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .bg(look.color(token::BG_OVERLAY))
+            .text_size(look.length(token::TEXT_XS))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(mark)
+                    .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(row.text.clone())))
+                    .children(age.map(|age| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(age)))),
+            )
+            .children((!ask.why.is_empty()).then(|| div().text_color(look.color(token::FG_MUTED)).child(SharedString::from(ask.why.clone()))))
+            .child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(presses))
+            .children(refusal);
+        labelled(element, Role::Group, row.text.clone()).into_any_element()
+    }
+
+    /// Fleet's asks, oldest first and in no Job's group, and those a pick has just started a Job for.
+    fn ask_rows(&self, now: DateTime<Utc>, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let mut rows: Vec<(FleetAsk, bool)> = self.asks.iter().filter(|ask| !self.started.contains_key(&ask.row.id)).map(|ask| (ask.clone(), false)).collect();
+        rows.extend(self.started.values().map(|(ask, _)| (ask.clone(), true)));
+        rows.sort_by(|a, b| a.0.row.since.as_str().cmp(b.0.row.since.as_str()));
+        if rows.is_empty() {
+            return None;
+        }
+        let rows: Vec<AnyElement> = rows.iter().map(|(ask, opens)| self.ask_row(ask, *opens, now, look, cx)).collect();
+        Some(labelled(div().id("needs-fleet-asks").flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::List, "Fleet asks").into_any_element())
     }
 
     fn empty(&self, look: &Look, cx: &gpui::App) -> AnyElement {
@@ -442,10 +664,11 @@ impl Render for NeedsCards {
         let look = cx.look().clone();
         let look = &look;
         let now = Utc::now();
+        let asks = if self.reading { None } else { self.ask_rows(now, look, cx) };
         let body = if self.reading {
             self.bones(look)
         } else if self.cards.is_empty() {
-            self.empty(look, cx)
+            if asks.is_some() { div().into_any_element() } else { self.empty(look, cx) }
         } else if self.view == View::List {
             let lines: Vec<AnyElement> = self.cards.clone().iter().map(|card| self.line(card, now, look, cx)).collect();
             labelled(div().id("needs-cards-list").flex().flex_col().children(lines), Role::List, "Jobs that need you").into_any_element()
@@ -462,6 +685,20 @@ impl Render for NeedsCards {
             .font_family(sans(look))
             .text_color(look.color(token::FG_DEFAULT))
             .children(toolbar)
-            .child(div().id("needs-body").flex_1().min_h_0().overflow_y_scroll().px(look.length(token::SPACE_2)).pb(look.length(token::SPACE_2)).when(self.hosted, |body| body.pt(look.length(token::SPACE_2))).child(body))
+            .child(
+                div()
+                    .id("needs-body")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .px(look.length(token::SPACE_2))
+                    .pb(look.length(token::SPACE_2))
+                    .when(self.hosted, |body| body.pt(look.length(token::SPACE_2)))
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_2))
+                    .children(asks)
+                    .child(body),
+            )
     }
 }

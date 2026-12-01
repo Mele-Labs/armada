@@ -39,7 +39,7 @@ pub fn projects() -> Vec<ipc::Project> {
         .collect()
 }
 
-/// Jobs waiting on him and a card of the Operator's.
+/// Jobs waiting on him.
 pub fn needs() -> Vec<Item> {
     let row = |key: &str, glyph: &'static str, hue, said: &str, title: &str, meta: &str, tag: &str, press: Press| {
         Item::new(key, glyph, hue, said, title).meta(meta).tag(tag, hue).press(press)
@@ -47,7 +47,6 @@ pub fn needs() -> Vec<Item> {
     vec![
         row("job-1", "bell-ring", token::YOU, "Needs you", "Pricing tiers: pick a take", "Pick a take", "Job, 4m", Press::Job("mock-01".into())),
         row("job-2", "bell-ring", token::YOU, "Needs you", "Slot GC fix", "Ready to try", "Job, 12m", Press::Job("mock-02".into())),
-        row("card-1", "bot", token::OPERATOR, "Operator card", "Land #4001 or hold?", "Operator", "Card", Press::Operator),
         row("job-3", "bell-ring", token::YOU, "Needs you", "Pocket offline", "Approve the plan", "Job, 1h", Press::Job("mock-03".into())),
     ]
 }

@@ -31,7 +31,7 @@ impl Fleet {
 
     /// Each subagent and background task of the Job still working, off `held`, its attachments: what
     /// kind, what it is and since when. **The one read of what is running**, so `work_beyond_the_turn`
-    /// and what the listings and the Operator say of a Job are the same rule. Takes the attachments
+    /// and what the listings say of a Job are the same rule. Takes the attachments
     /// rather than the store, so a caller holding the store's lock reads it too.
     pub fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
         if self.hosts().of(id).state().process.is_none() {

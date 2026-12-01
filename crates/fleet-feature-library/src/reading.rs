@@ -42,7 +42,7 @@ impl Loaded {
         self.map.features().iter().find(|feature| feature.slug == slug)
     }
 
-    /// The feature `slug` names, or the one it was known as before a rename or merge. **What a Job or the Operator says goes
+    /// The feature `slug` names, or the one it was known as before a rename or merge. **What a Job or a project's session says goes
     /// through here**, and a keeper of the library's own rows through [`Loaded::feature`].
     pub fn feature_named(&self, slug: &str) -> Option<&KeptFeature> {
         self.feature(slug).or_else(|| self.aliases.get(slug).and_then(|now| self.feature(now)))

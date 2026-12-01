@@ -4,7 +4,7 @@
 //! **The file is Fleet's**, copied under the support folder by project and feature, so a Job's scratch folder may go.
 //!
 //! **Fleet's half.** `fleet_feature_library::pictures` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::path::{Path, PathBuf};
 use api::Refusal;

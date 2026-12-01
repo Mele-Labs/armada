@@ -41,7 +41,6 @@ fn a_permission_is_a_read_or_a_write_and_only_where_fleet_can_read_all_of_it() {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     };
@@ -84,7 +83,6 @@ fn everything_but_the_kinds_waits_whatever_is_checked() {
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: None,
             goal_met: None,
         };
@@ -106,7 +104,6 @@ fn everything_but_the_kinds_waits_whatever_is_checked() {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     };

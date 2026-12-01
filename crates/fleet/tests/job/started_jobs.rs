@@ -1225,7 +1225,6 @@ fn what_a_job_asks_waits_on_the_job_above_unless_he_wrote_the_words_it_answers_o
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     };

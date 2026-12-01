@@ -7,7 +7,7 @@
 //! It is one call, and it is spent from the night's share (`features.librarianModelShare`).
 //!
 //! **Fleet's half.** `fleet_feature_library::since_paragraph` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use crate::daemon::Fleet;
 

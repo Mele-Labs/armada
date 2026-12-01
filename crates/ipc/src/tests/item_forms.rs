@@ -1,8 +1,8 @@
-//! An item's form and the table part, written before the code: **a To review item and an Operator's card carry one part
-//! of an artifact as their body, the Job's own `ArtifactPart`, and a table is a part that informs, one cell per column.**
+//! An item's form and the table part, written before the code: **a To review item carries one part
+//! of an artifact as its body, the Job's own `ArtifactPart`, and a table is a part that informs, one cell per column.**
 //! `crates/ipc/operations/list_to_review.toml`, `add_part.toml`.
 
-use crate::{decode, encode, AddPart, ArtifactPart, Instant, ItemForm, NewPart, OperatorCard, OperatorCardKind, PartContent, PartKind, PartState};
+use crate::{decode, encode, AddPart, ArtifactPart, Instant, ItemForm, NewPart, PartContent, PartKind, PartState};
 
 fn table(columns: &[&str], rows: &[&[&str]]) -> NewPart {
     NewPart::Table {
@@ -36,11 +36,6 @@ fn an_item_form_and_its_table_part_read_back_whole_with_the_cells_beside_the_kin
     assert_eq!(decode::<ItemForm>("a form", written.as_bytes()).expect("reads back"), form);
     assert_eq!((form.part.content.kind(), PartKind::Table.word()), (PartKind::Table, "table"));
 
-    let card = OperatorCard { kind: OperatorCardKind::Raise, talk_of: None, sessions: Vec::new(), picked: None, steps: Vec::new(), returned: None, form: Some(form.clone()) };
-    let written = encode(&card).expect("encodes");
-    assert_eq!(decode::<OperatorCard>("a card", written.as_bytes()).expect("reads back").form, Some(form));
-    let bare = encode(&OperatorCard { form: None, ..card }).expect("encodes");
-    assert!(!bare.contains("form"), "no form is left out, never null: {bare}");
 }
 
 #[test]

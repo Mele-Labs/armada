@@ -213,7 +213,7 @@ impl Fleet {
                 if paths.is_empty() {
                     Vec::new()
                 } else {
-                    crate::operator::plan_overlap(forecasts.shared_plans(store, self.unix_seconds()), &hosting.manifest_id, &paths)
+                    crate::plan_overlap::plan_overlap(forecasts.shared_plans(store, self.unix_seconds()), &hosting.manifest_id, &paths)
                 }
             }
             _ => Vec::new(),

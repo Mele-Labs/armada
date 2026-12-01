@@ -1,6 +1,6 @@
 //! A card: a raised ground inside a hairline, with an optional head band over its body.
 //!
-//! The frame is the Operator card's (`operator/card.rs`, `card_frame`), the raised ground, the
+//! The frame is the decision card's (`card/mod.rs`, `card_frame`), the raised ground, the
 //! hairline and the clipped corners, with the edge in the hue a caller gives and the neutral
 //! hairline where it gives none. The head band is that file's `card_head`: the title in large
 //! heading type over a band with its own rule.

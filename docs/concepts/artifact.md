@@ -251,7 +251,7 @@ Each link it drops is named to the Job in the notice that names a sketch that wi
 
 **Rule.** An artifact may name the features it serves: `show_sketch`, `show_window` and `propose_draft` take an optional `feature`, a slug or a list of slugs, and a page says it in its head with `<meta name="armada-feature" content="slug, another">`.
 Fleet files the artifact under each of those features the project holds (`docs/concepts/feature-catalog.md`).
-A slug it does not hold is never refused: it is kept for the Operator to confirm.
+A slug it does not hold is never refused: it is kept for him to confirm.
 
 **Rule.** When a revision is kept, Fleet adds the links it knows after the agent's own, never one the agent already gave:
 the plan task the Job has in progress (`task`), that task's plan group (`plan_step`), and each open pull request the Job holds (`pull_request`, `#<n> <title>`).
@@ -321,7 +321,7 @@ When it is kept, each action with no id, an id an earlier action holds, an act o
 **Rule.** A `message` press sends the Job, as his message, `He pressed "<label>" on <item> in "<title>".`, the row's text on the next line, and his words after.
 
 **Rule.** A `start` press starts a Job at once, as his own start from the dispatch sheet does.
-It is held on no start card, and the Operator does not rule on it, since the button is his press.
+It is held on no start card, since the button is his press.
 Its brief is the action's `brief`, then `From "<title>", <item>: <row text>`, then his words.
 In the page's Job's repository it takes that Job's project.
 The page's Job is then sent `He started Job <short id> from "<label>" on <item>.`

@@ -4,6 +4,7 @@
 
 import type {
   ArtifactPart,
+  FleetAsk,
   ItemForm,
   JobArtifact,
   NeedsYouAct,
@@ -299,7 +300,7 @@ const scene = (titles: string[], color: string) =>
     edges: [],
   });
 
-/** A part as an Operator's card or a Job's item holds it: open, and asking. */
+/** A part as a Job's item holds it: open, and asking. */
 const part = (id: string, content: object, asks = true) =>
   ({
     id,
@@ -310,15 +311,6 @@ const part = (id: string, content: object, asks = true) =>
     added: "2026-11-28T09:00:00Z",
     ...content,
   }) as ArtifactPart;
-
-/** The three places the Operator's card asks about, in the order of its options. */
-const PLACES = [
-  "Header",
-  "Tab bar",
-  "Both",
-];
-
-const PLACEMENT = "Where does To review go in Pocket?";
 
 /** The artifact the `rv` Job's own sketch item is about: one drawing, which asks. */
 export const RV_SKETCH = "sketch:Review list layout";
@@ -362,144 +354,6 @@ const formOf = (artifact: JobArtifact): ItemForm => ({
   artifact: artifact.id,
   part: artifact.parts![0]!,
 });
-
-/** An Operator's card in To review: its own row, answered by `operator_answer`, with the Operator's pick first. */
-function card(
-  n: number,
-  text: string,
-  options: string[],
-  extra: {
-    form?: ItemForm;
-    read?: string;
-  },
-): ToReviewItem {
-  return {
-    kind: "question",
-    row: {
-      id: `card:${String(n)}`,
-      source: "agent",
-      text,
-      since: "2026-11-28T09:00:00Z",
-      glyph: {
-        kind: "question",
-        said: text,
-      },
-      act: {
-        kind: "answer",
-        options: options.map((label) => ({
-          label,
-        })),
-        other: false,
-      },
-      dismiss: "none",
-    },
-    order: 0,
-    job: {
-      id: "operator",
-      title: "Operator",
-    },
-    project: "armada",
-    answer: {
-      op: "operator_answer",
-      id: `turn:${String(n)}`,
-    },
-    ...(extra.form === undefined
-      ? {}
-      : {
-          form: extra.form,
-        }),
-    ...(extra.read === undefined
-      ? {}
-      : {
-          read: extra.read,
-        }),
-  };
-}
-
-/** The Operator's cards the fixture's To review lists, one in each form a card takes. */
-export function operatorCards(): ToReviewItem[] {
-  const READ =
-    "Pocket opens on To review, so a header is seen first. A tab bar costs a tap on a small screen.";
-  return [
-    card(41, PLACEMENT, PLACES, {
-      read: READ,
-      form: {
-        artifact: "card:41",
-        part: part("place", {
-          kind: "drawing",
-          scene: scene(PLACES, "teal"),
-        }),
-      },
-    }),
-    card(42, "Which place suits To review in Pocket?", PLACES, {
-      read: READ,
-      form: {
-        artifact: "card:42",
-        part: part("place-takes", {
-          kind: "takes",
-          question: "Which place suits To review?",
-          form: "pick",
-          takes: PLACES.map((title, n) => ({
-            id: `take-${String(n)}`,
-            title,
-            scene: scene(
-              [
-                title,
-              ],
-              "teal",
-            ),
-          })),
-        }),
-      },
-    }),
-    card(43, "Which place costs the least in Pocket?", PLACES, {
-      read: READ,
-      form: {
-        artifact: "card:43",
-        part: part(
-          "place-table",
-          {
-            kind: "table",
-            columns: [
-              "Place",
-              "Taps to reach",
-              "Room on a small screen",
-            ],
-            rows: [
-              [
-                "Header",
-                "1",
-                "Full",
-              ],
-              [
-                "Tab bar",
-                "1",
-                "Less",
-              ],
-              [
-                "Both",
-                "1",
-                "Least",
-              ],
-            ],
-          },
-          false,
-        ),
-      },
-    }),
-    card(
-      44,
-      "Should To review stay the first screen?",
-      [
-        "Yes",
-        "No",
-      ],
-      {
-        read: "Pocket opens on it now.",
-      },
-    ),
-  ];
-}
 
 /** What each Job item's form is, by the item's id. */
 const FORMS: Record<string, ItemForm> = {
@@ -572,11 +426,6 @@ export function toReviewOf(mac: FixtureMac): ToReview {
           : {
               form: FORMS[one.id]!,
             }),
-        ...(one.operator_read === undefined
-          ? {}
-          : {
-              operator_read: one.operator_read,
-            }),
       };
       into(
         filed === "sub_project"
@@ -596,18 +445,88 @@ export function toReviewOf(mac: FixtureMac): ToReview {
       );
     });
   }
-  for (const one of mac.cards ?? [])
-    into(
-      {
-        kind: "neither",
-      },
-      one,
-    );
   const rank = (head: ToReviewHead) =>
     head.kind === "sub_project" ? 0 : head.kind === "feature" ? 1 : 2;
   return {
     groups: groups.sort((a, b) => rank(a.head) - rank(b.head)),
+    ...((mac.fleetAsks ?? []).length === 0
+      ? {}
+      : {
+          fleet: mac.fleetAsks,
+        }),
   };
+}
+
+/** One of Fleet's own asks, its row an `answer` act with the choices and no words, as `list_to_review`'s `fleet` carries it. */
+const fleetAsk = (
+  kind: FleetAsk["kind"],
+  id: string,
+  text: string,
+  since: string,
+  why: string,
+  options: string[],
+): FleetAsk => ({
+  kind,
+  row: {
+    id,
+    source: "fleet_ask",
+    text,
+    since,
+    glyph: {
+      kind: "question",
+      said: text,
+    },
+    act: {
+      kind: "answer",
+      options: options.map((label) => ({
+        label,
+      })),
+      other: false,
+    },
+    dismiss: "none",
+  },
+  why,
+  manifest: "armada",
+  project: "armada",
+});
+
+/** What Fleet asks on the fixture Mac: a red main, a short disk and a new pull request, as `list_to_review` lists them. */
+export function fleetAsksAt(now: number): FleetAsk[] {
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  return [
+    fleetAsk(
+      "red_main",
+      "red:armada:3f9c1d2",
+      "Main is red",
+      ago(40),
+      "Main failed ci on 3f9c1d2 and no Job is on it.",
+      [
+        "Start a fix",
+      ],
+    ),
+    fleetAsk(
+      "short_disk",
+      "disk:armada",
+      "The disk is short",
+      ago(25),
+      "Disk has 12 GB free, under the 20 GB hold. No new Jobs start.",
+      [
+        "Drop them",
+        "Leave them",
+      ],
+    ),
+    fleetAsk(
+      "new_pull_request",
+      "review:armada:4218",
+      "New pull request #4218",
+      ago(6),
+      "Opened by a person, and the project names a review tool.",
+      [
+        "Run review",
+        "Not now",
+      ],
+    ),
+  ];
 }
 
 /** What `GET /api/fleet/build/offers` answers for this fixture Mac: each open Ready to try card's branch, checked as `checks` says. */

@@ -11,7 +11,7 @@ use crate::build_record::{
     current_pull, derived, landed_since, merged, reached, seeded, taken, usual_road, Observed, Read, FORECAST_WINDOW,
     NEVER,
 };
-use crate::operator::{shared_plans, SharedPlan};
+use crate::plan_overlap::{shared_plans, SharedPlan};
 
 /// Keep one thing heard of the Session's work. Answers whether the row shows it.
 ///
