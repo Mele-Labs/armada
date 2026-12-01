@@ -18,3 +18,41 @@ branch fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=1s rss=361627648 f
 branch fleet lib crates/fleet/src/lib.rs wall=40s rss=4949393408 footprint=4657697376 rc=0 at=00:56:36
 branch fleet lib crates/fleet/src/lib.rs wall=39s rss=4943773696 footprint=4652077664 rc=0 at=00:57:15
 done 00:57:15 load={ 7.44 6.44 5.70 }
+# armada-b6yr.3 part 2, lifecycles and autopilot. First run: branch = lifecycles+autopilot on 439ef089da (before part 1's Logbook), base = 439ef089da.
+measure start 01:07:43 load={ 4.27 5.18 5.41 }
+branch store lib crates/store/src/lib.rs wall=6s rss=837287936 footprint=719324480 rc=0 at=01:07:52
+branch config lib crates/config/src/lib.rs wall=3s rss=428785664 footprint=308659232 rc=0 at=01:07:53
+branch ipc lib crates/ipc/src/lib.rs wall=25s rss=3371024384 footprint=3275263240 rc=0 at=01:08:12
+branch api lib crates/api/src/lib.rs wall=3s rss=720355328 footprint=535037296 rc=0 at=01:08:13
+branch fleet_context lib crates/fleet-context/src/lib.rs wall=0s rss=261275648 footprint=104186912 rc=0 at=01:08:13
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=270712832 footprint=117457952 rc=0 at=01:08:13
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=286703616 footprint=128566328 rc=0 at=01:08:14
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=1s rss=274825216 footprint=118293560 rc=0 at=01:08:15
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=1s rss=291028992 footprint=129664056 rc=0 at=01:08:15
+branch fleet lib crates/fleet/src/lib.rs wall=39s rss=5026988032 footprint=4735947432 rc=0 at=01:08:54
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=269090816 footprint=116098080 rc=0 at=01:08:54
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=1s rss=285671424 footprint=127517752 rc=0 at=01:08:55
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=277446656 footprint=120865848 rc=0 at=01:08:55
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=288669696 footprint=127271992 rc=0 at=01:08:55
+branch fleet lib crates/fleet/src/lib.rs wall=38s rss=5015093248 footprint=4724019832 rc=0 at=01:09:33
+branch done 01:09:33 load={ 4.44 5.05 5.33 }
+base fleet lib crates/fleet/src/lib.rs wall=36s rss=5028118528 footprint=4737258128 rc=0 at=01:10:46
+base fleet lib crates/fleet/src/lib.rs wall=36s rss=5014503424 footprint=4723610208 rc=0 at=01:11:22
+all done 01:11:22 load={ 3.24 4.45 5.06 }
+# Second run, after rebasing onto part 1's tip: branch = 10c1629d3d, base = ebed990c71.
+measure start 01:14:19 load={ 6.24 4.86 5.07 }
+branch fleet_context lib crates/fleet-context/src/lib.rs wall=1s rss=314785792 footprint=141231280 rc=0 at=01:14:20
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=271695872 footprint=118326304 rc=0 at=01:14:20
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=287375360 footprint=129156128 rc=0 at=01:14:20
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=271728640 footprint=115311648 rc=0 at=01:14:21
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=289685504 footprint=128238648 rc=0 at=01:14:21
+branch fleet lib crates/fleet/src/lib.rs wall=43s rss=4892884992 footprint=4600549912 rc=0 at=01:15:04
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=267894784 footprint=114820128 rc=0 at=01:15:05
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=1s rss=286310400 footprint=128287800 rc=0 at=01:15:06
+branch fleet_lifecycles lib crates/fleet-lifecycles/src/lib.rs wall=0s rss=268369920 footprint=111330336 rc=0 at=01:15:06
+branch fleet_autopilot lib crates/fleet-autopilot/src/lib.rs wall=0s rss=287899648 footprint=126682168 rc=0 at=01:15:06
+branch fleet lib crates/fleet/src/lib.rs wall=44s rss=4887527424 footprint=4595192344 rc=0 at=01:15:50
+branch done 01:15:50 load={ 5.15 4.81 5.03 }
+base fleet lib crates/fleet/src/lib.rs wall=45s rss=4942888960 footprint=4651176544 rc=0 at=01:17:24
+base fleet lib crates/fleet/src/lib.rs wall=41s rss=4963237888 footprint=4671525472 rc=0 at=01:18:06
+all done 01:18:06 load={ 5.89 5.38 5.23 }
