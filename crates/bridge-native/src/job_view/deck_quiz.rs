@@ -41,6 +41,35 @@ impl QuizCard {
         format!("Quiz: {}, round {}", self.title, self.number)
     }
 
+    /// The round as the deck draws it, and its questions as the deck asks them: a cost is the option's description.
+    pub fn of(view: &ipc::QuizView) -> (Self, Vec<ipc::AskedQuestion>) {
+        let card = Self {
+            round: view.round.clone(),
+            title: view.quiz.clone(),
+            number: view.number,
+            ids: view.questions.iter().map(|one| one.id.clone()).collect(),
+            labels: view.questions.iter().map(|one| one.options.iter().map(|option| option.label.clone()).collect()).collect(),
+            talks: view
+                .questions
+                .iter()
+                .map(|one| one.talk.iter().map(|said| (if said.by == ipc::QuizSpeaker::You { Said::You } else { Said::Agent }, said.text.clone())).collect())
+                .collect(),
+            left: view.left.clone(),
+            wrap_pick: view.wrap_pick,
+        };
+        let questions = view
+            .questions
+            .iter()
+            .map(|one| ipc::AskedQuestion {
+                question: one.question.clone(),
+                header: one.header.clone(),
+                multi_select: one.multi,
+                options: one.options.iter().map(|option| ipc::AskedChoice { label: option.label.clone(), description: option.cost.clone(), preview: String::new() }).collect(),
+            })
+            .collect();
+        (card, questions)
+    }
+
     /// The round-end options in the order drawn: the agent's pick first.
     pub fn end_order(&self) -> [&'static str; 2] {
         if self.wrap_pick { ["Wrap up", "Keep going"] } else { ["Keep going", "Wrap up"] }
@@ -88,6 +117,12 @@ pub(super) enum Skip {
 }
 
 impl JobView {
+    /// The round Fleet carries on the item `item` of Job `id`, ready to draw.
+    pub(super) fn quiz_card(&self, id: &str, item: &str, cx: &gpui::App) -> Option<(QuizCard, Vec<ipc::AskedQuestion>)> {
+        let view = self.record(id, cx)?.waiting_for.iter().find(|one| one.id == item)?.quiz.as_ref()?;
+        Some(QuizCard::of(view))
+    }
+
     /// Discuss and More like this at the left, Skip question and the primary press at the right.
     pub(super) fn deck_buttons(&self, id: &SharedString, key: &str, source: &Source, b: Buttons, look: &Look, cx: &Context<Self>) -> AnyElement {
         let quiz = matches!(source, Source::Quiz(_));
@@ -181,13 +216,13 @@ impl JobView {
             .then(|| self.box_of(&format!("dtalk:{key}:{front}"), Mode::Note, "Reply", look, cx))
             .flatten()
             .map(|boxed| {
-                let (say_id, say_key, say_card) = (id.clone(), key.to_string(), card.round.clone());
+                let (say_id, say_key, say_round, say_question) = (id.clone(), key.to_string(), card.round.clone(), card.ids.get(front).cloned().unwrap_or_default());
                 div().w_full().child(boxed).capture_action(cx.listener(move |this, action: &gpui_component::input::Enter, window, cx| {
                     if action.secondary {
                         return;
                     }
                     cx.stop_propagation();
-                    this.deck_say(&say_id, &say_key, &say_card, front, window, cx);
+                    this.deck_say(&say_id, &say_key, &say_round, &say_question, front, window, cx);
                 }))
             });
         Some(
@@ -422,8 +457,32 @@ impl JobView {
     }
 
     /// His words on a question go to the agent; the box empties and the reply comes back into the talk.
-    pub(super) fn deck_say(&mut self, id: &SharedString, key: &str, round: &str, front: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let _ = (id, key, round, front, window);
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn deck_say(&mut self, id: &SharedString, key: &str, round: &str, question: &str, front: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let box_key = format!("dtalk:{key}:{front}");
+        let text = self.typed_in(&box_key, Mode::Note, cx).trim().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let body = ipc::encode(&ipc::DiscussQuizQuestion { session_id: ipc::SessionId::carried(id.to_string()), round: round.to_string(), question: question.to_string(), text }).map_err(|why| format!("{why:?}"));
+        let said_key = format!("question:{key}");
+        self.post_with(
+            id.clone(),
+            "/sessions/quiz/discuss",
+            body,
+            move |this, why, cx| {
+                if let Some(dock) = this.dock_mut() {
+                    dock.said.insert(said_key, why);
+                }
+                cx.notify();
+            },
+            window,
+            cx,
+        );
+        let area = self.shown.as_ref().and_then(|shown| self.pages.get(shown)).and_then(|page| page.cards.boxes.get(&format!("{box_key}:{:?}", Mode::Note)).cloned());
+        if let Some(area) = area {
+            area.update(cx, |area, cx| area.set_value("", window, cx));
+        }
         cx.notify();
     }
 }

@@ -480,6 +480,7 @@ impl JobView {
             things.iter().find_map(|thing| match thing {
                 Thing::Ask(ask) if !ask.call.questions.is_empty() => Some((ask.call.call.clone(), ask.call.questions.clone(), false)),
                 Thing::Lapsed(lapsed) => Some((lapsed.id.clone(), lapsed.questions.clone(), false)),
+                Thing::Row(row) if row.source == ipc::WaitingSource::Quiz => self.quiz_card(&id, &row.id, cx).map(|(_, questions)| (row.id.clone(), questions, false)),
                 Thing::Row(row) if !super::dock::row_options(row).is_empty() && detail.as_deref() == Some(&format!("item:{}", row.id)) => Some((
                     row.id.clone(),
                     vec![AskedQuestion {
@@ -562,11 +563,37 @@ impl JobView {
                 let choice = answers.first().and_then(|(_, chosen)| chosen.first()).and_then(|label| self.waiting_choice(id, item, label, cx));
                 ("/sessions/waiting/answer", encoded(&AnswerWaiting { session_id, item_id: item.clone(), choice, text: None, mode: None, fixed: None, extras: Default::default() }))
             }
-            Source::Quiz(_) => {
-                if let Some(dock) = self.dock_mut() {
-                    dock.decks.entry(key.to_string()).or_default().sending = false;
-                }
-                return;
+            Source::Quiz(card) => {
+                let deck = self.deck_of(id, key, card.ids.len());
+                let words = |box_key: String, cx: &Context<Self>| Some(self.typed_in(&box_key, Mode::Note, cx).trim().to_string()).filter(|words| !words.is_empty());
+                let sent: Vec<ipc::QuizAnswer> = card
+                    .ids
+                    .iter()
+                    .enumerate()
+                    .map(|(at, question)| {
+                        let skipped = deck.skipped[at];
+                        ipc::QuizAnswer {
+                            question: question.clone(),
+                            chosen: if skipped { Vec::new() } else { deck.picked[at].iter().filter_map(|n| card.labels[at].get(*n).cloned()).collect() },
+                            other: (!skipped && deck.other[at]).then(|| words(format!("dock:{key}:{at}"), cx)).flatten(),
+                            note: words(format!("dnote:{key}:{at}"), cx),
+                            skipped,
+                            more_like_this: deck.more[at],
+                        }
+                    })
+                    .collect();
+                let end = match deck.end_pick {
+                    Some(2) => words(format!("dock:{key}:end"), cx).map(|text| ipc::QuizEnd::Other { text }),
+                    Some(n) => Some(if card.end_order()[n] == "Wrap up" { ipc::QuizEnd::WrapUp } else { ipc::QuizEnd::KeepGoing }),
+                    None => None,
+                };
+                let Some(end) = end else {
+                    if let Some(dock) = self.dock_mut() {
+                        dock.decks.entry(key.to_string()).or_default().sending = false;
+                    }
+                    return;
+                };
+                ("/sessions/quiz/answer", encoded(&ipc::AnswerQuizRound { session_id, round: card.round.clone(), answers: sent, end }))
             }
         };
         for at in 0..asked.len() {
