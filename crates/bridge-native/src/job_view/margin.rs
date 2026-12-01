@@ -826,10 +826,17 @@ impl JobView {
     /// the round's first thread open in its panel; a passage of a page sent back is shown in the page.
     pub(super) fn margin_open(&mut self, page: &str, thread: Option<&str>, passage: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        // A page asking again whose card is older than the part of the thread Bridge holds asks as Fleet's artifact of it.
+        let carded = self.thread(&id, cx).is_some_and(|held| super::review::document_card(&held.items, page).is_some());
+        let asks_unheld = !carded && self.artifact_items(&id, None).iter().any(|item| super::reader_sheet::artifact_in(item) == Some(page));
         match self.sheet_item(&id, &format!("document:{page}"), cx).filter(|item| item.kind == super::review::Kind::Document) {
             Some(item) => {
                 self.open_ask(&item.id, window, cx);
                 // The sheet's page is made now, so what the margin runs in it waits there until it has loaded.
+                self.sync_panel_pages(window, cx);
+            }
+            None if asks_unheld => {
+                self.open_review_at(Some(page), window, cx);
                 self.sync_panel_pages(window, cx);
             }
             None => {
@@ -925,10 +932,9 @@ mod tests {
         }];
     }
 
-    /// His note of 1 Dec: N did nothing on a page approved once and asking again. Its card was older than the newest part of the
-    /// thread Bridge holds, so the sheet found no card, gave the page no talk, and left N to nothing.
-    #[gpui::test]
-    fn n_in_the_sheet_works_on_a_page_whose_card_is_older_than_the_thread_held(cx: &mut gpui::TestAppContext) {
+    /// The Job open with the page asking again and its card older than the part of the thread Bridge holds: Fleet still lists
+    /// the page, as an artifact of its one page part.
+    fn rooted_without_its_card(cx: &mut gpui::TestAppContext) -> (gpui::Entity<super::JobView>, &mut gpui::VisualTestContext) {
         let is_card = |item: &ipc::ThreadItem| matches!(item, ipc::ThreadItem::Document(card) if card.page == "quiet");
         let mut card = None;
         let (view, cx) = rooted_job_with(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {}, |threads| {
@@ -936,11 +942,30 @@ mod tests {
             card = thread.items.iter().find(|item| is_card(item)).cloned();
             thread.items.retain(|item| !is_card(item));
         });
-        // Fleet still lists the page, as an artifact of its one page part.
         let mut kept = super::super::artifacts_tab::mock_artifacts(&[card.expect("the fixture holds the page's card")]).pop().expect("the page as Fleet keeps it");
         one_page_part(&mut kept);
         view.update(cx, |view, cx| view.mock_parts_kept(&"plan-job".into(), kept, cx));
         redraw(cx);
+        (view, cx)
+    }
+
+    #[gpui::test]
+    fn open_on_a_round_opens_the_sheet_on_a_page_whose_card_is_older_than_the_thread_held(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_without_its_card(cx);
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", Some("m5"), None, window, cx));
+        redraw(cx);
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the page asks, so it opens in the sheet and not in a tab");
+        assert!(view.read_with(cx, |view, _| !view.row_tab_list("plan-job").iter().any(|tab| tab.key == "quiet")), "no tab of it opens");
+        let on = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| held.margin.on.clone()));
+        assert_eq!(on, Some(Some("m5".to_string())), "the round's thread is the one he is on");
+    }
+
+    /// His note of 1 Dec: N did nothing on a page approved once and asking again. Its card was older than the newest part of the
+    /// thread Bridge holds, so the sheet found no card, gave the page no talk, and left N to nothing.
+    #[gpui::test]
+    fn n_in_the_sheet_works_on_a_page_whose_card_is_older_than_the_thread_held(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_without_its_card(cx);
         view.update_in(cx, |view, window, cx| view.open_document("quiet", window, cx));
         redraw(cx);
         redraw(cx);
