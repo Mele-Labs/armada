@@ -20,6 +20,9 @@ use store::{feature_link_kind, KeptFeature, KeptSection, Store};
 
 use super::reading::Loaded;
 
+/// The ledger's kind for the failing test a Job is fixing. Fleet's `flaky_tests::TEST` is this one.
+pub const FLAKY_TEST_KIND: &str = "test";
+
 /// Flaky tests reaching a feature from which it reads `poor`. Chosen, not measured: one is a nuisance and two a coincidence.
 const FLAKY_POOR: usize = 3;
 /// Open bugs from which a feature reads `poor`. Chosen, not measured: the same count as the flaky tests.
@@ -114,7 +117,7 @@ impl Reach {
         if !files.is_empty() {
             reach.reached = Some(loaded.map.owning_any(Some(manifest), &files));
         }
-        for row in store.standing_in_order(crate::flaky_tests::TEST, manifest, None).unwrap_or_default() {
+        for row in store.standing_in_order(FLAKY_TEST_KIND, manifest, None).unwrap_or_default() {
             let files: BTreeSet<String> = store.files_of_test_named(&repository, &row.target).unwrap_or_default().into_iter().collect();
             for feature in loaded.map.owning_any(Some(manifest), &files) {
                 let tests = reach.flaky.entry(feature).or_default();
@@ -135,7 +138,7 @@ impl Reach {
 }
 
 /// Reads the health of a project's features: each repository's sources once, then each feature's links.
-pub(super) struct Health<'a> {
+pub struct Health<'a> {
     store: &'a Store,
     loaded: &'a Loaded,
     /// The project's repositories, which a feature that names none is read in.
@@ -144,12 +147,12 @@ pub(super) struct Health<'a> {
 }
 
 impl<'a> Health<'a> {
-    pub(super) fn new(store: &'a Store, loaded: &'a Loaded, repositories: Vec<String>) -> Health<'a> {
+    pub fn new(store: &'a Store, loaded: &'a Loaded, repositories: Vec<String>) -> Health<'a> {
         Health { store, loaded, repositories, by_manifest: BTreeMap::new() }
     }
 
     /// `feature`'s health, given its sections with what each is stale since and the live Jobs on it.
-    pub(super) fn of(&mut self, feature: &KeptFeature, marked: &[(KeptSection, Option<u64>)], jobs_now: &[FeatureJob]) -> FeatureHealth {
+    pub fn of(&mut self, feature: &KeptFeature, marked: &[(KeptSection, Option<u64>)], jobs_now: &[FeatureJob]) -> FeatureHealth {
         let (store, loaded) = (self.store, self.loaded);
         let manifests = match feature.manifest_id.is_empty() {
             true => self.repositories.clone(),

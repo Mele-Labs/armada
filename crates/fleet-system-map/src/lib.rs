@@ -56,7 +56,7 @@ pub struct SystemMaps {
 }
 
 /// `git` run in `root`, whichever repository the caller's own environment names. Fleet's `files::git_in` is the same.
-fn git_in(root: &Path) -> Command {
+pub fn git_in(root: &Path) -> Command {
     let mut git = Command::new("git");
     git.current_dir(root)
         .env_remove("GIT_DIR")

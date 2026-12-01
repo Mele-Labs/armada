@@ -300,6 +300,28 @@ The load average was 3 to 6; nothing waited for quiet.
 | `fleet-lifecycles` | — | 0.11 to 0.12 GB over four builds, under 1 s |
 | `fleet-autopilot` | — | 0.13 GB over four builds, under 1 s |
 
+## The feature library in a crate of its own
+
+**Moving the feature library out of `fleet` took its library's cold peak from 4.61 to 4.65 GB down to 4.49 to 4.51 GB, and the new crate compiles cold at 0.30 GB.**
+6,790 lines are in `fleet-feature-library`, and `fleet`'s library source went from 182,500 lines to 176,400.
+4,130 lines stay in `fleet` as glue, where they ask a model, reach a hosted Session, the Operator, the forge or picture capture, or read the request environments.
+The `Context` did not widen: the `Library` is built with it and Fleet's id mint, and is handed the projects held per call.
+
+**`fleet`'s library is still over the 3 GB target, and session hosting is what takes it under next.**
+Over parts 1, 2 and this one the peak fell 0.02 to 0.03 GB for each thousand lines that left, about the 0.025 GB that `fleet`'s 182,500 lines at 4.6 GB average.
+At that rate 3 GB is about 120,000 lines, 56,000 fewer than now.
+Session hosting is 45,900 of them and the Operator, which another change deletes, 5,200; the two together read as about 3.2 GB.
+
+Measured on 1 Dec 2026 on the same Mac, rustc 1.98.1, by the method of *Fleet's subsystems in crates of their own*, both sides in one sitting.
+The base is `ccc69d683a`, `main` with part 2 merged; the change is `0b7f51d4e5`, armada-b6yr.3's fourth part on it.
+The load average was 3 to 5; nothing waited for quiet.
+`ci-test-compile-crates.log` holds the sitting, after part 2's lines.
+
+| Peak footprint, cold | `main` | Feature library out |
+|---|---|---|
+| `fleet` library | 4.65 GB, 35 s; 4.61 GB, 34 s | 4.49 GB, 33 s; 4.51 GB, 33 s |
+| `fleet-feature-library` | — | 0.29 to 0.30 GB over four builds, 1 to 2 s |
+
 ## What was not measured
 
 | Not measured | Why |

@@ -843,6 +843,7 @@ dependencies = [
  "fleet",
  "fleet-autopilot",
  "fleet-context",
+ "fleet-feature-library",
  "fleet-lifecycles",
  "fleet-logbook",
  "fleet-retro",
@@ -897,6 +898,23 @@ dependencies = [
  "store",
  "tokio",
  "verification",
+]
+
+[[package]]
+name = "fleet-feature-library"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "fleet-system-map",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

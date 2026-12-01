@@ -327,6 +327,7 @@ impl Fleet {
             logbook: fleet_logbook::Logbooks::new(context.clone()),
             lifecycles: fleet_lifecycles::LifecycleBook::new(context.clone()),
             autopilot: fleet_autopilot::AutopilotBook::new(context.clone()),
+            feature_library: fleet_feature_library::Library::new(context.clone(), Arc::clone(&fittings.mint)),
             context,
             harness: fittings.harness,
             vcs: fittings.vcs,
@@ -383,8 +384,6 @@ impl Fleet {
             sessions,
             session_runs: Default::default(),
             session_check_live: Default::default(),
-            librarian_running: Default::default(),
-            librarian_asks: Default::default(),
             window_sign_ins: Default::default(),
             job_browser: Default::default(),
             scouts,
@@ -474,13 +473,6 @@ impl Fleet {
         &self.session_check_live
     }
 
-    pub fn librarian_running(&self) -> &crate::feature_library::librarian_steps::Running {
-        &self.librarian_running
-    }
-
-    pub fn librarian_asks(&self) -> &crate::feature_library::asking::Asks {
-        &self.librarian_asks
-    }
 
     pub fn session_runs(&self) -> &crate::session_running::SessionRuns {
         &self.session_runs

@@ -143,7 +143,7 @@ impl Fleet {
         let features;
         {
             let store = self.store().lock().await;
-            features = self.features_of_job_in(&store, session.as_str(), &asks).map_err(|why| self.ledger_fault(why))?;
+            features = self.feature_library().features_of_job_in(&store, session.as_str(), &asks, &self.projects_held()).map_err(|why| self.ledger_fault(why))?;
             for ask in asks {
                 let built = store
                     .merges_of_ask(&ask.ask_id)

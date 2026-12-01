@@ -442,7 +442,7 @@ impl Fleet {
                 .await
                 .approve_session_plan(&id, plan.version, &now)
                 .map_err(|why| self.ledger_fault(why))?;
-            self.plan_decided(&id, &plan, crate::feature_library::deciding::APPROVED, None).await;
+            self.feature_library().plan_decided(&id, &plan, crate::feature_library::deciding::APPROVED, None).await;
             let item = format!("plan:{}", plan.version);
             self.answer_kept(&id, super::answers_kept::Answered::to(&item, PLAN_TO_APPROVE, ipc::AnswerHow::Approved)).await;
             self.plan_sketches_settled(&id, plan.version, &asking).await?;
@@ -486,7 +486,7 @@ impl Fleet {
         };
         self.told_by_fleet_as(&id, &text, row).await?;
         let choice = if approving { crate::feature_library::deciding::APPROVED } else { crate::feature_library::deciding::ASKED_FOR_CHANGES };
-        self.plan_decided(&id, &plan, choice, Some(&marked)).await;
+        self.feature_library().plan_decided(&id, &plan, choice, Some(&marked)).await;
         let item = format!("plan:{}", plan.version);
         let how = if approving { ipc::AnswerHow::Approved } else { ipc::AnswerHow::AskedForChanges };
         let words = notes.join("\n");

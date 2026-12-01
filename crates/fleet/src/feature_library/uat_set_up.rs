@@ -224,24 +224,24 @@ impl Fleet {
         let (job, round, live) = {
             let store = self.store().lock().await;
             let writer = self.case_writer(&store, caller, set.session_id.as_ref())?;
-            let round = self.round_read(&store, &set.round)?;
+            let round = self.feature_library().round_read(&store, &set.round)?;
             if round.signed_off_at.is_some() {
-                return Err(self.round_refused(RoundRefused::Frozen));
+                return Err(self.feature_library().round_refused(RoundRefused::Frozen));
             }
             let job = match writer {
                 Writer::Job(job) if !round.sessions.iter().any(|one| one.session.as_str() == job) => {
-                    return Err(self.round_refused(RoundRefused::SessionUnknown(job)));
+                    return Err(self.feature_library().round_refused(RoundRefused::SessionUnknown(job)));
                 }
                 Writer::Job(job) => Some(job),
                 Writer::Him => None,
             };
-            let live = self.session_live(&store, &round)?;
+            let live = self.feature_library().session_live(&store, &round)?;
             (job, round, live)
         };
         // The Job a waiting check asks on: the caller, or from Bridge the round's live session.
         let asker = job.clone().or(live);
         let filling = self.filling_for(Some(&round.repository), asker.as_deref()).await?;
-        let environment = round_environment(&filling.environments, &round.environment).map_err(|why| self.round_refused(RoundRefused::Environment(why)))?.clone();
+        let environment = round_environment(&filling.environments, &round.environment).map_err(|why| self.feature_library().round_refused(RoundRefused::Environment(why)))?.clone();
         let repository = filling.repository.clone();
         let requests = self.requests().clone();
         let (reached, expected, dir) = (environment.clone(), round.expected_version.clone(), round.repository.clone());

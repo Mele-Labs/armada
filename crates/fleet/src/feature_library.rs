@@ -9,28 +9,18 @@
 
 internal! {
 pub(crate) mod asking;
-mod asking_rank;
-mod asking_reply;
 pub(crate) mod catalog_rules;
-pub(crate) mod brief;
 mod changing;
 mod consulting;
 pub(crate) mod committing;
 pub(crate) mod deciding;
 mod filing;
-pub(crate) mod doc_drift;
 mod doc_checking;
 mod floor_plan;
 mod handoff;
-mod health;
-mod holding;
 pub(crate) mod librarian;
-pub(crate) mod librarian_steps;
-mod measuring;
 pub(crate) mod note_claims;
 pub(crate) mod meaning;
-mod of_job;
-mod pending;
 mod pictures;
 mod picture_taking;
 mod test_cases;
@@ -47,15 +37,17 @@ mod seeding;
 mod serving;
 mod starting;
 pub(crate) mod sub_projects;
-pub(crate) mod staleness;
-pub(crate) mod upkeep;
 mod writing;
 mod glossary;
-mod gisting;
 mod librarian_gists;
 pub(crate) mod since_paragraph;
 mod whos_on_what;
 }
+
+// Moved whole into the feature library's crate, kept at the paths callers name them by.
+pub use fleet_feature_library::{librarian_steps, asking_rank, asking_reply, doc_drift, health, holding, pending, upkeep};
+#[cfg(any(test, feature = "test-support"))]
+pub use fleet_feature_library::{brief, staleness};
 
 // Pure reads the system map shares, in a crate of their own since armada-b6yr.3.
 pub use fleet_system_map::{floor_files, mapping, modules};

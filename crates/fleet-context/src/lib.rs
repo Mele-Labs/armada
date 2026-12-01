@@ -12,9 +12,13 @@
 pub mod answer;
 pub mod clock;
 pub mod judging;
+pub mod mint;
+pub mod mine;
 pub mod prompts;
 pub mod store_lock;
 pub mod transcript;
+
+pub use mine::Mine;
 
 use std::sync::Arc;
 

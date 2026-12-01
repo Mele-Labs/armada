@@ -40,7 +40,7 @@ fn features_of(features: &[ipc::MatchedFeature]) -> String {
 }
 
 /// What the model is asked: the rules, both lists by key, and the features his recent Jobs worked on with their counts.
-pub(super) fn question(lists: &RankedIssues, worked: &[(String, u32)]) -> String {
+pub fn question(lists: &RankedIssues, worked: &[(String, u32)]) -> String {
     let mut text = String::from(
         "Rank the issues a software project's owner might pick up and the pull requests of other people he might be \
          interested in, the most worth his time first. Weigh the features he worked on lately.\n\n\
@@ -70,7 +70,7 @@ pub(super) fn question(lists: &RankedIssues, worked: &[(String, u32)]) -> String
 }
 
 /// The model's lines as a ranking of `lists`, or `None` where no line named a row.
-pub(super) fn read(reply: &str, lists: &RankedIssues, at: Instant) -> Option<Ranking> {
+pub fn read(reply: &str, lists: &RankedIssues, at: Instant) -> Option<Ranking> {
     let mut issues = Vec::new();
     let mut pulls = Vec::new();
     for raw in reply.lines() {

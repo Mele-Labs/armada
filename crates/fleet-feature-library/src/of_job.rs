@@ -6,8 +6,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use ipc::{Ask, JobFeature};
 use store::{feature_link_kind, Store, WriteError};
 
+use config::Projects;
+
 use super::reading::Loaded;
-use crate::daemon::Fleet;
+use crate::Library;
 
 /// What a Job did to one feature, by the feature's id.
 #[derive(Default)]
@@ -18,10 +20,10 @@ struct Touched {
     asks: BTreeSet<String>,
 }
 
-impl Fleet {
+impl Library {
     /// The features `job` is on, most touched first. **A naming the commit gate kept with no commit read from git yet
     /// counts as one commit**: the gate keeps a naming once a Job, and the commits are linked when its checkout is read.
-    pub fn features_of_job_in(&self, store: &Store, job: &str, asks: &[Ask]) -> Result<Vec<JobFeature>, WriteError> {
+    pub fn features_of_job_in(&self, store: &Store, job: &str, asks: &[Ask], held: &Projects) -> Result<Vec<JobFeature>, WriteError> {
         let mut touched: BTreeMap<String, Touched> = BTreeMap::new();
         for file in store.feature_files_of_job(job)? {
             touched.entry(file.feature_id).or_default().files.insert(file.path);
@@ -32,7 +34,7 @@ impl Fleet {
         for id in store.feature_ids_named_by_job(job)? {
             touched.entry(id).or_default().named = true;
         }
-        let libraries: Vec<Loaded> = self.projects_of_job_in(store, job).iter().filter_map(|project| Loaded::read(store, project).ok()).collect();
+        let libraries: Vec<Loaded> = self.projects_of_job_in(store, job, held).iter().filter_map(|project| Loaded::read(store, project).ok()).collect();
         for ask in asks {
             for slug in &ask.features {
                 if let Some(feature) = libraries.iter().find_map(|library| library.feature_named(slug)) {

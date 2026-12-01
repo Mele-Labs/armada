@@ -57,7 +57,7 @@ impl Fleet {
                 .await?;
         }
         if by_him && said_answer == CallAnswer::AllowOnce {
-            self.questions_decided(&id, &said).await;
+            self.feature_library().questions_decided(&id, &said).await;
         }
         let record = self.published_hosted(&id).await?;
         self.session_answered(&record, crate::timeline::card_answer_says(said_answer));
