@@ -1,0 +1,429 @@
+//! What a quiz round adds to the question deck: Discuss in place, More like this, a note under each question,
+//! the round-end step, and the band's name and dots. The deck's own rows and keys stay in `deck.rs`.
+
+use std::rc::Rc;
+
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
+
+use super::acts::{button, Mode, Tone, SHEET};
+use super::deck::{Deck, Source};
+use super::dock::Pinned;
+use super::keys::{Card, Run};
+use super::rows::{glyph, tip, Size};
+use super::JobView;
+use crate::labels::labelled;
+use crate::look::{token, Look};
+
+/// Who said a line of a question's talk.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Said {
+    You,
+    Agent,
+}
+
+/// What the card draws and posts of one quiz round, as Fleet's view of it says.
+pub(super) struct QuizCard {
+    pub round: String,
+    pub title: String,
+    pub number: u32,
+    /// Each question's id, and its option labels, in the order drawn.
+    pub ids: Vec<String>,
+    pub labels: Vec<Vec<String>>,
+    /// Each question's talk so far, oldest first.
+    pub talks: Vec<Vec<(Said, String)>>,
+    pub left: Vec<String>,
+    pub wrap_pick: bool,
+}
+
+impl QuizCard {
+    /// The band's words.
+    pub fn band(&self) -> String {
+        format!("Quiz: {}, round {}", self.title, self.number)
+    }
+
+    /// The round-end options in the order drawn: the agent's pick first.
+    pub fn end_order(&self) -> [&'static str; 2] {
+        if self.wrap_pick { ["Wrap up", "Keep going"] } else { ["Keep going", "Wrap up"] }
+    }
+}
+
+/// The box a several-pick row draws: filled in the accent once picked.
+pub(super) fn checkbox(look: &Look, on: bool) -> gpui::Div {
+    let accent = look.color(token::ACCENT);
+    div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(look.length(token::SPACE_4))
+        .rounded(look.length(token::RADIUS_SM))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(if on { accent } else { look.color(token::BORDER_STRONG) })
+        .bg(if on { accent } else { gpui::transparent_black() })
+        .children(on.then(|| glyph(look, "check", Size::Small, look.color(token::TEXT_ON_ACCENT))))
+}
+
+/// What the button row needs of the question in front.
+pub(super) struct Buttons {
+    pub front: usize,
+    pub total: usize,
+    /// The primary button's words, and whether it can be pressed.
+    pub primary: &'static str,
+    pub ready: bool,
+    pub target: bool,
+    pub skip: Skip,
+    pub more: bool,
+    pub answers: Vec<(String, Vec<String>)>,
+}
+
+/// What Skip question does.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Skip {
+    /// Not offered.
+    Never,
+    /// Leaves this question and moves on.
+    Question,
+    /// The ask has one question: it refuses the ask, as Skip always did.
+    Whole,
+}
+
+impl JobView {
+    /// Discuss and More like this at the left, Skip question and the primary press at the right.
+    pub(super) fn deck_buttons(&self, id: &SharedString, key: &str, source: &Source, b: Buttons, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let quiz = matches!(source, Source::Quiz(_));
+        let (front, total) = (b.front, b.total);
+        let accent = look.color(token::ACCENT);
+        let discuss = quiz.then(|| {
+            let deck_key = key.to_string();
+            labelled(
+                button(look, SharedString::from(format!("answer-discuss:{key}")), "Discuss", Tone::Secondary, false, None, true)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_discuss(&deck_key, front, total, window, cx))),
+                Role::Button,
+                "Discuss",
+            )
+        });
+        let more = quiz.then(|| {
+            let deck_key = key.to_string();
+            let lit = b.more;
+            let said = "More like this";
+            let pressed = button(look, SharedString::from(format!("answer-more:{key}")), said, Tone::Secondary, false, None, true)
+                .when(lit, |button| button.flex_row_reverse().bg(look.color(token::ACCENT_MUTED)).border_color(accent).child(glyph(look, "check", Size::Small, accent)))
+                .tooltip(tip(if lit { "Asked for more like this" } else { "Ask for more like this" }))
+                .on_click(cx.listener(move |this, _, _, cx| this.deck_more(&deck_key, front, total, cx)));
+            labelled(pressed, Role::Button, if lit { "More like this, on" } else { said })
+        });
+        let skip = (b.skip != Skip::Never).then(|| {
+            let (skip_id, skip_key, skip_source, whole) = (id.clone(), key.to_string(), source.clone(), b.skip == Skip::Whole);
+            // A question's Skip refuses it, which crosses to the Job's Mac; a waiting item's puts it away, which does not.
+            let away = if matches!(source, Source::Waiting(_)) { self.off_shown(cx) } else { None };
+            labelled(
+                super::acts::gated(button(look, SharedString::from(format!("answer-skip:{key}")), "Skip question", Tone::Ghost, false, b.target.then_some("\u{2325}X"), true), away).on_click(cx.listener(
+                    move |this, _, window, cx| {
+                        if whole {
+                            this.deck_skip(&skip_id, &skip_source, window, cx)
+                        } else {
+                            this.deck_skip_question(&skip_key, front, total, cx)
+                        }
+                    },
+                )),
+                Role::Button,
+                "Skip question",
+            )
+        });
+        let primary = {
+            let (go_id, go_key, go_source, go_answers, ready) = (id.clone(), key.to_string(), source.clone(), b.answers.clone(), b.ready);
+            labelled(
+                button(look, SharedString::from(format!("answer-go:{key}")), b.primary, Tone::Primary, false, b.target.then_some("\u{2325}\u{21b5}"), ready).when(ready, |button| {
+                    button.on_click(cx.listener(move |this, _, window, cx| this.deck_primary(&go_id, &go_key, &go_source, go_answers.clone(), total, front, window, cx)))
+                }),
+                Role::Button,
+                b.primary,
+            )
+        };
+        div()
+            .w_full()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).children(discuss).children(more))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).ml_auto().children(skip).child(primary))
+            .into_any_element()
+    }
+
+    /// The band of a quiz card: its name, and the round's dots at the right.
+    pub(super) fn quiz_band(&self, card: &QuizCard, dots: AnyElement, look: &Look) -> AnyElement {
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(card.band())),
+            )
+            .child(dots)
+            .into_any_element()
+    }
+
+    /// A question's talk, oldest first, and while it is open a box to reply in.
+    pub(super) fn quiz_talk(&self, id: &SharedString, key: &str, front: usize, card: &QuizCard, open: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let lines = card.talks.get(front).filter(|lines| !lines.is_empty());
+        if lines.is_none() && !open {
+            return None;
+        }
+        let reply = open
+            .then(|| self.box_of(&format!("dtalk:{key}:{front}"), Mode::Note, "Reply", look, cx))
+            .flatten()
+            .map(|boxed| {
+                let (say_id, say_key, say_card) = (id.clone(), key.to_string(), card.round.clone());
+                div().w_full().child(boxed).capture_action(cx.listener(move |this, action: &gpui_component::input::Enter, window, cx| {
+                    if action.secondary {
+                        return;
+                    }
+                    cx.stop_propagation();
+                    this.deck_say(&say_id, &say_key, &say_card, front, window, cx);
+                }))
+            });
+        Some(
+            labelled(
+                div()
+                    .id(SharedString::from(format!("talk:{key}")))
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_2))
+                    .children(lines.into_iter().flatten().map(|(by, text)| {
+                        let you = *by == Said::You;
+                        div()
+                            .flex()
+                            .flex_col()
+                            .px(look.length(token::SPACE_3))
+                            .py(look.length(token::SPACE_2))
+                            .rounded(look.length(token::RADIUS_MD))
+                            .bg(if you { look.color(token::FG_DEFAULT).opacity(0.06) } else { gpui::transparent_black() })
+                            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(if you { "You" } else { "Agent" }))
+                            .child(
+                                div()
+                                    .text_size(look.length(token::TEXT_SM))
+                                    .line_height(look.length(token::LEADING_SM))
+                                    .text_color(look.color(token::FG_DEFAULT))
+                                    .child(SharedString::from(text.clone())),
+                            )
+                    }))
+                    .children(reply),
+                Role::Group,
+                "Talk",
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// The step after the last question: keep going, wrap up or his own words.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn round_end(
+        &self,
+        id: &SharedString,
+        key: &str,
+        card: &QuizCard,
+        source: &Source,
+        deck: &Deck,
+        total: usize,
+        answers: Vec<(String, Vec<String>)>,
+        dots: AnyElement,
+        look: &Look,
+        cx: &Context<Self>,
+    ) -> Pinned {
+        let target = self.is_target(&format!("question:{key}"));
+        let order = card.end_order();
+        let other_on = deck.end_pick == Some(2);
+        let typed = other_on.then(|| self.box_of(&format!("dock:{key}:end"), Mode::Note, "Other", look, cx)).flatten();
+        let words = if other_on { self.typed_in(&format!("dock:{key}:end"), Mode::Note, cx) } else { String::new() };
+        let ready = !deck.sending && deck.end_pick.is_some() && (!other_on || !words.trim().is_empty());
+        let row = |n: usize, label: &str, chip: Option<&str>| {
+            let deck_key = key.to_string();
+            labelled(
+                self.choice_row(format!("answer:{key}:end:{n}"), n + 1, label, "", deck.end_pick == Some(n), false, chip, look)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_end_pick(&deck_key, n, window, cx))),
+                Role::RadioButton,
+                label.to_string(),
+            )
+            .into_any_element()
+        };
+        let options = labelled(
+            div()
+                .id(SharedString::from(format!("options:{key}:end")))
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_2))
+                .child(row(0, order[0], Some("My pick")))
+                .child(row(1, order[1], None))
+                .child(row(2, "Other", target.then_some("\u{2325}E"))),
+            Role::Group,
+            "Options",
+        );
+        let question = format!("Round {} sent. Keep going, or wrap up?", card.number);
+        let head = div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .child(
+                div()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(look.length(token::LEADING_BASE))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .child(SharedString::from(question.clone())),
+            )
+            .children((!card.left.is_empty()).then(|| {
+                div()
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_SUBTLE))
+                    .child(SharedString::from(format!("Left to settle: {}", card.left.join(", "))))
+            }))
+            .into_any_element();
+        let front = total.saturating_sub(1);
+        if let Some(page) = self.pages.get(id) {
+            let (go_id, go_key, go_source, go_answers) = (id.clone(), key.to_string(), source.clone(), answers.clone());
+            let other_key = key.to_string();
+            page.keys.set(
+                &format!("question:{key}"),
+                Some(Card {
+                    at: usize::MAX / 2,
+                    kind: "Question".into(),
+                    title: question.clone(),
+                    yes: ready.then(|| -> (String, Run) { ("Go on".into(), Rc::new(move |this, window, cx| this.deck_primary(&go_id, &go_key, &go_source, go_answers.clone(), total, front, window, cx))) }),
+                    change: Some(("Other".into(), Rc::new(move |this, window, cx| this.deck_end_pick(&other_key, 2, window, cx)))),
+                    send_back: None,
+                    no: None,
+                }),
+            );
+        }
+        let primary = {
+            let (go_id, go_key, go_source) = (id.clone(), key.to_string(), source.clone());
+            labelled(
+                button(look, SharedString::from(format!("answer-go:{key}")), "Go on", Tone::Primary, false, target.then_some("\u{2325}\u{21b5}"), ready).when(ready, |button| {
+                    button.on_click(cx.listener(move |this, _, window, cx| this.deck_primary(&go_id, &go_key, &go_source, answers.clone(), total, front, window, cx)))
+                }),
+                Role::Button,
+                "Go on",
+            )
+        };
+        let said = self.dock_of(id).and_then(|dock| dock.said.get(&format!("question:{key}")).cloned());
+        let body = labelled(
+            div()
+                .id(SharedString::from(format!("deck:{key}")))
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_4))
+                .child(options)
+                .children(typed)
+                .children(said.map(|why| super::acts::refusal(look, key, why))),
+            Role::Group,
+            question,
+        )
+        .into_any_element();
+        let foot = div().w_full().flex().items_center().child(div().ml_auto().child(primary)).id(SharedString::from(format!("answers:{key}")));
+        Pinned {
+            stepper: Some(self.quiz_band(card, dots, look)),
+            head: Some(head),
+            body,
+            foot: Some(labelled(super::acts::gated(foot, self.off_shown_to("/sessions/quiz/answer", cx)), Role::Toolbar, "Answers").into_any_element()),
+        }
+    }
+
+    /// The round-end option at `n` is the one he means; Other opens its box.
+    pub(super) fn deck_end_pick(&mut self, key: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, 0);
+        deck.end_pick = Some(n);
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        self.aim(&format!("question:{key}"));
+        if n == 2 {
+            self.open_box(SHEET, &format!("dock:{key}:end"), Mode::Note, "", window, cx);
+            self.aim(&format!("question:{key}"));
+        }
+        cx.notify();
+    }
+
+    /// Leave a question and go on to the next; nothing of it is sent as chosen.
+    pub(super) fn deck_skip_question(&mut self, key: &str, front: usize, total: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, total);
+        deck.skipped[front] = true;
+        deck.picked[front].clear();
+        deck.other[front] = false;
+        deck.talking = None;
+        deck.front = if front + 1 < total { front + 1 } else { front };
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        self.aim(&format!("question:{key}"));
+        cx.notify();
+    }
+
+    /// More like this is on or off for a question. It never answers it.
+    pub(super) fn deck_more(&mut self, key: &str, front: usize, total: usize, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, total);
+        deck.more[front] = !deck.more[front];
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        self.aim(&format!("question:{key}"));
+        cx.notify();
+    }
+
+    /// Open the talk in place on the question in front, or put it away.
+    pub(super) fn deck_discuss(&mut self, key: &str, front: usize, total: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, total);
+        let open = deck.talking != Some(front);
+        deck.talking = open.then_some(front);
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        if open {
+            self.open_box(SHEET, &format!("dtalk:{key}:{front}"), Mode::Note, "", window, cx);
+        }
+        self.aim(&format!("question:{key}"));
+        cx.notify();
+    }
+
+    /// The press behind the primary button and its key: the next question, the round-end step, or the post.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn deck_primary(&mut self, id: &SharedString, key: &str, source: &Source, answers: Vec<(String, Vec<String>)>, total: usize, front: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let deck = self.deck_of(id, key, total);
+        if deck.ending {
+            self.deck_answer(id, key, source, answers, window, cx);
+        } else if front + 1 < total {
+            self.deck_front(key, total, front + 1, cx);
+        } else if matches!(source, Source::Quiz(_)) {
+            let mut deck = deck;
+            deck.ending = true;
+            deck.talking = None;
+            if let Some(dock) = self.dock_mut() {
+                dock.decks.insert(key.to_string(), deck);
+            }
+            self.aim(&format!("question:{key}"));
+            cx.notify();
+        } else if (0..total).all(|at| deck.skipped[at]) {
+            self.deck_skip(id, source, window, cx);
+        } else {
+            self.deck_answer(id, key, source, answers, window, cx);
+        }
+    }
+
+    /// His words on a question go to the agent; the box empties and the reply comes back into the talk.
+    pub(super) fn deck_say(&mut self, id: &SharedString, key: &str, round: &str, front: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let _ = (id, key, round, front, window);
+        cx.notify();
+    }
+}

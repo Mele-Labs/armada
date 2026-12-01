@@ -33,6 +33,7 @@ pub(crate) use moving::{moving_said, name_of};
 mod cards;
 pub(crate) mod composer;
 mod deck;
+mod deck_quiz;
 mod delivery_line;
 mod draft_doc;
 mod dock;

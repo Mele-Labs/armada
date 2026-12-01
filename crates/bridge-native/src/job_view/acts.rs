@@ -267,7 +267,7 @@ impl JobView {
         let area = match existing {
             Some(area) => area,
             None => {
-                let rows = if mode == Mode::Edit { (4, 12) } else { (3, 8) };
+                let rows = if mode == Mode::Edit { (4, 12) } else if key.starts_with("dnote:") || key.starts_with("dtalk:") { (1, 4) } else { (3, 8) };
                 let kept = self.kept_key(key, mode).map(|kept| self.draft_words(&kept)).filter(|words| !words.is_empty());
                 let area = cx.new(|cx| TextareaState::new(window, cx).auto_grow(rows.0, rows.1));
                 match (rich, self.kept_key(key, mode).map(|kept| self.draft_of(&kept)).filter(|draft| !draft.text.is_empty())) {
@@ -359,7 +359,7 @@ impl JobView {
     }
 
     /// The words of a card's boxes go: it was cancelled or settled.
-    fn forget_box_words(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn forget_box_words(&mut self, key: &str, cx: &mut Context<Self>) {
         for mode in [Mode::Edit, Mode::Note] {
             if let Some(kept) = self.kept_key(key, mode) {
                 self.keep_words(&kept, "", cx);
@@ -381,9 +381,11 @@ impl JobView {
             }
             let kept = |mode| self.kept_key(&key, mode).is_some_and(|kept| !self.draft_words(&kept).is_empty());
             let (fixed, noted) = (kept(Mode::Edit), kept(Mode::Note));
+            // A question's note is always there to write in, so it opens whether or not words were kept.
+            let always = key.starts_with("dnote:");
             if fixed {
                 self.put_box(ix, &key, Mode::Edit, "", false, window, cx);
-            } else if noted {
+            } else if noted || always {
                 self.put_box_as(ix, &key, Mode::Note, "", false, rich.then_some("What should change?"), window, cx);
             }
         }
