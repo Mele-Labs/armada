@@ -4,7 +4,8 @@
 //! closes when none is left. There is no Approve all.
 //!
 //! A plan, a sketch, a document and a draft are answered with `answer_items` or `dismiss_items`, an artifact by its parts, a
-//! build as its Ready to try card is, and a question with `answer_waiting`. A refusal puts the ask back with Fleet's sentence.
+//! build as its Ready to try card is, and a question with `answer_waiting`. A question is held, not sent: Next moves on, and Submit
+//! posts every held answer in list order. A refusal puts the ask back with Fleet's sentence.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -227,8 +228,19 @@ pub(super) struct ReviewState {
     pub changing: bool,
     /// The bar's Edit box on a draft, by the ask's key: the draft's words to fix before approving.
     pub edit: Option<(String, Entity<TextareaState>)>,
-    /// The option chosen on each question, by key, until Send answer.
-    pub choice: HashMap<String, usize>,
+    /// The answer held on each question, by key, until Submit posts them. They outlive the sheet's shutting for this Bridge run.
+    pub held: HashMap<String, Held>,
+    /// Submit is posting the held answers, one after another.
+    pub submitting: bool,
+}
+
+/// What a question was answered with, held on the sheet and not yet sent.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Held {
+    /// The option at this place in the question's options.
+    Choice(usize),
+    /// His words, with the pictures, files and tags that go with them.
+    Words { text: String, extras: ipc::AnswerExtras },
 }
 
 impl ReviewState {
@@ -920,11 +932,15 @@ impl JobView {
         };
         let Some(page) = self.pages.get_mut(&id) else { return };
         let review = &mut page.review;
+        // The answers held for a question stay from one opening to the next.
+        let held = std::mem::take(&mut review.held);
         *review = ReviewState::default();
+        review.held = held;
         review.open = true;
         review.opened = artifact.map(str::to_string);
         review.scope = scope;
         review.live = order(&groups).into_iter().collect();
+        review.held.retain(|key, _| review.live.contains(key));
         review.groups = groups;
         review.back_to = back_to;
         if let Some(first) = first.as_deref() {
@@ -950,7 +966,9 @@ impl JobView {
         let back = review.back_to.take();
         if let Some(id) = self.shown.clone() {
             if let Some(page) = self.pages.get_mut(&id) {
+                let held = std::mem::take(&mut page.review.held);
                 page.review = ReviewState::default();
+                page.review.held = held;
             }
         }
         self.pop = None;
@@ -1039,6 +1057,12 @@ impl JobView {
         }
         if let Some(review) = self.review_mut() {
             review.at = Some(key.to_string());
+        }
+        // A question held in his words comes back with its box open on them.
+        if let Some(review) = self.review_mut() {
+            if matches!(review.held.get(key), Some(Held::Words { .. })) {
+                review.changing = true;
+            }
         }
         // A drawing in the detail starts at fit for each item chosen.
         self.detail_zoom = Some(super::reader_sheet::DetailZoom::new());
@@ -1159,7 +1183,7 @@ impl JobView {
                     None => ("Pick one".to_string(), false),
                 }
             }
-            Ask::Question => ("Send answer".to_string(), self.review().is_some_and(|review| review.choice.contains_key(&item.key()))),
+            Ask::Question => (if self.review_all_held(cx) { "Submit" } else { "Next" }.to_string(), self.review().is_some_and(|review| review.held.contains_key(&item.key()))),
             Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| card.in_build)),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
         }
@@ -1196,8 +1220,11 @@ impl JobView {
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::LooksGood, window, cx));
             }
             Kind::Question => {
-                let choice = self.review().and_then(|review| review.choice.get(&item.key()).copied());
-                self.review_answer_question(&item, choice, None, Default::default(), window, cx);
+                if self.review_all_held(cx) {
+                    self.review_submit(window, cx);
+                } else {
+                    self.review_after(&item.key(), window, cx);
+                }
                 return;
             }
             Kind::Plan | Kind::Sketch | Kind::Document | Kind::Draft => {
@@ -1261,7 +1288,11 @@ impl JobView {
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::NeedsRework { words }, window, cx));
             }
             Kind::Question => {
-                self.review_answer_question(&item, None, Some(words), extras, window, cx);
+                // His words are held with the answer, and stay in the box to change until Submit sends them.
+                if let Some(review) = self.review_mut() {
+                    review.held.insert(key.clone(), Held::Words { text: words, extras });
+                }
+                self.review_after(&key, window, cx);
                 return;
             }
             Kind::Plan | Kind::Sketch | Kind::Document | Kind::Draft => {
@@ -1368,6 +1399,9 @@ impl JobView {
                 if row.verdict.is_some() {
                     return;
                 }
+                if let Some(review) = self.review_mut() {
+                    review.held.remove(&item.key());
+                }
                 let body = ipc::encode(&ipc::DismissWaiting { session_id: SessionId::carried(item.job.clone()), item_id: item.id.clone(), reason: None, misread: false });
                 self.review_waiting(&item, Verdict::Dismissed, "/sessions/waiting/dismiss", body, window, cx);
             }
@@ -1381,22 +1415,101 @@ impl JobView {
         }
     }
 
-    /// A question answered by its option `choice`, or in his words.
-    fn review_answer_question(&mut self, item: &Item, choice: Option<usize>, words: Option<String>, extras: ipc::AnswerExtras, window: &mut Window, cx: &mut Context<Self>) {
-        if choice.is_none() && words.is_none() {
+    /// The questions of the sheet that still ask, in list order.
+    fn review_questions(&self, cx: &gpui::App) -> Vec<Item> {
+        let Some(review) = self.review() else { return Vec::new() };
+        review.items().filter(|item| item.kind == Kind::Question && !item.read && self.item_row(item, review, cx).verdict.is_none()).cloned().collect()
+    }
+
+    /// Every question the sheet still asks holds an answer, so the primary button submits them.
+    fn review_all_held(&self, cx: &gpui::App) -> bool {
+        let Some(review) = self.review() else { return false };
+        let questions = self.review_questions(cx);
+        !questions.is_empty() && questions.iter().all(|item| review.held.contains_key(&item.key()))
+    }
+
+    /// The body that answers a question with what is held for it.
+    fn review_answer_body(item: &Item, held: &Held) -> Result<String, ipc::Unencodable> {
+        let (choice, text, extras) = match held {
+            Held::Choice(at) => (Some(*at as u32), None, Default::default()),
+            Held::Words { text, extras } => (None, Some(text.clone()), extras.clone()),
+        };
+        ipc::encode(&ipc::AnswerWaiting { session_id: SessionId::carried(item.job.clone()), item_id: item.id.clone(), choice, text, mode: None, fixed: None, extras })
+    }
+
+    /// Submit: each held answer is posted in list order, the next only once Fleet has taken the one before, since Fleet holds the
+    /// picks of a card of several questions until each has one. One Fleet refuses stops the rest.
+    fn review_submit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review().is_none_or(|review| review.submitting) {
             return;
         }
-        let body = ipc::encode(&ipc::AnswerWaiting {
-            session_id: SessionId::carried(item.job.clone()),
-            item_id: item.id.clone(),
-            choice: choice.map(|at| at as u32),
-            text: words,
-            mode: None,
-            fixed: None,
-            extras,
-        });
+        let queue: std::collections::VecDeque<Item> = self.review_questions(cx).into_iter().filter(|item| self.review().is_some_and(|review| review.held.contains_key(&item.key()))).collect();
+        if let Some(review) = self.review_mut() {
+            review.submitting = true;
+            for item in &queue {
+                if let Some(row) = review.rows.get_mut(&item.key()) {
+                    row.refused = None;
+                }
+            }
+        }
+        self.review_submit_next(queue, window, cx);
+    }
+
+    fn review_submit_next(&mut self, mut queue: std::collections::VecDeque<Item>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(item) = queue.pop_front() else {
+            if let Some(review) = self.review_mut() {
+                review.submitting = false;
+            }
+            let from = self.review().and_then(|review| review.at.clone()).unwrap_or_default();
+            self.review_after(&from, window, cx);
+            return;
+        };
+        let Some(held) = self.review().and_then(|review| review.held.get(&item.key()).cloned()) else {
+            self.review_submit_next(queue, window, cx);
+            return;
+        };
+        let body = Self::review_answer_body(&item, &held);
+        self.post(
+            "/sessions/waiting/answer".to_string(),
+            body,
+            window,
+            cx,
+            Box::new(move |this, answer, window, cx| match answer {
+                Ok(_) => {
+                    this.review_answer_taken(&item, cx);
+                    this.review_submit_next(queue, window, cx);
+                }
+                Err(why) => this.review_answer_refused(&item, why, window, cx),
+            }),
+        );
+    }
+
+    /// Fleet took a held answer: its row is answered and leaves the list, from Needs you and the thread's foot too.
+    fn review_answer_taken(&mut self, item: &Item, cx: &mut Context<Self>) {
+        if let Some(review) = self.review_mut() {
+            review.held.remove(&item.key());
+            review.rows.insert(item.key(), Row { verdict: Some(Verdict::Answered), refused: None });
+        }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
-        self.review_waiting(item, Verdict::Answered, "/sessions/waiting/answer", body, window, cx);
+        let job = SharedString::from(item.job.clone());
+        if let Some(page) = self.pages.get_mut(&job) {
+            page.dock.hidden.insert(item.id.clone());
+        }
+        self.want_needs(&job, cx);
+        self.sync(&job, cx);
+        cx.notify();
+    }
+
+    /// Fleet refused a held answer: the sheet stays on that question with Fleet's sentence on its row and its answer kept to change.
+    fn review_answer_refused(&mut self, item: &Item, why: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(review) = self.review_mut() else { return };
+        review.submitting = false;
+        review.rows.insert(item.key(), Row { verdict: None, refused: Some(why) });
+        if review.open {
+            self.review_choose(&item.key(), window, cx);
+            window.focus(&self.review_focus.list, cx);
+        }
+        cx.notify();
     }
 
     /// A waiting row answered or dismissed on its own: the row takes the verdict in the frame of the press and the next ask comes
@@ -1520,10 +1633,27 @@ impl JobView {
     fn review_advance(&mut self, from: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(review) = self.review() else { return };
         let order = order(&review.groups);
-        let rows: HashMap<String, Row> = review.items().map(|item| (item.key(), self.item_row(item, review, cx))).collect();
+        let mut rows: HashMap<String, Row> = review.items().map(|item| (item.key(), self.item_row(item, review, cx))).collect();
         let listed: Vec<String> = order.into_iter().filter(|key| review.item(key).is_some_and(|item| !item.read)).collect();
+        // A question holding an answer is done with for the next ask, but it stays in the list until Submit sends it.
+        let held: Vec<String> = self.review_questions(cx).iter().map(Item::key).filter(|key| review.held.contains_key(key)).collect();
+        for key in &held {
+            rows.insert(key.clone(), Row { verdict: Some(Verdict::Answered), refused: None });
+        }
         match next_open(&listed, &rows, from.unwrap_or_default()) {
             Some(to) => self.review_choose(&to, window, cx),
+            // Only held answers are left: the sheet stays for Submit.
+            None if !held.is_empty() => {
+                if let Some(to) = listed.iter().find(|key| held.contains(key)).cloned() {
+                    self.review_choose(&to, window, cx);
+                    // Words just held on the only question left shut their box, and the bar says Submit.
+                    if from == Some(to.as_str()) {
+                        if let Some(review) = self.review_mut() {
+                            review.changing = false;
+                        }
+                    }
+                }
+            }
             None => self.close_review(window, cx),
         }
     }
@@ -1535,10 +1665,10 @@ impl JobView {
         cx.notify();
     }
 
-    /// A press or a digit on a question's option: it is chosen, and Send answer sends it.
+    /// A press or a digit on a question's option: it is chosen and held, and Submit sends it.
     fn review_choose_option(&mut self, key: &str, at: usize, cx: &mut Context<Self>) {
         if let Some(review) = self.review_mut() {
-            review.choice.insert(key.to_string(), at);
+            review.held.insert(key.to_string(), Held::Choice(at));
         }
         cx.notify();
     }
@@ -1997,11 +2127,20 @@ impl JobView {
                     .gap(look.length(token::SPACE_1) / 2.)
                     .child(
                         div()
-                            .text_size(look.length(token::TEXT_SM))
-                            .line_height(look.length(token::LEADING_SM))
-                            .font_weight(FontWeight(look.number(if on { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .child(SharedString::from(title)),
+                            .flex()
+                            .items_start()
+                            .gap(look.length(token::SPACE_2))
+                            .child(
+                                div()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .text_size(look.length(token::TEXT_SM))
+                                    .line_height(look.length(token::LEADING_SM))
+                                    .font_weight(FontWeight(look.number(if on { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
+                                    .text_color(look.color(token::FG_DEFAULT))
+                                    .child(SharedString::from(title)),
+                            )
+                            .children(self.review_held_mark(item, review, look, cx)),
                     )
                     .child(labelled(
                         div()
@@ -2293,7 +2432,7 @@ impl JobView {
                 Role::TextInput,
                 ask.second(),
             );
-            let said: SharedString = if ask == Ask::Question { "Send answer".into() } else { "Send".into() };
+            let said: SharedString = if ask == Ask::Question { "Next".into() } else { "Send".into() };
             bar.child(field).child(
                 row.child(div().flex_1())
                     .child(self.review_button(look, "review-cancel", "Cancel".into(), Tone::Ghost, None, Some("Esc"), &focus.cancel, true, Self::review_cancel_changes, cx))
@@ -2477,7 +2616,10 @@ impl JobView {
     /// A question's options as rows to choose among, each with what choosing it means, and its number for the key.
     fn review_question(&self, item: &Item, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = item.key();
-        let chosen = self.review().and_then(|review| review.choice.get(&key).copied());
+        let chosen = self.review().and_then(|review| match review.held.get(&key) {
+            Some(Held::Choice(at)) => Some(*at),
+            _ => None,
+        });
         let rows: Vec<AnyElement> = self
             .question_options(item, cx)
             .into_iter()
@@ -2548,6 +2690,15 @@ impl JobView {
             })
             .collect();
         labelled(div().id(SharedString::from(format!("review-options:{key}"))).w_full().flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::RadioGroup, item.name.clone()).into_any_element()
+    }
+
+    /// The check on a question's row while it holds an answer, whose tooltip names it: the option's label, or In words.
+    fn review_held_mark(&self, item: &Item, review: &ReviewState, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let said: SharedString = match review.held.get(&item.key())? {
+            Held::Choice(at) => self.question_options(item, cx).get(*at)?.label.clone().into(),
+            Held::Words { .. } => "In words".into(),
+        };
+        Some(labelled(div().id(SharedString::from(format!("review-held:{}", item.key()))).flex_none().tooltip(tip(said.clone())).child(glyph(look, "check", Size::Small, look.color(token::STEP_WAITING))), Role::Image, said).into_any_element())
     }
 
     /// A build to try: where to look and the steps that try it, then what it holds.
@@ -3126,5 +3277,104 @@ mod tests {
             assert_eq!(view.shown.as_deref(), Some("mock-04"));
             assert_ne!(view.review().and_then(|review| review.at.clone()).as_deref(), Some(key.as_str()), "the next ask comes up");
         });
+    }
+
+
+    /// `ways-buttons`' mock-01 with the sheet open on its two questions, the first chosen.
+    fn questions_sheet<'a>(cx: &'a mut gpui::TestAppContext) -> (Entity<JobView>, &'a mut gpui::VisualTestContext, [String; 2]) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ways-buttons", "mock-01", gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_review(window, cx));
+        super::super::parts_fold::redraw(cx);
+        let keys = view.read_with(cx, |view, _| {
+            let review = view.review().expect("the sheet is up");
+            let keys: Vec<String> = review.items().filter(|item| item.kind == Kind::Question).map(Item::key).collect();
+            assert_eq!(keys.len(), 2, "the Job asks two questions");
+            [keys[0].clone(), keys[1].clone()]
+        });
+        (view, cx, keys)
+    }
+
+    fn answers_posted(view: &Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<ipc::AnswerWaiting> {
+        view.read_with(cx, |view, _| {
+            view.mock_posted.iter().filter(|(path, _)| path == "/sessions/waiting/answer").map(|(_, body)| ipc::decode::<ipc::AnswerWaiting>("AnswerWaiting", body.as_bytes()).expect("an answer")).collect()
+        })
+    }
+
+    fn primary_says(view: &Entity<JobView>, cx: &mut gpui::VisualTestContext) -> (String, bool) {
+        view.read_with(cx, |view, cx| {
+            let item = view.review_chosen().expect("an ask is chosen");
+            view.review_primary_label(&item, view.ask_of(&item), cx)
+        })
+    }
+
+    fn item_id_of(key: &str) -> String {
+        key.rsplit('\u{1f}').next().unwrap_or_default().to_string()
+    }
+
+    #[gpui::test]
+    fn a_question_answered_in_the_sheet_is_held_until_submit_and_the_changed_pick_is_the_one_sent(cx: &mut gpui::TestAppContext) {
+        let (view, cx, [first, second]) = questions_sheet(cx);
+        assert_eq!(view.read_with(cx, |view, _| view.review().and_then(|review| review.at.clone())), Some(first.clone()));
+        assert_eq!(primary_says(&view, cx), ("Next".to_string(), false), "no answer is held yet, so there is nothing to move on with");
+
+        view.update(cx, |view, cx| view.review_choose_option(&first, 2, cx));
+        view.update(cx, |view, cx| view.review_choose_option(&first, 0, cx));
+        assert_eq!(primary_says(&view, cx), ("Next".to_string(), true), "the other question is not answered yet");
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        super::super::parts_fold::redraw(cx);
+        assert!(answers_posted(&view, cx).is_empty(), "Next holds the answer and posts nothing");
+        view.read_with(cx, |view, cx| {
+            let review = view.review().expect("the sheet stays up");
+            assert_eq!(review.at.as_deref(), Some(second.as_str()), "the next question comes up");
+            assert!(view.review_shown(review, cx).iter().any(|item| item.key() == first), "the held question stays in the list");
+            assert_eq!(review.held.get(&first), Some(&Held::Choice(0)));
+        });
+
+        view.update(cx, |view, cx| view.review_choose_option(&second, 1, cx));
+        assert_eq!(primary_says(&view, cx), ("Submit".to_string(), true), "every question holds an answer");
+        view.update_in(cx, |view, window, cx| view.review_choose(&first, window, cx));
+        view.update(cx, |view, cx| view.review_choose_option(&first, 1, cx));
+        view.update_in(cx, |view, window, cx| view.review_choose(&second, window, cx));
+        assert!(answers_posted(&view, cx).is_empty(), "changing a held pick posts nothing");
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        super::super::parts_fold::redraw(cx);
+
+        let sent: Vec<(String, Option<u32>)> = answers_posted(&view, cx).into_iter().map(|one| (one.item_id, one.choice)).collect();
+        assert_eq!(sent, [(item_id_of(&first), Some(1)), (item_id_of(&second), Some(1))], "Submit sends each held answer in list order, the changed pick of the first");
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "and the sheet closes once every answer went through");
+    }
+
+    #[gpui::test]
+    fn a_refused_answer_keeps_the_sheet_on_its_question_with_fleets_sentence(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        let (view, cx, [first, second]) = questions_sheet(cx);
+        let sentence = "the question was answered already";
+        let refused_id = item_id_of(&second);
+        view.update(cx, |view, _| view.mock_refusing.push((refused_id.clone(), sentence.to_string())));
+        view.update(cx, |view, cx| view.review_choose_option(&first, 0, cx));
+        view.update(cx, |view, cx| view.review_choose_option(&second, 1, cx));
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        redraw(cx);
+
+        assert_eq!(answers_posted(&view, cx).len(), 2, "the first was taken and the second refused");
+        view.read_with(cx, |view, _| {
+            let review = view.review().expect("the sheet stays up");
+            assert_eq!(review.at.as_deref(), Some(second.as_str()), "on the refused question");
+            assert_eq!(review.row(&second).refused.as_deref(), Some(sentence));
+            assert_eq!(review.held.get(&second), Some(&Held::Choice(1)), "its answer is kept to change");
+            assert!(!review.held.contains_key(&first), "the answer Fleet took leaves");
+            assert_eq!(review.row(&first).verdict, Some(Verdict::Answered));
+        });
+        assert!(drawn(cx, Role::Status, sentence), "Fleet's sentence is on the row");
+
+        view.update(cx, |view, cx| {
+            view.mock_refusing.clear();
+            view.review_choose_option(&second, 0, cx);
+        });
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        redraw(cx);
+        let last = answers_posted(&view, cx).pop().expect("sent again");
+        assert_eq!((last.item_id.as_str(), last.choice), (refused_id.as_str(), Some(0)), "the changed pick goes the second time");
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "and the sheet closes");
     }
 }

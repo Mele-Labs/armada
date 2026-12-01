@@ -27,7 +27,7 @@ fn needs_you_with_only_a_plan_opens_the_plan() {
 }
 
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
-/// Send answer sends.
+/// Next holds an answer and Submit sends them.
 #[test]
 fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");

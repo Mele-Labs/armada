@@ -1,5 +1,5 @@
 [operations.graph_points]
-ask_tool = "none"
+ask_tool = "graph"
 kind = "command"
 transport = "HTTP"
 agent_access = "Yes"
