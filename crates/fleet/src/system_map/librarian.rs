@@ -6,7 +6,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AdditionAnswer, AnswerSystemAddition, Instant, SystemMap, SystemPartKind, WireError};
 use store::{addition_state, KeptAddition, KeptFeature};
@@ -90,16 +89,7 @@ fn addition_kept(maps: &[Arc<Mapped>], added: &Addition) -> bool {
     maps.iter().find(|map| map.manifest == added.manifest).is_none_or(|map| map.folders.is_empty() || added.paths.iter().any(|path| inside(&map.folders, path.trim_matches('/'))))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the levels are built from beyond the files: the catalog's features, the files Jobs filed under them, the parts
     /// the librarian added that he has not removed, and when it last mapped. **Kept to the folders the maps were read by.**
     #[allow(clippy::type_complexity)]
@@ -129,7 +119,7 @@ where
     }
 
     /// `map_system_with_librarian`.
-    pub(crate) async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
+    pub async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
         if self.librarian_running().now(&project).is_some() {
             return Err(Refusal::IllegalMove(WireError::raised(RUNNING, "the project's librarian is running; its map is added to when it ends", self.run_id())));
         }
@@ -166,7 +156,7 @@ where
     }
 
     /// `answer_system_addition`.
-    pub(crate) async fn system_addition_answered(&self, project: String, answer: AnswerSystemAddition) -> Result<SystemMap, Refusal> {
+    pub async fn system_addition_answered(&self, project: String, answer: AnswerSystemAddition) -> Result<SystemMap, Refusal> {
         self.project_held(&project).await?;
         let (state, note) = match &answer.answer {
             AdditionAnswer::Keep => (addition_state::KEPT, String::new()),

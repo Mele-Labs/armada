@@ -11,7 +11,7 @@ use super::super::sheet::strip_comments;
 use super::super::tokens::tokens_in;
 
 /// The theme a document-wide rule sets.
-pub(crate) const DEFAULT_THEME: &str = "default";
+pub const DEFAULT_THEME: &str = "default";
 /// A value is cut here, after `var()` is resolved.
 const VALUE_CHARS: usize = 120;
 /// How deep a `var()` chain is followed.
@@ -30,14 +30,14 @@ struct Declared {
 }
 
 #[derive(Debug, Default)]
-pub(crate) struct Read {
+pub struct Read {
     pub themes: Vec<String>,
     /// The sheets that set at least one token.
     pub sheets: Vec<String>,
     pub groups: Vec<TokenGroup>,
 }
 
-pub(crate) fn read(root: &Path, sheets: &[String]) -> Read {
+pub fn read(root: &Path, sheets: &[String]) -> Read {
     let mut declared: Vec<Declared> = Vec::new();
     let mut setting = Vec::new();
     for path in sheets {
@@ -335,7 +335,7 @@ fn looks_size(value: &str) -> bool {
 }
 
 /// What a token is for: by its value where that says, else by the words in its name.
-pub(crate) fn role_of(name: &str, value: &str) -> TokenRole {
+pub fn role_of(name: &str, value: &str) -> TokenRole {
     let name = name.to_ascii_lowercase();
     let has = |words: &[&str]| words.iter().any(|word| name.contains(word));
     if has(&["shadow", "elevation"]) {
@@ -357,7 +357,7 @@ pub(crate) fn role_of(name: &str, value: &str) -> TokenRole {
 
 /// The family a token's name puts it in: its first word, or its first two where the first is only
 /// "color".
-pub(crate) fn family_of(name: &str) -> String {
+pub fn family_of(name: &str) -> String {
     let sigil: String = name.chars().take_while(|c| matches!(c, '-' | '$' | '@')).collect();
     let words: Vec<&str> = name[sigil.len()..].split(['-', '_']).filter(|word| !word.is_empty()).collect();
     let take = match words.first() {

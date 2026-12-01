@@ -19,7 +19,7 @@ use super::needs_you::needs_you_of;
 use crate::build_keeping::Forecasts;
 
 /// One live Job with something waiting, as the list reads it off its row.
-pub(crate) struct JobWaiting {
+pub struct JobWaiting {
     pub id: SessionId,
     pub title: Option<String>,
     /// `SessionRecord.features`.
@@ -35,7 +35,7 @@ pub(crate) struct JobWaiting {
 }
 
 /// One card still open on an Operator's Your turn, as the list reads it off its row.
-pub(crate) struct CardWaiting {
+pub struct CardWaiting {
     /// `turn:<n>`, which `operator_answer` takes.
     pub id: String,
     /// The card's item, as the page keeps it.
@@ -59,7 +59,7 @@ fn drawn(part: &&ArtifactPart) -> bool {
 }
 
 /// The body of `artifact`: the first part that asks and is open, else its first drawing, page, table or buttons.
-pub(crate) fn body_of(artifact: &JobArtifact) -> Option<ItemForm> {
+pub fn body_of(artifact: &JobArtifact) -> Option<ItemForm> {
     let part = artifact.parts.iter().filter(drawn).find(|part| part.is_open_ask()).or_else(|| artifact.parts.iter().find(drawn))?;
     Some(ItemForm { artifact: artifact.id.clone(), part: part.clone() })
 }
@@ -72,7 +72,7 @@ fn artifact_of<'a>(item: &WaitingItem, artifacts: &'a [JobArtifact]) -> Option<&
 }
 
 /// Whether `item` may name an artifact, so its Job's are read.
-pub(crate) fn names_an_artifact(item: &WaitingItem) -> bool {
+pub fn names_an_artifact(item: &WaitingItem) -> bool {
     item.artifact.is_some() || matches!(item.source, WaitingSource::Sketch | WaitingSource::Document)
 }
 
@@ -111,7 +111,10 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::OperatorUndone
         | WaitingSource::Gate
         | WaitingSource::JobHeld
-        | WaitingSource::SecretCommands => match section {
+        | WaitingSource::SecretCommands
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => match section {
             Section::Questions | Section::ToReview => Kind::Question,
             Section::ToDo => Kind::ToDo,
             Section::Walks => Kind::Walk,
@@ -161,7 +164,10 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
-        | WaitingSource::SecretCommands => Answer::AnswerWaiting,
+        | WaitingSource::SecretCommands
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => Answer::AnswerWaiting,
     }
 }
 
@@ -193,7 +199,7 @@ fn sub_project_wire(sub: &KeptSubProject) -> ToReviewSubProject {
 
 /// The list from each Job's `waiting_for` and each open card. **Every item of every Job, and every card, is one item of
 /// exactly one group.** A card stands where the first Job it is about stands, else under neither.
-pub(crate) fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards: Vec<CardWaiting>, subs: &[KeptSubProject]) -> ToReview {
+pub fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards: Vec<CardWaiting>, subs: &[KeptSubProject]) -> ToReview {
     let mut placed: Vec<(Place, ToReviewHead, ToReviewItem)> = Vec::new();
     let mut places: Vec<(SessionId, Place, ToReviewHead, Option<usize>)> = Vec::new();
     for one in jobs {
@@ -273,18 +279,9 @@ pub(crate) fn to_review_of(project: Option<String>, jobs: Vec<JobWaiting>, cards
     ToReview { project, groups: groups.into_iter().map(|(_, group)| group).collect() }
 }
 
-impl<H, V, W> crate::daemon::Fleet<H, V, W>
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl crate::daemon::Fleet {
     /// `list_to_review`: this Mac's live Jobs in `project`, or every one, read row by row as `list_sessions` reads them.
-    pub(crate) async fn to_review_listed(&self, project: Option<String>) -> Result<ToReview, Refusal> {
+    pub async fn to_review_listed(&self, project: Option<String>) -> Result<ToReview, Refusal> {
         let project = project.map(|one| one.trim().to_string()).filter(|one| !one.is_empty());
         let found = {
             let store = self.store().lock().await;

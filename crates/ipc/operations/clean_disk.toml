@@ -1,0 +1,15 @@
+[operations.clean_disk]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Free disk space now: remove build output no binary needs, then drop build folders in the order a pass under pressure does, up to the reclaim floor plus limits.diskReclaimMarginGib, whatever the free space is"
+notes = """
+`POST /disk/cleanup`, no body. The Vitals page's Cleanup button. Answered with `DiskCleanup`: `freed_bytes`, the free space of the first served repository's volume after, less before, and nought where it fell; `free_after_bytes`, absent where the volume would not answer; `dead_files`, the object files removed; `folders_removed`, the build folders the pass removed whole; and `at`, RFC 3339.
+
+**Two steps, in this order.** First every served repository's build folders lose the loose `.o` files no binary of the profile names: debug builds on macOS keep their debug info in them and each incremental rebuild links new names beside the old, so a folder holds files nothing points at (`adapters::leasing::disk::prune_repository`). Then the pass under pressure runs with `get_health`'s order and its stop, **even where free space is already over `limits.diskReclaimFloorGib`**, which is what the hourly sweep does not do. It stops at the floor plus `limits.diskReclaimMarginGib`, and drops nothing where free space is over that already. A floor of 0 is off for the sweep and does not stop this: the pass then runs to the margin.
+
+Every act is behind cargo's own locks, so a build folder a build holds is skipped, and a folder a person is working in is not looked at. It reads and removes files for as long as the disk takes, so the answer can take seconds to a minute.
+
+`agent_access` is `Bridge only`: it is a press on a page, and a Job that wants room asks `armada disk reclaim`.
+"""

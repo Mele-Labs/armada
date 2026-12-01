@@ -100,13 +100,14 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::JobHeld => rule(Questions, Dismiss::Plain),
         WaitingSource::ReadyToTry => rule(Review, Dismiss::Plain),
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
-        WaitingSource::SecretCommands => rule(Questions, Dismiss::Skip),
+        WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
+        WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
     }
 }
 
 /// Why `dismiss_waiting` refuses an item of `source`: it is answered, not dismissed. **The one place that
 /// says so**: `dismiss_waited` reads it, and the table above is held to it.
-pub(crate) fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
+pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
     match source {
         WaitingSource::Delivery => Some("how the work is delivered is answered, not dismissed"),
         WaitingSource::SlotChoice => Some("whether a job waits for a slot or has one added is answered, not dismissed"),
@@ -292,7 +293,7 @@ const ORDER: [(Section, &str); 8] = [
 ];
 
 /// The Job's Needs you from its `waiting_for`. **Every item is one row of exactly one section.**
-pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
+pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
     let rows: Vec<(Section, NeedsYouRow)> = items
         .iter()
         .map(|item| {
@@ -339,18 +340,9 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
     NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs }
 }
 
-impl<H, V, W> crate::daemon::Fleet<H, V, W>
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl crate::daemon::Fleet {
     /// `get_needs_you`: the Job's `waiting_for` as the sections the band draws.
-    pub(crate) async fn needs_you_read(
+    pub async fn needs_you_read(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,

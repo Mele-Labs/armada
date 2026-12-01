@@ -49,4 +49,4 @@ THE TEST FILES
 {tests}
 ~~~
 
-**Pinned** by `crates/fleet/src/tests/test_map_reading.rs`'s own test, so an edit here lands there in the same change.
+**Pinned** by `crates/fleet/tests/feature/test_map_reading.rs`'s own test, so an edit here lands there in the same change.

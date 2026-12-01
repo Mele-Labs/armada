@@ -98,4 +98,4 @@ THE REQUEST
 {attempt}
 ~~~
 
-**Pinned** by `crates/fleet/src/tests/workflow_changes.rs`'s own test, so an edit here lands there in the same change.
+**Pinned** by `crates/fleet/tests/workflow/workflow_changes.rs`'s own test, so an edit here lands there in the same change.

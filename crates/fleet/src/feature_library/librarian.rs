@@ -9,7 +9,6 @@
 //! (`features.librarianModelShare`, in model calls for one project, a night being the machine's local midnight to midnight),
 //! and where the share is spent the part is left out and the run says so.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Resolved};
 use ipc::{Instant, LibrarianPart, LibrarianRan, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
@@ -25,7 +24,7 @@ use crate::daemon::Fleet;
 
 /// When the librarian runs without a press.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Runs {
+pub enum Runs {
     /// Only on a press. What ships, and what any word Fleet cannot read means.
     OnPress,
     /// After a merge it has not read through.
@@ -54,23 +53,23 @@ impl Runs {
 
 /// What `features.librarian*` say, read at one instant with the other live dials.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Librarian {
-    pub(crate) runs: Runs,
+pub struct Librarian {
+    pub runs: Runs,
     /// The enabled parts, in the order they run.
-    pub(crate) parts: Vec<LibrarianPart>,
+    pub parts: Vec<LibrarianPart>,
     /// How many model calls a night may spend: `features.librarianModelShare`.
-    pub(crate) model_share: u32,
+    pub model_share: u32,
     /// How many model calls his asks may spend in a night, apart: `features.librarianAskShare`.
-    pub(crate) ask_share: u32,
+    pub ask_share: u32,
 }
 
 impl Librarian {
     /// As it ships: on press, every part, twenty calls a night and forty for asks.
-    pub(crate) fn shipped() -> Librarian {
+    pub fn shipped() -> Librarian {
         Librarian { runs: Runs::OnPress, parts: LibrarianPart::ALL.to_vec(), model_share: 20, ask_share: 40 }
     }
 
-    pub(crate) fn overlaid_by(&self, settings: &Resolved) -> Librarian {
+    pub fn overlaid_by(&self, settings: &Resolved) -> Librarian {
         Librarian {
             runs: settings.chosen(keys::LIBRARIAN_RUNS).map_or(self.runs, |word| Runs::from_word(&word)),
             parts: settings
@@ -92,7 +91,7 @@ const A_DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
 const RUNNING: &str = "fleet.librarian_running";
 
 /// Where `project`'s librarian stands: its last run, and the merges Fleet kept for its features since.
-pub(crate) fn state_of(store: &Store, project: &str) -> Result<LibrarianState, WriteError> {
+pub fn state_of(store: &Store, project: &str) -> Result<LibrarianState, WriteError> {
     let last = store.librarian_last_run(project)?;
     let mut merges = store.project_links(project, feature_link_kind::MERGE)?;
     // Oldest first, a pull request once however many features it touched.
@@ -118,16 +117,7 @@ fn counts_of(store: &Store, project: &str, docs: usize) -> Result<steps::Counts,
     Ok(steps::Counts { docs, features: upkeep::checked_count(store, project)?, gaps })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `run_librarian`: the enabled parts for one project, now. **Whatever the setting says, a press runs.**
     pub(super) async fn librarian_pressed(&self, caller: Option<api::Caller>, run: RunLibrarian) -> Result<LibrarianRan, Refusal> {
         self.owner_or_operator_called(caller)?;
@@ -204,7 +194,7 @@ where
                 }
                 steps::CHECK_UPKEEP => {
                     let now = self.now().epoch_millis().unwrap_or(0);
-                    let asked = upkeep::asked(&*self.store().lock().await, project, &docs, now).map_err(|why| failed(&step.id, why))?;
+                    let asked = upkeep::asked(&*self.store().lock().await, project, &docs, now, self.machine_settings().now().get(keys::FEATURE_UNUSED_DAYS)).map_err(|why| failed(&step.id, why))?;
                     let (inspected, asking) = (roots.clone(), asked.clone());
                     let seen = tokio::task::spawn_blocking(move || upkeep::inspect(&inspected, &asking)).await.ok().flatten();
                     let Some(seen) = seen else {
@@ -318,7 +308,7 @@ where
     }
 
     /// The night it is now, which a night's share of model calls is counted by.
-    pub(crate) async fn librarian_night(&self) -> String {
+    pub async fn librarian_night(&self) -> String {
         self.night_of(self.now().as_str()).await
     }
 
@@ -340,7 +330,7 @@ where
 
     /// Once a tick: the projects whose librarian the setting says is due, run. **Under `on_press` this returns first, and
     /// nothing is read.**
-    pub(crate) async fn librarians_due(&self) {
+    pub async fn librarians_due(&self) {
         let set = self.librarian_set();
         if set.runs == Runs::OnPress {
             return;

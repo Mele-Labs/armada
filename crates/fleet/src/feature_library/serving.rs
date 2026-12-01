@@ -1,6 +1,5 @@
 //! The library's operations, answered from Fleet's store.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Features, Refusal};
 use ipc::{
     ChangeFeature, FeatureBrief, FeatureChanged, FeatureLibrary, FeatureOfPath, FeaturePage, FeatureSectionsWritten, FeaturesOfPath, FeaturesSeeded, FeaturesUpserted, FirstEditSearches,
@@ -11,16 +10,7 @@ use super::mapping::How;
 use super::reading::Loaded;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_features_of_path`.
     async fn features_of_path_read(
         &self,
@@ -57,7 +47,7 @@ where
 
     /// The slugs of the features `paths` belong to, in the projects the Job works in, each once. A rule's review
     /// tool narrowed by feature asks this of the paths its pull request changed.
-    pub(crate) async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
+    pub async fn feature_slugs_of_paths(&self, job: &str, manifest: &str, paths: &[String]) -> Vec<String> {
         let store = self.store().lock().await;
         let mut slugs = Vec::new();
         for project in self.projects_of_job_in(&store, job) {
@@ -74,16 +64,7 @@ where
     }
 }
 
-impl<H, V, W> Features for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Features for Fleet {
     async fn list_features(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<FeatureLibrary, Refusal> {
         self.features_listed(caller, project).await
     }
@@ -164,6 +145,50 @@ where
 
     async fn confirm_test_case(&self, caller: Option<api::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
         self.test_case_confirmed(caller, confirm).await
+    }
+
+    async fn start_uat_round(&self, caller: Option<api::Caller>, start: ipc::StartUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_started(caller, start).await
+    }
+
+    async fn get_uat_round(&self, _caller: Option<api::Caller>, round: String) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_got(round).await
+    }
+
+    async fn list_uat_rounds(&self, caller: Option<api::Caller>, list: ipc::ListUatRounds) -> Result<ipc::UatRounds, Refusal> {
+        self.uat_rounds_listed(caller, list).await
+    }
+
+    async fn trim_round_case(&self, caller: Option<api::Caller>, trim: ipc::TrimRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_trimmed(caller, trim).await
+    }
+
+    async fn start_uat_session(self: std::sync::Arc<Self>, caller: Option<api::Caller>, start: ipc::StartUatSession) -> Result<ipc::UatSessionStarted, Refusal> {
+        self.uat_session_started(caller, start).await
+    }
+
+    async fn record_case_result(&self, caller: Option<api::Caller>, record: ipc::RecordCaseResult) -> Result<ipc::UatRound, Refusal> {
+        self.case_result_recorded(caller, record).await
+    }
+
+    async fn waive_round_case(&self, caller: Option<api::Caller>, waive: ipc::WaiveRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_waived(caller, waive).await
+    }
+
+    async fn sign_off_uat_round(&self, caller: Option<api::Caller>, sign: ipc::SignOffUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_signed_off(caller, sign).await
+    }
+
+    async fn set_up_uat_round(&self, caller: Option<api::Caller>, set: ipc::SetUpUatRound) -> Result<ipc::UatSetUp, Refusal> {
+        self.uat_round_set_up(caller, set).await
+    }
+
+    async fn run_allowed_command(&self, caller: Option<api::Caller>, run: ipc::RunAllowedCommand) -> Result<ipc::UatAsked, Refusal> {
+        self.allowed_command_asked(caller, run).await
+    }
+
+    async fn record_environment_change(&self, caller: Option<api::Caller>, record: ipc::RecordEnvironmentChange) -> Result<ipc::UatRound, Refusal> {
+        self.environment_change_recorded(caller, record).await
     }
 
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {

@@ -147,13 +147,20 @@ fn item(id: &'static str, label: impl Into<SharedString>, icon: &'static str) ->
     Entry::Item { id, label: label.into(), icon: Some(icon), danger: false, key: None, off: None }
 }
 
+/// What a Job has in flight, a line each: what ending it leaves where it stands.
+pub(crate) fn in_flight_of(job: &SessionRecord) -> Vec<String> {
+    job.in_flight.iter().map(|one| if one.state.is_empty() { one.label.clone() } else { format!("{}: {}", one.label, one.state) }).collect()
+}
+
 /// A dialog over the window (`Dialog` in Electron): a title, its words, a list, and two buttons.
 /// Enter takes the confirm, which has the focus first; Esc and a press outside give it up.
-pub(super) struct Confirm {
+pub(crate) struct Confirm {
     title: SharedString,
     body: Vec<SharedString>,
     list_name: SharedString,
     list: Vec<SharedString>,
+    /// Which of the list's lines stand under the one before them, indented. Empty where none does.
+    under: Vec<bool>,
     confirm: SharedString,
     cancel: SharedString,
     danger: bool,
@@ -161,7 +168,7 @@ pub(super) struct Confirm {
     focus: FocusHandle,
 }
 
-pub(super) struct Decided;
+pub(crate) struct Decided;
 
 impl EventEmitter<Decided> for Confirm {}
 impl EventEmitter<DismissEvent> for Confirm {}
@@ -180,12 +187,19 @@ impl Confirm {
             body: body.iter().map(|line| line.to_string().into()).collect(),
             list_name: list.0.to_string().into(),
             list: list.1.into_iter().map(Into::into).collect(),
+            under: Vec::new(),
             confirm: confirm.to_string().into(),
             cancel: cancel.to_string().into(),
             danger,
             on_confirm: true,
             focus: cx.focus_handle(),
         }
+    }
+
+    /// A list whose lines each stand under the one before them where `under` says so: the Jobs, and what each holds.
+    pub fn with_under(mut self, under: Vec<bool>) -> Self {
+        self.under = under;
+        self
     }
 
     fn on_key(&mut self, event: &KeyDownEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -252,7 +266,10 @@ impl Render for Confirm {
                     .flex()
                     .flex_col()
                     .gap(look.length(token::SPACE_1))
-                    .children(self.list.iter().map(|row| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(row.clone()))),
+                    .children(self.list.iter().enumerate().map(|(at, row)| {
+                        let under = self.under.get(at).copied().unwrap_or(false);
+                        div().when(under, |line| line.pl(look.length(token::SPACE_4))).text_size(look.length(token::TEXT_XS)).text_color(look.color(if !self.under.is_empty() && !under { token::FG_DEFAULT } else { token::FG_MUTED })).child(row.clone())
+                    })),
                 Role::List,
                 self.list_name.clone(),
             )
@@ -389,6 +406,21 @@ impl JobView {
         });
         self.post(path, body, window, cx, done);
         cx.notify();
+    }
+
+    /// Stop one subagent or command of the Job's `running` (`POST /sessions/stop_running`). The turn goes on; Fleet's refusal is
+    /// said where the turn's Stop says its own.
+    pub(super) fn stop_running(&mut self, work: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let body = ipc::encode(&ipc::StopRunning { session_id: Self::session_id(&id), id: work });
+        self.head.said.remove(&id);
+        let done: Done = Box::new(move |this, answer, _, cx| {
+            if let Err(why) = answer {
+                this.head.said.insert(id, why.into());
+            }
+            cx.notify();
+        });
+        self.post(STOP_RUNNING.into(), body, window, cx, done);
     }
 
     /// Let go of an overlay field after Fleet's record has had time to arrive. On mock data nothing
@@ -728,10 +760,7 @@ impl JobView {
         if self.off_here(id, cx).is_some() {
             return;
         }
-        let in_flight: Vec<String> = self
-            .record(id, cx)
-            .map(|job| job.in_flight.iter().map(|one| if one.state.is_empty() { one.label.clone() } else { format!("{}: {}", one.label, one.state) }).collect())
-            .unwrap_or_default();
+        let in_flight: Vec<String> = self.record(id, cx).map(in_flight_of).unwrap_or_default();
         let job = id.clone();
         if in_flight.is_empty() {
             self.end(&job, window, cx);
@@ -989,13 +1018,15 @@ impl JobView {
     }
 
     /// The Jobs this one came from, above its thread: the conversation it was forked from, folded,
-    /// and Started by (1.6), whose press opens that Job.
+    /// and Started by (1.6), whose press opens that Job; the line is left out where the `Started by` card draws.
     pub(super) fn render_origin(&self, id: &SharedString, window: &mut Window, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
         let job = self.record(id, cx)?;
         let from = |kind: &str| job.attachments.iter().find(|one| one.kind == kind).map(|one| one.target.clone());
         let fork = self.render_forked_from(id, window, cx);
-        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
+        // The `Started by` card under the thread's header says it where it draws (`job_map_draw.rs`).
+        let drawn = self.started_by_card_draws(id, cx);
+        let lines: Vec<(&'static str, String)> = [("started_by", "Started by")].into_iter().filter(|_| !drawn).filter_map(|(kind, words)| from(kind).map(|target| (words, target))).collect();
         if lines.is_empty() && fork.is_none() {
             return None;
         }
@@ -1126,7 +1157,7 @@ impl JobView {
         }
         let ask = format!("/sessions/thread?session_id={}&upto={}", super::wire::encoded(origin), super::wire::encoded(at));
         let origin = origin.to_string();
-        let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
+        let done: Done = Box::new(move |this, answer, _, cx| {
             match answer.ok().and_then(|body| ipc::decode::<ipc::JobThread>("JobThread", &body).ok()) {
                 Some(cut) => {
                     this.forks_read.insert(key, cut.items);
@@ -1650,6 +1681,9 @@ impl JobView {
         self.head.tab.contains_focused(window, cx)
     }
 }
+
+/// The route a row's Stop in the background section posts to.
+pub(super) const STOP_RUNNING: &str = "/sessions/stop_running";
 
 /// The route a head act posts to, where it has one of its own, for `crate::pairing` to say whether it crosses.
 fn route_of(act: &str) -> Option<&'static str> {

@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
@@ -14,18 +13,9 @@ const DAY: i64 = 86_400_000;
 /// How long the window must have been out of front for coming to it to be a return: a quarter of an hour.
 const AWAY: i64 = 15 * 60 * 1000;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `operator_in_front`: Bridge's window came to the front. **Answers at once**, `false`: no top line is rewritten.
-    pub(crate) async fn operator_in_front_now(self: &Arc<Self>) -> bool {
+    pub async fn operator_in_front_now(self: &Arc<Self>) -> bool {
         if !self.operator_on() {
             return false;
         }

@@ -3,13 +3,12 @@
 //! carrying its own choices. His pick on one is held on the host until every question has one, and then the call is
 //! answered with them all, in the order asked. `docs/concepts/session/waiting-on-the-person.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{CallInFlight, QuestionAnswer, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 
 use crate::daemon::Fleet;
 
 /// The item id of question `at` of the card `call`: the first keeps `ask:<call>`, and each after it is `#<at>`.
-pub(crate) fn ask_item_id(call: &str, at: usize) -> String {
+pub fn ask_item_id(call: &str, at: usize) -> String {
     match at {
         0 => format!("ask:{call}"),
         at => format!("ask:{call}#{at}"),
@@ -17,7 +16,7 @@ pub(crate) fn ask_item_id(call: &str, at: usize) -> String {
 }
 
 /// Which question of its card an `ask:` item is, read back off its id.
-pub(crate) fn ask_item_at(id: &str) -> usize {
+pub fn ask_item_at(id: &str) -> usize {
     id.rsplit_once('#').and_then(|(_, at)| at.parse().ok()).unwrap_or(0)
 }
 
@@ -98,16 +97,7 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
     }]
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's open card, and his picks so far on it. Picks held for a card since answered are none.
     pub(super) fn card_and_picks(&self, id: &str) -> (Option<CallInFlight>, Vec<QuestionAnswer>) {
         let host = self.hosts().of(id);

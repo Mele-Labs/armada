@@ -4,7 +4,7 @@ A list file is one where every line stands alone and a change is a line added:
 an operation table, an icon registry, a module list. Two branches that each add
 a line to one conflict on the last line, however unrelated the lines are. On
 14 Sep to 3 Oct that was `classic-final:packages/components/src/index.ts` 35 times,
-the operation table 21 and `crates/fleet/src/tests/mod.rs` 11 (#1059).
+the operation table 21 and the list of fleet's test modules 11 (#1059).
 
 **A list is a directory with one file an entry.** Two branches adding two
 entries touch two files, and nothing merges. This replaces the `merge=union`
@@ -21,7 +21,7 @@ conflict where git's union merge would not have.
 | `packages/icons/icons/` | `<glyph>.toml` holding `[icons.<glyph>]` and every `[[icons.<glyph>.usage]]` of it. `_header.toml` says what the fields are | the icon and action rules in `xtask` |
 | `packages/icons/conventions/` | `<rule>.toml` holding `[conventions.<rule>]` | the same |
 | `classic-final:apps/desktop/src/renderer/src/mock/scenarios/` | A file exporting one `Scenario`; `scenario.ts` reads the directory with `import.meta.glob` | `scenario.ts` |
-| `crates/fleet/src/tests/` | A `<module>.rs`; `crates/fleet/build.rs` writes `mods.inc`, which git ignores, and `mod.rs` includes it | `crates/fleet/build.rs` |
+| `crates/fleet/tests/<program>/` | A `<module>.rs`; `crates/fleet/build.rs` writes each program's `mods.inc`, which git ignores, and its `main.rs` includes it | `crates/fleet/build.rs` |
 
 **The key is the file's name.** `cargo xtask verify-foundations` (*every list
 entry is one file named for its key*) fails a file that holds two tables or a
@@ -47,8 +47,8 @@ Add the file. Nothing else lists it.
   were in `scenario.ts` carry `s010`–`s170` ahead of their names so they list
   exactly as before, and the test pins them; a new row is named for what it is
   and sorts by that name among them.
-- **A fleet test module:** a `.rs` file in `crates/fleet/src/tests/`. A module
-  `mod.rs` declares itself, for the few that are `pub(crate)`, is left to it.
+- **A fleet test module:** a `.rs` file in one of `crates/fleet/tests/<program>/`. A module
+  its `main.rs` declares itself is left to it.
 
 ## Not a directory, and why
 

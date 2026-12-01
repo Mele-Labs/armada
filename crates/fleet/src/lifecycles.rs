@@ -13,6 +13,7 @@
 //! where the issue ledger already reads it, a watch where its reading is kept, and Fleet's events
 //! from the tap that already hears every Job's row change.
 
+internal! {
 pub(crate) mod acting;
 pub mod copying;
 pub mod ending;
@@ -32,8 +33,9 @@ pub(crate) mod taking_on;
 pub(crate) mod waking;
 pub mod wire;
 pub mod writing;
+}
 
-use adapter_traits::{AgentHarness, Delivery, TicketState, Vcs, WorkProduct};
+use adapter_traits::TicketState;
 use core_model::{Lifecycle, ManifestId, Ulid};
 use store::Store;
 
@@ -42,16 +44,7 @@ use crate::daemon::Fleet;
 pub use following::keep_the_rules;
 pub use keeping::keep_the_lifecycles;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The lifecycles that apply to a Job in the repository `manifest_id`: the four Armada carries and
     /// the pieces scoped to it (`lifecycles_applying_to`).
     ///
@@ -68,12 +61,12 @@ where
     /// its tracker declares**, and as carried where it declares none, the repository is not served
     /// or there is no repository. A lifecycle a Project or a repository writes replaces the ticket
     /// outright, so the tracker's words are the starting point and never laid over a person's.
-    pub(crate) fn built_in_lifecycles(&self, manifest_id: Option<&str>) -> Vec<Lifecycle> {
+    pub fn built_in_lifecycles(&self, manifest_id: Option<&str>) -> Vec<Lifecycle> {
         self.built_in_lifecycles_in(manifest_id, None)
     }
 
     /// `built_in_lifecycles` for a Job in `project`, **the project's tracker's words where it names one**.
-    pub(crate) fn built_in_lifecycles_in(&self, manifest_id: Option<&str>, project: Option<&str>) -> Vec<Lifecycle> {
+    pub fn built_in_lifecycles_in(&self, manifest_id: Option<&str>, project: Option<&str>) -> Vec<Lifecycle> {
         let Some(served) = manifest_id.and_then(|id| self.repositories().serving(id)) else {
             return Lifecycle::built_in();
         };
@@ -83,7 +76,7 @@ where
     }
 
     /// `built_in_lifecycles` for the repository `session` is in, and the project it was started for.
-    pub(crate) fn built_in_lifecycles_of_job(&self, store: &Store, session: &str) -> Vec<Lifecycle> {
+    pub fn built_in_lifecycles_of_job(&self, store: &Store, session: &str) -> Vec<Lifecycle> {
         let manifest = store.session(session).ok().flatten().and_then(|one| one.manifest_id);
         self.built_in_lifecycles_in(manifest.as_deref(), crate::job_tracking::job_project(store, session).as_deref())
     }
@@ -100,7 +93,7 @@ fn ticket_state_id(state: TicketState) -> &'static str {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn ticket_state_ids() -> [&'static str; 4] {
+#[cfg(any(test, feature = "test-support"))]
+pub fn ticket_state_ids() -> [&'static str; 4] {
     TicketState::ALL.map(ticket_state_id)
 }

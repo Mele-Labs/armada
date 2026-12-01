@@ -10,7 +10,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PullReviewLists, PullReviewRow, WhoCell, WhoFeature, WhoPerson, WhoPull, WhosOnWhat};
 use store::{feature_state, KeptFeature, KeptOpenPull, Store};
@@ -20,7 +19,7 @@ use crate::daemon::Fleet;
 use crate::my_pulls::Mine;
 
 /// The most files kept of a pull request. A pull request that changes more is kept with `files_capped`.
-pub(crate) const MOST_FILES: usize = 100;
+pub const MOST_FILES: usize = 100;
 /// The most pull requests a feature's brief names as open elsewhere.
 const MOST_ELSEWHERE: usize = 5;
 /// The owner's login in a cell where nobody is known to be signed in to the forge.
@@ -73,16 +72,7 @@ struct Cell {
     jobs: Vec<ipc::SessionId>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The owner's logins: who he is signed in to the forge as for the first repository served. None known is an empty
     /// [`Mine`], and `elsewhere_of` then says nothing.
     pub(super) async fn owner_logins(&self) -> Mine {
@@ -96,7 +86,7 @@ where
     /// title and draft mark of one whose head is kept are refreshed from the row at no cost. The ones the lists no
     /// longer name are dropped, but only from a read in which every list answered, since a list that did not leaves
     /// pull requests unnamed that are still open. A read the forge limited changes nothing.
-    pub(crate) async fn open_pulls_filed(&self, project: Option<&str>, lists: &PullReviewLists) {
+    pub async fn open_pulls_filed(&self, project: Option<&str>, lists: &PullReviewLists) {
         if lists.rate_limited.is_some() {
             return;
         }
@@ -137,7 +127,7 @@ where
                     let Ok(served) = self.served_named(Some(&row.manifest_id)) else { continue };
                     let ask = number.to_string();
                     // The forge was silent or limited: stop, and the heads not read are read at the next refresh.
-                    let Some(files) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_patches(root, &ask)).await else {
+                    let Some(files) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_patches(root, &ask)).await else {
                         break;
                     };
                     let mut paths: Vec<String> = files.into_iter().map(|file| file.path).collect();

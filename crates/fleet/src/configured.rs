@@ -5,25 +5,15 @@
 //! refused rather than resolved against whichever Manifest answered first —
 //! `Queries::resolve_job`'s rule, for the other id a caller can name.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestConfig, ManifestId};
 
 use crate::daemon::Fleet;
 use crate::wire::manifest_summary;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_manifest` — what this repository's `armada.yml` declares.
-    pub(crate) fn manifest_config(&self, named: ManifestId) -> Result<ManifestConfig, Refusal> {
+    pub fn manifest_config(&self, named: ManifestId) -> Result<ManifestConfig, Refusal> {
         let served = self.served_named(Some(&named))?;
         let held = served.manifest();
         Ok(ManifestConfig {

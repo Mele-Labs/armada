@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     SessionCheckAct, SessionCheckAnswer, SessionCheckCall,
@@ -38,21 +37,28 @@ const LOOKED_EVERY: std::time::Duration = std::time::Duration::from_millis(25);
 /// A call that cannot be a run's start or end.
 const UNNAMED: &str = "fleet.session_check_unnamed";
 
-/// Reds in a row of one Check that tell the Job. 80 streaks reached five from 7 to 21 Nov 2026, at a
-/// median compile of 90 s a run.
-const RED_STREAK: usize = 5;
 /// Failing tests a red streak's word names before it counts the rest.
 const NAMED_TESTS: usize = 3;
 
-/// Whether a Check's runs, newest first, show the run that makes five reds in a row: the newest
-/// five red and the one before them not, so the sixth red and later say nothing.
-fn fifth_red(states: &[&str]) -> bool {
+/// Whether a Check's runs, newest first, show the run that makes `streak` reds in a row: the newest
+/// `streak` red and the one before them not, so the next red and later say nothing. `limits.redStreak`
+/// says how many tell the Job.
+fn nth_red(states: &[&str], streak: usize) -> bool {
     let red = |state: &&str| *state == SessionCheckState::Failed.as_wire() || *state == SessionCheckState::TimedOut.as_wire();
-    states.len() >= RED_STREAK && states[..RED_STREAK].iter().all(red) && !states.get(RED_STREAK).is_some_and(red)
+    states.len() >= streak && states[..streak].iter().all(red) && !states.get(streak).is_some_and(red)
+}
+
+/// The number of runs as the word a Job reads, up to twenty, which is as many as `limits.redStreak` allows.
+fn runs_in_words(runs: usize) -> String {
+    const WORDS: [&str; 21] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+        "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    ];
+    WORDS.get(runs).map_or_else(|| runs.to_string(), |word| (*word).to_string())
 }
 
 /// The word a red streak tells, naming the tests that kept failing, else where the log blames.
-pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>) -> String {
+pub fn red_streak_said(name: &str, tests: &[String], at: Option<&str>, streak: usize) -> String {
     let mut named: Vec<String> = tests.iter().take(NAMED_TESTS).map(|test| format!("`{test}`")).collect();
     match tests.len() - named.len() {
         0 => {}
@@ -65,8 +71,9 @@ pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>) ->
         Some((last, before)) => format!(", failing {} and {last}", before.join(", ")),
     };
     format!(
-        "`{name}` ended red five runs in a row{failing}. Each run is a full compile. \
-         Read the failure and change the code before you run it again."
+        "`{name}` ended red {runs} runs in a row{failing}. Each run is a full compile. \
+         Read the failure and change the code before you run it again.",
+        runs = runs_in_words(streak)
     )
 }
 
@@ -94,22 +101,13 @@ fn tail(log: &str) -> &str {
     &log[from..]
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn session_check_refusal(&self, code: &'static str, why: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why.to_string(), self.run_id()))
     }
 
     /// `report_session_check`.
-    pub(crate) async fn session_check_reported(
+    pub async fn session_check_reported(
         self: &Arc<Self>,
         call: SessionCheckCall,
     ) -> Result<SessionCheckAnswer, Refusal> {
@@ -235,19 +233,20 @@ where
         })
     }
 
-    /// The Job is told once when this run makes five reds in a row of one Check, so its agent reads
+    /// The Job is told once when this run makes `limits.redStreak` reds in a row of one Check, so its agent reads
     /// the failure rather than paying another full compile to see it again. Fleet only tells: the
     /// next run starts as any does. A read the store cannot answer tells nothing.
     async fn red_streak_told(self: &Arc<Self>, kept: &store::KeptSessionCheck, run: i64, log: &str, at: Option<&str>) {
-        let Ok(runs) = self.store().lock().await.session_checks_up_to(&kept.session_id, &kept.name, run, RED_STREAK as u32 + 1)
+        let streak = usize::try_from(self.machine_settings().now().get(config::settings::RED_STREAK)).unwrap_or(0);
+        let Ok(runs) = self.store().lock().await.session_checks_up_to(&kept.session_id, &kept.name, run, streak as u32 + 1)
         else {
             return;
         };
         let states: Vec<&str> = runs.iter().map(|run| run.state.as_str()).collect();
-        if !fifth_red(&states) {
+        if !nth_red(&states, streak) {
             return;
         }
-        let text = red_streak_said(&kept.name, &checks_runner::failing_tests_in(log), at);
+        let text = red_streak_said(&kept.name, &checks_runner::failing_tests_in(log), at, streak);
         let _ = self.told_by_fleet(&kept.session_id, &text, ipc::Notice::RedStreak).await;
     }
 
@@ -304,7 +303,7 @@ where
     }
 
     /// A Session ended: the runs still out will never be ended by their CLI, so they end failed.
-    pub(crate) async fn session_checks_ended(&self, session: &str) {
+    pub async fn session_checks_ended(&self, session: &str) {
         self.session_checks_failed(session, "the Job ended", "stopped").await;
     }
 
@@ -312,7 +311,7 @@ where
     /// it, before its slot is parked**, so none runs on under the next holder. Waits for each to say
     /// it ended; one whose `armada check` does not (it died with the agent, or does not answer)
     /// ends failed here instead.
-    pub(crate) async fn session_checks_stopped(&self, session: &str) {
+    pub async fn session_checks_stopped(&self, session: &str) {
         let Ok(running) = self.store().lock().await.running_session_checks(session) else {
             return;
         };
@@ -358,7 +357,7 @@ where
     }
 
     /// `get_session_check_output`: one run's log, as the Job's Check output read answers it.
-    pub(crate) async fn session_check_output(&self, run: u64) -> Result<ipc::CheckOutput, Refusal> {
+    pub async fn session_check_output(&self, run: u64) -> Result<ipc::CheckOutput, Refusal> {
         let no_such = || self.session_check_refusal(NO_SUCH_RUN, "no Job ran a Check under that id");
         let run = i64::try_from(run).map_err(|_| no_such())?;
         let store = self.store().lock().await;
@@ -383,7 +382,7 @@ where
     }
 
     /// `observe_session_check`: a run's log, live while it is out and whole once it is over.
-    pub(crate) async fn session_check_observed(&self, run: u64) -> Result<api::SessionCheckLive, Refusal> {
+    pub async fn session_check_observed(&self, run: u64) -> Result<api::SessionCheckLive, Refusal> {
         let no_such = || self.session_check_refusal(NO_SUCH_RUN, "no Job ran a Check under that id");
         let id = i64::try_from(run).map_err(|_| no_such())?;
         let store = self.store().lock().await;
@@ -401,7 +400,7 @@ where
 
     /// `stop_session_check` and `force_stop_session_check`: held for the run's own `armada check`,
     /// which asks on its next `chunk`. `by` is who asked, kept so the run's end says so.
-    pub(crate) async fn session_check_stopped(
+    pub async fn session_check_stopped(
         &self,
         run: u64,
         force: bool,

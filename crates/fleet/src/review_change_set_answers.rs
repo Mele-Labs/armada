@@ -10,13 +10,13 @@ use serde::Deserialize;
 use crate::review_runs::{cut_to_limit, file_in, nothing, place_holds, said, sentences_in};
 
 /// Sets an answer may make. A change cut finer than this is a list of hunks, not a reading of it.
-pub(crate) const SETS_AT_MOST: usize = 12;
+pub const SETS_AT_MOST: usize = 12;
 const FINDINGS_AT_MOST: usize = 50;
-pub(crate) const ITEMS_AT_MOST: usize = 30;
+pub const ITEMS_AT_MOST: usize = 30;
 
 /// Every hunk of a unified diff, in the diff's order. A hunk's lines are counted off its header,
 /// so a removed line that reads `--- ` is not taken for the next file.
-pub(crate) fn hunks_of(patch: &str) -> Vec<HunkRef> {
+pub fn hunks_of(patch: &str) -> Vec<HunkRef> {
     let (mut hunks, mut path) = (Vec::new(), String::new());
     let (mut old_left, mut new_left) = (0u64, 0u64);
     for line in patch.lines() {
@@ -124,7 +124,7 @@ fn one_sentence(what: &str, text: &str) -> Result<(), String> {
 }
 
 /// The sets, with Fleet's ids and areas, and a last set for any hunk the answer put in none.
-pub(crate) fn sets_of(json: &str, hunks: &[HunkRef]) -> Result<Vec<ChangeSet>, String> {
+pub fn sets_of(json: &str, hunks: &[HunkRef]) -> Result<Vec<ChangeSet>, String> {
     let out: SetsOut = said(json)?;
     if out.sets.len() > SETS_AT_MOST {
         return Err(format!("it has {} sets, and at most {SETS_AT_MOST} are kept", out.sets.len()));
@@ -178,7 +178,7 @@ pub(crate) fn sets_of(json: &str, hunks: &[HunkRef]) -> Result<Vec<ChangeSet>, S
 }
 
 /// The findings, blockers first, each in a set it was told and placed on a changed file.
-pub(crate) fn overview_of(json: &str, sets: &[String], changed: &[String]) -> Result<Vec<OverviewFinding>, String> {
+pub fn overview_of(json: &str, sets: &[String], changed: &[String]) -> Result<Vec<OverviewFinding>, String> {
     let mut out: OverviewOut = said(json)?;
     if out.findings.len() > FINDINGS_AT_MOST {
         return Err(format!("it has {} findings, and at most {FINDINGS_AT_MOST} are kept", out.findings.len()));
@@ -198,7 +198,7 @@ pub(crate) fn overview_of(json: &str, sets: &[String], changed: &[String]) -> Re
 }
 
 /// A first read: each practice found, its doc in the checkout, and the set checked against it.
-pub(crate) fn found(json: &str, checkout: &Path) -> Result<Vec<PracticeCheck>, String> {
+pub fn found(json: &str, checkout: &Path) -> Result<Vec<PracticeCheck>, String> {
     let out: FoundOut = said(json)?;
     if out.items.len() > ITEMS_AT_MOST {
         return Err(format!("it has {} practices, and at most {ITEMS_AT_MOST} are kept", out.items.len()));
@@ -215,7 +215,7 @@ pub(crate) fn found(json: &str, checkout: &Path) -> Result<Vec<PracticeCheck>, S
 }
 
 /// A check against kept practices: every item once, in the catalogue's order.
-pub(crate) fn checked(json: &str, items: &[PracticeItem]) -> Result<Vec<PracticeCheck>, String> {
+pub fn checked(json: &str, items: &[PracticeItem]) -> Result<Vec<PracticeCheck>, String> {
     let out: CheckedOut = said(json)?;
     let mut checks: Vec<Option<PracticeCheck>> = vec![None; items.len()];
     for check in out.checks {
@@ -238,7 +238,7 @@ pub(crate) fn checked(json: &str, items: &[PracticeItem]) -> Result<Vec<Practice
 }
 
 /// One plain paragraph: no blank line, and no heading or list to start it.
-pub(crate) fn paragraph_holds(body: &str) -> Result<(), String> {
+pub fn paragraph_holds(body: &str) -> Result<(), String> {
     let body = body.trim();
     nothing("the answer", body)?;
     if body.lines().any(|line| line.trim().is_empty()) {

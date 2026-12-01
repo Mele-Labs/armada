@@ -13,6 +13,7 @@
 //! events are never handed to it, and nothing a Job does waits on it. An end and a merge are heard once
 //! (`hearing`) and go to the feed.
 
+internal! {
 mod arriving;
 mod briefing;
 mod cards;
@@ -42,29 +43,30 @@ mod sources;
 mod sourcing;
 mod telling;
 mod turning;
-pub(crate) use turning::utc_millis;
-#[cfg(test)]
-pub(crate) use cards::CHAT_MODE;
-#[cfg(test)]
-pub(crate) use fleet_cards::FLEET_CARD;
+}
+pub use turning::utc_millis;
+#[cfg(any(test, feature = "test-support"))]
+pub use cards::CHAT_MODE;
+#[cfg(any(test, feature = "test-support"))]
+pub use fleet_cards::FLEET_CARD;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use core_model::{Actor, Timestamp};
 
 pub use arriving::{Arrival, Arrived, InLine, LiveJob, Source};
-pub(crate) use elsewhere::plan_overlap;
-#[cfg(test)]
-pub(crate) use erroring::fingerprint;
+pub use elsewhere::plan_overlap;
+#[cfg(any(test, feature = "test-support"))]
+pub use erroring::fingerprint;
 pub use hearing::keep_the_ends_told;
 pub use orders::{Order, Orders};
 pub use placing::{Outcome, Place};
 pub use raising::keep_the_raises;
 pub use session::keep_the_operator_up;
-pub(crate) use settings::operator_tag_in;
-pub(crate) use seat::Seat;
+pub use settings::operator_tag_in;
+pub use seat::Seat;
 pub use sources::{BridgeError, NewIssue, Note, Report};
-pub(crate) use sourcing::Sources;
+pub use sourcing::Sources;
 
 /// One row of the Log.
 #[derive(Clone, Debug, PartialEq, Eq)]

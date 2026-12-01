@@ -6,7 +6,6 @@ use std::cmp::Reverse;
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Timestamp;
 use ipc::{BusyFeature, GlossaryTerm, LookedFeature, LookedTag, MapRoom, ProjectOverview, ReadmeSentence, SinceYouLooked};
@@ -121,7 +120,7 @@ fn is_furniture(line: &str) -> bool {
 }
 
 /// The first sentence of the first paragraph of prose in a README, with its markup taken off. `None` where there is none.
-pub(crate) fn first_sentence(text: &str) -> Option<String> {
+pub fn first_sentence(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     let (mut fenced, mut front) = (false, false);
     let mut paragraph: Vec<&str> = Vec::new();
@@ -277,16 +276,7 @@ fn looked_since(loaded: &Loaded, merges: &BTreeMap<String, Vec<Merge>>, since_ms
     listed
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The library of the project a call is about, and its merges. A Job in several projects reads the first that has a library.
     pub(super) async fn project_library(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<(Loaded, BTreeMap<String, Vec<Merge>>), Refusal> {
         self.feature_writes_filed().await;

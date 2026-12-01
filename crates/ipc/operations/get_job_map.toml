@@ -1,0 +1,20 @@
+[operations.get_job_map]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "The Jobs below one Job as one card draws them: running, queued behind another Job, planned and not yet handed to a Job, and done, with what each waits on"
+notes = """
+`GET /sessions/job_map?session_id=`. `JobMap` `{ session_id, places, nodes, edges }`. 404 `fleet.no_such_session` where Fleet hosts no such Job. A Job that started nothing and plans nothing answers empty `nodes` and `edges`, and a client draws no card. **The map is worked out on every read from the records of the tree below the Job**, so there is nothing for a client to hold stale: it reads again on `job_map.changed`, on a resync, and when it opens the Job.
+
+`nodes` list every Job below `session_id` in the order they were started (a child, then its own descendants, oldest first at each level, as `list_started_sessions` walks them), followed by the plan groups that wait for a Job. A `JobMapNode` is `{ id, session_id?, group?, parent, title, band, state, order?, track?, activity?, ask?, pull? }`. **`id` is the Job's id, or `plan:<starter>:<group>` for a plan group**, so it is unique in the map. `parent` is the Job that started it (the Job whose plan holds the group), and a client nests a grandchild in it.
+
+`band` is `now` (begun, not ended: running, or needing the person), `next` (started and not begun: on its start card, waiting on other Jobs or queued for a place; `order` numbers these from 1 in the order they were started, which is the order Fleet begins the queued ones in), `later` (a plan group with `own_job` set, in an approved plan, no Job started for it) or `done` (ended). `state` is `working`, `stuck`, `asking`, `paused`, `held`, `queued`, `planned`, `merged` or `ended`. **`places` is how many Jobs run at once under this Job**: the number the Job set with `change_places`, else its project's `jobs_at_once`, else Kit's, else `limits.startedJobsAtOnce`, 2 as it ships. Fleet holds a Job that may begin as `queued` while that many run, one with waits or none, and begins the queued in start order, so a client that draws a number of places draws what `places` says. Only a begun Job takes a place: one on its start card, waiting or paused takes none.
+
+`track` is `{ steps, current? }`: the labels of the Job's workflow, in order, and the index of the one it is on. `activity` is `{ text, since? }` for a running Job: the account a small model wrote of its turn (`since` is when it was written), else its latest tool call with no `since`; the same lines the Job view's Now panel reads. `ask` is `{ id, text }`: the first item of the Job's Needs you that is a question or a call for the person, with the `waiting_for` id that `answer_waiting` takes. A Job on its start card is `held`, not an ask. `pull` is `{ number, state }`: the Job's open pull request with the forge's checks (`running`, `passed`, `failed`), else the newest it merged (`merged`).
+
+`edges` are `{ from, to, condition, part?, met, held_on_you }`: from the Job waited on to the node that waits, for a wait still open. **A Job that waits on several has an edge for each wait.** `condition` is a `StartCondition` (`ends`, `pr_pushed`, `pr_lands`, `group_done` or `task_done`), `part` the title of the group or task it names, `met` whether it holds now, and `held_on_you` whether the Job waited on asks the person or sits on its start card, so a client draws the edge amber. An edge whose Job waited on is not below `session_id` is left out.
+
+A plan group is listed only while its Job is live and its plan is approved and not put away. A group handed to a Job is that Job's node and not a group, and so is one a Job the plan's owner started covers without being handed it: the group's title is the Job's title, or sits inside its title or the brief it waits on, ignoring case and punctuation. A Job that ended covers it too.
+
+`agent_access` is `No`: an agent reads its own children with `list_started_sessions`.
+"""

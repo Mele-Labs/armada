@@ -1,5 +1,7 @@
 # Does a Job that has never run hold the Job that started it?
 
+**Replaced 2026-11-30** by `2026-11-30-a-parent-is-held-and-told-by-every-job-below-it.md`: every Job below a parent that has not ended holds it.
+
 **Decided 2026-11-03.** On 30 Oct a live instance began holding its Job open,
 and a Job a Job started reads Running from its first row, whether or not it has
 run. So a finished Job stayed open for hours, holding its slot, for a child on

@@ -6,7 +6,6 @@
 //! write to the feature's files is linked, and one that came after, or in another Job, is not. A read is kept the first
 //! time and a repeat leaves it where it was, so reading again cannot move it before a write it followed.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::{Consulted, ConsultedKind};
 use store::{feature_link_kind, KeptFeatureLink, KeptJobRead, Store, WriteError};
 
@@ -31,19 +30,10 @@ pub(super) fn cut(text: &str, most: usize) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A read the mod heard: kept where it is a doc or a ticket, and nothing otherwise. **Kept for any Job**, since the
     /// project's library is read when a write links it.
-    pub(crate) fn feature_read_kept(&self, store: &mut Store, job: &str, tool: &str, target: &str, title: &str, gist: &str) -> Result<(), WriteError> {
+    pub fn feature_read_kept(&self, store: &mut Store, job: &str, tool: &str, target: &str, title: &str, gist: &str) -> Result<(), WriteError> {
         let Some(Consulted { kind, target }) = adapters::consulted(tool, target) else {
             return Ok(());
         };
@@ -59,7 +49,7 @@ where
 
     /// `job` wrote `paths` in `manifest`: what it has read so far is linked to each feature that owns one. **A read that
     /// came after is not here yet**, which is the whole of the order.
-    pub(crate) fn feature_reads_linked(&self, store: &mut Store, job: &str, manifest: &str, paths: &[String]) -> Result<(), WriteError> {
+    pub fn feature_reads_linked(&self, store: &mut Store, job: &str, manifest: &str, paths: &[String]) -> Result<(), WriteError> {
         if paths.is_empty() {
             return Ok(());
         }

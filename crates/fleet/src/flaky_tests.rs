@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Claimed, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Claimed, Holder, HolderKind};
 use api::HostedSessions;
 use config::settings as keys;
 use ipc::{CloseSession, ManifestId, SessionId, SessionVoice, StartSession};
@@ -37,12 +37,12 @@ use crate::repositories::Served;
 use crate::signing_in::this_machine;
 
 /// A Job fixing a failing test holds this row, its target the test.
-pub(crate) const TEST: &str = "test";
+pub const TEST: &str = "test";
 /// A Job waiting on a failing test holds this row, its target the test and its detail the pull
 /// request to queue again.
-pub(crate) const TEST_WAIT: &str = "test_wait";
+pub const TEST_WAIT: &str = "test_wait";
 /// A Job told its change reaches a failing test holds this row until it answers.
-pub(crate) const TEST_ASKED: &str = "test_asked";
+pub const TEST_ASKED: &str = "test_asked";
 
 const PULL: &str = "pull";
 
@@ -61,7 +61,7 @@ const FAILED_ELSEWHERE_FOR_MS: i64 = 24 * 60 * 60 * 1000;
 
 /// One wait on a failing test, as its ledger row holds it and the pass reads it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct TestWait {
+pub struct TestWait {
     pub pull: u64,
     /// The red commit, where it waits on main's own fix.
     pub red: Option<String>,
@@ -72,7 +72,7 @@ pub(crate) struct TestWait {
 }
 
 impl TestWait {
-    pub(crate) fn read(detail: &BTreeMap<String, String>) -> Option<TestWait> {
+    pub fn read(detail: &BTreeMap<String, String>) -> Option<TestWait> {
         let pull = detail.get(PULL)?.parse().ok()?;
         Some(TestWait { pull, red: detail.get(RED).cloned(), ..TestWait::default() })
     }
@@ -80,7 +80,7 @@ impl TestWait {
 
 /// A wait that ended in a pass: the Job, the test and the pull request to queue again.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct WaitEnded {
+pub struct WaitEnded {
     pub job: String,
     pub manifest_id: String,
     pub test: String,
@@ -89,7 +89,7 @@ pub(crate) struct WaitEnded {
 
 /// What Fleet made of one failing test.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Judged {
+pub enum Judged {
     /// Main fails it too, at this commit.
     OnRed(String),
     /// Another Job holds it.
@@ -112,12 +112,12 @@ fn leaf(test: &str) -> &str {
 }
 
 /// The title of the Job started to fix `test`.
-pub(crate) fn fix_title(test: &str) -> String {
+pub fn fix_title(test: &str) -> String {
     format!("Fix the flaky test {}", leaf(test))
 }
 
 /// What the Job whose pull request the queue threw out is told of one failing test.
-pub(crate) fn judged_words(number: u64, base: &str, test: &str, judged: &Judged) -> String {
+pub fn judged_words(number: u64, base: &str, test: &str, judged: &Judged) -> String {
     match judged {
         Judged::OnRed(commit) => format!(
             "{test} fails on {base} too, at {}. Main's own fix covers it, so fix nothing for it here. Fleet queues #{number} again once {base} is green.",
@@ -162,7 +162,7 @@ fn requeued_words(test: &str, number: u64, refused: Option<&str>) -> String {
 /// **A wait ends** when the Job won the test's claim (nobody holds it now), when no store applies
 /// and no Job on this Mac fixes it, or, for a wait on main, when main is green. A store that did
 /// not answer leaves the wait as it was. Answers the waits that ended.
-pub(crate) fn test_waits_kept(job: &JobRead, held: &mut JobHeld, since: &str) -> Vec<WaitEnded> {
+pub fn test_waits_kept(job: &JobRead, held: &mut JobHeld, since: &str) -> Vec<WaitEnded> {
     let mut ended = Vec::new();
     for (test, wait) in &job.test_waits {
         let wanted = Wanted::test(test);
@@ -194,19 +194,10 @@ pub(crate) fn test_waits_kept(job: &JobRead, held: &mut JobHeld, since: &str) ->
     ended
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The failing tests of a pull request the merge queue threw out, each judged for its owners:
     /// the words that go under the drop notice. Empty where the run named no test.
-    pub(crate) async fn ejection_judged(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], tests: &[String], log: &str) -> String {
+    pub async fn ejection_judged(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], tests: &[String], log: &str) -> String {
         if owners.is_empty() || tests.is_empty() {
             return String::new();
         }
@@ -245,7 +236,7 @@ where
     }
 
     /// `test` is a flake: claim it, start its fix Job and have `owners` wait on it.
-    pub(crate) async fn flake_claimed(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], test: &str, because: &str, log: &str) -> Judged {
+    pub async fn flake_claimed(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], test: &str, because: &str, log: &str) -> Judged {
         let judged = match self.test_held(served, test, owners).await {
             Some(by) => Judged::Held(by),
             None => self.fix_started(served, test, because, log).await,
@@ -283,7 +274,7 @@ where
             return false;
         }
         let named = number.to_string();
-        let Some(diff) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_diff(root, &named)).await else {
+        let Some(diff) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &named)).await else {
             return false;
         };
         if diff.files.is_empty() {
@@ -486,7 +477,7 @@ where
 
     /// What a pass needs of each test wait: whether main is still red, for a wait on main, and this
     /// Mac's own fixer, for a project with no store.
-    pub(crate) async fn test_waits_read(&self, job: &mut JobRead) {
+    pub async fn test_waits_read(&self, job: &mut JobRead) {
         if job.test_waits.is_empty() {
             return;
         }
@@ -503,7 +494,7 @@ where
 
     /// A fixer's tests end once its pull request merged and main read green after it: the row is
     /// settled, so the pass gives the claim back.
-    pub(crate) async fn fixes_ended(&self, jobs: &mut [JobRead]) {
+    pub async fn fixes_ended(&self, jobs: &mut [JobRead]) {
         for job in jobs.iter_mut().filter(|job| !job.tests.is_empty()) {
             let Some(merged_at) = job.merged_at.clone() else { continue };
             let green_since = self
@@ -525,7 +516,7 @@ where
 
     /// Each ended wait: its row settled, and its pull request queued again once no other wait holds
     /// it, with a word to the Job.
-    pub(crate) async fn test_waits_ended(self: &Arc<Self>, ended: Vec<WaitEnded>) {
+    pub async fn test_waits_ended(self: &Arc<Self>, ended: Vec<WaitEnded>) {
         for one in ended {
             self.ledger_row_settled(&one.job, TEST_WAIT, &one.manifest_id, &one.test).await;
             let still = self.store().lock().await.attachments_of(&store::Holder::session(&one.job)).unwrap_or_default().into_iter().any(|row| {
@@ -545,14 +536,14 @@ where
     }
 
     /// Whether `job` waits on a failing test for `number`, so nothing queues it before the fix merges.
-    pub(crate) async fn waits_on_a_fix(&self, job: &str, number: u64) -> bool {
+    pub async fn waits_on_a_fix(&self, job: &str, number: u64) -> bool {
         let rows = self.store().lock().await.attachments_of(&store::Holder::session(job)).unwrap_or_default();
         rows.iter().any(|row| row.kind == TEST_WAIT && row.state == AttachmentState::Standing && row.detail.get(PULL) == Some(&number.to_string()))
     }
 
     /// `call_test_flaky`: the Job Fleet asked about `test` says it is flaky. **Only then is the test
     /// claimed**, so a Job's own fix of a test its change broke is never blocked by a claim.
-    pub(crate) async fn test_called_flaky(self: &Arc<Self>, caller: Option<api::Caller>, call: ipc::CallTestFlaky) -> Result<ipc::TestCalledFlaky, api::Refusal> {
+    pub async fn test_called_flaky(self: &Arc<Self>, caller: Option<api::Caller>, call: ipc::CallTestFlaky) -> Result<ipc::TestCalledFlaky, api::Refusal> {
         let refuse = |why: &str| self.hosted_refusal(NOT_CALLABLE, why);
         let id = caller
             .as_ref()
@@ -581,7 +572,7 @@ where
     }
 
     /// The pull request a Job was asked about for `test`, where it was and has not answered.
-    pub(crate) async fn test_asked_of(&self, job: &str, test: &str) -> Option<(String, u64)> {
+    pub async fn test_asked_of(&self, job: &str, test: &str) -> Option<(String, u64)> {
         let rows = self.store().lock().await.attachments_of(&store::Holder::session(job)).ok()?;
         rows.into_iter()
             .find(|row| row.kind == TEST_ASKED && row.target == test && row.state == AttachmentState::Standing)

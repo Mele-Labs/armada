@@ -8,6 +8,7 @@ import type {
   AnswerReadyToTry,
   AnswerWaiting,
   JobArtifact,
+  ChangePlaces,
   ChangeWaiting,
   DismissWaiting,
   SessionRecord,
@@ -142,6 +143,10 @@ export function answer(
               }
             : {}),
         });
+      }
+      case "/api/sessions/job_map": {
+        const map = mac.maps?.[id];
+        return map === undefined ? said(404, "No Job has that id on this Mac.") : json(map);
       }
       case "/api/sessions/kept_styles": {
         const styles = mac.kept[url.searchParams.get("hash") ?? ""];
@@ -509,6 +514,23 @@ function act(mac: FixtureMac, path: string, sent: Record<string, unknown>): Answ
         text: message,
       });
       return answered();
+    }
+    case "/api/sessions/change_places": {
+      const { places } = sent as unknown as ChangePlaces;
+      if (!Number.isInteger(places) || places < 1 || places > 8)
+        return json(
+          {
+            code: "fleet.places_out_of_range",
+            message: "Jobs run from 1 to 8 at a time.",
+          },
+          400,
+        );
+      const map = mac.maps?.[id];
+      if (map !== undefined) map.places = places;
+      return json({
+        session_id: id,
+        places,
+      });
     }
     case "/api/sessions/change_waiting": {
       if (record.waits === undefined) return said(409, `job ${id} does not wait.`);

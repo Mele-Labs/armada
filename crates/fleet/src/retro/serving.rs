@@ -2,7 +2,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Retros};
 use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, Retro, RetroChange, RetroItem};
 use store::RetroLine;
@@ -13,19 +12,19 @@ use crate::daemon::Fleet;
 /// What names one item of a Session's retro: the Session, its retro's number
 /// and the item's place. A Session's id holds hyphens, so the number is
 /// marked `r`, which [`parsed_session`] reads back.
-pub(crate) fn session_lesson_id(session: &str, retro: i64, ordinal: usize) -> String {
+pub fn session_lesson_id(session: &str, retro: i64, ordinal: usize) -> String {
     format!("{session}-r{retro}-{ordinal}")
 }
 
 /// The Session, retro and place an id names, or `None` where it names none.
-pub(crate) fn parsed_session(id: &str) -> Option<(String, i64, u32)> {
+pub fn parsed_session(id: &str) -> Option<(String, i64, u32)> {
     let (rest, ordinal) = id.rsplit_once('-')?;
     let (session, retro) = rest.rsplit_once('-')?;
     let retro = retro.strip_prefix('r')?.parse().ok()?;
     (!session.is_empty()).then_some((session.to_string(), retro, ordinal.parse().ok()?))
 }
 
-pub(crate) fn item_named(id: String, line: RetroLine) -> RetroItem {
+pub fn item_named(id: String, line: RetroLine) -> RetroItem {
     RetroItem {
         id,
         who: line.whose.into(),
@@ -44,7 +43,7 @@ pub(crate) fn item_named(id: String, line: RetroLine) -> RetroItem {
 
 /// One row of the Lessons listing for a Session's item. Its `handle` is the
 /// Session's address.
-pub(crate) fn session_lesson_of(
+pub fn session_lesson_of(
     lesson: store::KeptSessionLesson,
     session: ipc::RetroSession,
 ) -> Lesson {
@@ -69,16 +68,7 @@ pub(crate) fn session_lesson_of(
     }
 }
 
-impl<H, V, W> Retros for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Retros for Fleet {
     /// Every written retro's items, newest first, narrowed to one repository's
     /// Sessions where one is named, to where each fix lands where that is, and to
     /// one state. **A Manifest Fleet does not serve is refused**, as every

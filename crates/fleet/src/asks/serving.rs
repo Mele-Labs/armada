@@ -3,23 +3,13 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Conversations as Surface, Refusal};
 use ipc::{AskingToRun, ManifestId, RunOrNot, TellSession, ThoughtTarget};
 
 use crate::asks::unplaced;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Surface for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Surface for Fleet {
     async fn ask_the_person(
         &self,
         _asking: AskingToRun,

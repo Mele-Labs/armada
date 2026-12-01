@@ -14,7 +14,6 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AttachmentReport, DraftHow, DraftSettled, ProposeDraft, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport, SessionRow,
@@ -35,12 +34,12 @@ const DRAFT_PULL_REQUEST_NOT_HELD: &str = "fleet.draft_pull_request_not_held";
 /// The ledger row linking an open draft to the pull request it describes. Its target is the draft's
 /// row id and its repository the pull request's; `detail` holds what `PullRequestDraft` serves, so
 /// a record is drawn without reading the thread. **Given back when the draft is settled.**
-pub(crate) const PR_DRAFT: &str = "pr_draft";
+pub const PR_DRAFT: &str = "pr_draft";
 /// On a `pr_draft` row: the pull request's number, the draft's text, the text it replaces and its revision.
-pub(crate) const PR_DRAFT_NUMBER: &str = "pull_request";
-pub(crate) const PR_DRAFT_TEXT: &str = "text";
-pub(crate) const PR_DRAFT_BEFORE: &str = "before";
-pub(crate) const PR_DRAFT_REVISION: &str = "revision";
+pub const PR_DRAFT_NUMBER: &str = "pull_request";
+pub const PR_DRAFT_TEXT: &str = "text";
+pub const PR_DRAFT_BEFORE: &str = "before";
+pub const PR_DRAFT_REVISION: &str = "revision";
 
 /// A description as it is compared with a draft's `before`: whitespace runs as one space, none at either end.
 fn normalised(text: &str) -> String {
@@ -94,7 +93,7 @@ fn link_of(session: &str, row: &str, pull: &KeptAttachment, held: &[KeptAttachme
 }
 
 /// A `pr_draft` row as the wire carries it. None where it names no pull request.
-pub(crate) fn pull_request_draft(one: &KeptAttachment) -> Option<ipc::PullRequestDraft> {
+pub fn pull_request_draft(one: &KeptAttachment) -> Option<ipc::PullRequestDraft> {
     let detail = |key: &str| one.detail.get(key);
     Some(ipc::PullRequestDraft {
         manifest_id: ipc::ManifestId::carried(&one.manifest_id),
@@ -107,15 +106,15 @@ pub(crate) fn pull_request_draft(one: &KeptAttachment) -> Option<ipc::PullReques
 }
 const DRAFT_WITHDRAW_UNNAMED: &str = "fleet.draft_withdraw_unnamed";
 const DRAFT_WITHDRAW_NOT_OPEN: &str = "fleet.draft_withdraw_not_open";
-pub(crate) const FIXED_NOT_A_DRAFT: &str = "fleet.fixed_not_a_draft";
+pub const FIXED_NOT_A_DRAFT: &str = "fleet.fixed_not_a_draft";
 
 /// The id a draft's waiting item goes by, from its row's. A draft's artifact is keyed by it before its title.
-pub(crate) const DRAFT_PREFIX: &str = "draft:";
+pub const DRAFT_PREFIX: &str = "draft:";
 /// On a draft's artifact: the newest row's id.
-pub(crate) const DRAFT_ROW: &str = "row";
+pub const DRAFT_ROW: &str = "row";
 
 /// The person's message for each way a draft is settled. `title` is the item's text.
-pub(crate) fn approved(title: &str, words: Option<&str>) -> String {
+pub fn approved(title: &str, words: Option<&str>) -> String {
     let mut body = format!("Approved: {title}\nApply it as written.");
     if let Some(words) = words {
         body.push('\n');
@@ -124,12 +123,12 @@ pub(crate) fn approved(title: &str, words: Option<&str>) -> String {
     body
 }
 
-pub(crate) fn fixed(title: &str, text: &str) -> String {
+pub fn fixed(title: &str, text: &str) -> String {
     format!("Approved with my fixes: {title}\nUse exactly this text, as written:\n\n{text}")
 }
 
 /// His Approve of a draft whose newest revision is his Edit: his words, with any he gave after them.
-pub(crate) fn approved_his(title: &str, text: &str, words: Option<&str>) -> String {
+pub fn approved_his(title: &str, text: &str, words: Option<&str>) -> String {
     let mut body = format!("Approved with his edit: {title}\nApply his text, exactly as written:\n\n{text}");
     if let Some(words) = words {
         body.push_str("\n\n");
@@ -138,17 +137,17 @@ pub(crate) fn approved_his(title: &str, text: &str, words: Option<&str>) -> Stri
     body
 }
 
-pub(crate) fn sent_back(title: &str, note: &str) -> String {
+pub fn sent_back(title: &str, note: &str) -> String {
     format!("Sent back: {title}\n{note}\nRewrite it and propose it again with propose_draft.")
 }
 
 /// His notes on a proposed workflow: it is proposed again with `propose_new_workflow`.
-pub(crate) fn workflow_sent_back(title: &str, note: &str) -> String {
+pub fn workflow_sent_back(title: &str, note: &str) -> String {
     format!("Sent back: {title}\n{note}\nRewrite it and propose it again with propose_new_workflow.")
 }
 
 /// The person's Dismiss on a draft. A blank reason adds no line.
-pub(crate) fn withdrawn(title: &str, reason: Option<&str>) -> String {
+pub fn withdrawn(title: &str, reason: Option<&str>) -> String {
     let mut body = format!("Withdrawn: {title}\nDo not propose it again.");
     if let Some(reason) = reason.map(str::trim).filter(|why| !why.is_empty()) {
         body.push('\n');
@@ -157,17 +156,8 @@ pub(crate) fn withdrawn(title: &str, reason: Option<&str>) -> String {
     body
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn draft_proposed(
+impl Fleet {
+    pub async fn draft_proposed(
         &self,
         caller: Option<api::Caller>,
         draft: ProposeDraft,
@@ -262,7 +252,7 @@ where
     /// `withdraw_draft`: the session takes back an open draft of its own. The row settles `withdrawn`
     /// with no words and the session is sent nothing, since it withdrew it. **Only an open draft on
     /// this job's thread**, placed by the connection as `propose_draft` places it.
-    pub(crate) async fn draft_withdrawn(
+    pub async fn draft_withdrawn(
         &self,
         caller: Option<api::Caller>,
         withdraw: WithdrawDraft,
@@ -298,7 +288,7 @@ where
 
     /// Keep how a draft was settled on its row, and publish the session so the item leaves the list.
     /// Called only once the person's message is sent, so a failed send leaves the draft standing.
-    pub(crate) async fn draft_settled(
+    pub async fn draft_settled(
         &self,
         session: &str,
         row_id: &str,
@@ -348,13 +338,13 @@ where
 
     /// A workflow a Job proposed waits on the owner as a draft that names its change. The item
     /// leaves the list when the change is no longer ready, whoever settled it.
-    pub(crate) async fn proposal_waits(&self, session: &str, change: i64, workflow: &str, definition: &str, before: Option<String>) {
+    pub async fn proposal_waits(&self, session: &str, change: i64, workflow: &str, definition: &str, before: Option<String>) {
         self.proposal_titled(session, change, format!("Workflow {workflow}"), definition, before).await;
     }
 
     /// A proposal that waits as a draft named `title`: a rule or a lifecycle is named for what it is, as a
     /// workflow is.
-    pub(crate) async fn proposal_titled(&self, session: &str, change: i64, title: String, definition: &str, before: Option<String>) {
+    pub async fn proposal_titled(&self, session: &str, change: i64, title: String, definition: &str, before: Option<String>) {
         self.row_put(
             session,
             SessionRow::Draft {
@@ -374,7 +364,7 @@ where
 
     /// His answer on a proposed workflow: the change saved where `how` approves it, put aside otherwise, then the Job told.
     /// Boxed here: built inline, its futures put `settle_answer`'s debug frame past a test thread's 2 MiB stack.
-    pub(crate) fn proposal_answered<'a>(
+    pub fn proposal_answered<'a>(
         self: Arc<Self>,
         session: &'a str,
         row: &'a str,
@@ -395,7 +385,7 @@ where
     }
 
     /// The change an open draft is the say on, where it is one.
-    pub(crate) async fn draft_change(&self, session: &str, row: &str) -> Option<i64> {
+    pub async fn draft_change(&self, session: &str, row: &str) -> Option<i64> {
         self.rows_of(session).await.ok()?.into_iter().find_map(|one| match one {
             SessionRow::Draft { id, change, .. } if id == row => change,
             _ => None,

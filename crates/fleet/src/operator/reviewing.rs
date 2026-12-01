@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, ManifestId, ReviewRunKind, StartReviewRun, WaitingItem, WaitingOption, WaitingSource};
 use store::KeptTurn;
 
@@ -31,16 +30,7 @@ pub(super) fn parts_of(id: &str) -> Option<(&str, u64)> {
     Some((manifest, number.parse().ok()?))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The tools the projects holding this repository name, each once, in the order named.
     fn review_tools_named(&self, manifest: &core_model::ManifestId) -> Vec<String> {
         let mut named: Vec<String> = Vec::new();
@@ -67,7 +57,7 @@ where
     /// What a look left open in `served`: every number is kept, and one not kept before is offered. **Nothing is
     /// offered while the Operator is off**, as a red main is not, and the numbers are kept all the same so the
     /// switch coming on does not ask of the whole list.
-    pub(crate) async fn review_offers_raised(&self, served: &Served, open: &[u64]) {
+    pub async fn review_offers_raised(&self, served: &Served, open: &[u64]) {
         let manifest = served.manifest().id().as_str().to_string();
         let fresh = match self.store().lock().await.review_unseen(&manifest, open, &self.now()) {
             Ok(fresh) => fresh,

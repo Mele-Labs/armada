@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{SlotLeased, WorktreeSpec};
 use ipc::{GateAnswer, ManifestId, SessionGate, SessionMode, SessionRow};
 use store::{AttachmentState, Holder, KeptAttachment, KeptHosting};
 
@@ -79,17 +79,8 @@ fn touch(gate: &SessionGate) -> Touch {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
+impl Fleet {
+    pub async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
         let id = gate.session_id.clone();
         let Ok((session, mut hosting)) = self.session_and_hosting(&id).await else {
             return GateAnswer::pass();
@@ -314,7 +305,7 @@ where
 
     /// Whether the workflow a Job follows declares `carries_no_code`. A Job on no workflow, or one
     /// the repository no longer holds, carries code as it always did.
-    pub(crate) fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
+    pub fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
         let Some(workflow) = workflow else { return false };
         served
             .workflows()
@@ -324,7 +315,7 @@ where
 
     /// [`Self::carries_no_code`] for the workflow `session` follows. A session Fleet does not host,
     /// or whose repository is not served, carries code.
-    pub(crate) async fn job_carries_no_code(&self, session: &str) -> bool {
+    pub async fn job_carries_no_code(&self, session: &str) -> bool {
         let hosting = self.store().lock().await.hosting(session).ok().flatten();
         let Some(hosting) = hosting else { return false };
         let Some(served) = self.repositories().serving(&hosting.manifest_id) else { return false };
@@ -376,7 +367,7 @@ where
     /// it. **A resumed session otherwise starts in the main checkout and is moved by whatever its
     /// first tool call is**, which cost it that call and a turn. A full pool, or a line of
     /// sessions already waiting, leaves the hosting as it was and the first write queues as before.
-    pub(crate) async fn leased_for_resume(
+    pub async fn leased_for_resume(
         &self,
         served: &Served,
         hosting: &KeptHosting,

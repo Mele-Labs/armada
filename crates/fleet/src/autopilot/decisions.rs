@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use api::HostedSessions;
 use ipc::{
     AnswerWaiting, ApprovePlan, AutopilotDecision, CallAnswer, CallInFlight, SessionRow, WaitingItem,
@@ -23,16 +23,12 @@ use tokio::task::JoinHandle;
 
 use super::bounds::State;
 use super::deciding::{decided, Deciding, NotDecided, Reading, EARLIER};
-use super::destructive::{destructive_text, GRACE};
+use super::destructive::destructive_text;
 use super::sorting::sorted;
 use super::wire::{decision_from_word, decision_word};
 use super::Asking;
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
-
-/// The most calls one repository makes in one pass. **A bound on money**: what is left is asked
-/// about at the next.
-const CALLS_PER_PASS: usize = 4;
 
 /// What one repository's pass carries.
 pub(super) struct Helping {
@@ -51,20 +47,11 @@ pub(super) struct Job {
 }
 
 /// Decide for every running Autopilot, every `tick`.
-pub fn keep_deciding<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_deciding(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: Arc<impl Fn(Adrift) + Send + Sync + 'static>,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -77,18 +64,9 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass over every running Autopilot. Answers how many decisions it answered.
-    pub(crate) async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
+    pub async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
         let every = self.store().lock().await.autopilots().map_err(Adrift::Writing)?;
         let mut answered = 0;
         for kept in every {
@@ -106,7 +84,7 @@ where
                 .await
                 .autopilot_decisions_of(&kept.manifest_id, EARLIER)
                 .map_err(Adrift::Writing)?;
-            let mut helping = Helping { kept, kinds, asking, earlier, calls: CALLS_PER_PASS };
+            let mut helping = Helping { kept, kinds, asking, earlier, calls: usize::try_from(self.machine_settings().now().get(keys::AUTOPILOT_CALLS_PER_PASS)).unwrap_or(0) };
             let jobs = self.jobs_in_scope(&helping.kept).await;
             answered += self.items_answered(&mut helping, &jobs).await;
             answered += self.pulls_landed(&mut helping, &jobs).await;
@@ -148,6 +126,7 @@ where
     }
 
     async fn items_answered(self: &Arc<Self>, helping: &mut Helping, jobs: &[Job]) -> usize {
+        let grace = self.machine_settings().now().get(keys::AUTOPILOT_GRACE_SECONDS);
         let mut answered = 0;
         for job in jobs {
             // Only a Job Fleet hosts can be answered: a terminal's own prompt is answered in the terminal.
@@ -163,7 +142,7 @@ where
                 let Some(kind) = sorted(item, card.as_ref()).filter(|kind| helping.kinds.contains(kind)) else {
                     continue;
                 };
-                if !waited_out(item, self.now().epoch_millis()) {
+                if !waited_out(item, self.now().epoch_millis(), grace) {
                     continue;
                 }
                 let Some(deciding) = self.deciding_of(&job.id, item, kind, card.as_ref()).await else {
@@ -184,7 +163,7 @@ where
         answered
     }
 
-    pub(crate) fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
+    pub fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
         if item.source != WaitingSource::Permission {
             return None;
         }
@@ -349,8 +328,8 @@ where
     }
 }
 
-/// Whether the item has waited out [`GRACE`], so an agent could carry on by itself first.
-fn waited_out(item: &WaitingItem, now: Option<i64>) -> bool {
+/// Whether the item has waited out `grace`, so an agent could carry on by itself first.
+fn waited_out(item: &WaitingItem, now: Option<i64>, grace: std::time::Duration) -> bool {
     let since = core_model::Timestamp::from_rfc3339(item.since.as_str()).epoch_millis();
-    now.zip(since).is_some_and(|(now, since)| now.saturating_sub(since) >= GRACE.as_millis() as i64)
+    now.zip(since).is_some_and(|(now, since)| now.saturating_sub(since) >= grace.as_millis() as i64)
 }

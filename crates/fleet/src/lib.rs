@@ -15,6 +15,24 @@
 //! every confinement property is a value a test reads rather than a process a
 //! test runs.
 
+// Fleet holds its adapters as trait objects, so this crate lays out its long-lived futures
+// itself, and `keep_hearing_pulls`' runs past the default depth of 128.
+#![recursion_limit = "256"]
+
+/// A module private to `fleet`, and public to its test programs under `test-support`.
+///
+/// The tests that drive a whole Fleet live in `tests/<subject>/`, each a program of its own that
+/// links this library, and reach what is private here through this. `docs/practices/rust.md`,
+/// *Testing*. A build without the feature keeps each module as it is declared, so nothing
+/// outside the crate may name one and the dead-code lint still reads it.
+macro_rules! internal {
+    ($($(#[$meta:meta])* $vis:vis mod $name:ident;)*) => {$(
+        $(#[$meta])* #[cfg(feature = "test-support")] pub mod $name;
+        $(#[$meta])* #[cfg(not(feature = "test-support"))] $vis mod $name;
+    )*};
+}
+
+internal! {
 pub mod adrift;
 /// The commands a person allowed, kept as a list they can read and take back.
 pub mod allowed;
@@ -78,6 +96,8 @@ mod rail_lifecycle;
 mod rail_keeping;
 /// What Fleet does when a Session's step moves.
 pub mod linked_following;
+/// The map of the Jobs a Job started, and `job_map.changed`.
+pub mod job_map;
 pub mod after_following;
 pub mod rail_following;
 /// Telling sessions the build Fleet and Bridge now run, once per build.
@@ -158,6 +178,10 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
+pub mod uat_rounds;
+/// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
+pub mod account_signing;
 pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.
@@ -467,7 +491,9 @@ mod studio_sketches;
 /// A repository's Studios, through the store and onto the stream. `#1285`.
 mod studios;
 mod subagents_resumed;
+}
 pub use worktrees_kept::keep_worktrees_warm;
+internal! {
 /// settings.json: the file, its watch's re-read, its save, and the move of the
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
@@ -511,14 +537,15 @@ mod piece_places;
 /// Saving and deleting one lifecycle, rule or autonomy default in Kit.
 mod piece_saving;
 pub mod workspaces;
+}
 
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
 pub use clock::{Clock, SystemClock};
-pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn};
+pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn, VersionControl};
 pub use project_store::JoinedStore;
 pub use detach::Detached;
 pub use drone::{environment, HostPaths};

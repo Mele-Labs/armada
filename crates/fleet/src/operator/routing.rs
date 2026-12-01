@@ -4,51 +4,50 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_talk::TalkToOperator;
 
 use super::turning::turn_number;
 use crate::daemon::Fleet;
 
 /// The most projects an asking card offers.
-pub(crate) const LIKELIEST: usize = 4;
+pub const LIKELIEST: usize = 4;
 
 /// A repository a project holds, as he names it and where its checkout is.
 #[derive(Clone, Debug)]
-pub(crate) struct RouteRepository {
-    pub(crate) name: String,
-    pub(crate) root: PathBuf,
+pub struct RouteRepository {
+    pub name: String,
+    pub root: PathBuf,
 }
 
 /// One project as the router reads it.
 #[derive(Clone, Debug)]
-pub(crate) struct RouteProject {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) repositories: Vec<RouteRepository>,
+pub struct RouteProject {
+    pub id: String,
+    pub name: String,
+    pub repositories: Vec<RouteRepository>,
     /// The slugs of its features.
-    pub(crate) features: Vec<String>,
+    pub features: Vec<String>,
     /// Its own switch is on, so its Operator may hear him.
-    pub(crate) on: bool,
+    pub on: bool,
     /// Its Operator's session runs now.
-    pub(crate) running: bool,
+    pub running: bool,
 }
 
 /// Everything the router goes by.
-pub(crate) struct RouteInput<'a> {
-    pub(crate) talk: &'a TalkToOperator,
+pub struct RouteInput<'a> {
+    pub talk: &'a TalkToOperator,
     /// The project of the card `about` names, where it names one Fleet holds.
-    pub(crate) card_project: Option<String>,
+    pub card_project: Option<String>,
     /// The project of the Job `looking_at` names.
-    pub(crate) looking_at_project: Option<String>,
-    pub(crate) projects: Vec<RouteProject>,
+    pub looking_at_project: Option<String>,
+    pub projects: Vec<RouteProject>,
     /// The project he last said something to.
-    pub(crate) last_talked: Option<String>,
+    pub last_talked: Option<String>,
 }
 
 /// Where his words go.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Routed {
+pub enum Routed {
     To(String),
     /// None is sure: the likeliest projects, most likely first.
     Unsure(Vec<String>),
@@ -103,7 +102,7 @@ fn only(of: &[usize], projects: &[RouteProject]) -> Option<String> {
 }
 
 /// Route `input`. `exists` says whether a path is a file or folder on this machine, so the router itself touches nothing.
-pub(crate) fn route(input: &RouteInput<'_>, exists: &dyn Fn(&Path) -> bool) -> Routed {
+pub fn route(input: &RouteInput<'_>, exists: &dyn Fn(&Path) -> bool) -> Routed {
     // 1. A card he talks about is its Operator's.
     if let Some(project) = input.card_project.clone() {
         return Routed::To(project);
@@ -149,16 +148,7 @@ pub(crate) fn route(input: &RouteInput<'_>, exists: &dyn Fn(&Path) -> bool) -> R
     Routed::Unsure(asked.into_iter().take(LIKELIEST).map(|at| input.projects[at].id.clone()).collect())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Each project of his own as the router reads it.
     async fn route_projects(&self) -> Vec<RouteProject> {
         let kept = self.store().lock().await.projects().map(|kept| kept.projects).unwrap_or_default();
@@ -189,7 +179,7 @@ where
 
     /// Whose Operator hears `talk`, by the seven signals. Where none is sure, **the one project whose Operator is wanted** takes
     /// it while none runs, else `Routed::Unsure` names the likeliest.
-    pub(crate) async fn talk_routed(&self, talk: &TalkToOperator) -> Routed {
+    pub async fn talk_routed(&self, talk: &TalkToOperator) -> Routed {
         let card_project = match talk.about.as_deref().and_then(turn_number) {
             Some(n) => {
                 let row = self.store().lock().await.operator_turn_item(n).ok().flatten().filter(|row| row.card.is_some());

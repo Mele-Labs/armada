@@ -149,6 +149,13 @@ impl JobView {
         let asks = self.job_asks(&job, None, cx);
         let first = asks.first()?.clone();
         let ask = self.ask_of(&first);
+        // A plan is answered by its own card, drawn here whole: its three answers settle this ask, and no bar or second set stands over it.
+        if first.kind == Kind::Plan {
+            let card = self.thread(&job, cx).and_then(|held| held.head.plan.clone());
+            if let Some(card) = card.filter(|card| record.plan.as_ref().is_some_and(|plan| plan.version == card.version)) {
+                return Some(self.plan_card_whole(ix, &card, Some(format!("{}: {}", ask.mark().1, first.name)), page, look, cx));
+            }
+        }
         // One he answered stands done on the bar while the asks put with or before it are still open.
         let since = asks.iter().map(|one| instant(&one.since)).min().unwrap_or(i64::MAX);
         // An answer to an ask still open, such as a note on the plan that still waits, finished nothing: the ask is the step now,
@@ -175,12 +182,18 @@ impl JobView {
             .px(look.length(token::SPACE_4))
             .pt(look.length(token::SPACE_4))
             .child(labelled(
+                // A plan's name is a small label in the waiting hue: the plan's own headline under it is the card's title.
                 div()
                     .id(SharedString::from(format!("first-question:{}", first.id)))
-                    .text_size(look.length(token::TEXT_LG))
-                    .line_height(look.length(token::LEADING_LG))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(token::FG_DEFAULT))
+                    .when(first.kind != Kind::Plan, |name| {
+                        name.text_size(look.length(token::TEXT_LG))
+                            .line_height(look.length(token::LEADING_LG))
+                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                            .text_color(look.color(token::FG_DEFAULT))
+                    })
+                    .when(first.kind == Kind::Plan, |name| {
+                        name.text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING))
+                    })
                     .child(SharedString::from(first.name.clone())),
                 Role::Heading,
                 first.name.clone(),
@@ -213,7 +226,7 @@ impl JobView {
                 let body = card.as_ref().zip(plan).map(|(card, plan)| {
                     let (reading, earlier) = plan_readings(record, plan.version);
                     let pinned = Pinned::on_card(ix, &card.id, reading, &earlier, plan);
-                    self.plan_body(ix, &card.id, plan, false, &pinned, page, look, cx)
+                    self.plan_body(ix, &card.id, plan, &pinned, page, look, cx)
                 });
                 let own = card.as_ref().map(|card| (ix, card.id.clone(), card.version));
                 padded(body.into_iter().chain([self.first_answers(&first, own, cx)]).collect())
@@ -482,9 +495,10 @@ mod tests {
         assert_eq!(extras.iter().filter(|extra| matches!(extra, crate::job_view::Extra::First(_))).count(), 1, "the first card does: {extras:?}");
         assert!(!drawn(cx, Role::Article, "Plan to approve"), "nothing else draws the plan as a card");
         assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the plan stands once, as the first card");
-        assert!(drawn(cx, Role::ListItem, "Now: Approve the plan"), "its bar names it now");
-        assert!(drawn(cx, Role::List, "What each group gives"), "the card shows the plan itself, as its own card did");
-        assert!(drawn(cx, Role::Button, "Read it"), "and Read it still opens it whole");
+        assert!(!drawn(cx, Role::ListItem, "Now: Approve the plan"), "no bar stands over the plan: its card is whole");
+        assert!(drawn(cx, Role::List, "Plan"), "the card shows the plan itself, as its own track");
+        assert!(drawn(cx, Role::Button, "Suggest") && drawn(cx, Role::Button, "Not yet"), "its answers are Approve, Suggest and Not yet");
+        assert!(!drawn(cx, Role::Button, "Read it") && !drawn(cx, Role::Button, "Ask for changes"), "and no Read it or Ask for changes: the card is already whole");
         // His note of 27 Nov: Approve on the plan did nothing.
         press(cx, Role::Button, "Approve");
         let after = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx));
@@ -531,6 +545,7 @@ mod tests {
                     part: None,
                     notes: Default::default(),
                     extras: Default::default(),
+                    by_job: None,
                     at: ipc::Instant::carried(&later.to_rfc3339()),
                 });
             })
@@ -538,7 +553,7 @@ mod tests {
         redraw(cx);
         let first = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).expect("the plan asks again");
         assert_eq!(first.kind, Kind::Plan, "Fleet's list wins over the answer held here");
-        assert!(drawn(cx, Role::ListItem, "Now: Approve the plan"), "the first card stands for it");
+        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the first card stands for it");
         assert!(!drawn(cx, Role::ListItem, "Done: Approve the plan"), "his changes finished nothing, so the plan is not also a step done");
         assert!(drawn(cx, Role::Button, "Approve"), "with its Approve");
     }

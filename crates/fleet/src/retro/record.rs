@@ -8,7 +8,7 @@ use core_model::Timestamp;
 use ipc::{Instant, RetroRecord};
 
 /// Every `cite` the record holds, which is what a retro item may name.
-pub(crate) fn cites(record: &RetroRecord) -> BTreeSet<String> {
+pub fn cites(record: &RetroRecord) -> BTreeSet<String> {
     let mut all = BTreeSet::new();
     all.extend(record.refusals.iter().map(|row| row.cite.clone()));
     all.extend(record.notes.iter().map(|row| row.cite.clone()));
@@ -25,7 +25,7 @@ pub(super) fn cite(kind: &str, n: usize) -> String {
     format!("{kind}:{}", n + 1)
 }
 
-pub(crate) fn cut(text: &str, most: usize) -> String {
+pub fn cut(text: &str, most: usize) -> String {
     match text.char_indices().nth(most) {
         Some((at, _)) => format!("{}…", &text[..at]),
         None => text.to_string(),

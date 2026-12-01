@@ -201,7 +201,7 @@ const QUIET_AFTER_MINUTES: i64 = 15;
 
 /// Whether the Job needs him, as the Cockpit's ship reads it (`phase` is `needs`): its row asks, or a
 /// failing pull request of its own alarms on an idle Job. The call it raises is `standing_calls`'.
-pub(crate) fn needs_him(record: &SessionRecord, state: JobState) -> bool {
+pub fn needs_him(record: &SessionRecord, state: JobState) -> bool {
     tone_and_phase(record, state).1 == Phase::Needs
 }
 

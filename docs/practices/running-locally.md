@@ -474,7 +474,7 @@ it merged or was abandoned. Use it, and land from the branch.
 | Writes | The table to stdout and `.armada/preview/PREVIEW.txt`, untracked |
 
 **The worktree is `.armada/preview/`, kept and reused** the way a worktree slot is: made on first use, moved and cleaned between runs
-with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/src/tests/mods.inc` kept, so
+with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/tests/*/mods.inc` kept, so
 builds stay warm.
 The merge commits are built first, without the worktree, and the worktree then lands on the last of them in one step.
 Git rewrites only the files whose content differs from the last preview, so a file an in-flight branch changes keeps its mtime when nothing in it moved.
@@ -726,7 +726,7 @@ that matched nothing exits 1.
 
 **`armada check <name> --changed` runs the tests the paths on stdin touch**:
 `git diff --name-only main | armada check test --changed`. A changed test file
-(`src/tests/x.rs`, a `tests/x.rs`) or a changed source file with an inline
+(`src/tests/x.rs`, a `tests/x.rs`, a test program's `tests/<program>/x.rs`) or a changed source file with an inline
 `mod tests` runs that module, in its crate only, and the line under the command
 names which (`touched tests::x in -p fleet`). The tests Fleet's test map says
 reach the changed paths run in the same build, and the lines under the command
@@ -1088,6 +1088,8 @@ armada disk reclaim --help   # what it does; exits 0 on a build that has the ver
 ```
 
 **It removes build output only**: the `target` folders Cargo tagged with `CACHEDIR.TAG`, in the order Fleet's own pass drops them.
+First, whatever the free space, it removes the loose `.o` files in each profile's `deps/` that no binary of that profile names (macOS debug builds leave one set per incremental rebuild, and nothing else removes them), in every checkout including held slots.
+A profile is left alone where a binary cannot be read by `nm -ap`, and a folder a build holds is skipped.
 Incremental caches go first, then whole folders of checkouts the base already has, then free slots, then held slots unbuilt for six hours.
 The main checkout's and the preview's incremental caches go last, and their folders never go whole: every refresh builds on them.
 Fleet's hourly trim keeps them warm too, dropping only their stale files however large they grow.
@@ -1096,7 +1098,7 @@ A folder a build holds is skipped, and nothing else is touched.
 **It needs no Fleet.**
 It reads `limits.diskReclaimFloorGib` from settings.json, and the repository at the working directory.
 Where a Fleet answers, it also reads every repository that Fleet serves.
-It does nothing while free space is at or over the floor, and a floor of 0 is off.
+The pass under pressure does nothing while free space is at or over the floor, and a floor of 0 is off.
 
 **You run it when a build would fail for lack of disk and Fleet cannot do it for you**, as when the Fleet running is older than the reclaim.
 `scripts/restart` runs it before it builds, with the armada already installed, and goes on whether it worked or not: an armada without the verb answers `--help` with a failure and is skipped.

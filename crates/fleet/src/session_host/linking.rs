@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{HandToSession, ManifestId, SendSessionMessage, SessionHeld, SessionRow, SessionVoice, StartSession};
 use store::Holder;
@@ -18,7 +17,7 @@ use super::agent_starting::Words;
 use crate::daemon::Fleet;
 
 /// On a link row: the id of the parent's plan group the child was handed.
-pub(crate) const GROUP: &str = "group";
+pub const GROUP: &str = "group";
 
 const GROUP_UNKNOWN: &str = "fleet.group_unknown";
 const GROUP_HANDED: &str = "fleet.group_handed";
@@ -36,16 +35,7 @@ fn cut(text: &str) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The title and the brief of handing `group` of `parent`'s plan to a Session: the group's tasks
     /// word for word, its paths, then the parent's handoff. Refused 422 where the plan holds no such
     /// group and 409 where the group has a Session already.
@@ -54,7 +44,7 @@ where
             let store = self.store().lock().await;
             (
                 store.session_plan(parent).map_err(|why| self.ledger_fault(why))?,
-                store.attachments_of(&Holder::session(parent)).map_err(|why| self.ledger_fault(why))?,
+                super::replacing::held_healed(&store, parent).map_err(|why| self.ledger_fault(why))?,
             )
         };
         let found = plan.as_ref().and_then(|plan| plan.groups.iter().find(|one| one.id == group));
@@ -84,7 +74,7 @@ where
 
     /// What a Session handed work starts knowing of the one that handed it: its title and id, where
     /// it works, its open pull requests and the last of what was said in its thread.
-    pub(crate) async fn handoff_of(&self, parent: &str) -> Result<String, Refusal> {
+    pub async fn handoff_of(&self, parent: &str) -> Result<String, Refusal> {
         let (session, held) = {
             let store = self.store().lock().await;
             (
@@ -126,7 +116,7 @@ where
     /// `hand_to_session`: the person hands `group` of a Session's plan to a Session of its own. **The
     /// brief is sent, not held**, since the press is the person's; a send that is refused leaves it
     /// held, where the new Session's waiting item offers it.
-    pub(crate) async fn group_handed(self: Arc<Self>, hand: HandToSession) -> Result<SessionHeld, Refusal> {
+    pub async fn group_handed(self: Arc<Self>, hand: HandToSession) -> Result<SessionHeld, Refusal> {
         let parent = hand.session_id.as_str().to_string();
         let group = hand.group.trim().to_string();
         let (_, hosting) = self.session_and_hosting(&parent).await?;
@@ -151,7 +141,7 @@ where
             .await?;
         // The group's title is the planning agent's, a hint the proposer names the Job over.
         self.hosts().of(made.id.as_str()).state().proposal.hint = Some(title.clone());
-        let held = self.held_for_person(&parent, made, Words { title, message: brief.clone() }, false, Some(&group)).await?;
+        let held = self.held_for_person(&parent, made, Words { title, message: brief.clone() }, false, Some(&group), false).await?;
         let _ = Arc::clone(&self)
             .send_session_message(SendSessionMessage {
                 session_id: held.session_id.clone(),

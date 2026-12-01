@@ -12,7 +12,6 @@ use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check::{self, CONFLICTS};
 use api::Refusal;
 use ipc::{PreviewLeftOut, PreviewOfferRow, PreviewOffers, PreviewState};
@@ -31,7 +30,7 @@ struct PartnerVerdict {
 
 /// What this Mac remembers across checks of the preview: in memory, since each is rebuilt by the next check.
 #[derive(Default)]
-pub(crate) struct Macs {
+pub struct Macs {
     /// By (Mac, branch).
     verdicts: Mutex<BTreeMap<(String, String), PartnerVerdict>>,
     /// The own (branch, tip) pairs on origin.
@@ -43,15 +42,15 @@ pub(crate) struct Macs {
     /// The (Mac, branch, tip) set the last check ran with.
     counted: Mutex<Vec<(String, String, String)>>,
     /// The cut last sent to other Macs, so a push that finishes moves it though the answer did not.
-    pub(crate) cut_sent: Mutex<Option<PreviewOffers>>,
+    pub cut_sent: Mutex<Option<PreviewOffers>>,
     /// How many times `verdicts` was rewritten, one of what `partners_kept` is read from.
     verdict_moves: AtomicU64,
     /// What `partners_read` last answered and what it read that from, so a tick that finds all of it the same
     /// answers without decoding the held rows again.
     partners_kept: Mutex<Option<(PartnersFrom, Partners)>>,
     /// How many times the held rows were decoded.
-    #[cfg(test)]
-    pub(crate) partners_decoded: AtomicU64,
+    #[cfg(any(test, feature = "test-support"))]
+    pub partners_decoded: AtomicU64,
 }
 
 /// Everything `partners_read` answers from that is not read afresh each time: when it is the same, so is the answer.
@@ -76,26 +75,26 @@ struct TitleOnly {
 
 /// One offer in the check, either Mac's, in the order they are merged.
 #[derive(Clone)]
-pub(crate) struct Entry {
-    pub(crate) branch: String,
-    pub(crate) tip: String,
+pub struct Entry {
+    pub branch: String,
+    pub tip: String,
     /// The Job's id where the offer is this Mac's own.
-    pub(crate) own: Option<String>,
+    pub own: Option<String>,
     /// The Mac's id and name where the offer is held from another.
-    pub(crate) from: Option<(String, String)>,
+    pub from: Option<(String, String)>,
 }
 
 /// The ready offers held from other Macs that count, and those left out.
 #[derive(Clone, Default)]
-pub(crate) struct Partners {
+pub struct Partners {
     /// Rows as Bridge draws them: `mac` set, `state` what this Mac's check found, `checking` where none yet.
-    pub(crate) offers: Vec<PreviewOfferRow>,
-    pub(crate) left_out: Vec<PreviewLeftOut>,
+    pub offers: Vec<PreviewOfferRow>,
+    pub left_out: Vec<PreviewLeftOut>,
     names: BTreeMap<String, String>,
 }
 
 /// The why of an offer from another Mac whose tip is in neither this repository nor origin.
-pub(crate) const NOT_ON_ORIGIN: &str = "its tip is not on origin";
+pub const NOT_ON_ORIGIN: &str = "its tip is not on origin";
 
 /// The sentence `left_out` names an offer of `name`'s with, that cannot build here for `why`.
 fn left_out_why(name: &str, branch: &str, why: &str) -> String {
@@ -108,7 +107,7 @@ fn left_out_why(name: &str, branch: &str, why: &str) -> String {
 
 /// The merged offers in the order they are checked: oldest offered first, then by branch. **An own offer of a
 /// branch wins** over a held one of the same name. With nothing held, this Mac's own order stands.
-pub(crate) fn in_check_order(own: &[KeptPreviewOffered], partners: &Partners) -> Vec<Entry> {
+pub fn in_check_order(own: &[KeptPreviewOffered], partners: &Partners) -> Vec<Entry> {
     let mut merged: Vec<(String, Entry, String)> = own
         .iter()
         .map(|one| {
@@ -134,7 +133,7 @@ pub(crate) fn in_check_order(own: &[KeptPreviewOffered], partners: &Partners) ->
 }
 
 /// `scripts/preview`'s file: a line `<branch>\t<tip>\t<session>\t<about>` a ready offer of either Mac, oldest first.
-pub(crate) fn file_of(own: &[KeptPreviewOffered], partners: &Partners) -> String {
+pub fn file_of(own: &[KeptPreviewOffered], partners: &Partners) -> String {
     let mut lines: Vec<(&str, &str, String)> = own
         .iter()
         .filter(|one| one.state == "ready")
@@ -156,7 +155,7 @@ fn line(branch: &str, tip: &str, session: &str, about: &str) -> String {
 
 /// Whether each tip is in `root`, after one fetch of origin for the branches whose tip is not. Best effort: a
 /// tip still missing is not checked, and is asked for again at the next sweep.
-pub(crate) fn tips_here(root: &Path, wanted: &[Entry]) -> Vec<bool> {
+pub fn tips_here(root: &Path, wanted: &[Entry]) -> Vec<bool> {
     let here = |tip: &str| preview_check::commit_of(root, tip).is_some();
     let missing: Vec<String> = wanted.iter().filter(|one| one.from.is_some() && !here(&one.tip)).map(|one| one.branch.clone()).collect();
     if !missing.is_empty() {
@@ -167,24 +166,15 @@ pub(crate) fn tips_here(root: &Path, wanted: &[Entry]) -> Vec<bool> {
 
 /// The first of `earlier` that changes a file of `files`, which is what an offer that failed on those files
 /// clashed with.
-pub(crate) fn clashed_with(root: &Path, earlier: &[Entry], files: &[String]) -> Option<Entry> {
+pub fn clashed_with(root: &Path, earlier: &[Entry], files: &[String]) -> Option<Entry> {
     earlier.iter().find(|one| adapters::onto_base::files_changed(root, MAIN, &one.tip).iter().any(|file| files.contains(file))).cloned()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The offers held from other Macs. **Every linked Mac counts**, asleep or on another build: a wire that
     /// differs does not stop a branch building here. An offer this Mac's check failed, or whose tip origin lacks, is
     /// a row as it stands and is named in `left_out`; only a ready one is in the file.
-    pub(crate) async fn partners_read(&self) -> Partners {
+    pub async fn partners_read(&self) -> Partners {
         let macs = &self.previewing().macs;
         let (held, paired) = {
             let store = self.store().lock().await;
@@ -204,7 +194,7 @@ where
     /// `partners_read` from the held rows, kept with what it was read from. The read of the store and of the
     /// verdicts is the one the key is taken from, so a write after it makes the next call read again.
     async fn partners_decoded(&self, build: Option<(String, BTreeMap<String, String>)>) -> Partners {
-        #[cfg(test)]
+        #[cfg(any(test, feature = "test-support"))]
         self.previewing().macs.partners_decoded.fetch_add(1, Ordering::SeqCst);
         let (held_moves, held, paired, titled) = {
             let store = self.store().lock().await;
@@ -269,7 +259,7 @@ where
 
     /// Keep the ready offers of Mac `mac`, in place of what was held from it. A change asks for a check of both
     /// Macs' offers together, and the answer is published.
-    pub(crate) async fn preview_offers_held(self: &Arc<Self>, mac: &str, offers: Vec<PreviewOfferRow>) -> Result<(), Refusal> {
+    pub async fn preview_offers_held(self: &Arc<Self>, mac: &str, offers: Vec<PreviewOfferRow>) -> Result<(), Refusal> {
         let kept = offers
             .into_iter()
             .filter(|row| row.state == PreviewState::Ready)
@@ -295,7 +285,7 @@ where
 
     /// What of `offers` another Mac may merge: this Mac's own ready offers that are on origin. Never a row held
     /// from another Mac, and never a refresh or a left-out Mac, which are this Mac's to say.
-    pub(crate) fn preview_offers_cut(&self, offers: PreviewOffers) -> PreviewOffers {
+    pub fn preview_offers_cut(&self, offers: PreviewOffers) -> PreviewOffers {
         let pushed = self.previewing().macs.pushed.lock().expect("not poisoned");
         let rows = offers
             .offers
@@ -316,7 +306,7 @@ where
 
     /// Whether the set of offers held from other Macs that count differs from the one the last check ran with, or
     /// one has no verdict yet.
-    pub(crate) fn partners_moved(&self, partners: &Partners) -> bool {
+    pub fn partners_moved(&self, partners: &Partners) -> bool {
         let now: Vec<(String, String, String)> =
             partners.offers.iter().map(|row| (row.mac.clone().unwrap_or_default(), row.branch.clone(), row.tip.clone())).collect();
         *self.previewing().macs.counted.lock().expect("not poisoned") != now || partners.offers.iter().any(|row| row.state == PreviewState::Checking)
@@ -324,7 +314,7 @@ where
 
     /// Whether an own ready offer is yet to be pushed, another Mac being paired. One that would not push is not
     /// asked again until something else asks for a check.
-    pub(crate) async fn pushes_owed(&self, own: &[KeptPreviewOffered]) -> bool {
+    pub async fn pushes_owed(&self, own: &[KeptPreviewOffered]) -> bool {
         if !self.another_mac_paired().await {
             return false;
         }
@@ -337,7 +327,7 @@ where
     }
 
     /// What a check found of the offers of other Macs, kept, and the set that was checked.
-    pub(crate) fn partner_verdicts_kept(&self, found: Vec<(Entry, PreviewState, Option<String>, Vec<String>)>) {
+    pub fn partner_verdicts_kept(&self, found: Vec<(Entry, PreviewState, Option<String>, Vec<String>)>) {
         let macs = &self.previewing().macs;
         let mut verdicts = macs.verdicts.lock().expect("not poisoned");
         verdicts.clear();
@@ -353,7 +343,7 @@ where
 
     /// Push each own offer that passed its check to origin, so another Mac can merge it. Best effort: a push that
     /// fails leaves the offer ready here, unshared, and is told to its Job once.
-    pub(crate) async fn preview_pushed(self: &Arc<Self>, checkout: &Path, ready: Vec<(String, String)>) {
+    pub async fn preview_pushed(self: &Arc<Self>, checkout: &Path, ready: Vec<(String, String)>) {
         let macs = &self.previewing().macs;
         let wanted = self.another_mac_paired().await;
         macs.pushed.lock().expect("not poisoned").retain(|key| ready.contains(key));
@@ -382,7 +372,7 @@ where
     }
 
     /// Tell each Job whose offer would not push why, once a (branch, tip).
-    pub(crate) async fn preview_pushes_told(self: &Arc<Self>) {
+    pub async fn preview_pushes_told(self: &Arc<Self>) {
         let macs = &self.previewing().macs;
         let failed: Vec<((String, String), String)> = macs.push_failed.lock().expect("not poisoned").iter().map(|(key, why)| (key.clone(), why.clone())).collect();
         let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
@@ -402,13 +392,13 @@ where
     }
 
     /// Whether the answer last published named a Mac left out, which is something to retract once it is back.
-    pub(crate) fn left_out_shown(&self) -> bool {
+    pub fn left_out_shown(&self) -> bool {
         self.previewing().sent_left_out()
     }
 
     /// Whether the cut another Mac may merge differs from the one last sent, and keep it. A push that finishes
     /// changes it though no row did.
-    pub(crate) fn cut_changed(&self, now: &PreviewOffers) -> bool {
+    pub fn cut_changed(&self, now: &PreviewOffers) -> bool {
         let cut = self.preview_offers_cut(now.clone());
         let mut sent = self.previewing().macs.cut_sent.lock().expect("not poisoned");
         let changed = sent.as_ref() != Some(&cut);
@@ -421,7 +411,7 @@ where
 
 /// The why of an own offer that failed on `files`, where it clashed with an offer held from another Mac that comes
 /// before it: it names the Mac and the branch. `None` where the earlier offer is this Mac's own.
-pub(crate) fn clash_why(files: &[String], with: &Entry) -> Option<String> {
+pub fn clash_why(files: &[String], with: &Entry) -> Option<String> {
     let (_, name) = with.from.as_ref()?;
     Some(format!("{CONFLICTS} {}. {name}'s {} changes it too", files.join(", "), with.branch))
 }

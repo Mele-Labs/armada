@@ -7,7 +7,7 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use adapters::session_runs::Record;
 use config::settings::PROMPT_LOGBOOK_DISTIL;
 use core_model::Timestamp;
@@ -16,7 +16,7 @@ use serde::Serialize;
 use store::{LogEntry, LogSection, LogState, Store};
 
 use super::answer::{self, Known, Ran};
-use super::curating::{curate, Distil, Held};
+use super::curating::{curate, Distil, Held, Rules};
 use crate::daemon::Fleet;
 use crate::retro::record::cut;
 
@@ -29,7 +29,7 @@ const COMMAND: usize = 300;
 const PRINTED: usize = 200;
 
 /// Distil's question as it ships: `prompts.logbookDistil`'s default.
-pub(crate) const QUESTION: &str = "\
+pub const QUESTION: &str = "\
 A person has worked with a coding agent in a job. Below is the job's record since it was last \
 read, and the Logbook: what Armada has learnt from earlier jobs about this repository, this Mac \
 and the person's habits. Every record row has a `cite` and every entry an `id`.\n\n\
@@ -111,7 +111,7 @@ struct Offered<'a> {
 }
 
 /// The commands a Session ran after `since`, each with how it came back, newest [`MOST_RAN`].
-pub(crate) fn ran_since(records: &[Record], since: u64) -> Vec<Ran> {
+pub fn ran_since(records: &[Record], since: u64) -> Vec<Ran> {
     let mut out: Vec<Ran> = Vec::new();
     let mut calls: Vec<(String, String)> = Vec::new();
     for record in records {
@@ -154,18 +154,9 @@ fn millis(at: &str) -> u64 {
     Timestamp::from_rfc3339(at).epoch_millis().unwrap_or(0).max(0) as u64
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Distil one Session and curate what it says. `Err` is why nothing was kept.
-    pub(crate) async fn logbook_distilled(self: &Arc<Self>, id: &str) -> Result<(), String> {
+    pub async fn logbook_distilled(self: &Arc<Self>, id: &str) -> Result<(), String> {
         let (session, since) = {
             let store = self.store().lock().await;
             let session = store.session(id).map_err(|why| why.to_string())?.ok_or("no such job")?;
@@ -207,7 +198,7 @@ where
             let mut store = self.store().lock().await;
             store.logbook_distilled(id, &key, &until, now).map_err(|why| why.to_string())?;
             let mut entries: Vec<LogEntry> = store.logbook_of(&key).map_err(|why| why.to_string())?;
-            let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: &key, now }, &Keeping { store: &store, repository: &key });
+            let changed = curate(&mut entries, &distilled, &Distil { session: id, repository: &key, now, rules: Rules::now(&self.machine_settings().now()) }, &Keeping { store: &store, repository: &key });
             for at in changed {
                 store.save_logbook_entry(&entries[at]).map_err(|why| why.to_string())?;
             }
@@ -220,6 +211,6 @@ where
 }
 
 /// Whether an entry is offered to Distil: every one not faded.
-pub(crate) fn offerable(entry: &LogEntry) -> bool {
+pub fn offerable(entry: &LogEntry) -> bool {
     entry.state != LogState::Faded
 }

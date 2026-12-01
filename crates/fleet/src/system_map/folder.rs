@@ -2,7 +2,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SystemFolder, WireError};
 
@@ -37,20 +36,11 @@ fn listed(root: &std::path::Path, folder: &str) -> Option<Vec<String>> {
     Some(folders)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_system_folder`. Where the project holds several repositories the path starts with the repository's folder name.
     /// **Where the project picked folders of a repository, a folder above them lists only the way down to them and a folder
     /// outside them is refused** as one the repository does not hold.
-    pub(crate) async fn system_folder_read(&self, project: String, path: String) -> Result<SystemFolder, Refusal> {
+    pub async fn system_folder_read(&self, project: String, path: String) -> Result<SystemFolder, Refusal> {
         let members = self.system_members(&project).await?;
         let wanted = path.trim_matches('/').to_string();
         if wanted.split('/').any(|segment| segment == ".." || segment == ".") {

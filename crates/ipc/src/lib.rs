@@ -61,6 +61,8 @@ mod doc_checks;
 mod feature_pictures;
 /// A feature's test cases, and a sub project goal's.
 mod test_cases;
+/// A UAT round, its session Jobs, their evidence and his sign-off.
+mod uat_rounds;
 mod library_start;
 /// Groups of Jobs the owner named in the Jobs list.
 mod sub_projects;
@@ -307,6 +309,8 @@ mod slot_choice;
 mod session_retro_row;
 mod session_starts;
 mod started_jobs;
+/// The map of the Jobs a Job started, and the event that says to read it again.
+mod job_map;
 mod session_waits;
 mod session_summary;
 mod run_memory;
@@ -322,6 +326,7 @@ mod sessions;
 mod terminals;
 /// The Job browser: a page in Bridge the agent and the owner drive together.
 mod job_browser;
+mod signing_in;
 mod setup;
 mod phone;
 mod macs;
@@ -439,6 +444,11 @@ pub use catalog_rules::{AreaChange, AreaChanged, CatalogReject, CatalogRule, Cat
 pub use doc_checks::{CheckDocs, CheckedDoc, DocCheck, DocDisagreement, DocFlag, DocJobStarted, DocsChecked};
 pub use feature_pictures::{AddFeaturePicture, FeaturePicture, FeaturePictureAdded, FeaturePictureRemoved, PictureBy, RemoveFeaturePicture};
 pub use test_cases::{CaseSource, CheckedBy, ConfirmTestCase, DraftTestCases, ImportTestCases, ListTestCases, TestCase, TestCaseHistory, TestCaseVersion, TestCaseWords, TestCases, TestCasesKept, TestStep, WriteTestCase};
+pub use uat_rounds::{
+    Artefact, CaseResult, CaseRun, EnvironmentChange, GetUatRound, ListUatRounds, RecordCaseResult, RecordEnvironmentChange, RoundCase, RoundSession, RunAllowedCommand, SessionKind, SetUpCheck,
+    SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding, SignOffUatRound, StartUatRound, StartUatSession, StepEvidence, TrimRoundCase, UatAsked, UatRound, UatRounds, UatSessionStarted, UatSetUp,
+    WaiveRoundCase, Waiver,
+};
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
 pub use sub_projects::{GoalMet, LandedPull, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
@@ -524,7 +534,7 @@ pub use files::FilesFound;
 pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
-    FleetHealth, ActionAuthority, DiskHealth, Probe, ReclaimPass, Unprobed,
+    FleetHealth, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
 };
 pub use thought::{
     WordsSent, TellSession, ThoughtKind,
@@ -741,7 +751,7 @@ pub use requests::{
     RequestToSave, RequestToSend, RequestVariable, Requests, RequestsFile, RequestsNotRead,
     SaveRequestCollection, SaveRequestEnvironment, SaveRequestToCollection, SavedRequest,
     SavedRequestNamed, SendRequest, VariableRead, pick as pick_json, AllowedCommand, EnvironmentSite,
-    LogSource, SecretCommand, TestAccount, VersionCheck,
+    LogSource, SecretCommand, SignInMethod, TestAccount, VersionCheck,
     VariableWrite, REQUESTS_VERSION, SERVER_BASE_VARIABLE, SERVER_ENVIRONMENT_PREFIX,
 };
 pub use repositories::{
@@ -894,6 +904,9 @@ pub use session_starts::{
     ForkThisSession, HandToSession, SessionHeld, SessionLink, HeldOrRefused, SessionsHeld, StartAnotherSession,
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
+pub use job_map::{
+    ChangePlaces, PlacesChanged, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState, JobMapTrack,
+};
 pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,
     STARTED_UNPLACED,
@@ -911,7 +924,7 @@ pub use sessions::{
     PullRequestClaimed, NameSession, RenameSession, TakeMainRed, CallTestFlaky, TestCalledFlaky, SessionFact, SessionId, SessionList,
     SessionOrigin, ProposedField, SessionProposal, SessionFeature, SessionRecord, SessionStarted, ClaimWait, ClaimWaitEnds, StepVisit, SessionReport,
     ConfirmLater, DeferLater, LaterDeferred, LaterHow, LaterSettled, SessionLater, SettleLater,
-    SessionStanding, SessionState, SessionStopped, SessionRepairing, FleetAway, StopReason, StopRepair, StopRestart, ToolMissing, ToolsMissing, RunningKind, RunningWork, SessionRunMessage, SessionRunUnderway, StartSessionRun,
+    SessionStanding, SessionState, SessionStopped, SessionRepairing, FleetAway, StopReason, StopRepair, StopRestart, ToolMissing, ToolsMissing, RunningKind, RunningStopped, RunningWork, StopRunning, SessionRunMessage, SessionRunUnderway, StartSessionRun,
     StopSessionRun, WriteSessionRun, ResizeSessionRun, SessionUsage, SetWaitingFor, AllDone,
     FinishUp, FinishedUp, ShowWindow, SignIn, TakeWindowSignIn, origins_as_detail, WindowSignIn,
     WindowTake, AskInWindow, ProposeDraft, WindowPlace, TerminalCommand, TerminalFacts, WaitingAct,
@@ -934,6 +947,10 @@ pub use job_browser::{
     AnswerBrowserRequest, BrowserAct, BrowserAnswer, BrowserAskAnswered, BrowserAskNoted, BrowserClick, BrowserError,
     BrowserEvaluate, BrowserLook, BrowserOpen, BrowserRequest, BrowserRequestAnswered, BrowserType, BrowserWaitFor,
     EndBrowserAsk, RaiseBrowserAsk,
+};
+pub use signing_in::{
+    AccountSecret, BrowserSecret, GetAccountSignIns, AccountSignIn, AccountSignInAnswer, AccountSignInBy, AccountSignInLogged, AccountSignInOutcome, AccountSignInStanding,
+    AccountSignIns, TakeBrowserSecret,
 };
 pub use act_failed::{ActFailed, BackgroundAct};
 pub use autopilot::{

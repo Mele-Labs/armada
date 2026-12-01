@@ -4,7 +4,6 @@
 //! **The learned note is never in the project's file**: it is a row in the store, kept when the learning writes
 //! the file and dropped as soon as a write by another path leaves the key absent or a different word.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Values;
 use ipc::ManifestId;
@@ -13,9 +12,9 @@ use crate::daemon::Fleet;
 use crate::values::resolved_wire;
 
 /// The key of `delivery`, the value Fleet learns from a project's file.
-pub(crate) const LEARNED_KEY: &str = "delivery";
+pub const LEARNED_KEY: &str = "delivery";
 /// The key of what the Operator may do unasked in a project. **Learned only**: no file of the project names it.
-pub(crate) const OPERATOR_ACTS_KEY: &str = "operator_acts";
+pub const OPERATOR_ACTS_KEY: &str = "operator_acts";
 
 /// Where `value` came from the project, the answer below it: its word and layer, `default` where no layer below
 /// sets a word.
@@ -63,19 +62,10 @@ fn reviews_inherited_over(reviews: &mut ipc::ResolvedReviews, below: &ipc::Resol
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `wire`, the answer for `project`, told what a value the project sets would be without it, and whether its
     /// `delivery` was learned. **A Job's frozen values never come here.**
-    pub(crate) async fn project_values_annotated(
+    pub async fn project_values_annotated(
         &self,
         mut wire: ipc::ResolvedValues,
         project: &str,
@@ -93,7 +83,7 @@ where
     }
 
     /// Keep that `project`'s `key` was learned as `word`.
-    pub(crate) async fn project_learned_kept(&self, project: &str, key: &str, word: &str) {
+    pub async fn project_learned_kept(&self, project: &str, key: &str, word: &str) {
         let at = self.now();
         if let Err(why) = self.store().lock().await.keep_project_learned(project, key, word, at.as_str()) {
             self.values_warned("what a project learned was not kept", Some(project), format!("{why:?}"));
@@ -102,7 +92,7 @@ where
 
     /// Drop the note that `project`'s delivery was learned where its file, as now written, leaves the key absent or a
     /// different word from it. **A rewrite of the same word keeps the note.**
-    pub(crate) async fn project_learned_standing(&self, project: &str, written: &Values) {
+    pub async fn project_learned_standing(&self, project: &str, written: &Values) {
         let mut store = self.store().lock().await;
         let Ok(Some(note)) = store.project_learned(project, LEARNED_KEY) else { return };
         if written.delivery.map(|word| word.as_wire()) == Some(note.as_str()) {
@@ -114,18 +104,9 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the Operator may do unasked in each of his projects, `acts` absent where he has not said.
-    pub(crate) async fn operator_acts_listed(&self) -> Result<ipc::OperatorActsList, Refusal> {
+    pub async fn operator_acts_listed(&self) -> Result<ipc::OperatorActsList, Refusal> {
         let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
         let projects = self.projects_on_the_wire(kept).await.projects;
         let store = self.store().lock().await;
@@ -140,7 +121,7 @@ where
     }
 
     /// One project's value, or unset where `acts` is absent. Refused for a project he has none of.
-    pub(crate) async fn operator_acts_set(&self, set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
+    pub async fn operator_acts_set(&self, set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
         let known = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
         if !self.projects_on_the_wire(known).await.projects.iter().any(|one| one.id == set.project) {
             return Err(Refusal::NotFound(ipc::WireError::raised(crate::projects::NO_SUCH_PROJECT, format!("there is no project {}", set.project), self.run_id())));

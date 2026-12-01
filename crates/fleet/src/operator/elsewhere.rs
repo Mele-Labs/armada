@@ -11,7 +11,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Actor;
 use ipc::{Notice, PlanOverlap, SessionId, SessionRecord, SessionState};
 use store::{FromMac, Store};
@@ -20,10 +19,10 @@ use super::{Logged, Outcome};
 use crate::daemon::Fleet;
 
 /// How long a Mac may be asleep, in seconds, before its rows are left out.
-pub(crate) const ASLEEP_PAST: i64 = 2 * 60 * 60;
+pub const ASLEEP_PAST: i64 = 2 * 60 * 60;
 
 /// A live Job another Mac shares, as a start is weighed against it.
-pub(crate) struct ElsewhereJob {
+pub struct ElsewhereJob {
     mac: String,
     mac_name: String,
     job: SharedJob,
@@ -95,7 +94,7 @@ fn paths_in(text: &str) -> Vec<String> {
 }
 
 /// Each of `ours` that meets one of `theirs`, the more exact of the two named.
-pub(crate) fn shared_paths(ours: &[String], theirs: &[String]) -> Vec<String> {
+pub fn shared_paths(ours: &[String], theirs: &[String]) -> Vec<String> {
     let mut shared = BTreeSet::new();
     for one in ours {
         for other in theirs {
@@ -151,32 +150,32 @@ fn uncommon(text: &str) -> BTreeSet<String> {
 }
 
 /// A paired Mac whose rows were left out, asleep for `for_secs`.
-pub(crate) struct Asleep {
+pub struct Asleep {
     name: String,
     for_secs: i64,
 }
 
 /// What his other Macs share that is still counted, and the Macs left out as asleep.
 #[derive(Default)]
-pub(crate) struct Elsewhere {
+pub struct Elsewhere {
     jobs: Vec<ElsewhereJob>,
     asleep: Vec<Asleep>,
 }
 
 /// What a start found on his other Macs: the Jobs near it, each with what they share, and the Macs left out.
 #[derive(Default)]
-pub(crate) struct FoundElsewhere {
+pub struct FoundElsewhere {
     near: Vec<(ElsewhereJob, Near)>,
     asleep: Vec<Asleep>,
 }
 
 impl FoundElsewhere {
-    pub(crate) fn is_empty(&self) -> bool {
+    pub fn is_empty(&self) -> bool {
         self.near.is_empty() && self.asleep.is_empty()
     }
 
     /// What the new Job is told, where another Mac has work near it.
-    pub(crate) fn told(&self) -> Option<String> {
+    pub fn told(&self) -> Option<String> {
         if self.near.is_empty() {
             return None;
         }
@@ -213,7 +212,7 @@ fn hours(secs: i64) -> String {
 
 /// The live Jobs his other Macs share, read from what this Mac keeps of them at `now`, in seconds. A row this
 /// build cannot read, a Mac no longer paired, and an ended Job are left out.
-pub(crate) fn elsewhere(store: &Store, now: i64) -> Elsewhere {
+pub fn elsewhere(store: &Store, now: i64) -> Elsewhere {
     let held = store.held_from_macs(FromMac::Sessions).unwrap_or_default();
     if held.is_empty() {
         return Elsewhere::default();
@@ -259,7 +258,7 @@ fn weighed(record: &SessionRecord) -> SharedJob {
 }
 
 /// The Jobs on his other Macs, in `manifest`, whose plans meet `paths`, a plan's own, at `now` in seconds.
-pub(crate) fn plan_overlap(store: &Store, manifest: &str, paths: &[String], now: i64) -> Vec<PlanOverlap> {
+pub fn plan_overlap(store: &Store, manifest: &str, paths: &[String], now: i64) -> Vec<PlanOverlap> {
     if paths.is_empty() {
         return Vec::new();
     }
@@ -274,19 +273,10 @@ pub(crate) fn plan_overlap(store: &Store, manifest: &str, paths: &[String], now:
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The work his other Macs share near a start titled `subject` in `manifest` on `words`. Nothing while the
     /// Operator is off.
-    pub(crate) async fn found_elsewhere(&self, manifest: &str, subject: &str, words: &str) -> FoundElsewhere {
+    pub async fn found_elsewhere(&self, manifest: &str, subject: &str, words: &str) -> FoundElsewhere {
         if !self.operator_on() {
             return FoundElsewhere::default();
         }
@@ -304,7 +294,7 @@ where
     }
 
     /// What a start found elsewhere, told to its Job `job` as a notice of the Operator's and kept in the Log.
-    pub(crate) async fn elsewhere_told(self: &Arc<Self>, job: &str, manifest: &str, subject: &str, found: &FoundElsewhere) {
+    pub async fn elsewhere_told(self: &Arc<Self>, job: &str, manifest: &str, subject: &str, found: &FoundElsewhere) {
         if let Some(text) = found.told() {
             if !matches!(self.told_by_fleet(job, &text, Notice::Operator).await, Ok(true)) {
                 self.operator_warned("a Job was not told of work near it on another Mac", job);
@@ -314,7 +304,7 @@ where
     }
 
     /// The Log's row for a start that found work elsewhere or left a Mac out. Nothing where it did neither.
-    pub(crate) async fn elsewhere_logged(&self, job: &str, manifest: &str, subject: &str, found: &FoundElsewhere) {
+    pub async fn elsewhere_logged(&self, job: &str, manifest: &str, subject: &str, found: &FoundElsewhere) {
         if found.is_empty() {
             return;
         }

@@ -9,7 +9,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ClaimNote, DispatchJob, DispatchThen, FeatureJob, ManifestId, NoteClaimed, NotesRouted, SendNotesToFeatures, SendSessionNotes, SessionId, SessionNote, StartSession, WireError};
 use store::KeptNoteClaim;
@@ -21,7 +20,7 @@ use crate::daemon::Fleet;
 
 /// How long a note sent to several Jobs waits for a claim before Fleet gives it to one. Long enough for a Job mid turn
 /// to read it and answer; short enough that he does not wonder where it went. Chosen, not measured.
-pub(crate) const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
+pub const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
 
 /// The paths map to no feature: Bridge offers its picker instead. A 422.
 const NO_FEATURE: &str = "fleet.notes_no_feature";
@@ -87,22 +86,13 @@ fn offer_line(note_id: &str, features: &[String], others: &[FeatureJob]) -> Stri
     format!("Fleet sent this note to the Jobs on {on}: {}. If its change is yours, call claim_note with note_id {note_id}. The first claim takes it.", listed(&sent))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn note_refusal(&self, code: &'static str, why: String) -> WireError {
         WireError::raised(code, why, self.run_id())
     }
 
     /// `send_notes_to_features`.
-    pub(crate) async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
+    pub async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
         if sent.notes.is_empty() {
             return Err(Refusal::Unacceptable(self.note_refusal(EMPTY, "the notes sent hold no note: send at least one".into())));
         }
@@ -211,7 +201,7 @@ where
     }
 
     /// `claim_note`.
-    pub(crate) async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
+    pub async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
         let id = self.waiting_session(caller, claim.session_id.as_ref())?;
         let at = self.now().as_str().to_string();
         let (kept, took) = {
@@ -266,13 +256,13 @@ where
     }
 
     /// Each note no Job claimed within [`UNCLAIMED_AFTER`], given to one.
-    pub(crate) async fn notes_given_away(self: &Arc<Self>) {
+    pub async fn notes_given_away(self: &Arc<Self>) {
         self.notes_unclaimed_given(UNCLAIMED_AFTER).await;
     }
 
     /// Each note no Job claimed within `after`, given to the live Job that last wrote one of its paths, else to the first
     /// live one it was sent to. Notes none of them is live to take start a Job, one for the notes sent together.
-    pub(crate) async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
+    pub async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
         let now = self.now();
         let waiting = match self.store().lock().await.notes_unclaimed() {
             Ok(waiting) => waiting,

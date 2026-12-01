@@ -9,7 +9,6 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Lifecycles, Projects, Refusal};
 use core_model::{InstanceRef, Lifecycle, Standing};
 use ipc::{
@@ -25,7 +24,7 @@ use crate::daemon::Fleet;
 use crate::job_lanes::{editor_lanes, Drafts, EditorInput, PiecesRead, RepositoryRead, WorkspaceRead};
 use crate::session_host::NO_SUCH_SESSION;
 
-/// `get_workflow_lanes` asked for a level that is not the default's, a Workspace that holds the repository, or a
+/// `get_workflow_lanes` or `get_lifecycle_lanes` asked for a level that is not the default's, a Workspace that holds the repository, or a
 /// repository read with it. A 422.
 const NO_SUCH_LANES_LEVEL: &str = "fleet.no_such_lanes_level";
 
@@ -77,7 +76,7 @@ fn copy_rules(store: &Store, session: &str) -> Vec<AppliedRule> {
 /// What `session` holds, as the wire spells it. **Empty** for a Job that holds nothing, which is every
 /// Job that began before lifecycles existed, and for one in no repository. **`applying` is
 /// `Fleet::lifecycles_that_apply`**, passed in because the pieces it reads are Fleet's and not the store's.
-pub(crate) fn job_lifecycles_of(store: &Store, session: &str, applying: &dyn Fn(&str) -> Vec<Lifecycle>) -> JobLifecycles {
+pub fn job_lifecycles_of(store: &Store, session: &str, applying: &dyn Fn(&str) -> Vec<Lifecycle>) -> JobLifecycles {
     let mut held = JobLifecycles {
         session_id: SessionId::carried(session),
         lifecycles: Vec::new(),
@@ -166,16 +165,7 @@ fn applied_rules(applying: &config::Rules, defaults: &core_model::rule::Autonomy
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Tell Bridge what `session` holds now. **A Job that holds nothing, and has changed nothing in its copy,
     /// publishes nothing.** A live Job that holds instances publishes its row too, since the row carries
     /// `in_flight` and every move, take-on and end is a chance for it to differ. It is published without
@@ -183,7 +173,7 @@ where
     /// of the row carries it, so no memory kept here of what was last sent could stay right.
     ///
     /// **The Job that started this one is published too**: its lanes draw a ticket it handed over in the state this Job reads it in.
-    pub(crate) async fn job_lifecycles_published(&self, session: &str) {
+    pub async fn job_lifecycles_published(&self, session: &str) {
         let (held, rows) = {
             let store = self.store().lock().await;
             let held = job_lifecycles_of(&store, session, &|manifest| self.lifecycles_that_apply(manifest));
@@ -212,13 +202,13 @@ where
     }
 
     /// What `session` holds, as `get_job_lifecycles` serves it. For a caller that already holds the lock.
-    pub(crate) fn job_lifecycles_read(&self, store: &Store, session: &str) -> JobLifecycles {
+    pub fn job_lifecycles_read(&self, store: &Store, session: &str) -> JobLifecycles {
         job_lifecycles_of(store, session, &|manifest| self.lifecycles_that_apply(manifest))
     }
 
     /// The rules that apply to the repository `manifest_id`, as `list_lifecycle_rules` serves them. None where the
     /// repository is not served.
-    pub(crate) fn rules_that_apply(&self, manifest_id: &str) -> Vec<AppliedRule> {
+    pub fn rules_that_apply(&self, manifest_id: &str) -> Vec<AppliedRule> {
         let id = core_model::ManifestId::carried(core_model::Ulid::carried(manifest_id));
         let (Ok(applying), Ok(autonomy)) = (self.rules_applying_to(&id), self.autonomy_applying_to(&id)) else {
             return Vec::new();
@@ -296,6 +286,25 @@ where
         drafts
     }
 
+    /// What a lanes call reads for `current` at `scope`, `default` where absent: the pieces, the level asked, and
+    /// the keep drafts. **A level the pieces do not hold is refused**, as `fleet.no_such_lanes_level`.
+    async fn editor_lanes_read(&self, current: &ManifestId, scope: Option<String>) -> Result<(PiecesRead, String, Drafts), Refusal> {
+        let read = self.editor_pieces(current).await?;
+        let scope = scope.unwrap_or_else(|| "default".into());
+        if !read.levels().contains(&scope) {
+            return Err(Refusal::Unacceptable(
+                ipc::WireError::raised(
+                    NO_SUCH_LANES_LEVEL,
+                    format!("No lanes are kept at `{scope}`. Lanes are kept as Armada's defaults, for this repository, for a project this repository is in, or for another repository in one of those projects."),
+                    self.run_id(),
+                )
+                .with_field("scope", ipc::WireValue::Str(scope)),
+            ));
+        }
+        let drafts = self.editor_drafts(current).await;
+        Ok((read, scope, drafts))
+    }
+
     /// The Job a call is about: the hosted one holding the connection, else the one named, which
     /// Fleet must hold.
     async fn lifecycles_job(&self, caller: Option<api::Caller>, named: Option<&SessionId>) -> Result<String, Refusal> {
@@ -320,16 +329,7 @@ where
     }
 }
 
-impl<H, V, W> Lifecycles for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Lifecycles for Fleet {
     async fn get_piece_draft(&self, piece: ipc::DeleteLifecyclePiece) -> Result<ipc::PieceDraft, Refusal> {
         self.piece_draft_read(piece).await
     }
@@ -387,20 +387,15 @@ where
             .ok_or_else(|| self.no_such_definition(&workflow, None))?;
         let steps: Vec<(String, String)> = crate::rail::steps_of(found).into_iter().map(|step| (step.id, step.label)).collect();
         let current = ManifestId::from(served.manifest().id());
-        let read = self.editor_pieces(&current).await?;
-        let scope = scope.unwrap_or_else(|| "default".into());
-        if !read.levels().contains(&scope) {
-            return Err(Refusal::Unacceptable(
-                ipc::WireError::raised(
-                    NO_SUCH_LANES_LEVEL,
-                    format!("No lanes are kept at `{scope}`. Lanes are kept as Armada's defaults, for this repository, for a project this repository is in, or for another repository in one of those projects."),
-                    self.run_id(),
-                )
-                .with_field("scope", ipc::WireValue::Str(scope)),
-            ));
-        }
-        let drafts = self.editor_drafts(&current).await;
-        Ok(editor_lanes(&EditorInput { workflow: &workflow, steps: &steps, read: &read, drafts: &drafts, scope: &scope }))
+        let (read, scope, drafts) = self.editor_lanes_read(&current, scope).await?;
+        Ok(editor_lanes(&EditorInput { workflow: Some(&workflow), steps: &steps, read: &read, drafts: &drafts, scope: &scope }))
+    }
+
+    async fn get_lifecycle_lanes(&self, scope: Option<String>, manifest_id: Option<ManifestId>) -> Result<ipc::JobLanesView, Refusal> {
+        let served = self.served_named(manifest_id.as_ref())?;
+        let current = ManifestId::from(served.manifest().id());
+        let (read, scope, drafts) = self.editor_lanes_read(&current, scope).await?;
+        Ok(editor_lanes(&EditorInput { workflow: None, steps: &[], read: &read, drafts: &drafts, scope: &scope }))
     }
 
     async fn list_autonomy_defaults(&self, manifest_id: Option<ManifestId>) -> Result<RepositoryAutonomy, Refusal> {

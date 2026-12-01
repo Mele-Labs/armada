@@ -3,7 +3,6 @@
 //! the agent never has to remember to ask. "Already handed" is a row per Job, holder and feature, not a thing the mod
 //! keeps, so it holds across turns and a restart.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FeaturesHandedOver, HandOverFeatures};
 use store::{KeptFeature, SessionState};
@@ -17,7 +16,7 @@ const BRIEF: &str = "brief";
 const READ: &str = "read";
 
 /// The most pages one call hands over. A file several features own hands the rest over at the next read that reaches them.
-pub(crate) const MOST_A_CALL: usize = 3;
+pub const MOST_A_CALL: usize = 3;
 
 const HEADER: &str = "Feature pages from Armada's library, handed once per feature:";
 
@@ -27,7 +26,7 @@ fn tidy(path: &str) -> &str {
 }
 
 /// The slugs a brief names: `Feature:` lines and backticked words, in the order written, each once.
-pub(crate) fn named_in(brief: &str) -> Vec<String> {
+pub fn named_in(brief: &str) -> Vec<String> {
     let mut named = adapters::feature_commits::feature_lines_in(brief);
     for slug in adapters::feature_commits::backticked_slugs_in(brief) {
         if !named.contains(&slug) {
@@ -37,16 +36,7 @@ pub(crate) fn named_in(brief: &str) -> Vec<String> {
     named
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `hand_over_features`. **Quiet where there is nothing to hand**: a Job Fleet does not know, an ended one and a project
     /// with no library answer an empty text and keep nothing.
     pub(super) async fn features_handed_over(&self, hand: HandOverFeatures) -> Result<FeaturesHandedOver, Refusal> {

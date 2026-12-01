@@ -840,7 +840,10 @@ dependencies = [
  "config",
  "core-model",
  "crypto-common",
+ "fleet",
+ "fleet-support",
  "futures-util",
+ "hmac",
  "http-body-util",
  "ipc",
  "libc",
@@ -860,6 +863,38 @@ dependencies = [
  "tower",
  "tower-http",
  "verification",
+]
+
+[[package]]
+name = "fleet-router"
+version = "0.0.0"
+dependencies = [
+ "api",
+ "axum",
+ "fleet",
+ "ipc",
+]
+
+[[package]]
+name = "fleet-support"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "adapters",
+ "api",
+ "axum",
+ "checks-runner",
+ "config",
+ "core-model",
+ "fleet",
+ "fleet-router",
+ "http-body-util",
+ "ipc",
+ "serde",
+ "store",
+ "testkit",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

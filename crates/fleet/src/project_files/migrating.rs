@@ -14,7 +14,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::{parse_workspace_v1, project_text, PieceWritten};
 use core_model::{ManifestId, Member, Project, ScopeId, Title, Ulid};
 use store::{KeptProject, KeptRowItem};
@@ -56,16 +55,7 @@ fn members_of(project: &KeptProject) -> Vec<Member> {
     seen.into_iter().map(|one| Member::whole(ManifestId::carried(Ulid::carried(one)))).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The migration, then every project read and held. **Never stops Fleet**: what cannot be done
     /// is said in [`Migrated::left`].
     pub async fn projects_migrated(&self) -> Migrated {

@@ -201,6 +201,30 @@ pub trait Sessions: Send + Sync + 'static {
         answer: ipc::AnswerBrowserRequest,
     ) -> impl Future<Output = Result<ipc::BrowserRequestAnswered, Refusal>> + Send;
 
+    /// `sign_in` — sign a Requests environment's test account in, in its own browser profile, which
+    /// the Job's browser acts run in after. Fleet reads and types its secrets; the agent never reads
+    /// one. [`Refusal::NotFound`] for an environment or account the project does not hold,
+    /// [`Refusal::Unacceptable`] for a production environment.
+    fn sign_in_account(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> impl Future<Output = Result<ipc::AccountSignInAnswer, Refusal>> + Send;
+
+    /// `take_browser_secret` — Bridge takes the value a ticket holds, once. [`Refusal::NotFound`]
+    /// for a ticket unknown, taken or stale.
+    fn take_browser_secret(
+        &self,
+        asked: ipc::TakeBrowserSecret,
+    ) -> impl Future<Output = Result<ipc::BrowserSecret, Refusal>> + Send;
+
+    /// `get_sign_ins` — the Job's test-account sign-ins, oldest first, for Review.
+    fn get_sign_ins(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> impl Future<Output = Result<ipc::AccountSignIns, Refusal>> + Send;
+
     /// `raise_browser_ask` — Bridge says a page asks the owner something. Fleet holds it in memory and
     /// lists it in the Job's Needs you; the agent is told nothing. The same `ask_id` replaces it.
     fn raise_browser_ask(
@@ -531,6 +555,10 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
     ) -> impl Future<Output = Result<ipc::StartedSessions, Refusal>> + Send;
 
+    /// `get_job_map` — the Jobs below one Job as one card draws them: running, queued, planned and done, with the waits between
+    /// them. [`Refusal::NotFound`] (`fleet.no_such_session`).
+    fn get_job_map(&self, session_id: ipc::SessionId) -> impl Future<Output = Result<ipc::JobMap, Refusal>> + Send;
+
     /// `command_started_sessions` — withdraw, end, pause, resume, change or drop the wait of Jobs the
     /// caller started, each as a call of its own would, in order. **A refused command leaves the others
     /// done**, so each answer is its own; the outer [`Refusal::Unacceptable`] is a call that places no
@@ -551,6 +579,16 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         change: ipc::ChangeWaiting,
     ) -> impl Future<Output = Result<ipc::SessionWait, Refusal>> + Send;
+
+    /// `change_places` — how many Jobs run at once below a Job. **A Job's agent sets its own; the person
+    /// (no `caller`) names the Job and sets any.** [`Refusal::Unacceptable`] for a call that places no Job
+    /// and names none, another Job's number, or a number out of 1 to 8; [`Refusal::NotFound`] for a Job
+    /// Fleet does not host.
+    fn change_places(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> impl Future<Output = Result<ipc::PlacesChanged, Refusal>> + Send;
 
     /// `fork_this_session` — a hosted Session's agent forks its own conversation, whole or at a message,
     /// with a first message held for the person. [`Refusal::Unacceptable`] as `start_another_session`'s,
@@ -867,6 +905,14 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         stop: ipc::StopProcess,
     ) -> impl Future<Output = Result<ipc::ProcessStopped, Refusal>> + Send;
+
+    /// `stop_running` — stop one subagent or background command of the Job's `running`, by its id:
+    /// its process ended where Fleet finds one, else the agent asked. [`Refusal::Unacceptable`] for an
+    /// id not running; [`Refusal::IllegalMove`] for a session that has ended.
+    fn stop_running(
+        self: std::sync::Arc<Self>,
+        stop: ipc::StopRunning,
+    ) -> impl Future<Output = Result<ipc::RunningStopped, Refusal>> + Send;
 
     /// `get_usage_summary` — the turns in `[since, until)` summed in cost units. `until` is now and
     /// `since` a week before it where left out; `tz_offset_minutes` cuts the local days.

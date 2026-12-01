@@ -11,14 +11,14 @@ use serde::{Deserialize, Deserializer, Serialize};
 use store::{LogKind, LogSection};
 
 /// The most characters of an entry's text, and its most lines: one or two lines saying what to do.
-pub(crate) const MOST_CHARS: usize = 400;
+pub const MOST_CHARS: usize = 400;
 const MOST_LINES: usize = 2;
 /// The most characters of an entry's title: a few words.
 const MOST_TITLE: usize = 80;
 
 /// One command a Session ran and how it came back, as the record lays it: `ran:n`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
-pub(crate) struct Ran {
+pub struct Ran {
     pub cite: String,
     pub command: String,
     pub failed: bool,
@@ -29,7 +29,7 @@ pub(crate) struct Ran {
 }
 
 /// What an answer may name: the record's cites, the entries offered and the commands it ran.
-pub(crate) struct Known<'a> {
+pub struct Known<'a> {
     pub cites: &'a BTreeSet<String>,
     pub ids: &'a BTreeSet<i64>,
     pub ran: &'a [Ran],
@@ -37,7 +37,7 @@ pub(crate) struct Known<'a> {
 
 /// A claim about an entry the Logbook holds.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Claim {
+pub struct Claim {
     pub id: i64,
     /// The entry as it should read: required to contradict, optional to trip.
     pub text: Option<String>,
@@ -49,7 +49,7 @@ pub(crate) struct Claim {
 
 /// Something the record shows that no entry says.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Learnt {
+pub struct Learnt {
     pub section: LogSection,
     pub kind: LogKind,
     pub title: Option<String>,
@@ -61,7 +61,7 @@ pub(crate) struct Learnt {
 
 /// Distil's answer, every claim held to the record.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Distilled {
+pub struct Distilled {
     pub confirmed: Vec<Claim>,
     pub contradicted: Vec<Claim>,
     pub tripped: Vec<Claim>,
@@ -72,7 +72,7 @@ pub(crate) struct Distilled {
 
 /// A title the model gave an entry that had none.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Titled {
+pub struct Titled {
     pub id: i64,
     pub title: String,
 }
@@ -170,7 +170,7 @@ pub(super) fn placed(section: &str, kind: &str) -> Option<(LogSection, LogKind)>
 
 /// Whether cites show a command that failed and a different one that then worked: the one session
 /// evidence that stands an entry alone.
-pub(crate) fn hard(cites: &[String], ran: &[Ran]) -> bool {
+pub fn hard(cites: &[String], ran: &[Ran]) -> bool {
     let cited: Vec<(usize, &Ran)> =
         ran.iter().enumerate().filter(|(_, one)| cites.iter().any(|cite| *cite == one.cite)).collect();
     cited.iter().any(|(at, failed)| {
@@ -211,7 +211,7 @@ impl Known<'_> {
 }
 
 /// The claims an answer makes that the record holds up.
-pub(crate) fn read(said: &str, known: &Known<'_>) -> Result<Distilled, String> {
+pub fn read(said: &str, known: &Known<'_>) -> Result<Distilled, String> {
     let json = crate::review_runs::object_in(said)?;
     let said: Said = crate::review_runs::said(json)?;
     Ok(Distilled {

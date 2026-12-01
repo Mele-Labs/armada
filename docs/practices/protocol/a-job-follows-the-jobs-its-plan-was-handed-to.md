@@ -13,7 +13,7 @@
 
 **Every Job with a `started_by` row is followed, grouped or not**, which is also the rule for nesting it under its parent in Work.
 **Each notice is told once**: `done` and `merged` are kept in the store (`session_linked_told`, an additive migration), so a restart tells nothing again.
-A Job that needs the owner is not told to its parent at all, since 19 Oct 2026; the call stays on the child's own row.
+A child's question or approval item is told to the parent's agent once for each item (`linked_told`, `asked`), as a message only: no `linked` row is written, and the call stays on the child's own row.
 
 **The event stream is neither better nor worse.** One `session.row` and one message to a Job's process for each notice, and a notice is rare beside a turn's rows.
 The unbounded sink and the missing resync message are untouched.

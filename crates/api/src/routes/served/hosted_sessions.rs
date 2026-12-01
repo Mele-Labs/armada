@@ -438,6 +438,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/started",
     },
     Route {
+        operation: "get_job_map",
+        method: "GET",
+        path: "/sessions/job_map",
+    },
+    Route {
         operation: "command_started_sessions",
         method: "POST",
         path: "/sessions/command_started",
@@ -446,6 +451,11 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "change_waiting",
         method: "POST",
         path: "/sessions/change_waiting",
+    },
+    Route {
+        operation: "change_places",
+        method: "POST",
+        path: "/sessions/change_places",
     },
     Route {
         operation: "fork_this_session",

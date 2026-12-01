@@ -32,24 +32,24 @@ const ANALYZERS: [&str; 4] = ["clippy", "lint", "typecheck", "analy"];
 
 /// One Check that failed on its last run in a Job.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct FailedRun {
-    pub(crate) session: String,
-    pub(crate) title: String,
-    pub(crate) check: String,
+pub struct FailedRun {
+    pub session: String,
+    pub title: String,
+    pub check: String,
 }
 
 /// What Fleet kept about one feature, each source empty where Fleet holds nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Evidence {
+pub struct Evidence {
     /// The test map holds edges for the repository and none reaches the feature's files.
-    pub(crate) no_test_reaches: bool,
+    pub no_test_reaches: bool,
     /// The flaky tests that reach its files.
-    pub(crate) flaky: Vec<String>,
+    pub flaky: Vec<String>,
     /// A stale section's name and the pull request it is stale since.
-    pub(crate) stale: Vec<(String, u64)>,
+    pub stale: Vec<(String, u64)>,
     /// An open bug's target and title.
-    pub(crate) bugs: Vec<(String, String)>,
-    pub(crate) failed: Vec<FailedRun>,
+    pub bugs: Vec<(String, String)>,
+    pub failed: Vec<FailedRun>,
 }
 
 fn leaf(test: &str) -> &str {
@@ -63,7 +63,7 @@ fn is_analyzer(check: &str) -> bool {
 
 /// The mark and reasons `evidence` gives. **Poor** where a Check failed in its files, or flaky tests or open bugs reach the
 /// count named above; **watch** where any other reason stands; **good**, with no reasons, where none does.
-pub(crate) fn health_of(evidence: &Evidence) -> FeatureHealth {
+pub fn health_of(evidence: &Evidence) -> FeatureHealth {
     let mut reasons = Vec::new();
     for run in &evidence.failed {
         let kind = if is_analyzer(&run.check) { HealthReasonKind::AnalyzerFailed } else { HealthReasonKind::CheckFailed };

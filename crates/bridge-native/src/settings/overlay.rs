@@ -179,6 +179,7 @@ pub struct SettingsOverlay {
     /// Settings › Ways of working: what the helper and Whisper said, and the sample.
     pub ways: super::ways::WaysPage,
     pub lanes: super::lanes::WorkflowLanes,
+    pub lifecycles: super::lifecycles::LifecyclesPage,
     /// Settings → Workflows.
     pub workflows: super::workflows::WorkflowsPage,
     /// Pull requests › the review tools offered on a new pull request.
@@ -246,6 +247,7 @@ impl SettingsOverlay {
         let query = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
         let theme = super::theme::ThemeField::new(cx);
         let lanes = super::lanes::WorkflowLanes::new(cx);
+        let lifecycles = super::lifecycles::LifecyclesPage::new(cx);
         let mut typing = vec![
             cx.subscribe_in(&query, window, |this, _, event: &InputEvent, _, cx| {
                 if matches!(event, InputEvent::Change) {
@@ -312,6 +314,7 @@ impl SettingsOverlay {
             prefs: super::prefs::Prefs::new(),
             ways: super::ways::WaysPage::new(cx),
             lanes,
+            lifecycles,
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
             review_offer: Default::default(),
@@ -355,6 +358,7 @@ impl SettingsOverlay {
         self.prefs.reopen();
         self.ways.reopen();
         self.lanes.reopen(cx);
+        self.lifecycles.reopen(cx);
         self.mod_keys(cx);
         window.focus(&self.side, cx);
         let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
@@ -531,6 +535,7 @@ impl SettingsOverlay {
             // A section this Fleet's settings.json does not hold is left out once it has answered, not drawn blank.
             .filter(|one| match (one.body, &self.list) {
                 (Body::Schema(ids), Some(list)) => ids.iter().any(|id| !entries::settings_in(list, id).is_empty()),
+                (Body::Tuning, Some(list)) => super::tuning::any(list),
                 _ => true,
             })
             .collect();
@@ -964,6 +969,9 @@ impl SettingsOverlay {
         if let Body::Models = shown.body {
             return self.model_stops(cx);
         }
+        if let Body::Lifecycles = shown.body {
+            return self.lifecycles_stops(cx);
+        }
         if let Body::Workflows = shown.body {
             return self.workflow_stops(window, cx);
         }
@@ -1004,6 +1012,9 @@ impl SettingsOverlay {
         }
         if let (Body::Schema(["limits"]), Some(list)) = (shown.body, &self.list) {
             return super::limits::stops(self, list, cx);
+        }
+        if let (Body::Tuning, Some(list)) = (shown.body, &self.list) {
+            return super::tuning::stops(self, list, cx);
         }
         stops.push(self.file_stop.clone());
         let sections: Vec<&str> = match shown.body {
@@ -1116,7 +1127,7 @@ impl SettingsOverlay {
         }
         // The lanes take their own keys while they hold them; an Esc they leave comes back to `render_lanes`.
         let canvas = matches!(key.key.as_str(), "escape" | "enter" | "space" | "]" | "[" | "up" | "down" | "left" | "right");
-        if canvas && !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt && self.canvas_keyed(window, cx) {
+        if canvas && !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt && (self.canvas_keyed(window, cx) || self.lifecycles_canvas_keyed(window, cx)) {
             return false;
         }
         // A mod's panel beside the page takes its own keys; Esc outside it puts it away.
@@ -1168,6 +1179,9 @@ impl SettingsOverlay {
         }
         // Models' own keys: its filter, its rows, its switches, selects and efforts.
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Models) && self.models_key(key, window, cx) {
+            return true;
+        }
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::Lifecycles) && self.lifecycles_key(key, window, cx) {
             return true;
         }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Workflows) && self.workflows_key(key, window, cx) {

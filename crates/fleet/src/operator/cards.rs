@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::item_kept;
 use ipc::operator_page::OperatorFeedKind;
@@ -26,22 +25,22 @@ use super::turning::turn_number;
 use crate::daemon::Fleet;
 
 /// What a card's item id begins with, then an id of its own.
-pub(crate) const CARD: &str = "card:";
+pub const CARD: &str = "card:";
 /// What a card its Operator settled is answered with, then what it said.
-pub(crate) const SETTLED: &str = "settled:";
+pub const SETTLED: &str = "settled:";
 
 const CARD_REFUSED: &str = "fleet.card_refused";
 const CARD_UNKNOWN: &str = "fleet.card_unknown";
 /// The refusal of `raise_card` for a project whose decisions are asked in the talk.
-pub(crate) const CHAT_MODE: &str = "fleet.operator_chat_mode";
+pub const CHAT_MODE: &str = "fleet.operator_chat_mode";
 
 /// The most lines of the earlier conversation the page reads.
 const TALK_SHOWN: u32 = 20;
 
 /// How long a picked card waits on its settle before it comes back to the front.
-pub(crate) const STALL_MILLIS: i64 = 15 * 60_000;
+pub const STALL_MILLIS: i64 = 15 * 60_000;
 /// Why a picked card nothing settled came back.
-pub(crate) const STALLED: &str = "Nothing settled in 15 min";
+pub const STALLED: &str = "Nothing settled in 15 min";
 
 /// The fewest and most options a card holds.
 const OPTIONS: std::ops::RangeInclusive<usize> = 2..=4;
@@ -51,16 +50,7 @@ fn options_of(options: &[CardOption]) -> Vec<WaitingOption> {
     options.iter().map(|one| WaitingOption { label: one.label.trim().to_string(), description: Some(one.cost.trim().to_string()), picture: None }).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn card_refused(&self, why: &str) -> Refusal {
         self.hosted_refusal(CARD_REFUSED, why)
     }
@@ -113,7 +103,7 @@ where
 
     /// The project whose Operator card `row` belongs to: the project of the session that raised it. An item Fleet raised
     /// names none, so it is the project whose Operator runs and whose repository the item is in.
-    pub(crate) async fn card_project(&self, row: &KeptTurn) -> Option<String> {
+    pub async fn card_project(&self, row: &KeptTurn) -> Option<String> {
         if let Some(project) = &row.project {
             return Some(project.clone());
         }
@@ -127,7 +117,7 @@ where
     }
 
     /// `raise_card`. The card belongs to the project of the Operator that raised it.
-    pub(crate) async fn card_raised(self: &Arc<Self>, caller: Option<api::Caller>, card: RaiseCard) -> Result<CardRaised, Refusal> {
+    pub async fn card_raised(self: &Arc<Self>, caller: Option<api::Caller>, card: RaiseCard) -> Result<CardRaised, Refusal> {
         let raiser = self.operator_called(caller)?;
         let project = self.operator_project_of(&raiser).await;
         if let Some(project) = project.as_deref() {
@@ -206,7 +196,7 @@ where
     }
 
     /// `revise_card`.
-    pub(crate) async fn card_revised(self: &Arc<Self>, caller: Option<api::Caller>, revise: ReviseCard) -> Result<CardRevised, Refusal> {
+    pub async fn card_revised(self: &Arc<Self>, caller: Option<api::Caller>, revise: ReviseCard) -> Result<CardRevised, Refusal> {
         let raiser = self.operator_called(caller)?;
         let row = self.card_open(&revise.card).await?;
         let mut item = ipc::operator_page::item_read(&row.body).ok_or_else(|| self.ledger_unnamed("a card that reads"))?;
@@ -240,7 +230,7 @@ where
     }
 
     /// `settle_card`.
-    pub(crate) async fn card_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleCard) -> Result<OperatorCardSettled, Refusal> {
+    pub async fn card_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleCard) -> Result<OperatorCardSettled, Refusal> {
         self.operator_called(caller)?;
         let said = settle.said.trim();
         if said.is_empty() {
@@ -261,7 +251,7 @@ where
     /// His press of `label` on card `row`: picked, so it leaves the front for `working`, and the Operator told
     /// which option and to act now. **Refused with nothing changed** where the label is no option of it, the card
     /// is picked already and has not come back, or the Operator's session is not running.
-    pub(crate) async fn card_pressed(self: &Arc<Self>, row: &KeptTurn, label: Option<&str>) -> Result<(), Refusal> {
+    pub async fn card_pressed(self: &Arc<Self>, row: &KeptTurn, label: Option<&str>) -> Result<(), Refusal> {
         let item = ipc::operator_page::item_read(&row.body).ok_or_else(|| self.ledger_unnamed("a card that reads"))?;
         let label = label.or(row.pick.as_deref()).unwrap_or_default();
         if !item.options.iter().any(|option| option.label == label) {
@@ -289,7 +279,7 @@ where
     }
 
     /// `report_card`: a step on a picked card, or its failure, which puts it back first in Your turn.
-    pub(crate) async fn card_reported(self: &Arc<Self>, caller: Option<api::Caller>, report: ReportCard) -> Result<CardRevised, Refusal> {
+    pub async fn card_reported(self: &Arc<Self>, caller: Option<api::Caller>, report: ReportCard) -> Result<CardRevised, Refusal> {
         self.operator_called(caller)?;
         let step = report.step.as_deref().map(str::trim);
         let failed = report.failed.as_deref().map(str::trim);
@@ -313,7 +303,7 @@ where
 
     /// Once a tick: each picked card nothing settled within [`STALL_MILLIS`] of the pick comes back to the front,
     /// and the Operator's session is told which.
-    pub(crate) async fn cards_stalled_returned(self: &Arc<Self>) {
+    pub async fn cards_stalled_returned(self: &Arc<Self>) {
         let now = self.now();
         let by = crate::clock::rfc3339_utc(now.epoch_millis().unwrap_or(0) - STALL_MILLIS);
         let stalled = self.store().lock().await.operator_turn_picked_by(&by).unwrap_or_default();
@@ -339,7 +329,7 @@ where
     }
 
     /// Card `row` sent back with Later until `until`: the Operator is told when it comes back.
-    pub(crate) async fn card_sent_later(self: &Arc<Self>, row: &KeptTurn, until: &str) {
+    pub async fn card_sent_later(self: &Arc<Self>, row: &KeptTurn, until: &str) {
         let project = self.card_project(row).await.unwrap_or_default();
         let Some(session) = self.operator_session_id(&project).await else { return };
         let text = format!("He sent card turn:{} \"{}\" back with Later. It comes back at {until}.", row.n, Self::card_title(row));
@@ -352,7 +342,7 @@ where
     /// no project and Fleet asks him which of the likeliest it is for; one candidate hears it at once. Refused with
     /// `fleet.operator_session_not_running` with the switch off, or where no project is named. A card he talks about is named
     /// to the session. The files and tags he sent go with the words, card or none. The session's answer is its thread, not this reply.
-    pub(crate) async fn operator_talked(self: &Arc<Self>, talk: TalkToOperator) -> Result<OperatorSaid, Refusal> {
+    pub async fn operator_talked(self: &Arc<Self>, talk: TalkToOperator) -> Result<OperatorSaid, Refusal> {
         let (project, candidates) = match self.talk_routed(&talk).await {
             Routed::To(project) => (project, Vec::new()),
             Routed::Unsure(candidates) => match candidates.as_slice() {
@@ -382,7 +372,7 @@ where
     }
 
     /// His words told to `project`'s running session: about the card he named, where Fleet holds it, else as he wrote them.
-    pub(crate) async fn talk_delivered(self: &Arc<Self>, project: &str, talk: TalkToOperator) -> Result<(), Refusal> {
+    pub async fn talk_delivered(self: &Arc<Self>, project: &str, talk: TalkToOperator) -> Result<(), Refusal> {
         let TalkToOperator { words, about, attachments, mentions, project: _, looking_at: _ } = talk;
         // His words are a say for this Operator.
         self.operator_said(project);
@@ -397,14 +387,14 @@ where
     }
 
     /// `operator_talk`: the conversation kept before the session, read as it was kept.
-    pub(crate) async fn operator_talk_wire(&self) -> Result<OperatorTalk, Refusal> {
+    pub async fn operator_talk_wire(&self) -> Result<OperatorTalk, Refusal> {
         let kept = self.store().lock().await.operator_talk(TALK_SHOWN).map_err(|why| self.ledger_fault(why))?;
         Ok(OperatorTalk { lines: kept.into_iter().map(|one| OperatorTalkLine { from_person: one.from_person, text: one.text, at: one.at, about: one.about }).collect() })
     }
 
     /// His words about a card, as he wrote them, with a short tag naming it. Refused where the card is not
     /// one Fleet holds or the Operator's session is not running.
-    pub(crate) async fn card_talked_about(self: &Arc<Self>, id: &str, project: &str, words: &str, attachments: Vec<SessionUpload>, mentions: Vec<SessionTag>) -> Result<(), Refusal> {
+    pub async fn card_talked_about(self: &Arc<Self>, id: &str, project: &str, words: &str, attachments: Vec<SessionUpload>, mentions: Vec<SessionTag>) -> Result<(), Refusal> {
         self.card_known(id).await?;
         let n = turn_number(id).unwrap_or_default();
         let row = self.store().lock().await.operator_turn_item(n).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.card_refused(&format!("{id} is no card Fleet holds")))?;

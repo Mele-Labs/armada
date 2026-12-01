@@ -18,7 +18,6 @@ use core_model::{InstanceRef, Lifecycle, Moved, StepId, Standing};
 use ipc::{SessionRecord, SessionState};
 use store::{rule_act_standing as standing, KeptGate, KeptPlanGroup, KeptSeen, NewRuleAct, Store, WriteError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::copying::copy_of;
 use super::holding::Transition;
@@ -56,7 +55,7 @@ fn course_wire(course: Course) -> &'static str {
 ///
 /// **An act the Job's repository cannot make is kept as not carried, with the reason**, and raises
 /// nothing, so the owner is never asked to press what pressing cannot do. `writes` says which.
-pub(crate) fn plan_and_keep(
+pub fn plan_and_keep(
     store: &mut Store,
     session: &str,
     seen: &Occurrence,
@@ -131,7 +130,7 @@ fn stretch_after(groups: &[KeptPlanGroup], after: Option<usize>) -> impl Iterato
 /// closes, the next stretch's steps start. **Nothing for a group the plan no longer has.** **A walk gate
 /// closed again** (a new walk reopened it and he approved that) says only that the gate closed: its
 /// steps ended and the next stretch started at the first close, and are not ended or started twice.
-pub(crate) fn gate_moments(groups: &[KeptPlanGroup], row: &KeptGate) -> Vec<Occurrence> {
+pub fn gate_moments(groups: &[KeptPlanGroup], row: &KeptGate) -> Vec<Occurrence> {
     let Some(at) = groups.iter().position(|group| group.id == row.group_id) else { return Vec::new() };
     let again = row.gate == store::WALK_APPROVED && row.version > 0;
     let previous = groups[..at].iter().rposition(gated);
@@ -151,20 +150,11 @@ pub(crate) fn gate_moments(groups: &[KeptPlanGroup], row: &KeptGate) -> Vec<Occu
     moments
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Freeze the lifecycles and rules that apply to the Job's repository, and tell its rules the
     /// Job started. **Nothing here fails the start**: a Job whose copy could not be kept has none,
     /// and runs as a Job from before rules did.
-    pub(crate) async fn job_copy_frozen(&self, session: &str, manifest: &str) {
+    pub async fn job_copy_frozen(&self, session: &str, manifest: &str) {
         let project = self.project_of_job(session).await;
         let Ok(copy) = self.job_copy_for(manifest, project.as_deref()) else { return };
         let at = self.now().as_str().to_string();
@@ -184,14 +174,14 @@ where
     }
 
     /// An instance of the Job moved: hand its rules the move a reader just made.
-    pub(crate) async fn rules_heard_move(&self, session: &str, transition: &Transition, move_id: i64) {
+    pub async fn rules_heard_move(&self, session: &str, transition: &Transition, move_id: i64) {
         let stamp = format!("{}#{move_id}", transition.at);
         let seen = Occurrence::entered(transition.instance.clone(), transition.moved.clone(), &stamp);
         self.rules_heard(session, &seen).await;
     }
 
     /// Hand `seen` to the Job's rules, with the Job as the last look left it.
-    pub(crate) async fn rules_heard(&self, session: &str, seen: &Occurrence) {
+    pub async fn rules_heard(&self, session: &str, seen: &Occurrence) {
         let at = self.now().as_str().to_string();
         let kept = {
             let mut store = self.store().lock().await;
@@ -209,7 +199,7 @@ where
     /// Hand every live Job's rules the moves its instances made that they have not seen. **For a
     /// Fleet that stopped between keeping a move and hearing it**: a move a rule has seen is found
     /// in what it ran for and plans nothing, so this is safe to run on every start.
-    pub(crate) async fn rules_caught_up(&self) {
+    pub async fn rules_caught_up(&self) {
         let at = self.now().as_str().to_string();
         let jobs = self.store().lock().await.live_job_copies().unwrap_or_default();
         for session in jobs {
@@ -235,7 +225,7 @@ where
     }
 
     /// The row changed: find what happened to the Job since the last look, and hand it to its rules.
-    pub(crate) async fn rules_looked_at(&self, record: &SessionRecord) {
+    pub async fn rules_looked_at(&self, record: &SessionRecord) {
         let session = record.id.as_str();
         // The Job's own steps, so a step it added or moved is the one its rules read.
         let step = match (record.manifest_id.as_ref(), record.workflow.as_deref(), record.workflow_step) {
@@ -290,7 +280,7 @@ where
     /// previous gated group to this one**, so a group with no gate runs on into the next gated one.
     ///
     /// Each stamp names the row it came from, so a second hearing of one close plans nothing.
-    pub(crate) async fn rules_gates_closed(&self, session: &str, closed: &[KeptGate]) {
+    pub async fn rules_gates_closed(&self, session: &str, closed: &[KeptGate]) {
         let at = self.now().as_str().to_string();
         let kept = {
             let mut store = self.store().lock().await;
@@ -305,7 +295,7 @@ where
     }
 
     /// The first version of a plan was recorded: the first stretch starts.
-    pub(crate) async fn rules_plan_first_recorded(&self, session: &str, groups: &[KeptPlanGroup]) {
+    pub async fn rules_plan_first_recorded(&self, session: &str, groups: &[KeptPlanGroup]) {
         let at = self.now().as_str().to_string();
         let kept = {
             let mut store = self.store().lock().await;

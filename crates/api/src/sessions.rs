@@ -1078,7 +1078,7 @@ pub(crate) async fn who_owns<D: Sessions>(
     }
 }
 
-/// `?session_id=` on `get_session_loadout` and `get_attachment_history`.
+/// `?session_id=` on `get_session_loadout`, `get_attachment_history` and `get_job_map`.
 #[derive(Deserialize)]
 pub(crate) struct WhichSession {
     session_id: String,
@@ -1127,6 +1127,19 @@ pub(crate) async fn stop_process<D: Sessions>(State(served): State<Served<D>>, b
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served.shared().stop_process(crate::acting::asking(), stop).await {
+        Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// One subagent or background command of a Job is stopped. 200 with how; 422 for an id the Job has not
+/// running; 409 for a session that has ended.
+pub(crate) async fn stop_running<D: Sessions>(State(served): State<Served<D>>, body: Bytes) -> Response {
+    let stop: ipc::StopRunning = match ipc::decode("a running task to stop", &body) {
+        Ok(stop) => stop,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().stop_running(stop).await {
         Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1384,9 +1397,9 @@ pub(crate) async fn start_another_session<D: Sessions>(
         };
         undecodable(&why.to_string(), served.run_id())
     };
-    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, kind, jobs } = starts;
+    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, yields, jobs } = starts;
     if !jobs.is_empty() {
-        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || kind.is_some() {
+        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() || yields {
             return unreadable("one Job's fields and `jobs` together; give one Job at the top or every Job in `jobs`");
         }
         // Placement is the caller's, not a Job's: a first Job refused unplaced means none would start,
@@ -1410,7 +1423,7 @@ pub(crate) async fn start_another_session<D: Sessions>(
         return answer(StatusCode::OK, &ipc::SessionsHeld { jobs }, served.run_id());
     }
     let start = match (title, message) {
-        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, kind },
+        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind, yields },
         (None, _) => return unreadable("missing field `title`"),
         (_, None) => return unreadable("missing field `message`"),
     };
@@ -1428,6 +1441,14 @@ pub(crate) async fn start_another_session<D: Sessions>(
 pub(crate) async fn list_started_sessions<D: Sessions>(State(served): State<Served<D>>) -> Response {
     match served.shared().list_started_sessions(crate::acting::asking()).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The map of the Jobs below one Job. 200 with `JobMap`; 404 for no such Job.
+pub(crate) async fn get_job_map<D: Sessions>(State(served): State<Served<D>>, Query(of): Query<WhichSession>) -> Response {
+    match served.shared().get_job_map(ipc::SessionId::carried(of.session_id)).await {
+        Ok(map) => answer(StatusCode::OK, &map, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
@@ -1477,6 +1498,23 @@ pub(crate) async fn change_waiting<D: Sessions>(
     };
     match served.shared().change_waiting(crate::acting::asking(), change).await {
         Ok(wait) => answer(StatusCode::OK, &wait, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// A Job's agent, or the person, sets how many Jobs run at once below a Job. 200 with `PlacesChanged`; 422
+/// for an unplaced call that names no Job, another Job's number or one out of range; 404 for a Job Fleet
+/// does not host.
+pub(crate) async fn change_places<D: Sessions>(
+    State(served): State<Served<D>>,
+    body: Bytes,
+) -> Response {
+    let change: ipc::ChangePlaces = match ipc::decode_body("a change to the places below a job", &body) {
+        Ok(change) => change,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.shared().change_places(crate::acting::asking(), change).await {
+        Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

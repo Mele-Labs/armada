@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Logbook, Refusal};
 use ipc::{
     EditLogbookEntry, Instant, LogbookEarlier, LogbookEntry, LogbookEvidence, ForgottenLogbookEntry, LogbookKind,
@@ -185,16 +184,7 @@ fn wired(logged: &Logged, root: Option<&str>, titles: &HashMap<String, String>) 
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn logbook_refused(&self, code: &'static str, said: String) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, said, self.run_id()))
     }
@@ -290,16 +280,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether a tidy is running, and what the last finished one did.
     fn logbook_tidy_state(&self) -> ipc::LogbookTidy {
         let distils = self.logbook_distils();
@@ -322,7 +303,7 @@ where
     /// Start an Organize look on a task of its own, and return at once. Where one is already going
     /// nothing starts. `sorts` places topics first, which needs the model. The result replaces a
     /// held one only when the look finishes.
-    pub(crate) fn logbook_organize_started_with<F, Fut>(
+    pub fn logbook_organize_started_with<F, Fut>(
         self: &Arc<Self>,
         organize: OrganizeLogbook,
         sorts: bool,
@@ -381,16 +362,7 @@ where
     }
 }
 
-impl<H, V, W> Logbook for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Logbook for Fleet {
     async fn get_logbook(
         &self,
         repository: Option<String>,
@@ -486,7 +458,7 @@ where
 
     async fn apply_organize_logbook(&self, apply: ApplyOrganizeLogbook) -> Result<AppliedOrganizeLogbook, Refusal> {
         let taken: Vec<String> = apply.proposals.iter().map(|one| one.id.clone()).collect();
-        let (applied, keys) = organizing::apply(self.store(), apply.action, apply.proposals, self.logbook_now())
+        let (applied, keys) = organizing::apply(self.store(), apply.action, apply.proposals, self.logbook_now(), usize::try_from(self.machine_settings().now().get(config::settings::LOGBOOK_STANDS_AT)).unwrap_or(0))
             .await
             .map_err(|why| self.logbook_fault(why))?;
         for key in keys {

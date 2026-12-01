@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{CloseSession, SessionId, SessionTag, SessionVoice, SetSessionWorkflow, StartSession, TagKind};
 use store::KeptBugReport;
@@ -30,16 +29,7 @@ pub(super) struct Issue<'a> {
     pub excerpt: &'a str,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Session on `issue`, running on its brief. Answers its id. **A Session that cannot be
     /// sent its brief is closed**: one left idle would hold a place for nothing.
     ///
@@ -128,7 +118,7 @@ fn foot(body: String, because: Option<&str>) -> String {
 
 /// A report as a brief, the parts Bridge's own brief of one has: the title, what happened, then the
 /// steps numbered, the errors and the logs, each left out where empty.
-pub(crate) fn report_brief(report: &KeptBugReport) -> String {
+pub fn report_brief(report: &KeptBugReport) -> String {
     let mut brief = format!("{}\n\n{}", report.title, report.what);
     let mut part = |name: &str, lines: Vec<String>| {
         if !lines.is_empty() {

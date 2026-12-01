@@ -132,6 +132,7 @@ mod note_claims;
 mod job_graphs;
 /// The runs of a saved request, by the owner or a Job's agent, kept after the Job ends.
 mod request_runs;
+mod retention;
 /// What a Job holds standing in the states of its lifecycles, and the moves between them.
 mod lifecycle_instances;
 /// The lifecycles and rules a Job started with, and the acts those rules planned for it.
@@ -139,6 +140,7 @@ mod job_copies;
 mod job_copy_edits;
 mod rule_acts;
 mod secret_command_allows;
+mod sign_ins;
 mod plan_beads;
 /// A Job's Judge readings, one an artifact, with their notes.
 mod judge_readings;
@@ -230,6 +232,9 @@ mod job_shells;
 /// A Session dispatched to wait on another, until its condition is met.
 mod run_memory;
 mod session_waits;
+/// How many Jobs run at once below a Job that started Jobs, where it set its own number.
+mod started_places;
+mod started_queue;
 /// What Fleet learnt from every Session of a repository.
 mod logbook;
 /// What Fleet told the owner of a pull request, so it is told once.
@@ -354,6 +359,7 @@ pub use job_copies::{KeptCopy, KeptPiece, PieceKind};
 pub use job_copy_edits::{KeptCopyMark, KeptWorkflowCopy};
 pub use rule_acts::{standing as rule_act_standing, KeptRuleAct, KeptSeen, NewRuleAct};
 pub use secret_command_allows::{allow_standing as secret_command_standing, KeptSecretCommands};
+pub use sign_ins::KeptSignIn;
 pub use plan_beads::KeptBead;
 pub use judge_readings::{KeptJudgeNote, KeptJudgeReading};
 pub use fleet_calls::KeptCall;
@@ -407,6 +413,7 @@ pub use session_ledger::{
 pub use slot_rescues::{KeptRescue, RescueState, RescueVerdict};
 pub use slot_strandings::KeptStranding;
 pub use studio::{StudioError, Unreadable, UnreadableContent};
+pub use retention::Retention;
 pub use timeline::{KeptTimeline, TimelineEntry, TimelineWindow};
 mod glossary;
 pub use glossary::{KeptTerm, SEED_JOB as GLOSSARY_SEED_JOB};
@@ -420,6 +427,10 @@ mod feature_pictures;
 pub use feature_pictures::{picture_by, KeptPicture};
 mod test_cases;
 pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
+mod uat_rounds;
+pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
+mod uat_asks;
+pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
 pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};

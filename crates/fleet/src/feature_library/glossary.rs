@@ -7,7 +7,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CheckCommitFeature, Glossary, GlossaryEntry, GlossaryTermWrite};
 use store::{feature_link_kind, KeptFeatureLink, KeptTerm, SessionState, Store, WriteError};
@@ -74,16 +73,7 @@ pub(super) fn terms_kept(store: &mut Store, project: &str, job: &str, now: &str,
     Ok(kept)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_glossary`.
     pub(super) async fn glossary_read(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<Glossary, Refusal> {
         let store = self.store().lock().await;

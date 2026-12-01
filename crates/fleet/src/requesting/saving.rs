@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
+use adapter_traits::SecretVariable;
 use api::Refusal;
 use ipc::{
     RequestBy, RequestCollection, RequestEnvironmentWrite, RequestPlace, RequestSaved, RequestToSave,
@@ -40,16 +40,7 @@ pub(super) struct SavedTo {
     pub(super) collection: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn requests_refused(&self, code: &str, why: String) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why, self.run_id()))
     }
@@ -167,7 +158,7 @@ where
 
     /// A package's collections and environments put into the person's own for `root`, each in
     /// place of one of its id or name. Checked before it is written.
-    pub(crate) async fn requests_added(&self, root: &str, adding: &RequestsFile) -> Result<(), Refusal> {
+    pub async fn requests_added(&self, root: &str, adding: &RequestsFile) -> Result<(), Refusal> {
         let collections: Vec<String> = adding.collections.iter().map(|one| one.id.clone()).collect();
         let environments: Vec<String> = adding.environments.iter().map(|one| one.name.clone()).collect();
         let _one_save = SAVING.lock().await;

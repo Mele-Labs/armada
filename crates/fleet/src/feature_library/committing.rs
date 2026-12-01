@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CheckCommitFeature, CommitFeatureChecked};
 use store::{SessionState, Store};
@@ -19,7 +18,7 @@ const MOST_LISTED: usize = 5;
 
 /// Whether the line is a `git commit` that gives its message inline, with `-m` or `--message`, so the message can be read.
 /// A commit that takes its message from a file, another commit or an editor is not read, and so not refused.
-pub(crate) fn gives_message(command: &str) -> bool {
+pub fn gives_message(command: &str) -> bool {
     let words: Vec<&str> = command.split_whitespace().collect();
     let Some(commit) = words.iter().enumerate().position(|(at, word)| *word == "commit" && words[..at].contains(&"git")) else {
         return false;
@@ -52,16 +51,7 @@ fn refusal(owning: &[String]) -> String {
     says
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `check_commit_feature`.
     pub(super) async fn commit_feature_checked(&self, check: CheckCommitFeature) -> Result<CommitFeatureChecked, Refusal> {
         let allowed = CommitFeatureChecked { allowed: true, says: String::new(), features: Vec::new() };

@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{MockNode, SessionRow, Sketch, StyleSources};
 
@@ -20,13 +19,13 @@ const JOB_UNKNOWN: &str = "fleet.style_job_unknown";
 const STYLES_UNFINISHED: &str = "fleet.sketch_styles_unfinished";
 
 /// Where a page's own stylesheets are in `kept_styles`. A sketch's key holds a `#`, so this cannot be one.
-pub(crate) const PAGE_STYLES_KEY: &str = "page";
+pub const PAGE_STYLES_KEY: &str = "page";
 
 /// Most files read or changed that the walk is started from.
 const FILES_AT_MOST: usize = 40;
 
 /// The Job's checkout and the files the walk starts from, nearest to its work first.
-pub(crate) struct Look {
+pub struct Look {
     pub checkout: String,
     /// Changed, then read, then planned. The walk starts from the first with a file in it.
     pub tiers: Vec<Vec<String>>,
@@ -49,19 +48,10 @@ pub(super) fn sources_for(look: &Look, named: Option<&str>) -> Result<StyleSourc
     Ok(found)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where the Job works and what the walk starts from. **Reuses what Fleet already keeps**: the
     /// files it wrote (`session_touches`), the calls on its thread, and the paths of its plan.
-    pub(crate) async fn job_look(&self, id: &str) -> Result<Look, Refusal> {
+    pub async fn job_look(&self, id: &str) -> Result<Look, Refusal> {
         let (cwd, touches, plan) = {
             let store = self.store().lock().await;
             let session = store
@@ -102,7 +92,7 @@ where
     }
 
     /// Each of `mocks` drawn for the Job: the hash of its style set, or why it cannot be drawn.
-    pub(crate) async fn mocks_styled(&self, id: &str, mocks: Vec<MockNode>) -> Result<Styled, Refusal> {
+    pub async fn mocks_styled(&self, id: &str, mocks: Vec<MockNode>) -> Result<Styled, Refusal> {
         if mocks.is_empty() {
             return Ok(Styled::default());
         }
@@ -114,7 +104,7 @@ where
 
     /// `sketch` with `kept` on each `mock`, or the refusal that tells the agent what to change.
     /// `tool` is the call it is asked to make again.
-    pub(crate) async fn sketch_styled(&self, id: &str, sketch: Sketch, tool: &str) -> Result<Sketch, Refusal> {
+    pub async fn sketch_styled(&self, id: &str, sketch: Sketch, tool: &str) -> Result<Sketch, Refusal> {
         let mocks = sketch.mocks();
         if mocks.is_empty() {
             return Ok(sketch);
@@ -133,7 +123,7 @@ where
 
 /// The style sets a page's mocks were drawn with, and the mocks that cannot be.
 #[derive(Default)]
-pub(crate) struct PageStyles {
+pub struct PageStyles {
     /// `{"<sketch title>#<node id>": "<hash>"}` as text, with the page's own stylesheets under [`PAGE_STYLES_KEY`], absent
     /// where the page keeps none.
     pub kept: Option<String>,
@@ -143,7 +133,7 @@ pub(crate) struct PageStyles {
 
 impl PageStyles {
     /// The notice for a page: what `sketches_that_will_not_draw` said, with the mocks that cannot be drawn.
-    pub(crate) fn told(&self, scenes: Option<String>, path: &str) -> Option<String> {
+    pub fn told(&self, scenes: Option<String>, path: &str) -> Option<String> {
         match (scenes, self.refused.is_empty()) {
             (told, true) => told,
             (Some(told), false) => Some(format!("{told} {}", self.refused.join(" "))),
@@ -152,21 +142,12 @@ impl PageStyles {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep the style set of each `mock` of each sketch the page embeds, and of the repository stylesheets it links,
     /// checked as a mock's `styles` are. **The page is not
     /// rewritten**, because `keep` compares its bytes with the newest revision, so the hashes are
     /// returned to ride on the document's attachment.
-    pub(crate) async fn page_styles(&self, id: &str, html: &str) -> PageStyles {
+    pub async fn page_styles(&self, id: &str, html: &str) -> PageStyles {
         let sketches = sketches_in(html);
         let total = sketches.len();
         let mut styles = PageStyles::default();

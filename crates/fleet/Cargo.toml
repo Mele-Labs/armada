@@ -23,7 +23,15 @@ doctest = false
 [lints.rust]
 unsafe_code = "deny"
 
+[features]
+# What `fleet`'s test programs under `tests/` reach: every module public, and the `cfg(test)`
+# helpers built. Turned on by `fleet`'s dev-dependency on itself, and by `armada`'s and
+# `acceptance`'s, so every test run builds the one copy of `fleet`. `docs/practices/rust.md`.
+test-support = ["dep:testkit"]
+
 [dependencies]
+# The fakes, for the `test-support` helpers only. Nothing that ships turns it on.
+testkit = { path = "../testkit", optional = true }
 core-model = { path = "../core-model" }
 adapter-traits = { path = "../adapter-traits" }
 store = { path = "../store" }
@@ -57,6 +65,9 @@ sha1 = "0.10"
 # the store never sees a repository's name or a commit. Already in the lockfile
 # through `adapters`, whose device key signs with it.
 sha2 = "0.10"
+# A test account's authenticator code is HMAC-SHA1 of the time, `crate::account_signing::codes`
+# (RFC 6238). Already in the lockfile through `adapters`, which signs bucket requests with it.
+hmac = "0.12"
 # A hosted session's attachments arrive as base64 on the wire. Already in the
 # lockfile through the transport's own graph.
 base64 = "0.22"
@@ -73,6 +84,10 @@ toml = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 [dev-dependencies]
+# Itself, with what its test programs reach.
+fleet = { path = ".", features = ["test-support"] }
+# The fixtures more than one test program uses, built once for all eight.
+fleet-support = { path = "support" }
 # Fixtures and fakes. `testkit` never ships and nothing that ships depends on it.
 testkit = { path = "../testkit" }
 # One test calls `api::router` over a real Fleet, with no socket at all: a

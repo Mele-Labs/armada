@@ -6,7 +6,6 @@
 //! titles. A small model, the one that sorts his messages (`models.dispute`), turns them into at most three short sentences.
 //! It is one call, and it is spent from the night's share (`features.librarianModelShare`).
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{LookedFeature, LookedTag};
 
 use crate::daemon::Fleet;
@@ -59,7 +58,7 @@ pub(super) fn question(facts: &[LookedFeature]) -> String {
 }
 
 /// The model's answer as the paragraph kept: one line, no dashes, at most three sentences. `None` where nothing is left.
-pub(crate) fn paragraph_of(reply: &str) -> Option<String> {
+pub fn paragraph_of(reply: &str) -> Option<String> {
     let flat = reply.split_whitespace().collect::<Vec<_>>().join(" ");
     let flat = flat.trim_matches(|c: char| c == '"' || c == '\'').replace(" - ", ", ").replace(['\u{2014}', '\u{2013}'], ",").replace(" ,", ",");
     let mut kept = String::new();
@@ -76,16 +75,7 @@ pub(crate) fn paragraph_of(reply: &str) -> Option<String> {
     (!kept.is_empty()).then_some(kept)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The part for `project`: what moved since `since` (the instant it last ran, none where it never has), asked once
     /// where it did and `calls_left` allows a call.
     pub(super) async fn since_paragraph(&self, project: &str, since: Option<&str>, calls_left: u32) -> Since {

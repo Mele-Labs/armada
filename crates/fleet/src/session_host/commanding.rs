@@ -1,17 +1,17 @@
 //! A Job reads and commands the Jobs it started. `docs/concepts/session/a-job-that-started-jobs.md`.
 //!
 //! **The caller is placed by its connection and its children are the Jobs its own `started_to` links
-//! name**, so a call cannot name a parent. A read walks down through the children's own links to the
-//! whole tree; a command stays for a direct child. What a command may do is decided on values in
+//! name**, so a call cannot name a parent. A read and a command both walk down through the children's
+//! own links to the whole tree below the caller. What a command may do is decided on values in
 //! [`crate::started_jobs`]; what is done is the same act the person's End, Pause, Resume and
 //! `change_waiting` run, so there is no second path to end a Job or move its wait.
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
-use api::{Caller, Refusal};
+use api::{Caller, HostedSessions, Refusal};
 use ipc::{
-    ChangeWaiting, CloseSession, Notice, PauseSession, ResumeSession, SessionId, StartedCommand, StartedJob, StartedSessions, WaitBy,
+    AnswerWaiting, BeginSession, ChangeWaiting, CloseSession, Notice, PauseSession, ResumeSession, SessionId, StopSession,
+    StartedCommand, StartedJob, StartedSessions, TuneSession, WaitBy, WaitingSource,
 };
 use store::SessionState;
 
@@ -19,16 +19,7 @@ use crate::daemon::Fleet;
 use crate::session_issues::CLAIMED_AS;
 use crate::started_jobs::{self, Child, Do, Refused};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The hosted Job whose process holds this connection, or the 422 that says the call places none.
     fn started_placed(&self, caller: Option<&Caller>) -> Result<String, Refusal> {
         caller.and_then(|caller| self.session_holding(caller)).ok_or_else(|| {
@@ -46,27 +37,33 @@ where
             .session(parent)
             .map_err(|why| self.ledger_fault(why))?
             .ok_or_else(|| self.hosted_refusal(ipc::STARTED_UNPLACED, "this Job is not one Fleet knows"))?;
+        // A Job that was handed on started nothing now: its children are its successor's, which reads them.
+        if super::replacing::handed_to(&store, parent).is_some() {
+            return Ok(Vec::new());
+        }
         Ok(started_jobs::children_in(&self.ledger_row(&store, &session)?.attachments))
     }
 
-    /// `parent`'s children and the two facts a ruling reads of each, read now.
-    async fn started_children(&self, parent: &str) -> Result<Vec<Child>, Refusal> {
-        let ids = self.started_ids(parent).await?;
+    /// Every Job below `parent`, children and their descendants, with the facts a ruling reads of each,
+    /// read now. Each is listed with the Job that started it.
+    async fn started_below(&self, parent: &str) -> Result<Vec<(Child, String)>, Refusal> {
+        let tree = self.started_tree(parent).await?;
         let store = self.store().lock().await;
-        let mut children = Vec::with_capacity(ids.len());
-        for id in ids {
+        let mut below = Vec::with_capacity(tree.len());
+        for (id, by) in tree {
             let Some(session) = store.session(&id).map_err(|why| self.ledger_fault(why))? else { continue };
             let live = session.state == SessionState::Live;
             let held = store.hosting(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.start_held);
             let waits = store.wait_of(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.started_at.is_none());
-            children.push(Child { id, live, begun: live && !held && !waits });
+            let queued = store.started_queued(&id).map_err(|why| self.ledger_fault(why))?.is_some();
+            below.push((Child { id, live, begun: live && !held && !waits && !queued }, by));
         }
-        Ok(children)
+        Ok(below)
     }
 
     /// Every Job below `parent` as `(id, started_by)`: each child followed by its own descendants,
     /// oldest first at each level. A Job met twice is listed once, so a cycle ends.
-    pub(super) async fn started_tree(&self, parent: &str) -> Result<Vec<(String, String)>, Refusal> {
+    pub async fn started_tree(&self, parent: &str) -> Result<Vec<(String, String)>, Refusal> {
         let mut seen = vec![parent.to_string()];
         let mut found = Vec::new();
         // Depth first: the stack holds the next Jobs to visit, the nearest sibling on top.
@@ -110,8 +107,8 @@ where
         Ok(StartedJob::of(&record, SessionId::carried(started_by), step, said))
     }
 
-    /// `list_started_sessions`: the whole tree below the caller. Commands below stay for direct children.
-    pub(crate) async fn started_listed(&self, caller: Option<Caller>) -> Result<StartedSessions, Refusal> {
+    /// `list_started_sessions`: the whole tree below the caller.
+    pub async fn started_listed(&self, caller: Option<Caller>) -> Result<StartedSessions, Refusal> {
         let parent = self.started_placed(caller.as_ref())?;
         let mut jobs = Vec::new();
         for (id, by) in self.started_tree(&parent).await? {
@@ -122,7 +119,7 @@ where
 
     /// `command_started_sessions`: each command done as a call of its own would be, in order. **A
     /// refused command leaves the others done**; a caller that places no Job is refused whole.
-    pub(crate) async fn started_commanded(
+    pub async fn started_commanded(
         self: &Arc<Self>,
         caller: Option<Caller>,
         commands: Vec<StartedCommand>,
@@ -130,33 +127,42 @@ where
         let parent = self.started_placed(caller.as_ref())?;
         let mut answers = Vec::with_capacity(commands.len());
         for command in commands {
-            answers.push(self.started_commanded_once(&parent, command).await);
+            // Each on a task of its own, so it starts at the top of a worker's stack: an answer's settling is near
+            // a megabyte in a debug build, and polled inline beneath the router it overflowed the stack.
+            let (fleet, by) = (Arc::clone(self), parent.clone());
+            let done = tokio::spawn(async move { fleet.started_commanded_once(&by, command).await }).await;
+            answers.push(done.unwrap_or_else(|why| {
+                Err(self.hosted_refusal(started_jobs::ABORTED, &format!("the command did not finish: {why}")))
+            }));
         }
         Ok(answers)
     }
 
     async fn started_commanded_once(self: &Arc<Self>, parent: &str, command: StartedCommand) -> Result<StartedJob, Refusal> {
         // Read again for each command: the one before it may have ended or moved a child.
-        let children = self.started_children(parent).await?;
+        let below = self.started_below(parent).await?;
+        let children: Vec<Child> = below.iter().map(|(child, _)| child.clone()).collect();
         let ruling = started_jobs::ruled(&children, &command).map_err(|refused| self.started_refused(refused))?;
         let id = command.session_id.as_str().to_string();
         let session_id = || SessionId::carried(&id);
         match ruling {
             Do::Withdraw => {
-                self.closed_and_parked(CloseSession { session_id: session_id() }).await?;
+                Box::pin(self.closed_and_parked(CloseSession { session_id: session_id() })).await?;
             }
             Do::End { why } => {
                 let begun = children.iter().any(|one| one.id == id && one.begun);
-                self.started_ended(parent, &id, &why, begun).await?;
+                let direct = below.iter().any(|(one, by)| one.id == id && by == parent);
+                Box::pin(self.started_ended(parent, &id, &why, begun, direct)).await?;
             }
             Do::Pause => {
-                self.session_paused(PauseSession { session_id: session_id() }).await?;
+                Box::pin(self.session_paused(PauseSession { session_id: session_id() })).await?;
             }
             Do::Resume => {
-                self.session_resumed(ResumeSession { session_id: session_id() }).await?;
+                Box::pin(self.session_resumed(ResumeSession { session_id: session_id() })).await?;
             }
-            Do::Change { condition, base } => {
-                let was = self.open_wait_of(&id).await?;
+            Do::Change { waits, .. } if !waits.is_empty() => Box::pin(self.waits_replaced(parent, &id, waits)).await?,
+            Do::Change { condition, base, .. } => {
+                let was = self.one_wait_of(&id, self.open_waits_of(&id).await?)?;
                 let change = ChangeWaiting {
                     waiting_session: session_id(),
                     condition,
@@ -166,11 +172,95 @@ where
                     model: None,
                     effort: None,
                 };
-                self.wait_changed_by(id.clone(), was, WaitBy::Agent, Some(parent), change).await?;
+                Box::pin(self.wait_changed_by(id.clone(), was, WaitBy::Agent, Some(parent), change)).await?;
             }
-            Do::Drop => self.wait_dropped(parent, &id).await?,
+            Do::Drop => Box::pin(self.wait_dropped(parent, &id)).await?,
+            Do::Start { delivery } => {
+                Box::pin(self.session_begun(BeginSession { session_id: session_id(), delivery, message: None })).await?;
+            }
+            Do::Stop => {
+                Box::pin(self.stop_session(StopSession { session_id: session_id() })).await?;
+            }
+            Do::Set { model, effort, workflow } => Box::pin(self.started_set(parent, &id, model, effort, workflow)).await?,
+            Do::Answer { item_id, choice, text } => Box::pin(self.started_answered(parent, &id, item_id, choice, text, false)).await?,
+            Do::Approve { item_id } => Box::pin(self.started_answered(parent, &id, item_id, None, None, true)).await?,
         }
         self.started_job(&id, parent).await
+    }
+
+    /// `set`: the workflow as `set_session_workflow` sets it, marked on the Job's timeline as `parent`'s, the
+    /// model and effort as `tune_session` keeps them, each as the person's pick, so the Job is told and a
+    /// proposal being read leaves them be. An
+    /// empty string clears a pick. **A value Fleet does not know is refused before anything is set.**
+    async fn started_set(
+        self: &Arc<Self>,
+        parent: &str,
+        id: &str,
+        model: Option<String>,
+        effort: Option<String>,
+        workflow: Option<String>,
+    ) -> Result<(), Refusal> {
+        let clean = |one: Option<String>| one.map(|one| one.trim().to_string());
+        let (model, effort, workflow) = (clean(model), clean(effort), clean(workflow));
+        if let Some(model) = model.as_deref().filter(|model| !model.is_empty()) {
+            if !self.models_on().iter().any(|on| on == model) {
+                return Err(self.hosted_refusal(started_jobs::UNKNOWN_MODEL, &format!("model `{model}` is not one that is switched on")));
+            }
+        }
+        if let Some(effort) = effort.as_deref().filter(|effort| !effort.is_empty()) {
+            if crate::tuning::effort_of(effort).is_none() {
+                return Err(self.hosted_refusal(started_jobs::UNKNOWN_EFFORT, &format!("effort `{effort}` is not low, medium, high, xhigh or max")));
+            }
+        }
+        if let Some(workflow) = workflow {
+            let workflow = Some(workflow).filter(|workflow| !workflow.is_empty());
+            let by = ipc::ChangedBy::Parent { id: parent.to_string(), title: self.started_title(parent).await };
+            self.workflow_put(id, workflow, by).await?;
+        }
+        if model.is_some() || effort.is_some() {
+            let (_, hosting) = self.session_and_hosting(id).await?;
+            let pick = |new: Option<String>, was: Option<String>| match new {
+                Some(new) => Some(new).filter(|new| !new.is_empty()),
+                None => was,
+            };
+            let tuned = TuneSession {
+                session_id: SessionId::carried(id),
+                model: pick(model, hosting.model.clone()),
+                effort: pick(effort, hosting.effort.clone()),
+                mode: super::serving::mode_of(&hosting.mode),
+            };
+            self.tune_session(tuned).await?;
+        }
+        Ok(())
+    }
+
+    /// `answer` and `approve`: the item is settled as the person's answer settles it, and kept as the
+    /// answer of `parent`, not his. **Only an item that asks a question, or asks for approval, is
+    /// reached**: a permission, a handoff and Fleet's own cards stay the person's. An item that is gone is
+    /// refused as the person's answer refuses it.
+    async fn started_answered(
+        self: &Arc<Self>,
+        parent: &str,
+        id: &str,
+        item_id: String,
+        choice: Option<u32>,
+        text: Option<String>,
+        approving: bool,
+    ) -> Result<(), Refusal> {
+        let waiting = self.started_job(id, parent).await?.waiting_for;
+        if let Some(item) = waiting.iter().find(|one| one.id == item_id) {
+            if !matches!(item.source, WaitingSource::AskCard | WaitingSource::Agent) {
+                return Err(self.hosted_refusal(started_jobs::NOT_ANSWERABLE, &format!("item {item_id} is not a question job {id} asked, so the person answers it")));
+            }
+            if approving && !item.approves {
+                return Err(self.hosted_refusal(started_jobs::NOT_APPROVABLE, &format!("item {item_id} does not ask for approval")));
+            }
+        }
+        // An item that asks for approval offers Approve first.
+        let choice = if approving { Some(0) } else { choice };
+        let said = AnswerWaiting { session_id: SessionId::carried(id), item_id, choice, text, mode: None, fixed: None, extras: Default::default() };
+        Arc::clone(self).settle_answer(said, super::waiting::Answerer::Job(parent)).await?;
+        Ok(())
     }
 
     fn started_refused(&self, refused: Refused) -> Refusal {
@@ -184,8 +274,9 @@ where
 
     /// `end`: the child is told why, then closed as the person's End closes it, so its slot goes back
     /// and its work stays on its branch. **A child still on its card or in its wait has no agent to
-    /// tell.** An issue it claimed through Fleet is handed back, naming the Job that ended it.
-    async fn started_ended(self: &Arc<Self>, parent: &str, id: &str, why: &str, begun: bool) -> Result<(), Refusal> {
+    /// tell.** An issue it claimed through Fleet is handed back, naming the Job that ended it. `direct`
+    /// is whether `parent` started it itself, which the notice says.
+    async fn started_ended(self: &Arc<Self>, parent: &str, id: &str, why: &str, begun: bool, direct: bool) -> Result<(), Refusal> {
         let (manifest, claims) = {
             let store = self.store().lock().await;
             let manifest = store.session(id).ok().flatten().and_then(|one| one.manifest_id);
@@ -199,9 +290,8 @@ where
         };
         let parent_title = self.started_title(parent).await;
         if begun {
-            let text = format!(
-                "Job \"{parent_title}\" ({parent}), which started this job, ended it: {why}. What you committed stays on your branch."
-            );
+            let above = if direct { "which started this job" } else { "which is above this job" };
+            let text = format!("Job \"{parent_title}\" ({parent}), {above}, ended it: {why}. What you committed stays on your branch.");
             let _ = self.told_by_fleet(id, &text, Notice::StartedJobEnded).await;
         }
         self.closed_and_parked(CloseSession { session_id: SessionId::carried(id) }).await?;
@@ -225,7 +315,7 @@ where
         }
     }
 
-    async fn started_title(&self, id: &str) -> String {
+    pub(super) async fn started_title(&self, id: &str) -> String {
         let found = self.store().lock().await.session(id).ok().flatten();
         found.and_then(|one| one.title).filter(|one| !one.is_empty()).unwrap_or_else(|| id.to_string())
     }

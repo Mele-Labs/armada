@@ -2,7 +2,7 @@ import { expect, test } from 'claude-code/testing'
 
 import { isOneArmadaJob, waitingItemsOfJob } from './jobcommand'
 
-// The same lines `crates/fleet/src/tests/job_command.rs` holds, so the two readings do not drift.
+// The same lines `crates/fleet/tests/job/job_command.rs` holds, so the two readings do not drift.
 test('one armada job command is allowed whatever it is given', () => {
   for (const line of [
     'armada job',

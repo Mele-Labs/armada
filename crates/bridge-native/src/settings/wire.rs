@@ -46,6 +46,8 @@ pub enum Wire {
 pub(crate) enum Ask {
     Get(String),
     Post(String, String),
+    /// A POST to a route that answers only once its work is done, waiting this long for it.
+    PostWaiting(String, String, std::time::Duration),
     Put(String, String),
     Delete(String),
 }
@@ -56,6 +58,7 @@ pub(crate) fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask,
         let (status, bytes) = match ask {
             Ask::Get(path) => runtime.block_on(crate::transport::get(port, &path)),
             Ask::Post(path, body) => runtime.block_on(crate::transport::post(port, &path, body)),
+            Ask::PostWaiting(path, body, patience) => runtime.block_on(crate::transport::post_waiting(port, &path, body, patience)),
             Ask::Put(path, body) => runtime.block_on(crate::transport::put(port, &path, body)),
             Ask::Delete(path) => runtime.block_on(crate::transport::delete(port, &path)),
         }
@@ -169,6 +172,17 @@ impl Wire {
             return Task::ready(mock.workflow_lanes(workflow, scope));
         }
         let path = scoped(&format!("/workflows/lanes?workflow={}&scope={}", crate::link::percent_encoded(workflow), crate::link::percent_encoded(scope)), manifest);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
+    }
+
+    /// `GET /lifecycles/lanes`: the lanes at a level with no workflow lane, holding only the rules that run on every Job, with a
+    /// workflow or without. A Manifest id left empty is the repository Fleet serves first.
+    pub fn lifecycle_lanes(&mut self, scope: &str, manifest: &str, cx: &App) -> Task<Result<ipc::JobLanesView, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.lifecycle_lanes(scope));
+        }
+        let route = format!("/lifecycles/lanes?scope={}", crate::link::percent_encoded(scope));
+        let path = if manifest.is_empty() { route } else { scoped(&route, manifest) };
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
     }
 

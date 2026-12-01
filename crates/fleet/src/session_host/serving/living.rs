@@ -7,18 +7,9 @@ use config::settings as keys;
 use super::super::token_use;
 use super::*;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What a hosted session carries beyond a terminal's row.
-    pub(crate) fn hosted_facts_of(
+    pub fn hosted_facts_of(
         &self,
         id: &str,
         hosting: KeptHosting,
@@ -57,7 +48,7 @@ where
     }
 
     /// The row as it stands, published whole, and answered.
-    pub(crate) async fn published_hosted(&self, id: &str) -> Result<SessionRecord, Refusal> {
+    pub async fn published_hosted(&self, id: &str) -> Result<SessionRecord, Refusal> {
         let record = {
             let store = self.store().lock().await;
             let session = store
@@ -74,7 +65,7 @@ where
 
     /// Let a process go: it is ended and its late word is not read as the new
     /// one's. The caller holds the state.
-    pub(crate) fn let_go(state: &mut super::super::State) {
+    pub fn let_go(state: &mut super::super::State) {
         if let Some(process) = state.process.take() {
             process.end();
         }
@@ -90,7 +81,7 @@ where
     /// and the next message resumes on what the Job names now. **Not while a subagent or background
     /// task of it works** (armada-kwoz): the restart is owed, and made at the end of the first turn
     /// with nothing working, or by `held_moves_made` if the work ends with no turn after it.
-    pub(crate) async fn restarts_on_what_it_names(&self, id: &str) {
+    pub async fn restarts_on_what_it_names(&self, id: &str) {
         let working = self.work_beyond_the_turn(id).await;
         let runtime = self.hosts().of(id);
         let mut state = runtime.state();
@@ -116,7 +107,7 @@ where
 
     /// The models on were `was_on` before settings.json changed. Every open Job on one that is now
     /// off moves as a change in its model picker moves it: when its turn is over.
-    pub(crate) async fn models_switched_off(&self, was_on: &[String]) {
+    pub async fn models_switched_off(&self, was_on: &[String]) {
         let on = self.models_on();
         if was_on.iter().all(|model| on.contains(model)) {
             return;
@@ -153,7 +144,7 @@ where
 
     /// Start the session's process if none is running. A keeper a Fleet before
     /// this one started is reattached to rather than replaced.
-    pub(crate) async fn ensure_process(
+    pub async fn ensure_process(
         self: &Arc<Self>,
         id: &str,
         hosting: &KeptHosting,
@@ -194,7 +185,7 @@ where
 
     /// Every slot wait the last Fleet left standing ended, but the moves owed again: the line is
     /// read back after, and its waits begin again. Called once, after the reattach at boot.
-    pub(crate) async fn slot_waits_ended_at_boot(&self) {
+    pub async fn slot_waits_ended_at_boot(&self) {
         let at = self.now().as_str().to_string();
         let owed: Vec<String> = self
             .hosts()
@@ -414,7 +405,7 @@ where
     /// End every process that has been quiet for longer than the setting, unless an agent of it is
     /// still working, then compact the Jobs waiting on the owner whose cache is nearly out. **Called
     /// on a timer, and by a test**, which would not wait for one.
-    pub(crate) async fn sweep_quiet(self: &Arc<Self>) {
+    pub async fn sweep_quiet(self: &Arc<Self>) {
         let quiet = self.hosts().quiet();
         let is_quiet = |state: &super::super::State| {
             state.process.is_some()

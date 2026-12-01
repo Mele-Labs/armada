@@ -105,6 +105,13 @@ fn a_file_under_src_tests_is_a_test_module_throughout() {
 }
 
 #[test]
+fn a_test_program_and_its_shared_fixtures_are_test_code_throughout() {
+    assert_eq!(where_the_tests_start("crates/fleet/tests/session/peers.rs", ""), Some(0));
+    assert_eq!(where_the_tests_start("crates/fleet/support/src/daemon.rs", ""), Some(0));
+    assert_eq!(where_the_tests_start("crates/fleet/src/tests_like.rs", ""), None);
+}
+
+#[test]
 fn an_inline_cfg_test_block_is_read_from_where_it_opens() {
     let text = "\
 fn of(root: &str) -> PathBuf {

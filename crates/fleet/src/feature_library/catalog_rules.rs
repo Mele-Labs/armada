@@ -4,7 +4,6 @@
 //! **A rule reaches whoever shapes the catalog by being in what it is given**: the librarian's question and the Operator's
 //! catalog tells carry [`rules_text`] whole, so neither has to choose to read them.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{CatalogReject, CatalogRule, CatalogRuleAct, CatalogRuleKept, CatalogRules, DropCatalogRule, Instant, RejectInCatalog};
 use store::{catalog_rule_act as act, KeptCatalogRule, Store, WriteError};
@@ -135,7 +134,7 @@ fn what(rule: &KeptCatalogRule) -> String {
 }
 
 /// The project's rules, newest first, as the block a prompt carries. Empty where it keeps none.
-pub(crate) fn rules_text(rules: &[KeptCatalogRule]) -> String {
+pub fn rules_text(rules: &[KeptCatalogRule]) -> String {
     if rules.is_empty() {
         return String::new();
     }
@@ -148,7 +147,7 @@ pub(crate) fn rules_text(rules: &[KeptCatalogRule]) -> String {
 }
 
 /// `project`'s rules as [`rules_text`] gives them, empty where they cannot be read.
-pub(crate) fn rules_of(store: &Store, project: &str) -> String {
+pub fn rules_of(store: &Store, project: &str) -> String {
     rules_text(&store.catalog_rules(project).unwrap_or_default())
 }
 
@@ -183,16 +182,7 @@ fn trimmed(names: &[String]) -> Vec<String> {
     kept
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep his words as a rule of `project`'s catalog, about what the act named: the rule's id, `None` where he gave no words.
     pub(super) fn rule_kept(&self, store: &mut Store, project: &str, why: Option<&str>, made_by: CatalogRuleAct, about: About) -> Result<Option<String>, WriteError> {
         let Some(text) = said(why) else { return Ok(None) };

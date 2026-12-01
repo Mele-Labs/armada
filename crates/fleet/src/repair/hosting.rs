@@ -24,18 +24,20 @@ use crate::detach::Detached;
 use crate::drone::{environment, HostPaths};
 use crate::scout::{Turn, COMPLAINT, GRACE};
 
-/// How long a repair runs before it is stopped. Twenty minutes, and nothing measured it.
-pub(crate) const REPAIR_LIMIT: Duration = Duration::from_secs(20 * 60);
+/// How long a repair runs before it is stopped, as `timeouts.repairMinutes` ships it. A test reads it
+/// here; Fleet reads the setting and hands it to [`RepairHost::run`].
+#[cfg(any(test, feature = "test-support"))]
+pub const REPAIR_LIMIT: Duration = Duration::from_secs(20 * 60);
 
 /// The server file a repair is started against, beside a scout's own.
 const SERVERS_FILE: &str = "repair-mcp.json";
 
 /// How a repair's process ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Finish {
+pub enum Finish {
     /// It ended its turn itself.
     Ended,
-    /// It was still going at [`REPAIR_LIMIT`].
+    /// It was still going at the limit it was run with.
     TimedOut,
     /// The Job moved on, and it was told to stop.
     Stopped,
@@ -45,9 +47,9 @@ pub(crate) enum Finish {
 
 /// What a repair said last and how it ended.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RepairEnded {
-    pub(crate) said: Option<String>,
-    pub(crate) finish: Finish,
+pub struct RepairEnded {
+    pub said: Option<String>,
+    pub finish: Finish,
 }
 
 /// The agent CLI, one process per repair.
@@ -60,7 +62,6 @@ pub struct RepairHost {
     user: String,
     width: checks_runner::CheckWidth,
     grace: Duration,
-    limit: Duration,
 }
 
 impl RepairHost {
@@ -74,12 +75,11 @@ impl RepairHost {
             user: host.user.to_string(),
             width: host.width,
             grace: GRACE,
-            limit: REPAIR_LIMIT,
         }
     }
 
     /// The CLI and the model a hosted Job's host runs.
-    pub(crate) fn on_this_machine(host: &Host, width: checks_runner::CheckWidth) -> RepairHost {
+    pub fn on_this_machine(host: &Host, width: checks_runner::CheckWidth) -> RepairHost {
         RepairHost::new(
             HeadlessAgent::at(host.agent_binary.clone()),
             HeadlessAgent::default_model(),
@@ -88,17 +88,18 @@ impl RepairHost {
         )
     }
 
-    /// The same host, stopping a repair after `limit`: a test's, in place of twenty minutes.
-    #[cfg(test)]
-    pub(crate) fn stopping_after(mut self, limit: Duration, grace: Duration) -> RepairHost {
-        (self.limit, self.grace) = (limit, grace);
+    /// The same host, ending a repair's group `grace` after it is stopped: a test's, in place of the scout's.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn stopping_after(mut self, grace: Duration) -> RepairHost {
+        self.grace = grace;
         self
     }
 
-    /// Run one repair in `directory`, told `told` on its only turn, until it ends or is stopped.
-    pub(crate) async fn run(&self, directory: &str, told: &str, running: &Running) -> RepairEnded {
+    /// Run one repair in `directory`, told `told` on its only turn, until it ends, is stopped or has run
+    /// for `limit`.
+    pub async fn run(&self, directory: &str, told: &str, running: &Running, limit: Duration) -> RepairEnded {
         match self.start(directory, told).await {
-            Ok(started) => self.read(started, running).await,
+            Ok(started) => self.read(started, running, limit).await,
             Err(why) => RepairEnded { said: None, finish: Finish::Failed(why) },
         }
     }
@@ -127,7 +128,7 @@ impl RepairHost {
 
     /// Read a started repair to its end, keeping what it said last. Interrupted when `running` is
     /// stopped or the limit is reached, and its group ended if it has not ended [`GRACE`] after.
-    async fn read(&self, started: Started, running: &Running) -> RepairEnded {
+    async fn read(&self, started: Started, running: &Running, limit: Duration) -> RepairEnded {
         let Started { mut child, pid } = started;
         let (Some(output), Some(mut complaints)) = (child.stdout.take(), child.stderr.take()) else {
             let _ = child.wait().await;
@@ -147,7 +148,7 @@ impl RepairHost {
         let mut deadline: Option<tokio::time::Instant> = None;
         let stop = running.stop.notified();
         tokio::pin!(stop);
-        let limit = tokio::time::sleep(self.limit);
+        let limit = tokio::time::sleep(limit);
         tokio::pin!(limit);
         loop {
             let ending = async {
@@ -214,7 +215,7 @@ struct Started {
 
 /// One repair running, as its stop reaches it.
 #[derive(Default)]
-pub(crate) struct Running {
+pub struct Running {
     stop: Notify,
     stopping: AtomicBool,
 }
@@ -250,13 +251,13 @@ impl Repairs {
         Repairs { host, running: Mutex::new(BTreeMap::new()) }
     }
 
-    pub(crate) fn host(&self) -> Arc<RepairHost> {
+    pub fn host(&self) -> Arc<RepairHost> {
         Arc::clone(&self.host)
     }
 
     /// Listed as running for `job` under `repair`, until [`Repairs::ended`]. `None` where one already is.
     /// `words` is what broke and `since` the RFC 3339 time it was listed: the record says both.
-    pub(crate) fn listed(&self, job: &str, repair: &str, words: String, since: String) -> Option<Arc<Running>> {
+    pub fn listed(&self, job: &str, repair: &str, words: String, since: String) -> Option<Arc<Running>> {
         let mut running = self.running.lock().expect("the repairs are not held across a panic");
         if running.contains_key(job) {
             return None;
@@ -268,12 +269,12 @@ impl Repairs {
 
     /// Whether `id` is a repair running now: the id a slot it leased is held under, which no Session
     /// has, so a slot held under it is an open holder's and is never read as stranded.
-    pub(crate) fn is_repair(&self, id: &str) -> bool {
+    pub fn is_repair(&self, id: &str) -> bool {
         self.running.lock().expect("the repairs are not held across a panic").values().any(|(repair, _, _)| repair == id)
     }
 
     /// Whether a running repair holds `slot`, or was the last to: a slot Fleet neither tells nor reads.
-    pub(crate) fn holds(&self, slot: &ipc::WorktreeSlot) -> bool {
+    pub fn holds(&self, slot: &ipc::WorktreeSlot) -> bool {
         let held = match &slot.held {
             ipc::SlotHolding::HostedSession { session_id, .. } => Some(session_id.as_str()),
             _ => None,
@@ -282,29 +283,29 @@ impl Repairs {
         held.into_iter().chain(last).any(|id| self.is_repair(id))
     }
 
-    pub(crate) fn ended(&self, job: &str) {
+    pub fn ended(&self, job: &str) {
         self.running.lock().expect("the repairs are not held across a panic").remove(job);
     }
 
     /// Whether a repair is running for `job`.
-    #[cfg(test)]
-    pub(crate) fn running_for(&self, job: &str) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn running_for(&self, job: &str) -> bool {
         self.running.lock().expect("the repairs are not held across a panic").contains_key(job)
     }
 
     /// What the repair running for `job` is for and since when, as `(words, RFC 3339 time)`. `None` where none runs.
-    pub(crate) fn under_way(&self, job: &str) -> Option<(String, String)> {
+    pub fn under_way(&self, job: &str) -> Option<(String, String)> {
         let running = self.running.lock().expect("the repairs are not held across a panic");
         running.get(job).map(|(_, _, said)| (said.words.clone(), said.since.clone()))
     }
 
     /// Whether any repair is running: Fleet starts one at a time for a dead Job.
-    pub(crate) fn running_any(&self) -> bool {
+    pub fn running_any(&self) -> bool {
         !self.running.lock().expect("the repairs are not held across a panic").is_empty()
     }
 
     /// Stop the repair running for `job`. `false` where none is.
-    pub(crate) fn stop(&self, job: &str) -> bool {
+    pub fn stop(&self, job: &str) -> bool {
         let one = self.running.lock().expect("the repairs are not held across a panic").get(job).map(|(_, one, _)| Arc::clone(one));
         match one {
             Some(one) => {

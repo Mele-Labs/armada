@@ -100,7 +100,7 @@ pub(super) fn declared(path: &str, text: &str) -> Vec<String> {
 
 /// The words of every import-like line of `text`, once each.
 pub(super) fn imported_words(text: &str) -> BTreeSet<&str> {
-    const STARTS: &[&str] = &["import ", "from ", "use ", "mod ", "pub mod ", "pub use ", "pub(crate) use ", "pub(crate) mod ", "pub(super) use ", "export "];
+    const STARTS: &[&str] = &["import ", "from ", "use ", "mod ", "pub mod ", "pub use ", "pub use ", "pub mod ", "pub(super) use ", "export "];
     let mut words = BTreeSet::new();
     for line in text.lines().map(str::trim_start) {
         if STARTS.iter().any(|start| line.starts_with(start)) || line.contains("require(") || line.contains(" from \"") || line.contains(" from '") {

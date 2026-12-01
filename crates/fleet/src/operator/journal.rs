@@ -8,7 +8,6 @@
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::clock::LocalReading;
 use crate::daemon::Fleet;
@@ -16,7 +15,7 @@ use crate::daemon::Fleet;
 pub(super) const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /// The file of the week `at` falls in, as `2026-W46.md`.
-pub(crate) fn week_file(at: &LocalReading) -> String {
+pub fn week_file(at: &LocalReading) -> String {
     format!("{}-W{:02}.md", at.week_year, at.week)
 }
 
@@ -30,23 +29,14 @@ fn one_line(entry: &str) -> String {
     entry.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(super) fn journal_dir(&self) -> PathBuf {
         PathBuf::from(&self.host().operator_journal_dir)
     }
 
     /// Append `entry` to this week's journal, under today's heading. **Never fails**: a line that
     /// will not write is warned of and the rest goes on.
-    pub(crate) async fn operator_journaled(&self, entry: &str) {
+    pub async fn operator_journaled(&self, entry: &str) {
         let entry = one_line(entry);
         if entry.is_empty() {
             return;

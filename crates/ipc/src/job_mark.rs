@@ -117,6 +117,9 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
-        | WaitingSource::SecretCommands => OwedKind::Needs,
+        | WaitingSource::SecretCommands
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn => OwedKind::Needs,
     }
 }

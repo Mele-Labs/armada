@@ -22,12 +22,11 @@ use ipc::{
 use tokio::sync::{Mutex as Gate, OwnedMutexGuard};
 
 use crate::daemon::Fleet;
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 /// A 422 for a recipe that cannot read, and nothing is kept.
-pub(crate) const UNREADABLE: &str = "fleet.metric_unreadable";
+pub const UNREADABLE: &str = "fleet.metric_unreadable";
 /// A 422 for a token the keychain will not take, or one that is blank.
-pub(crate) const TOKEN_REFUSED: &str = "fleet.metric_token_refused";
+pub const TOKEN_REFUSED: &str = "fleet.metric_token_refused";
 
 /// The most points one recipe keeps, oldest dropped first.
 const KEPT_AT_MOST: usize = 500;
@@ -37,14 +36,14 @@ const BLOCK_HEIGHT: u8 = 2;
 
 /// What Fleet holds of one recipe, in memory only: **nothing here is written down**, so a restart reads again.
 #[derive(Default)]
-pub(crate) struct Entry {
+pub struct Entry {
     /// The last answer that read.
     answer: Option<MetricAnswer>,
     read_at: Option<Timestamp>,
     /// The last fetch, whether it read or not: a recipe that is broken is asked again after its interval, not at every ask.
     tried_at: Option<Timestamp>,
     broken: Option<String>,
-    pub(crate) kept: Vec<MetricPoint>,
+    pub kept: Vec<MetricPoint>,
 }
 
 impl Entry {
@@ -67,7 +66,7 @@ impl Entry {
     }
 
     /// What a fetch came to, at `now`.
-    pub(crate) fn took(&mut self, now: &Timestamp, fetched: Result<MetricAnswer, String>) {
+    pub fn took(&mut self, now: &Timestamp, fetched: Result<MetricAnswer, String>) {
         self.tried_at = Some(now.clone());
         match fetched {
             Ok(answer) => {
@@ -102,7 +101,7 @@ fn first_number(answer: &MetricAnswer) -> Option<f64> {
 
 /// The readings this Fleet holds, by project and recipe.
 #[derive(Default)]
-pub(crate) struct Readings {
+pub struct Readings {
     held: Mutex<BTreeMap<(String, String), Arc<Gate<Entry>>>>,
 }
 
@@ -118,7 +117,7 @@ impl Readings {
 }
 
 /// A recipe as the wire carries it.
-pub(crate) fn recipe_wire(recipe: &core_model::MetricRecipe) -> MetricRecipe {
+pub fn recipe_wire(recipe: &core_model::MetricRecipe) -> MetricRecipe {
     use core_model::MetricCall as Held;
     let headers = |held: &[(String, String)]| held.iter().map(|(name, value)| ipc::MetricHeader { name: name.clone(), value: value.clone() }).collect();
     MetricRecipe {
@@ -143,7 +142,7 @@ pub(crate) fn recipe_wire(recipe: &core_model::MetricRecipe) -> MetricRecipe {
 }
 
 /// The recipes as the wire carries them: **none where the file keeps none**.
-pub(crate) fn recipes_wire(recipes: &[core_model::MetricRecipe]) -> Option<Vec<MetricRecipe>> {
+pub fn recipes_wire(recipes: &[core_model::MetricRecipe]) -> Option<Vec<MetricRecipe>> {
     (!recipes.is_empty()).then(|| recipes.iter().map(recipe_wire).collect())
 }
 
@@ -185,16 +184,7 @@ enum Asked {
     Fetching(Fetching),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A recipe the file holds can be unreadable by name, so the recipes are the wire's, in the file's order.
     async fn metric_recipes(&self, project: &str) -> Result<Vec<MetricRecipe>, Refusal> {
         let held = self.project_held(project).await?;
@@ -202,7 +192,7 @@ where
     }
 
     /// `credential`'s token from this Mac's keychain, or why it could not be read. **A why never holds a value.**
-    pub(crate) async fn metric_token(&self, credential: &MetricCredential) -> Result<Option<Secret<String>>, String> {
+    pub async fn metric_token(&self, credential: &MetricCredential) -> Result<Option<Secret<String>>, String> {
         let tokens = Arc::clone(self.metric_tokens());
         let variable = SecretVariable { repository: String::new(), environment: String::new(), name: credential.name.clone() };
         match tokio::task::spawn_blocking(move || tokens.read(&variable)).await {
@@ -263,7 +253,7 @@ where
     }
 
     /// `read_metrics`.
-    pub(crate) async fn metrics_read_for(&self, project: String) -> Result<MetricReadings, Refusal> {
+    pub async fn metrics_read_for(&self, project: String) -> Result<MetricReadings, Refusal> {
         self.metric_readings(&project).await
     }
 
@@ -287,14 +277,14 @@ where
     }
 
     /// `try_metric`.
-    pub(crate) async fn metric_tried_for(&self, project: String, ask: TryMetric) -> Result<MetricReading, Refusal> {
+    pub async fn metric_tried_for(&self, project: String, ask: TryMetric) -> Result<MetricReading, Refusal> {
         self.project_held(&project).await?;
         Ok(self.metric_tried(&ask.recipe).await.0)
     }
 
     /// `save_metric`, and what the Librarian Job's op calls: **the recipe is tried and kept only where it read**, or where
     /// the only thing missing is this Mac's token. Its block goes at the bottom of the board the project saved.
-    pub(crate) async fn metric_tried_and_saved(&self, project: String, recipe: MetricRecipe) -> Result<MetricSaved, Refusal> {
+    pub async fn metric_tried_and_saved(&self, project: String, recipe: MetricRecipe) -> Result<MetricSaved, Refusal> {
         let held = self.project_held(&project).await?;
         let (reading, answer) = self.metric_tried(&recipe).await;
         if let MetricState::Broken { why } = &reading.state {
@@ -328,12 +318,12 @@ where
     }
 
     /// `save_metric`.
-    pub(crate) async fn metric_saved(&self, project: String, ask: TryMetric) -> Result<MetricSaved, Refusal> {
+    pub async fn metric_saved(&self, project: String, ask: TryMetric) -> Result<MetricSaved, Refusal> {
         self.metric_tried_and_saved(project, ask.recipe).await
     }
 
     /// `remove_metric`: the recipe and its block go, and the rest are read. **Removing what is not kept is not an error.**
-    pub(crate) async fn metric_removed(&self, project: String, id: String) -> Result<MetricReadings, Refusal> {
+    pub async fn metric_removed(&self, project: String, id: String) -> Result<MetricReadings, Refusal> {
         let held = self.project_held(&project).await?;
         let kind = format!("metric:{id}");
         let recipes: Vec<MetricRecipe> = held.values().look.metrics.iter().filter(|one| one.id != id).map(recipe_wire).collect();
@@ -347,7 +337,7 @@ where
     }
 
     /// `save_metric_token`: the token into this Mac's keychain, under the credential's name, and the project read again.
-    pub(crate) async fn metric_token_saved(&self, project: String, save: SaveMetricToken) -> Result<MetricReadings, Refusal> {
+    pub async fn metric_token_saved(&self, project: String, save: SaveMetricToken) -> Result<MetricReadings, Refusal> {
         let held = self.project_held(&project).await?;
         let name = save.credential.trim().to_string();
         let name_ok = !name.is_empty() && name.len() <= 64 && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
@@ -373,7 +363,7 @@ where
 
     /// The recipe `id` and why it last failed to read, for the Librarian Job's fix. `None` where the project keeps none by that id.
     #[allow(dead_code, reason = "the librarian's ask calls it once its op lands")]
-    pub(crate) async fn metric_for_fix(&self, project: &str, id: &str) -> Option<(MetricRecipe, Option<String>)> {
+    pub async fn metric_for_fix(&self, project: &str, id: &str) -> Option<(MetricRecipe, Option<String>)> {
         let held = self.project_held(project).await.ok()?;
         let recipe = held.values().look.metrics.iter().find(|one| one.id == id).map(recipe_wire)?;
         let broken = self.metrics_held().of(project, id).lock().await.broken.clone();
@@ -407,7 +397,7 @@ where
     }
 
     /// The recipes a person wrote, **each with an id, a title and a map, and no id twice**.
-    pub(crate) fn metrics_read(&self, recipes: Option<&[MetricRecipe]>) -> Result<Vec<core_model::MetricRecipe>, Refusal> {
+    pub fn metrics_read(&self, recipes: Option<&[MetricRecipe]>) -> Result<Vec<core_model::MetricRecipe>, Refusal> {
         let Some(recipes) = recipes else { return Ok(Vec::new()) };
         let mut held: Vec<core_model::MetricRecipe> = Vec::with_capacity(recipes.len());
         for one in recipes {

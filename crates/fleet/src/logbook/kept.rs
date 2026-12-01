@@ -9,10 +9,10 @@
 //! **Never committed into the repository.** A write reads the file first and takes in what it holds
 //! that the store lacks and has not forgotten, so another Mac sharing a synced folder loses nothing.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use serde::{Deserialize, Serialize};
 use store::{logbook_words, LogEntry, LogEvidence, LogHow, LogKind, LogSection, LogState};
 
@@ -20,7 +20,7 @@ use crate::daemon::Fleet;
 use crate::run_memory::{cloud, places};
 
 /// The folder beside `runs/` that holds the Logbook's files.
-pub(crate) const FOLDER: &str = "logbook";
+pub const FOLDER: &str = "logbook";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -134,19 +134,10 @@ enum At {
     Object(adapters::BucketAddress, String),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Write a repository's section to its place and the habits and machine sections to Kit's
     /// folder. Quiet on every failure: the store holds the record, and the next write tries again.
-    pub(crate) async fn logbook_written(&self, root: &str) {
+    pub async fn logbook_written(&self, root: &str) {
         let kit = PathBuf::from(&self.host().kit_home);
         let held = self.kept_place(root).await.ok().flatten();
         let repo = match places::where_kept(&kit, held.as_ref()).1 {
@@ -184,15 +175,18 @@ where
         let entries = {
             let mut store = self.store().lock().await;
             let ours = store.logbook_of(&key).map_err(|why| why.to_string())?;
+            // An earlier text of an entry is held too, or a rewrite would come back from the file as a second entry.
+            // **Each text's words are worked out once**: matched entry by entry, a Logbook of 1,800 held the store 10 s.
+            let held: HashSet<(LogSection, &str, String)> = ours
+                .iter()
+                .flat_map(|one| {
+                    std::iter::once(&one.text)
+                        .chain(one.history.iter().map(|was| &was.text))
+                        .map(move |text| (one.section, one.repository.as_str(), logbook_words(text)))
+                })
+                .collect();
             for entry in theirs {
-                let words = logbook_words(&entry.text);
-                // An earlier text of an entry is held too, or a rewrite would come back from the file as a second entry.
-                let held = ours.iter().any(|one| {
-                    one.section == section
-                        && one.repository == entry.repository
-                        && (logbook_words(&one.text) == words || one.history.iter().any(|was| logbook_words(&was.text) == words))
-                });
-                if !held {
+                if !held.contains(&(entry.section, entry.repository.as_str(), logbook_words(&entry.text))) {
                     store.save_logbook_entry(&entry).map_err(|why| why.to_string())?;
                 }
             }

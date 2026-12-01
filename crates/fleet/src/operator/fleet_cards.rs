@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, WaitingItem, WaitingOption, WaitingSource};
 use serde::{Deserialize, Serialize};
 use store::KeptTurn;
@@ -17,7 +16,7 @@ use super::turning::Fault;
 use crate::daemon::Fleet;
 
 /// An item of a card Fleet raised starts with this, then an id of its own.
-pub(crate) const FLEET_CARD: &str = "fleet-card:";
+pub const FLEET_CARD: &str = "fleet-card:";
 
 /// How long a project's Operator reaches another project after he let it through.
 pub(super) const LET_THROUGH_MILLIS: i64 = 60 * 60_000;
@@ -29,7 +28,7 @@ pub(super) const REFUSE: &str = "Refuse";
 /// What Fleet asks him, and what it does with each answer.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum FleetCardKind {
+pub enum FleetCardKind {
     /// An Operator's call named something in a project that is not its own. `session` is the Operator that asked, `act` the
     /// operation it called and `words` what it asked, in his terms.
     OtherProject { session: String, from_project: String, to_project: String, act: String, words: String },
@@ -45,12 +44,12 @@ const HEARS_THIS: &str = "Its Operator hears this and nothing of the others";
 const QUOTED: usize = 160;
 
 /// A card as it is drawn: its title, what it reads, and each option with its cost.
-pub(crate) struct Described {
-    pub(crate) title: String,
-    pub(crate) read: String,
-    pub(crate) options: Vec<(String, String)>,
+pub struct Described {
+    pub title: String,
+    pub read: String,
+    pub options: Vec<(String, String)>,
     /// The project whose Operator the card is about, which the page tags it with.
-    pub(crate) project: Option<String>,
+    pub project: Option<String>,
 }
 
 /// The sentence for an act, as it follows "wants to".
@@ -70,16 +69,7 @@ fn act_said(act: &str) -> &'static str {
 
 impl FleetCardKind {
     /// The card he reads for this kind.
-    pub(crate) async fn described<H, V, W>(&self, fleet: &Fleet<H, V, W>) -> Described
-    where
-        H: AgentHarness + Send + Sync + 'static,
-        H::Error: std::error::Error + Send + Sync + 'static,
-        V: Vcs + Delivery + Send + Sync + 'static,
-        V::Error: std::error::Error + Send + Sync + 'static,
-        V::CommitError: std::error::Error + Send + Sync + 'static,
-        W: WorkProduct + Send + Sync + 'static,
-        W::Error: std::error::Error + Send + Sync + 'static,
-    {
+    pub async fn described(&self, fleet: &Fleet) -> Described {
         match self {
             FleetCardKind::WhichProject { held, candidates } => {
                 let words = fleet.held_words(*held).await.unwrap_or_default();
@@ -109,16 +99,7 @@ impl FleetCardKind {
     }
 
     /// Carry out his pick `pick`, or say why it could not be done and leave the card standing.
-    pub(super) async fn answered<H, V, W>(&self, fleet: &Arc<Fleet<H, V, W>>, pick: &str) -> Result<(), Fault>
-    where
-        H: AgentHarness + Send + Sync + 'static,
-        H::Error: std::error::Error + Send + Sync + 'static,
-        V: Vcs + Delivery + Send + Sync + 'static,
-        V::Error: std::error::Error + Send + Sync + 'static,
-        V::CommitError: std::error::Error + Send + Sync + 'static,
-        W: WorkProduct + Send + Sync + 'static,
-        W::Error: std::error::Error + Send + Sync + 'static,
-    {
+    pub(super) async fn answered(&self, fleet: &Arc<Fleet>, pick: &str) -> Result<(), Fault> {
         match self {
             FleetCardKind::WhichProject { held, candidates } => {
                 let project = candidates.iter().find(|project| fleet.operator_project_name(project) == pick).ok_or_else(|| Fault::NotOffered(format!("{pick} is not a pick this card offers")))?;
@@ -153,19 +134,10 @@ impl FleetCardKind {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Raise the card for `kind`, once while it stands: the same kind still open is the card he has not answered.
     /// `None` where it was not kept. **Raised with the Operator off too**, since the page reads nothing then.
-    pub(crate) async fn fleet_card_raised(&self, kind: FleetCardKind) -> Option<i64> {
+    pub async fn fleet_card_raised(&self, kind: FleetCardKind) -> Option<i64> {
         let Ok(payload) = ipc::encode(&kind) else { return None };
         let drawn = kind.described(self).await;
         let at = self.now();
@@ -257,7 +229,7 @@ where
     }
 
     /// A project as he names it: its name, else its id.
-    pub(crate) fn operator_project_name(&self, id: &str) -> String {
+    pub fn operator_project_name(&self, id: &str) -> String {
         core_model::ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.name().as_str().to_string())).unwrap_or_else(|| id.to_string())
     }
 }

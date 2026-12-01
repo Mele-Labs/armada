@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AllDone, ApprovePlan, Instant, Notice, SessionId, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
 
@@ -23,7 +22,7 @@ const APPROVE: u32 = 0;
 const SKIP: u32 = 1;
 
 /// Whether the Job's plan has a gate still open.
-pub(crate) fn gate_open(store: &Store, id: &str) -> bool {
+pub fn gate_open(store: &Store, id: &str) -> bool {
     store.session_plan(id).ok().flatten().is_some_and(|plan| open_in(&plan))
 }
 
@@ -32,12 +31,12 @@ fn open_in(plan: &KeptPlan) -> bool {
 }
 
 /// The code `all_done` is refused with while a group waiting on a merge has a task of its own open.
-pub(crate) const TASKS_OPEN: &str = "fleet.gate_tasks_open";
+pub const TASKS_OPEN: &str = "fleet.gate_tasks_open";
 
 /// The tasks that keep a `merged` gate shut, one line each, for a group the Job works itself. **A merge
 /// closes a group only once its tasks are done** (`gate_merges`), so these are the Job's to finish, and
 /// holding its `all_done` would leave the gate to the person, who cannot see why it is open.
-pub(crate) fn tasks_open_text(store: &Store, id: &str) -> Option<String> {
+pub fn tasks_open_text(store: &Store, id: &str) -> Option<String> {
     let plan = store.session_plan(id).ok().flatten()?;
     let lines: Vec<String> = plan
         .groups
@@ -61,18 +60,18 @@ pub(crate) fn tasks_open_text(store: &Store, id: &str) -> Option<String> {
 
 /// The code `all_done` is refused with while the first open gate waits on a merge no pull request is on
 /// the way to.
-pub(crate) const MERGE_UNOPENED: &str = "fleet.gate_merge_unopened";
+pub const MERGE_UNOPENED: &str = "fleet.gate_merge_unopened";
 
 /// What the agent is told when the first open gate waits on a merge and no pull request tied to its
 /// group is open: a group handed to a Job of its own reads that Job's. **Only the agent can open one**,
 /// so the person is never asked to close it in its place.
-pub(crate) fn merge_unopened_text(store: &Store, id: &str) -> Option<String> {
+pub fn merge_unopened_text(store: &Store, id: &str) -> Option<String> {
     let plan = store.session_plan(id).ok().flatten()?;
     let group = plan.groups.iter().find(|group| group.gate.is_some() && group.closed.is_none())?;
     if group.gate.as_deref() != Some("merged") {
         return None;
     }
-    let held = store.attachments_of(&Holder::session(id)).unwrap_or_default();
+    let held = crate::session_host::replacing::held_healed(store, id).unwrap_or_default();
     let on_the_way = if group.own_job {
         crate::gate_merges::handed_pulls(store, &held).iter().any(|one| one.group == group.id && crate::gate_merges::open(&one.row))
     } else {
@@ -104,7 +103,7 @@ fn phrase(gate: &str) -> Option<&'static str> {
 /// Checks wait while a run has begun, and close themselves. A merge is never his: one on the way closes
 /// itself, and one with nothing on the way is the agent's (`merge_unopened_text`).
 /// `jobs_ended` is never his: each child Job's own needs show on its own row, so `phrase` has no words for it.
-pub(crate) fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<WaitingItem> {
+pub fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<WaitingItem> {
     let hold = plan.held.as_ref().filter(|_| nothing_runs)?;
     let group = plan.groups.iter().find(|group| group.gate.is_some() && group.closed.is_none())?;
     let gate = group.gate.as_deref()?;
@@ -136,20 +135,11 @@ pub(crate) fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Opt
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// **The one funnel for a close.** Each of `closed` is a row written just now, so the agent is told
     /// once for each. Then, where a call is held and no gate is open, the hold is cleared and the done is
     /// run, as the agent's own call would have been; a refusal of it is told to the agent.
-    pub(crate) async fn gates_closed(self: &Arc<Self>, id: &str, closed: &[KeptGate]) {
+    pub async fn gates_closed(self: &Arc<Self>, id: &str, closed: &[KeptGate]) {
         if closed.is_empty() {
             return;
         }
@@ -202,7 +192,7 @@ where
     }
 
     /// The person pressed `Approve` or `Skip this group` on the item for a group's gate.
-    pub(crate) async fn gate_chosen(self: &Arc<Self>, id: &str, item: &str, choice: u32) -> Result<SessionRecord, api::Refusal> {
+    pub async fn gate_chosen(self: &Arc<Self>, id: &str, item: &str, choice: u32) -> Result<SessionRecord, api::Refusal> {
         let group_id = item.strip_prefix(ITEM).unwrap_or_default();
         let plan = self.store().lock().await.session_plan(id).ok().flatten();
         let Some((plan, group)) = plan.and_then(|plan| {

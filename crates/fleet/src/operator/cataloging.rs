@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::{Arrival, Arrived, Source};
 use crate::daemon::Fleet;
@@ -16,16 +15,7 @@ use store::feature_state;
 /// An area holds this many features and no more before the Operator proposes a split.
 const AREA_FEATURES: u32 = 8;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Each project's feature library told to the session where it needs the Operator, once. While the Operator is off or its
     /// session is not running nothing is told.
     pub(super) async fn catalog_handed(self: &Arc<Self>) {
@@ -52,7 +42,7 @@ where
 
     /// The features a note points to, one project to a line, for the words the Operator is told. **Read off the files its element
     /// was drawn from and the component's name, against the paths each feature keeps**: a note that names neither says so.
-    pub(crate) async fn note_features(&self, manifest: &str, files: &[String], component: Option<&str>) -> String {
+    pub async fn note_features(&self, manifest: &str, files: &[String], component: Option<&str>) -> String {
         let projects: Vec<String> =
             self.projects_held().holding(&ipc::ManifestId::carried(manifest).to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect();
         let store = self.store().lock().await;

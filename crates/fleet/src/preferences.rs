@@ -3,7 +3,6 @@
 //! nothing here is applied to a running Drone but `draft_pull_requests`, which
 //! `crate::tuning` holds.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key, Resolved};
 use ipc::{AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, SavePreference, SaveSettings, SettingValue, TakeIn};
@@ -29,7 +28,7 @@ const UNACCEPTABLE_CHOICE: &str = "fleet.unacceptable_choice";
 
 /// The preferences settings.json holds, as the older wire spells them. A JSON
 /// preference is carried as its text, which is what Bridge parses.
-pub(crate) fn preferences_of(settings: &Resolved) -> Preferences {
+pub fn preferences_of(settings: &Resolved) -> Preferences {
     let text = |value: Option<settings_file::SettingValue>| value.map(|v| v.to_json_text()).unwrap_or_default();
     Preferences {
         where_things_are_open: settings.get(keys::WHERE_THINGS_ARE_OPEN),
@@ -56,25 +55,16 @@ pub(crate) fn preferences_of(settings: &Resolved) -> Preferences {
 }
 
 /// Text of a JSON preference as the value the file holds; empty removes it.
-pub(crate) fn json_change(text: &str) -> Option<SettingValue> {
+pub fn json_change(text: &str) -> Option<SettingValue> {
     match text.is_empty() {
         true => None,
         false => settings_file::SettingValue::from_json_text(text).ok().map(|value| crate::settings::wire_value(&value)),
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every preference in force, off the last good read of the file.
-    pub(crate) fn preferences_in_force(&self) -> Preferences {
+    pub fn preferences_in_force(&self) -> Preferences {
         preferences_of(&self.machine_settings().now())
     }
 
@@ -92,7 +82,7 @@ where
 
     /// Save one preference into settings.json, then answer with every
     /// preference now in force. Each refusal keeps the code it always had.
-    pub(crate) async fn save_preference_now(&self, save: SavePreference) -> Result<Preferences, Refusal> {
+    pub async fn save_preference_now(&self, save: SavePreference) -> Result<Preferences, Refusal> {
         let text = save.text.as_deref().unwrap_or_default();
         let unacceptable = |code: &str, why: String| Refusal::Unacceptable(ipc::WireError::raised(code, why, self.run_id()));
         let (key, value) = match save.name.as_str() {

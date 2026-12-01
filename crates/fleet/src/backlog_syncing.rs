@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Backlog, Delivery, Vcs, WorkProduct};
+use adapter_traits::Backlog;
 use config::settings as keys;
 use tokio::task::JoinHandle;
 
@@ -19,31 +19,31 @@ use crate::repositories::Served;
 
 /// One repository's [`Keeping`], and the failures last said for it.
 #[derive(Default)]
-pub(crate) struct Kept {
+pub struct Kept {
     keeping: Keeping,
     failing: Option<String>,
     /// What the writes of the last look said went wrong, joined.
     writing: Option<String>,
     /// When a write for something last failed, by what it was for. It is tried again once a
     /// [`SYNC_EVERY`] has passed, as a sync is.
-    pub(crate) failed_at: BTreeMap<String, Duration>,
+    pub failed_at: BTreeMap<String, Duration>,
 }
 
 impl Kept {
     /// Whether the write for `what` may be tried: it has not failed, or not lately.
-    pub(crate) fn due(&self, what: &str, now: Duration) -> bool {
+    pub fn due(&self, what: &str, now: Duration) -> bool {
         self.failed_at.get(what).is_none_or(|at| now.saturating_sub(*at) >= SYNC_EVERY)
     }
 }
 
 /// Every repository's [`Kept`], by root. Never written down: a restart syncs at its first look.
-pub(crate) struct Keepings {
+pub struct Keepings {
     started: Mutex<Instant>,
     by_root: Mutex<BTreeMap<String, Arc<tokio::sync::Mutex<Kept>>>>,
 }
 
 impl Keepings {
-    pub(crate) fn new() -> Keepings {
+    pub fn new() -> Keepings {
         Keepings { started: Mutex::new(Instant::now()), by_root: Mutex::new(BTreeMap::new()) }
     }
 
@@ -57,8 +57,8 @@ impl Keepings {
     }
 
     /// Let `by` pass without waiting for it, so a test reaches the timer.
-    #[cfg(test)]
-    pub(crate) fn later(&self, by: Duration) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn later(&self, by: Duration) {
         let mut started = self.started.lock().unwrap_or_else(PoisonError::into_inner);
         *started -= by;
     }
@@ -66,20 +66,11 @@ impl Keepings {
 
 /// Look at every backlog every `every`. [`crate::backlog::LOOK_EVERY`] is what it is run at.
 /// `said` hears a repository's sync start failing and stop.
-pub fn keep_syncing<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_syncing(
+    fleet: Arc<Fleet>,
     every: Duration,
     said: impl Fn(&str) + Send + Sync + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -92,16 +83,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One look at each served repository whose tracker Fleet writes to, one after another, and
     /// what is worth saying of them: a sync or a write that starts failing or stops, once each, not
     /// every turn.
@@ -109,7 +91,7 @@ where
     /// **Writes come before the look**, so the look sees them in the copy's mark and syncs them: the
     /// plan mirrored into a Job's issue, and the issue closed for a merge. **After a sync**, each
     /// claim a Job made is read back, and a Job whose claim now names someone else is told.
-    pub(crate) async fn backlogs_looked(self: &Arc<Self>) -> Vec<String> {
+    pub async fn backlogs_looked(self: &Arc<Self>) -> Vec<String> {
         let mut lines = Vec::new();
         for served in self.repositories().served() {
             let Some(backlog) = self.backlog_of(&served) else {
@@ -176,7 +158,7 @@ where
 
     /// `actor` claims `reference` in `served`'s backlog: sync, claim, sync, read back, through the tracker of `project`
     /// where the Job is in one that names it.
-    pub(crate) async fn claimed_in_backlog(
+    pub async fn claimed_in_backlog(
         &self,
         served: &Served,
         project: Option<&str>,
@@ -202,7 +184,7 @@ where
     /// `actor` hands `reference` back in `served`'s backlog, with `note` as why, under the repository's
     /// lock as a claim is made. **Synced at once**: another machine reads the issue as free only
     /// once the hand back is on the remote.
-    pub(crate) async fn released_in_backlog(
+    pub async fn released_in_backlog(
         &self,
         served: &Served,
         backlog: Arc<dyn Backlog + Send + Sync>,
@@ -220,7 +202,7 @@ where
     }
 
     /// Who a claim by Job `id` is made as: this machine's name and the start of the Job's id.
-    pub(crate) async fn claim_actor(&self, id: &str) -> String {
+    pub async fn claim_actor(&self, id: &str) -> String {
         let configured: String = self.machine_settings().now().get(keys::MACHINE_NAME);
         let job: String = id.chars().take(8).collect();
         tokio::task::spawn_blocking(move || format!("{}/{job}", crate::signing_in::this_machine(&configured)))

@@ -7,8 +7,10 @@
 //! reaches an end state. **One unread, or in a status nobody could place, holds nothing**: the
 //! built-in Ticket lifecycle lists no tracker words but `closed` where its tracker declares none, so a Job
 //! holding a ticket under it would be refused with nothing the agent could do to clear it. **A status the
-//! tracker declares a word for is placed**, and holds. **A Job it started that has not begun holds
-//! nothing either**, on its start card or waiting on another, and holds it from the moment it runs.
+//! tracker declares a word for is placed**, and holds. **So does every Job it started that has not ended**,
+//! begun or not: one on its start card, one waiting on another Job, one queued for a place and one paused.
+//! The one exception is a Job waiting on this Job's own end, which can only come after it, so holding the parent
+//! open for it would hold both for good.
 //! **Ending the Job ends its instances**, the unplaced too: each one no end state has taken is kept
 //! as ended, standing where it was, and no reader moves it again; the Job it started is not ended
 //! with it. Bridge lists the same instances before the person ends the Job. A Job that holds none,
@@ -16,7 +18,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{HeldInstances, InstanceRef, Lifecycle, Standing};
 use ipc::WireError;
@@ -27,7 +28,7 @@ use super::keeping::JOB;
 use super::serving::label_of;
 use crate::daemon::Fleet;
 
-pub(crate) const IN_FLIGHT: &str = "fleet.lifecycles_in_flight";
+pub const IN_FLIGHT: &str = "fleet.lifecycles_in_flight";
 
 /// One instance no end state has taken.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -41,7 +42,7 @@ pub struct Flying {
     pub state: String,
     /// It stands in a state its lifecycle knows and does not end on. **Only such an instance holds the
     /// Job open**; one unread or unmapped is listed at End and refuses nothing, and so is a Job started
-    /// that has not begun ([`Fleet::lifecycles_flying`]).
+    /// that waits on this Job's own end ([`Fleet::lifecycles_flying`]).
     pub holds: bool,
 }
 
@@ -88,39 +89,35 @@ fn in_flight_text(holding: &[Flying]) -> String {
     format!("Still in flight:\n\n{}\n\nEnd your turn. Fleet tells you when the last one reaches an end state.", listed.join("\n"))
 }
 
-/// A Job `key` names, started by the Job asking, that has not run: on its start card or waiting on
-/// another. `hosting.ran` is kept when its process first spawns, so a first turn still going has run.
-fn not_begun(store: &Store, lifecycle: &str, key: &str) -> bool {
-    lifecycle == JOB && store.hosting(key).ok().flatten().is_some_and(|hosting| !hosting.ran)
+/// A Job `key` names, started by the Job `session` asking, that waits on `session` itself to end. **The one Job it
+/// started that holds nothing**: what it waits for comes after `session` ends, so a hold on it would never lift.
+fn waits_on_its_end(store: &Store, session: &str, lifecycle: &str, key: &str) -> bool {
+    lifecycle == JOB
+        && store
+            .waits_of(key)
+            .unwrap_or_default()
+            .iter()
+            .any(|wait| wait.started_at.is_none() && wait.on_session == session && wait.condition == "ends")
 }
 
 /// What the agent is told when nothing holds it now: `last`, the instance that held it, reached an
-/// end state, and `waiting` names the Jobs it started that have not begun. `None` where no end was
+/// end state, and `waiting` names the Jobs it started that wait on its own end. `None` where no end was
 /// reached: it was refused for a Job that had not begun, before those held nothing.
 pub fn clear_text(last: Option<&Flying>, waiting: &[String]) -> String {
     let over = last.map(|one| format!("{}. ", one.held())).unwrap_or_default();
     match waiting {
         [] => format!("{over}Nothing holds this Job open."),
-        [one] => format!("{over}Nothing holds this Job open: {one} has not begun, so you may finish."),
-        many => format!("{over}Nothing holds this Job open: {} have not begun, so you may finish.", many.join(", ")),
+        [one] => format!("{over}Nothing holds this Job open: {one} waits for this Job to end, so you may finish."),
+        many => format!("{over}Nothing holds this Job open: {} wait for this Job to end, so you may finish.", many.join(", ")),
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What `session` holds that no end state has taken, read against the lifecycles it was read
     /// with. **Nothing for a Job that holds nothing**, and for an instance ending the Job ended. **A
-    /// Job it started that has not begun is listed and holds nothing**, whatever its instance reads,
-    /// and holds it again once it runs, since this asks each time.
-    pub(crate) fn lifecycles_flying(&self, store: &Store, session: &str) -> Vec<Flying> {
+    /// Job it started that waits on this Job's own end is listed and holds nothing**, whatever its
+    /// instance reads. Every other Job it started holds until it ends, since this asks each time.
+    pub fn lifecycles_flying(&self, store: &Store, session: &str) -> Vec<Flying> {
         let mut kept = store.lifecycle_instances_of(session).unwrap_or_default();
         kept.retain(|one| one.ended_at.is_empty());
         let Some(manifest) = store.session(session).ok().flatten().and_then(|one| one.manifest_id).filter(|_| !kept.is_empty()) else {
@@ -129,14 +126,14 @@ where
         let lifecycles = self.lifecycles_of_job(store, session, &manifest);
         let mut listed = flying(&rebuilt(&lifecycles, &kept), &lifecycles, &|subject| label_of(store, subject));
         for one in &mut listed {
-            one.holds &= !not_begun(store, &one.lifecycle, &one.key);
+            one.holds &= !waits_on_its_end(store, session, &one.lifecycle, &one.key);
         }
         listed
     }
 
     /// What of `lifecycles_flying` keeps `session` open: the instances standing in a state their
-    /// lifecycle knows and does not end on, other than a Job it started that has not begun.
-    pub(crate) fn lifecycles_holding(&self, store: &Store, session: &str) -> Vec<Flying> {
+    /// lifecycle knows and does not end on, other than a Job it started that waits on this Job's own end.
+    pub fn lifecycles_holding(&self, store: &Store, session: &str) -> Vec<Flying> {
         let mut flying = self.lifecycles_flying(store, session);
         flying.retain(|one| one.holds);
         flying
@@ -145,7 +142,7 @@ where
     /// The agent's `call` (`all_done` or `finish_up`) is refused while the Job holds an instance
     /// standing in a state that is not an end, and **kept as told to wait**, which is what lets the
     /// last instance's end tell it so. Only the agent's call asks: the person's End job is `close_session`.
-    pub(crate) fn lifecycles_hold(&self, store: &mut Store, session: &str, call: &str) -> Result<(), Refusal> {
+    pub fn lifecycles_hold(&self, store: &mut Store, session: &str, call: &str) -> Result<(), Refusal> {
         match self.lifecycles_hold_text(store, session) {
             None => Ok(()),
             Some(text) => Err(Refusal::IllegalMove(WireError::raised(IN_FLIGHT, format!("{call} refused. {text}"), self.run_id()))),
@@ -154,7 +151,7 @@ where
 
     /// What `lifecycles_hold` refuses with, for a call that names every reason at once. Kept as told
     /// to wait when there is one.
-    pub(crate) fn lifecycles_hold_text(&self, store: &mut Store, session: &str) -> Option<String> {
+    pub fn lifecycles_hold_text(&self, store: &mut Store, session: &str) -> Option<String> {
         let holding = self.lifecycles_holding(store, session);
         if holding.is_empty() {
             return None;
@@ -166,9 +163,9 @@ where
     /// Nothing holds `session` open now, and its agent had been refused for what did: it is told so
     /// once, and **kept as told only when it was heard**, since a Job not listening is told again at
     /// the next move. A Job whose agent was never refused is not told, and neither is one still held.
-    /// **The move of a Job that has not begun is no end**, so the line is about the last that was, and
-    /// names what has not begun.
-    pub(crate) async fn lifecycles_clear_told(self: &Arc<Self>, session: &str) {
+    /// **The move of a Job that waits on this Job's end is no end**, so the line is about the last that was,
+    /// and names what waits on it.
+    pub async fn lifecycles_clear_told(self: &Arc<Self>, session: &str) {
         let text = {
             let store = self.store().lock().await;
             if !store.lifecycle_job_held(session).unwrap_or(false) {
@@ -179,7 +176,7 @@ where
                 return;
             }
             let mut waiting = self.lifecycles_flying(&store, session);
-            waiting.retain(|one| not_begun(&store, &one.lifecycle, &one.key));
+            waiting.retain(|one| waits_on_its_end(&store, session, &one.lifecycle, &one.key));
             let lifecycles = self.lifecycles_of_job(&store, session, &manifest);
             let moves = store.lifecycle_moves_of(session).unwrap_or_default();
             let last = moves.iter().rev().find(|one| !waiting.iter().any(|not_yet| not_yet.lifecycle == one.lifecycle && not_yet.key == one.key)).and_then(|last| {
@@ -202,7 +199,7 @@ where
 
     /// Ending the Job ends its instances: each one still in flight is kept as ended. A Job that holds
     /// none changes nothing and publishes nothing.
-    pub(crate) async fn lifecycles_ended_with(&self, session: &str) {
+    pub async fn lifecycles_ended_with(&self, session: &str) {
         let at = self.now().as_str().to_string();
         let ended = {
             let mut store = self.store().lock().await;

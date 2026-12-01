@@ -14,7 +14,6 @@ use store::{PortClaim, PortClaimant};
 use super::{env_names, fits, pick_span, rounded_width, BindConnectProbe, PortProbe, PortsRefused};
 use crate::daemon::Fleet;
 use crate::servers::Holder;
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 /// Each port of `fresh` on the span from `base`, as `(name, port)`; **a port may fall past the
 /// span's end, and then the span is what grows.**
@@ -23,7 +22,7 @@ use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 /// a merge reads its ports from that Manifest and must not meet a server on one. A name the boot
 /// did not know goes after them, and a port a live server is on stays that server's whatever the
 /// order says, so a start never hands out a port that something answers on.
-pub(crate) fn spread(
+pub fn spread(
     held: &[String],
     fresh: &[String],
     live: &BTreeMap<String, u16>,
@@ -54,20 +53,11 @@ pub(crate) fn spread(
     placed
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The ports `fresh` declares, on the span the checkout at `path` holds: claimed on first need,
     /// and **widened where `fresh` names more than it has room for.** `held` is the Manifest Fleet
     /// booted with, whose offsets stay where they were. A refusal is said, and nothing is started.
-    pub(crate) async fn checkout_ports_declared(
+    pub async fn checkout_ports_declared(
         &self,
         path: &str,
         held: &Manifest,

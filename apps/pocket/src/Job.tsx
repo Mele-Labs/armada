@@ -70,6 +70,7 @@ import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
+import { JobMapLine, JobStarterLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
 import { asks, ofParts, opensAsk, partsOf, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
@@ -657,6 +658,9 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
     );
   }
   const session = sessionOfThread(read.thread);
+  const starter = fleet.macs
+    .find((mac) => mac.machine.origin === machine.origin)
+    ?.live.find((one) => one.id === id)?.from;
   const keep = (what: string) => `pocket:${machine.origin}:${id}:${what}`;
   const asked = askedOf(session);
   const call = session.asked?.call;
@@ -1094,6 +1098,15 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             </div>
           ) : (
             <div className="armada-session-frame__centre">
+              <JobMapLine
+                machine={machine}
+                id={id}
+                title={session.title ?? "This Job"}
+                openJob={openJob}
+              />
+              {starter === undefined ? null : (
+                <JobStarterLine machine={machine} id={id} from={starter} openJob={openJob} />
+              )}
               <WithKeptStyles machine={machine}>
                 <SessionThread
                   sessionId={`${machine.origin} ${id}`}
@@ -1139,6 +1152,19 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                     : {
                         turnSince: session.turnSince,
                       })}
+                  {...(session.running === undefined
+                    ? {}
+                    : {
+                        background: session.running,
+                      })}
+                  onStopRunning={(running) =>
+                    void run(() =>
+                      acts.stopRunning({
+                        session_id: id,
+                        id: running,
+                      }),
+                    )
+                  }
                   {...(session.activity?.tails === undefined
                     ? {}
                     : {

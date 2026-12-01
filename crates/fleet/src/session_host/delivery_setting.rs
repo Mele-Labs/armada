@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Projects as _;
 use config::ResolvedValue;
 use core_model::{DeliverySetting, Layer, ScopeId};
@@ -15,7 +14,7 @@ use ipc::{DeliveryChoice, EditProject, ManifestId};
 use crate::daemon::Fleet;
 
 /// What a Job's delivery came to once its first message was read.
-pub(crate) enum DeliveryKept {
+pub enum DeliveryKept {
     /// The question stands.
     Asked,
     /// The first message named it.
@@ -56,16 +55,7 @@ fn setting_of(choice: DeliveryChoice) -> DeliverySetting {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The delivery setting for Job `id`, `None` where it cannot be read: **a fault is the question**, and learns nothing.
     /// A project that does not read falls back to no project, as an agent start does.
     async fn delivery_setting_read(&self, id: &str) -> Option<SettingRead> {
@@ -89,7 +79,7 @@ where
 
     /// The choice a setting makes for Job `id`, with what the person is told of it and the agent's words.
     /// `None` where no layer sets one, or it is `ask`.
-    pub(crate) async fn delivery_by_setting(&self, id: &str) -> Option<(DeliveryChoice, String, String)> {
+    pub async fn delivery_by_setting(&self, id: &str) -> Option<(DeliveryChoice, String, String)> {
         let read = self.delivery_setting_read(id).await?;
         let choice = read.setting.value.and_then(choice_of)?;
         let words = setting_words(choice, read.setting.from == Layer::Project);
@@ -103,7 +93,7 @@ where
     /// Keep `choice` as the value of the Job's project, where it is in one and no layer sets the key. **`ask` anywhere
     /// is the person turning this off**, so it writes nothing. Returns what the person is told of it. A failed write is
     /// said on the log and never undoes the answer.
-    pub(crate) async fn delivery_learned(self: &Arc<Self>, id: &str, choice: DeliveryChoice) -> Option<String> {
+    pub async fn delivery_learned(self: &Arc<Self>, id: &str, choice: DeliveryChoice) -> Option<String> {
         let read = self.delivery_setting_read(id).await?;
         let project = read.project?;
         if read.setting.value.is_some() {

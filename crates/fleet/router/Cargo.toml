@@ -1,0 +1,24 @@
+[package]
+name = "fleet-router"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The router that ships, over a Fleet, for the test programs that send a request through it.
+# `api::router` is generic over the daemon, so the crate that names `Fleet` builds every route
+# again: about 5 GB of one compile, which `armada` pays for the same instantiation. Kept apart
+# from `fleet-support`, so that cost is one crate's and named. Never ships.
+
+[lib]
+doctest = false
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fleet = { path = "..", features = ["test-support"] }
+api = { path = "../../api" }
+ipc = { path = "../../ipc" }
+axum = "0.7"

@@ -40,12 +40,22 @@ pub struct StartAnotherSession {
     /// for the person as any start's is. The Session waited on is told what `after.needs` says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<crate::session_waits::StartAfter>,
+    /// More Jobs this one waits on, with `after`: **it starts when `after` and each of these hold**, and
+    /// each may name its own condition. Present without `after`, the first of these is the wait that
+    /// stands for it. A Job named twice is refused. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_after: Vec<crate::session_waits::StartAfter>,
     /// The story kind the person's words are, an id of [`crate::story_kinds`]. **Present, the Job starts on that
     /// kind's workflow**, as the dispatch sheet starts it, and on none where the kind has none; the proposer does not
     /// change it. Refused 422 `fleet.story_kind_unknown` for an id the file does not hold, and as `StartSession`'s
     /// `workflow` is where the repository holds no such workflow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// **It lands last by design**, as a broad sweep that rebases on fresh main does. Where it and another Job
+    /// write the same files, Fleet keeps their clash settled with the other first, as `settle_clash` would, and
+    /// tells neither of them. `docs/concepts/fleet.md`, *Claims a Job holds*.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
 }
 
 /// `start_another_session`'s body: one Job's fields at the top, or several Jobs in `jobs`, never both.
@@ -62,8 +72,12 @@ pub struct StartAnotherSessions {
     pub group: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub after: Option<crate::session_waits::StartAfter>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_after: Vec<crate::session_waits::StartAfter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
     /// **Each started as a call of its own would start it**, in order: the same linking under the
     /// caller and the same refusals. One refused leaves the others started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

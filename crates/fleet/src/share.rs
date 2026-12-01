@@ -12,7 +12,6 @@
 //! a shared project, and a Job held from another Mac, which only a shared one is. `api::phone_share` puts every
 //! route the Phone Gateway calls through these.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::ScopeId;
 use ipc::{BugReports, Event, ManifestSummary, ProjectAct, Projects, SessionId, StartSession, WireError};
@@ -24,7 +23,7 @@ use crate::session_host::NO_SUCH_SESSION;
 
 /// Whether the request being answered came from his phone or another of his Macs, which reach only a Job in a
 /// shared project.
-pub(crate) fn from_phone_or_other_mac() -> bool {
+pub fn from_phone_or_other_mac() -> bool {
     api::via().is_some_and(|via| [api::PHONE, api::MAC].contains(&via.as_wire()))
 }
 
@@ -45,16 +44,7 @@ impl<T> Crosses<T> {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether project `id` is shared with his other Macs: its file read, and the switch on.
     pub fn project_shared(&self, id: &str) -> bool {
         ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.shared_with_macs())).unwrap_or(false)
@@ -131,6 +121,7 @@ where
             | Event::BuildNotesChanged(_)
             | Event::SessionAside(_)
             | Event::SessionStory(_)
+            | Event::JobMapChanged(_)
             | Event::CallsChanged(_)
             | Event::ModsChanged(_)
             | Event::SettingsChanged(_)
@@ -282,7 +273,8 @@ where
     pub async fn bug_reports_for_other_mac(&self, reports: BugReports) -> Crosses<BugReports> {
         let mut kept = Vec::with_capacity(reports.reports.len());
         for report in reports.reports {
-            if self.job_shared(&report.session_id).await {
+            // One held from another Mac is that Mac's to share, and never goes back out.
+            if report.mac.is_none() && self.job_shared(&report.session_id).await {
                 kept.push(report);
             }
         }

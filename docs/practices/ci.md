@@ -244,6 +244,10 @@ Decided by the owner, 28 Nov 2026, over a larger runner and compiling two crates
 **`run-check` writes the least memory free and the most swap used into every Check's job summary**, read every 2 s from `/proc/meminfo`, and prints them as a `MEMORY` line.
 A compile creeping toward the limit shows there before it hangs a job.
 
+**On a developer Mac the same harness peaks at 13.3 to 19 GB cold, and no setting takes it under 8 GB**, measured on 30 Nov 2026 on a 32 GB Mac.
+Fewer codegen units, incremental off, no line tables and one to four threads all left it there; after a one-line edit, with incremental on, it peaks at 6.3 GB whatever the setting.
+The memory is the size of the one compile, so only splitting it shrinks it (`docs/spikes/ci-test-compile.md`, *Memory on a developer Mac*).
+
 ## Foundations
 
 `cargo xtask verify-foundations` is the gate for what no Check covers: the document rules, and the generated files.

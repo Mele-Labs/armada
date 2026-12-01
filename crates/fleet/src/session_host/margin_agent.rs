@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AnswerThread, Instant, ItemNote, MarginRoundKind, MarginState, MarginThread, SuggestEdit};
 use store::{KeptMarginMessage, KeptMarginNote, KeptMarginSuggestion, KeptMarginThread};
@@ -21,18 +20,9 @@ const MARGIN_UNNAMED: &str = "fleet.margin_unnamed";
 const MARGIN_NOT_SENT: &str = "fleet.margin_not_sent";
 const MARGIN_EDIT_UNFIT: &str = "fleet.margin_edit_unfit";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_thread`: the agent's words in the thread. The page is not touched.
-    pub(crate) async fn thread_answered(self: Arc<Self>, caller: Option<api::Caller>, said: AnswerThread) -> Result<MarginThread, Refusal> {
+    pub async fn thread_answered(self: Arc<Self>, caller: Option<api::Caller>, said: AnswerThread) -> Result<MarginThread, Refusal> {
         let id = self.margin_placed(caller, said.session_id.as_ref())?;
         let text = said.text.trim().to_string();
         if text.is_empty() {
@@ -48,7 +38,7 @@ where
 
     /// `suggest_edit`: the agent's edit on the thread's passage, checked against the newest revision, waiting on his
     /// Accept. A newer suggestion takes the place of one he has not decided.
-    pub(crate) async fn edit_suggested(self: Arc<Self>, caller: Option<api::Caller>, said: SuggestEdit) -> Result<MarginThread, Refusal> {
+    pub async fn edit_suggested(self: Arc<Self>, caller: Option<api::Caller>, said: SuggestEdit) -> Result<MarginThread, Refusal> {
         let id = self.margin_placed(caller, said.session_id.as_ref())?;
         let mut thread = self.sent_thread(&id, &said.thread).await?;
         let page = self.margin_page(&id, &thread.document).await?;
@@ -155,16 +145,7 @@ where
     }
 }
 
-impl<H, V, W> api::Margins for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl api::Margins for Fleet {
     async fn comment_margin(self: Arc<Self>, comment: ipc::CommentMargin) -> Result<ipc::MarginThreads, Refusal> {
         self.margin_commented(comment).await
     }

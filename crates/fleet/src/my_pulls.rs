@@ -4,16 +4,15 @@
 //! (`SigningIn::profile_for`) or the one the forge's command line is signed in as on this machine.
 //! Case does not matter. **Where neither is known every pull request is mine**, and so is one whose forge named no author, because a rule that cannot be read must not go quiet.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
 /// The logins that are the person's. `None` is none known.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Mine(Option<Vec<String>>);
+pub struct Mine(Option<Vec<String>>);
 
 impl Mine {
-    pub(crate) fn of(logins: impl IntoIterator<Item = Option<String>>) -> Mine {
+    pub fn of(logins: impl IntoIterator<Item = Option<String>>) -> Mine {
         let known: Vec<String> = logins
             .into_iter()
             .flatten()
@@ -25,22 +24,22 @@ impl Mine {
 
     /// The first login known, **as the forge wrote it**: the account Armada is signed in as,
     /// else the forge command line's. Absent where neither is.
-    pub(crate) fn login(&self) -> Option<&str> {
+    pub fn login(&self) -> Option<&str> {
         self.0.as_ref()?.first().map(String::as_str)
     }
 
     /// Every login known, **as the forge wrote it**, the signed-in account first. Empty where none is.
-    pub(crate) fn logins(&self) -> &[String] {
+    pub fn logins(&self) -> &[String] {
         self.0.as_deref().unwrap_or(&[])
     }
 
     /// Mine by a login known to be the person's. **Not [`Self::owns`]'s every pull request** where
     /// none is: what is read one by one must stay a handful.
-    pub(crate) fn knows(&self, author: Option<&str>) -> bool {
+    pub fn knows(&self, author: Option<&str>) -> bool {
         self.0.is_some() && author.is_some_and(|it| !it.trim().is_empty()) && self.owns(author)
     }
 
-    pub(crate) fn owns(&self, author: Option<&str>) -> bool {
+    pub fn owns(&self, author: Option<&str>) -> bool {
         match (&self.0, author.map(str::trim).filter(|it| !it.is_empty())) {
             (Some(known), Some(author)) => known.iter().any(|login| login.eq_ignore_ascii_case(author)),
             _ => true,
@@ -48,18 +47,9 @@ impl Mine {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Who the repository at `root`'s pull requests are mine by.
-    pub(crate) async fn mine_in(&self, root: &str) -> Mine {
+    pub async fn mine_in(&self, root: &str) -> Mine {
         let (project, signing, at) = (self.project_login_of_root(root), self.signing_in().clone(), root.to_string());
         let signed = tokio::task::spawn_blocking(move || signing.profile_for(&at, project).map(|bound| bound.login))
         .await
@@ -74,7 +64,7 @@ where
         if let Some(kept) = self.sweeping().lock().await.local_login.clone() {
             return Some(kept);
         }
-        let asked = self.forge_asked(root, |vcs: &V, root: &str| vcs.forge_login(root)).await;
+        let asked = self.forge_asked(root, |vcs: &dyn crate::VersionControl, root: &str| vcs.forge_login(root)).await;
         if let Some(login) = &asked {
             self.sweeping().lock().await.local_login = Some(login.clone());
         }

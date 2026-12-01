@@ -1,6 +1,8 @@
 //! What Fleet does when a Session another Session's agent started leaves its start card, ends, or has
-//! a pull request merged: it tells the one that started it. **A Session that needs the owner is not told**: that
-//! call is on the child's own row, and a second voice in the parent's thread contradicts it.
+//! a pull request merged: it tells the one that started it. **So is an open question or approval of the child's**,
+//! to the parent's agent only and once for each item, worded to answer it with `command_started_sessions` or to
+//! leave it and say nothing to the person. **The item stays the child's own** for the person: no `linked` row
+//! is written for it, and nothing reaches him through the parent.
 //! `docs/concepts/session.md`, *Linked Sessions*.
 //!
 //! **The parent is told in two places at once.** Its agent is sent a message that wakes it, and its
@@ -18,8 +20,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
-use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow};
+use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow, WaitingItem, WaitingSource};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
@@ -37,18 +38,29 @@ fn linked_said(title: &str, child: &str, group: Option<&str>, what: &str) -> Str
     format!("Linked Job \"{title}\" ({child}) {what}.{group}")
 }
 
+/// Whether an open item of a Job it started is one the parent may answer: a question the agent asked, or a
+/// permission, a lapsed question or a plan awaiting approval. **The rest are the person's to look at**: his
+/// start card, a walk, a sketch, a document, a choice of slot or of delivery, a reply that happens to end in a question.
+fn asks_its_parent(source: WaitingSource) -> bool {
+    matches!(source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::Permission | WaitingSource::Plan)
+}
+
+/// What the parent's agent is sent of an item: what the child asks, how to answer it, and that the person is
+/// not written to about it.
+fn ask_said(title: &str, child: &str, item: &WaitingItem) -> String {
+    format!(
+        "Linked Job \"{title}\" ({child}) is waiting on the person: \"{}\" (item {}). \
+         If your brief or the plan already settles it, answer it with command_started_sessions, act `answer` or `approve`, \
+         naming this Job and this item. If not, leave it: the person sees it on that Job's own row. \
+         Do not write to the person about it, and do not send it to them again.",
+        item.text.trim(),
+        item.id,
+    )
+}
+
 /// Start telling parents about the Sessions they follow. Production starts it beside the rail's, and a
 /// test starts it itself.
-pub fn keep_the_linked<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_linked(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
@@ -65,16 +77,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     async fn linked_moved(self: &Arc<Self>, record: SessionRecord) {
         let Some((parent, group)) = followed_by(&record) else { return };
         let child = record.id.as_str().to_string();
@@ -90,6 +93,15 @@ where
                 None => self.linked_told(&parent, &child, &title, LinkedEvent::Done, said("ended"), None).await,
             }
         }
+        // What the child asks the person is told to the parent's agent once for each item: it answers what its brief
+        // settles and leaves the rest, and the item stays the child's own for the person.
+        if record.state != ipc::SessionState::Ended {
+            for item in record.waiting_for.iter().filter(|item| asks_its_parent(item.source)) {
+                if self.linked_once(&child, "asked", &item.id).await {
+                    let _ = self.told_of_a_linked_ask(&parent, &ask_said(&title, &child, item)).await;
+                }
+            }
+        }
         for pull in record.attachments.iter().filter(|one| one.kind == "pr" && crate::after_following::merged(one)) {
             if self.linked_once(&child, "merged", &pull.target).await {
                 self.linked_told(&parent, &child, &title, LinkedEvent::Merged, said(&format!("had its pull request #{} merged", pull.target)), None).await;
@@ -99,7 +111,7 @@ where
 
     /// A Job left its start card: its parent is told once, off the begin itself rather than the event
     /// tap, and published so its `held_child` item goes.
-    pub(crate) async fn linked_started(self: &Arc<Self>, record: &SessionRecord) {
+    pub async fn linked_started(self: &Arc<Self>, record: &SessionRecord) {
         let Some((parent, group)) = followed_by(record) else { return };
         let child = record.id.as_str().to_string();
         let title = record.title.clone().unwrap_or_else(|| child.clone());

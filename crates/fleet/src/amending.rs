@@ -21,7 +21,6 @@
 use std::fs;
 use std::io;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{
     amend, CheckEdit, CommandEdit, Edit, EvidenceEdit, NewCheck, NewCommand, NewEvidence, NewLink,
@@ -49,19 +48,10 @@ const MANIFEST_EDIT_UNPLACEABLE: &str = "fleet.manifest_edit_unplaceable";
 /// as `[key, fault]` pairs, and nothing is written.
 const MANIFEST_EDIT_REFUSED: &str = "fleet.manifest_edit_refused";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `edit_manifest` — the edits spliced into the file they were drawn from,
     /// parsed, and either sent as a pull request or written through [`save`].
-    pub(crate) async fn edit_manifest_file(
+    pub async fn edit_manifest_file(
         &self,
         asked: EditManifest,
         served: &crate::repositories::Served,
@@ -106,7 +96,7 @@ where
                 Some(_) => true,
                 None => {
                     let named = path.clone();
-                    self.forge_asked(served.root(), move |vcs: &V, root: &str| {
+                    self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                         vcs.manifest_by_pull_request(root, &named)
                     })
                     .await
@@ -143,7 +133,7 @@ where
         })
     }
 
-    pub(crate) fn not_amended(&self, why: NotAmended) -> Refusal {
+    pub fn not_amended(&self, why: NotAmended) -> Refusal {
         let said = why.to_string();
         Refusal::Unacceptable(match why {
             NotAmended::Misnamed { key, .. } => {
@@ -332,7 +322,7 @@ fn link(wire: LinkDraft) -> NewLink {
 
 /// What a Manifest declares, in the drafts a form sends back — so a key the
 /// form reads is a key it can write, and nothing it draws is a second spelling.
-pub(crate) fn declared_in(manifest: &config::Manifest) -> ManifestDeclared {
+pub fn declared_in(manifest: &config::Manifest) -> ManifestDeclared {
     let patterns = |covers: Option<&Covers>| {
         covers.map_or_else(Vec::new, |covers| {
             covers

@@ -38,6 +38,15 @@ pub trait Lifecycles: Send + Sync + 'static {
         manifest_id: Option<ManifestId>,
     ) -> impl Future<Output = Result<JobLanesView, Refusal>> + Send;
 
+    /// `get_lifecycle_lanes` — the lifecycles and the rules of no workflow, as the Lifecycles page draws them, at
+    /// the level `scope` names (absent or `default` is the default's). No workflow lane and no steps.
+    /// [`Refusal::Unacceptable`] for a level nothing is kept at.
+    fn get_lifecycle_lanes(
+        &self,
+        scope: Option<String>,
+        manifest_id: Option<ManifestId>,
+    ) -> impl Future<Output = Result<JobLanesView, Refusal>> + Send;
+
     /// `list_autonomy_defaults` — Armada's default for every kind of act, and each layer of autonomy
     /// defaults that applies to one repository, unresolved. [`Refusal::Unacceptable`] where Fleet serves no repository by that id.
     fn list_autonomy_defaults(

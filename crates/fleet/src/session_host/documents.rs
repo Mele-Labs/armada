@@ -19,7 +19,6 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Sessions;
 use ipc::{AttachmentReport, PlanGate, SessionFact, SessionId, SessionReport, DOCUMENT_ASKED, DOCUMENT_ITEM_PREFIX, DOCUMENT_KEPT_AT, DOCUMENT_REVISION};
 use store::{Holder, KeptAttachment};
@@ -37,24 +36,15 @@ use crate::rail_ends;
 /// whichever slot the Job wrote it from.
 const DOCUMENTS: &str = "/.armada/documents/";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where a Job's pages are kept, a folder to each page.
-    pub(crate) fn documents_of(&self, id: &str) -> PathBuf {
+    pub fn documents_of(&self, id: &str) -> PathBuf {
         Path::new(&self.host().attachments_dir).join("documents").join(id)
     }
 
     /// Fleet's own copy of the page a Job wrote at `path` in any checkout: **the Document, and its id**, one a Job
     /// and file name, so a slot given back, reset or moved from neither loses nor doubles it.
-    pub(crate) fn page_home(&self, id: &str, path: &str) -> String {
+    pub fn page_home(&self, id: &str, path: &str) -> String {
         let home = self.documents_of(id);
         if Path::new(path).starts_with(&home) {
             return path.to_string();
@@ -337,7 +327,7 @@ fn pages_under(folder: &Path) -> Vec<String> {
 }
 
 /// The one line that tells a Job which sketches of its page will not draw, or `None` where all do.
-pub(crate) fn sketches_that_will_not_draw(html: &str, path: &str) -> Option<String> {
+pub fn sketches_that_will_not_draw(html: &str, path: &str) -> Option<String> {
     let sketches = sketches_in(html);
     let total = sketches.len();
     let failing: Vec<String> = sketches
@@ -362,7 +352,7 @@ fn links_dropped(dropped: &[String]) -> Option<String> {
 
 /// The key of a document's `detail` that names the file in a checkout its newest revision was written at, which
 /// his Edit writes back to. Absent on a page carried from another Job.
-pub(crate) const DOCUMENT_WRITTEN_AT: &str = "written_at";
+pub const DOCUMENT_WRITTEN_AT: &str = "written_at";
 
 /// The folder a page's revisions are in: its path under `.armada/documents/`, as one name.
 pub(super) fn folder_of(path: &str) -> String {
@@ -370,28 +360,28 @@ pub(super) fn folder_of(path: &str) -> String {
 }
 
 /// A page's file name: its path under `.armada/documents/`, the same in every checkout and in Fleet's copy.
-pub(crate) fn page_name(path: &str) -> &str {
+pub fn page_name(path: &str) -> &str {
     let relative = DOCUMENTS.trim_start_matches('/');
     path.rsplit_once(DOCUMENTS).map(|(_, under)| under).or_else(|| path.strip_prefix(relative)).unwrap_or(path)
 }
 
 /// Whether `named` names a page by its path: in a checkout, at Fleet's copy, or from a checkout's root.
-pub(crate) fn is_page_path(named: &str) -> bool {
+pub fn is_page_path(named: &str) -> bool {
     named.contains(DOCUMENTS) || named.starts_with(DOCUMENTS.trim_start_matches('/'))
 }
 
 /// A page as the Job names it: `.armada/documents/<name>`, which it writes in whatever checkout it is in.
-pub(crate) fn shown_page(path: &str) -> String {
+pub fn shown_page(path: &str) -> String {
     format!("{}{}", DOCUMENTS.trim_start_matches('/'), page_name(path))
 }
 
 /// `text` as one folder name: anything but letters, digits, `-` and `.` becomes `_`.
-pub(crate) fn one_name(text: &str) -> String {
+pub fn one_name(text: &str) -> String {
     text.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '.') { c } else { '_' }).collect()
 }
 
 /// The revisions in `folder` with extension `ext`, oldest first: `r1.<ext>`, `r2.<ext>` and on.
-pub(crate) fn revisions_in(folder: &Path, ext: &str) -> Vec<PathBuf> {
+pub fn revisions_in(folder: &Path, ext: &str) -> Vec<PathBuf> {
     let mut held: Vec<(u32, PathBuf)> = std::fs::read_dir(folder)
         .into_iter()
         .flatten()
@@ -408,7 +398,7 @@ pub(crate) fn revisions_in(folder: &Path, ext: &str) -> Vec<PathBuf> {
 
 /// Keep `bytes` as the next revision in `folder` unless the newest holds exactly them. The revisions,
 /// oldest first, where one was kept.
-pub(crate) fn keep(folder: &Path, bytes: &[u8], ext: &str) -> io::Result<Option<Vec<PathBuf>>> {
+pub fn keep(folder: &Path, bytes: &[u8], ext: &str) -> io::Result<Option<Vec<PathBuf>>> {
     std::fs::create_dir_all(folder)?;
     let held = revisions_in(folder, ext);
     if let Some(newest) = held.last() {

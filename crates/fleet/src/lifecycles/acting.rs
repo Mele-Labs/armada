@@ -20,7 +20,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Watches;
 use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;
@@ -39,11 +38,11 @@ use crate::daemon::Fleet;
 pub struct Owed(Notify);
 
 impl Owed {
-    pub(crate) fn wake(&self) {
+    pub fn wake(&self) {
         self.0.notify_one();
     }
 
-    pub(crate) async fn woken(&self) {
+    pub async fn woken(&self) {
         self.0.notified().await;
     }
 }
@@ -57,16 +56,7 @@ struct Found {
     lifecycles: Vec<Lifecycle>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Do every act that is planned and not done, oldest first. **Safe to run on every start**: an
     /// act that is done is not planned.
     pub async fn rule_acts_carried_out(self: &Arc<Self>) {
@@ -164,7 +154,9 @@ where
                     message: prompt.as_str().to_string(),
                     group: None,
                     after: None,
+                    also_after: Vec::new(),
                     kind: None,
+                    yields: false,
                 };
                 let held = self.another_session_started_by(job.to_string(), start).await.map_err(|why| why.error().message.clone())?;
                 let started = held.session_id.as_str();

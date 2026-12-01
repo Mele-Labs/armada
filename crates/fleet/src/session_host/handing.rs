@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, Vcs, WorkProduct};
+use adapter_traits::SlotHeld;
 use api::{HostedSessions, Refusal};
 use ipc::{
     ChangeSlotPool, ChosenHold, HoldKept, HoldMoved, ManifestId, ReleaseSessionHolds, SessionHoldsReleased,
@@ -36,21 +36,12 @@ struct Leased {
     branch: Option<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Give back or hand over the standing rows of [`HELD_KINDS`] the person chose, every one where he
     /// named none. **The target and the choice are checked before anything moves**, so a refusal
     /// changes nothing. A slot is moved before its rows, takes the `branch` row of what it has checked
     /// out with it, and where the pool would not move it keeps both.
-    pub(crate) async fn session_holds_released(
+    pub async fn session_holds_released(
         &self,
         asked: ReleaseSessionHolds,
     ) -> Result<SessionHoldsReleased, Refusal> {

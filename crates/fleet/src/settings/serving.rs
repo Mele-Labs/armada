@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Settings};
 use config::settings::{entry, Refused, Resolved, Saved};
 use core_model::{Component, Envelope, FieldValue, Level};
@@ -34,19 +33,10 @@ pub enum Reread {
     Refused(Refused),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Change keys of settings.json, checked whole against the file it would
     /// write, then put it in force. Nothing is written on a refusal.
-    pub(crate) async fn save_settings_now(&self, save: SaveSettings) -> Result<SettingsList, Refusal> {
+    pub async fn save_settings_now(&self, save: SaveSettings) -> Result<SettingsList, Refusal> {
         let settings = self.machine_settings();
         let _one = settings.saving.lock().await;
         let now = settings.now();
@@ -159,16 +149,7 @@ where
     }
 }
 
-impl<H, V, W> Settings for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Settings for Fleet {
     async fn get_settings(&self) -> Result<SettingsList, Refusal> {
         Ok(self.machine_settings().listed())
     }
@@ -194,6 +175,11 @@ where
     /// **Not `budgeted`**, `save_limits`' reason.
     async fn change_limit(&self, caller: Option<api::Caller>, change: ipc::ChangeLimit) -> Result<ipc::LimitChanged, Refusal> {
         self.limit_changed(caller, change).await
+    }
+
+    /// **Not `budgeted`**, `save_limits`' reason: it reads and removes files and touches no Job.
+    async fn clean_disk(&self) -> Result<ipc::DiskCleanup, Refusal> {
+        self.disk_cleaned().await
     }
 
     async fn get_preferences(&self) -> Result<Preferences, Refusal> {

@@ -15,13 +15,13 @@ use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use core_model::{LandsIn, LessonState, Whose};
 use serde::{Deserialize, Serialize};
 use store::{KeptSessionLesson, LogEntry, LogKind, LogSection};
 
 use super::answer::{lenient, placed, written, Distilled, Learnt};
-use super::curating::{curate, Distil};
+use super::curating::{curate, Distil, Rules};
 use super::distilling::{offerable, Keeping};
 use crate::daemon::Fleet;
 use crate::prompts::fill;
@@ -38,7 +38,7 @@ const MOST_OFFERED: usize = 80;
 const CLOSED_AS: LessonState = LessonState::Discarded;
 
 /// The question as it ships. Run once, so it is not a setting.
-pub(crate) const QUESTION: &str = "\
+pub const QUESTION: &str = "\
 A person keeps a list of open retro items. Each says what got in the way of a coding agent, whose \
 way it got in, and where the fix lands. A retro now keeps only what Armada itself got wrong. What \
 an agent should know goes in a Logbook instead. Say which items are repository facts: items whose \
@@ -181,6 +181,7 @@ pub(super) async fn pass<F, Fut>(
     keys: &BTreeMap<String, String>,
     ask: F,
     now: u64,
+    rules: Rules,
 ) -> Result<(), String>
 where
     F: Fn(String) -> Fut,
@@ -197,7 +198,7 @@ where
     let mut failed = None;
     for (key, lessons) in by_repository {
         for chunk in lessons.chunks(BATCH) {
-            if let Err(why) = batch(store, key, chunk, &ask, now).await {
+            if let Err(why) = batch(store, key, chunk, &ask, now, rules).await {
                 failed = Some(why);
             }
         }
@@ -210,7 +211,7 @@ where
 
 /// One call over up to [`BATCH`] lessons of one repository. Nothing is kept or closed where it
 /// fails.
-async fn batch<F, Fut>(store: &StoreLock, key: &str, chunk: &[&KeptSessionLesson], ask: &F, now: u64) -> Result<(), String>
+async fn batch<F, Fut>(store: &StoreLock, key: &str, chunk: &[&KeptSessionLesson], ask: &F, now: u64, rules: Rules) -> Result<(), String>
 where
     F: Fn(String) -> Fut,
     Fut: Future<Output = Result<String, String>>,
@@ -233,7 +234,7 @@ where
         cites.push(format!("retro:{}.{}", lesson.retro_id, lesson.ordinal));
         let learnt = Learnt { section: fact.section, kind: fact.kind, title: None, text: fact.text.clone(), paths: Vec::new(), cites, hard: false };
         let answer = Distilled { learnt: vec![learnt], ..Distilled::default() };
-        let by = Distil { session: &lesson.session_id, repository: key, now };
+        let by = Distil { session: &lesson.session_id, repository: key, now, rules };
         changed.extend(curate(&mut entries, &answer, &by, &Keeping { store: &store, repository: key }));
         moved.push(lesson);
     }
@@ -246,19 +247,10 @@ where
     Ok(())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start the pass on a task of its own, once in this process. Called on the notice loop's
     /// tick, so it never holds up a turn.
-    pub(crate) fn logbook_backlog_run(self: &Arc<Self>) {
+    pub fn logbook_backlog_run(self: &Arc<Self>) {
         if self.logbook_distils().backlog.swap(true, Ordering::AcqRel) {
             return;
         }
@@ -295,7 +287,7 @@ where
             }
         };
         let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        pass(self.store(), open, &keys, ask, now).await
+        pass(self.store(), open, &keys, ask, now, Rules::now(&self.machine_settings().now())).await
     }
 
     /// The key of the repository a Job worked in. Empty where the Job names none or it is not served.
@@ -317,7 +309,7 @@ mod tests {
     use store::{LogState, RetroLine, Store};
 
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
 
     const REPO: &str = "owner--repo";
     const FACT: &str = "Run the desktop tests with `pnpm vitest --project desktop`.";
@@ -400,7 +392,7 @@ mod tests {
         let store = kept(&dir, &[("job-a", item.clone()), ("job-b", item.clone()), ("job-c", item.clone()), ("job-c", item)]);
         let open = open_of(&store).await;
         let ask = |_: String| async { Ok(says(&["r1.0", "r2.0", "r3.0", "r4.0"], FACT)) };
-        pass(&store, open, &keys(&["job-a", "job-b", "job-c"]), ask, 1_000).await.expect("passes");
+        pass(&store, open, &keys(&["job-a", "job-b", "job-c"]), ask, 1_000, Rules::SHIPPED).await.expect("passes");
         let entries = store.lock().await.logbook_of(REPO).expect("reads");
         assert_eq!(entries.len(), 1);
         assert_eq!(entries[0].text, FACT);
@@ -416,7 +408,7 @@ mod tests {
         let store = kept(&dir, &[("job-a", line(Whose::Agent, LandsIn::Kit))]);
         let open = open_of(&store).await;
         let ask = |_: String| async { Ok(says(&["r1.0"], FACT)) };
-        pass(&store, open, &keys(&["job-a"]), ask, 1_000).await.expect("passes");
+        pass(&store, open, &keys(&["job-a"]), ask, 1_000, Rules::SHIPPED).await.expect("passes");
         let entries = store.lock().await.logbook_of(REPO).expect("reads");
         assert_eq!((entries.len(), entries[0].state), (1, LogState::Candidate));
     }
@@ -431,9 +423,9 @@ mod tests {
             Ok(says(&[], FACT))
         };
         let sessions = keys(&["job-a"]);
-        pass(&store, open_of(&store).await, &sessions, &ask, 1_000).await.expect("passes");
+        pass(&store, open_of(&store).await, &sessions, &ask, 1_000, Rules::SHIPPED).await.expect("passes");
         assert!(store.lock().await.logbook_backlog_moved().expect("reads"));
-        pass(&store, open_of(&store).await, &sessions, &ask, 2_000).await.expect("passes");
+        pass(&store, open_of(&store).await, &sessions, &ask, 2_000, Rules::SHIPPED).await.expect("passes");
         assert_eq!(asked.load(Ordering::SeqCst), 1, "the second pass asked nothing");
     }
 
@@ -443,17 +435,17 @@ mod tests {
         let store = kept(&dir, &[("job-a", line(Whose::Agent, LandsIn::Kit)), ("job-b", line(Whose::Owner, LandsIn::Manifest))]);
         let sessions = keys(&["job-a", "job-b"]);
         let down = |_: String| async { Err::<String, String>("the call failed: timed out".to_string()) };
-        assert!(pass(&store, open_of(&store).await, &sessions, down, 1_000).await.is_err());
+        assert!(pass(&store, open_of(&store).await, &sessions, down, 1_000, Rules::SHIPPED).await.is_err());
         assert_eq!(open_of(&store).await.len(), 2);
         assert!(!store.lock().await.logbook_backlog_moved().expect("reads"), "no marker, so the next start retries");
         assert!(store.lock().await.logbook_of(REPO).expect("reads").is_empty());
 
         let garbled = |_: String| async { Ok("not an answer".to_string()) };
-        assert!(pass(&store, open_of(&store).await, &sessions, garbled, 2_000).await.is_err());
+        assert!(pass(&store, open_of(&store).await, &sessions, garbled, 2_000, Rules::SHIPPED).await.is_err());
         assert_eq!(open_of(&store).await.len(), 2);
 
         let up = |_: String| async { Ok(says(&["r1.0", "r2.0"], FACT)) };
-        pass(&store, open_of(&store).await, &sessions, up, 3_000).await.expect("passes");
+        pass(&store, open_of(&store).await, &sessions, up, 3_000, Rules::SHIPPED).await.expect("passes");
         assert!(open_of(&store).await.is_empty());
     }
 
@@ -473,7 +465,7 @@ mod tests {
             questions.lock().expect("held").push(question);
             async { Ok(says(&[], FACT)) }
         };
-        pass(&store, open_of(&store).await, &keys(&["job-a", "job-b", "job-c"]), ask, 1_000).await.expect("passes");
+        pass(&store, open_of(&store).await, &keys(&["job-a", "job-b", "job-c"]), ask, 1_000, Rules::SHIPPED).await.expect("passes");
         assert_eq!(open_of(&store).await.len(), 3, "nothing was called a fact, so nothing closed");
         assert!(store.lock().await.logbook_of(REPO).expect("reads").is_empty());
         let asked = questions.lock().expect("held").join("\n");

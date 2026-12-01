@@ -6,7 +6,6 @@
 //! Job or a start. **A plain read of the arguments**: a call that names its target some other way, such as a start with no
 //! `manifest_id`, which starts in the caller's own, is not held.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Caller;
 use ipc::door::Call;
 use ipc::{CloseSession, StartAnotherSessions, TellSession};
@@ -30,19 +29,10 @@ fn segments(path: &str) -> Vec<&str> {
     path.split('?').next().unwrap_or_default().split('/').filter(|part| !part.is_empty()).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `Admitting::call_held`: why `call` is refused to the Operator at `caller`, where it names another project. `None` for
     /// any other caller and for a call that stays inside.
-    pub(crate) async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {
+    pub async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {
         let (session, _) = self.session_placed(&caller)?;
         if !self.session_is_the_operator(&session) {
             return None;

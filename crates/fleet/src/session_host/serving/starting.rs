@@ -2,16 +2,7 @@
 
 use super::*;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The model the session runs on, as its process or its mod named it, and the window it last
     /// reported: what a subagent on the same model id is measured against. `None` unless both are known.
     pub(super) async fn parent_window(&self, id: &str) -> Option<(String, u64)> {
@@ -22,7 +13,7 @@ where
     }
 
     /// A hosted session's ledger row and its hosting, marked as `marked` says.
-    pub(crate) async fn started_hosted(
+    pub async fn started_hosted(
         &self,
         start: StartSession,
         marked: Marked,
@@ -32,7 +23,7 @@ where
 
     /// As [`Self::started_hosted`], and a Side Job where `side` is given: kept as one, with no
     /// workflow by choice, and a loose folder run in place with no Manifest.
-    pub(crate) async fn started_hosted_as(
+    pub async fn started_hosted_as(
         &self,
         mut start: StartSession,
         marked: Marked,
@@ -199,9 +190,9 @@ where
 
 /// What makes a start a Side Job's (`start_side_job`).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SideStart {
+pub struct SideStart {
     /// A loose folder: the Job runs here, with no Manifest and never a slot.
-    pub(crate) loose: Option<String>,
+    pub loose: Option<String>,
     /// The folder under its repository's root its terminals open in.
-    pub(crate) terminal_dir: Option<String>,
+    pub terminal_dir: Option<String>,
 }

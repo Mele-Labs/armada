@@ -19,7 +19,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     owed_kind, CallArrival, CallArrivalKind, CallTone, CallsChanged, Event, Instant, JobState, MacClaimWaiting, MainView, MergeLineViews, OpenStandingCall, OwedKind, SessionRecord,
@@ -32,7 +31,7 @@ use crate::daemon::Fleet;
 
 /// What holds a turn open on him: an agent mid-turn on one of these is waiting, not at work. `BLOCKING`.
 /// Every one is Needs kind (`owed_kind`), and a test holds it to that.
-pub(crate) fn holds_the_turn(source: WaitingSource) -> bool {
+pub fn holds_the_turn(source: WaitingSource) -> bool {
     use WaitingSource::*;
     matches!(
         source,
@@ -250,9 +249,9 @@ struct Owner<'a> {
 }
 
 #[derive(Default)]
-pub(crate) struct Keeper {
+pub struct Keeper {
     jobs: BTreeMap<String, Job>,
-    pub(crate) lines: MergeLineViews,
+    pub lines: MergeLineViews,
     /// The keys of the main and pull request calls he opened.
     opened: HashSet<String>,
     /// What each live Job waited on, and the Jobs that stood stopped, at the last reading: what is news is
@@ -261,7 +260,7 @@ pub(crate) struct Keeper {
     stopped: HashSet<String>,
     seeded: bool,
     news: Vec<CallArrival>,
-    pub(crate) told: HashMap<String, i64>,
+    pub told: HashMap<String, i64>,
     published: Vec<StandingCall>,
     /// The other Macs waiting for his Confirm here, as the Phone Gateway last handed them in.
     claims: Vec<MacClaimWaiting>,
@@ -271,7 +270,7 @@ pub(crate) struct Keeper {
 
 impl Keeper {
     /// What stands now is where things stand, and no news.
-    pub(crate) fn seed(&mut self, records: &[SessionRecord], lines: MergeLineViews) {
+    pub fn seed(&mut self, records: &[SessionRecord], lines: MergeLineViews) {
         for record in records {
             self.hear(record);
         }
@@ -282,14 +281,14 @@ impl Keeper {
     }
 
     /// A row first seen where it already stood: heard, and nothing in it is news.
-    pub(crate) fn hear_quietly(&mut self, record: &SessionRecord) {
+    pub fn hear_quietly(&mut self, record: &SessionRecord) {
         let before = self.news.len();
         self.hear(record);
         self.news.truncate(before);
     }
 
     /// A Job no longer held here, as one his other Mac stopped sharing: it calls no more.
-    pub(crate) fn forget(&mut self, id: &str) {
+    pub fn forget(&mut self, id: &str) {
         self.jobs.remove(id);
         self.waiting.remove(id);
         self.stopped.remove(id);
@@ -298,7 +297,7 @@ impl Keeper {
 
     /// A Job's row, published. **An item entering a live, unpaused Job's list, or the start card, or the Job
     /// turning stopped for good, is news once**: `SessionAttention.read`.
-    pub(crate) fn hear(&mut self, record: &SessionRecord) {
+    pub fn hear(&mut self, record: &SessionRecord) {
         let id = record.id.as_str().to_string();
         let mut job = Job::of(record);
         job.told_at = self.told.get(&id).copied();
@@ -349,7 +348,7 @@ impl Keeper {
     }
 
     /// Every Mac waiting to pair, whole, in place of those held. **A Mac not waiting before is news once.**
-    pub(crate) fn hold_claims(&mut self, claims: Vec<MacClaimWaiting>) {
+    pub fn hold_claims(&mut self, claims: Vec<MacClaimWaiting>) {
         for claim in &claims {
             if !self.claims.iter().any(|held| held.mac == claim.mac) {
                 let call = Self::claim_call(claim);
@@ -371,14 +370,14 @@ impl Keeper {
 
     /// Every review asked of him, whole, in place of those held, and the requests to tell. Which request
     /// is news is the store's, so it survives a restart: `review_requests`.
-    pub(crate) fn hold_reviews(&mut self, calls: Vec<StandingCall>, told: Vec<CallArrival>) {
+    pub fn hold_reviews(&mut self, calls: Vec<StandingCall>, told: Vec<CallArrival>) {
         self.reviews = calls;
         self.news.extend(told);
     }
 
     /// He opened or left a pull request a review call names: opened now, not at the next look. True
     /// where a call moved.
-    pub(crate) fn review_opened(&mut self, manifest_id: &str, number: u64) -> bool {
+    pub fn review_opened(&mut self, manifest_id: &str, number: u64) -> bool {
         let mut moved = false;
         let names = |one: &StandingCall| one.review.as_ref().is_some_and(|it| it.manifest_id.as_str() == manifest_id && it.number == number);
         for call in self.reviews.iter_mut().filter(|one| !one.opened && names(one)) {
@@ -442,7 +441,7 @@ impl Keeper {
     }
 
     /// The calls standing: every Job's, then the merge line's, oldest first.
-    pub(crate) fn standing(&self, on_screen: &dyn Fn(&str) -> bool, now: i64) -> Vec<StandingCall> {
+    pub fn standing(&self, on_screen: &dyn Fn(&str) -> bool, now: i64) -> Vec<StandingCall> {
         let mut calls = Vec::new();
         for (id, job) in &self.jobs {
             self.job_calls(id, job, on_screen(id), now, &mut calls);
@@ -591,7 +590,7 @@ impl Keeper {
     }
 
     /// The calls now, and what changed since the last publish, or none where neither did.
-    pub(crate) fn changed(&mut self, on_screen: &dyn Fn(&str) -> bool, now: i64) -> Option<CallsChanged> {
+    pub fn changed(&mut self, on_screen: &dyn Fn(&str) -> bool, now: i64) -> Option<CallsChanged> {
         let calls = self.standing(on_screen, now);
         let arrived = std::mem::take(&mut self.news);
         if arrived.is_empty() && calls == self.published {
@@ -602,7 +601,7 @@ impl Keeper {
     }
 
     /// He opened a main, checkout or pull request call. A key that names none standing opens nothing.
-    pub(crate) fn open(&mut self, key: &str, on_screen: &dyn Fn(&str) -> bool, now: i64) {
+    pub fn open(&mut self, key: &str, on_screen: &dyn Fn(&str) -> bool, now: i64) {
         let standing = self.standing(on_screen, now);
         let opens = |kind| matches!(kind, StandingCallKind::Main | StandingCallKind::Checkout | StandingCallKind::Pull);
         if standing.iter().any(|one| one.key == key && opens(one.kind)) {
@@ -613,12 +612,12 @@ impl Keeper {
 
 /// What Fleet keeps of the calls, in memory.
 #[derive(Default)]
-pub(crate) struct Kept(Mutex<Keeper>);
+pub struct Kept(Mutex<Keeper>);
 
 impl Kept {
     /// When anything but the agent last said something to the Job, off what the ledger read of its thread:
     /// `isOnIt` reads it. Noted as the row is built, so it is here before the row is heard.
-    pub(crate) fn told_noted(&self, session: &str, at: Option<&str>) {
+    pub fn told_noted(&self, session: &str, at: Option<&str>) {
         let mut keeper = self.0.lock().expect("held across no panic");
         match at.map(|at| millis(&Instant::carried(at))) {
             Some(at) => keeper.told.insert(session.to_string(), at),
@@ -627,10 +626,10 @@ impl Kept {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 impl Kept {
     /// What stands has been read, so what moves from here is news.
-    pub(crate) fn seeded(&self) -> bool {
+    pub fn seeded(&self) -> bool {
         self.0.lock().expect("held across no panic").seeded
     }
 }
@@ -643,16 +642,7 @@ enum Heard {
 
 /// Start telling the calls: seeded from what stands, then `calls.changed` on every row and merge line that
 /// moves them. Production starts it beside the rail's, and a test starts it itself.
-pub fn keep_the_calls<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_calls(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<Heard>();
     fleet.events().tap(move |event| {
         let one = match event {
@@ -681,19 +671,10 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Rows held from another Mac, heard as this Mac's own are off the stream: **its relay reaches no tap**, so they
     /// are handed in here. `quiet` where they are that Mac's first rows, which stood before he could hear them.
-    pub(crate) fn calls_heard_from_mac(&self, records: &[SessionRecord], quiet: bool) {
+    pub fn calls_heard_from_mac(&self, records: &[SessionRecord], quiet: bool) {
         {
             let mut keeper = self.hosts().calls.0.lock().expect("held across no panic");
             // As the tap: a row no ledger read built carries no mark.
@@ -708,14 +689,14 @@ where
     }
 
     /// The reviews asked of him, read by the last look, and the requests it found new, then told.
-    pub(crate) fn calls_reviewed(&self, calls: Vec<StandingCall>, told: Vec<CallArrival>) {
+    pub fn calls_reviewed(&self, calls: Vec<StandingCall>, told: Vec<CallArrival>) {
         self.hosts().calls.0.lock().expect("held across no panic").hold_reviews(calls, told);
         self.calls_told();
     }
 
     /// He opened or left a pull request: a review call on it is opened. Told only where one moved, since
     /// a page is read again while it is open.
-    pub(crate) fn calls_review_opened(&self, manifest_id: &str, number: u64) {
+    pub fn calls_review_opened(&self, manifest_id: &str, number: u64) {
         let moved = self.hosts().calls.0.lock().expect("held across no panic").review_opened(manifest_id, number);
         if moved {
             self.calls_told();
@@ -723,13 +704,13 @@ where
     }
 
     /// `hold_mac_claims`: the Macs waiting for his Confirm here, handed in whole by the Phone Gateway, then told.
-    pub(crate) fn calls_claimed(&self, claims: Vec<MacClaimWaiting>) {
+    pub fn calls_claimed(&self, claims: Vec<MacClaimWaiting>) {
         self.hosts().calls.0.lock().expect("held across no panic").hold_claims(claims);
         self.calls_told();
     }
 
     /// Jobs held from another Mac that left: they call no more.
-    pub(crate) fn calls_forgotten(&self, ids: &[String]) {
+    pub fn calls_forgotten(&self, ids: &[String]) {
         {
             let mut keeper = self.hosts().calls.0.lock().expect("held across no panic");
             for id in ids {
@@ -740,7 +721,7 @@ where
     }
 
     /// `calls.changed`, when the calls or the news moved since it was last told.
-    pub(crate) fn calls_told(&self) {
+    pub fn calls_told(&self) {
         let told = {
             let on_screen = |id: &str| self.hosts().on_screen.now(id);
             let mut keeper = self.hosts().calls.0.lock().expect("held across no panic");
@@ -758,7 +739,7 @@ where
     }
 
     /// `open_call`: opened where it is a main or pull request call standing, then told.
-    pub(crate) fn call_opened(&self, asked: &OpenStandingCall) -> StandingCalls {
+    pub fn call_opened(&self, asked: &OpenStandingCall) -> StandingCalls {
         {
             let on_screen = |id: &str| self.hosts().on_screen.now(id);
             let mut keeper = self.hosts().calls.0.lock().expect("held across no panic");
@@ -769,7 +750,7 @@ where
     }
 
     /// `get_calls`.
-    pub(crate) fn calls_read(&self) -> Result<StandingCalls, Refusal> {
+    pub fn calls_read(&self) -> Result<StandingCalls, Refusal> {
         Ok(self.calls_standing())
     }
 }

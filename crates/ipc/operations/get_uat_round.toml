@@ -1,0 +1,15 @@
+[operations.get_uat_round]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read one UAT round whole: its cases at their pinned versions with each one's latest result and waiver, its sessions, and its sign-off. Give `round`, its id"
+notes = """
+`GET /features/uat_round?round=`, answered with `UatRound`: `id`, `project`, `feature` or `sub_project`, `release`, `expected_version`, `repository`, `environment`, `started_at`, `started_by`, `cases`, `sessions` (oldest first), `changes` and `signed_off_at`.
+
+A `RoundCase` is `case`, `number`, `feature`, `title`, `version` (the one the round runs, whatever is written after), `trimmed`, `latest` (a `CaseRun`: `session`, `result` one of `passed`, `failed` or `blocked`, `note`, `steps` and `at`) and `waiver`. **Each case's `latest` is its newest run**; every earlier run is kept in Fleet as the case's history.
+
+A `StepEvidence` is `step`, `checked_by`, `checked`, `result` and `artefact`: a `screenshot` (`path`), a `log` (`source`, `lines`, `at`), a `request` (`request`, `response`) or a `command` (`command`, `output`).
+
+404 `fleet.uat_round_unknown` for an id Fleet does not hold.
+"""

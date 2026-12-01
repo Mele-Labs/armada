@@ -3,7 +3,6 @@
 //! a Job or an act still names is lost. His reason, where he gave one, is kept as a rule of the catalog in the same hold of
 //! the store. `docs/concepts/feature-catalog.md`, *Confirming and merging* and *Areas*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AreaChange, AreaChanged, CatalogRuleAct, ChangeArea, ChangeFeature, FeatureChanged, WireError};
 
@@ -21,16 +20,7 @@ const AREA_CHANGE: &str = "fleet.area_change";
 const AREA_TAKEN: &str = "fleet.area_slug_taken";
 use super::writing::AREA_UNKNOWN as AREA;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `change_feature`. **Nothing is kept on a refusal.**
     pub(super) async fn feature_changed(&self, caller: Option<api::Caller>, change: ChangeFeature) -> Result<FeatureChanged, Refusal> {
         self.owner_or_operator_called(caller)?;

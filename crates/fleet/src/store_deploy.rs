@@ -35,13 +35,13 @@ pub struct Deploying {
 
 /// A Worker that is up: where it answers, and whether joins are rate limited.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Up {
+pub struct Up {
     pub address: String,
     pub limited: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Deployed {
+pub enum Deployed {
     Up(Up),
     /// Cloudflare refused every sign-in this Mac has, in its last words. Nothing was changed.
     NeedsToken(String),
@@ -56,7 +56,7 @@ enum Source {
 }
 
 /// The Worker's name: `armada-store` for his own, `armada-store-<org>[-<team>]` for a team's.
-pub(crate) fn worker_name(team: Option<&StoreTeam>) -> WorkerName {
+pub fn worker_name(team: Option<&StoreTeam>) -> WorkerName {
     let mut name = String::from("armada-store");
     if let Some(team) = team {
         name.push('-');
@@ -73,7 +73,7 @@ pub(crate) fn worker_name(team: Option<&StoreTeam>) -> WorkerName {
 impl Deploying {
     /// Whether a deploy can run now: a kept token for the tunnel's account, the tunnel's sign-in to try, or
     /// neither.
-    pub(crate) fn readiness(&self) -> ipc::StoreDeploy {
+    pub fn readiness(&self) -> ipc::StoreDeploy {
         match (self.tunnel)() {
             Some((account, _)) if matches!(self.tokens.read(&account), Ok(Some(_))) => ipc::StoreDeploy::Ready,
             Some(_) => ipc::StoreDeploy::TryTunnel,
@@ -82,7 +82,7 @@ impl Deploying {
     }
 
     /// Put the Worker `name` up, as `team`'s store where one is given. Blocking.
-    pub(crate) fn deploy(&self, name: &WorkerName, team: Option<&StoreTeam>, pasted: Option<Secret<String>>) -> Result<Deployed, CloudflareError> {
+    pub fn deploy(&self, name: &WorkerName, team: Option<&StoreTeam>, pasted: Option<Secret<String>>) -> Result<Deployed, CloudflareError> {
         let tunnel = (self.tunnel)();
         let tunnel_account = tunnel.as_ref().map(|(account, _)| account.clone());
         let mut tries: Vec<(Source, Secret<String>)> = Vec::new();

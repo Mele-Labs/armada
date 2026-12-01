@@ -3,12 +3,11 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
 /// What Fleet waits between two Jobs it starts at boot, so the Mac takes no burst.
-const BOOT_START_GAP: std::time::Duration = if cfg!(test) {
+const BOOT_START_GAP: std::time::Duration = if cfg!(any(test, feature = "test-support")) {
     std::time::Duration::from_millis(1)
 } else {
     std::time::Duration::from_secs(5)
@@ -18,19 +17,10 @@ const BOOT_START_GAP: std::time::Duration = if cfg!(test) {
 const STARTED_AGAIN: &str =
     "Your process ended during a turn and Fleet started it again. Check what your last calls did, then carry on.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A turn began: keep it open until it ends or its process is found dead. A store that will
     /// not keep it fails nothing, as with [`Self::kept_restart`].
-    pub(crate) async fn turn_opened(&self, id: &str, at: &str) {
+    pub async fn turn_opened(&self, id: &str, at: &str) {
         // A repair still running is for a stop this turn ends.
         self.repairs().stop(id);
         let mut store = self.store().lock().await;
@@ -39,14 +29,14 @@ where
     }
 
     /// The turn stopped counting as open without a death: it finished, or was stopped, paused or closed.
-    pub(crate) async fn turn_closed(&self, id: &str) {
+    pub async fn turn_closed(&self, id: &str) {
         let _ = self.store().lock().await.turn_closed(id);
     }
 
     /// The process of a Job ended with a turn open. **Started once, never in a loop**: a Job
     /// already started again for this turn stays on its row, which is what the person is told of.
     /// Whether the process was started.
-    pub(crate) async fn died_with_a_turn_open(self: &Arc<Self>, id: &str) -> bool {
+    pub async fn died_with_a_turn_open(self: &Arc<Self>, id: &str) -> bool {
         if self.kept_from_starting(id).await {
             return false;
         }

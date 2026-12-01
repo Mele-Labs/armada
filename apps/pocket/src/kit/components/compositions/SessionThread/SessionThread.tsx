@@ -71,10 +71,10 @@ import { ProseCommand } from "../../primitives/Prose/SlashCommand";
 import { FleetTurn, type TurnReply, noticeEntries } from "./FleetTurn";
 import { SubagentRow } from "./SubagentRow";
 import { WorkingPill } from "./WorkingPill";
-import { SubagentsCard } from "./SubagentsCard";
+import { BackgroundSection, mergedBackground } from "./BackgroundSection";
 import { type ComposerTag, titleWithoutReference, InlineTag } from "../SessionComposer/InlineTag";
 import { type SentTarget, SentTo } from "./SentTo";
-import type { ToolSubagent, DraftSettled, CallKind } from "../../../../wire/index";
+import type { ToolSubagent, DraftSettled, CallKind, RunningWork } from "../../../../wire/index";
 import type { SketchSettled, SketchAnswer } from "./sketch-answer";
 import { type SessionRetroRowData, SessionRetroRow } from "../SessionRetroRow/SessionRetroRow";
 import { type ShownMedia, mediaKindOf, MediaFrame } from "../MediaRow/MediaRow";
@@ -183,7 +183,9 @@ export type SessionNotice =
   | "claims"
   | "red_streak"
   | "review_checks"
-  | "secret_commands";
+  | "secret_commands"
+  | "uat_asks"
+  | "account_sign_in";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */
@@ -871,6 +873,10 @@ export type SessionThreadProps = {
   doing?: string;
   /** When the running turn began, as ISO: the working line counts from it. */
   turnSince?: string;
+  /** The subagents and commands the agent left running, `SessionRecord.running`: the live card lists them under what runs now. */
+  background?: readonly RunningWork[];
+  /** Stops one of them, by its id: the turn goes on. Absent, a row draws no Stop. */
+  onStopRunning?: (id: string) => void;
   /** The newest lines each running background command wrote, by the id of the call that started it: the live card's box draws them. */
   tails?: readonly {
     call: string;
@@ -3425,6 +3431,8 @@ export function SessionThread({
   onStop,
   doing,
   turnSince,
+  background,
+  onStopRunning,
   agentName,
   runner,
   onCommand,
@@ -3468,6 +3476,8 @@ export function SessionThread({
     onMuteNotice: useSteady(onMuteNotice),
     onTeachRow: useSteady(onTeachRow),
     onStop: useSteady(onStop),
+    onStopRunning: useSteady(onStopRunning),
+    onOpenSubagent: useSteady(onOpenSubagent),
     onReplyAt: useSteady(onReplyAt),
     onPickLine: useSteady(onPickLine),
     onResponses: useSteady(onResponses),
@@ -3756,14 +3766,33 @@ export function SessionThread({
   const endsInCalls =
     last?.kind === "calls" ||
     (last?.kind === "row" && last.row.kind === "reasoning" && last.row.live === true);
-  // The subagents still running stand in one card at the thread's foot, which carries the one live mark while it does.
-  const running = all.flatMap((item) =>
-    item.kind === "subagent" && item.subagent.state === "running"
-      ? [
-          item.subagent,
-        ]
-      : [],
+  // What runs in the background, the record's and the subagents the thread's rows say are running, each once. The live card lists it.
+  const behind = useMemo(
+    () =>
+      mergedBackground(
+        background ?? [],
+        all.flatMap((item) =>
+          item.kind === "subagent" && item.subagent.state === "running"
+            ? [
+                {
+                  kind: "subagent" as const,
+                  id: item.subagent.id,
+                  what: item.subagent.task,
+                  since: item.subagent.since,
+                },
+              ]
+            : [],
+        ),
+      ),
+    [
+      background,
+      all,
+    ],
   );
+  // The live card carries it: the last run of calls while one runs, else the working line, else a card of its own.
+  const liveCalls = working === true && !asking && last?.kind === "calls";
+  const livePill = working === true && (!endsInCalls || asking);
+  const backgroundAlone = behind.length > 0 && !liveCalls && !livePill;
   const cardsAfter = (at: number): ThreadCard[] =>
     (inline ?? []).filter((card) => afterWhich(items, card) === at);
   // What waits on him is the thread's last card, answered in place.
@@ -3927,6 +3956,21 @@ export function SessionThread({
                                   ? {}
                                   : {
                                       onStop: steady.onStop,
+                                    })}
+                                {...(at !== items.length - 1 || behind.length === 0
+                                  ? {}
+                                  : {
+                                      background: behind,
+                                    })}
+                                {...(steady.onStopRunning === undefined
+                                  ? {}
+                                  : {
+                                      onStopRunning: steady.onStopRunning,
+                                    })}
+                                {...(steady.onOpenSubagent === undefined
+                                  ? {}
+                                  : {
+                                      onOpenBackground: steady.onOpenSubagent,
                                     })}
                                 {...(steady.onTeachRow === undefined
                                   ? {}
@@ -4119,7 +4163,7 @@ export function SessionThread({
                               {cards}
                             </li>
                           ) : null}
-                          {working === true && running.length === 0 && (!endsInCalls || asking) ? (
+                          {livePill ? (
                             <li className="armada-session-thread__working">
                               <WorkingPill
                                 {...(doing === undefined
@@ -4137,26 +4181,39 @@ export function SessionThread({
                                   : {
                                       onStop,
                                     })}
-                              />
-                            </li>
-                          ) : null}
-                          {running.length === 0 ? null : (
-                            <li className="armada-session-thread__subagents">
-                              <SubagentsCard
-                                running={running}
+                                background={behind}
+                                {...(onStopRunning === undefined
+                                  ? {}
+                                  : {
+                                      onStopRunning,
+                                    })}
                                 {...(onOpenSubagent === undefined
                                   ? {}
                                   : {
-                                      onOpen: onOpenSubagent,
+                                      onOpenBackground: onOpenSubagent,
                                     })}
-                                {...(working === true && onStop !== undefined
-                                  ? {
-                                      onStop,
-                                    }
-                                  : {})}
                               />
                             </li>
-                          )}
+                          ) : null}
+                          {backgroundAlone ? (
+                            <li className="armada-session-thread__background">
+                              <div className="armada-background-card">
+                                <BackgroundSection
+                                  work={behind}
+                                  {...(onStopRunning === undefined
+                                    ? {}
+                                    : {
+                                        onStopRunning,
+                                      })}
+                                  {...(onOpenSubagent === undefined
+                                    ? {}
+                                    : {
+                                        onOpen: onOpenSubagent,
+                                      })}
+                                />
+                              </div>
+                            </li>
+                          ) : null}
                           {trailing === undefined ? null : (
                             <li ref={tail} className="armada-session-thread__trailing">
                               {trailing}

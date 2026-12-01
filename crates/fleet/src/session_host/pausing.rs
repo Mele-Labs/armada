@@ -15,7 +15,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotStanding, Vcs, WorkProduct};
+use adapter_traits::SlotStanding;
 use api::{HostedSessions, Refusal};
 use ipc::{ManifestId, PauseSession, ResumeSession, SessionRecord, StopSession, WireError};
 use store::Holder;
@@ -39,23 +39,14 @@ const SESSION_PAUSE_REFUSED: &str = "fleet.session_pause_refused";
 /// What a Job with no turn kept is told when it is resumed, so it carries on.
 const RESUMED: &str = "You were paused and have been resumed. Carry on with what you were doing.";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn conflict(&self, code: &'static str, said: String) -> Refusal {
         Refusal::IllegalMove(WireError::raised(code, said, self.run_id()))
     }
 
     /// `pause_session`. **Refused, nothing changes**, except that a pool that refuses the park
     /// after the turn was ended leaves the turn ended, as a stop does.
-    pub(crate) async fn session_paused(&self, asked: PauseSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_paused(&self, asked: PauseSession) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         if self.terminal_session(&id).await?.is_some() {
             return Err(self.hosted_refusal(
@@ -162,7 +153,7 @@ where
     /// clears the pause in**, so a turn that arrives as it is pressed is kept before the Resume takes
     /// the kept turns, or finds the Job resumed and goes on as any other. The turn is on the thread
     /// already.
-    pub(crate) async fn turn_kept_while_paused(&self, id: &str, turn: &Held) -> Result<bool, Refusal> {
+    pub async fn turn_kept_while_paused(&self, id: &str, turn: &Held) -> Result<bool, Refusal> {
         let body = ipc::encode(&FirstTurn::kept_of(turn))
             .map_err(|why| self.hosted_fault(super::serving::SESSION_UNSTARTED, &why.to_string()))?;
         let mut store = self.store().lock().await;
@@ -176,7 +167,7 @@ where
     /// The Job holds a slot again, at Resume or when the line grants one: the turns kept while it
     /// was paused go as its next turns, in the order they came, and with none kept Fleet tells it
     /// that it was resumed.
-    pub(crate) async fn pause_lifted(self: &Arc<Self>, id: &str) {
+    pub async fn pause_lifted(self: &Arc<Self>, id: &str) {
         self.pause_lifted_telling(id, RESUMED).await
     }
 
@@ -208,13 +199,13 @@ where
 
     /// `resume_session`. **A slot is taken if one is free and waited for if not**; the line is
     /// first come first served and nobody is moved out of a slot for it.
-    pub(crate) async fn session_resumed(self: &Arc<Self>, asked: ResumeSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_resumed(self: &Arc<Self>, asked: ResumeSession) -> Result<SessionRecord, Refusal> {
         self.session_resumed_telling(asked, RESUMED).await
     }
 
     /// [`Self::session_resumed`], the Job told `note` where it takes a slot now. **One that waits in the line is
     /// told the plain word** when it is granted one.
-    pub(crate) async fn session_resumed_telling(self: &Arc<Self>, asked: ResumeSession, note: &str) -> Result<SessionRecord, Refusal> {
+    pub async fn session_resumed_telling(self: &Arc<Self>, asked: ResumeSession, note: &str) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         if self.terminal_session(&id).await?.is_some() {
             return Err(self.hosted_refusal(

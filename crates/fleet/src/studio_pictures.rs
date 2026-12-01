@@ -7,7 +7,6 @@
 //! will not read. So a Picture is served by `get_studio_frame` and goes with
 //! its node exactly as a captured Note's frame does.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{StudioEdgeId, StudioNode, StudioNodeContent, StudioNodeId, StudioNodeKind};
 use ipc::{ManifestId, StagedFrame, StudioPosition};
@@ -15,16 +14,7 @@ use ipc::{ManifestId, StagedFrame, StudioPosition};
 use crate::daemon::Fleet;
 use crate::studios::author;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep the staged frame, then write the Picture naming it.
     ///
     /// **Who may add one is asked first, and the Studio is held next**, so a
@@ -32,7 +22,7 @@ where
     /// frame is kept because the file is named for it. A write the store then
     /// refuses — a `produced_by` naming no node of this Studio — takes the
     /// file back out, since nothing would name it.
-    pub(crate) async fn picture_added(
+    pub async fn picture_added(
         &self,
         studio_id: ipc::StudioId,
         staged: StagedFrame,

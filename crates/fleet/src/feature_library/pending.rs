@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{feature_link_kind, feature_state, KeptFeature, Store, WriteError};
 
 use super::mapping::How;
@@ -18,16 +17,7 @@ use crate::daemon::Fleet;
 /// The area pending features are listed under until the owner places one.
 pub(super) const PENDING_AREA: &str = "pending";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The feature `slug` names in the project `loaded` reads, or a pending one made now. `None` for a slug a trailer cannot
     /// carry, and for a project that holds no confirmed or seeded feature.
     pub(super) fn feature_or_pending(&self, store: &mut Store, loaded: &Loaded, slug: &str, now: &str) -> Option<KeptFeature> {
@@ -61,17 +51,17 @@ where
 }
 
 /// What the Operator is told of a pending feature: who named it, the files filed under it, and the features whose prefixes cover those files.
-pub(crate) struct PendingFacts {
+pub struct PendingFacts {
     /// Each Job that named it, with its title and how: `trailer` or `artifact`.
-    pub(crate) jobs: Vec<(String, String, String)>,
+    pub jobs: Vec<(String, String, String)>,
     /// The files the most Jobs wrote under it.
-    pub(crate) files: Vec<String>,
+    pub files: Vec<String>,
     /// The features that own those files by a prefix, the most files first.
-    pub(crate) owners: Vec<(String, usize)>,
+    pub owners: Vec<(String, usize)>,
 }
 
 /// The facts of one pending feature, read from what Fleet saw.
-pub(crate) fn pending_facts(store: &Store, feature: &KeptFeature) -> Result<PendingFacts, WriteError> {
+pub fn pending_facts(store: &Store, feature: &KeptFeature) -> Result<PendingFacts, WriteError> {
     let mut jobs: Vec<(String, String, String)> = Vec::new();
     for link in store.feature_links(&feature.id)? {
         if link.job.is_empty() || jobs.iter().any(|(job, _, _)| *job == link.job) {

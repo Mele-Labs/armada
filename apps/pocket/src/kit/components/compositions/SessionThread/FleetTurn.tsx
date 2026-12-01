@@ -99,6 +99,8 @@ export const NOTICE_NAMES: Record<SessionNotice, string> = {
   red_streak: "red streak",
   review_checks: "review tool findings",
   secret_commands: "secret commands",
+  uat_asks: "UAT asks",
+  account_sign_in: "account sign-in",
 };
 
 /**

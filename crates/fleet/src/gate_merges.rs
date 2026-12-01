@@ -16,14 +16,14 @@ use ipc::PlanGate;
 
 /// A pull request of a Job started for a plan group.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct HandedPull {
+pub struct HandedPull {
     pub group: String,
     pub row: KeptAttachment,
 }
 
 /// The pull requests of every Job `held` names as started for a group, followed to the Job it was
 /// handed on to for context, as `jobs_ended` follows it.
-pub(crate) fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<HandedPull> {
+pub fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<HandedPull> {
     let mut pulls = Vec::new();
     for link in held.iter().filter(|one| one.kind == STARTED_TO && one.state != AttachmentState::GivenBack) {
         let Some(group) = link.detail.get(GROUP) else { continue };
@@ -46,7 +46,7 @@ pub(crate) fn handed_pulls(store: &Store, held: &[KeptAttachment]) -> Vec<Handed
 
 /// Each group's `merged` fact: the newest merge tied to it since it was recorded, once nothing tied to
 /// it is still on the way.
-pub(crate) fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed: &[HandedPull]) -> Vec<Seen> {
+pub fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed: &[HandedPull]) -> Vec<Seen> {
     let merged_gate = |group: &&KeptPlanGroup| group.gate.as_deref() == Some(PlanGate::Merged.word());
     let mut own = plan.groups.iter().filter(merged_gate).filter(|group| !group.own_job);
     let only = match (own.next(), own.next()) {
@@ -101,7 +101,7 @@ fn recorded_at<'a>(plan: &'a KeptPlan, group: &str) -> Option<&'a str> {
 }
 
 /// A pull request not merged, closed or given back.
-pub(crate) fn open(pull: &KeptAttachment) -> bool {
+pub fn open(pull: &KeptAttachment) -> bool {
     pull.state != AttachmentState::GivenBack
         && !crate::build_record::merged(pull)
         && pull.detail.get("state").map(String::as_str) != Some("closed")

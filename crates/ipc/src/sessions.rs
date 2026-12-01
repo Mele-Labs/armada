@@ -969,6 +969,28 @@ pub enum WaitingSource {
     /// changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
     /// is live. Since 30 Nov 2026.
     SecretCommands,
+    /// Fleet: the newest session Job of a UAT round asked to run one of its environment's allowed commands. Kept in the
+    /// store, never the agent's: id `uat_command:<n>`, text `Run <name> against <environment>?`, an `answer` act whose
+    /// `target` is the id, and exactly two options, `Allow` (choice 0), whose description shows the command, and
+    /// `Refuse` (choice 1). `Allow` runs it once in his login shell, logs the change on the round and tells the agent
+    /// what it printed; `Refuse` runs nothing and tells the agent. Each run asks again. Dismissing it is Refuse. Listed
+    /// only while the Job is live. Since 30 Nov 2026.
+    UatCommand,
+    /// Fleet: the newest session Job of a UAT round sent its round's environment a request that writes (not `GET`,
+    /// `HEAD` or `OPTIONS`) that he has not allowed for this session. Kept in the store, never the agent's: id
+    /// `uat_write:<n>`, text `Send <METHOD> <address as written> to <environment> during this session?`, an `answer`
+    /// act whose `target` is the id, and exactly two options, `Allow` (choice 0) and `Refuse` (choice 1). `Allow` lets
+    /// that request through for the rest of the session; `Refuse` sends nothing and the next send asks again. The
+    /// agent is told either answer. Dismissing it is Refuse. Listed only while the Job is live. Since 30 Nov 2026.
+    UatWrite,
+    /// Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+    /// Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+    /// Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+    /// <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+    /// options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+    /// account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+    /// 30 Nov 2026.
+    AccountSignIn,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -1466,10 +1488,35 @@ pub enum RunningKind {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RunningWork {
     pub kind: RunningKind,
+    /// The agent's own id for it: the subagent's agent id or the background task's id. What
+    /// `stop_running` names.
+    pub id: String,
+    /// The process running a background command, where Fleet found the one writing the task's
+    /// output. Absent for a subagent, and where none was found.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pid: Option<u32>,
     /// What it is: the subagent's description or the task's own title, else its target.
     pub what: String,
     /// When it began.
     pub since: Instant,
+}
+
+/// `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopRunning {
+    pub session_id: SessionId,
+    /// A `RunningWork.id` of the Job's record.
+    pub id: String,
+}
+
+/// What `stop_running` did.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "how", rename_all = "snake_case")]
+pub enum RunningStopped {
+    /// Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds.
+    Ended { pid: u32, command: String },
+    /// Fleet asked the Job's agent to stop it, as only the agent can stop a subagent.
+    Asked {},
 }
 
 /// What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never
@@ -1677,6 +1724,15 @@ pub struct SessionRecord {
     /// waited. `docs/concepts/session.md`, *A Session that waits on another*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<crate::session_waits::SessionWait>,
+    /// The waits after the first, for a Job that waits on several Jobs: it starts when `waits` and each of
+    /// these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also_waits: Vec<crate::session_waits::SessionWait>,
+    /// A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
+    /// the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
+    /// never queued. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub queued_for_place: bool,
     /// The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
     /// `all_done` is refused while any is open.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -1787,6 +1843,13 @@ pub struct SessionRecord {
     /// writes to none and for one that has ended. Since 27 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub features: Vec<SessionFeature>,
+}
+
+impl SessionRecord {
+    /// Every wait it holds before it starts: the first, then the others.
+    pub fn all_waits(&self) -> impl Iterator<Item = &crate::session_waits::SessionWait> {
+        self.waits.iter().chain(self.also_waits.iter())
+    }
 }
 
 /// A feature a Job writes to, with enough of its library to draw its heading and its area's.

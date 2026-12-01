@@ -8,16 +8,18 @@ use ipc::{
     ProposedPolicy, ProposedPort, ProposedSetup, Provenance, RepositoryScan,
 };
 
+internal! {
 mod amending;
 mod building;
 mod held;
 mod writing;
+}
 
 #[cfg(test)]
 mod tests;
 
 pub use amending::NotAmended;
-pub(crate) use held::Held;
+pub use held::Held;
 
 /// What `config` reads an absent `auto_merge` as. Its word list is private, so a test
 /// holds this to the parser.

@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
+use config::settings as keys;
 use store::{KeptAutopilot, KeptPick};
 use tokio::task::JoinHandle;
 
@@ -26,26 +26,13 @@ use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 use crate::session_host::bug_reports::REPORT;
 
-/// The most calls one Autopilot makes in one pass. **A bound on money, not on picks**: a backlog
-/// it is unsure of throughout sets this many aside a pass and carries on at the next.
-const CALLS_PER_PASS: usize = 4;
-
 /// Pick for every running Autopilot, every `tick`. `adrift` hears only a store that would not list
 /// them; what stopped one repository's picks is on its record, for the person who reads it.
-pub fn keep_autopiloting<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_autopiloting(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: Arc<impl Fn(Adrift) + Send + Sync + 'static>,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -58,16 +45,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass over every Autopilot. Answers how many Sessions it started.
     ///
     /// **One repository's failure is kept on its record and the rest still pass**: a tracker that
@@ -180,7 +158,7 @@ where
         let asking = self.asking().map_err(|why| format!("{why:?}"))?;
         let workflows = self.workflows_offered(&gathered.kept.manifest_id, gathered.kept.project.as_deref(), &served.workflows());
         let mut made = 0;
-        for _ in 0..CALLS_PER_PASS {
+        for _ in 0..usize::try_from(self.machine_settings().now().get(keys::AUTOPILOT_CALLS_PER_PASS)).unwrap_or(0) {
             if room == 0 || offered.is_empty() {
                 break;
             }
@@ -261,7 +239,7 @@ where
     }
 
     /// The proposer's client, budget, model and environment.
-    pub(crate) fn asking(&self) -> Result<Asking, adapter_traits::SpawnConfigRefused> {
+    pub fn asking(&self) -> Result<Asking, adapter_traits::SpawnConfigRefused> {
         let proposing = self.proposing()?;
         Ok(Asking {
             client: proposing.client,
@@ -286,7 +264,7 @@ where
 
     /// Whether `manifest_id`'s Autopilot is running: the owner is away. **A paused or stopped one is
     /// not**, and a store that cannot say reads as not.
-    pub(crate) async fn autopilot_running(&self, manifest_id: &str) -> bool {
+    pub async fn autopilot_running(&self, manifest_id: &str) -> bool {
         let kept = self.store().lock().await.autopilot(manifest_id);
         matches!(kept, Ok(Some(kept)) if State::from_stored(&kept.state) == Some(State::Running))
     }
@@ -352,7 +330,7 @@ where
     }
 
     /// Publish this repository's Autopilot as it stands now, if it moved since last told.
-    pub(crate) async fn autopilot_told(&self, manifest_id: &ipc::ManifestId) {
+    pub async fn autopilot_told(&self, manifest_id: &ipc::ManifestId) {
         let kept = self.store().lock().await.autopilot(manifest_id.as_str());
         if let Ok(Some(kept)) = kept {
             if let Ok(gathered) = self.autopilot_gathered(kept).await {
@@ -362,7 +340,7 @@ where
     }
 
     /// The wire's Autopilot, with why the last pass picked nothing where one did.
-    pub(crate) fn autopilot_wire(&self, gathered: &Gathered) -> ipc::Autopilot {
+    pub fn autopilot_wire(&self, gathered: &Gathered) -> ipc::Autopilot {
         let mut now = gathered.wire();
         now.fault = self.tracking().autopilot.fault(&gathered.kept.manifest_id);
         now

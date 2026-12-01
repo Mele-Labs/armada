@@ -18,25 +18,25 @@ const UNNAMED_WAIT_MILLIS: i64 = 180_000;
 
 /// One wait. `until` is what the forge said, in milliseconds since the epoch; absent where it said none.
 #[derive(Clone)]
-pub(crate) struct Hold {
-    pub(crate) until: Option<i64>,
+pub struct Hold {
+    pub until: Option<i64>,
     /// The forge's sentence for the limit, without a time.
-    pub(crate) said: String,
-    pub(crate) asks_again_at: i64,
+    pub said: String,
+    pub asks_again_at: i64,
 }
 
 type Going = Arc<Mutex<BTreeMap<Option<String>, watch::Receiver<()>>>>;
 
 /// The last read of each project's lists (`None` is every project's), the wait in force, and the reads going.
 #[derive(Default)]
-pub(crate) struct Kept {
+pub struct Kept {
     lists: Mutex<BTreeMap<Option<String>, PullReviewLists>>,
     hold: Mutex<Option<Hold>>,
     going: Going,
 }
 
 /// The one read of a project's lists going. Dropped, the project may be read again and whoever joined is woken.
-pub(crate) struct Reader {
+pub struct Reader {
     project: Option<String>,
     going: Going,
     _done: watch::Sender<()>,
@@ -49,7 +49,7 @@ impl Drop for Reader {
 }
 
 /// Whether the asker is the one to read, or a read is going already.
-pub(crate) enum Reading {
+pub enum Reading {
     Began(Reader),
     /// Ends when that read does.
     Going(watch::Receiver<()>),
@@ -57,13 +57,13 @@ pub(crate) enum Reading {
 
 impl Kept {
     /// A read that reached the forge: kept, and any wait lifted.
-    pub(crate) fn keep(&self, project: Option<&str>, lists: &PullReviewLists) {
+    pub fn keep(&self, project: Option<&str>, lists: &PullReviewLists) {
         self.lists.lock().unwrap_or_else(PoisonError::into_inner).insert(project.map(str::to_string), lists.clone());
         *self.hold.lock().unwrap_or_else(PoisonError::into_inner) = None;
     }
 
     /// The forge refused for its rate limit: nothing is asked until `until`, or for a few minutes.
-    pub(crate) fn hold(&self, now: i64, until_epoch_secs: Option<u64>, said: String) -> Hold {
+    pub fn hold(&self, now: i64, until_epoch_secs: Option<u64>, said: String) -> Hold {
         let until = until_epoch_secs.map(|secs| secs as i64 * 1_000);
         let hold = Hold { until, said, asks_again_at: until.unwrap_or(now + UNNAMED_WAIT_MILLIS) };
         *self.hold.lock().unwrap_or_else(PoisonError::into_inner) = Some(hold.clone());
@@ -71,21 +71,21 @@ impl Kept {
     }
 
     /// The wait still in force at `now`.
-    pub(crate) fn held(&self, now: i64) -> Option<Hold> {
+    pub fn held(&self, now: i64) -> Option<Hold> {
         self.hold.lock().unwrap_or_else(PoisonError::into_inner).clone().filter(|hold| now < hold.asks_again_at)
     }
 
-    pub(crate) fn last(&self, project: Option<&str>) -> Option<PullReviewLists> {
+    pub fn last(&self, project: Option<&str>) -> Option<PullReviewLists> {
         self.lists.lock().unwrap_or_else(PoisonError::into_inner).get(&project.map(str::to_string)).cloned()
     }
 
     /// Hold the lists as they were read, without lifting a wait: they came from the store.
-    pub(crate) fn recalled(&self, project: Option<&str>, lists: &PullReviewLists) {
+    pub fn recalled(&self, project: Option<&str>, lists: &PullReviewLists) {
         self.lists.lock().unwrap_or_else(PoisonError::into_inner).insert(project.map(str::to_string), lists.clone());
     }
 
     /// Begin reading a project's lists, or find the read going. **One a project**, so a second ask joins it.
-    pub(crate) fn begin(&self, project: Option<&str>) -> Reading {
+    pub fn begin(&self, project: Option<&str>) -> Reading {
         let key = project.map(str::to_string);
         let mut going = self.going.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(wait) = going.get(&key) {
@@ -98,7 +98,7 @@ impl Kept {
 }
 
 /// What a rate-limited read answers: the lists last read, marked, else the refusal.
-pub(crate) fn limited(kept: Option<PullReviewLists>, hold: Hold) -> Result<PullReviewLists, (Option<String>, String)> {
+pub fn limited(kept: Option<PullReviewLists>, hold: Hold) -> Result<PullReviewLists, (Option<String>, String)> {
     let until = hold.until.map(rfc3339_utc);
     match kept {
         Some(mut lists) => {
@@ -110,7 +110,7 @@ pub(crate) fn limited(kept: Option<PullReviewLists>, hold: Hold) -> Result<PullR
 }
 
 /// The worst of the lists' failures: the rate limit, which names a time, then no token, then silence.
-pub(crate) fn worst(failures: Vec<ListFailure>) -> Option<ListFailure> {
+pub fn worst(failures: Vec<ListFailure>) -> Option<ListFailure> {
     let rank = |failure: &ListFailure| match failure {
         ListFailure::RateLimited { .. } => 0,
         ListFailure::NoToken(_) => 1,
@@ -126,7 +126,7 @@ pub(crate) fn worst(failures: Vec<ListFailure>) -> Option<ListFailure> {
 }
 
 /// The refusal for a rate limit with nothing kept to show: its own code, the time to try again in `until`.
-pub(crate) fn rate_limited_refusal(error: impl FnOnce(&'static str, String) -> ipc::WireError, until: Option<String>, said: String) -> Refusal {
+pub fn rate_limited_refusal(error: impl FnOnce(&'static str, String) -> ipc::WireError, until: Option<String>, said: String) -> Refusal {
     let mut wire = error(ipc::REVIEW_LISTS_RATE_LIMITED, said);
     if let Some(until) = until {
         wire.fields.insert("until".to_string(), WireValue::Str(until));

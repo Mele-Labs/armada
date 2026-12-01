@@ -69,6 +69,8 @@ impl Sessions for FakeDaemon {
             closed: Vec::new(),
             answers: Vec::new(),
             waits: None,
+            also_waits: Vec::new(),
+            queued_for_place: false,
             later: Vec::new(),
             held_open_by: Vec::new(),
             slot_wait: None,
@@ -284,6 +286,33 @@ impl Sessions for FakeDaemon {
         Ok(ipc::BrowserRequestAnswered { request_id: answer.request_id, session_id: ipc::SessionId::carried("s1") })
     }
 
+    async fn sign_in_account(
+        &self,
+        _caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        Ok(ipc::AccountSignInAnswer {
+            profile: format!("acme--shop/{}/{}", asked.environment, asked.account),
+            environment: asked.environment,
+            account: asked.account,
+            standing: ipc::AccountSignInStanding::SignedIn,
+            said: String::from("Signed in."),
+            page: None,
+        })
+    }
+
+    async fn take_browser_secret(&self, _asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        Ok(ipc::BrowserSecret { value: String::from("a value") })
+    }
+
+    async fn get_sign_ins(
+        &self,
+        _caller: Option<crate::Caller>,
+        _asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        Ok(ipc::AccountSignIns::default())
+    }
+
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
         Ok(ipc::BrowserAskNoted { session_id: ask.session_id, ask_id: ask.ask_id })
     }
@@ -360,6 +389,11 @@ impl Sessions for FakeDaemon {
         Ok(ipc::StartedSessions { jobs: vec![self.started_child("01KID").await] })
     }
 
+    /// No Job below the one asked about.
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        Ok(ipc::JobMap { session_id, places: 2, nodes: Vec::new(), edges: Vec::new() })
+    }
+
     /// Done for every Job but one named "01OTHERS", which the caller did not start.
     async fn command_started_sessions(
         self: Arc<Self>,
@@ -372,13 +406,21 @@ impl Sessions for FakeDaemon {
             answers.push(match command.session_id.as_str() {
                 "01OTHERS" => Err(Refusal::Unacceptable(ipc::WireError::raised(
                     "fleet.started_not_yours",
-                    "job 01OTHERS was not started by this job, so it is not yours to end",
+                    "job 01OTHERS is not below this job, so it is not yours to end",
                     crate::tests::shapes::run_id(),
                 ))),
                 id => Ok(self.started_child(id).await),
             });
         }
         Ok(answers)
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        _caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        Ok(ipc::PlacesChanged { session_id: change.session_id.unwrap_or_else(|| ipc::SessionId::carried("parent")), places: change.places })
     }
 
     async fn change_waiting(
@@ -1034,6 +1076,10 @@ impl Sessions for FakeDaemon {
         stop: ipc::StopProcess,
     ) -> Result<ipc::ProcessStopped, Refusal> {
         Ok(ipc::ProcessStopped { pid: stop.pid.unwrap_or(0), command: String::new() })
+    }
+
+    async fn stop_running(self: std::sync::Arc<Self>, _stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        Ok(ipc::RunningStopped::Asked {})
     }
 
     async fn get_session_usage(

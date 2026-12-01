@@ -11,7 +11,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{
@@ -26,7 +25,7 @@ use crate::other_macs::MAC_UNREADABLE;
 use crate::projects::{NOT_A_TASK, NO_SUCH_ROW, TOO_DEEP};
 
 /// A copy's project is changed in a way only the Mac that holds it may. A 409.
-pub(crate) const PROJECT_HELD: &str = "fleet.other_mac_project_held";
+pub const PROJECT_HELD: &str = "fleet.other_mac_project_held";
 /// A row id another Mac chose is not one this Fleet keeps rows under. A 422.
 const ROW_ID_UNREADABLE: &str = "fleet.project_row_id_unreadable";
 
@@ -53,7 +52,7 @@ enum Sent {
     Unreachable,
 }
 
-pub(crate) fn row_id(row: &ProjectRow) -> &str {
+pub fn row_id(row: &ProjectRow) -> &str {
     match row {
         ProjectRow::Task { id, .. } | ProjectRow::Issue { id, .. } => id,
     }
@@ -182,9 +181,9 @@ fn waiting_of(kept: KeptQueuedAct) -> Option<Queued> {
 }
 
 /// Unlocks a Mac's flush when it ends, however it ends.
-pub(crate) struct Flushing<'a> {
-    pub(crate) held: &'a std::sync::Mutex<std::collections::BTreeSet<String>>,
-    pub(crate) mac: String,
+pub struct Flushing<'a> {
+    pub held: &'a std::sync::Mutex<std::collections::BTreeSet<String>>,
+    pub mac: String,
 }
 
 impl Drop for Flushing<'_> {
@@ -193,28 +192,19 @@ impl Drop for Flushing<'_> {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn now_ms(&self) -> i64 {
+impl Fleet {
+    pub fn now_ms(&self) -> i64 {
         self.now().epoch_millis().unwrap_or(0)
     }
 
     /// The person's own edit, here, now.
-    pub(crate) fn edited_now(&self) -> Edited {
+    pub fn edited_now(&self) -> Edited {
         Edited::Now(self.now_ms())
     }
 
     /// Every project held from his other Macs, as kept, each with its Mac, in the order each Mac said. An
     /// unreadable one is left out; the next replace from its Mac writes it again.
-    pub(crate) async fn copies_held(&self) -> Result<Vec<Project>, Refusal> {
+    pub async fn copies_held(&self) -> Result<Vec<Project>, Refusal> {
         let held = self.from_macs::<Project>(FromMac::Projects, "a project from another Mac").await?;
         Ok(held
             .into_iter()
@@ -235,7 +225,7 @@ where
     /// The copies, with what he edited on each while its Mac could not be reached shown on it. **A copy a queued
     /// `GiveUp` or delete takes away is not listed**, and the kept one shows the tasks of the project a queued `Absorb`
     /// takes in.
-    pub(crate) async fn project_copies(&self) -> Result<Vec<Project>, Refusal> {
+    pub async fn project_copies(&self) -> Result<Vec<Project>, Refusal> {
         let mut copies = self.copies_held().await?;
         if copies.is_empty() {
             return Ok(copies);
@@ -270,7 +260,7 @@ where
     /// His projects on the wire: this Mac's own, then the copies his other Macs hold. **Every
     /// `projects.changed` and every answer carries both**, or Bridge would lose the copies when a project here
     /// changed.
-    pub(crate) async fn projects_on_the_wire(&self, kept: store::KeptProjects) -> ipc::Projects {
+    pub async fn projects_on_the_wire(&self, kept: store::KeptProjects) -> ipc::Projects {
         let mut projects = self.own_projects_on_the_wire(kept).await;
         let away = self.merging_away().await;
         projects.projects.retain(|one| !away.contains(&one.id));
@@ -282,7 +272,7 @@ where
 
     /// His projects as they stand, copies included, sent to Bridge alone and answered. **A relay, never a
     /// publish**: a copy is not this Mac's to tell its own listeners of.
-    pub(crate) async fn projects_relayed(&self) -> Result<ipc::Projects, Refusal> {
+    pub async fn projects_relayed(&self) -> Result<ipc::Projects, Refusal> {
         let merged = Projects::list_projects(self).await?;
         self.events().relay(Event::ProjectsChanged(merged.clone()));
         Ok(merged)
@@ -290,7 +280,7 @@ where
 
     /// The Mac that holds the project `project` as a copy here, where it is one. **None where this Mac keeps a
     /// project by that id itself**, so another Mac can never stand in for one of this Mac's own.
-    pub(crate) async fn copy_of_project(&self, project: Option<&str>) -> Result<Option<String>, Refusal> {
+    pub async fn copy_of_project(&self, project: Option<&str>) -> Result<Option<String>, Refusal> {
         let Some(project) = project.filter(|one| !one.is_empty()) else {
             return Ok(None);
         };
@@ -303,7 +293,7 @@ where
 
     /// The Mac that holds a copy with the row `row` in it, a row queued while it slept included. None where this
     /// Mac keeps a row by that id itself.
-    pub(crate) async fn copy_of_row(&self, row: &str) -> Result<Option<String>, Refusal> {
+    pub async fn copy_of_row(&self, row: &str) -> Result<Option<String>, Refusal> {
         let kept = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
         let away = self.merging_away().await;
         // A row of a project being merged into a copy is the copy's now, though this Mac still keeps it until that Mac answers.
@@ -316,12 +306,12 @@ where
     }
 
     /// What a copy refuses: `Only Mac <id> can change this project.`
-    pub(crate) fn copy_refused(&self, mac: &str) -> Refusal {
+    pub fn copy_refused(&self, mac: &str) -> Refusal {
         Refusal::IllegalMove(WireError::raised(PROJECT_HELD, format!("Only Mac {mac} can change this project."), self.run_id()))
     }
 
     /// `row` is not on a copy: a Job link and a repository move are only the holder's.
-    pub(crate) async fn row_not_held(&self, row: &str) -> Result<(), Refusal> {
+    pub async fn row_not_held(&self, row: &str) -> Result<(), Refusal> {
         match self.copy_of_row(row).await? {
             Some(mac) => Err(self.copy_refused(&mac)),
             None => Ok(()),
@@ -330,7 +320,7 @@ where
 
     /// `project` is not a copy: **its claims store is only the holder's**, since a join and a deploy run with the
     /// sign-in of the Mac that makes them, and name the store in the file that Mac keeps.
-    pub(crate) async fn store_not_held(&self, project: &str) -> Result<(), Refusal> {
+    pub async fn store_not_held(&self, project: &str) -> Result<(), Refusal> {
         match self.copy_of_project(Some(project)).await? {
             Some(mac) => Err(Refusal::IllegalMove(WireError::raised(
                 PROJECT_HELD,
@@ -370,7 +360,7 @@ where
 
     /// Mac `mac`'s copy of `project` made to list `repository`, where it lists none of it: the copy's members and the
     /// repository, whole, sent to that Mac as an edit, and shown on the copy at once where it sleeps.
-    pub(crate) async fn copy_member_followed(&self, mac: &str, project: &str, repository: &str) -> Result<(), Refusal> {
+    pub async fn copy_member_followed(&self, mac: &str, project: &str, repository: &str) -> Result<(), Refusal> {
         let copies = self.project_copies().await?;
         let Some(copy) = copies.into_iter().find(|one| one.mac.as_deref() == Some(mac) && one.id == project) else {
             return Ok(());
@@ -386,7 +376,7 @@ where
 
     /// `set_project_workflow` on Mac `mac`'s copy of `project`: **the copy's values as shown**, with `workflow` on or
     /// off, sent as an edit of the whole values block.
-    pub(crate) async fn workflow_set_on_copy(&self, mac: &str, project: String, workflow: &str, on: bool) -> Result<ipc::Projects, Refusal> {
+    pub async fn workflow_set_on_copy(&self, mac: &str, project: String, workflow: &str, on: bool) -> Result<ipc::Projects, Refusal> {
         let copies = self.project_copies().await?;
         let shown = copies.into_iter().find(|one| one.mac.as_deref() == Some(mac) && one.id == project);
         let mut values = shown.and_then(|one| one.values).unwrap_or_default();
@@ -400,7 +390,7 @@ where
     /// Where a move of `row` goes: the Mac that holds it where `row` is on a copy, and none where it is this
     /// Mac's own. **A row never moves between Macs**, so a move of a copy's row to a project that is not that
     /// Mac's, to none, or of this Mac's own row into a copy, is refused.
-    pub(crate) async fn move_on_copy(&self, row: &str, to: &MoveProjectRow) -> Result<Option<String>, Refusal> {
+    pub async fn move_on_copy(&self, row: &str, to: &MoveProjectRow) -> Result<Option<String>, Refusal> {
         let holder = self.copy_of_row(row).await?;
         let into = self.copy_of_project(to.project.as_deref()).await?;
         match (holder, into) {
@@ -413,7 +403,7 @@ where
 
     /// The id a row is kept under: the one given, where another Mac made it, or a new one. Whether this Fleet
     /// already keeps a row under it, which is an act already applied.
-    pub(crate) async fn row_minted(&self, given: Option<String>) -> Result<(String, bool), Refusal> {
+    pub async fn row_minted(&self, given: Option<String>) -> Result<(String, bool), Refusal> {
         let Some(id) = given else {
             return Ok((self.minted(), false));
         };
@@ -527,7 +517,7 @@ where
     }
 
     /// Mac `mac`'s projects as it says them now, kept, and sent to Bridge where the copy changed.
-    pub(crate) async fn copies_replaced(&self, mac: &str, projects: Vec<Project>) -> Result<(), Refusal> {
+    pub async fn copies_replaced(&self, mac: &str, projects: Vec<Project>) -> Result<(), Refusal> {
         if self.copies_kept(mac, projects).await? {
             self.projects_relayed().await?;
         }
@@ -536,12 +526,12 @@ where
 
     /// An act on a project Mac `mac` holds, which is the Mac's to run. Sent to it where it answers, and
     /// otherwise **queued and shown on the copy at once**, to be sent when it next speaks. Answers his projects.
-    pub(crate) async fn act_on_copy(&self, mac: &str, act: ProjectAct) -> Result<ipc::Projects, Refusal> {
+    pub async fn act_on_copy(&self, mac: &str, act: ProjectAct) -> Result<ipc::Projects, Refusal> {
         self.act_on_copy_told(mac, act).await.map(|(projects, _)| projects)
     }
 
     /// [`Fleet::act_on_copy`], and whether the Mac answered it now, and not later from the queue.
-    pub(crate) async fn act_on_copy_told(&self, mac: &str, mut act: ProjectAct) -> Result<(ipc::Projects, bool), Refusal> {
+    pub async fn act_on_copy_told(&self, mac: &str, mut act: ProjectAct) -> Result<(ipc::Projects, bool), Refusal> {
         self.copy_act_checked(mac, &act).await?;
         if let ProjectAct::EditProjectTask { row, task, fields } = &mut act {
             *fields = Some(self.edited_fields(mac, row, task).await?);
@@ -570,7 +560,7 @@ where
     }
 
     /// Whether edits wait for Mac `mac`.
-    pub(crate) async fn project_acts_waiting(&self, mac: &str) -> bool {
+    pub async fn project_acts_waiting(&self, mac: &str) -> bool {
         self.queued_acts(Some(mac)).await.is_ok_and(|queued| !queued.is_empty())
     }
 
@@ -578,7 +568,7 @@ where
     /// the id it was made under. **An answer drops an edit, and so does a refusal**, said once; a Job act a Mac
     /// refuses stays with its why. A Mac that cannot be reached stops it, and the rest wait. The last answer to
     /// an edit is kept as the copy. One task for a Mac at a time.
-    pub(crate) async fn project_acts_flushed(self: Arc<Self>, mac: String) {
+    pub async fn project_acts_flushed(self: Arc<Self>, mac: String) {
         if !self.phone_held().flushing.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(mac.clone()) {
             return;
         }
@@ -642,7 +632,7 @@ where
 
     /// Start [`Fleet::project_acts_flushed`] on a task of its own where edits wait for Mac `mac`: the Mac that
     /// has just spoken is awake, and the call that heard it must not wait on the sending.
-    pub(crate) async fn project_acts_flushing(self: &Arc<Self>, mac: &str) {
+    pub async fn project_acts_flushing(self: &Arc<Self>, mac: &str) {
         if self.project_acts_waiting(mac).await {
             let (fleet, mac) = (Arc::clone(self), mac.to_string());
             tokio::spawn(async move { fleet.project_acts_flushed(mac).await });

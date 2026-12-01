@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_errors::{BridgeErrorTaken, ReportBridgeError};
 
 use super::BridgeError;
@@ -18,7 +17,7 @@ const MIXED_ID: usize = 8;
 /// **A token with a `/`, a `\` or a leading `~` is a path, one of eight or more hex digits or of
 /// eight or more characters with a digit is an id, and any other digits are a number.** The result is
 /// 16 hex digits, FNV-1a so it holds across Rust releases and a restart.
-pub(crate) fn fingerprint(code: &str, message: &str) -> String {
+pub fn fingerprint(code: &str, message: &str) -> String {
     let shape: Vec<String> = message.split_whitespace().map(token_shape).collect();
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
     for byte in code.trim().bytes().chain(std::iter::once(b'\n')).chain(shape.join(" ").bytes()) {
@@ -55,16 +54,7 @@ fn token_shape(token: &str) -> String {
     out
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The date of this machine's local day, as `YYYY-MM-DD`.
     async fn local_day(&self) -> String {
         const HALF_DAY: i64 = 12 * 3_600_000;
@@ -76,7 +66,7 @@ where
     /// `report_bridge_error`: tell the Operator's session of the error once for the local day. **Never fails**:
     /// while the Operator is off or its session is not running, or where Fleet serves no repository to put it in,
     /// it is let go and `repeated` is `false`.
-    pub(crate) async fn bridge_error_taken(self: &Arc<Self>, error: ReportBridgeError) -> BridgeErrorTaken {
+    pub async fn bridge_error_taken(self: &Arc<Self>, error: ReportBridgeError) -> BridgeErrorTaken {
         let id = format!("error:{}:{}", fingerprint(&error.code, &error.message), self.local_day().await);
         let taken = |repeated: bool| BridgeErrorTaken { id: id.clone(), repeated };
         if !self.operator_on() {

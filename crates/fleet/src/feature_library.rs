@@ -7,6 +7,7 @@
 //! matches the code, `floor_plan` which modules it lights, `brief` what an agent is handed first, `measuring` how the library is judged. The library lives on
 //! this Mac; nothing here is shared with teammates.
 
+internal! {
 pub(crate) mod asking;
 mod asking_rank;
 mod asking_reply;
@@ -36,6 +37,11 @@ mod pending;
 mod pictures;
 mod picture_taking;
 mod test_cases;
+pub(crate) mod uat_asks;
+mod uat_rounds;
+mod uat_sessions;
+mod uat_set_up;
+mod uat_sign_in;
 mod project_pages;
 pub(crate) mod ranking;
 mod reading;
@@ -52,20 +58,21 @@ mod gisting;
 mod librarian_gists;
 pub(crate) mod since_paragraph;
 mod whos_on_what;
+}
 
-pub(crate) use holding::{sections_owed_text, OWED};
-pub(crate) use reading::{features_of_note, slug_held};
-pub(crate) use pending::pending_facts;
-#[cfg(test)]
-pub(crate) use picture_taking::route_of;
-#[cfg(test)]
-pub(crate) use seeding::Seed;
-pub(crate) use seeding::PROJECT as PROJECT_UNKNOWN;
-#[cfg(test)]
-pub(crate) use floor_plan::{is_contract, plan as floor_plan_of_layouts, read as read_floor};
-#[cfg(test)]
-pub(crate) use modules::read as read_modules;
-pub(crate) use floor_plan::read as layout_with_files;
-pub(crate) use modules::{json_scan, Dep as ModuleDep, Kind as ModuleKind, Layout as ModuleLayout, Module, SKIPPED as SKIPPED_FOLDERS};
-#[cfg(test)]
-pub(crate) use project_pages::first_sentence;
+pub use holding::{sections_owed_text, OWED};
+pub use reading::{features_of_note, slug_held};
+pub use pending::pending_facts;
+#[cfg(any(test, feature = "test-support"))]
+pub use picture_taking::route_of;
+#[cfg(any(test, feature = "test-support"))]
+pub use seeding::Seed;
+pub use seeding::PROJECT as PROJECT_UNKNOWN;
+#[cfg(any(test, feature = "test-support"))]
+pub use floor_plan::{is_contract, plan as floor_plan_of_layouts, read as read_floor};
+#[cfg(any(test, feature = "test-support"))]
+pub use modules::read as read_modules;
+pub use floor_plan::read as layout_with_files;
+pub use modules::{json_scan, Dep as ModuleDep, Kind as ModuleKind, Layout as ModuleLayout, Module, SKIPPED as SKIPPED_FOLDERS};
+#[cfg(any(test, feature = "test-support"))]
+pub use project_pages::first_sentence;

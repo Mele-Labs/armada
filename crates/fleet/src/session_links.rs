@@ -7,17 +7,16 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use crate::daemon::Fleet;
 
 /// The ledger's kind for a web link. `target` is the address.
-pub(crate) const LINK: &str = "link";
+pub const LINK: &str = "link";
 
 /// Whose words a link was written in.
 #[derive(Clone, Copy)]
-pub(crate) enum LinkedBy {
+pub enum LinkedBy {
     You,
     Agent,
 }
@@ -31,21 +30,12 @@ impl LinkedBy {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The web links in `text`, held by `session` as written by `by`.
     ///
     /// **Held, never raised**, as `issues_named` is: the words are already said, and a row that
     /// would not write is no reason to refuse them.
-    pub(crate) async fn links_seen(&self, session: &str, text: &str, by: LinkedBy) {
+    pub async fn links_seen(&self, session: &str, text: &str, by: LinkedBy) {
         let Some(kept) = self.store().lock().await.session(session).ok().flatten() else {
             return;
         };

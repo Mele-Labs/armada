@@ -7,7 +7,7 @@
 use std::path::Path;
 use std::process::Command;
 
-use adapter_traits::{BaseSpec, Vcs};
+use adapter_traits::BaseSpec;
 use adapters::GitVcs;
 
 use crate::clean::{clean, CleanRefused, FileGone, Scope};

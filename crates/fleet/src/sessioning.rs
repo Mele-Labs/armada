@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ManifestId, Owners, SessionFact, SessionList, SessionRecord, SessionReport, SessionState,
@@ -35,7 +34,7 @@ use crate::timeline::{Doer, FileAct};
 const NATIVE_WALK_REFUSED: &str = "fleet.native_walk_refused";
 
 /// What a session's row reads from the store, taken under the lock.
-pub(crate) struct LedgerReads {
+pub struct LedgerReads {
     held: Vec<KeptAttachment>,
     hosting: Option<store::KeptHosting>,
     /// What the Job froze of its values when it started, where it froze any.
@@ -73,8 +72,10 @@ pub(crate) struct LedgerReads {
     lanes: Option<crate::lane_keeping::LaneReads>,
     /// How the Job was started, and the Job that started it.
     started: Option<ipc::SessionStarted>,
-    /// The wait of a Session still waiting on another, and the title of the one it waits on.
-    wait: Option<(store::KeptWait, Option<String>, Option<String>)>,
+    /// The waits of a Session still waiting on others, the first first, each with the title of the one it waits on.
+    wait: Vec<(store::KeptWait, Option<String>, Option<String>)>,
+    /// A Job another Job started with no wait, queued for a place below it.
+    queued: bool,
     /// The follow-ups its agent keeps for itself, still open.
     later: Vec<store::KeptLater>,
     /// The names of its live watches, the oldest first.
@@ -109,6 +110,7 @@ enum SubagentRow {
     Settled(String, ipc::ToolSubagentState),
 }
 
+internal! {
 mod ledger;
 /// The state a Jobs-list row draws, on `SessionRecord::mark`.
 pub(crate) mod marking;
@@ -116,26 +118,18 @@ pub(crate) mod marking;
 pub(crate) mod compact;
 mod shown;
 mod wire;
+}
 
-pub(crate) use ledger::{placed, Placed};
-pub(crate) use shown::steps_shown;
-pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+pub use ledger::{placed, Placed};
+pub use shown::steps_shown;
+pub use wire::{context_reading, mod_copy_version, mod_is_older};
 use shown::{brief_shown, origins_named, shows_a_page, sign_in_named, takes_shown, ONE_AT_A_TIME};
 use wire::{
     attachment_state, held_wire, mod_version_in, origin_text, session_state, session_wire,
     wire_instant,
 };
 
-impl<H, V, W> Sessions for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Sessions for Fleet {
     async fn report_session(&self, report: SessionReport) -> Result<SessionRecord, Refusal> {
         let id = report.session_id.as_str().trim().to_string();
         if id.is_empty() {
@@ -601,6 +595,10 @@ where
         self.started_listed(caller).await
     }
 
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        self.job_map_read(&session_id).await
+    }
+
     async fn command_started_sessions(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -615,6 +613,14 @@ where
         change: ipc::ChangeWaiting,
     ) -> Result<ipc::SessionWait, Refusal> {
         self.waiting_changed(caller, change).await
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        self.places_changed(caller, change).await
     }
 
     async fn fork_this_session(
@@ -1398,6 +1404,26 @@ where
         self.browser_request_answered(answer).await
     }
 
+    async fn sign_in_account(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        self.sign_in_asked(caller, asked).await
+    }
+
+    async fn take_browser_secret(&self, asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        self.browser_secret_taken(asked)
+    }
+
+    async fn get_sign_ins(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        self.account_sign_ins(caller, asked).await
+    }
+
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
         self.browser_ask_raised(ask).await
     }
@@ -1564,6 +1590,10 @@ where
         stop: ipc::StopProcess,
     ) -> Result<ipc::ProcessStopped, Refusal> {
         self.process_stopped(caller, stop).await
+    }
+
+    async fn stop_running(self: Arc<Self>, stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        self.running_stopped(stop).await
     }
 
     async fn get_session_usage(

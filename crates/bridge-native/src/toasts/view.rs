@@ -42,9 +42,6 @@ const WIDTH: f32 = 400.;
 /// How many cards peek out under the newest one in the pile.
 const PEEK_DEPTH: usize = 2;
 
-/// The most toasts the history file keeps.
-const KEPT: usize = 200;
-
 /// The bell, for the title bar to draw in its end group.
 pub struct BellSlot(pub gpui::AnyView);
 
@@ -1000,7 +997,7 @@ impl Toasts {
     /// Write the history, where it is kept, and draw again.
     fn keep(&mut self, cx: &mut Context<Self>) {
         if let Some(file) = &self.file {
-            let mut lines: Vec<String> = self.shelf.history().take(KEPT).filter_map(line_of).collect();
+            let mut lines: Vec<String> = self.shelf.history().take(crate::dials::toasts_kept()).filter_map(line_of).collect();
             lines.reverse();
             if let Err(why) = std::fs::write(file, lines.join("\n")) {
                 Note::warn("the toasts' history was not kept").field("why", why.to_string()).emit();

@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PartContent, PrototypeDrawing, PrototypePart, PrototypePictures, PrototypeStateFile, PrototypeStatePicture, WireError};
 use sha2::{Digest, Sha256};
@@ -27,7 +26,7 @@ const PICTURE_UNKNOWN: &str = "fleet.prototype_picture_unknown";
 /// The revisions being drawn now, and those that would not draw with why, by their folder. In memory only: a Fleet
 /// started again tries a troubled one again. **One entry is one drawing**, so a revision is drawn at most once at a time.
 #[derive(Clone, Default)]
-pub(crate) struct Drawing(Arc<Mutex<HashMap<PathBuf, Option<String>>>>);
+pub struct Drawing(Arc<Mutex<HashMap<PathBuf, Option<String>>>>);
 
 impl Drawing {
     /// What stands for `dir` now, or `None` once this caller holds the drawing of it.
@@ -112,18 +111,9 @@ fn draw(capture: &dyn Capture, app: &Path, part: &PrototypePart, dir: &Path) -> 
     moved
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_prototype_pictures`.
-    pub(crate) async fn prototype_pictures(&self, id: &str, artifact: &str, part: &str, revision: u32) -> Result<PrototypePictures, Refusal> {
+    pub async fn prototype_pictures(&self, id: &str, artifact: &str, part: &str, revision: u32) -> Result<PrototypePictures, Refusal> {
         let id = id.trim();
         let dir = folder_of(&self.host().home, id, artifact, part, revision);
         if let Some(pictures) = drawn(&dir).or_else(|| self.prototype_drawing().standing(&dir)) {
@@ -157,7 +147,7 @@ where
     }
 
     /// `get_prototype_picture`.
-    pub(crate) async fn prototype_picture(&self, id: &str, artifact: &str, part: &str, revision: u32, state: &str) -> Result<Vec<u8>, Refusal> {
+    pub async fn prototype_picture(&self, id: &str, artifact: &str, part: &str, revision: u32, state: &str) -> Result<Vec<u8>, Refusal> {
         let dir = folder_of(&self.host().home, id.trim(), artifact, part, revision);
         let unknown = || Refusal::NotFound(WireError::raised(PICTURE_UNKNOWN, format!("no picture of the state `{state}` of revision {revision} of `{part}` is drawn"), self.run_id()));
         let states = states_of(&dir).ok_or_else(unknown)?;

@@ -7,7 +7,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_page::OperatorPageChanged;
 use ipc::{Event, SessionRecord, WaitingItem, WaitingSource};
 use store::KeptTurn;
@@ -18,7 +17,7 @@ use crate::daemon::Fleet;
 
 /// What reads the queue against the lists, held by the seat.
 #[derive(Default)]
-pub(crate) struct Raising {
+pub struct Raising {
     /// Held while a list is read against the items standing, and while an item is kept, so an item is queued once.
     pub(super) turn: tokio::sync::Mutex<()>,
 }
@@ -29,23 +28,14 @@ const FLEETS_OWN: &[WaitingSource] = &[WaitingSource::HeldChild, WaitingSource::
 
 /// A Job's items as they stand: **an ask read off a reply is left out while one of Fleet's own items stands**,
 /// since the reply only repeats what that item asks.
-pub(crate) fn without_echoes(items: Vec<WaitingItem>) -> Vec<WaitingItem> {
+pub fn without_echoes(items: Vec<WaitingItem>) -> Vec<WaitingItem> {
     let owned = items.iter().any(|one| FLEETS_OWN.contains(&one.source));
     items.into_iter().filter(|one| !(owned && one.source == WaitingSource::Replied)).collect()
 }
 
 /// Start keeping Your turn in step with the Jobs' lists. Every list is read against the items standing first.
 /// Production starts it beside the ends' tap, and a test starts it itself.
-pub async fn keep_the_raises<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub async fn keep_the_raises(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<Box<SessionRecord>>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
@@ -62,18 +52,9 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The page is not what it was: Bridge reads it again.
-    pub(crate) fn operator_page_changed(&self) {
+    pub fn operator_page_changed(&self) {
         self.events().publish(Event::OperatorPageChanged(OperatorPageChanged {}));
     }
 

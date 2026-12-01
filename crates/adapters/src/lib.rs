@@ -166,6 +166,8 @@ mod requests;
 mod mac_keys;
 mod request_secrets;
 mod secret_commands;
+/// The commands a UAT environment names, in the person's login shell.
+mod environment_shell;
 /// Deploying a project's claims store to the person's own Cloudflare account, and the token he pasted for it.
 mod cloudflare_api;
 mod cloudflare_tokens;
@@ -249,7 +251,7 @@ pub use scouting::{
     Looked, ScoutRefused, Scouting, Shown,
 };
 pub use subagent_lines::{subagent_calls, subagent_parent, SubagentCall};
-pub use transcript::{background_form, init_commands, inside_a_subagent, message_sent, sent_message, viewed_image, written_document, written_job_page};
+pub use transcript::{asked_to_stop_task, background_form, writing_task_output, init_commands, inside_a_subagent, message_sent, sent_message, viewed_image, written_document, written_job_page};
 pub use watch_files::watch_recipes_on_base;
 pub use watch_lines::{carried_watch_recipes, read_watch, WATCH_READERS};
 pub use harness_home::AgentHome;
@@ -262,6 +264,7 @@ pub use mac_keys::{KeychainMacKeys, MAC_KEY_SERVICE};
 pub use request_secrets::{KeychainSecrets, METRIC_TOKEN_SERVICE, SECRET_SERVICE};
 pub use secret_commands::{login_shell, run_secret, SECRET_COMMAND_TIMEOUT};
 pub use requests::HttpRequests;
+pub use environment_shell::LoginShell;
 pub use store::HttpStore;
 pub use store_device::{device_id, remember_device, DeviceKey, ID_FILE, KEY_FILE};
 pub use store_peers::signed_for_peer;

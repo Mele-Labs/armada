@@ -297,6 +297,10 @@ The notice reads `<Job> also writes <files>. Message it at <address> to agree wh
 | The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's clash, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
 | They cannot agree, and one calls `raise_conflict` naming files | The pair's clash, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`, raised whether the Operator is on or off, since nothing may wait on the Operator alone. The conflict goes to the Operator as before, and its `job_conflict` item is not listed: one ask, one item |
 | He chooses one | The clash, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
+| Either Job was started with `yields: true`, to land last by design | The pair's clash, `agreed`, the other Job first, kept as the yielding Job's `settle_clash` with `first: them` would keep it. Neither Job is told |
+
+**A Job started to land last settles its own clashes.** Approved by the owner, 30 Nov 2026: a broad sweep that rebases on fresh main has nothing to agree, so `start_another_job` with `yields: true` marks it on its `started_by` row, and the claims pass keeps the order itself instead of telling the two.
+A clash he ruled, or one waiting on him, stands, and the pair is told as before.
 
 **One clash a pair**, in Fleet's store (`job_clashes`): a later settling or raise between the same two replaces it, its files joined.
 Both Jobs' records carry it in `clashes`, and a feature's board draws a row for each clash among its Jobs: `Two Jobs write <files>`, then `They agreed: "<A>" waits until "<B>" lands.`, `They agreed: both go on.`, `You chose: ...` or `Waiting on you`, with the why in its tooltip.
@@ -940,6 +944,11 @@ It is kept thirty days, and `get_slot_history` serves it with the checkouts the 
 A build folder is any directory named `target` that holds the `CACHEDIR.TAG` Cargo writes, within three levels of a checkout, so `crates/bridge-native/target` is swept like `target`.
 The checkouts are the main one, the slots, the bases, the land trees, the preview, the Job and agent worktrees, and every worktree git lists for the repository, wherever it sits.
 Every build sweep trims all of them, and a free slot also sheds by age: its incremental caches after two hours unbuilt, the whole folder after a day.
+**Dead object files go first, on the hourly trim and before any pass under pressure.**
+A debug build on macOS keeps its debug info in the loose `.o` files in `deps/`, and every incremental rebuild links its code-generation units under new names that nothing removes: in one slot, 48,062 of 48,830 were named by no binary, 110 GiB in one folder.
+Fleet reads the symbol table of each binary of a profile (`nm -ap`, the N_OSO entries) and removes the objects none names, in every build folder of every checkout, held slots, the main checkout and the preview included, since a dead file is dead whoever holds the slot.
+It leaves a profile alone where any binary cannot be read, where it has no binary, or where a build holds cargo's lock; and it skips a profile whose `deps/` has not changed since the last prune.
+`armada disk reclaim` and the Vitals page's Cleanup (`clean_disk`) do the same, and the Cleanup then runs the pass below whatever the free space, stopping at the floor plus twenty gibibytes.
 At start and every minute after, Fleet reads free space under each served root, and under `limits.diskReclaimFloorGib` (100 GiB) it drops, until free space is twenty gibibytes over the floor: incremental caches of folders not built in the last hour, oldest first; whole folders of checkouts whose HEAD the base already has; whole folders of free slots; whole folders of held slots unbuilt for six hours.
 The main checkout's and the preview's folders lose only their incremental caches, since the running Fleet and Bridge come from them, and a folder a build holds the lock of is never touched.
 The hold floor, `limits.diskFloorGib`, is thirty gibibytes: measured on 13 Nov 2026, free space fell 50 GB an hour at the peak, and ten was ten minutes of runway.
