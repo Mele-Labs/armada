@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use api::{Projects, Settings};
 use ipc::{ManifestId, NewProject, ProjectMember, ResolvedWorkflow, SetProjectWorkflow, ValueLayer};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::{fittings, workflow_named};
 use super::main_ci::MANIFEST;
@@ -19,7 +19,7 @@ use super::tmp::TempDir;
 use super::workflow_off::off;
 use crate::daemon::Fleet;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 /// A Fleet serving one repository that holds `bug`, `chore` and `feature`, and a project of it.
 async fn a_rig() -> (Arc<Hosted>, TempDir, String, String) {

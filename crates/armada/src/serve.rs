@@ -628,7 +628,7 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
 }
 
 /// The Fleet `serve` assembles.
-type Served = Fleet<HeadlessAgent, GitVcs<ApiForge>, GitVcs<ApiForge>>;
+type Served = Fleet;
 
 /// Everything Fleet is made of, resolved once, here.
 ///
@@ -709,9 +709,9 @@ fn assemble(
     let trackers = forge.trackers().taught_by(Arc::new(tracker_mods));
     let fleet = Fleet::assembled(Fittings {
         store,
-        harness: agent,
-        vcs: GitVcs::with_forge(forge.clone()),
-        work: GitVcs::with_forge(forge),
+        harness: Arc::new(agent),
+        vcs: Arc::new(GitVcs::with_forge(forge.clone())),
+        work: Arc::new(GitVcs::with_forge(forge)),
         clock: Arc::new(SystemClock::new()),
         mint: Arc::new(UlidMint::new()),
         starting_in: None,

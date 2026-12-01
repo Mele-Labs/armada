@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::HostedSessions;
 use ipc::{CloseSession, ManifestId, SessionId, SessionVoice, StartSession};
 use store::{MainCi, TakenHow};
@@ -26,16 +25,7 @@ fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository's red main that no Job has taken gets one fix Job, once a red commit.
     /// **No Autopilot gate**: a red is fixed, and a take that ended without a fix leaves the red to
     /// the band's buttons. Answers how many started.

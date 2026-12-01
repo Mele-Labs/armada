@@ -13,7 +13,6 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use serde::{Deserialize, Serialize};
 use store::{logbook_words, LogEntry, LogEvidence, LogHow, LogKind, LogSection, LogState};
 
@@ -135,16 +134,7 @@ enum At {
     Object(adapters::BucketAddress, String),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Write a repository's section to its place and the habits and machine sections to Kit's
     /// folder. Quiet on every failure: the store holds the record, and the next write tries again.
     pub(crate) async fn logbook_written(&self, root: &str) {

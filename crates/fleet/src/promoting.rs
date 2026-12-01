@@ -14,7 +14,6 @@
 //! [`Fleet::written`]: an act's answer is the Studio a client replaces what it
 //! holds with.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{
     ContradictionOutcome, NotRewritable, StudioEdge, StudioEdgeId, StudioGraph, StudioNode,
@@ -70,16 +69,7 @@ const WRITABLE_UP: &[StudioNodeKind] = &[
     StudioNodeKind::Outline,
 ];
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A rewrite the node would not take, as the wire says it.
     pub(crate) fn not_rewritable(&self, code: &'static str, fault: NotRewritable) -> Refusal {
         let said = format!("a {} node does not take that", fault.kind.as_wire());
@@ -137,16 +127,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `group_studio_nodes`: a Cluster or an Outline, made of the nodes named,
     /// with a `produced` edge from each in the order given.
     pub(crate) async fn nodes_grouped(

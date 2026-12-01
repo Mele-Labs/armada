@@ -18,7 +18,7 @@ use axum::http::Request;
 use axum::Router;
 use http_body_util::BodyExt;
 use ipc::{CreateStudio, ManifestId, RunId, SendSessionMessage, SessionId, StartSession};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 use tower::ServiceExt;
 
 use crate::daemon::Fleet;
@@ -28,7 +28,7 @@ use crate::tests::daemon::fittings;
 use crate::tests::peer::Placing;
 use crate::tests::tmp::TempDir;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 /// The pid the stand-in's session runs as, and the port its relay calls from.
 const SESSION: u32 = 4343;

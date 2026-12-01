@@ -10,7 +10,6 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ServerPhase, ServerState};
 use store::{picture_by, KeptFeature, KeptPicture, WriteError};
 
@@ -127,16 +126,7 @@ pub(super) struct Taken {
     pub(super) failed: Vec<String>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where `project`'s app can be reached now, its repositories at `roots`.
     async fn reach_of(&self, project: &str, roots: &[PathBuf]) -> Reach {
         let repositories = self.repositories_of(&*self.store().lock().await, project);

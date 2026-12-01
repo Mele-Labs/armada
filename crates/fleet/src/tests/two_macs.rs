@@ -155,7 +155,7 @@ impl OneMac {
         name: &str,
         ids: &'static str,
         clock: &Arc<Ticking>,
-        fit: impl FnOnce(&mut crate::daemon::Fittings<testkit::FakeHarness, testkit::FakeVcs, testkit::FakeWorkProduct>),
+        fit: impl FnOnce(&mut crate::daemon::Fittings),
     ) -> OneMac {
         let clock = Arc::clone(clock);
         let rig = rig_fitted(|fittings| {

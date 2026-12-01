@@ -3,7 +3,6 @@
 //! `docs/concepts/session.md`, *The build record*. The rules are `build_record`'s, the store glue
 //! `build_keeping`'s; this is the ledger's side of them.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use std::collections::BTreeMap;
 
 use ipc::{AttachmentState, ReportedTask, SessionFact, TimelineKind, TimelineTone};
@@ -45,16 +44,7 @@ fn labelled(mut tasks: Vec<ReportedTask>, held: &[KeptAttachment]) -> Vec<Report
     tasks
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Session's plan or road fact, heard. Answers whether the row shows it. A commit or a push is
     /// entered on the timeline first, so the road is there when the row is next built.
     pub(crate) fn build_told(&self, store: &mut Store, session: &KeptSession, fact: SessionFact, now: &str) -> Result<bool, WriteError> {

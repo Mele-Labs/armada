@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AnswerDocument, AttachmentReport, DocumentHow, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport,
@@ -134,16 +133,7 @@ fn named_pages(held: &[ipc::Attachment], named: &str) -> Vec<String> {
     by(&|one| one.detail.get("title").is_some_and(|title| title == key))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_document`: the Job is told as his message first, so a failed send leaves the revision
     /// open, then `detail` keeps how it ended.
     pub(crate) async fn document_answered(self: Arc<Self>, said: AnswerDocument) -> Result<SessionRecord, Refusal> {

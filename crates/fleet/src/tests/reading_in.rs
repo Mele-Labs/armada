@@ -14,7 +14,7 @@ use std::time::Duration;
 use adapters::HeadlessAgent;
 use api::{Redirector, Refusal, Studios};
 use ipc::{AddStudioNode, CreateStudio, ReadInLink, StudioNode, StudioNodeContent, StudioPosition};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::drone::HostPaths;
@@ -22,7 +22,7 @@ use crate::scout::ScoutHost;
 use crate::tests::daemon::fittings;
 use crate::tests::tmp::TempDir;
 
-type Reading = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Reading = Fleet;
 
 /// The agent CLI as a read-in's scout meets it: it writes the turn it was told
 /// to a file, then answers with the block the brief asks for.

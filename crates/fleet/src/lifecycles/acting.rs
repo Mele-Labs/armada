@@ -20,7 +20,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Watches;
 use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;
@@ -57,16 +56,7 @@ struct Found {
     lifecycles: Vec<Lifecycle>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Do every act that is planned and not done, oldest first. **Safe to run on every start**: an
     /// act that is done is not planned.
     pub async fn rule_acts_carried_out(self: &Arc<Self>) {

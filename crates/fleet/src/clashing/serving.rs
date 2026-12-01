@@ -1,6 +1,5 @@
 //! `list_write_clashes`: what Fleet last found, drawn as a person would name it.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Clashing, Refusal};
 use ipc::{
     AllWriteClashes, ClashFile, ClashHolder, ClashSide, ManifestId, RepositoryAreas, SessionFileChange, SlotTouches, WriteClash,
@@ -17,16 +16,7 @@ fn kind_and_id(who: &Who) -> (ClashSide, String) {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     async fn clash_holder(&self, who: &Who) -> ClashHolder {
         let (kind, id) = kind_and_id(who);
         let label = match self.peer_of(who).await {
@@ -77,16 +67,7 @@ where
     }
 }
 
-impl<H, V, W> Clashing for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Clashing for Fleet {
     async fn list_write_clashes(
         &self,
         manifest_id: Option<ManifestId>,

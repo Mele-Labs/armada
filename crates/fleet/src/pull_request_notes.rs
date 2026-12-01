@@ -1,7 +1,6 @@
 //! The owner's notes on a pull request's lines, kept so the Job a note was sent to can resolve it.
 //! Bridge's four calls; the Job's is `session_host::note_resolving`. `docs/concepts/pull-review.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ManifestId, NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, SavePullRequestNote, SendPullRequestNotes,
@@ -32,16 +31,7 @@ pub(crate) fn note_read(row: &KeptPullRequestNote) -> PullRequestNote {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn note_invalid(&self, said: &str) -> Refusal {
         Refusal::Unacceptable(self.pr_refusal(INVALID, said))
     }

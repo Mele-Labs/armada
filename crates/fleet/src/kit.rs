@@ -9,7 +9,6 @@
 //! whole rule and nothing here restates it, so what is drawn and what is
 //! written are one answer.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{a_drone_resolves, Actor, KitServer, ManifestReach, ReachesDrones, ServerName};
 use ipc::WireError;
@@ -69,16 +68,7 @@ impl std::fmt::Display for NotInKit {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every server in Kit, with what this Manifest said about each.
     ///
     /// **Empty where the store will not read**, which is what

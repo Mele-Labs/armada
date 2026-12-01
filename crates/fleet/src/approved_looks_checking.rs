@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::LookReport;
 use store::KeptLook;
 
@@ -84,16 +83,7 @@ fn drift_told(look: &KeptLook, commit: &str, report: &LookReport, out: &Path) ->
     text
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One ask to build: its row written as it ends, or, where nobody's row waits, its binary sent to
     /// whoever asked.
     pub(crate) async fn walk_driven(self: &Arc<Self>, ask: &Ask) {

@@ -3,7 +3,6 @@
 //! carrying its own choices. His pick on one is held on the host until every question has one, and then the call is
 //! answered with them all, in the order asked. `docs/concepts/session/waiting-on-the-person.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{CallInFlight, QuestionAnswer, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 
 use crate::daemon::Fleet;
@@ -98,16 +97,7 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
     }]
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's open card, and his picks so far on it. Picks held for a card since answered are none.
     pub(super) fn card_and_picks(&self, id: &str) -> (Option<CallInFlight>, Vec<QuestionAnswer>) {
         let host = self.hosts().of(id);

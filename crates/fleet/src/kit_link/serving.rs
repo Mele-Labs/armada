@@ -4,7 +4,6 @@
 use std::path::Path;
 use std::sync::{Arc, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
 use core_model::{Component, Envelope, FieldValue, Level};
@@ -74,16 +73,7 @@ fn key_asked(item: &HomeItem) -> Key {
     (item.kind, item.repository.clone().filter(|_| item.kind == HomeKind::Memory), item.name.clone())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn kit_not_kept(&self, why: impl std::fmt::Display) -> Refusal {
         Refusal::Fault(WireError::raised(KIT_NOT_KEPT, format!("What crosses to his other Macs could not be read or kept: {why}"), self.run_id()))
     }

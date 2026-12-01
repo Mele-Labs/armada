@@ -10,7 +10,7 @@ use adapter_traits::{FollowedPull, FromOutside, PatchedFile, PullQueue, Recently
 use api::HostedSessions as _;
 use ipc::{ManifestId, SessionId, SessionRow, StartSession};
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::pull_notices::pull;
@@ -20,7 +20,7 @@ use super::tmp::TempDir;
 use crate::daemon::Fleet;
 use crate::slots::Concurrency;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const PATCH: &str = "@@ -10,6 +10,7 @@ pub struct SessionRow {\n     pub id: String,\n+    pub notice: Option<String>,\n     pub at: String,\n }\n";
 
@@ -134,8 +134,8 @@ impl Rig {
     fn the_forge_says(&self, queue: PullQueue) {
         let mut queued: FollowedPull = pull(7, Vec::new());
         queued.queue = queue;
-        self.fleet.vcs().main_ci.followed_are(Some(vec![queued]));
-        self.fleet.vcs().now_pull_request_patches(Some(vec![
+        self.fleet.fake_vcs().main_ci.followed_are(Some(vec![queued]));
+        self.fleet.fake_vcs().now_pull_request_patches(Some(vec![
             PatchedFile { path: "crates/ipc/src/hosted_sessions.rs".into(), patch: Some(PATCH.into()), blob: None },
             PatchedFile { path: "crates/ipc/src/tests/hosted.rs".into(), patch: Some(PATCH.replace("SessionRow", "Other")), blob: None },
         ]));
@@ -207,7 +207,7 @@ async fn a_wire_change_is_told_once_at_the_queue_and_a_merge_follows_in_one_line
     rig.reads().await;
     assert_eq!(rig.wire_words_to(&reader).await.len(), 1, "told once for the pull request");
 
-    rig.fleet.vcs().main_ci.followed_are(Some(Vec::new()));
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(Vec::new()));
     // This repository names no base for `notice_merged` to list from, so the listing is set as it would leave it.
     let root = rig.root();
     rig.fleet.sweeping().lock().await.merged.insert(
@@ -246,7 +246,7 @@ async fn a_merge_is_not_told_to_a_branch_that_already_has_it() {
     .to_string();
     let after = rig.a_job_in_slot(3, "crates/bridge-native/src/view.rs", "use ipc::SessionRow;").await;
     rig.the_forge_says(PullQueue::Waiting);
-    rig.fleet.vcs().main_ci.followed_are(Some(Vec::new()));
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(Vec::new()));
     let root = rig.root();
     rig.fleet.sweeping().lock().await.merged.insert(
         root,
@@ -277,7 +277,7 @@ async fn each_merge_of_the_last_hours_is_asked_of_the_forge_once_however_many_th
     // Read nothing it changes, so it is never told, and every merge stays waiting on it.
     let _elsewhere = rig.a_job_in_slot(4, "docs/notes.md", "more").await;
     rig.the_forge_says(PullQueue::Waiting);
-    rig.fleet.vcs().main_ci.followed_are(Some(Vec::new()));
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(Vec::new()));
     let merged: Vec<_> = (1..=40)
         .map(|number| crate::main_hub::MergedPulled {
             pull: RecentlyMerged {
@@ -298,7 +298,7 @@ async fn each_merge_of_the_last_hours_is_asked_of_the_forge_once_however_many_th
 
     let asked = rig
         .fleet
-        .vcs()
+        .fake_vcs()
         .delivered()
         .into_iter()
         .filter(|one| matches!(one, testkit::Delivered::ReadPullRequestPatches { .. }))

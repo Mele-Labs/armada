@@ -15,7 +15,7 @@ use std::future::Future;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogRewrite, LogSection, LogState};
 
@@ -212,16 +212,7 @@ where
     Ok(folded)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start tidying the repositories that are due, on a task of its own, one pass at a time.
     /// Called on the notice loop's tick, so it never holds up a turn.
     pub(crate) fn logbook_tidy_run(self: &Arc<Self>) {

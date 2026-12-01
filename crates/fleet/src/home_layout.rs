@@ -8,7 +8,6 @@
 //! layout taken is not told on, so two Macs do not echo it. The stamp is a wall-clock reading, so two Macs whose clocks
 //! differ by more than the time between his saves can take the earlier save for the later.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key};
 use ipc::{Event, HomeLayout, HomeLayoutChanged, Instant, MacNamed, OtherMacHomeLayout, SaveHomeLayout, SaveSettings};
@@ -19,16 +18,7 @@ use crate::preferences::json_change;
 /// A `save_home_layout` carrying a block with a blank kind or view. A 422.
 const UNACCEPTABLE_HOME_LAYOUT: &str = "fleet.unacceptable_home_layout";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The layout settings.json holds and when its save was made, **none where it holds none** or holds what is not a layout.
     pub(crate) fn home_layout_in_force(&self) -> HomeLayout {
         match self.machine_settings().now().get(keys::HOME_LAYOUT) {

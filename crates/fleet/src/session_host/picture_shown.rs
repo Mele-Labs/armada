@@ -3,7 +3,6 @@
 //! the check let through always has a picture to lead with, unless it withdrew every one.
 //! `docs/practices/protocol/how-he-works-with-jobs-and-a-question-offered-as-pictures.md`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{LeadPicture, WireError};
 use store::{Holder, KeptAttachment};
@@ -97,16 +96,7 @@ pub(super) fn result_sketch(store: &store::Store, id: &str) -> Result<Option<Str
     Ok((asked && !dismissed.contains(&target) && !in_plan && !questioned).then_some(target))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The picture the Job last showed. 404 `fleet.no_lead_picture` where it showed none, or withdrew them all.
     pub(crate) async fn lead_picture(&self, id: &str) -> Result<LeadPicture, Refusal> {
         let (held, dismissed) = {

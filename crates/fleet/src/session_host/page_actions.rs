@@ -8,7 +8,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{
     AnswerWaiting, ArtifactForm, DispatchJob, DispatchMessage, DispatchThen, Instant, ManifestId, PageAct, PagePress, PressDid, PressPageAction,
@@ -129,16 +128,7 @@ fn started_brief(action: &PageAction, title: &str, words: Option<&str>) -> Strin
     [action.brief.as_str(), from.as_str(), words.unwrap_or_default()].into_iter().filter(|one| !one.is_empty()).collect::<Vec<_>>().join("\n\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `press_page_action`: the action read off the kept revision, run, and the press kept.
     pub(crate) async fn page_action_pressed(self: Arc<Self>, press: PressPageAction) -> Result<PagePress, Refusal> {
         let id = press.session_id.as_str().trim().to_string();

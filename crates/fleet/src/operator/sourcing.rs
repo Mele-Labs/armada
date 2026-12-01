@@ -10,7 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, OpenIssue, Vcs, WorkProduct};
+use adapter_traits::OpenIssue;
 use ipc::annotations::{note_read, NoteRead};
 
 use super::seat::Seat;
@@ -102,16 +102,7 @@ impl Seat {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Tell the session of `arrival`, once. Whether it was told or had been told already: **`false` where the
     /// Operator is off or its session is not running**, and the arrival reaches nobody.
     pub(crate) async fn hand_once(self: &Arc<Self>, arrival: Arrival) -> bool {

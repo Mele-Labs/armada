@@ -24,7 +24,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
 use config::settings as keys;
 use config::Walks;
@@ -262,16 +261,7 @@ pub(crate) fn pruned(bins: &Path, just: &str, kept: usize, held: &HashSet<String
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where the Job's commit is and where its repository's builds are kept, or why it has none:
     /// **committed work only**, so a Job that holds no slot has no commit of its own.
     pub(crate) async fn walk_place(&self, session: &str) -> Result<(Place, String), String> {

@@ -9,7 +9,6 @@
 //! (`features.librarianModelShare`, in model calls for one project, a night being the machine's local midnight to midnight),
 //! and where the share is spent the part is left out and the run says so.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Resolved};
 use ipc::{Instant, LibrarianPart, LibrarianRan, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
@@ -118,16 +117,7 @@ fn counts_of(store: &Store, project: &str, docs: usize) -> Result<steps::Counts,
     Ok(steps::Counts { docs, features: upkeep::checked_count(store, project)?, gaps })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `run_librarian`: the enabled parts for one project, now. **Whatever the setting says, a press runs.**
     pub(super) async fn librarian_pressed(&self, caller: Option<api::Caller>, run: RunLibrarian) -> Result<LibrarianRan, Refusal> {
         self.owner_or_operator_called(caller)?;

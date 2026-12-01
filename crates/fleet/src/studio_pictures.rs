@@ -7,7 +7,6 @@
 //! will not read. So a Picture is served by `get_studio_frame` and goes with
 //! its node exactly as a captured Note's frame does.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{StudioEdgeId, StudioNode, StudioNodeContent, StudioNodeId, StudioNodeKind};
 use ipc::{ManifestId, StagedFrame, StudioPosition};
@@ -15,16 +14,7 @@ use ipc::{ManifestId, StagedFrame, StudioPosition};
 use crate::daemon::Fleet;
 use crate::studios::author;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep the staged frame, then write the Picture naming it.
     ///
     /// **Who may add one is asked first, and the Studio is held next**, so a

@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{Refusal, Retros};
 use config::settings::PROMPT_RETRO_REVIEW;
 use ipc::{
@@ -111,16 +111,7 @@ struct SaidAside {
     why: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read the open items together. **No open item, no call.**
     pub(crate) async fn reviewed(
         &self,

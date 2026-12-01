@@ -20,7 +20,6 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{project_text, ProjectLeftOut, ProjectPlace, ProjectWritten, Projects};
 use core_model::{Folder, ManifestId as Repository, Member, Project, ScopeId, Title, Ulid};
@@ -62,16 +61,7 @@ fn place_of_file(place: RunPlace) -> ProjectPlace {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) fn kit_folder(&self) -> PathBuf {
         PathBuf::from(&self.host().kit_home)
     }

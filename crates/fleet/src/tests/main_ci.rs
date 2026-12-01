@@ -5,11 +5,10 @@
 //! across a restart, and which asks it does not make.
 
 use adapter_traits::{CiRun, CiState, FromOutside, OpenPull};
-use testkit::{FakeVcs, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 
-pub(super) type Fixture = Fleet<testkit::FakeHarness, FakeVcs, FakeWorkProduct>;
+pub(super) type Fixture = Fleet;
 
 pub(super) const ONE: &str = "1111111111111111111111111111111111111111";
 

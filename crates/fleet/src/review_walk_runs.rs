@@ -5,7 +5,6 @@
 //! the brief, and written into the kept result by [`walk_read`] from the same value, so a walk can
 //! never name a place it was not asked to write against.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ReviewRequest, ReviewResult, WalkHow, WalkPlace, WalkStep};
 use serde::Deserialize;
@@ -29,16 +28,7 @@ enum WalkOut {
     Api { requests: Vec<ReviewRequest> },
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The place a walk run is written against: required, and held to the rules a saved place is.
     pub(crate) fn walk_place_required(&self, place: Option<&WalkPlace>) -> Result<WalkPlace, Refusal> {
         let Some(place) = place else {

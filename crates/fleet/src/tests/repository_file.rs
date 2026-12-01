@@ -10,7 +10,7 @@ use std::time::Duration;
 use api::{HostedSessions, Refusal, Sessions};
 use base64::Engine as _;
 use ipc::{AttachmentReport, RepositoryFile, SessionFact, SessionId, SessionOrigin, SessionReport};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{Shared, StandIn};
 use crate::daemon::Fleet;
@@ -21,7 +21,7 @@ use crate::session_host::repository_file::{
     REPOSITORY_FILE_UNREADABLE as UNREADABLE,
 };
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const ID: &str = "rf-1111";
 

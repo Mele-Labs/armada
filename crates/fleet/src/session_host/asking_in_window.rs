@@ -8,7 +8,6 @@
 //! **It does not wait.** The row is kept and the call answers; the open question is read back off
 //! the thread as a waiting item (`waiting.rs`), and `answer_waiting` settles it.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AskInWindow, SessionRecord, SessionRow, WaitingOption, WindowPlace};
 
@@ -45,16 +44,7 @@ pub(crate) fn origin_of(url: &str) -> Option<String> {
     Some(format!("{scheme}://{host}"))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) async fn window_asked(
         &self,
         caller: Option<api::Caller>,

@@ -14,7 +14,7 @@ use ipc::{
     Landed, PackageText, PieceToCommit, PieceKind, PieceToShare, SaveRepositoryFlightControls, SharePieces,
     TileList, WorkflowId,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::red_claim::Reaching;
@@ -27,7 +27,7 @@ mod manifest;
 mod pieces;
 mod requests;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 const REMOTE: &str = "acme/widgets";
 

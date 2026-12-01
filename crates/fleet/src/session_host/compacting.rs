@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use core_model::Timestamp;
 use ipc::SessionTurn;
@@ -54,16 +53,7 @@ pub(crate) fn compacts(on: bool, job: Waiting, floor: Floor) -> bool {
     on && job.on_the_owner && job.quiet >= floor.after && job.context >= floor.from && !job.compacted
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every hosted Job with no turn running that [`compacts`], sent [`COMPACT`] and kept. **Awaited
     /// in the sweep, never spawned**, so the next sweep reads the compaction this one kept. **Boxed**,
     /// because the send can start a process, which starts the sweep that calls this.

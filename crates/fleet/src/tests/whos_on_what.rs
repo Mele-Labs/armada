@@ -22,16 +22,16 @@ fn listed(number: u64, author: &str, head: &str) -> ListedPull {
 
 /// The forge answers the four lists, the requested one with `rows`; `nick` is signed in.
 fn forge_lists(rig: &Rig, rows: Vec<ListedPull>) {
-    rig.fleet.vcs().main_ci.login_is(Some("nick"));
+    rig.fleet.fake_vcs().main_ci.login_is(Some("nick"));
     for list in [ReviewList::Team, ReviewList::Assigned, ReviewList::Mine] {
-        rig.fleet.vcs().now_review_list(list, Vec::new());
+        rig.fleet.fake_vcs().now_review_list(list, Vec::new());
     }
-    rig.fleet.vcs().now_review_list(ReviewList::Requested, rows);
+    rig.fleet.fake_vcs().now_review_list(ReviewList::Requested, rows);
 }
 
 fn forge_files(rig: &Rig, paths: &[&str]) {
     let files = paths.iter().map(|path| PatchedFile { path: path.to_string(), patch: None, blob: None }).collect();
-    rig.fleet.vcs().now_pull_request_patches(Some(files));
+    rig.fleet.fake_vcs().now_pull_request_patches(Some(files));
 }
 
 /// The lists as the forge says them now, and the files of the heads new to Fleet kept, as a refresh does.
@@ -42,7 +42,7 @@ async fn refreshed(rig: &Rig) -> ipc::PullReviewLists {
 }
 
 fn files_read(rig: &Rig) -> usize {
-    rig.fleet.vcs().delivered().iter().filter(|one| matches!(one, Delivered::ReadPullRequestPatches { .. })).count()
+    rig.fleet.fake_vcs().delivered().iter().filter(|one| matches!(one, Delivered::ReadPullRequestPatches { .. })).count()
 }
 
 async fn kept(rig: &Rig) -> Vec<KeptOpenPull> {
@@ -145,7 +145,7 @@ async fn a_pull_request_no_list_names_any_more_is_dropped_but_not_while_a_list_i
 
     // One list did not answer, so what it would have named is not known to be closed.
     forge_lists(&rig, vec![listed(8, "sam", "bbbb")]);
-    rig.fleet.vcs().review_list_silent(ReviewList::Team);
+    rig.fleet.fake_vcs().review_list_silent(ReviewList::Team);
     refreshed(&rig).await;
     assert_eq!(kept(&rig).await.iter().map(|one| one.number).collect::<Vec<_>>(), [7, 8], "a silent list drops nothing");
 

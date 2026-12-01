@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Model, Vcs, WorkProduct};
+use adapter_traits::{Ask, Model};
 use config::settings as keys;
 use ipc::{SessionRow, SessionVoice};
 use store::{message_kind, sorted_by, KeptMessage};
@@ -23,16 +23,7 @@ use crate::judging::watched;
 /// How many waiting messages one pass of the loop takes.
 const AT_ONCE: u32 = 3;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A message of his was delivered to `session`: queued to be sorted. **One quick write and nothing awaited on the model.**
     pub(crate) async fn message_arrived(&self, session: &str, row_id: &str, words: &str) {
         let at = self.now().as_str().to_string();

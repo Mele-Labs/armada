@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::item_kept;
 use ipc::operator_page::OperatorFeedKind;
@@ -51,16 +50,7 @@ fn options_of(options: &[CardOption]) -> Vec<WaitingOption> {
     options.iter().map(|one| WaitingOption { label: one.label.trim().to_string(), description: Some(one.cost.trim().to_string()), picture: None }).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn card_refused(&self, why: &str) -> Refusal {
         self.hosted_refusal(CARD_REFUSED, why)
     }

@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::disk::{drop_first, inventory, mark_landed};
 use ipc::{Instant, WaitingItem, WaitingOption, WaitingSource};
 use store::KeptTurn;
@@ -45,16 +44,7 @@ fn said(free: u64, hold: u64, root: &Path, next: &[PathBuf]) -> String {
     text
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What a look left of one root's disk, against the hold floor in force: under it, the item is
     /// offered, and over it, the item has left. **Nothing while the Operator is off**, as a red main.
     pub(crate) async fn disk_card_for(self: &Arc<Self>, seen: &Seen) {

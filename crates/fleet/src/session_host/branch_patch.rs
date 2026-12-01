@@ -2,7 +2,7 @@
 //! Changes tab before any pull request exists. The same patch the judge reads of a Job
 //! (`judge_content::judge_diff`): commits, uncommitted and untracked writes alike.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct, Worktree};
+use adapter_traits::Worktree;
 use api::Refusal;
 use ipc::{ManifestId, SessionBranchPatch, SessionId, WireError};
 
@@ -19,16 +19,7 @@ const BRANCH_PATCH_LINES: usize = 20_000;
 /// The most bytes of it.
 const BRANCH_PATCH_BYTES: usize = 2 * 1024 * 1024;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) async fn branch_patch_served(&self, id: SessionId) -> Result<SessionBranchPatch, Refusal> {
         let (session, hosting) = self.session_and_hosting(id.as_str()).await?;
         let raised = |code: &'static str, said: String| WireError::raised(code, said, self.run_id());

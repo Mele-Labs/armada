@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Instant, MarginAnchor, MarginMessage, MarginRoundKind, MarginState, MarginSuggestion, MarginThread, MarginVoice, SendSessionMessage,
@@ -186,16 +185,7 @@ pub(super) struct Round {
     pub notes: Vec<KeptMarginNote>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's rounds of margin talk, as its thread draws them. None where the store will not read.
     pub(crate) async fn margin_cards_of(&self, id: &str) -> Vec<ThreadMargin> {
         let mut store = self.store().lock().await;

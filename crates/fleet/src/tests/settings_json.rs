@@ -13,7 +13,7 @@ use std::sync::Arc;
 use api::Settings;
 use config::settings::Supplied;
 use ipc::{SaveSettings, SettingValue, SettingsList};
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct, Sketch};
+use testkit::{FakeHarness, FakeJudge, FakeWorkProduct, Sketch};
 
 use crate::daemon::{Fittings, Fleet};
 use crate::settings::migrated;
@@ -49,7 +49,7 @@ pub(crate) fn settings_file_in(home: &TempDir) -> std::path::PathBuf {
 }
 
 /// Fittings whose Drones keep working, shipping the bound settings.json ships.
-fn fitted(home: &TempDir) -> Fittings<FakeHarness, FakeVcs, FakeWorkProduct> {
+fn fitted(home: &TempDir) -> Fittings {
     let mut fittings = fitted_with(
         home,
         FakeWorkProduct::changed(&["src/parse.rs"]),

@@ -5,7 +5,6 @@
 //! named in the answer rather than left out, because four green rows read as a
 //! healthy machine.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FleetHealth, ActionAuthority, Probe, Unprobed};
 
@@ -62,16 +61,7 @@ fn action_authority(authority: Authority) -> ActionAuthority {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_health` — every probe Fleet can answer, and every one it cannot.
     ///
     /// **It never refuses.** A probe that could not read is a `fail` row

@@ -12,7 +12,7 @@
 //! pushed, no tool — is what every crate above this one asserts against a fake.
 
 use adapter_traits::{
-    Base, BaseOnTheRemote, BroughtUpToDate, Delivery, Pushed, Standing, Vcs, Worktree,
+    Base, BaseOnTheRemote, BroughtUpToDate, Delivery, Pushed, Standing, Worktree,
 };
 use adapter_traits::{NotDelivered, WorktreeSpec};
 

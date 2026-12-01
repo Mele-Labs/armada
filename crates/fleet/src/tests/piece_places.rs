@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use config::Reach;
 use core_model::{LifecycleId, ManifestId, PieceSource};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::repositories::{Located, Served};
@@ -15,7 +15,7 @@ use crate::tests::daemon::a_fleet;
 use crate::tests::projects_kept::planted;
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 fn write(path: PathBuf, text: &str) {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");

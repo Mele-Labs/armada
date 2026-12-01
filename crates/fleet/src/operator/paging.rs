@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::{
     item_read, OperatorComingUp, OperatorDigest, OperatorHandled, OperatorHold, OperatorLanded, OperatorLogFile, OperatorMain, OperatorPage, OperatorRunning, OperatorSlots, OperatorTurnItem, OperatorTurnKind,
@@ -35,16 +34,7 @@ fn urgency_of(row: &KeptTurn) -> OperatorUrgency {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `operator_page`: read now. **Off, Your turn is empty**: nothing is queued while the Operator is off.
     pub(crate) async fn operator_page_wire(self: &Arc<Self>) -> Result<OperatorPage, Refusal> {
         let on = self.operator_on();

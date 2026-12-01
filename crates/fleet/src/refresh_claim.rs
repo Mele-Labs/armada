@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{BuildSource, RefreshClaim, RefreshClaimSent, WireError};
 
@@ -148,16 +147,7 @@ fn follow(switch: Arc<dyn PhoneSwitch>, building: Building, support: PathBuf, ot
     }));
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Refresh was accepted here: claim it, and tell `tell`, else every Mac linked to this one. **Nothing is
     /// claimed where no other Mac is linked**, since there is no one to show it to.
     pub(crate) async fn refresh_pressed(&self, tell: Option<&str>) {

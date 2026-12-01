@@ -1,7 +1,6 @@
 //! Where the rail meets the store: what a row needs is read back under the lock the caller already
 //! holds. `docs/concepts/session.md`, *The rail*. The rules are `rail`'s.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{StepGate, Ulid, WorkflowId};
 use ipc::{AskedQuestion, DraftHow, Instant, QuestionAnswer, SessionRow, SessionVoice, WaitingSource};
 use store::{Holder, KeptSession, Store, WriteError, CHECKS_GREEN};
@@ -245,16 +244,7 @@ fn idea_picked(rows: &[SessionRow]) -> bool {
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The steps of the workflow `workflow` names in the repository `manifest`, as the rail reads them.
     /// Absent where the repository is not served or no longer holds it.
     pub(crate) fn rail_steps(&self, manifest: &str, workflow: &str) -> Option<Vec<RailStep>> {
@@ -349,16 +339,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// How long a step stays plain after the person last wrote on it: `timeouts.stepQuietMinutes`, in seconds.
     pub(crate) fn step_quiet_secs(&self) -> i64 {
         60 * self.machine_settings().now().get(config::settings::STEP_QUIET_MINUTES)

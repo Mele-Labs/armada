@@ -22,7 +22,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Claimed, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Claimed, Holder, HolderKind};
 use api::HostedSessions;
 use config::settings as keys;
 use ipc::{CloseSession, ManifestId, SessionId, SessionVoice, StartSession};
@@ -194,16 +194,7 @@ pub(crate) fn test_waits_kept(job: &JobRead, held: &mut JobHeld, since: &str) ->
     ended
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The failing tests of a pull request the merge queue threw out, each judged for its owners:
     /// the words that go under the drop notice. Empty where the run named no test.
     pub(crate) async fn ejection_judged(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], tests: &[String], log: &str) -> String {
@@ -283,7 +274,7 @@ where
             return false;
         }
         let named = number.to_string();
-        let Some(diff) = self.forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_diff(root, &named)).await else {
+        let Some(diff) = self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &named)).await else {
             return false;
         };
         if diff.files.is_empty() {

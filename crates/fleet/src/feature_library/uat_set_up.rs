@@ -10,7 +10,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, EnvironmentShell, RequestSecrets, RequestSender, Vcs, WorkProduct};
+use adapter_traits::{EnvironmentShell, RequestSecrets, RequestSender};
 use api::Refusal;
 use ipc::{
     Instant, LogSource, RequestBy, RequestEnvironment, RequestSent, RequestToSend, SendRequest, SessionId, SetUpCheck, SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding,
@@ -218,16 +218,7 @@ fn account_check(name: &str, standing: SignInStanding) -> SetUpCheck {
     SetUpCheck { part: SetUpPart::Account, name: name.to_string(), outcome, said, sign_in: Some(standing) }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `set_up_uat_round`: from Bridge, or from a session Job of the round. Kept on the round; the newest is the round's.
     pub(super) async fn uat_round_set_up(&self, caller: Option<api::Caller>, set: SetUpUatRound) -> Result<UatSetUp, Refusal> {
         let (job, round, live) = {

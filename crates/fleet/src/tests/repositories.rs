@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use axum::http::StatusCode;
 use ipc::{ManifestSummary, RepositoryList, RepositoryScan, RunId, WireError};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::repositories::{
@@ -20,7 +20,7 @@ use crate::tests::daemon::one;
 use crate::tests::http::call;
 use crate::tests::tmp::TempDir;
 
-pub(crate) type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+pub(crate) type Fixture = Fleet;
 
 /// The id the second repository's `armada.yml` declares.
 const SECOND: &str = "01SECONDMANIFEST";

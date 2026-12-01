@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AnswerDocument, AnswerItems, AnswerWaiting, ApprovePlan, DismissItems, DocumentHow, ItemAnswer, ItemHow, ItemNote,
@@ -79,16 +78,7 @@ fn refused_as(code: &str, message: String) -> ItemSettled {
     ItemSettled::Refused { code: code.to_string(), message }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_items`: each item in order, on its own. `refused` holds what the route refused already.
     pub(crate) async fn approvals_answered(self: Arc<Self>, said: AnswerItems, refused: Vec<Option<ItemSettled>>) -> ItemsSettled {
         let mut outcomes = Vec::with_capacity(said.items.len());

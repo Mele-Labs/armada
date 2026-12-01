@@ -7,7 +7,6 @@
 //! **The same ask rows, with no Job.** `session_id` and `said_in` are empty, the words are kept as a message of that empty
 //! Job under the key `note:<id>` or the ask's own id, and the ask opens in the backlog since nothing builds it yet.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::annotations::NoteRead;
 use ipc::{Ask, AskKind, FileAsk, MessageKind};
@@ -20,16 +19,7 @@ use crate::daemon::Fleet;
 const WORDS_BLANK: &str = "fleet.ask_words_blank";
 use crate::feature_library::PROJECT_UNKNOWN as PROJECT;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `file_ask`. **Nothing is kept on a refusal**, and a note already filed answers the ask it made.
     pub(crate) async fn ask_filed(&self, caller: Option<api::Caller>, file: FileAsk) -> Result<Ask, Refusal> {
         self.operator_called(caller)?;

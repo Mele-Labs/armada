@@ -2,23 +2,13 @@
 //! Bridge reads to tell him what changed since he last looked. `docs/concepts/artifact.md`, *Seen and anchored
 //! notes*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ArtifactSeen, MarkArtifactSeen};
 
 use super::page_sealed::ARTIFACT_REVISION_UNKNOWN;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep that he opened `mark.revision`, where it is newer than what is kept. **An older one is answered with
     /// the newest, not refused.** Archived or not: opening changes nothing else. `SessionChanged` is published
     /// where `seen` moved, so a Bridge reads it again, and not otherwise.

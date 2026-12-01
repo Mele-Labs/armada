@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullRequestStanding as Forge, Vcs, WorkProduct};
+use adapter_traits::PullRequestStanding as Forge;
 use api::Refusal;
 use ipc::{
     AskHeld, ConflictRaised, ForgeChecks, HeldAsked, HeldChecks, HeldWithdrawn, Instant, ManifestId, Notice, RaiseConflict, WaitingAct,
@@ -224,16 +224,7 @@ fn held_named(pull: Option<u64>, branch: Option<&str>) -> Result<(Option<u64>, O
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The live Job a call is made from, and the repository it is in: refused where it has ended or has none.
     pub(super) async fn asking_job(&self, caller: Option<api::Caller>, named: Option<&ipc::SessionId>, code: &'static str) -> Result<(String, String, String), Refusal> {
         let session = self.waiting_session(caller, named)?;

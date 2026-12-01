@@ -19,7 +19,6 @@
 //! `walk:` call and, while it is the newest window or one not approved, holds a pending plan back
 //! however long it has been ready (`planning.rs`).
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Sessions;
 use ipc::{SessionFact, SessionId, SessionReport};
 use store::{AttachmentState, Holder, KeptAttachment, Store};
@@ -99,16 +98,7 @@ pub(crate) fn turn_ended(
     windows_set(store, holder, now, false)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The person took a note in the window: the session will change the page, so its windows are
     /// working. Best effort, as a row is.
     pub(crate) async fn window_noted(&self, session: &str) {

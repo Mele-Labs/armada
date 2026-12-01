@@ -13,7 +13,7 @@ use ipc::{
     ApprovePlan, AskingToRun, PlanGroupInput, PlanTaskInput, PlanTaskState, RecordPlan, SessionAccount, SessionId,
     SessionRecord, SessionRow, SessionTurn, SessionVoice,
 };
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::FakeJudge;
 
 use super::session_host::{eventually, rig_fitted, Rig};
 use super::tmp::TempDir;
@@ -328,7 +328,7 @@ const ASK: &str = r#"{"tool_name":"AskUserQuestion","tool_use_id":"toolu_1","inp
 fn judged_by(
     judge: Arc<FakeJudge>,
     file: std::path::PathBuf,
-) -> impl FnOnce(&mut crate::daemon::Fittings<FakeHarness, FakeVcs, FakeWorkProduct>) {
+) -> impl FnOnce(&mut crate::daemon::Fittings) {
     move |fittings| {
         fittings.judge = judge;
         let supplied = super::settings_json::supplied().words(config::settings::MODELS_ACCOUNT, "another-model");

@@ -167,7 +167,7 @@ async fn the_pull_requests_page_carries_the_draft_until_it_is_withdrawn() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     let manifest = holding_41(&rig, &id).await;
-    rig.fleet.vcs().now_pull_request_page(Some(super::pull_request_panel::a_page()));
+    rig.fleet.fake_vcs().now_pull_request_page(Some(super::pull_request_panel::a_page()));
     let record = rig.fleet.propose_draft(None, proposed(&id, None, Some(41))).await.unwrap();
     let row = row_of(&record);
 

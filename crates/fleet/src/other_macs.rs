@@ -9,7 +9,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ActAnswered, ActBegun, ActTurn, OtherMacs, Refusal, Sessions};
 use ipc::{
     BugReport, BugReports, Event, JobAct, JobThread, JobThreadRead, MacAct, MacNamed, OpenOtherMacPage, OtherMacBugReports, OtherMacPageOpened, OtherMacEvent, OtherMacProjects,
@@ -68,16 +67,7 @@ pub(crate) fn in_report_order(reports: &mut [BugReport]) {
     reports.sort_by(|a, b| b.at.as_str().cmp(a.at.as_str()).then_with(|| a.id.cmp(&b.id)));
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Everything of `list` held from his other Macs, read back. **A row a later build cannot read is left
     /// out** rather than failing the list: the next replace from its Mac writes it again.
     pub(crate) async fn from_macs<T: serde::de::DeserializeOwned>(&self, list: FromMac, what: &'static str) -> Result<Vec<(KeptFromMac, T)>, Refusal> {
@@ -251,16 +241,7 @@ where
     }
 }
 
-impl<H, V, W> OtherMacs for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl OtherMacs for Fleet {
     async fn share_sessions(&self) -> Result<SessionList, Refusal> {
         let listed = self.list_sessions(None, None, None).await?;
         let mut sessions = Vec::new();

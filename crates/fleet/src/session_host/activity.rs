@@ -13,7 +13,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{ReportedTask, ReportedTaskStatus, SessionActivity, SessionGate, SessionTodo, SessionTodoState, SubagentActivity, TaskTail};
 
 use crate::build_keeping::build_heard;
@@ -422,16 +421,7 @@ fn simple(word: &str) -> bool {
         && word.chars().all(|c| c.is_ascii_alphanumeric() || "._+-:".contains(c))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A hosted session's tool call, before it runs. **Takes a std lock for a moment and awaits
     /// nothing**: the gate answers the call, and the publish, when there is one, is a task of its own.
     pub(super) fn call_seen(self: &Arc<Self>, gate: &SessionGate) {

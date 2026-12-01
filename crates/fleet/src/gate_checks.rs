@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Priority, TouchedRun, Writing};
 use core_model::{EdgeGrain, FieldValue, Level, ManifestId, Narrowing};
 use ipc::TestsReaching;
@@ -198,16 +197,7 @@ fn open_group(store: &Store, id: &str) -> Option<String> {
     plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none()).map(|group| group.id)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job pushed its branch. Queues a run where a group gated on `checks_green` is open, and does
     /// nothing otherwise.
     pub(crate) fn gate_check_asked(&self, store: &Store, session: &KeptSession, branch: Option<String>) {

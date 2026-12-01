@@ -8,7 +8,6 @@
 use std::io::Write as _;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::clock::LocalReading;
 use crate::daemon::Fleet;
@@ -30,16 +29,7 @@ fn one_line(entry: &str) -> String {
     entry.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(super) fn journal_dir(&self) -> PathBuf {
         PathBuf::from(&self.host().operator_journal_dir)
     }

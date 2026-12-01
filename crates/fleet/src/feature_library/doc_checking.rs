@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{CheckDocs, CheckedDoc, DocCheck, DocDisagreement, DocFlag, DocJobStarted, DocsChecked, FeatureRead, Instant, ManifestId, SendSessionMessage, SessionId, StartSession, WireError};
 use store::{feature_link_kind, KeptDocCheck, KeptFeature, Store, WriteError};
@@ -258,16 +257,7 @@ pub(super) fn brief_of(feature: &KeptFeature, target: &str, kept: &KeptDocCheck)
     brief
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The served repositories of `project`, by Manifest id and root, in served order. `None` for a project Fleet does not hold.
     pub(super) fn served_members(&self, project: &str) -> Option<Vec<(String, PathBuf)>> {
         let held = self.projects_held();

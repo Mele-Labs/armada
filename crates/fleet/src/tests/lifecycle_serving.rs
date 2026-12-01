@@ -10,7 +10,7 @@ use adapter_traits::PullRequestStanding;
 use api::{Lifecycles, Next, Projects};
 use ipc::{AutonomyToSave, Event, InstanceStanding, LifecyclePiece, PieceScope, SaveLifecyclePiece, JobLifecycles, ManifestId, RuleAct, RuleAmong, RuleWhen, SessionId, StateReadFrom};
 use store::{rule_act_standing, AttachmentState, Holder, KeptAttachment, NewRuleAct};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::pull_requesting::{facts, forge_ran, passed};
 use super::session_host::{rig_placing, Rig};
@@ -20,7 +20,7 @@ use crate::tests::daemon::a_fleet;
 use crate::tests::peer::Placing;
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 fn write(path: PathBuf, text: &str) {
     std::fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
@@ -475,9 +475,9 @@ async fn a_pull_requests_moves_are_listed_oldest_first_with_where_it_stood_befor
     forge_ran(&rig.fleet, passed());
     let (manifest_id, root) = (rig.manifest.clone(), rig.root.clone());
 
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
     rig.fleet.pull_ledger_kept_current(&manifest_id, &root).await;
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Merged)));
     rig.fleet.pull_ledger_kept_current(&manifest_id, &root).await;
 
     let held = held_by(&rig, &id).await;
@@ -545,7 +545,7 @@ async fn bridge_is_told_when_a_job_takes_something_on_or_one_of_its_instances_mo
     assert!(lifecycle_events(&mut watching).await.is_empty(), "the same row again changes nothing");
 
     forge_ran(&rig.fleet, passed());
-    rig.fleet.vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
+    rig.fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Draft)));
     rig.fleet.pull_ledger_kept_current(&rig.manifest, &rig.root).await;
     let moved = lifecycle_events(&mut watching).await;
     assert_eq!(moved.len(), 1, "{moved:?}");

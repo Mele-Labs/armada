@@ -11,7 +11,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::annotations::{is_note_id, marked_done, note_read, resent_to, unsent, NoteRead, NotMarked};
 use ipc::{AnnotationMarked, MarkAnnotationDone, SessionNote};
@@ -97,16 +96,7 @@ impl NoteShown {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Find the note under the served root, set its `status` to `done` and its `updatedAt` to now,
     /// and write it back through a rename. Refused unless its `sent.sessionId` is this session.
     pub(crate) async fn annotation_done(

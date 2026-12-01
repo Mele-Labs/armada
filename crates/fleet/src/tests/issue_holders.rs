@@ -8,14 +8,14 @@ use adapter_traits::FromOutside;
 use api::Issues;
 use ipc::{IssueReference, IssueState, ManifestId};
 use store::Holder;
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::session_issues::issue_held;
 use crate::tests::daemon::fittings;
 use crate::tests::tmp::TempDir;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const AT: &str = "2026-10-23T10:00:00.000Z";
 

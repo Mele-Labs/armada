@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskKind, AskState, AskWords, ChangeAsk, Event, Instant, MessageKind, MessageSorting, SessionId, SetMessageKind, SortedBy, StoryChanged, WireError};
 use store::{ask_state, message_kind, KeptAsk, KeptMessage, Store};
@@ -108,16 +107,7 @@ fn sorting_wire(kept: &KeptMessage, ask: Option<&KeptAsk>) -> Option<MessageSort
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(super) fn story_not_found(&self, code: &'static str, what: String) -> Refusal {
         Refusal::NotFound(WireError::raised(code, what, self.run_id()))
     }

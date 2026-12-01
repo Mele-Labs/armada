@@ -11,7 +11,6 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Actor;
 use ipc::{Notice, PlanOverlap, SessionId, SessionRecord, SessionState};
 use store::{FromMac, Store};
@@ -274,16 +273,7 @@ pub(crate) fn plan_overlap(store: &Store, manifest: &str, paths: &[String], now:
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The work his other Macs share near a start titled `subject` in `manifest` on `words`. Nothing while the
     /// Operator is off.
     pub(crate) async fn found_elsewhere(&self, manifest: &str, subject: &str, words: &str) -> FoundElsewhere {

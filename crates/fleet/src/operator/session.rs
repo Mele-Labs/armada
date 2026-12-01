@@ -13,7 +13,6 @@ use std::sync::Arc;
 
 use tokio::task::JoinHandle;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::operator_page::OperatorFeedKind;
 use ipc::{CloseSession, ManifestId, Notice, SendSessionMessage, SessionId, SessionTag, SessionUpload, SessionVoice};
@@ -35,16 +34,7 @@ pub(crate) const NOT_THE_OPERATOR: &str = "fleet.not_the_operator";
 
 /// Start or end the Operator's session the moment its switch moves or a send waits for it, not on the next tick.
 /// Production starts it beside the other keepers, and a test starts it itself.
-pub fn keep_the_operator_up<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_operator_up(fleet: Arc<Fleet>) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             fleet.operator_seat().wake.notified().await;
@@ -53,16 +43,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether `id` is the Operator's own session, as its placed process says.
     pub(crate) fn session_is_the_operator(&self, id: &str) -> bool {
         self.hosts().of(id).state().operator

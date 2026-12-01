@@ -80,7 +80,7 @@ async fn the_page_carries_his_latest_review_and_the_commits_and_replies_since_it
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "Rowan-Ashe");
-    fleet.vcs().now_pull_request_page(Some(a_page_he_reviewed()));
+    fleet.fake_vcs().now_pull_request_page(Some(a_page_he_reviewed()));
 
     let page = fleet.get_pull_request_detail(id, 12).await.expect("read");
     let mine = page.my_review.expect("his review");
@@ -99,7 +99,7 @@ async fn replies_on(page: PullRequestPageFacts) -> Option<u64> {
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "Rowan-Ashe");
-    fleet.vcs().now_pull_request_page(Some(page));
+    fleet.fake_vcs().now_pull_request_page(Some(page));
     let page = fleet.get_pull_request_detail(id, 12).await.expect("read");
     page.since_my_review.and_then(|it| it.replies)
 }
@@ -149,7 +149,7 @@ async fn a_page_for_somebody_fleet_cannot_name_has_no_review_bar() {
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "grace-hopper");
-    fleet.vcs().now_pull_request_page(Some(a_page_he_reviewed()));
+    fleet.fake_vcs().now_pull_request_page(Some(a_page_he_reviewed()));
     let page = fleet.get_pull_request_detail(id, 12).await.expect("read");
     assert_eq!((page.my_review, page.since_my_review), (None, None), "grace-hopper has reviewed nothing");
 }
@@ -161,10 +161,10 @@ async fn after_he_approves_the_page_and_his_row_show_it_while_the_forge_still_an
     let (id, _) = manifest(&fleet);
     signed_in_as(&fleet, "Rowan-Ashe");
     // The forge lags: every read below still says his latest is the comment at OLD.
-    fleet.vcs().now_pull_request_page(Some(a_page_he_reviewed()));
+    fleet.fake_vcs().now_pull_request_page(Some(a_page_he_reviewed()));
     let mut row = pull(12, SLUG);
     row.my_latest = Some(latest(LatestReviewSaid::Commented, OLD, REVIEWED_AT));
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![row]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![row]);
 
     let answered = fleet.write_pull_request(id.clone(), approving()).await.expect("written");
     let mine = answered.my_review.expect("his review");
@@ -186,7 +186,7 @@ async fn after_he_approves_the_page_and_his_row_show_it_while_the_forge_still_an
         "rowan-ashe".into(),
         latest(LatestReviewSaid::ChangesRequested, HEAD, "2026-09-01T00:00:00Z"),
     );
-    fleet.vcs().now_pull_request_page(Some(caught_up));
+    fleet.fake_vcs().now_pull_request_page(Some(caught_up));
     let later = fleet.get_pull_request_detail(id, 12).await.expect("read");
     assert_eq!(later.my_review.map(|it| it.said), Some(MyReviewSaid::ChangesRequested));
 }

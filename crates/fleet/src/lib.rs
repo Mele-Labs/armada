@@ -15,6 +15,10 @@
 //! every confinement property is a value a test reads rather than a process a
 //! test runs.
 
+// Fleet holds its adapters as trait objects, so this crate lays out its long-lived futures
+// itself, and `keep_hearing_pulls`' runs past the default depth of 128.
+#![recursion_limit = "256"]
+
 pub mod adrift;
 /// The commands a person allowed, kept as a list they can read and take back.
 pub mod allowed;
@@ -524,7 +528,7 @@ mod tests;
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
 pub use clock::{Clock, SystemClock};
-pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn};
+pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn, VersionControl};
 pub use project_store::JoinedStore;
 pub use detach::Detached;
 pub use drone::{environment, HostPaths};

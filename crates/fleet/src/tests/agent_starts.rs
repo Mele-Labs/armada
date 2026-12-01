@@ -14,14 +14,14 @@ use ipc::{
     RenameSession, SendSessionMessage, SessionFact, SessionHeld, SessionId, SessionRecord, SessionReport, SessionRow, SessionState,
     SessionVoice, SetWaitingFor, StartAnotherSession, StartSession, WaitingActKind, WaitingInput, WaitingSource,
 };
-use testkit::{FakeHarness, FakeJudge, FakeVcs, FakeWorkProduct};
+use testkit::{FakeJudge, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::peer::Placing;
 use crate::tests::session_host::{eventually, Shared, StandIn};
 use crate::tests::tmp::TempDir;
 
-pub(super) type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+pub(super) type Hosted = Fleet;
 
 const FIRST: &str = "Read crates/reader and say why it drops lines.";
 
@@ -67,7 +67,7 @@ pub(super) fn rigged_fitted(
     peers: Option<Arc<Placing>>,
     judge: Option<Arc<FakeJudge>>,
     workflow: Option<config::ResolvedWorkflow>,
-    fit: impl FnOnce(&mut crate::daemon::Fittings<FakeHarness, FakeVcs, FakeWorkProduct>),
+    fit: impl FnOnce(&mut crate::daemon::Fittings),
 ) -> Rig {
     let home = TempDir::new();
     crate::tests::daemon::agents_ask(&home);
@@ -1063,7 +1063,7 @@ async fn a_hosted_jobs_reasoning_is_a_row_in_its_thread() {
 
 /// A repository holding `bug`, which the `bug` and `investigate` kinds start on, and `chore`, which no kind names, so
 /// a proposer's reading and a kind's pick come out apart.
-fn two_workflows(fittings: &mut crate::daemon::Fittings<FakeHarness, FakeVcs, FakeWorkProduct>) {
+fn two_workflows(fittings: &mut crate::daemon::Fittings) {
     let mut held = crate::tests::daemon::one(crate::tests::daemon::workflow_named("bug"));
     held.extend(crate::tests::daemon::one(crate::tests::daemon::workflow_named("chore")));
     fittings.starting().workflows = held;

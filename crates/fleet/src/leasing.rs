@@ -8,8 +8,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Delivery, SlotChange, SlotHeld, SlotPool, SlotReading, SlotRefused, Vcs,
-    WorkProduct,
+    SlotChange, SlotHeld, SlotPool, SlotReading, SlotRefused,
 };
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SlotAct, SlotPoolChanged, WireError};
@@ -110,16 +109,7 @@ pub(crate) enum Reading {
     Kept { whole: bool },
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository's pool, slot by slot: what Bridge's Cleanup
     /// draws, read the way `armada worktree --status` reads it.
     pub(crate) async fn pool_slots(&self, how: Reading) -> Vec<PoolSlot> {

@@ -15,7 +15,6 @@
 //! put every code far from the failure it names.
 //!
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{RunId, WireError, WireValue};
 use store::WriteError;
@@ -72,16 +71,7 @@ pub(crate) const MERGE_NO_TOOL: &str = "fleet.merge_no_tool";
 /// fix the wrong thing.
 pub(crate) const MERGE_REFUSED: &str = "fleet.merge_refused";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Which of the refusals a failure is, decided from its type.
     ///
     /// **`run_id` names this process**, not Fleet's-by-assumption: it is minted

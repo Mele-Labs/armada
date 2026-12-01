@@ -4,7 +4,6 @@
 //! **An artifact goes to the ask he last spoke on before it was first kept.** Fleet records no message an artifact answers,
 //! so the time is the one fact there is; what came before any of his asks stands in `shown_otherwise`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, SessionVoice, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown};
 
@@ -134,16 +133,7 @@ pub(crate) fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: 
     JobStory { session_id: session.clone(), asks, shown_otherwise: otherwise, lead, features: Vec::new() }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_job_story`.
     pub(crate) async fn job_story_read(&self, session: &SessionId) -> Result<JobStory, Refusal> {
         let asks = self.job_asks_listed(session).await?.asks;

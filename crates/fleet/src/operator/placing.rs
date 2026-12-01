@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::Actor;
 
@@ -74,16 +73,7 @@ const LINE_UNORDERED: &str = "fleet.line_unordered";
 const LINE_NOT_WAITING: &str = "fleet.line_not_waiting";
 const LINE_PLACE_UNKNOWN: &str = "fleet.line_place_unknown";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The person moved `id` to `place` in Waiting to start: it moves, and the Log keeps it as a
     /// correction of the Operator's order. **Refused, with nothing moved**, while the Operator is off,
     /// where `id` is not waiting, and where `place` names a Job not waiting in the same line.

@@ -9,7 +9,6 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogState, LogTopic};
 
@@ -122,16 +121,7 @@ where
     Ok(count)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Sort one served repository by its root, asking the retro model. **Quiet**: a failed call
     /// places nothing and the next pass asks again. Never called where a noting waits on it.
     pub(crate) async fn logbook_sorted(&self, root: &str, shared: bool) {

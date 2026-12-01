@@ -10,7 +10,7 @@ use std::time::Duration;
 use api::{HostedSessions as _, Clashing as _, Sessions as _};
 use core_model::Timestamp;
 use ipc::{ManifestId, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow, StartSession, TakeHeld};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::session_host::{Shared, StandIn};
@@ -20,7 +20,7 @@ use crate::clashing::{Opposed, Side, Who, Writes};
 use crate::daemon::Fleet;
 use crate::slots::Concurrency;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 fn twenty_lines() -> String {
     (1..=20).map(|n| format!("line {n}\n")).collect()

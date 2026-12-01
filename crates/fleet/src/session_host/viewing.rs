@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionRecord, ViewSession, WireError};
 
@@ -40,16 +39,7 @@ impl OnScreen {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `view_session`: Fleet's clock kept as the instant he was last in the Job, the count of places
     /// showing it moved, and the row published. Any Job Fleet knows; 404 for one it does not.
     pub(crate) async fn session_viewed(&self, asked: ViewSession) -> Result<SessionRecord, Refusal> {

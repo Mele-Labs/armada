@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
@@ -27,16 +26,7 @@ pub(crate) fn is_scratch(directory: &str) -> bool {
     directory.contains(&format!("/{SCRATCH_DIR}/"))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `job`'s scratch folder, made where it is not there.
     pub(crate) fn scratch_of(&self, job: &str) -> PathBuf {
         let folder = scratch_under(Path::new(&self.host().attachments_dir), job);

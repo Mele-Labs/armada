@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{
     Event, JobThread, JobThreadChanged, JobThreadRead, JobThreadTail, SessionId, SessionRecord, SessionRow,
     SessionState, SessionThread, ThreadHead, ThreadItem, ThreadMargin, ThreadReadyToTry, TimelineEvent, TimelineKind, TimelineSubject,
@@ -264,16 +263,7 @@ fn tail(session: &SessionId, from: Option<String>, items: Vec<ThreadItem>, head:
 
 /// Start following the threads clients read. Production starts it beside the other keepers, and a test
 /// calls [`Fleet::job_thread_changed`] itself.
-pub fn keep_the_threads<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_threads(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<(String, Change)>();
     let held = Arc::clone(&fleet.hosts().threads);
     fleet.events().tap(move |event| {
@@ -307,16 +297,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's thread and the timeline entries that make its change items: what [`folded`] takes.
     pub(crate) async fn thread_read(
         self: &Arc<Self>,
@@ -395,15 +376,6 @@ where
 }
 
 /// `get_session`, which hosted and terminal Jobs both answer.
-async fn ipc_get_session<H, V, W>(fleet: &Arc<Fleet<H, V, W>>, id: &SessionId) -> Result<SessionThread, api::Refusal>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+async fn ipc_get_session(fleet: &Arc<Fleet>, id: &SessionId) -> Result<SessionThread, api::Refusal> {
     api::HostedSessions::get_session(Arc::clone(fleet), id.clone()).await
 }

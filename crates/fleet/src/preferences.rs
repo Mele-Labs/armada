@@ -3,7 +3,6 @@
 //! nothing here is applied to a running Drone but `draft_pull_requests`, which
 //! `crate::tuning` holds.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key, Resolved};
 use ipc::{AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, SavePreference, SaveSettings, SettingValue, TakeIn};
@@ -63,16 +62,7 @@ pub(crate) fn json_change(text: &str) -> Option<SettingValue> {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every preference in force, off the last good read of the file.
     pub(crate) fn preferences_in_force(&self) -> Preferences {
         preferences_of(&self.machine_settings().now())

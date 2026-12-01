@@ -107,7 +107,7 @@ pub(super) async fn asleep(home: &OneMac, work: &OneMac) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn from_one_mac_a_message_an_answer_an_approval_a_merge_and_a_stop_run_on_the_mac_that_holds_the_job() {
     let Pair { home, work, job } = pair_over_a_shared_job(true).await;
-    work.rig.fleet.vcs().now_pull_request(Some(facts(adapter_traits::PullRequestStanding::Open)));
+    work.rig.fleet.fake_vcs().now_pull_request(Some(facts(adapter_traits::PullRequestStanding::Open)));
     forge_ran(&work.rig.fleet, passed());
 
     // A message: Work's thread holds it, Home's holds nothing.
@@ -153,8 +153,8 @@ async fn from_one_mac_a_message_an_answer_an_approval_a_merge_and_a_stop_run_on_
     let path = format!("/pull_requests/{}/12/merge", work.rig.manifest.as_str());
     let (status, body) = post(&home, &path, String::new()).await;
     assert_eq!(status, axum::http::StatusCode::OK, "{body}");
-    assert_eq!(work.rig.fleet.vcs().times_asked_to_merge(), 1);
-    assert_eq!(home.rig.fleet.vcs().times_asked_to_merge(), 0, "nothing is merged from the Mac that does not hold the Job");
+    assert_eq!(work.rig.fleet.fake_vcs().times_asked_to_merge(), 1);
+    assert_eq!(home.rig.fleet.fake_vcs().times_asked_to_merge(), 0, "nothing is merged from the Mac that does not hold the Job");
 
     // A stop.
     let (status, body) = post(&home, "/sessions/stop", encoded(&StopSession { session_id: job.clone() })).await;

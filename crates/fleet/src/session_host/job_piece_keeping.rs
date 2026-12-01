@@ -9,7 +9,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     CopyPieceKind, JobPieceProposed, KeepDraft, KeepDrafts, KeepDraftsChanged, KeepJobPiece, LifecyclePiece, LifecyclePieceKind, ManifestId,
@@ -65,16 +64,7 @@ fn word_of(kind: CopyPieceKind) -> &'static str {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `keep_job_piece`: one rule or lifecycle the Job's copy holds and changed, proposed for every Job. **Nothing
     /// is written**: the proposal is a change that is ready, and a draft on the Job asks the owner.
     pub(crate) async fn job_piece_kept(self: &Arc<Self>, keep: KeepJobPiece) -> Result<JobPieceProposed, Refusal> {

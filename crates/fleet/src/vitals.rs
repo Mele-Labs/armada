@@ -9,7 +9,6 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::machine_vitals::{self, Memory, Processes, Starter};
 use api::Refusal;
 use checks_runner::{CompilerPool, LoadWindow, Short, Standing};
@@ -201,16 +200,7 @@ pub(crate) fn within(readings: Vec<VitalsReading>, span: VitalsSpan) -> Vec<Vita
 }
 
 /// Take a reading every `timeouts.resourcePollSeconds`, read again after each, until the runtime ends.
-pub fn keep_reading_vitals<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_reading_vitals(fleet: Arc<Fleet>) -> JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             if let Some(taken) = fleet.vitals_taken().await {
@@ -222,16 +212,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read the machine now. `None` only where the blocking pool is gone, as at a stop.
     pub(crate) async fn vitals_taken(&self) -> Option<Taken> {
         let machine = Arc::clone(self.machine());

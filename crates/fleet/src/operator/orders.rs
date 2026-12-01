@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{Actor, Timestamp};
 use ipc::operator_talk::{OperatorHoldUntil, OperatorOrder, OperatorOrderForm, OperatorOrders};
@@ -81,16 +80,7 @@ pub(super) fn said_of(form: &OperatorOrderForm, live: &[LiveJob]) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The orders the store keeps, read into the seat: at start, and after each change. What does
     /// not read as a form stands for nothing.
     pub(crate) async fn operator_orders_read(&self) -> Vec<KeptOrder> {

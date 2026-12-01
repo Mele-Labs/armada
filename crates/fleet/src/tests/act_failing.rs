@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use api::{Next, Refusal};
 use ipc::{ActFailed, BackgroundAct, Event, ManifestId, SessionId, WireError};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;
@@ -13,7 +13,7 @@ use crate::tests::tmp::TempDir;
 #[tokio::test]
 async fn a_failed_background_act_is_published_with_its_refusal() {
     let home = TempDir::new();
-    let fleet: Fleet<FakeHarness, FakeVcs, FakeWorkProduct> = Fleet::assembled(fittings(&home, FakeWorkProduct::changed(&[])));
+    let fleet: Fleet = Fleet::assembled(fittings(&home, FakeWorkProduct::changed(&[])));
     let mut watching = fleet.events().subscribe();
     let error = WireError::raised("fleet.push_refused", "The push was refused", fleet.run_id());
 

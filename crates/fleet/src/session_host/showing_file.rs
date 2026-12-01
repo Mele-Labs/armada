@@ -6,7 +6,6 @@
 //! nothing, and Bridge could not tell a second show from the first. **`written` is carried on a row
 //! the session wrote**, since replacing the detail would otherwise lose that it did.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions, ShownFile};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionRecord, SessionReport, ShowFile, ShownText, WireError};
 use store::Holder;
@@ -64,16 +63,7 @@ pub(super) fn showed_as_file(one: &store::KeptAttachment, path: &str) -> bool {
         && one.detail.contains_key("shown")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) async fn file_shown(
         &self,
         caller: Option<api::Caller>,

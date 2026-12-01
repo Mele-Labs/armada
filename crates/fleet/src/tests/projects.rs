@@ -10,14 +10,14 @@ use ipc::{
     EditProject, Event, IssueState, LinkProjectIssue, LinkTaskPull, ManifestId, MoveProjectRow, NewProject, NewProjectIssue, NewProjectTask,
     ProjectRow, ProjectTask, ProjectTaskState, TickProjectTask,
 };
-use testkit::{FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::repositories::{Located, SetUp};
 use crate::tests::daemon::fittings;
 use crate::tests::tmp::TempDir;
 
-pub(super) type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+pub(super) type Hosted = Fleet;
 
 pub(super) fn manifest(fleet: &Hosted) -> ManifestId {
     let served = fleet.repositories().first().expect("a served repository");

@@ -10,7 +10,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{GateAnswer, OperatorActs, SessionGate};
 
 use super::reaching::{said_needed, switch_off};
@@ -107,16 +106,7 @@ fn paths_of(gate: &SessionGate) -> Vec<String> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The deny for a call of the Operator `session` of `project` that its settings refuse, or none.
     pub(crate) async fn operator_gated(self: &Arc<Self>, gate: &SessionGate, session: &str, project: &str) -> Option<GateAnswer> {
         if gate.tool_name == "Bash" {

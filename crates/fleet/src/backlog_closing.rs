@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{IssueReference, Notice};
 use store::{AttachmentState, Holder, HolderKind, Store};
 
@@ -31,16 +30,7 @@ pub(crate) fn beads_issues_held(store: &Store, manifest: &str) -> Vec<HeldIssue>
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The issues live Jobs in `manifest` claimed through Fleet, and who as.
     pub(crate) async fn claims_held(&self, manifest: &str) -> Vec<ClaimHeld> {
         let store = self.store().lock().await;

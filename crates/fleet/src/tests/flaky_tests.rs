@@ -34,8 +34,7 @@ async fn mac(name: &str, shared: &FakeStore, changed: &[&str]) -> Mac {
     let ticking = Arc::clone(&clock);
     let files: Vec<String> = changed.iter().map(|file| file.to_string()).collect();
     let rig = rig_fitted(move |fittings| {
-        let vcs = std::mem::replace(&mut fittings.vcs, FakeVcs::new());
-        fittings.vcs = vcs.delivering(Delivering { pull_request_diff: Some(PullRequestDiff { files, patch: String::new() }), ..Delivering::default() });
+        fittings.vcs = std::sync::Arc::new(FakeVcs::new().delivering(Delivering { pull_request_diff: Some(PullRequestDiff { files, patch: String::new() }), ..Delivering::default() }));
         fittings.reaching = Arc::new(Planted::with_store(view));
         fittings.clock = ticking;
     });
@@ -167,7 +166,7 @@ async fn a_pull_request_thrown_out_for_a_test_another_mac_fixes_waits_naming_it_
     let [wait] = waits.as_slice() else { panic!("one wait: {waits:?}") };
     assert_eq!((wait.item.as_str(), wait.machine.as_deref()), (TEST, Some("home")));
     assert_eq!((wait.title.as_deref(), wait.ends), (Some("Fix the flaky test a_queue_race_settles"), ClaimWaitEnds::FixMerges));
-    assert_eq!(work.rig.fleet.vcs().times_asked_for_auto_merge(), 0, "nothing queues it while it waits");
+    assert_eq!(work.rig.fleet.fake_vcs().times_asked_for_auto_merge(), 0, "nothing queues it while it waits");
 
     home.clock.on(60);
     home.pull(&SessionId::carried(fixer.as_str()), 40, AttachmentState::Spent).await;
@@ -178,7 +177,7 @@ async fn a_pull_request_thrown_out_for_a_test_another_mac_fixes_waits_naming_it_
     home.pass(1).await;
     assert_eq!(holder_of(&shared, ClaimKind::Test, TEST), None, "the fix merged and main is green");
 
-    work.rig.fleet.vcs().now_pull_request(Some(adapter_traits::PullRequestFacts {
+    work.rig.fleet.fake_vcs().now_pull_request(Some(adapter_traits::PullRequestFacts {
         merge_state: adapter_traits::MergeState::Unknown,
         standing: adapter_traits::PullRequestStanding::Open,
         branch: "armada/12".into(),
@@ -189,12 +188,12 @@ async fn a_pull_request_thrown_out_for_a_test_another_mac_fixes_waits_naming_it_
         body: None,
         closes: Vec::new(),
     }));
-    work.rig.fleet.vcs().now_under_review(adapter_traits::UnderReview {
+    work.rig.fleet.fake_vcs().now_under_review(adapter_traits::UnderReview {
         checks: adapter_traits::WhatTheForgeRan::AllPassed { checks: 1 },
         ..adapter_traits::UnderReview::unreadable()
     });
     work.pass(300).await;
-    assert_eq!(work.rig.fleet.vcs().times_asked_for_auto_merge(), 1, "queued again");
+    assert_eq!(work.rig.fleet.fake_vcs().times_asked_for_auto_merge(), 1, "queued again");
     let told = work.told(&second).await;
     assert_eq!(told.last().map(String::as_str), Some(format!("The fix for {TEST} merged. Fleet queued #12 again.").as_str()), "{told:?}");
     let record = work.rig.fleet.list_sessions(None, Some(second.as_str().into()), None).await.expect("listed").sessions.remove(0);

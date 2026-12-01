@@ -18,7 +18,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{HeldInstances, InstanceRef, Lifecycle, Standing};
 use ipc::WireError;
@@ -113,16 +112,7 @@ pub fn clear_text(last: Option<&Flying>, waiting: &[String]) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What `session` holds that no end state has taken, read against the lifecycles it was read
     /// with. **Nothing for a Job that holds nothing**, and for an instance ending the Job ended. **A
     /// Job it started that waits on this Job's own end is listed and holds nothing**, whatever its

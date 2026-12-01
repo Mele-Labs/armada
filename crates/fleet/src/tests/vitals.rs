@@ -45,7 +45,7 @@ fn taken(at_ms: i64, at: Instant, processes: Processes) -> Taken {
     }
 }
 
-fn fleet(home: &TempDir) -> Fleet<testkit::FakeHarness, testkit::FakeVcs, FakeWorkProduct> {
+fn fleet(home: &TempDir) -> Fleet {
     Fleet::assembled(crate::tests::daemon::fittings(home, FakeWorkProduct::changed(&[])))
 }
 

@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ArtifactFor, AttachmentReport, CheckedPart, PartContent, PartState, PrototypePart, SceneFixture, SessionFact, SessionId, SessionRecord, SessionReport, ShowPrototype,
@@ -116,16 +115,7 @@ pub(crate) fn prototype_read(scratch: &Path, scene: &str, scene_state: Option<St
     Ok(PrototypePart { scene: scene.to_string(), markup, fixtures, scene_state, trouble: None })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `show_prototype`: the scene read now, put as a part that asks, under the scene's file name.
     pub(crate) async fn prototype_shown(self: Arc<Self>, caller: Option<api::Caller>, show: ShowPrototype) -> Result<SessionRecord, Refusal> {
         let checked = show.checked().map_err(|why| self.hosted_refusal(PART_REFUSED, &why))?;

@@ -4,23 +4,13 @@
 //! **A save changes the layout and nothing else of the project's values**, and is written as `edit_project` writes them,
 //! so the file is checked and published as any edit of the values is, and a copy of another Mac's project sends it there.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use ipc::{EditProject, LookSet, ProjectAct, ProjectBoard, SaveProjectBoard};
 
 use crate::daemon::Fleet;
 use crate::values::board_wire;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_project_board`: the layout the project's file keeps, **none where it keeps none**.
     pub(crate) async fn project_board_read(&self, project: String) -> Result<ProjectBoard, Refusal> {
         let held = self.project_held(&project).await?;

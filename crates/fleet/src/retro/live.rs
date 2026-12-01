@@ -9,7 +9,7 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Ask, CallProgress, Delivery, Vcs, WorkProduct};
+use adapter_traits::{Ask, CallProgress};
 use ipc::{Instant, PartialRetroItem, RetroStage, SessionRow};
 use tokio::time::Instant as Clock;
 
@@ -156,16 +156,7 @@ impl Live {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Put the row on a hosted Session's thread, at `stage`. **Called once a writing is
     /// accepted**, so a refused press adds none.
     pub(super) async fn retro_opened(&self, session: &str, stage: RetroStage) -> Live {

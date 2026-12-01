@@ -1,7 +1,6 @@
 //! Who owns a pull request: the Sessions the pool says work it.
 //! `docs/concepts/fleet.md`, *Telling the owner of a pull request*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 use crate::pull_requesting::PR;
@@ -21,16 +20,7 @@ impl Owner {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The pull requests someone holds that `listed` leaves out: a standing `pr` row of a Session.
     /// **What a forge's capped list cannot be trusted to show**, read by number so their owners
     /// are still told.

@@ -1,7 +1,6 @@
 //! The follow-ups an agent keeps for itself with `defer_later`, kept across its replies until they
 //! are settled.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{DeferLater, IssueReference, LaterDeferred, LaterHow, LaterSettled, SettleLater, WireError};
 
@@ -21,16 +20,7 @@ fn open_text(open: &[store::KeptLater]) -> String {
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep `sentences` the way `defer_later` does, said when a reply ended at `said_at`. Whether any was new.
     #[cfg(test)]
     pub(crate) async fn later_kept(&self, id: &str, sentences: &[String], said_at: &str) -> bool {

@@ -5,7 +5,6 @@
 use std::collections::BTreeSet;
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{DraftModules, LibraryStart, ModulesDrafted, StartModule, WireError};
 use store::{feature_state, KeptArea, KeptFeature, Store, WriteError};
@@ -138,16 +137,7 @@ pub(super) fn docs_text(roots: &[PathBuf], given: &[String]) -> Vec<(String, Str
     read
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The served repositories of `project`, refused where Fleet holds no such project or serves none of them.
     fn start_repositories(&self, project: &str) -> Result<Vec<(String, PathBuf)>, Refusal> {
         let Some(repositories) = self.served_members(project) else {

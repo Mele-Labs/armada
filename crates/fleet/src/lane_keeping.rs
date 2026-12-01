@@ -4,7 +4,6 @@
 
 use std::collections::HashMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{Ulid, WorkflowId};
 use ipc::{JobLifecycles, SessionRecord, SessionTurn};
 use store::{Holder, KeptAttachment, KeptSession, Store};
@@ -31,16 +30,7 @@ fn issue_titles(attachments: &[KeptAttachment], into: &mut HashMap<String, Strin
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What the lanes of `session` need from the store. **Nothing for a Job that has ended, and for one that
     /// holds nothing and follows no workflow**, whose lanes are absent. `attachments` are the Job's own.
     pub(crate) fn lanes_read(&self, store: &Store, session: &KeptSession, attachments: &[KeptAttachment], follows: bool) -> Option<LaneReads> {

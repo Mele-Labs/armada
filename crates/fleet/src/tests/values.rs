@@ -12,7 +12,7 @@ use ipc::{
     EditProject, LookSet, ManifestId, NewProject, ProjectMember, SaveKitValues, SavePreference, SessionRecord,
     StartSession, ValueLayer, ValuesSet,
 };
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;
@@ -22,7 +22,7 @@ use super::session_host::{Shared, StandIn};
 use super::tmp::TempDir;
 use crate::daemon::Fleet;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 struct Rig {
     fleet: Arc<Hosted>,

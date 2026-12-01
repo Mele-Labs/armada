@@ -6,7 +6,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{PartContent, PartState, SKETCH_IN_PLAN, SKETCH_SETTLED, SKETCH_SETTLED_AT, SKETCH_WORDS};
 use store::{KeptFeatureDecision, Store};
 
@@ -87,16 +86,7 @@ pub(crate) fn artifact_decisions(job: &str, target: &str, detail: &BTreeMap<Stri
     found
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep one answer of his. **A failure to keep it is not a failure to answer**, so nothing is returned.
     pub(crate) fn owner_decision_kept(&self, store: &mut Store, decided: Decided<'_>) {
         if let Some(kept) = decided.kept() {

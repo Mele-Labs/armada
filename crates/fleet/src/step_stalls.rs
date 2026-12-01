@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Timestamp;
 use store::Store;
 
@@ -143,16 +142,7 @@ pub(crate) fn nudge_told(workflow: &str, step: &RailStep, stood: u64, usual: u64
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read every live Job for a step gone past its usual time. **Publish a row whose amber moved, and tell a Job
     /// once for each visit to the step**, at a quiet moment: nothing waits on the person and its turn is over.
     pub(crate) async fn steps_stalled_told(self: &Arc<Self>) {

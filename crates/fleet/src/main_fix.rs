@@ -6,7 +6,7 @@
 //! claim is made in the central store first (`crate::red_claim`), so a Fleet on another machine
 //! refuses a second fix.
 
-use adapter_traits::{AgentHarness, Delivery, Holder, Vcs, WorkProduct};
+use adapter_traits::Holder;
 use store::{MainCi, MainFix, TakenBy, TakenHow};
 
 use crate::adrift::Adrift;
@@ -96,16 +96,7 @@ pub(crate) fn brief_of(main: &MainCi) -> String {
     lines.join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
 
     /// The reading, if main is red there and Fleet serves the repository.
     pub(crate) async fn red_of(&self, root: &str) -> Result<(Served, MainCi), Adrift> {
@@ -145,14 +136,14 @@ where
         let (commit, name) = (main.red_commit().to_string(), job.name.clone());
         let text = async {
             let runs = self
-                .forge_asked(served.root(), move |vcs: &V, root: &str| {
+                .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.ci_runs_on(root, &commit)
                 })
                 .await?;
             let run = runs.into_iter().find(|run| {
                 run.state == adapter_traits::CiState::Failed && run.name.as_written() == name
             })?;
-            self.forge_asked(served.root(), move |vcs: &V, root: &str| {
+            self.forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.ci_log(root, &run)
             })
             .await
@@ -213,7 +204,7 @@ where
         self.cleared_elsewhere(main).await;
         let commit = main.decided().to_string();
         let merged = self
-            .forge_asked(&main.repository, move |vcs: &V, root: &str| {
+            .forge_asked(&main.repository, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.merged_by(root, &commit)
             })
             .await;

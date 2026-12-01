@@ -9,7 +9,6 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::agent_mod::{self, Asked, Installed, Step};
 use adapters::session_folders::{self, FolderGit};
 use adapters::session_runs::{self, Reading, RunKind};
@@ -60,16 +59,7 @@ fn step(of: Step) -> ModInstallStep {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn sessions_dir(&self) -> PathBuf {
         Path::new(&self.host().home).join(session_folders::PROJECTS)
     }

@@ -10,7 +10,7 @@ use std::time::Duration;
 use adapter_traits::Backlog;
 use api::{HostedSessions, Projects, Sessions};
 use ipc::{ClaimIssue, IssueState, ManifestId, NewProject, ProjectMember, ProjectRow, SaveKitValues, SessionRecord, StartSession, TaskIssue, ValueLayer, ValuesSet};
-use testkit::{FakeBeads, FakeBeadsRemote, FakeHarness, FakeTracker, FakeTrackers, FakeVcs, FakeWorkProduct};
+use testkit::{FakeBeads, FakeBeadsRemote, FakeTracker, FakeTrackers, FakeWorkProduct};
 
 use super::daemon::fittings;
 use super::main_ci::MANIFEST;
@@ -19,7 +19,7 @@ use super::session_host::{Shared, StandIn};
 use super::tmp::TempDir;
 use crate::daemon::Fleet;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 /// The repository's own tracker, and the one a project names.
 const REPOSITORY_BOARD: &str = "repoboard";

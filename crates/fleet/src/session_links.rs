@@ -7,7 +7,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use crate::daemon::Fleet;
@@ -31,16 +30,7 @@ impl LinkedBy {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The web links in `text`, held by `session` as written by `by`.
     ///
     /// **Held, never raised**, as `issues_named` is: the words are already said, and a row that

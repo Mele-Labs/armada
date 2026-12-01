@@ -281,7 +281,7 @@ async fn a_commit_is_read_as_its_diff_from_the_checkout_and_one_the_checkout_lac
     let held = Arc::clone(&judge);
     let rig = rig_fitted(|fittings| {
         fittings.judge = held;
-        fittings.work = testkit::FakeWorkProduct::changed(&[]).holding_commit("a1b2c3d", patch);
+        fittings.work = std::sync::Arc::new(testkit::FakeWorkProduct::changed(&[]).holding_commit("a1b2c3d", patch));
     });
     let id = a_job_with_a_plan(&rig).await;
 
@@ -607,7 +607,7 @@ async fn an_offered_branch_is_read_as_its_diff_against_main_and_one_never_offere
     let held = Arc::clone(&judge);
     let rig = rig_fitted(|fittings| {
         fittings.judge = held;
-        fittings.work = testkit::FakeWorkProduct::changed(&[]).showing(patch);
+        fittings.work = std::sync::Arc::new(testkit::FakeWorkProduct::changed(&[]).showing(patch));
         fittings.starting().manifest =
             config::Manifest::parse(std::path::Path::new("armada.yml"), "version: 1\nid: 01FIXTUREMANIFEST\nbase: main\n").expect("parses");
     });

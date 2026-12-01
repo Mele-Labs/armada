@@ -8,7 +8,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiConfiguration, Delivery, SpawnConfigRefused, Trackers, Vcs, WorkProduct,
+    CiConfiguration, SpawnConfigRefused, Trackers,
 };
 use core_model::{Timestamp, Ulid};
 use tokio::sync::Mutex;
@@ -22,16 +22,7 @@ use crate::mint::Mint;
 use crate::review_runs::Reviewing;
 use crate::session_proposer::Proposing;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What happened, for the timeline. Public so the composition root hands it to the loops that
     /// see things Fleet does not publish.
     pub fn timeline(&self) -> &crate::timeline::Timeline {
@@ -53,14 +44,20 @@ where
     pub(crate) fn store(&self) -> &crate::store_lock::StoreLock {
         &self.store
     }
-    pub(crate) fn harness(&self) -> &Arc<H> {
+    pub(crate) fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }
-    pub(crate) fn vcs(&self) -> &Arc<V> {
+    pub(crate) fn vcs(&self) -> &Arc<dyn super::VersionControl> {
         &self.vcs
     }
-    pub(crate) fn work(&self) -> &W {
-        &self.work
+    /// The fake version control a test fitted.
+    #[cfg(test)]
+    pub(crate) fn fake_vcs(&self) -> &testkit::FakeVcs {
+        let vcs: &dyn std::any::Any = &*self.vcs;
+        vcs.downcast_ref().expect("this Fleet holds a FakeVcs")
+    }
+    pub(crate) fn work(&self) -> &(dyn adapter_traits::WorkProduct + Send + Sync) {
+        &*self.work
     }
     /// Every repository this Fleet serves — `crate::repositories`.
     pub(crate) fn repositories(&self) -> &Arc<crate::repositories::Repositories> {

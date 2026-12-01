@@ -2,7 +2,6 @@
 
 use std::path::PathBuf;
 
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::tmp::TempDir;
@@ -20,7 +19,7 @@ pub(crate) fn file(home: &TempDir, id: &str) -> PathBuf {
 }
 
 /// Plant the file of a project on this Mac, and read every project again.
-pub(crate) async fn planted(fleet: &Fleet<FakeHarness, FakeVcs, FakeWorkProduct>, home: &TempDir, id: &str, name: &str, members: &[&str]) {
+pub(crate) async fn planted(fleet: &Fleet, home: &TempDir, id: &str, name: &str, members: &[&str]) {
     let at = file(home, id);
     std::fs::create_dir_all(at.parent().expect("a folder")).expect("its folder");
     std::fs::write(at, text(id, name, members)).expect("its file");

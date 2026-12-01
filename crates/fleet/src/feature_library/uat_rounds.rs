@@ -5,7 +5,6 @@
 //! read off the call**, as it is for a test case: a call no connection places is his from Bridge, any other a Job's. A
 //! waiver and a sign-off are his alone.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     CaseResult, CaseRun, EnvironmentChange, Instant, ListUatRounds, RecordCaseResult, RoundCase, RoundSession, SessionId, SessionKind, SetUpCheck, SignOffUatRound, StartUatRound,
@@ -158,16 +157,7 @@ pub(super) fn session_kept(session: &RoundSession) -> KeptRoundSession {
     KeptRoundSession { session_id: session.session.as_str().to_string(), kind: kind_name(session.kind).to_string(), cases: session.cases.clone(), started_at: session.started_at.as_str().to_string() }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A rule's refusal, under its code: 409 for a signed-off round, 422 for the rest.
     pub(super) fn round_refused(&self, why: RoundRefused) -> Refusal {
         let error = WireError::raised(why.code(), why.to_string(), self.run_id());

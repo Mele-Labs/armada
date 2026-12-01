@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::{ask_state, AttachmentState, Holder, KeptAsk, KeptHandoff, KeptMerge};
 
 use super::sorting::{ask_kind_word, cut};
@@ -49,16 +48,7 @@ pub(crate) fn handed_read(reply: &str, asks: &[KeptAsk]) -> Vec<String> {
     found
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass of the notice loop: each ask a Job is building whose pull request merged since the Job took it is built.
     pub(crate) async fn asks_built_checked(self: &Arc<Self>) {
         let working = self.store().lock().await.asks_in_work().unwrap_or_default();

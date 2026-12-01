@@ -14,7 +14,6 @@ use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AttachmentReport, DraftHow, DraftSettled, ProposeDraft, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport, SessionRow,
@@ -157,16 +156,7 @@ pub(crate) fn withdrawn(title: &str, reason: Option<&str>) -> String {
     body
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) async fn draft_proposed(
         &self,
         caller: Option<api::Caller>,

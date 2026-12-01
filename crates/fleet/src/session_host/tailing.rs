@@ -11,7 +11,6 @@ use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::daemon::Fleet;
@@ -140,16 +139,7 @@ async fn tail_of(file: &str) -> Vec<String> {
     last_lines(&bytes, from == 0)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start tailing the call's output once its path and its task are both held.
     pub(super) fn tail_wanted(self: &Arc<Self>, id: &str, call: &str) {
         let Some(file) = self.hosts().of(id).state().tailing.begin(call) else { return };

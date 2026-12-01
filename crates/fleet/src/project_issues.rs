@@ -4,7 +4,7 @@
 //! A project that names no tracker has no issues of its own, so it is refused rather than answered from a repository's:
 //! that list is `list_issues`'s, one repository at a time.
 
-use adapter_traits::{AgentHarness, Delivery, NotTracked, TrackerChoice, Vcs, WorkProduct};
+use adapter_traits::{NotTracked, TrackerChoice};
 use api::Refusal;
 use ipc::{Instant, ManifestId, ProjectIssueList};
 
@@ -15,16 +15,7 @@ use crate::tracking::{not_tracked, tracked, Held, Holders, HELD_FOR, UNREADABLE}
 /// The project names no tracker of its own. A 422.
 pub(crate) const NO_TRACKER: &str = "fleet.project_no_tracker";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_project_issues`.
     pub(crate) async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
         let (held, stale, members) = self.project_open_issues(&id, refresh).await?;

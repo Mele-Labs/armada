@@ -8,23 +8,13 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionList, SetSessionProject, WireError};
 
 use super::serving::{NO_SUCH_SESSION, SESSION_COMMAND_REFUSED};
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `set_session_project`. Refused with nothing written: 422 for no Job and for a Job with no repository,
     /// 404 `fleet.no_such_session` for a Job Fleet does not host, and the refusals of a project: 404
     /// `fleet.no_such_project`, 422 `fleet.project_unreadable`. **A copy of another Mac's project takes the Jobs

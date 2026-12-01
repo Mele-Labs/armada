@@ -3,7 +3,6 @@
 //! settled are kept as they happen. `crates/ipc/operations/operator_page.toml`.
 
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::operator_page::{OperatorFeedEntry, OperatorFeedKind};
 use ipc::{Instant, SessionId};
 use store::KeptFeed;
@@ -93,16 +92,7 @@ pub(super) fn feed_read(store: &store::Store, since: &str) -> Vec<OperatorFeedEn
     lines
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep one line of `project`'s Operator's feed and tell the page. A line that cannot be kept is only a line the feed lacks.
     pub(crate) async fn feed_kept(&self, project: Option<&str>, kind: OperatorFeedKind, title: &str, session: Option<&str>, said: Option<&str>) {
         let line = KeptFeed { at: self.now().as_str().to_string(), kind: word(kind).to_string(), title: title.to_string(), session_id: session.map(str::to_string), said: said.map(str::to_string), project: project.map(str::to_string) };

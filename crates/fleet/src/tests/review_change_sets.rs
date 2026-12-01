@@ -169,7 +169,7 @@ async fn practices_are_read_once_an_area_and_kind_and_read_again_when_a_doc_move
     let fleet = a_fleet_reading(&home, Arc::clone(&judge), the_diff());
     let (id, root) = manifest(&fleet);
     bay_holding_the_doc(&root);
-    fleet.vcs().blobs_at_base(&[("docs/migrations.md", "b1")]);
+    fleet.fake_vcs().blobs_at_base(&[("docs/migrations.md", "b1")]);
 
     let refused = Arc::clone(&fleet).start_review_run(id.clone(), start(ReviewRunKind::Practices, "set-1", false)).await.unwrap_err();
     assert_eq!((refused.status(), code(&refused)), (409, "fleet.review_change_sets_needed"));
@@ -196,7 +196,7 @@ async fn practices_are_read_once_an_area_and_kind_and_read_again_when_a_doc_move
     assert!(!asked.contains("Find the repository's own docs"), "{asked}");
 
     // A doc that moved at the base is read again.
-    fleet.vcs().blobs_at_base(&[("docs/migrations.md", "b2")]);
+    fleet.fake_vcs().blobs_at_base(&[("docs/migrations.md", "b2")]);
     Arc::clone(&fleet).start_review_run(id.clone(), start(ReviewRunKind::Practices, "set-1", true)).await.expect("started");
     let third = practices_of(&run_of(&fleet, &id, ReviewRunKind::Practices).await);
     assert_eq!((third.reused, third.sources[0].blob.as_deref()), (false, Some("b2")));
@@ -225,7 +225,7 @@ async fn what_changed_writes_one_paragraph_kept_for_the_range_it_read() {
     let judge = Arc::new(FakeJudge::saying(r#"{"body":"The list now reads orders from their own table."}"#));
     let fleet = a_fleet_reading(&home, Arc::clone(&judge), the_diff());
     let (id, _) = manifest(&fleet);
-    fleet.vcs().now_pull_request_compare(
+    fleet.fake_vcs().now_pull_request_compare(
         SINCE,
         HEAD,
         ComparedPatches::Patches(vec![PatchedFile { path: "src/orders.rs".into(), patch: Some("@@ -1 +1 @@\n-a\n+b".into()), blob: None }]),

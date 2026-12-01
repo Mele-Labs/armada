@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::{Arrival, Arrived, Source};
 use crate::daemon::Fleet;
@@ -16,16 +15,7 @@ use store::feature_state;
 /// An area holds this many features and no more before the Operator proposes a split.
 const AREA_FEATURES: u32 = 8;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Each project's feature library told to the session where it needs the Operator, once. While the Operator is off or its
     /// session is not running nothing is told.
     pub(super) async fn catalog_handed(self: &Arc<Self>) {

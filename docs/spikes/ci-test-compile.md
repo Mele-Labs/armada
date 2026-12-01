@@ -198,6 +198,24 @@ A second build of `aaacebe710`'s harness, after removing its incremental folder,
 `fleet`'s source has grown from 221,000 lines then to 336,000, and its harness's peak to 14.7 GB.
 Not taken, so `docs/practices/rust.md`'s rule that unit tests live beside their code stands.
 
+## Fleet over trait objects
+
+**Holding the adapters as trait objects took `fleet`'s library to 4.7 GB and left its test harness at 14.8 GB, because the harness compiles the whole crate again whatever `Fleet`'s shape.**
+Before, the harness built generic `Fleet` once, for the fakes, and `armada` built it for the real adapters, so neither compile held it twice.
+After, every `Fleet` method is compiled once in the library and once more in the harness, reachable from a test or not.
+The harness's peak falls only when the tests leave the crate and link the library, which is armada-b6yr.2.
+
+Measured on 1 Dec 2026 on an 18-core, 48 GB Mac, rustc 1.98.1, one build at a time, by the method of *Memory on a developer Mac*, with no wait for quiet: Fleet paused and resumed the builds when memory ran short, so the times include pauses and are not compared.
+`main` is `2e93fbbec8`; the change is armada-b6yr.1's branch on it.
+
+| `fleet`, peak footprint | `main` | Trait objects |
+|---|---|---|
+| Library, cold | 4.14 GB | 4.69 GB |
+| Test harness, first build | 15.4 GB | — |
+| Test harness, cold | 3.9 GB, see below | 14.8 GB |
+
+`main`'s cold harness read 3.9 GB footprint against 11.4 GB resident: Fleet paused it partway, and a footprint below resident is not a reading, so its first build, which had no incremental folder either, stands for it.
+
 ## What was not measured
 
 | Not measured | Why |

@@ -88,7 +88,7 @@ async fn saving_the_home_layout_leaves_the_other_preferences_alone() {
 
 const WORK: &str = "mac-work";
 
-fn fleet_in(home: &TempDir) -> Arc<Fleet<testkit::FakeHarness, testkit::FakeVcs, FakeWorkProduct>> {
+fn fleet_in(home: &TempDir) -> Arc<Fleet> {
     Arc::new(Fleet::assembled(fittings(home, FakeWorkProduct::changed(&[]))))
 }
 

@@ -5,7 +5,6 @@
 //! **The Job's own order wins.** The asks it named with `order_waiting` come first, with its whys; the rest follow
 //! in the fallback order with Fleet's. An id it named whose ask is settled is passed over.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OrderWaiting, PartKind, SessionRecord, WaitingItem, WaitingSource, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
 use store::KeptWaitingPlace;
@@ -147,16 +146,7 @@ pub(crate) fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `order_waiting`: refused whole, naming each id, where any is not an open ask of the Job now.
     pub(crate) async fn waiting_ordered(&self, order: OrderWaiting) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(api::asking(), order.session_id.as_ref())?;

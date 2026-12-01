@@ -528,7 +528,7 @@ async fn the_ledger_names_the_job_holding_each_open_pull_request_by_its_number()
     };
     let rig = a_rig();
     let job = rig.a_hosted_session_on(7).await;
-    rig.fleet.vcs().main_ci.pulls_are(Some(vec![opened(7), opened(8)]));
+    rig.fleet.fake_vcs().main_ci.pulls_are(Some(vec![opened(7), opened(8)]));
     let served = rig.fleet.repositories().served().remove(0);
     assert!(rig.fleet.notice_pulls(&served).await, "the listing answered");
 

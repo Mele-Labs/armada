@@ -7,14 +7,14 @@ use std::time::Duration;
 
 use api::{HostedSessions, Queries, Refusal, Sessions};
 use ipc::{FilesFound, SessionFact, SessionId, SessionOrigin, SessionReport};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{Shared, StandIn};
 use crate::daemon::Fleet;
 use crate::tests::daemon::a_fleet;
 use crate::tests::tmp::TempDir;
 
-type Hosted = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Hosted = Fleet;
 
 const ID: &str = "jf-1111";
 

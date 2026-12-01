@@ -13,7 +13,7 @@ mod pieces;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Review, Vcs, WorkProduct};
+use adapter_traits::Review;
 use api::Refusal;
 use config::KitRead;
 use core_model::WorkflowSource;
@@ -59,16 +59,7 @@ struct Copy {
     title: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
 /// The tree and branch of the Job `id` names, where it is in `root` and holds a slot.
     pub(crate) async fn job_tree_in(&self, root: &str, id: Option<&SessionId>) -> Option<JobTree> {
         let (_, hosting) = self.session_and_hosting(id?.as_str()).await.ok()?;

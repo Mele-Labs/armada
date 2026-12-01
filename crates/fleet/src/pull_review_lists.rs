@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Delivery, ListFailure, ListedChecks, ListedPull, NumberedPull, ReviewList, ReviewListAsk, Vcs, WorkProduct,
+    ListFailure, ListedChecks, ListedPull, NumberedPull, ReviewList, ReviewListAsk,
 };
 use api::Refusal;
 use ipc::{
@@ -84,16 +84,7 @@ pub(crate) fn row_of(pull: ListedPull, served: &[Named]) -> Option<PullReviewRow
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository the forge knows by name. One with no remote has none, and is not
     /// searched.
     pub(crate) async fn named_repositories(&self) -> Vec<Named> {
@@ -172,7 +163,7 @@ where
         let began = std::time::Instant::now();
         let read = |list: ReviewList| {
             let (login, repositories) = (me.clone(), repositories.clone());
-            self.forge_asked(from.root(), move |vcs: &V, root: &str| {
+            self.forge_asked(from.root(), move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.pull_review_list(
                     root,
                     &ReviewListAsk {
@@ -200,7 +191,7 @@ where
                 return Some(Vec::new());
             }
             let login = me.clone();
-            self.forge_asked(from.root(), move |vcs: &V, root: &str| vcs.open_pulls_numbered(root, &login, &numbered))
+            self.forge_asked(from.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.open_pulls_numbered(root, &login, &numbered))
                 .await
         };
         let [requested, team, assigned, mine] = LISTS.map(|(list, _)| list);

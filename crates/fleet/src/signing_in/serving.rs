@@ -2,7 +2,6 @@
 //! machine's name, runs the blocking work off the async workers, keeps a
 //! registered sign-in app's client id, and spells a refusal on the wire.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Accounts, Refusal};
 use config::settings as keys;
 use ipc::{Accounts as AccountsList, SaveSettings, SetRepositoryProfile, SettingValue, SignInAppRegistration, SignOut, SignedOut, WireError};
@@ -62,16 +61,7 @@ fn host_name() -> String {
         .unwrap_or_default()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Run `work` where blocking is allowed, with the repositories Fleet serves.
     /// The forge and the store are blocking clients, which panic if used or
     /// dropped on an async worker.
@@ -143,16 +133,7 @@ where
     }
 }
 
-impl<H, V, W> Accounts for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Accounts for Fleet {
     async fn get_accounts(&self) -> Result<AccountsList, Refusal> {
         let accounts = self.signing(|signing, repositories| signing.accounts(&repositories)).await?;
         self.homed(accounts).await

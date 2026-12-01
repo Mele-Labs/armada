@@ -31,7 +31,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ServerEntry, ServerLink, ServerPhase, ServerPort, ServerState, StartedBy, WireError,
@@ -51,16 +50,7 @@ const NOT_A_CHECKOUT: &str = "fleet.not_a_checkout";
 /// is ended with `SIGKILL`, so what is left is a reap and a publish.
 const STOPPING: Duration = Duration::from_secs(30);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start `name` in `checkout` — its main checkout, or a worktree somebody
     /// cut by hand, on the span that checkout holds while Fleet runs —
     /// **or answer with the instance already up**: `true` beside the state

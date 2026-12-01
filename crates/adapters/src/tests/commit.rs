@@ -5,7 +5,7 @@
 //! what moves. Every crate above this one fakes the whole trait.
 
 use adapter_traits::{
-    Base, BroughtUpToDate, CommitTime, Committed, Delivery, Vcs, Worktree, WorktreeSpec,
+    Base, BroughtUpToDate, CommitTime, Committed, Delivery, Worktree, WorktreeSpec,
 };
 use git2::Repository;
 

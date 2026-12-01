@@ -27,7 +27,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{HostedSessions, Refusal};
 use ipc::{
     CloseSession, ManifestId, ReleaseSessionHolds, RetryHandoff, SessionId,
@@ -184,16 +183,7 @@ fn brief_of(brief: &Option<String>) -> BTreeMap<String, String> {
     brief.iter().map(|brief| (String::from(BRIEF), brief.clone())).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The person pressed Carry on on Job `old`'s card. Marks the hand running and starts it on a task
     /// of its own: the hand ends the Job's process.
     pub(crate) async fn handed_on(self: &Arc<Self>, old: &str, brief: Option<String>) {

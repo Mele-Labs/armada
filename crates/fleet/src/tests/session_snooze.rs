@@ -8,14 +8,14 @@ use std::time::Duration;
 use api::{HostedSessions, Next, Sessions};
 use core_model::Timestamp;
 use ipc::{Event, SessionFact, SessionId, SessionRecord, SessionReport, SnoozeSession};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::clock::Clock;
 use crate::daemon::Fleet;
 use crate::tests::daemon::fitted_with;
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 /// 03:00 on the clock's day.
 const UNTIL: &str = "2026-09-02T03:00:00.000Z";

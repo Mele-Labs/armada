@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use adapter_traits::{
-    AgentHarness, Delivery, LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said, Vcs, WorkProduct,
+    LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said,
 };
 use core_model::Timestamp;
 use ipc::{ManifestId, MyReviewSaid, PullMyReview, PullRequestPage, PullReviewRow, PullSinceMyReview};
@@ -179,16 +179,7 @@ pub(crate) fn your_review_of(
     Some((mine, since))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every review Fleet wrote, by Manifest, repository lowercase and number. Unreadable is none.
     async fn written_reviews(&self) -> HashMap<(String, String, u64), PullMyReview> {
         let kept = self.store().lock().await.written_reviews().unwrap_or_default();

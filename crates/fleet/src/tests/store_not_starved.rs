@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use api::{HostedSessions, Next, Sessions};
 use ipc::{SessionFact, SessionId, SessionReport};
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::{FakeHarness, FakeWorkProduct};
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fitted_with;
@@ -18,7 +18,7 @@ const ROWS: usize = 400;
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn another_route_gets_the_store_while_the_job_list_is_being_read() {
     let home = TempDir::new();
-    let fleet: Arc<Fleet<FakeHarness, FakeVcs, FakeWorkProduct>> =
+    let fleet: Arc<Fleet> =
         Arc::new(Fleet::assembled(fitted_with(&home, FakeWorkProduct::changed(&[]), FakeHarness::that_listens())));
     for one in 0..ROWS {
         fleet

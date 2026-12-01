@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SetupKind, Vcs, WhatWasRead, WorkProduct};
+use adapter_traits::{SetupKind, WhatWasRead};
 use api::Refusal;
 use config::settings as keys;
 use ipc::{
@@ -114,16 +114,7 @@ fn accent_is_hex(accent: &str) -> bool {
     accent.len() == 7 && accent.starts_with('#') && accent[1..].chars().all(|c| c.is_ascii_hexdigit())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What he set for `project`, and nothing else.
     async fn operator_set_of(&self, project: &str) -> OperatorSettingsSet {
         set_read(&*self.store().lock().await, project)
@@ -300,16 +291,7 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// While the Operator is on, each served repository that no project holds becomes a project of its own, named for the
     /// repository, so it has an Operator. **Only with the machine's switch on**: off, Fleet makes no project he did not.
     pub(crate) async fn operator_loose_projects_made(&self) {

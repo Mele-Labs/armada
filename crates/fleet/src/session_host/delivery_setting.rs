@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Projects as _;
 use config::ResolvedValue;
 use core_model::{DeliverySetting, Layer, ScopeId};
@@ -56,16 +55,7 @@ fn setting_of(choice: DeliveryChoice) -> DeliverySetting {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The delivery setting for Job `id`, `None` where it cannot be read: **a fault is the question**, and learns nothing.
     /// A project that does not read falls back to no project, as an agent start does.
     async fn delivery_setting_read(&self, id: &str) -> Option<SettingRead> {

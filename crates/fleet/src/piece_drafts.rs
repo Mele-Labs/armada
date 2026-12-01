@@ -12,7 +12,6 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AutonomyToSave, DeleteLifecyclePiece, Instant, LifecyclePiece, LifecyclePieceKind, PieceDraft, PieceDraftDiscarded, PieceScope,
@@ -69,16 +68,7 @@ fn piece_json(kind: LifecyclePieceKind, text: &str) -> Option<String> {
     ipc::encode(&piece).ok()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn piece_draft_not_kept(&self, why: impl std::fmt::Debug) -> Refusal {
         Refusal::Fault(WireError::raised(DRAFT_NOT_KEPT, format!("the draft could not be kept: {why:?}"), self.run_id()))
     }

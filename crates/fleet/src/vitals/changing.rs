@@ -3,7 +3,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ChangeLimit, Event, LimitChanged, SaveSettings, SettingValue, VitalsChanged, WireError};
 use store::KeptChanger;
@@ -20,16 +19,7 @@ const CHANGE_UNDONE: &str = "fleet.limit_change_undone";
 /// A body with neither a key and value nor an undo, or with both.
 const CHANGE_ASKED: &str = "fleet.limit_change_asked";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn limit_refusal(&self, code: &'static str, why: String) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why, self.run_id()))
     }

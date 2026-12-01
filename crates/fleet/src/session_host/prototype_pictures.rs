@@ -8,7 +8,6 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PartContent, PrototypeDrawing, PrototypePart, PrototypePictures, PrototypeStateFile, PrototypeStatePicture, WireError};
 use sha2::{Digest, Sha256};
@@ -112,16 +111,7 @@ fn draw(capture: &dyn Capture, app: &Path, part: &PrototypePart, dir: &Path) -> 
     moved
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_prototype_pictures`.
     pub(crate) async fn prototype_pictures(&self, id: &str, artifact: &str, part: &str, revision: u32) -> Result<PrototypePictures, Refusal> {
         let id = id.trim();

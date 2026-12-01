@@ -8,7 +8,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Projects, Refusal};
 use core_model::Member;
 use ipc::{
@@ -101,16 +100,7 @@ enum Side {
     Copy(Project),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `merge_projects`: the press, on whichever Mac the person is at. Refused with nothing changed: 404
     /// `fleet.no_such_project`, and 422 `fleet.merge_not_a_pair`, `fleet.merge_names_differ` and
     /// `fleet.merge_kept_not_shared`. **This Mac does its own part now and sends the other's**, so the one project

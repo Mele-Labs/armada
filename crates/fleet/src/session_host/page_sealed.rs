@@ -7,7 +7,6 @@
 //! stylesheets**: Fleet keeps them when it keeps the page (`page_styles`), and the first such `<link>` becomes a
 //! `<style>` of their rules, their fonts carried as `data:` addresses, since the sealed page may fetch nothing.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, SealedPage};
 use base64::Engine as _;
 use ipc::{ArtifactForm, KeptStyles, PagePress, VoteCast};
@@ -291,16 +290,7 @@ fn nonce() -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_artifact_page`: revision `revision` of the page, the newest where none is named, sealed, with what he
     /// pressed and voted on that revision. **Archived or not**: reading changes nothing.
     async fn page_revision(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<(ipc::JobArtifact, u32, String), Refusal> {

@@ -15,7 +15,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant as Tick};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AskForSlot, AskForSlotAct, Instant, SlotAskStanding, SlotAsked};
 
 use super::queueing::{Choice, SlotQueue};
@@ -135,16 +134,7 @@ impl SlotQueue {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `ask_for_slot`. A Session Fleet does not host, or one that has ended, is `unasked`: the
     /// command goes on as it did, and nothing is refused.
     pub(crate) async fn slot_asked(&self, call: AskForSlot) -> SlotAsked {

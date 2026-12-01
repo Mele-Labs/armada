@@ -4,7 +4,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestId, StartSession, StartSideJob, SideJobStarted};
 
@@ -12,16 +11,7 @@ use super::{refusal, COLS, ROWS};
 use crate::daemon::Fleet;
 use crate::session_host::{Marked, SideStart};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job, started with no workflow, no hold and no proposer, and its `t1` opened. **No agent
     /// process starts**: the first message does, as for any hosted Job. Everything is checked
     /// before the Job is made.

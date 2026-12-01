@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Notice, SlotHolding, WorktreeSlot, WorktreesHeld};
 
 use crate::daemon::Fleet;
@@ -80,16 +79,7 @@ fn said_of(slots: &[(&WorktreeSlot, u32)]) -> String {
     lines.join(" ")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every Session in `held` whose slot is `limits.slotBehindCommits` or more commits behind, with commits of
     /// its own, and has not been told since it last caught up. Marked told once the message was queued or taken, so a
     /// Session that was not listening is asked again at the next reading. **A mute is not a told

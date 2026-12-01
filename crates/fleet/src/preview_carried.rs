@@ -6,7 +6,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check;
 
 use crate::daemon::Fleet;
@@ -34,16 +33,7 @@ pub(crate) fn carried_lines(carried: &[Carried], offered: &BTreeSet<String>) -> 
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The running preview's branches in the order it merged them, then the picks it does not hold at the tip this
     /// repository or origin has, less every (branch, tip) a Job withdrew. Off the preview nothing is held.
     pub(crate) async fn preview_carried(&self) -> Vec<Carried> {

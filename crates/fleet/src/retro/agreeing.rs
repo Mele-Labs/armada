@@ -5,7 +5,6 @@
 //! Session on the item: that is `starting`. Disagreeing keeps the row and
 //! lists it nowhere a person has not asked for.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Lesson, ManifestId, WireError};
 
@@ -25,16 +24,7 @@ const ARMADA_NOT_SERVED: &str = "fleet.lesson_armada_not_served";
 /// machine that serves Armada serves it under this id.
 pub(crate) const ARMADAS_OWN: &str = "armada";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
 
     /// Disagree with an item. The row stays, `discarded`. **An item already
     /// answered answers with where it stands**: a Session started is never

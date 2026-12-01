@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Pushed, Vcs, Worktree, WorkProduct};
+use adapter_traits::{Pushed, Worktree};
 use api::{Refusal, CONVERSATION_PIECE};
 use ipc::{
     ArrivingJob, CarriedConversation, CloseSession, JobAct, MacAct, ManifestId, MoveJobToMac, MoveSettled, PauseSession,
@@ -53,16 +53,7 @@ fn stayed_note(to: &str, why: &str) -> String {
     format!("You were to move to {to}, and stay here. {why} Carry on with what you were doing.")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn not_movable(&self, said: String) -> Refusal {
         Refusal::IllegalMove(WireError::raised(SESSION_NOT_MOVABLE, said, self.run_id()))
     }

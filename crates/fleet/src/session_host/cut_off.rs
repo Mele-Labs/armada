@@ -9,7 +9,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use core_model::Timestamp;
 use store::{AttachmentState, Holder, KeptAttachment};
@@ -21,16 +20,7 @@ use crate::daemon::Fleet;
 /// transcript's last line, a background task since it started, as it writes nowhere Fleet reads.
 /// `timeouts.workHungMinutes` says it, and its comment carries the argument for the hour it ships at.
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job has a subagent or a background task working, which ending its process takes
     /// down. The turn is over, so this is work the agent left running. With no process there is
     /// nothing to take down, whatever its rows still say.

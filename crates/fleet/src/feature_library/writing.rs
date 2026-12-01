@@ -3,7 +3,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FeatureOwed, FeatureSectionsWritten, FeaturesUpserted, UpsertFeatures, WriteFeatureSections};
 use store::{KeptArea, KeptFeature, KeptSection, SessionState};
@@ -22,16 +21,7 @@ pub(super) fn slug_ok(slug: &str) -> bool {
     !slug.is_empty() && slug.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_' | '/' | '.'))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The commit the Job's checkout stands at, empty where it has none or git would not say.
     pub(super) async fn commit_of_job(&self, job: &str) -> String {
         let Some(standing) = self.writing_in(&Who::Session(job.to_string())).await else {

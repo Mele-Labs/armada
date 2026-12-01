@@ -11,7 +11,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal, Sessions};
 use ipc::{
     AskedChoice, AskedQuestion, AskingToRun, CallAnswer, CallInFlight, ManifestId, QuestionAnswer, ReachesTo,
@@ -91,16 +90,7 @@ fn answers_text(said: &Said) -> Option<String> {
     Some(lines.join("\n\n"))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every hosted session's call held for a person, and every Job browser act
     /// held for Bridge, answered now because Fleet is stopping. **Called the moment a stop is asked
     /// for**, before graceful shutdown waits on connections: a held call would keep it waiting until

@@ -4,7 +4,6 @@
 
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{MacSetup, MacSetupStep, PhoneGateway, WireError};
 
@@ -114,16 +113,7 @@ pub(crate) struct PhoneHeld {
     pub(crate) terminals: Arc<crate::mac_terminals::Followed>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Hand Fleet what turns the Phone Gateway on and off. Only the first is kept.
     pub fn switching_phone_with(&self, switch: Arc<dyn PhoneSwitch>) {
         let _ = self.phone_held().switch.set(switch);

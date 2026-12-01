@@ -12,7 +12,7 @@ const PATCH: &str = "diff --git a/one.rs b/one.rs\n--- a/one.rs\n+++ b/one.rs\n@
 
 /// A rig whose work product shows `PATCH`.
 fn rig() -> Rig {
-    rig_fitted(|fittings| fittings.work = FakeWorkProduct::changed(&[]).showing(PATCH))
+    rig_fitted(|fittings| fittings.work = std::sync::Arc::new(FakeWorkProduct::changed(&[]).showing(PATCH)))
 }
 
 /// The Job holds `branch`, as a Job in a slot does.

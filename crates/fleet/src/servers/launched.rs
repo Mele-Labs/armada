@@ -5,7 +5,6 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, ServerLink, ServerPhase, ServerPort, ServerState, StartedBy};
 use tokio::sync::watch;
 
@@ -39,16 +38,7 @@ pub(crate) struct Launch {
     pub(crate) env: Vec<(String, String)>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start the server `launch` describes, **or answer with the instance its holder already has
     /// up**, `true` beside the state where this call started it.
     pub(crate) async fn launched(

@@ -1,7 +1,6 @@
 //! What the Operator reads of a running Fleet: its switch, the live Jobs, a repository's name and what went
 //! wrong, in Fleet's log.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use core_model::{Component, Envelope, FieldValue, Level};
 
@@ -15,16 +14,7 @@ pub(super) fn first_line(words: &str) -> String {
     words.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default().chars().take(TITLE_CHARS).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Operator's own switch, as settings.json reads now. Off is Fleet as it was before it.
     pub(crate) fn operator_on(&self) -> bool {
         self.machine_settings().now().get(keys::OPERATOR)

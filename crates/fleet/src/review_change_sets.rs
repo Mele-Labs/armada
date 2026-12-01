@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotPool, Vcs, WorkProduct};
+use adapter_traits::SlotPool;
 use api::Refusal;
 use ipc::{
     ChangeSet, ChangeSetKind, HunkRef, ManifestId, PracticeCheck, PracticeItem, PracticeSource, ReviewResult,
@@ -66,16 +66,7 @@ pub(crate) fn named(kind: ReviewRunKind, name: &str) -> (String, String) {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What a change-set run stands on: for an overview or a practice check, the sets kept at
     /// `head_column`, and for a practice check its set and the catalogue's entry. Refused before
     /// anything is spent.

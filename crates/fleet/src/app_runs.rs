@@ -39,7 +39,6 @@ pub use serving::keep_the_runs;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{LoadError, Manifest};
 use ipc::{ServerPhase, ServerPort, ServerState, StartedBy, WireError};
@@ -215,16 +214,7 @@ fn viewed(
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The checkout `target` names. **A Job's is read from Fleet's own record of its lease**, never
     /// from a path a caller sent.
     pub(crate) async fn run_checkout(&self, target: &RunTarget) -> Result<Checkout, Refusal> {

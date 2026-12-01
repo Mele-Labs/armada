@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::standing::Peer;
 use super::{Opposed, Side, Who};
@@ -55,16 +54,7 @@ fn session_says(about: &About, paths: &[String]) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A clash is new, or its files changed: tell each holder in it.
     pub(crate) async fn clash_announced(self: &Arc<Self>, opposed: &Opposed) {
         self.clash_told(opposed, &opposed.0).await;

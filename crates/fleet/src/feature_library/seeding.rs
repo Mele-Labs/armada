@@ -8,7 +8,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{AreaSeed, FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
 
@@ -55,16 +54,7 @@ fn path_of(entry: &str) -> &str {
     entry.split(':').next().unwrap_or(entry)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The roots of the repositories `project` holds that Fleet serves, or `None` for a project Fleet does not hold.
     pub(super) fn seed_roots(&self, project: &str) -> Option<Vec<PathBuf>> {
         let held = self.projects_held();

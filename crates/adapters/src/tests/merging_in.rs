@@ -6,7 +6,7 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
-use adapter_traits::{Vcs, Worktree, WorktreeSpec};
+use adapter_traits::{Worktree, WorktreeSpec};
 
 use crate::merging_in::{merged_in, MergedIn, OnConflict};
 use crate::tests::repo::TempRepo;

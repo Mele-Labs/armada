@@ -21,8 +21,8 @@
 use std::collections::BTreeMap;
 
 use adapter_traits::{
-    AgentHarness, Delivery, FailureWeight, Forge as TheForge, NotMerged, PullRequestStanding as Forge, Vcs,
-    WhatTheForgeRan, WorkProduct,
+    FailureWeight, Forge as TheForge, NotMerged, PullRequestStanding as Forge,
+    WhatTheForgeRan,
 };
 use api::{PullRequests, Refusal};
 use ipc::{
@@ -198,14 +198,14 @@ impl PullRequestAsk {
 struct QueueOnce(Option<Option<adapter_traits::MergeQueue>>);
 
 impl QueueOnce {
-    fn of<V: TheForge>(&mut self, vcs: &V, root: &str, base: &str) -> Option<&adapter_traits::MergeQueue> {
+    fn of<V: TheForge + ?Sized>(&mut self, vcs: &V, root: &str, base: &str) -> Option<&adapter_traits::MergeQueue> {
         self.0.get_or_insert_with(|| vcs.merge_queue(root, base)).as_ref()
     }
 }
 
 /// The pull request as the forge shows it. **Two asks, and either one silent is silent**: a
 /// state with no checks would let a merge be pressed on a guess.
-fn read_from_forge<V: TheForge>(
+fn read_from_forge<V: TheForge + ?Sized>(
     vcs: &V,
     run: &ipc::RunId,
     ask: &PullRequestAsk,
@@ -268,16 +268,7 @@ pub(crate) fn merge_state_of(state: adapter_traits::MergeState) -> ipc::PullRequ
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(crate) fn pr_refusal(&self, code: &'static str, message: impl Into<String>) -> WireError {
         WireError::raised(code, message, self.run_id())
     }
@@ -538,16 +529,7 @@ where
     }
 }
 
-impl<H, V, W> PullRequests for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl PullRequests for Fleet {
     async fn get_pull_request(
         &self,
         manifest_id: ManifestId,

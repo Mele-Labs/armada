@@ -24,7 +24,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, LapCost, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{LapCost, SlotLeased, WorktreeSpec};
 use adapters::{clash, Feeder};
 use checks_runner::CheckWidth;
 use core_model::{Component, EdgeSource, Envelope, FieldValue, Level, ManifestId};
@@ -106,16 +106,7 @@ struct Stale {
     test: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Main's tip in `manifest`'s repository is `head`. Beside the clash watch's own reading of
     /// the same tip, so the forge is asked once. **A move is from the tip seen before, or on
     /// the first sight after a start from the tip the map was last fed to**, so one made while

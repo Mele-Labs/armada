@@ -5,7 +5,6 @@
 //! **A "say"** is his press on one of that Operator's cards or his words delivered to it, and it is open for
 //! [`SAY_OPEN_MILLIS`]. It is kept on the seat, in memory, by project.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::WordsReach;
 use ipc::{ManifestId, OperatorActs, OperatorSettings};
 
@@ -60,16 +59,7 @@ fn narrowed(reach: WordsReach, settings: &OperatorSettings, said: bool) -> Words
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// He said something to `project`'s Operator now.
     pub(crate) fn operator_said(&self, project: &str) {
         self.operator_seat().said_at(project, self.now().epoch_millis().unwrap_or(0));

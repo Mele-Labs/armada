@@ -53,8 +53,8 @@ async fn a_pull_request_marked_seen_shows_it_on_its_page_and_its_row_and_a_moved
     signed_in_as(&fleet, "NickMele");
     let mut approved = pull(12, SLUG);
     approved.my_latest = Some(LatestReview { said: LatestReviewSaid::Approved, commit: Some(OLD.into()), submitted_at: None });
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![approved, pull(13, SLUG)]);
-    fleet.vcs().now_pull_request_page(Some(a_page()));
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![approved, pull(13, SLUG)]);
+    fleet.fake_vcs().now_pull_request_page(Some(a_page()));
 
     let lists = fleet.clone().get_review_lists(None).await.expect("read");
     assert_eq!(lists.requested[0].inbox, PullInbox::Done, "never seen, and he approved");
@@ -88,8 +88,8 @@ async fn a_file_viewed_at_an_older_head_stays_viewed_only_while_its_blob_is_the_
     let home = TempDir::new();
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
-    fleet.vcs().now_pull_request_page(Some(a_page()));
-    fleet.vcs().now_pull_request_patches(Some(vec![
+    fleet.fake_vcs().now_pull_request_page(Some(a_page()));
+    fleet.fake_vcs().now_pull_request_patches(Some(vec![
         PatchedFile { path: "same.rs".into(), patch: Some("@@ -1 +1 @@".into()), blob: Some("b1".into()) },
         PatchedFile { path: "edited.rs".into(), patch: Some("@@ -1 +1 @@".into()), blob: Some("b9".into()) },
     ]));
@@ -128,7 +128,7 @@ async fn a_compare_is_the_forges_files_between_two_commits_and_a_lost_base_is_an
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     let of = PullRequestCompareOf { since: OLD.into(), head: HEAD.into() };
-    fleet.vcs().now_pull_request_compare(
+    fleet.fake_vcs().now_pull_request_compare(
         OLD,
         HEAD,
         ComparedPatches::Patches(vec![PatchedFile { path: "a.rs".into(), patch: Some("@@ -1 +1 @@\n-a\n+b".into()), blob: Some("b1".into()) }]),
@@ -141,9 +141,9 @@ async fn a_compare_is_the_forges_files_between_two_commits_and_a_lost_base_is_an
         }
         other => panic!("files were expected, not {other:?}"),
     }
-    assert_eq!(fleet.vcs().compares_asked(), [(OLD.to_string(), HEAD.to_string())]);
+    assert_eq!(fleet.fake_vcs().compares_asked(), [(OLD.to_string(), HEAD.to_string())]);
 
-    fleet.vcs().now_pull_request_compare(OLD, HEAD, ComparedPatches::BaseGone);
+    fleet.fake_vcs().now_pull_request_compare(OLD, HEAD, ComparedPatches::BaseGone);
     let gone = fleet.get_pull_request_compare(id.clone(), 12, of).await.expect("an answer, not a refusal");
     assert_eq!(gone, PullRequestCompare::BaseGone { since: OLD.into(), head: HEAD.into() });
 
@@ -226,7 +226,7 @@ async fn an_ignored_pull_request_says_so_on_its_row_until_asked_again_or_unignor
     signed_in_as(&fleet, "NickMele");
     let mut asked = pull(12, SLUG);
     asked.asked_at = Some("2000-01-01T00:00:00Z".into());
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![asked.clone(), pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![asked.clone(), pull(13, SLUG)]);
 
     let lists = fleet.review_lists_read(None).await.expect("read");
     assert!(!lists.requested[0].ignored);
@@ -238,12 +238,12 @@ async fn an_ignored_pull_request_says_so_on_its_row_until_asked_again_or_unignor
     assert!(!lists.requested[1].ignored, "an ignore is one pull request's");
 
     asked.asked_at = Some("2999-01-01T00:00:00Z".into());
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![asked.clone(), pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![asked.clone(), pull(13, SLUG)]);
     let lists = fleet.review_lists_read(None).await.expect("read");
     assert!(!lists.requested[0].ignored, "asked again after he ignored it");
 
     asked.asked_at = Some("2000-01-01T00:00:00Z".into());
-    fleet.vcs().now_review_list(ReviewList::Requested, vec![asked, pull(13, SLUG)]);
+    fleet.fake_vcs().now_review_list(ReviewList::Requested, vec![asked, pull(13, SLUG)]);
     let unignore = IgnorePull { number: 12 };
     fleet.unignore_pull_request(id.clone(), unignore.clone()).await.expect("forgotten");
     fleet.unignore_pull_request(id, unignore).await.expect("one not ignored is not an error");

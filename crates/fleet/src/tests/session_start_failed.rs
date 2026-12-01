@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use api::HostedSessions;
 use ipc::{ManifestId, SendSessionMessage, SessionId, StartAgain, StartSession};
-use testkit::{FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use super::session_host::{eventually, Shared, StandIn};
 use crate::daemon::Fleet;
@@ -36,7 +36,7 @@ impl Processes for Flaky {
 }
 
 struct Rig {
-    fleet: Arc<Fleet<testkit::FakeHarness, FakeVcs, FakeWorkProduct>>,
+    fleet: Arc<Fleet>,
     host: Arc<Flaky>,
     stand_in: Arc<StandIn>,
     manifest: ManifestId,

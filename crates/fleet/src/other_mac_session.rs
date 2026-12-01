@@ -2,7 +2,6 @@
 //! time, as `get_job_thread` reads its folded thread. This Mac keeps none of it.
 //! `docs/practices/protocol/his-other-macs-fleets-half.md`, the `get_session` row.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionId, SessionThread, SessionWindow};
 use std::sync::Arc;
@@ -10,16 +9,7 @@ use std::sync::Arc;
 use crate::daemon::Fleet;
 use crate::other_macs::sent_on;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Job held from Mac `mac`: its row and thread, read from that Mac's own Fleet. **The window is cut there**, so
     /// only the newest rows cross a link whose body stops at 1 MiB and not the whole of a long Job; nothing is cut
     /// where `window` is `None`. The row carries `mac`, as it does in the list.

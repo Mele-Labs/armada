@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::Manifest;
 use store::PortClaimant;
 
@@ -172,16 +171,7 @@ pub(crate) fn claimant(root: &str, dir: &str) -> PortClaimant {
 
 const WORKSPACE_KEY: &str = "workspace:";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Claim the ports `workspace`'s own file declares, for one Verify. A row a
     /// crashed Verify left under the same key is given back first, so the span
     /// is sized from the file as it reads now.

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiConfiguration, Delivery, Model, ModelClient, Vcs, WorkProduct,
+    AgentHarness, CiConfiguration, Model, ModelClient, WorkProduct,
 };
 use config::{Manifest, ResolvedWorkflow};
 use core_model::WorkflowId;
@@ -144,11 +144,11 @@ pub struct StartingIn {
 /// `NewJob` gives: there is no `Default`, so a caller writes every field out
 /// and cannot forget one, and adding a field is a compile error at the one call
 /// site that matters.
-pub struct Fittings<H, V, W> {
+pub struct Fittings {
     pub store: Store,
-    pub harness: H,
-    pub vcs: V,
-    pub work: W,
+    pub harness: Arc<dyn AgentHarness + Send + Sync>,
+    pub vcs: Arc<dyn super::VersionControl>,
+    pub work: Arc<dyn WorkProduct + Send + Sync>,
     pub clock: Arc<dyn Clock>,
     pub mint: Arc<dyn Mint>,
     /// The repository Fleet is assembled serving, if any. **None at the
@@ -283,17 +283,8 @@ pub struct Fittings<H, V, W> {
     pub capture: Arc<dyn crate::picture_capture::Capture>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub fn assembled(fittings: Fittings<H, V, W>) -> Fleet<H, V, W> {
+impl Fleet {
+    pub fn assembled(fittings: Fittings) -> Fleet {
         let shipped = Limits {
             concurrency: fittings.concurrency,
             headroom: fittings.headroom,
@@ -327,8 +318,8 @@ where
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
         Fleet {
             store: crate::store_lock::StoreLock::new(fittings.store),
-            harness: Arc::new(fittings.harness),
-            vcs: Arc::new(fittings.vcs),
+            harness: fittings.harness,
+            vcs: fittings.vcs,
             work: fittings.work,
             clock: fittings.clock,
             mint: fittings.mint,
@@ -448,13 +439,13 @@ where
 
     /// The same Fleet with its scouts started by `host` — a stand-in agent in
     /// a test.
-    pub fn scouting_on(mut self, host: crate::scout::ScoutHost) -> Fleet<H, V, W> {
+    pub fn scouting_on(mut self, host: crate::scout::ScoutHost) -> Fleet {
         self.scouts = crate::scout::Scouts::hosted_by(Arc::new(host));
         self
     }
 
     /// The same Fleet with its repairs started by `host` — a stand-in agent in a test.
-    pub fn repairing_on(mut self, host: crate::repair::RepairHost) -> Fleet<H, V, W> {
+    pub fn repairing_on(mut self, host: crate::repair::RepairHost) -> Fleet {
         self.repairs = crate::repair::Repairs::hosted_by(Arc::new(host));
         self
     }
@@ -465,7 +456,7 @@ where
         mut self,
         processes: Arc<dyn crate::session_host::Processes>,
         quiet: std::time::Duration,
-    ) -> Fleet<H, V, W> {
+    ) -> Fleet {
         self.sessions = crate::session_host::Hosts::hosted_by(processes, quiet, self.sessions.asks().held_for());
         self
     }

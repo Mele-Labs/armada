@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AllWriteClashes, Event, ManifestId, RepositoryClashes, WriteClash};
 
 use crate::daemon::Fleet;
@@ -28,16 +27,7 @@ pub(crate) fn moved(last: &mut Option<AllWriteClashes>, now: AllWriteClashes) ->
     (before != now).then_some(now)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The clashes standing in every served repository.
     pub(crate) async fn all_write_clashes(&self) -> AllWriteClashes {
         let mut read = Vec::new();

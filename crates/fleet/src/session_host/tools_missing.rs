@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, HarnessReading, Vcs, WorkProduct};
+use adapter_traits::HarnessReading;
 use api::Refusal;
 use ipc::{SessionRecord, SessionTurn, ToolMissing, ToolsMissing};
 
@@ -44,16 +44,7 @@ pub(crate) fn missing_of(reading: &HarnessReading) -> Vec<ToolMissing> {
     .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether a launch passes `--plugin-dir` now: the test `process.rs` makes when it builds one.
     fn launch_loads_mod(&self) -> bool {
         crate::runtime::mod_dir(&self.host().home)

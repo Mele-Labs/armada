@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ActOnMargin, CommentMargin, GetMarginThreads, MarginAct, MarginOn, MarginRoundKind, MarginState, MarginThreads, SendHeldMargin, SessionId,
@@ -83,16 +82,7 @@ fn note_of(thread: &KeptMarginThread, note: &str, plan: Option<&KeptPlan>) -> Ke
     KeptMarginNote { thread: Some(thread.id.clone()), section, passage: Some(thread.quote.clone()), note: note.to_string() }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_margin_threads`.
     pub(crate) async fn margin_threads_read(&self, said: GetMarginThreads) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();

@@ -13,7 +13,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionRow, WalkBuildState};
 
 use crate::daemon::Fleet;
@@ -86,16 +85,7 @@ struct Taking {
     walks: config::Walks,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// His press on `text`, **read before the walk's row is ended**: where it is a native walk whose build
     /// is Ready, the pictures of the walk he approved are taken from that build. A press that names a take
     /// keeps that take's walk. Returns at once: the pictures are taken in a task of their own.

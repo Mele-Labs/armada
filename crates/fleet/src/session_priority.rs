@@ -3,7 +3,6 @@
 //! The store keeps one id. Ending the Job leaves it there and the reader ignores it, so nothing has
 //! to clear the mark on the many ways a Job ends.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PrioritiseSession, SessionRecord, WireError};
 
@@ -13,16 +12,7 @@ use crate::session_host::NO_SUCH_SESSION;
 /// An ended Job, which has no builds left to run.
 const SESSION_NOT_PRIORITISABLE: &str = "fleet.session_not_prioritisable";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `prioritise_session`: move the mark to this Job, or clear it where this Job holds it, and
     /// publish each row whose mark moved. **Refused, nothing changes**, for an ended Job.
     pub(crate) async fn session_prioritised(&self, asked: PrioritiseSession) -> Result<SessionRecord, Refusal> {

@@ -10,7 +10,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, RescueRefused, SlotRescue, Vcs, WorkProduct};
+use adapter_traits::{RescueRefused, SlotRescue};
 use api::Refusal;
 use core_model::{ScoutEnded, ScoutLook, ScoutOutcome};
 use api::HostedSessions;
@@ -51,16 +51,7 @@ fn listed_as(manifest: &str, slot: u32) -> String {
     format!("rescue:{manifest}:{slot}")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One act on a stranded slot, from Cleanup's bay grid.
     pub(crate) async fn rescue_slot(
         self: Arc<Self>,

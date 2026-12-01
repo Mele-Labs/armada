@@ -8,7 +8,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Issues, Refusal};
 use core_model::Timestamp;
 use ipc::{ManifestId, MatchedBy, MatchedFeature, RankedIssue, RankedIssues, RankedPull};
@@ -165,16 +164,7 @@ pub(crate) fn pickable(issue: &ipc::TrackedIssue) -> bool {
     issue.state == ipc::IssueState::Open && issue.assignees.is_empty() && issue.holders.is_empty() && !issue.linked_pull_request
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_ranked_issues`: by features, then in the librarian's order where it ranked them.
     pub(crate) async fn ranked_issues_read(&self, project: String) -> Result<RankedIssues, Refusal> {
         let mut ranked = self.ranked_by_features(project).await?;

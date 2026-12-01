@@ -4,14 +4,14 @@
 use api::Projects;
 use config::Manifest;
 use core_model::DeliverySetting;
-use testkit::{FakeHarness, FakeVcs, FakeWorkProduct};
+use testkit::FakeWorkProduct;
 
 use crate::daemon::Fleet;
 use crate::tests::daemon::fittings;
 use crate::tests::projects_kept::{file, planted};
 use crate::tests::tmp::TempDir;
 
-type Fixture = Fleet<FakeHarness, FakeVcs, FakeWorkProduct>;
+type Fixture = Fleet;
 
 /// A Fleet serving the repository whose manifest id is `armada`.
 fn serving_armada(home: &TempDir) -> Fixture {

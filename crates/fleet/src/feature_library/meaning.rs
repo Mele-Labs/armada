@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, TextModel, Vcs, WorkProduct};
+use adapter_traits::TextModel;
 use api::Refusal;
 use ipc::FeaturesByMeaning;
 
@@ -85,16 +85,7 @@ pub(crate) fn nearest(model: &dyn TextModel, vectors: &Vectors, words: &str, fea
     scored.into_iter().take(MOST).map(|(slug, _)| slug.to_string()).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_features_by_meaning`.
     pub(super) async fn features_by_meaning(&self, caller: Option<api::Caller>, project: Option<String>, words: String) -> Result<FeaturesByMeaning, Refusal> {
         let (chosen, features) = {
