@@ -5,9 +5,11 @@
 //! `.armada/documents/disk-reclaim-policy.html`.
 
 mod act;
+mod dead;
 mod find;
 
-pub use act::{drop_first, reclaim, shed_free_slots};
+pub use act::{drop_first, reclaim, reclaim_anyway, shed_free_slots};
+pub use dead::{dead_objects, prune_repository, prune_with, read_image, Pruned, PruneMemory, ReadImage};
 pub use find::{build_folders_in, every_checkout, inventory, mark_landed};
 
 use std::path::PathBuf;
@@ -87,6 +89,8 @@ pub struct Act {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Reclaimed {
     pub acts: usize,
+    /// Of those, the folders removed whole.
+    pub whole: usize,
     pub freed: u64,
     pub left: Vec<PathBuf>,
 }

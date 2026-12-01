@@ -2311,6 +2311,20 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 
+## The Vitals page's Cleanup: `clean_disk`
+
+Since 30 Nov 2026. `crates/ipc/src/health.rs`, `crates/fleet/src/sweeping.rs`, `crates/ipc/operations/clean_disk.toml`.
+**Additive only**: one operation, one route and one type; nothing existing changes shape.
+The protocol ID moves with `crates/ipc/src`, the operation file and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `clean_disk` (`POST /disk/cleanup`, no body) | Bridge writes, Fleet answers | `DiskCleanup` `{ freed_bytes, free_after_bytes?, dead_files, folders_removed, at }`: the first served repository's volume gained `freed_bytes` (free after less free before, nought where it fell) and has `free_after_bytes` free now, absent where the volume would not answer; `dead_files` object files and `folders_removed` whole build folders went; `at` is RFC 3339 |
+
+**It answers when it has finished**, which can be seconds: it reads the binaries of every build folder, then runs the sweep's pass under pressure whatever the free space, to the reclaim floor plus twenty gibibytes (`docs/concepts/fleet.md`, *reclaims build output*).
+`agent_access` is `Bridge only`. Where Fleet is older the route answers 404.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
 ## A restart says it is under way: `PreviewOffers.restarting`
 
 Since 28 Nov 2026. `crates/ipc/src/preview.rs`, `crates/fleet/src/previewing.rs`.

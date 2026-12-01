@@ -72,6 +72,23 @@ pub struct ReclaimPass {
     pub freed_bytes: u64,
 }
 
+/// What `clean_disk` did: the Vitals page's Cleanup, pressed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DiskCleanup {
+    /// What the volume of the first served repository gained: free after, less free before,
+    /// nought where it fell.
+    pub freed_bytes: u64,
+    /// Free on that volume when it finished. Absent where the volume would not answer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub free_after_bytes: Option<u64>,
+    /// Dead object files removed from build folders, every served repository's.
+    pub dead_files: u64,
+    /// Build folders the pass under pressure removed whole.
+    pub folders_removed: u32,
+    /// When it finished, RFC 3339 as every wire time.
+    pub at: String,
+}
+
 /// How far this machine lets a Job on your words act, as the wire spells
 /// `fleet::on_your_words::Authority`. Its own type here rather than a shared one: `ipc` names
 /// nothing from `fleet`, and a wire enum outlives the Rust type it mirrors.
