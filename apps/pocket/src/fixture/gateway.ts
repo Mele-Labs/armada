@@ -17,7 +17,8 @@ import type {
   TuneSession,
 } from "../wire";
 
-import type { PhoneSession } from "../gateway";
+import type { LiveChange, PhoneSession } from "../gateway";
+import type { AnswerFleetAsk, FleetAskAnswered } from "../reviewList";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
 import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";
@@ -268,6 +269,8 @@ export function answer(
       path,
       body: sent,
     });
+    if (path === "/api/sessions/fleet_asks/answer")
+      return fleetAsked(mac, sent as unknown as AnswerFleetAsk);
     if (path === "/api/sessions/items/answer")
       return itemsAnswered(mac, sent as unknown as AnswerItems);
     if (path === "/api/sessions")
@@ -376,6 +379,45 @@ function itemsAnswered(mac: FixtureMac, sent: AnswerItems): Answered {
       };
     }),
   });
+}
+
+/** `answer_fleet_ask`: the row leaves, and a red main's `Start a fix` starts a Job, as Fleet answers it. */
+function fleetAsked(mac: FixtureMac, sent: AnswerFleetAsk): Answered {
+  const at = (mac.fleetAsks ?? []).findIndex((one) => one.row.id === sent.id);
+  if (at < 0)
+    return json(
+      {
+        code: "fleet.fleet_ask_unheld",
+        message: "That is not asked any more.",
+      },
+      409,
+    );
+  const ask = mac.fleetAsks![at]!;
+  if (ask.row.act.kind !== "answer" || sent.choice >= ask.row.act.options.length)
+    return json(
+      {
+        code: "fleet.fleet_ask_not_offered",
+        message: "That is not one of the choices.",
+      },
+      422,
+    );
+  mac.fleetAsks!.splice(at, 1);
+  const done: FleetAskAnswered =
+    ask.kind === "red_main"
+      ? {
+          started: "a1",
+        }
+      : {};
+  const change: LiveChange = {
+    change: "to_review",
+  };
+  return {
+    ...json(done),
+    then: {
+      after: 0,
+      change,
+    },
+  };
 }
 
 /** What each Job act does to the fixture, as Fleet would. Answers undefined for 204 with no body. */

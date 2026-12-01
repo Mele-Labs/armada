@@ -4,6 +4,7 @@
 
 import type {
   ArtifactPart,
+  FleetAsk,
   ItemForm,
   JobArtifact,
   NeedsYouAct,
@@ -448,7 +449,84 @@ export function toReviewOf(mac: FixtureMac): ToReview {
     head.kind === "sub_project" ? 0 : head.kind === "feature" ? 1 : 2;
   return {
     groups: groups.sort((a, b) => rank(a.head) - rank(b.head)),
+    ...((mac.fleetAsks ?? []).length === 0
+      ? {}
+      : {
+          fleet: mac.fleetAsks,
+        }),
   };
+}
+
+/** One of Fleet's own asks, its row an `answer` act with the choices and no words, as `list_to_review`'s `fleet` carries it. */
+const fleetAsk = (
+  kind: FleetAsk["kind"],
+  id: string,
+  text: string,
+  since: string,
+  why: string,
+  options: string[],
+): FleetAsk => ({
+  kind,
+  row: {
+    id,
+    source: "fleet_ask",
+    text,
+    since,
+    glyph: {
+      kind: "question",
+      said: text,
+    },
+    act: {
+      kind: "answer",
+      options: options.map((label) => ({
+        label,
+      })),
+      other: false,
+    },
+    dismiss: "none",
+  },
+  why,
+  manifest: "armada",
+  project: "armada",
+});
+
+/** What Fleet asks on the fixture Mac: a red main, a short disk and a new pull request, as `list_to_review` lists them. */
+export function fleetAsksAt(now: number): FleetAsk[] {
+  const ago = (minutes: number) => new Date(now - minutes * 60_000).toISOString();
+  return [
+    fleetAsk(
+      "red_main",
+      "red:armada:3f9c1d2",
+      "Main is red",
+      ago(40),
+      "Main failed ci on 3f9c1d2 and no Job is on it.",
+      [
+        "Start a fix",
+      ],
+    ),
+    fleetAsk(
+      "short_disk",
+      "disk:armada",
+      "The disk is short",
+      ago(25),
+      "Disk has 12 GB free, under the 20 GB hold. No new Jobs start.",
+      [
+        "Drop them",
+        "Leave them",
+      ],
+    ),
+    fleetAsk(
+      "new_pull_request",
+      "review:armada:4218",
+      "New pull request #4218",
+      ago(6),
+      "Opened by a person, and the project names a review tool.",
+      [
+        "Run review",
+        "Not now",
+      ],
+    ),
+  ];
 }
 
 /** What `GET /api/fleet/build/offers` answers for this fixture Mac: each open Ready to try card's branch, checked as `checks` says. */

@@ -2,6 +2,7 @@
 // acceptance test. Times are counted back from `now`, so the ages read the same whenever it is opened.
 
 import type {
+  FleetAsk,
   JobArtifact,
   JobMap,
   KeptStyles,
@@ -27,7 +28,7 @@ import {
   uatRound,
 } from "./artifacts";
 import { childMap, phoneMap } from "./jobMap";
-import { RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
+import { fleetAsksAt, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession } from "../gateway";
 
@@ -66,6 +67,8 @@ export type FixtureMac = {
    * and the last one stands. `/api/sessions/artifacts/prototype`.
    */
   prototypes?: Record<string, PrototypePictures[]>;
+  /** What Fleet asks itself, in `/api/sessions/to_review`'s `fleet`: a pick takes its row off, and a red main's starts `a1`. */
+  fleetAsks?: FleetAsk[];
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
@@ -2287,6 +2290,7 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      fleetAsks: fleetAsksAt(now),
       features: {
         armada: ARMADA_FEATURES,
       },

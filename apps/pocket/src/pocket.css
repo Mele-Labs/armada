@@ -2153,6 +2153,15 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-rv__tile:is([data-kind="walk"], [data-kind="pull_request"]) {
   --kind: var(--ask-browser);
 }
+.pk-rv__tile[data-kind="red_main"] {
+  --kind: var(--status-completed-failed);
+}
+.pk-rv__tile[data-kind="short_disk"] {
+  --kind: var(--status-awaiting-approval);
+}
+.pk-rv__tile[data-kind="new_pull_request"] {
+  --kind: var(--ask-browser);
+}
 .pk-rv__from {
   display: flex;
   align-items: center;

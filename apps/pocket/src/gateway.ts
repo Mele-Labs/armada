@@ -6,11 +6,11 @@ import type { SessionState } from "./kit/components/compositions/SessionFrame/Se
 import type { SessionMode, SessionUpload } from "./wire";
 
 /**
- * One `data:` line of GET /api/live. `resync` means read the lists again, and `queued` that what waits for a sleeping
- * Mac changed, which the phone does not read.
+ * One `data:` line of GET /api/live. `resync` means read the lists again, `queued` that what waits for a sleeping
+ * Mac changed, which the phone does not read, and `to_review` that To review changed.
  */
 export type LiveChange = {
-  change: "session" | "resync" | "queued";
+  change: "session" | "resync" | "queued" | "to_review";
   session_id?: string;
 };
 
