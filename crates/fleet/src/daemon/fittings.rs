@@ -146,9 +146,9 @@ pub struct StartingIn {
 /// site that matters.
 pub struct Fittings {
     pub store: Store,
-    pub harness: H,
-    pub vcs: V,
-    pub work: W,
+    pub harness: Arc<dyn AgentHarness + Send + Sync>,
+    pub vcs: Arc<dyn super::VersionControl>,
+    pub work: Arc<dyn WorkProduct + Send + Sync>,
     pub clock: Arc<dyn Clock>,
     pub mint: Arc<dyn Mint>,
     /// The repository Fleet is assembled serving, if any. **None at the
@@ -318,8 +318,8 @@ impl Fleet {
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
         Fleet {
             store: crate::store_lock::StoreLock::new(fittings.store),
-            harness: Arc::new(fittings.harness),
-            vcs: Arc::new(fittings.vcs),
+            harness: fittings.harness,
+            vcs: fittings.vcs,
             work: fittings.work,
             clock: fittings.clock,
             mint: fittings.mint,

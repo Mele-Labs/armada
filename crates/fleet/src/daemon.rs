@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CiConfiguration, ModelClient, Trackers};
+use adapter_traits::{AgentHarness, CiConfiguration, Delivery, ModelClient, Trackers, Vcs, WorkProduct};
 use core_model::Ulid;
 use tokio::sync::Mutex;
 
@@ -32,12 +32,18 @@ mod seams;
 pub(crate) use fittings::Local;
 pub use fittings::{Fittings, Host, StartingIn};
 
+/// The version control Fleet holds: the repository's half and the forge's in one object. Held
+/// as a trait object so Fleet compiles once, in this crate, and not again for every adapter.
+/// `Any`, so a test reaches the fake it fitted.
+pub trait VersionControl: Vcs + Delivery + std::any::Any + Send + Sync {}
+impl<T: Vcs + Delivery + std::any::Any + Send + Sync> VersionControl for T {}
+
 /// The daemon core: **the only writer of Job state.**
 pub struct Fleet {
     store: crate::store_lock::StoreLock,
-    harness: Arc<H>,
-    vcs: Arc<V>,
-    work: W,
+    harness: Arc<dyn AgentHarness + Send + Sync>,
+    vcs: Arc<dyn VersionControl>,
+    work: Arc<dyn WorkProduct + Send + Sync>,
     clock: Arc<dyn Clock>,
     mint: Arc<dyn Mint>,
     /// Every repository this Fleet serves. See [`crate::repositories`].

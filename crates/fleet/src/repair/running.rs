@@ -45,7 +45,7 @@ fn cut_name(repair: &str) -> String {
 /// A slot given back by the pool's rules, or kept for what the repair left in it. **Released first**,
 /// which refuses where something would be lost, and parked then, which commits what is there to its
 /// branch. A branch cut for the repair goes only with a slot that was released clean.
-fn slot_returned<V: Vcs>(vcs: &V, pool: &SlotPool, slot: u32, repair: &str, cut: Option<&WorktreeSpec>) -> bool {
+fn slot_returned<V: Vcs + ?Sized>(vcs: &V, pool: &SlotPool, slot: u32, repair: &str, cut: Option<&WorktreeSpec>) -> bool {
     if vcs.release_slot(pool, slot, repair).is_ok() {
         if let Some(spec) = cut {
             let _ = vcs.delete_repair_branch(spec);

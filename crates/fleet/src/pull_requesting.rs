@@ -198,14 +198,14 @@ impl PullRequestAsk {
 struct QueueOnce(Option<Option<adapter_traits::MergeQueue>>);
 
 impl QueueOnce {
-    fn of<V: TheForge>(&mut self, vcs: &V, root: &str, base: &str) -> Option<&adapter_traits::MergeQueue> {
+    fn of<V: TheForge + ?Sized>(&mut self, vcs: &V, root: &str, base: &str) -> Option<&adapter_traits::MergeQueue> {
         self.0.get_or_insert_with(|| vcs.merge_queue(root, base)).as_ref()
     }
 }
 
 /// The pull request as the forge shows it. **Two asks, and either one silent is silent**: a
 /// state with no checks would let a merge be pressed on a guess.
-fn read_from_forge<V: TheForge>(
+fn read_from_forge<V: TheForge + ?Sized>(
     vcs: &V,
     run: &ipc::RunId,
     ask: &PullRequestAsk,

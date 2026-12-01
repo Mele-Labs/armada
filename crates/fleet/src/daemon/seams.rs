@@ -44,14 +44,20 @@ impl Fleet {
     pub(crate) fn store(&self) -> &crate::store_lock::StoreLock {
         &self.store
     }
-    pub(crate) fn harness(&self) -> &Arc<H> {
+    pub(crate) fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }
-    pub(crate) fn vcs(&self) -> &Arc<V> {
+    pub(crate) fn vcs(&self) -> &Arc<dyn super::VersionControl> {
         &self.vcs
     }
-    pub(crate) fn work(&self) -> &W {
-        &self.work
+    /// The fake version control a test fitted.
+    #[cfg(test)]
+    pub(crate) fn fake_vcs(&self) -> &testkit::FakeVcs {
+        let vcs: &dyn std::any::Any = &*self.vcs;
+        vcs.downcast_ref().expect("this Fleet holds a FakeVcs")
+    }
+    pub(crate) fn work(&self) -> &(dyn adapter_traits::WorkProduct + Send + Sync) {
+        &*self.work
     }
     /// Every repository this Fleet serves — `crate::repositories`.
     pub(crate) fn repositories(&self) -> &Arc<crate::repositories::Repositories> {

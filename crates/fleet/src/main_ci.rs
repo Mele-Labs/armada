@@ -334,12 +334,12 @@ impl Fleet {
     pub(crate) fn forge_asked<T: Send + 'static>(
         &self,
         root: &str,
-        ask: impl FnOnce(&V, &str) -> T + Send + 'static,
+        ask: impl FnOnce(&dyn crate::VersionControl, &str) -> T + Send + 'static,
     ) -> impl std::future::Future<Output = T> {
         let from = std::panic::Location::caller();
         let (vcs, root) = (Arc::clone(self.vcs()), root.to_string());
         async move {
-            tokio::task::spawn_blocking(move || adapters::forge_tally::asked_from(from, || ask(&vcs, &root)))
+            tokio::task::spawn_blocking(move || adapters::forge_tally::asked_from(from, || ask(&*vcs, &root)))
                 .await
                 .expect("the forge process panicked")
         }
