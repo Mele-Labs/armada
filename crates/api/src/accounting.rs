@@ -24,7 +24,7 @@ use crate::served::Served;
 
 /// The profiles, and the sign-in in flight.
 pub(crate) async fn get_accounts(State(served): State<Served>) -> Response {
-    match served.daemon().get_accounts().await {
+    match served.accounts().get_accounts().await {
         Ok(accounts) => answer(StatusCode::OK, &accounts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -33,7 +33,7 @@ pub(crate) async fn get_accounts(State(served): State<Served>) -> Response {
 /// Begin signing in. **No body**: which account signs in is whoever types the
 /// code at the forge.
 pub(crate) async fn start_sign_in(State(served): State<Served>) -> Response {
-    match served.daemon().start_sign_in().await {
+    match served.accounts().start_sign_in().await {
         Ok(accounts) => answer(StatusCode::OK, &accounts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -41,7 +41,7 @@ pub(crate) async fn start_sign_in(State(served): State<Served>) -> Response {
 
 /// Begin registering the sign-in app. **No body.**
 pub(crate) async fn register_sign_in_app(State(served): State<Served>) -> Response {
-    match served.daemon().register_sign_in_app().await {
+    match served.accounts().register_sign_in_app().await {
         Ok(registration) => answer(StatusCode::OK, &registration, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -81,7 +81,7 @@ pub(crate) async fn get_sign_in_app_form(
     State(served): State<Served>,
     Query(asked): Query<AppState>,
 ) -> Response {
-    match served.daemon().get_sign_in_app_form(asked.state).await {
+    match served.accounts().get_sign_in_app_form(asked.state).await {
         Ok(page) => for_a_browser((StatusCode::OK, [(header::CONTENT_TYPE, "text/html; charset=utf-8")], page).into_response()),
         Err(refusal) => said_to_a_browser(refusal),
     }
@@ -92,7 +92,7 @@ pub(crate) async fn sign_in_app_registered(
     State(served): State<Served>,
     Query(back): Query<AppCode>,
 ) -> Response {
-    match served.daemon().sign_in_app_registered(back.code, back.state).await {
+    match served.accounts().sign_in_app_registered(back.code, back.state).await {
         Ok(settings_page) => match HeaderValue::from_str(&settings_page) {
             Ok(location) => for_a_browser((StatusCode::SEE_OTHER, [(header::LOCATION, location)]).into_response()),
             Err(_) => for_a_browser((StatusCode::OK, [(header::CONTENT_TYPE, "text/plain; charset=utf-8")], settings_page).into_response()),
@@ -106,7 +106,7 @@ pub(crate) async fn sign_out(State(served): State<Served>, body: Bytes) -> Respo
         Ok(sign_out) => sign_out,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().sign_out(sign_out).await {
+    match served.accounts().sign_out(sign_out).await {
         Ok(signed_out) => answer(StatusCode::OK, &signed_out, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -117,7 +117,7 @@ pub(crate) async fn set_repository_profile(State(served): State<Served>, body: B
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().set_repository_profile(set).await {
+    match served.accounts().set_repository_profile(set).await {
         Ok(accounts) => answer(StatusCode::OK, &accounts, served.run_id()),
         Err(refusal) => refused(refusal),
     }

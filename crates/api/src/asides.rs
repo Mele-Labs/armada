@@ -16,7 +16,7 @@ pub(crate) async fn ask_aside(State(served): State<Served>, body: Bytes) -> Resp
         Ok(ask) => ask,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().ask_aside(ask).await {
+    match served.asides_shared().ask_aside(ask).await {
         Ok(aside) => answer(StatusCode::ACCEPTED, &aside, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -30,7 +30,7 @@ pub(crate) struct OfJob {
 
 /// The Job's asides, oldest first. 200; 404 for no such Job.
 pub(crate) async fn list_asides(State(served): State<Served>, Query(of): Query<OfJob>) -> Response {
-    match served.daemon().list_asides(ipc::SessionId::carried(of.session_id)).await {
+    match served.asides().list_asides(ipc::SessionId::carried(of.session_id)).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -43,7 +43,7 @@ pub(crate) async fn tell_aside(State(served): State<Served>, body: Bytes) -> Res
         Ok(tell) => tell,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().tell_aside(tell).await {
+    match served.asides_shared().tell_aside(tell).await {
         Ok(aside) => answer(StatusCode::OK, &aside, served.run_id()),
         Err(refusal) => refused(refusal),
     }

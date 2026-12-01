@@ -18,7 +18,7 @@ pub(crate) async fn get_manifest_proposals(
     Query(scope): Query<InRepository>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_manifest_proposals(scope.repository())
         .await
     {
@@ -38,7 +38,7 @@ pub(crate) async fn edit_manifest_proposal(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .edit_manifest_proposal(edit, scope.repository())
         .await
     {
@@ -58,7 +58,7 @@ pub(crate) async fn write_manifest_proposal(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .write_manifest_proposal(write, scope.repository())
         .await
     {

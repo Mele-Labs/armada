@@ -16,7 +16,7 @@ use crate::served::Served;
 
 /// Which build Fleet runs on, and where it stands against `origin/main`.
 pub(crate) async fn get_fleet_build(State(served): State<Served>) -> Response {
-    match served.daemon().get_fleet_build().await {
+    match served.queries().get_fleet_build().await {
         Ok(report) => answer(StatusCode::OK, &report, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -24,7 +24,7 @@ pub(crate) async fn get_fleet_build(State(served): State<Served>) -> Response {
 
 /// The branches Jobs offered for the preview and the one Refresh row.
 pub(crate) async fn get_preview_offers(State(served): State<Served>) -> Response {
-    match served.daemon().get_preview_offers().await {
+    match served.queries().get_preview_offers().await {
         Ok(offers) => answer(StatusCode::OK, &offers, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -36,7 +36,7 @@ pub(crate) async fn skip_preview_refresh(State(served): State<Served>, body: Byt
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().skip_preview_refresh(asked).await {
+    match served.commands().skip_preview_refresh(asked).await {
         Ok(skipped) => answer(StatusCode::OK, &skipped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -44,7 +44,7 @@ pub(crate) async fn skip_preview_refresh(State(served): State<Served>, body: Byt
 
 /// The notes of the branches the running preview build holds.
 pub(crate) async fn get_build_notes(State(served): State<Served>) -> Response {
-    match served.daemon().get_build_notes().await {
+    match served.queries().get_build_notes().await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -56,7 +56,7 @@ pub(crate) async fn mark_build_note_looked_at(State(served): State<Served>, body
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().mark_build_note_looked_at(asked).await {
+    match served.commands_shared().mark_build_note_looked_at(asked).await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -68,7 +68,7 @@ pub(crate) async fn send_build_note_feedback(State(served): State<Served>, body:
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().send_build_note_feedback(asked).await {
+    match served.commands_shared().send_build_note_feedback(asked).await {
         Ok(sent) => answer(StatusCode::OK, &sent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -82,13 +82,13 @@ pub(crate) async fn answer_ready_to_try(State(served): State<Served>, body: Byte
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.daemon().mac_holding_job(asked.session_id.as_str()).await {
-        if let Err(refusal) = served.daemon().ready_in_this_build(&asked) {
+    if let Some(mac) = served.other_macs().mac_holding_job(asked.session_id.as_str()).await {
+        if let Err(refusal) = served.other_macs().ready_in_this_build(&asked) {
             return refused(refusal);
         }
         return crate::mac_acts::across(&served, mac, ipc::JobAct::ReadyAnswer(asked)).await;
     }
-    match served.shared().answer_ready_to_try(asked).await {
+    match served.commands_shared().answer_ready_to_try(asked).await {
         Ok(card) => answer(StatusCode::OK, &card, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -103,7 +103,7 @@ pub(crate) async fn change_fleet_build(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().change_fleet_build(asked).await {
+    match served.commands().change_fleet_build(asked).await {
         Ok(changing) => answer(StatusCode::ACCEPTED, &changing, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -115,7 +115,7 @@ pub(crate) async fn update_mac(State(served): State<Served>, body: Bytes) -> Res
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().update_mac(asked).await {
+    match served.commands().update_mac(asked).await {
         Ok(changing) => answer(StatusCode::ACCEPTED, &changing, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -124,7 +124,7 @@ pub(crate) async fn update_mac(State(served): State<Served>, body: Bytes) -> Res
 /// Start the undo of the last restart, and answer that it has begun. No body: the build reverted
 /// to is the one `builds/previous` names.
 pub(crate) async fn revert_fleet_build(State(served): State<Served>) -> Response {
-    match served.daemon().revert_fleet_build().await {
+    match served.commands().revert_fleet_build().await {
         Ok(reverting) => answer(StatusCode::ACCEPTED, &reverting, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -139,7 +139,7 @@ pub(crate) async fn pick_fleet_build_job(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().pick_fleet_build_job(asked).await {
+    match served.commands().pick_fleet_build_job(asked).await {
         Ok(snapshotting) => answer(StatusCode::ACCEPTED, &snapshotting, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -148,7 +148,7 @@ pub(crate) async fn pick_fleet_build_job(
 /// Start the swap onto the kept snapshot, and answer that it has begun. No body: the build swapped
 /// onto is the one `snapshot` names.
 pub(crate) async fn swap_fleet_build(State(served): State<Served>) -> Response {
-    match served.daemon().swap_fleet_build().await {
+    match served.commands().swap_fleet_build().await {
         Ok(swapping) => answer(StatusCode::ACCEPTED, &swapping, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -156,7 +156,7 @@ pub(crate) async fn swap_fleet_build(State(served): State<Served>) -> Response {
 
 /// Keep the running build's tried Jobs, and answer the titles of the Jobs told to land them.
 pub(crate) async fn keep_fleet_build(State(served): State<Served>) -> Response {
-    match served.shared().keep_fleet_build().await {
+    match served.commands_shared().keep_fleet_build().await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }

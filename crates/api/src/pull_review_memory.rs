@@ -50,7 +50,7 @@ pub(crate) async fn mark_pull_request_seen(
         Ok(mark) => mark,
         Err(said) => return said,
     };
-    match served.daemon().mark_pull_request_seen(ManifestId::carried(repository), mark).await {
+    match served.pull_request_panel().mark_pull_request_seen(ManifestId::carried(repository), mark).await {
         Ok(seen) => answer(StatusCode::OK, &seen, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -65,7 +65,7 @@ pub(crate) async fn ignore_pull_request(
         Ok(ignore) => ignore,
         Err(said) => return said,
     };
-    match served.daemon().ignore_pull_request(ManifestId::carried(repository), ignore).await {
+    match served.pull_request_panel().ignore_pull_request(ManifestId::carried(repository), ignore).await {
         Ok(ignored) => answer(StatusCode::OK, &ignored, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -80,7 +80,7 @@ pub(crate) async fn unignore_pull_request(
         Ok(ignore) => ignore,
         Err(said) => return said,
     };
-    match served.daemon().unignore_pull_request(ManifestId::carried(repository), ignore).await {
+    match served.pull_request_panel().unignore_pull_request(ManifestId::carried(repository), ignore).await {
         Ok(unignored) => answer(StatusCode::OK, &unignored, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -96,7 +96,7 @@ pub(crate) async fn mark_file_viewed(
         Ok(mark) => mark,
         Err(said) => return said,
     };
-    match served.daemon().mark_file_viewed(ManifestId::carried(repository), mark).await {
+    match served.pull_request_panel().mark_file_viewed(ManifestId::carried(repository), mark).await {
         Ok(viewed) => answer(StatusCode::OK, &viewed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -111,7 +111,7 @@ pub(crate) async fn unmark_file_viewed(
         Ok(unmark) => unmark,
         Err(said) => return said,
     };
-    match served.daemon().unmark_file_viewed(ManifestId::carried(repository), unmark).await {
+    match served.pull_request_panel().unmark_file_viewed(ManifestId::carried(repository), unmark).await {
         Ok(unmarked) => answer(StatusCode::OK, &unmarked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -124,14 +124,14 @@ pub(crate) async fn get_pull_request_compare(
     Path((repository, number)): Path<(String, u64)>,
     Query(of): Query<ipc::PullRequestCompareOf>,
 ) -> Response {
-    match served.daemon().get_pull_request_compare(ManifestId::carried(repository), number, of).await {
+    match served.pull_request_panel().get_pull_request_compare(ManifestId::carried(repository), number, of).await {
         Ok(compared) => answer(StatusCode::OK, &compared, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_review_layouts(State(served): State<Served>) -> Response {
-    match served.daemon().list_review_layouts().await {
+    match served.pull_request_panel().list_review_layouts().await {
         Ok(layouts) => answer(StatusCode::OK, &layouts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -143,7 +143,7 @@ pub(crate) async fn save_review_layout(State(served): State<Served>, body: Bytes
         Ok(save) => save,
         Err(said) => return said,
     };
-    match served.daemon().save_review_layout(save).await {
+    match served.pull_request_panel().save_review_layout(save).await {
         Ok(layouts) => answer(StatusCode::OK, &layouts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -155,7 +155,7 @@ pub(crate) async fn delete_review_layout(State(served): State<Served>, body: Byt
         Ok(named) => named,
         Err(said) => return said,
     };
-    match served.daemon().delete_review_layout(named).await {
+    match served.pull_request_panel().delete_review_layout(named).await {
         Ok(layouts) => answer(StatusCode::OK, &layouts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -167,7 +167,7 @@ pub(crate) async fn pick_review_layout(State(served): State<Served>, body: Bytes
         Ok(named) => named,
         Err(said) => return said,
     };
-    match served.daemon().pick_review_layout(named).await {
+    match served.pull_request_panel().pick_review_layout(named).await {
         Ok(layouts) => answer(StatusCode::OK, &layouts, served.run_id()),
         Err(refusal) => refused(refusal),
     }

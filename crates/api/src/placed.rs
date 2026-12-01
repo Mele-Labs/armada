@@ -17,7 +17,7 @@ pub(crate) enum Placed {
 }
 
 impl Placed {
-    pub(crate) async fn of(daemon: &dyn crate::daemon::DynDaemon, caller: Caller) -> Placed {
+    pub(crate) async fn of(daemon: &dyn crate::daemon::DynAdmitting, caller: Caller) -> Placed {
         match daemon.words_reach_at(caller).await {
             Some(reach) => Placed::Words(reach),
             None => Placed::Anyone,

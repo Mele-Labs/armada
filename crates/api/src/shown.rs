@@ -27,7 +27,7 @@ pub(crate) async fn get_shown_file(
     Query(which): Query<WhichShown>,
 ) -> Response {
     let read = served
-        .daemon()
+        .sessions()
         .get_shown_file(ipc::SessionId::carried(which.session_id), which.path.clone())
         .await;
     match read {

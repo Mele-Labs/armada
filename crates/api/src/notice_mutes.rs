@@ -14,7 +14,7 @@ pub(crate) async fn set_notice_mute(State(served): State<Served>, body: Bytes) -
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().set_notice_mute(asked).await {
+    match served.commands().set_notice_mute(asked).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }

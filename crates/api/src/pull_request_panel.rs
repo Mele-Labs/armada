@@ -21,14 +21,14 @@ pub(crate) async fn get_pull_request_detail(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     let manifest_id = ManifestId::carried(repository);
-    match served.daemon().get_pull_request_detail(manifest_id.clone(), number).await {
+    match served.pull_request_panel().get_pull_request_detail(manifest_id.clone(), number).await {
         Ok(page) => {
             let by_a_job = match peer {
-                Some(ConnectInfo(peer)) => served.daemon().job_at(Caller::at(peer)).await,
+                Some(ConnectInfo(peer)) => served.admitting().job_at(Caller::at(peer)).await,
                 None => false,
             };
             if !by_a_job {
-                served.daemon().pull_request_opened(manifest_id, number).await;
+                served.pull_request_panel().pull_request_opened(manifest_id, number).await;
             }
             answer(StatusCode::OK, &page, served.run_id())
         }
@@ -42,7 +42,7 @@ pub(crate) async fn get_pull_request_file(
     Query(of): Query<ipc::PullRequestFileOf>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_file(ManifestId::carried(repository), number, of.path)
         .await
     {
@@ -56,7 +56,7 @@ pub(crate) async fn get_pull_request_patches(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_patches(ManifestId::carried(repository), number)
         .await
     {
@@ -70,7 +70,7 @@ pub(crate) async fn get_pull_request_commit_patches(
     Path((repository, number, commit)): Path<(String, u64, String)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_pull_request_commit_patches(ManifestId::carried(repository), number, commit)
         .await
     {
@@ -91,7 +91,7 @@ pub(crate) async fn write_pull_request(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .write_pull_request(ManifestId::carried(repository), write)
         .await
     {
@@ -111,7 +111,7 @@ pub(crate) async fn get_review_lists(
     State(served): State<Served>,
     Query(scope): Query<InProject>,
 ) -> Response {
-    match served.shared().get_review_lists(scope.project).await {
+    match served.pull_request_panel_shared().get_review_lists(scope.project).await {
         Ok(lists) => answer(StatusCode::OK, &lists, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -129,7 +129,7 @@ pub(crate) async fn resolve_review_thread(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .resolve_review_thread(ManifestId::carried(repository), resolve)
         .await
     {
@@ -142,7 +142,7 @@ pub(crate) async fn list_review_tools(
     State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
-    match served.daemon().list_review_tools(ManifestId::carried(repository)).await {
+    match served.pull_request_panel().list_review_tools(ManifestId::carried(repository)).await {
         Ok(tools) => answer(StatusCode::OK, &tools, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -159,7 +159,7 @@ pub(crate) async fn save_review_tool(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .save_review_tool(ManifestId::carried(repository), save)
         .await
     {
@@ -180,7 +180,7 @@ pub(crate) async fn start_review_run(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .pull_request_panel_shared()
         .start_review_run(ManifestId::carried(repository), start)
         .await
     {
@@ -194,7 +194,7 @@ pub(crate) async fn get_review_runs(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .get_review_runs(ManifestId::carried(repository), number)
         .await
     {

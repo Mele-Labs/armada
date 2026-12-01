@@ -35,7 +35,7 @@ pub(crate) async fn observe_land_check(
     upgrade: WebSocketUpgrade,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .observe_land_check(asked.root, asked.branch, asked.check)
         .await
     {
@@ -70,7 +70,7 @@ async fn watch(mut socket: WebSocket, served: Served, phone: bool) {
     }
     while let Some(next) = subscription.next().await {
         let delivered = match next {
-            Next::Send(Delivered { cursor, event }) if phone => match served.daemon().event_for_phone(event).await {
+            Next::Send(Delivered { cursor, event }) if phone => match served.other_macs().event_for_phone(event).await {
                 Some(event) => send(&mut socket, &StreamMessage::Event(Delivered { cursor, event })).await,
                 None => true,
             },

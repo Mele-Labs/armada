@@ -29,7 +29,7 @@ pub(crate) struct NamedEntry {
 
 /// Every entry asked for, of every state.
 pub(crate) async fn get_logbook(State(served): State<Served>, Query(listing): Query<Listing>) -> Response {
-    match served.daemon().get_logbook(listing.repository, listing.section, listing.state).await {
+    match served.logbook().get_logbook(listing.repository, listing.section, listing.state).await {
         Ok(logbook) => answer(StatusCode::OK, &logbook, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -45,7 +45,7 @@ pub(crate) async fn edit_logbook_entry(
         Ok(edit) => edit,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().edit_logbook_entry(entry_id, edit).await {
+    match served.logbook().edit_logbook_entry(entry_id, edit).await {
         Ok(entry) => answer(StatusCode::OK, &entry, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -61,7 +61,7 @@ pub(crate) async fn lock_logbook_entry(
         Ok(lock) => lock,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().lock_logbook_entry(entry_id, lock).await {
+    match served.logbook().lock_logbook_entry(entry_id, lock).await {
         Ok(entry) => answer(StatusCode::OK, &entry, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -72,7 +72,7 @@ pub(crate) async fn forget_logbook_entry(
     State(served): State<Served>,
     Path(NamedEntry { entry_id }): Path<NamedEntry>,
 ) -> Response {
-    match served.daemon().forget_logbook_entry(entry_id).await {
+    match served.logbook().forget_logbook_entry(entry_id).await {
         Ok(forgotten) => answer(StatusCode::OK, &forgotten, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -84,7 +84,7 @@ pub(crate) async fn tidy_logbook(State(served): State<Served>, body: Bytes) -> R
         Ok(tidy) => tidy,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().tidy_logbook(tidy).await {
+    match served.logbook_shared().tidy_logbook(tidy).await {
         Ok(tidied) => answer(StatusCode::OK, &tidied, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -96,7 +96,7 @@ pub(crate) async fn organize_logbook(State(served): State<Served>, body: Bytes) 
         Ok(organize) => organize,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().organize_logbook(organize).await {
+    match served.logbook_shared().organize_logbook(organize).await {
         Ok(organized) => answer(StatusCode::OK, &organized, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -104,7 +104,7 @@ pub(crate) async fn organize_logbook(State(served): State<Served>, body: Bytes) 
 
 /// Drop the result a finished look holds.
 pub(crate) async fn dismiss_organize_logbook(State(served): State<Served>) -> Response {
-    match served.daemon().dismiss_organize_logbook().await {
+    match served.logbook().dismiss_organize_logbook().await {
         Ok(dismissed) => answer(StatusCode::OK, &dismissed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -116,7 +116,7 @@ pub(crate) async fn apply_organize_logbook(State(served): State<Served>, body: B
         Ok(apply) => apply,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().apply_organize_logbook(apply).await {
+    match served.logbook().apply_organize_logbook(apply).await {
         Ok(applied) => answer(StatusCode::OK, &applied, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -128,7 +128,7 @@ pub(crate) async fn teach_logbook_entry(State(served): State<Served>, body: Byte
         Ok(teach) => teach,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().teach_logbook_entry(teach).await {
+    match served.logbook().teach_logbook_entry(teach).await {
         Ok(entry) => answer(StatusCode::OK, &entry, served.run_id()),
         Err(refusal) => refused(refusal),
     }

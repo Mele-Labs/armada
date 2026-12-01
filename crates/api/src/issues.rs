@@ -28,7 +28,7 @@ pub(crate) async fn list_issues(
     Query(asked): Query<Refresh>,
 ) -> Response {
     match served
-        .daemon()
+        .issues()
         .list_issues(ManifestId::carried(repository), asked.refresh)
         .await
     {
@@ -42,7 +42,7 @@ pub(crate) async fn get_issue(
     Path((repository, reference)): Path<(String, String)>,
 ) -> Response {
     match served
-        .daemon()
+        .issues()
         .get_issue(ManifestId::carried(repository), reference)
         .await
     {
@@ -61,7 +61,7 @@ pub(crate) async fn search_issues(
         Ok(search) => search,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().search_issues(ManifestId::carried(repository), search).await {
+    match served.issues().search_issues(ManifestId::carried(repository), search).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -77,7 +77,7 @@ pub(crate) async fn install_tool(
         Ok(install) => install,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().install_tool(ManifestId::carried(repository), install).await {
+    match served.issues().install_tool(ManifestId::carried(repository), install).await {
         Ok(installed) => answer(StatusCode::OK, &installed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -87,7 +87,7 @@ pub(crate) async fn list_issue_queries(
     State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
-    match served.daemon().list_issue_queries(ManifestId::carried(repository)).await {
+    match served.issues().list_issue_queries(ManifestId::carried(repository)).await {
         Ok(queries) => answer(StatusCode::OK, &queries, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -102,7 +102,7 @@ pub(crate) async fn write_issue_query(
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().write_issue_query(ManifestId::carried(repository), write).await {
+    match served.issues().write_issue_query(ManifestId::carried(repository), write).await {
         Ok(written) => answer(StatusCode::OK, &written, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -117,7 +117,7 @@ pub(crate) async fn save_issue_query(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_issue_query(ManifestId::carried(repository), save).await {
+    match served.issues().save_issue_query(ManifestId::carried(repository), save).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -127,7 +127,7 @@ pub(crate) async fn forget_issue_query(
     State(served): State<Served>,
     Path((repository, id)): Path<(String, String)>,
 ) -> Response {
-    match served.daemon().forget_issue_query(ManifestId::carried(repository), id).await {
+    match served.issues().forget_issue_query(ManifestId::carried(repository), id).await {
         Ok(left) => answer(StatusCode::OK, &left, served.run_id()),
         Err(refusal) => refused(refusal),
     }

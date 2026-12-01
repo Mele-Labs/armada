@@ -45,7 +45,7 @@ pub(crate) async fn get_checkout_run_sheet(
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_sheet(manifest_id, repository)
         .await
     {
@@ -60,7 +60,7 @@ pub(crate) async fn list_checkout_runs(
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .list_checkout_runs(manifest_id, repository)
         .await
     {
@@ -76,7 +76,7 @@ pub(crate) async fn get_checkout_run_output(
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_output(run_id, manifest_id, repository)
         .await
     {
@@ -94,7 +94,7 @@ pub(crate) async fn get_checkout_run_diff(
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_diff(run_id, manifest_id, repository)
         .await
     {
@@ -113,7 +113,7 @@ pub(crate) async fn observe_checkout_run(
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .observe_checkout_run(run_id, manifest_id, repository)
         .await
     {
@@ -136,7 +136,7 @@ pub(crate) async fn start_checkout_run(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .rehearsing_shared()
         .start_checkout_run(asked, manifest_id, repository)
         .await
     {
@@ -163,7 +163,7 @@ pub(crate) async fn start_checkout_verify(
         }
     };
     match served
-        .shared()
+        .rehearsing_shared()
         .start_checkout_verify(asked, manifest_id, repository)
         .await
     {
@@ -183,7 +183,7 @@ pub(crate) async fn stop_checkout_run(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .rehearsing()
         .stop_checkout_run(named, manifest_id, repository)
         .await
     {
@@ -203,7 +203,7 @@ pub(crate) async fn undo_checkout_run(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .rehearsing()
         .undo_checkout_run(named, manifest_id, repository)
         .await
     {

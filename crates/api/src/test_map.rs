@@ -35,7 +35,7 @@ pub(crate) async fn get_tests_reaching(
         .map(str::to_string)
         .collect();
     match served
-        .daemon()
+        .queries()
         .get_tests_reaching(manifest_id.map(ipc::ManifestId::carried), paths)
         .await
     {

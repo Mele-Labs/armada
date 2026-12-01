@@ -29,7 +29,7 @@ pub(crate) async fn list_servers(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_servers(scope.manifest()).await {
+    match served.queries().list_servers(scope.manifest()).await {
         Ok(servers) => answer(StatusCode::OK, &servers, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -42,7 +42,7 @@ pub(crate) async fn observe_server(
     Path(Instance { server_id }): Path<Instance>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    match served.daemon().observe_server(server_id).await {
+    match served.queries().observe_server(server_id).await {
         Ok(observed) => {
             upgrade.on_upgrade(move |socket| crate::watching_run::relay_server(socket, observed))
         }
@@ -61,7 +61,7 @@ pub(crate) async fn start_server(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .commands_shared()
         .start_server(crate::acting::asking(), asked, scope.manifest())
         .await
     {
@@ -78,7 +78,7 @@ pub(crate) async fn stop_server(
         Ok(named) => named,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().stop_server(named).await {
+    match served.commands().stop_server(named).await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
     }

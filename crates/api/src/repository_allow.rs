@@ -22,7 +22,7 @@ pub(crate) async fn get_repository_allowed_commands(
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_repository_allowed_commands(scope.manifest())
         .await
     {
@@ -43,7 +43,7 @@ pub(crate) async fn remove_repository_allowed_command(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .remove_repository_allowed_command(removing, scope.manifest())
         .await
     {

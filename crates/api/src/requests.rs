@@ -32,7 +32,7 @@ pub(crate) async fn send_request(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .requests_shared()
         .send_request(crate::acting::asking(), sent_by(), send)
         .await
     {
@@ -49,7 +49,7 @@ pub(crate) async fn send_requests(
         Ok(send) => send,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().send_requests(crate::acting::asking(), send).await {
+    match served.requests().send_requests(crate::acting::asking(), send).await {
         Ok(sent) => answer(StatusCode::OK, &sent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -74,7 +74,7 @@ pub(crate) async fn get_requests(
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
     let repository = asked.repository.filter(|root| !root.trim().is_empty());
-    match served.daemon().get_requests(crate::acting::asking(), sent_by(), repository, named).await {
+    match served.requests().get_requests(crate::acting::asking(), sent_by(), repository, named).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -154,7 +154,7 @@ pub(crate) async fn list_request_runs(
         before: given(asked.before),
         limit,
     };
-    match served.daemon().list_request_runs(crate::acting::asking(), asked).await {
+    match served.requests().list_request_runs(crate::acting::asking(), asked).await {
         Ok(runs) => answer(StatusCode::OK, &runs, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -180,7 +180,7 @@ pub(crate) async fn get_request_run(
     };
     let session_id = given(asked.session_id).map(ipc::SessionId::carried);
     match served
-        .daemon()
+        .requests()
         .get_request_run(crate::acting::asking(), sent_by(), given(asked.repository), session_id, id)
         .await
     {
@@ -197,7 +197,7 @@ pub(crate) async fn save_request_collection(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_collection(crate::acting::asking(), save).await {
+    match served.requests().save_request_collection(crate::acting::asking(), save).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -212,7 +212,7 @@ pub(crate) async fn save_request_environment(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_environment(crate::acting::asking(), save).await {
+    match served.requests().save_request_environment(crate::acting::asking(), save).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -226,7 +226,7 @@ pub(crate) async fn delete_request_environment(
         Ok(delete) => delete,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().delete_request_environment(crate::acting::asking(), delete).await {
+    match served.requests().delete_request_environment(crate::acting::asking(), delete).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -240,7 +240,7 @@ pub(crate) async fn save_request_to_collection(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_to_collection(crate::acting::asking(), save).await {
+    match served.requests().save_request_to_collection(crate::acting::asking(), save).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }

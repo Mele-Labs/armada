@@ -380,19 +380,19 @@ Fleet's impls did not change.
 Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*.
 Each sitting removed the incremental folders of `api`, `fleet-router` and `armada`, touched `api`'s `lib.rs` and ran `cargo build -p fleet-router -p armada --lib` with every dependency warm.
 The wrapper let one measured compile run at a time.
-`main` is `3a8deeec92`; the change is its first commit on it.
+`main` is `3a8deeec92`; the change is its first commit on it, and then with the accessors of the last paragraph, two more sittings.
 The load average was 6 to 12, from the Mac's other work; nothing waited for quiet.
 `ci-test-compile-router.log` beside this holds every line the wrapper wrote.
 
-| Peak footprint, cold, two sittings | `main` | Router over a `dyn` |
-|---|---|---|
-| `api` library | 0.52 GB, 7 s; 0.54 GB, 3 s | 3.63 GB, 31 s; 3.63 GB, 31 s |
-| `fleet-router` | 6.02 GB, 45 s; 6.10 GB, 76 s | 1.74 GB, 13 s; 1.75 GB, 13 s |
-| `armada` library | 6.34 GB, 83 s; 6.22 GB, 52 s | 2.44 GB, 19 s; 2.42 GB, 26 s |
-| `api-twin`, the proc-macro | — | 0.06 GB, under 1 s |
+| Peak footprint, cold, two sittings | `main` | Router over a `dyn` | With an accessor per surface |
+|---|---|---|---|
+| `api` library | 0.52 GB, 7 s; 0.54 GB, 3 s | 3.63 GB, 31 s; 3.63 GB, 31 s | 3.62 GB, 49 s; 3.64 GB, 40 s |
+| `fleet-router` | 6.02 GB, 45 s; 6.10 GB, 76 s | 1.74 GB, 13 s; 1.75 GB, 13 s | 1.73 GB, 20 s; 1.75 GB, 16 s |
+| `armada` library | 6.34 GB, 83 s; 6.22 GB, 52 s | 2.44 GB, 19 s; 2.42 GB, 26 s | 2.34 GB, 26 s; 2.33 GB, 23 s |
+| `api-twin`, the proc-macro | — | 0.06 GB, under 1 s | — |
 
 `main`'s figures agree with *Fleet's tests out of its library*, 6.13 and 6.40 GB.
-What a handler gives up is the bound that named the one surface it called, which made a read that called a command fail to compile.
+A handler named the surface it called as a bound, `D: Queries`; it now names it at the call, through `Served`'s accessor for that surface, `served.queries()`, and no accessor reaches the whole daemon.
 
 ## What was not measured
 

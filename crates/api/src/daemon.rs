@@ -132,8 +132,9 @@ use ipc::WireError;
 /// **The name of the whole seam, and it has no method of its own.** It is what
 /// [`Served`](crate::Served)'s constructors and the composition root take, because a
 /// process serving the listener holds something that must answer everything. A
-/// handler reaches it as a [`DynDaemon`], every surface at once, so that the router
-/// compiles once, here; which surface a handler calls is no longer a bound it states.
+/// handler reaches one surface through [`Served`](crate::Served)'s accessor for it,
+/// such as `served.queries()`, so a read that reached for a command names
+/// `commands()` at the call. There is no accessor to the whole daemon.
 ///
 /// **One spelling, not two.** The blanket implementation below means a type
 /// implements the three and gets this free — `impl Daemon for` anything is not

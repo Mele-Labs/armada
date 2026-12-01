@@ -16,7 +16,7 @@ pub(crate) async fn list_lifecycles(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_lifecycles(scope.manifest()).await {
+    match served.lifecycles().list_lifecycles(scope.manifest()).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -27,7 +27,7 @@ pub(crate) async fn list_lifecycle_rules(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_lifecycle_rules(scope.manifest()).await {
+    match served.lifecycles().list_lifecycle_rules(scope.manifest()).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -48,7 +48,7 @@ pub(crate) async fn get_lifecycle_lanes(
     State(served): State<Served>,
     Query(asked): Query<LifecycleLanesAsked>,
 ) -> Response {
-    match served.daemon().get_lifecycle_lanes(asked.scope, asked.manifest_id.map(ipc::ManifestId::carried)).await {
+    match served.lifecycles().get_lifecycle_lanes(asked.scope, asked.manifest_id.map(ipc::ManifestId::carried)).await {
         Ok(lanes) => answer(StatusCode::OK, &lanes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -71,7 +71,7 @@ pub(crate) async fn get_workflow_lanes(
     Query(asked): Query<WorkflowLanesAsked>,
 ) -> Response {
     match served
-        .daemon()
+        .lifecycles()
         .get_workflow_lanes(asked.workflow, asked.scope, asked.manifest_id.map(ipc::ManifestId::carried))
         .await
     {
@@ -85,7 +85,7 @@ pub(crate) async fn list_autonomy_defaults(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_autonomy_defaults(scope.manifest()).await {
+    match served.lifecycles().list_autonomy_defaults(scope.manifest()).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -96,7 +96,7 @@ pub(crate) async fn list_keep_drafts(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_keep_drafts(scope.manifest()).await {
+    match served.lifecycles().list_keep_drafts(scope.manifest()).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -118,7 +118,7 @@ pub(crate) async fn get_job_lifecycles(
         .session_id
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
-    match served.daemon().get_job_lifecycles(crate::acting::asking(), named).await {
+    match served.lifecycles().get_job_lifecycles(crate::acting::asking(), named).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -131,7 +131,7 @@ pub(crate) async fn save_lifecycle_piece(State(served): State<Served>, body: Byt
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_lifecycle_piece(asked).await {
+    match served.lifecycles().save_lifecycle_piece(asked).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -143,7 +143,7 @@ pub(crate) async fn teach_ticket_word(State(served): State<Served>, body: Bytes)
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().teach_ticket_word(asked).await {
+    match served.lifecycles().teach_ticket_word(asked).await {
         Ok(taught) => answer(StatusCode::OK, &taught, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -155,7 +155,7 @@ pub(crate) async fn delete_lifecycle_piece(State(served): State<Served>, body: B
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().delete_lifecycle_piece(asked).await {
+    match served.lifecycles().delete_lifecycle_piece(asked).await {
         Ok(deleted) => answer(StatusCode::OK, &deleted, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -183,7 +183,7 @@ impl PieceOf {
 
 /// The draft of one piece.
 pub(crate) async fn get_piece_draft(State(served): State<Served>, Query(piece): Query<PieceOf>) -> Response {
-    match served.daemon().get_piece_draft(piece.key()).await {
+    match served.lifecycles().get_piece_draft(piece.key()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -195,7 +195,7 @@ pub(crate) async fn put_piece_draft(State(served): State<Served>, body: Bytes) -
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().put_piece_draft(asked).await {
+    match served.lifecycles().put_piece_draft(asked).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -203,7 +203,7 @@ pub(crate) async fn put_piece_draft(State(served): State<Served>, body: Bytes) -
 
 /// Throw away a piece's draft.
 pub(crate) async fn discard_piece_draft(State(served): State<Served>, Query(piece): Query<PieceOf>) -> Response {
-    match served.daemon().discard_piece_draft(piece.key()).await {
+    match served.lifecycles().discard_piece_draft(piece.key()).await {
         Ok(discarded) => answer(StatusCode::OK, &discarded, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -215,7 +215,7 @@ pub(crate) async fn publish_piece_draft(State(served): State<Served>, body: Byte
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().publish_piece_draft(asked).await {
+    match served.lifecycles().publish_piece_draft(asked).await {
         Ok(published) => answer(StatusCode::OK, &published, served.run_id()),
         Err(refusal) => refused(refusal),
     }

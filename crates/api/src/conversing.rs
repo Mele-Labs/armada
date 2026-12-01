@@ -21,7 +21,7 @@ pub(crate) async fn tell_session(
         Ok(tell) => tell,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().tell_session(tell, scope.manifest()).await {
+    match served.conversations_shared().tell_session(tell, scope.manifest()).await {
         Ok(target) => answer(StatusCode::OK, &target, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -45,7 +45,7 @@ pub(crate) async fn ask_the_person(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .conversations_shared()
         .ask_the_person_at(asking, scope.manifest(), caller)
         .await
     {

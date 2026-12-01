@@ -19,7 +19,7 @@ pub(crate) async fn open_terminal(
         Ok(open) => open,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().open_terminal(open).await {
+    match served.sessions_shared().open_terminal(open).await {
         Ok(underway) => answer(StatusCode::OK, &underway, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -35,7 +35,7 @@ pub(crate) async fn start_side_job(
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_side_job(start).await {
+    match served.sessions_shared().start_side_job(start).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -51,7 +51,7 @@ pub(crate) async fn start_terminal_run(
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_terminal_run(start).await {
+    match served.sessions_shared().start_terminal_run(start).await {
         Ok(underway) => answer(StatusCode::OK, &underway, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -68,7 +68,7 @@ pub(crate) async fn type_in_terminal(
         Ok(typed) => typed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().type_in_terminal(crate::acting::asking(), typed).await {
+    match served.sessions_shared().type_in_terminal(crate::acting::asking(), typed).await {
         Ok(heard) => answer(StatusCode::OK, &heard, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -85,7 +85,7 @@ pub(crate) async fn read_terminal(
         .session_id
         .filter(|id| !id.as_str().trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.as_str().trim()));
-    match served.daemon().read_terminal(crate::acting::asking(), asked).await {
+    match served.sessions().read_terminal(crate::acting::asking(), asked).await {
         Ok(screen) => answer(StatusCode::OK, &screen, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -101,7 +101,7 @@ pub(crate) async fn list_terminals(
         .session_id
         .filter(|id| !id.as_str().trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.as_str().trim()));
-    match served.daemon().list_terminals(crate::acting::asking(), asked).await {
+    match served.sessions().list_terminals(crate::acting::asking(), asked).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -118,7 +118,7 @@ pub(crate) async fn show_terminal(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().show_terminal(crate::acting::asking(), asked).await {
+    match served.sessions().show_terminal(crate::acting::asking(), asked).await {
         Ok(shown) => answer(StatusCode::OK, &shown, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -133,7 +133,7 @@ pub(crate) async fn rename_terminal(
         Ok(rename) => rename,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().rename_terminal(rename).await {
+    match served.sessions().rename_terminal(rename).await {
         Ok(renamed) => answer(StatusCode::OK, &renamed, served.run_id()),
         Err(refusal) => refused(refusal),
     }

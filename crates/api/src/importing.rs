@@ -11,7 +11,7 @@ use crate::served::Served;
 
 /// The folders the CLI kept sessions for.
 pub(crate) async fn list_import_folders(State(served): State<Served>) -> Response {
-    match served.daemon().list_import_folders().await {
+    match served.queries().list_import_folders().await {
         Ok(folders) => answer(StatusCode::OK, &folders, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -28,7 +28,7 @@ pub(crate) async fn get_import_runs(
     State(served): State<Served>,
     Query(OfFolder { path }): Query<OfFolder>,
 ) -> Response {
-    match served.daemon().get_import_runs(path).await {
+    match served.queries().get_import_runs(path).await {
         Ok(runs) => answer(StatusCode::OK, &runs, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -40,7 +40,7 @@ pub(crate) async fn install_agent_mod(State(served): State<Served>, body: Bytes)
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().install_agent_mod(asked).await {
+    match served.commands().install_agent_mod(asked).await {
         Ok(installed) => answer(StatusCode::OK, &installed, served.run_id()),
         Err(refusal) => refused(refusal),
     }

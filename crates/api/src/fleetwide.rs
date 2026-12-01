@@ -37,7 +37,7 @@ pub(crate) struct From {
 
 /// The probes Fleet can run on itself, and the Doctor modules it cannot.
 pub(crate) async fn get_health(State(served): State<Served>) -> Response {
-    match served.daemon().get_health().await {
+    match served.queries().get_health().await {
         Ok(health) => answer(StatusCode::OK, &health, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -56,7 +56,7 @@ pub(crate) async fn get_debug_report(
     Query(which): Query<DebugRoot>,
 ) -> Response {
     let root = which.root.map(|root| root.trim().to_string()).filter(|root| !root.is_empty());
-    match served.daemon().get_debug_report(root).await {
+    match served.queries().get_debug_report(root).await {
         Ok(report) => answer(StatusCode::OK, &report, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -68,7 +68,7 @@ pub(crate) async fn get_manifest(
     Path(Which { manifest_id }): Path<Which>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_manifest(ManifestId::carried(manifest_id))
         .await
     {
@@ -92,7 +92,7 @@ pub(crate) async fn get_events_since(
     };
     // Named, it is one repository's window; a Manifest not served is refused.
     if let Err(refusal) = served
-        .daemon()
+        .queries()
         .scope(Some(ManifestId::carried(manifest_id.clone())))
         .await
     {

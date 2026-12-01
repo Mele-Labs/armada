@@ -399,7 +399,7 @@ async fn called(
         .ok()
         .and_then(|Query(scope)| scope.manifest());
     let caller = crate::mcp::who_called(&parts);
-    let placed = Placed::of(doorway.served.daemon(), caller).await;
+    let placed = Placed::of(doorway.served.admitting(), caller).await;
     let body = match axum::body::to_bytes(body, MOST_A_CALL_MAY_BE).await {
         Ok(body) => body,
         // Answered as unreadable bytes.
@@ -426,7 +426,7 @@ async fn called(
         Asked::Tools { id } => Answered::Tools {
             id,
             shapes: within(shapes, &placed),
-            always_loads: doorway.served.daemon().always_loads(),
+            always_loads: doorway.served.admitting().always_loads(),
         },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
@@ -495,7 +495,7 @@ async fn without_a_manifest(
     Some(match door::read(body, &shapes) {
         Asked::Nothing => return None,
         Asked::Ping { id } => Answered::Ping { id },
-        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.daemon().always_loads() },
+        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.admitting().always_loads() },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
         Asked::Handshake { id, revision } if session => {
@@ -543,7 +543,7 @@ async fn operator_held(
     if let Some(why) = placed.held_back(call.operation) {
         return Some(why);
     }
-    doorway.served.daemon().call_held(caller, call).await
+    doorway.served.admitting().call_held(caller, call).await
 }
 
 const NO_SESSION_HERE: &str = "this directory has no armada.yml, and this connection is not a \
@@ -579,7 +579,7 @@ impl Doorway {
     /// Manifest reload would be answering inside one Fleet no longer serves,
     /// and the read is a field on a struct.
     async fn scope(&self, named: Option<ManifestId>) -> Result<Scope, String> {
-        match self.served.daemon().scope(named).await {
+        match self.served.queries().scope(named).await {
             Ok(manifest_id) => Ok(Scope::of(manifest_id.as_str())),
             Err(refusal) => Err(format!(
                 "this Fleet could not say which Manifest your job is inside, so nothing \
@@ -677,7 +677,7 @@ impl Doorway {
     /// Why a call naming a server by id is not the session's to make:
     /// another repository owns it. `None` lets the route answer, a miss included.
     async fn elsewhere(&self, call: &door::Call, scope: &Scope) -> Option<String> {
-        let daemon = self.served.daemon();
+        let daemon = self.served.queries();
         let within = ManifestId::carried(scope.named());
         let (what, id) = match call.operation {
             "stop_server" => {

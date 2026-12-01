@@ -11,7 +11,7 @@ use crate::scoped::InManifest;
 use crate::served::Served;
 
 pub(crate) async fn list_repositories(State(served): State<Served>) -> Response {
-    match served.daemon().list_repositories().await {
+    match served.queries().list_repositories().await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -29,7 +29,7 @@ pub(crate) async fn read_request_repository(
     State(served): State<Served>,
     Query(OfRequest { q }): Query<OfRequest>,
 ) -> Response {
-    match served.daemon().read_request_repository(q).await {
+    match served.queries().read_request_repository(q).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -47,7 +47,7 @@ pub(crate) async fn list_forge_repositories(
     State(served): State<Served>,
     Query(ForgeAsk { q }): Query<ForgeAsk>,
 ) -> Response {
-    match served.daemon().list_forge_repositories(q).await {
+    match served.queries().list_forge_repositories(q).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -55,7 +55,7 @@ pub(crate) async fn list_forge_repositories(
 
 /// Each served repository's merge line, where it has one.
 pub(crate) async fn get_merge_lines(State(served): State<Served>) -> Response {
-    match served.daemon().get_merge_lines().await {
+    match served.queries().get_merge_lines().await {
         Ok(lines) => answer(StatusCode::OK, &lines, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -63,7 +63,7 @@ pub(crate) async fn get_merge_lines(State(served): State<Served>) -> Response {
 
 /// Each served repository's merge line as a screen draws it, read by Fleet.
 pub(crate) async fn get_merge_line_view(State(served): State<Served>) -> Response {
-    match served.daemon().get_merge_line_view().await {
+    match served.queries().get_merge_line_view().await {
         Ok(view) => answer(StatusCode::OK, &view, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -82,7 +82,7 @@ pub(crate) async fn checkout_diff(
     Query(asked): Query<CheckoutDiffQuery>,
 ) -> Response {
     let ask = ipc::CheckoutDiffAsk { manifest_id: ipc::ManifestId::carried(asked.manifest_id), path: asked.path };
-    match served.daemon().checkout_diff(ask).await {
+    match served.queries().checkout_diff(ask).await {
         Ok(diff) => answer(StatusCode::OK, &diff, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -97,7 +97,7 @@ pub(crate) async fn add_repository(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().add_repository(asked).await {
+    match served.commands().add_repository(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -112,7 +112,7 @@ pub(crate) async fn link_repository(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().link_repository(asked).await {
+    match served.commands_shared().link_repository(asked).await {
         Ok(linked) => answer(StatusCode::CREATED, &linked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -127,7 +127,7 @@ pub(crate) async fn clone_repository(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().clone_repository(asked).await {
+    match served.commands_shared().clone_repository(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -142,7 +142,7 @@ pub(crate) async fn create_project(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().create_project(asked).await {
+    match served.commands_shared().create_project(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -160,7 +160,7 @@ pub(crate) async fn save_workflow(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_workflow(asked, scope.manifest()).await {
+    match served.authoring().save_workflow(asked, scope.manifest()).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -188,7 +188,7 @@ pub(crate) async fn get_workflow(
     Query(asked): Query<OneWorkflow>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_workflow(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -210,7 +210,7 @@ pub(crate) async fn get_workflow_steps(
     Query(asked): Query<OneWorkflow>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_workflow_steps(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -233,7 +233,7 @@ pub(crate) async fn delete_workflow_copy(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().delete_workflow_copy(asked, scope.manifest()).await {
+    match served.authoring().delete_workflow_copy(asked, scope.manifest()).await {
         Ok(deleted) => answer(StatusCode::OK, &deleted, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -249,7 +249,7 @@ pub(crate) async fn reset_workflow_copy(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().reset_workflow_copy(asked, scope.manifest()).await {
+    match served.authoring().reset_workflow_copy(asked, scope.manifest()).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -273,7 +273,7 @@ pub(crate) async fn list_workflow_changes(
     Query(asked): Query<ChangesOf>,
 ) -> Response {
     match served
-        .daemon()
+        .authoring()
         .list_workflow_changes(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -290,7 +290,7 @@ pub(crate) async fn list_workflow_changes(
 /// The draft of one workflow in one place.
 pub(crate) async fn get_workflow_draft(State(served): State<Served>, Query(asked): Query<ChangesOf>) -> Response {
     match served
-        .daemon()
+        .authoring()
         .get_workflow_draft(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -314,7 +314,7 @@ pub(crate) async fn put_workflow_draft(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().put_workflow_draft(asked, scope.manifest()).await {
+    match served.authoring().put_workflow_draft(asked, scope.manifest()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -326,7 +326,7 @@ pub(crate) async fn discard_workflow_draft(
     Query(asked): Query<ChangesOf>,
 ) -> Response {
     match served
-        .daemon()
+        .authoring()
         .discard_workflow_draft(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -350,7 +350,7 @@ pub(crate) async fn publish_workflow_draft(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().publish_workflow_draft(asked, scope.manifest()).await {
+    match served.authoring().publish_workflow_draft(asked, scope.manifest()).await {
         Ok(published) => answer(StatusCode::OK, &published, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -366,7 +366,7 @@ pub(crate) async fn ask_workflow_change(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().ask_workflow_change(asked, scope.manifest()).await {
+    match served.authoring_shared().ask_workflow_change(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -382,7 +382,7 @@ pub(crate) async fn propose_new_workflow(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_new_workflow(asked, scope.manifest()).await {
+    match served.authoring_shared().propose_new_workflow(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -398,7 +398,7 @@ pub(crate) async fn propose_workflow_change(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_workflow_change(asked, scope.manifest()).await {
+    match served.authoring_shared().propose_workflow_change(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -410,7 +410,7 @@ pub(crate) async fn approve_workflow_change(State(served): State<Served>, body: 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().approve_workflow_change(asked).await {
+    match served.authoring().approve_workflow_change(asked).await {
         Ok(approved) => answer(StatusCode::OK, &approved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -422,7 +422,7 @@ pub(crate) async fn dismiss_workflow_change(State(served): State<Served>, body: 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().dismiss_workflow_change(asked).await {
+    match served.authoring().dismiss_workflow_change(asked).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -434,7 +434,7 @@ pub(crate) async fn send_back_workflow_change(State(served): State<Served>, body
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().send_back_workflow_change(asked).await {
+    match served.authoring_shared().send_back_workflow_change(asked).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -446,7 +446,7 @@ pub(crate) async fn propose_workflow_to_armada(State(served): State<Served>, bod
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_workflow_to_armada(asked).await {
+    match served.authoring_shared().propose_workflow_to_armada(asked).await {
         Ok(proposed) => answer(StatusCode::OK, &proposed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -458,7 +458,7 @@ pub(crate) async fn build_workflow_support(State(served): State<Served>, body: B
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().build_workflow_support(asked).await {
+    match served.authoring_shared().build_workflow_support(asked).await {
         Ok(building) => answer(StatusCode::OK, &building, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -470,7 +470,7 @@ pub(crate) async fn list_left_out_workflows(
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .list_left_out_workflows(scope.manifest())
         .await
     {
@@ -482,7 +482,7 @@ pub(crate) async fn list_left_out_workflows(
 /// The versions of one workflow in one place, newest first.
 pub(crate) async fn get_workflow_versions(State(served): State<Served>, Query(asked): Query<ChangesOf>) -> Response {
     match served
-        .daemon()
+        .authoring()
         .get_workflow_versions(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -502,7 +502,7 @@ pub(crate) async fn revert_workflow(State(served): State<Served>, Query(scope): 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().revert_workflow(asked, scope.manifest()).await {
+    match served.authoring().revert_workflow(asked, scope.manifest()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }

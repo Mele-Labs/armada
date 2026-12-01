@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use ipc::RunId;
 
-use crate::daemon::{Daemon, DynDaemon};
+use crate::daemon::*;
 use crate::stream::Broadcaster;
 
 /// Everything a handler needs. Cloned per request, so nothing here may be
@@ -72,22 +72,86 @@ impl Served {
         self.events.clone()
     }
 
-    /// The daemon, for a handler in another module of this crate.
-    pub(crate) fn daemon(&self) -> &dyn DynDaemon {
-        &*self.daemon
-    }
 
-    /// The daemon as the `Arc` this listener holds it by, for the commands that
-    /// hand their work to a task of their own — `show_again`, `start_run`. A spawned task
-    /// has to own what it runs on, and a borrow of the state does not outlive
-    /// the request.
-    pub(crate) fn shared(&self) -> Arc<dyn DynDaemon> {
-        Arc::clone(&self.daemon)
-    }
 
     /// **This process's** run id, which every error the transport raises
     /// carries. Read by the handlers next door and by nothing outside.
     pub(crate) fn run_id(&self) -> &RunId {
         &self.run_id
     }
+}
+
+/// **One accessor per surface, and no accessor to the whole daemon.** A handler names the surface it
+/// calls, `served.queries()` or `served.commands()`, so a read that reached for a command shows at the
+/// call, where the bound `D: Queries` used to stand. Each is an upcast of the one [`DynDaemon`].
+/// The `_shared` form is the `Arc` the listener holds, for a call that takes `self: Arc<Self>` or
+/// hands its work to a task of its own: a spawned task has to own what it runs on.
+macro_rules! surfaces {
+    (borrowed: $($trait:ident $name:ident),*; shared: $($owned:ident $shared:ident),*) => {
+        impl Served {
+            $(pub(crate) fn $name(&self) -> &dyn $trait {
+                &*self.daemon
+            })*
+            $(pub(crate) fn $shared(&self) -> Arc<dyn $owned> {
+                Arc::clone(&self.daemon) as Arc<dyn $owned>
+            })*
+        }
+    };
+}
+
+surfaces! {
+    borrowed: DynAccounts accounts,
+        DynAdmitting admitting,
+        DynAppRuns app_runs,
+        DynAsides asides,
+        DynAuthoring authoring,
+        DynAutopilots autopilots,
+        DynClashing clashing,
+        DynCommands commands,
+        DynFeatures features,
+        DynGraphs graphs,
+        DynHostedSessions hosted_sessions,
+        DynIssues issues,
+        DynLifecycles lifecycles,
+        DynLogbook logbook,
+        DynMargins margins,
+        DynMods mods,
+        DynOtherMacs other_macs,
+        DynProjects projects,
+        DynPullRequestPanel pull_request_panel,
+        DynPullRequests pull_requests,
+        DynQueries queries,
+        DynRehearsing rehearsing,
+        DynRequests requests,
+        DynRetros retros,
+        DynSessions sessions,
+        DynSettings settings,
+        DynSharedHome shared_home,
+        DynStory story,
+        DynStudios studios,
+        DynTeaching teaching,
+        DynWatches watches;
+    shared: DynAppRuns app_runs_shared,
+        DynAsides asides_shared,
+        DynAuthoring authoring_shared,
+        DynAutopilots autopilots_shared,
+        DynCommands commands_shared,
+        DynConversations conversations_shared,
+        DynFeatures features_shared,
+        DynHostedSessions hosted_sessions_shared,
+        DynJudgeReadings judge_readings_shared,
+        DynLogbook logbook_shared,
+        DynMargins margins_shared,
+        DynMods mods_shared,
+        DynOtherMacs other_macs_shared,
+        DynPullRequestPanel pull_request_panel_shared,
+        DynPullRequests pull_requests_shared,
+        DynRehearsing rehearsing_shared,
+        DynRequests requests_shared,
+        DynRetros retros_shared,
+        DynSessions sessions_shared,
+        DynSettings settings_shared,
+        DynStory story_shared,
+        DynStudios studios_shared,
+        DynTeaching teaching_shared
 }

@@ -34,7 +34,7 @@ pub(crate) async fn get_manifest_reading(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_manifest_reading(scope.manifest()).await {
+    match served.queries().get_manifest_reading(scope.manifest()).await {
         Ok(reading) => answer(StatusCode::OK, &reading, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -52,7 +52,7 @@ pub(crate) async fn get_manifest_drift(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_manifest_drift(scope.manifest()).await {
+    match served.queries().get_manifest_drift(scope.manifest()).await {
         Ok(drift) => answer(StatusCode::OK, &drift, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -66,7 +66,7 @@ pub(crate) async fn get_repository_scan(
     Query(scope): Query<InRepository>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_repository_scan(scope.repository())
         .await
     {
@@ -107,7 +107,7 @@ pub(crate) async fn search_files(
     Query(Search { q, manifest_id, folders, root, session_id }): Query<Search>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .search_files(q, manifest_id.map(ipc::ManifestId::carried), folders, root, session_id.map(ipc::SessionId::carried))
         .await
     {
@@ -119,21 +119,21 @@ pub(crate) async fn search_files(
 /// The workflows a proposal may name. **The set Fleet will accept**, which is
 /// why it is served rather than left to a caller to know.
 pub(crate) async fn list_workflows(State(served): State<Served>) -> Response {
-    match served.daemon().list_workflows().await {
+    match served.queries().list_workflows().await {
         Ok(workflows) => answer(StatusCode::OK, &workflows, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_manifests(State(served): State<Served>) -> Response {
-    match served.daemon().list_manifests().await {
+    match served.queries().list_manifests().await {
         Ok(manifests) => answer(StatusCode::OK, &manifests, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_models(State(served): State<Served>, Query(fresh): Query<Fresh>) -> Response {
-    match served.daemon().list_models(fresh.asked()).await {
+    match served.queries().list_models(fresh.asked()).await {
         Ok(models) => answer(StatusCode::OK, &models, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -150,7 +150,7 @@ pub(crate) async fn list_worktrees(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_worktrees(scope.manifest()).await {
+    match served.queries().list_worktrees(scope.manifest()).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }

@@ -24,7 +24,7 @@ pub(crate) async fn report_session(
         Ok(report) => report,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().report_session(report).await {
+    match served.sessions().report_session(report).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -40,7 +40,7 @@ pub(crate) async fn rename_session(
         Ok(rename) => rename,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().rename_session(rename).await {
+    match served.sessions().rename_session(rename).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -56,7 +56,7 @@ pub(crate) async fn name_session(
         Ok(name) => name,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().name_session(name).await {
+    match served.sessions().name_session(name).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -71,7 +71,7 @@ pub(crate) async fn start_session_run(
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_session_run(start).await {
+    match served.sessions_shared().start_session_run(start).await {
         Ok(underway) => answer(StatusCode::ACCEPTED, &underway, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -87,7 +87,7 @@ pub(crate) async fn run_session_shell(
         Ok(run) => run,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().run_session_shell(run).await {
+    match served.sessions_shared().run_session_shell(run).await {
         Ok(ran) => answer(StatusCode::OK, &ran, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -102,7 +102,7 @@ pub(crate) async fn stop_session_run(
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().stop_session_run(stop).await {
+    match served.sessions().stop_session_run(stop).await {
         Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -117,7 +117,7 @@ pub(crate) async fn write_session_run(
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().write_session_run(write).await {
+    match served.sessions().write_session_run(write).await {
         Ok(written) => answer(StatusCode::OK, &written, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -132,7 +132,7 @@ pub(crate) async fn resize_session_run(
         Ok(resize) => resize,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().resize_session_run(resize).await {
+    match served.sessions().resize_session_run(resize).await {
         Ok(resized) => answer(StatusCode::OK, &resized, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -149,7 +149,7 @@ pub(crate) async fn observe_session_run(
     axum::extract::Path(SessionRunPath { run_id }): axum::extract::Path<SessionRunPath>,
     upgrade: axum::extract::WebSocketUpgrade,
 ) -> Response {
-    match served.daemon().observe_session_run(run_id).await {
+    match served.sessions().observe_session_run(run_id).await {
         Ok(observed) => upgrade
             .on_upgrade(move |socket| crate::watching_session_run::relay_session_run(socket, observed)),
         Err(refusal) => refused(refusal),
@@ -166,7 +166,7 @@ pub(crate) async fn check_before_pr(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().check_before_pr(crate::acting::asking(), asked).await {
+    match served.sessions().check_before_pr(crate::acting::asking(), asked).await {
         Ok(checked) => answer(StatusCode::OK, &checked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -185,7 +185,7 @@ pub(crate) async fn show_window(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .show_window(crate::acting::asking(), show.clone())
         .await
     {
@@ -209,7 +209,7 @@ pub(crate) async fn withdraw_window(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .withdraw_window(crate::acting::asking(), withdraw.clone())
         .await
     {
@@ -232,7 +232,7 @@ pub(crate) async fn withdraw_sketch(
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().withdraw_sketch(crate::acting::asking(), withdraw.clone()).await {
+    match served.sessions().withdraw_sketch(crate::acting::asking(), withdraw.clone()).await {
         Ok(record) if door.is_some() => {
             answer(StatusCode::OK, &Receipt::sketch_withdrawn(&record, &withdraw), served.run_id())
         }
@@ -252,7 +252,7 @@ pub(crate) async fn withdraw_document(
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().withdraw_document(crate::acting::asking(), withdraw.clone()).await {
+    match served.sessions().withdraw_document(crate::acting::asking(), withdraw.clone()).await {
         Ok(record) if door.is_some() => {
             answer(StatusCode::OK, &Receipt::document_withdrawn(&record, &withdraw), served.run_id())
         }
@@ -273,7 +273,7 @@ pub(crate) async fn show_sketch(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .show_sketch(crate::acting::asking(), show.clone())
         .await
     {
@@ -316,7 +316,7 @@ pub(crate) async fn record_plan(
     let beside = ipc::decode::<PlanSeen>("a plan to record", &body).ok();
     let seen = beside.as_ref().is_some_and(|beside| beside.seen);
     let groups_seen: Vec<bool> = beside.map(|beside| beside.groups.into_iter().map(|group| group.seen).collect()).unwrap_or_default();
-    match served.daemon().record_plan_seen(crate::acting::asking(), plan, seen, groups_seen).await {
+    match served.sessions().record_plan_seen(crate::acting::asking(), plan, seen, groups_seen).await {
         Ok(record) if door.is_some() => answer(StatusCode::OK, &Receipt::plan(&record), served.run_id()),
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -330,10 +330,10 @@ pub(crate) async fn answer_sketch(State(served): State<Served>, body: Bytes) -> 
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.daemon().mac_holding_job(said.session_id.as_str()).await {
+    if let Some(mac) = served.other_macs().mac_holding_job(said.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::SketchAnswer(said)).await;
     }
-    match served.shared().answer_sketch(said).await {
+    match served.sessions_shared().answer_sketch(said).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -346,10 +346,10 @@ pub(crate) async fn answer_document(State(served): State<Served>, body: Bytes) -
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.daemon().mac_holding_job(said.session_id.as_str()).await {
+    if let Some(mac) = served.other_macs().mac_holding_job(said.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::DocumentAnswer(said)).await;
     }
-    match served.shared().answer_document(said).await {
+    match served.sessions_shared().answer_document(said).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -362,10 +362,10 @@ pub(crate) async fn approve_plan(State(served): State<Served>, body: Bytes) -> R
         Ok(approve) => approve,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.daemon().mac_holding_job(approve.session_id.as_str()).await {
+    if let Some(mac) = served.other_macs().mac_holding_job(approve.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::PlanApprove(approve)).await;
     }
-    match served.shared().approve_plan(approve).await {
+    match served.sessions_shared().approve_plan(approve).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -378,10 +378,10 @@ pub(crate) async fn send_plan_changes(State(served): State<Served>, body: Bytes)
         Ok(changes) => changes,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.daemon().mac_holding_job(changes.session_id.as_str()).await {
+    if let Some(mac) = served.other_macs().mac_holding_job(changes.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::PlanChanges(changes)).await;
     }
-    match served.shared().send_plan_changes(changes).await {
+    match served.sessions_shared().send_plan_changes(changes).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -400,7 +400,7 @@ pub(crate) async fn show_file(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .show_file(crate::acting::asking(), show.clone())
         .await
     {
@@ -424,7 +424,7 @@ pub(crate) async fn ask_in_window(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .ask_in_window(crate::acting::asking(), ask.clone())
         .await
     {
@@ -448,7 +448,7 @@ pub(crate) async fn propose_draft(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .propose_draft(crate::acting::asking(), draft.clone())
         .await
     {
@@ -471,7 +471,7 @@ pub(crate) async fn handoff_brief(
         Ok(brief) => brief,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().handoff_brief(crate::acting::asking(), brief).await {
+    match served.sessions().handoff_brief(crate::acting::asking(), brief).await {
         Ok(record) if door.is_some() => answer(StatusCode::OK, &Receipt::handed(&record), served.run_id()),
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -490,7 +490,7 @@ pub(crate) async fn withdraw_draft(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .withdraw_draft(crate::acting::asking(), withdraw.clone())
         .await
     {
@@ -511,7 +511,7 @@ pub(crate) async fn window_closed(
         Ok(closed) => closed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().window_closed(closed).await {
+    match served.sessions().window_closed(closed).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -527,7 +527,7 @@ pub(crate) async fn open_native_walk(
         Ok(open) => open,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().open_native_walk(open).await {
+    match served.sessions().open_native_walk(open).await {
         Ok(opened) => answer(StatusCode::OK, &opened, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -542,7 +542,7 @@ pub(crate) async fn take_window_sign_in(
         Ok(take) => take,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().take_window_sign_in(take).await {
+    match served.sessions().take_window_sign_in(take).await {
         Ok(taken) => answer(StatusCode::OK, &taken, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -558,7 +558,7 @@ pub(crate) async fn window_failed(
         Ok(failed) => failed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().window_failed(failed).await {
+    match served.sessions_shared().window_failed(failed).await {
         Ok(told) => answer(StatusCode::OK, &told, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -576,7 +576,7 @@ pub(crate) async fn waiting_for(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .waiting_for(crate::acting::asking(), set)
         .await
     {
@@ -605,7 +605,7 @@ pub(crate) async fn list_closed_waiting(
         .session_id
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
-    match served.daemon().list_closed_waiting(crate::acting::asking(), named).await {
+    match served.sessions().list_closed_waiting(crate::acting::asking(), named).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -628,7 +628,7 @@ pub(crate) async fn get_needs_you(
         .session_id
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
-    match served.daemon().get_needs_you(crate::acting::asking(), named).await {
+    match served.sessions().get_needs_you(crate::acting::asking(), named).await {
         Ok(view) => answer(StatusCode::OK, &view, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -643,7 +643,7 @@ pub(crate) struct ForToReview {
 
 /// Everything waiting on the person across a project's Jobs, or every project's. 200.
 pub(crate) async fn list_to_review(State(served): State<Served>, Query(asked): Query<ForToReview>) -> Response {
-    match served.daemon().list_to_review(asked.project).await {
+    match served.sessions().list_to_review(asked.project).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -660,7 +660,7 @@ pub(crate) async fn all_done(
         Ok(done) => done,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().all_done(crate::acting::asking(), done).await {
+    match served.sessions().all_done(crate::acting::asking(), done).await {
         Ok(record) if door.is_some() => {
             answer(StatusCode::OK, &Receipt::done(&record), served.run_id())
         }
@@ -676,7 +676,7 @@ pub(crate) async fn defer_later(State(served): State<Served>, body: Bytes) -> Re
         Ok(defer) => defer,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().defer_later(crate::acting::asking(), defer).await {
+    match served.sessions().defer_later(crate::acting::asking(), defer).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -689,7 +689,7 @@ pub(crate) async fn offer_preview(State(served): State<Served>, body: Bytes) -> 
         Ok(offer) => offer,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().offer_preview(crate::acting::asking(), offer).await {
+    match served.sessions_shared().offer_preview(crate::acting::asking(), offer).await {
         Ok(offered) => answer(StatusCode::OK, &offered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -701,7 +701,7 @@ pub(crate) async fn withdraw_preview(State(served): State<Served>, body: Bytes) 
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().withdraw_preview(crate::acting::asking(), withdraw).await {
+    match served.sessions_shared().withdraw_preview(crate::acting::asking(), withdraw).await {
         Ok(withdrawn) => answer(StatusCode::OK, &withdrawn, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -714,7 +714,7 @@ pub(crate) async fn settle_later(State(served): State<Served>, body: Bytes) -> R
         Ok(settle) => settle,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().settle_later(crate::acting::asking(), settle).await {
+    match served.sessions().settle_later(crate::acting::asking(), settle).await {
         Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -730,7 +730,7 @@ pub(crate) async fn dispute_fleet(
         Ok(dispute) => dispute,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().dispute_fleet(crate::acting::asking(), dispute).await {
+    match served.sessions_shared().dispute_fleet(crate::acting::asking(), dispute).await {
         Ok(disputed) => answer(StatusCode::OK, &disputed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -743,7 +743,7 @@ pub(crate) async fn report_bug(State(served): State<Served>, body: Bytes) -> Res
         Ok(report) => report,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().report_bug(crate::acting::asking(), report).await {
+    match served.sessions().report_bug(crate::acting::asking(), report).await {
         Ok(reported) => answer(StatusCode::OK, &reported, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -756,7 +756,7 @@ pub(crate) async fn raise_conflict(State(served): State<Served>, body: Bytes) ->
         Ok(conflict) => conflict,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().raise_conflict(crate::acting::asking(), conflict).await {
+    match served.sessions_shared().raise_conflict(crate::acting::asking(), conflict).await {
         Ok(raised) => answer(StatusCode::OK, &raised, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -769,7 +769,7 @@ pub(crate) async fn raise_card(State(served): State<Served>, body: Bytes) -> Res
         Ok(card) => card,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().raise_card(crate::acting::asking(), card).await {
+    match served.sessions_shared().raise_card(crate::acting::asking(), card).await {
         Ok(raised) => answer(StatusCode::OK, &raised, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -781,7 +781,7 @@ pub(crate) async fn revise_card(State(served): State<Served>, body: Bytes) -> Re
         Ok(revise) => revise,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().revise_card(crate::acting::asking(), revise).await {
+    match served.sessions_shared().revise_card(crate::acting::asking(), revise).await {
         Ok(revised) => answer(StatusCode::OK, &revised, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -793,7 +793,7 @@ pub(crate) async fn settle_card(State(served): State<Served>, body: Bytes) -> Re
         Ok(settle) => settle,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().settle_card(crate::acting::asking(), settle).await {
+    match served.sessions_shared().settle_card(crate::acting::asking(), settle).await {
         Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -805,7 +805,7 @@ pub(crate) async fn report_card(State(served): State<Served>, body: Bytes) -> Re
         Ok(report) => report,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().report_card(crate::acting::asking(), report).await {
+    match served.sessions_shared().report_card(crate::acting::asking(), report).await {
         Ok(reported) => answer(StatusCode::OK, &reported, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -813,7 +813,7 @@ pub(crate) async fn report_card(State(served): State<Served>, body: Bytes) -> Re
 
 /// What the Operator may do unasked in each project.
 pub(crate) async fn list_operator_acts(State(served): State<Served>) -> Response {
-    match served.daemon().list_operator_acts().await {
+    match served.sessions().list_operator_acts().await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -825,7 +825,7 @@ pub(crate) async fn set_operator_acts(State(served): State<Served>, body: Bytes)
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().set_operator_acts(set).await {
+    match served.sessions().set_operator_acts(set).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -833,7 +833,7 @@ pub(crate) async fn set_operator_acts(State(served): State<Served>, body: Bytes)
 
 /// Each project's Operator, and the output styles he may pick.
 pub(crate) async fn list_operator_settings(State(served): State<Served>) -> Response {
-    match served.daemon().list_operator_settings().await {
+    match served.sessions().list_operator_settings().await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -845,7 +845,7 @@ pub(crate) async fn set_operator_settings(State(served): State<Served>, body: By
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().set_operator_settings(set).await {
+    match served.sessions_shared().set_operator_settings(set).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -858,7 +858,7 @@ pub(crate) async fn ask_held(State(served): State<Served>, body: Bytes) -> Respo
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().ask_held(crate::acting::asking(), asked).await {
+    match served.sessions_shared().ask_held(crate::acting::asking(), asked).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -871,7 +871,7 @@ pub(crate) async fn withdraw_held(State(served): State<Served>, body: Bytes) -> 
         Ok(withdrawn) => withdrawn,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().withdraw_held(crate::acting::asking(), withdrawn).await {
+    match served.sessions_shared().withdraw_held(crate::acting::asking(), withdrawn).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -884,7 +884,7 @@ pub(crate) async fn message_job(State(served): State<Served>, body: Bytes) -> Re
         Ok(sent) => sent,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().message_job(crate::acting::asking(), sent).await {
+    match served.sessions_shared().message_job(crate::acting::asking(), sent).await {
         Ok(messaged) => answer(StatusCode::OK, &messaged, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -897,7 +897,7 @@ pub(crate) async fn settle_clash(State(served): State<Served>, body: Bytes) -> R
         Ok(settle) => settle,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().settle_clash(crate::acting::asking(), settle).await {
+    match served.sessions_shared().settle_clash(crate::acting::asking(), settle).await {
         Ok(clash) => answer(StatusCode::OK, &clash, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -905,7 +905,7 @@ pub(crate) async fn settle_clash(State(served): State<Served>, body: Bytes) -> R
 
 /// The bug reports on this Mac, newest first.
 pub(crate) async fn list_bug_reports(State(served): State<Served>) -> Response {
-    match served.daemon().list_bug_reports().await {
+    match served.sessions().list_bug_reports().await {
         Ok(reports) => answer(StatusCode::OK, &reports, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -922,7 +922,7 @@ pub(crate) async fn keep_bug_report(
     State(served): State<Served>,
     axum::extract::Path(NamedReport { report_id }): axum::extract::Path<NamedReport>,
 ) -> Response {
-    match served.daemon().keep_bug_report(report_id).await {
+    match served.sessions().keep_bug_report(report_id).await {
         Ok(report) => answer(StatusCode::OK, &report, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -933,7 +933,7 @@ pub(crate) async fn drop_bug_report(
     State(served): State<Served>,
     axum::extract::Path(NamedReport { report_id }): axum::extract::Path<NamedReport>,
 ) -> Response {
-    match served.daemon().drop_bug_report(report_id).await {
+    match served.sessions().drop_bug_report(report_id).await {
         Ok(dropped) => answer(StatusCode::OK, &dropped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -949,7 +949,7 @@ pub(crate) async fn finish_up(
         Ok(finish) => finish,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().finish_up(crate::acting::asking(), finish).await {
+    match served.sessions().finish_up(crate::acting::asking(), finish).await {
         Ok(finished) => answer(StatusCode::OK, &finished, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -965,7 +965,7 @@ pub(crate) async fn mark_annotation_done(
         Ok(mark) => mark,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().mark_annotation_done(crate::acting::asking(), mark).await {
+    match served.sessions().mark_annotation_done(crate::acting::asking(), mark).await {
         Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -978,7 +978,7 @@ pub(crate) async fn claim_note(State(served): State<Served>, body: Bytes) -> Res
         Ok(claim) => claim,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().claim_note(crate::acting::asking(), claim).await {
+    match served.sessions_shared().claim_note(crate::acting::asking(), claim).await {
         Ok(claimed) => answer(StatusCode::OK, &claimed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -994,7 +994,7 @@ pub(crate) async fn resolve_pull_request_note(
         Ok(resolve) => resolve,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().resolve_pull_request_note(crate::acting::asking(), resolve).await {
+    match served.sessions().resolve_pull_request_note(crate::acting::asking(), resolve).await {
         Ok(note) => answer(StatusCode::OK, &note, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1011,7 +1011,7 @@ pub(crate) async fn mark_check_finding(
         Ok(mark) => mark,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().mark_check_finding(crate::acting::asking(), mark).await {
+    match served.sessions().mark_check_finding(crate::acting::asking(), mark).await {
         Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1037,7 +1037,7 @@ pub(crate) async fn list_sessions(
 ) -> Response {
     let manifest = listing.manifest_id.map(ipc::ManifestId::carried);
     match served
-        .daemon()
+        .sessions()
         .list_sessions(manifest, listing.q, listing.state)
         .await
     {
@@ -1068,7 +1068,7 @@ pub(crate) async fn who_owns(
 ) -> Response {
     let manifest = asked.manifest_id.map(ipc::ManifestId::carried);
     match served
-        .daemon()
+        .sessions()
         .who_owns(asked.kind, asked.target, manifest)
         .await
     {
@@ -1096,7 +1096,7 @@ pub(crate) async fn get_session_usage(
     Query(window): Query<UsageWindow>,
 ) -> Response {
     match served
-        .daemon()
+        .sessions()
         .get_session_usage(ipc::SessionId::carried(window.session_id), window.since, window.until)
         .await
     {
@@ -1112,7 +1112,7 @@ pub(crate) struct SystemAsk {
 }
 
 pub(crate) async fn get_session_system(State(served): State<Served>, Query(ask): Query<SystemAsk>) -> Response {
-    match served.shared().get_session_system(ipc::SessionId::carried(ask.session_id)).await {
+    match served.sessions_shared().get_session_system(ipc::SessionId::carried(ask.session_id)).await {
         Ok(system) => answer(StatusCode::OK, &system, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1125,7 +1125,7 @@ pub(crate) async fn stop_process(State(served): State<Served>, body: Bytes) -> R
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().stop_process(crate::acting::asking(), stop).await {
+    match served.sessions_shared().stop_process(crate::acting::asking(), stop).await {
         Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1138,7 +1138,7 @@ pub(crate) async fn stop_running(State(served): State<Served>, body: Bytes) -> R
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().stop_running(stop).await {
+    match served.sessions_shared().stop_running(stop).await {
         Ok(stopped) => answer(StatusCode::OK, &stopped, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1157,7 +1157,7 @@ pub(crate) async fn get_usage_summary(
     State(served): State<Served>,
     Query(window): Query<SummaryWindow>,
 ) -> Response {
-    match served.daemon().get_usage_summary(window.since, window.until, window.tz_offset_minutes).await {
+    match served.sessions().get_usage_summary(window.since, window.until, window.tz_offset_minutes).await {
         Ok(summary) => answer(StatusCode::OK, &summary, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1170,7 +1170,7 @@ pub(crate) struct SpentEnd {
 }
 
 pub(crate) async fn get_usage_spent(State(served): State<Served>, Query(end): Query<SpentEnd>) -> Response {
-    match served.daemon().get_usage_spent(end.until).await {
+    match served.sessions().get_usage_spent(end.until).await {
         Ok(spent) => answer(StatusCode::OK, &spent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1183,14 +1183,14 @@ pub(crate) struct WasteWindow {
 }
 
 pub(crate) async fn get_usage_waste(State(served): State<Served>, Query(which): Query<WasteWindow>) -> Response {
-    match served.daemon().get_usage_waste(which.window).await {
+    match served.sessions().get_usage_waste(which.window).await {
         Ok(waste) => answer(StatusCode::OK, &waste, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_usage_adjustments(State(served): State<Served>, Query(which): Query<WasteWindow>) -> Response {
-    match served.daemon().get_usage_adjustments(which.window).await {
+    match served.sessions().get_usage_adjustments(which.window).await {
         Ok(adjustments) => answer(StatusCode::OK, &adjustments, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1198,7 +1198,7 @@ pub(crate) async fn get_usage_adjustments(State(served): State<Served>, Query(wh
 
 /// `?session_id=` on `get_job_timeline`.
 pub(crate) async fn get_job_timeline(State(served): State<Served>, Query(which): Query<WhichSession>) -> Response {
-    match served.daemon().get_job_timeline(ipc::SessionId::carried(which.session_id)).await {
+    match served.sessions().get_job_timeline(ipc::SessionId::carried(which.session_id)).await {
         Ok(timeline) => answer(StatusCode::OK, &timeline, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1206,7 +1206,7 @@ pub(crate) async fn get_job_timeline(State(served): State<Served>, Query(which):
 
 /// `?session_id=` on `get_job_time`.
 pub(crate) async fn get_job_time(State(served): State<Served>, Query(which): Query<WhichSession>) -> Response {
-    match served.daemon().get_job_time(ipc::SessionId::carried(which.session_id)).await {
+    match served.sessions().get_job_time(ipc::SessionId::carried(which.session_id)).await {
         Ok(time) => answer(StatusCode::OK, &time, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1214,7 +1214,7 @@ pub(crate) async fn get_job_time(State(served): State<Served>, Query(which): Que
 
 /// `?session_id=` on `get_lead_picture`.
 pub(crate) async fn get_lead_picture(State(served): State<Served>, Query(which): Query<WhichSession>) -> Response {
-    match served.daemon().get_lead_picture(ipc::SessionId::carried(which.session_id)).await {
+    match served.sessions().get_lead_picture(ipc::SessionId::carried(which.session_id)).await {
         Ok(picture) => answer(StatusCode::OK, &picture, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1229,7 +1229,7 @@ pub(crate) struct TimeWindow {
 }
 
 pub(crate) async fn get_usage_time(State(served): State<Served>, Query(window): Query<TimeWindow>) -> Response {
-    match served.daemon().get_usage_time(window.since, window.until, window.slowest).await {
+    match served.sessions().get_usage_time(window.since, window.until, window.slowest).await {
         Ok(time) => answer(StatusCode::OK, &time, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1243,7 +1243,7 @@ pub(crate) struct HoursWindow {
 }
 
 pub(crate) async fn get_usage_hours(State(served): State<Served>, Query(window): Query<HoursWindow>) -> Response {
-    match served.daemon().get_usage_hours(window.since, window.hours).await {
+    match served.sessions().get_usage_hours(window.since, window.hours).await {
         Ok(hours) => answer(StatusCode::OK, &hours, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1260,7 +1260,7 @@ pub(crate) async fn get_usage_rules(
     State(served): State<Served>,
     Query(window): Query<RulesWindow>,
 ) -> Response {
-    match served.daemon().get_usage_rules(window.since, window.until).await {
+    match served.sessions().get_usage_rules(window.since, window.until).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1271,7 +1271,7 @@ pub(crate) async fn get_session_loadout(
     Query(which): Query<WhichSession>,
 ) -> Response {
     match served
-        .daemon()
+        .sessions()
         .get_session_loadout(ipc::SessionId::carried(which.session_id))
         .await
     {
@@ -1285,7 +1285,7 @@ pub(crate) async fn get_attachment_history(
     Query(which): Query<WhichSession>,
 ) -> Response {
     match served
-        .daemon()
+        .sessions()
         .get_attachment_history(ipc::SessionId::carried(which.session_id))
         .await
     {
@@ -1299,7 +1299,7 @@ pub(crate) async fn read_loadout_item(
     State(served): State<Served>,
     Query(asked): Query<ipc::LoadoutItemAsked>,
 ) -> Response {
-    match served.daemon().read_loadout_item(asked).await {
+    match served.sessions().read_loadout_item(asked).await {
         Ok(body) => answer(StatusCode::OK, &body, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1315,7 +1315,7 @@ pub(crate) async fn claim_pull_request(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .claim_pull_request(crate::acting::asking(), claim)
         .await
     {
@@ -1331,7 +1331,7 @@ pub(crate) async fn claim_issue(State(served): State<Served>, body: Bytes) -> Re
         Ok(claim) => claim,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().claim_issue(crate::acting::asking(), claim).await {
+    match served.sessions().claim_issue(crate::acting::asking(), claim).await {
         Ok(claimed) => answer(StatusCode::OK, &claimed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1348,7 +1348,7 @@ pub(crate) async fn take_main_red(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .take_main_red(crate::acting::asking(), take)
         .await
     {
@@ -1367,7 +1367,7 @@ pub(crate) async fn call_test_flaky(
         Ok(call) => call,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().call_test_flaky(crate::acting::asking(), call).await {
+    match served.sessions_shared().call_test_flaky(crate::acting::asking(), call).await {
         Ok(called) => answer(StatusCode::OK, &called, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1406,12 +1406,12 @@ pub(crate) async fn start_another_session(
         let caller = crate::acting::asking();
         let mut rest = jobs;
         let first = rest.remove(0);
-        let first = match served.shared().start_another_session(caller, first).await {
+        let first = match served.sessions_shared().start_another_session(caller, first).await {
             Err(refusal) if refusal.error().code == ipc::AGENT_START_UNPLACED => return refused(refusal),
             answered => answered,
         };
         let mut answers = vec![first];
-        answers.extend(served.shared().start_other_sessions(caller, rest).await);
+        answers.extend(served.sessions_shared().start_other_sessions(caller, rest).await);
         let jobs = answers
             .into_iter()
             .map(|answered| match answered {
@@ -1427,7 +1427,7 @@ pub(crate) async fn start_another_session(
         (_, None) => return unreadable("missing field `message`"),
     };
     match served
-        .shared()
+        .sessions_shared()
         .start_another_session(crate::acting::asking(), start)
         .await
     {
@@ -1438,7 +1438,7 @@ pub(crate) async fn start_another_session(
 
 /// A Job reads the Jobs it started. 200 with `StartedSessions`; 422 for a call that places no hosted Job.
 pub(crate) async fn list_started_sessions(State(served): State<Served>) -> Response {
-    match served.shared().list_started_sessions(crate::acting::asking()).await {
+    match served.sessions_shared().list_started_sessions(crate::acting::asking()).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1446,7 +1446,7 @@ pub(crate) async fn list_started_sessions(State(served): State<Served>) -> Respo
 
 /// The map of the Jobs below one Job. 200 with `JobMap`; 404 for no such Job.
 pub(crate) async fn get_job_map(State(served): State<Served>, Query(of): Query<WhichSession>) -> Response {
-    match served.shared().get_job_map(ipc::SessionId::carried(of.session_id)).await {
+    match served.sessions_shared().get_job_map(ipc::SessionId::carried(of.session_id)).await {
         Ok(map) => answer(StatusCode::OK, &map, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1469,7 +1469,7 @@ pub(crate) async fn command_started_sessions(State(served): State<Served>, body:
         };
         return undecodable(&why.to_string(), served.run_id());
     }
-    match served.shared().command_started_sessions(crate::acting::asking(), commands.commands).await {
+    match served.sessions_shared().command_started_sessions(crate::acting::asking(), commands.commands).await {
         Ok(answered) => {
             let commands = answered
                 .into_iter()
@@ -1495,7 +1495,7 @@ pub(crate) async fn change_waiting(
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().change_waiting(crate::acting::asking(), change).await {
+    match served.sessions_shared().change_waiting(crate::acting::asking(), change).await {
         Ok(wait) => answer(StatusCode::OK, &wait, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1512,7 +1512,7 @@ pub(crate) async fn change_places(
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().change_places(crate::acting::asking(), change).await {
+    match served.sessions_shared().change_places(crate::acting::asking(), change).await {
         Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1529,7 +1529,7 @@ pub(crate) async fn fork_this_session(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .sessions()
         .fork_this_session(crate::acting::asking(), fork)
         .await
     {
@@ -1548,7 +1548,7 @@ pub(crate) async fn report_session_check(
         Ok(call) => call,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().report_session_check(call).await {
+    match served.sessions_shared().report_session_check(call).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1564,7 +1564,7 @@ pub(crate) async fn ask_for_slot(
         Ok(call) => call,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().ask_for_slot(call).await {
+    match served.sessions().ask_for_slot(call).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1577,7 +1577,7 @@ pub(crate) async fn observe_session_check(
     axum::extract::Path(run): axum::extract::Path<u64>,
     upgrade: axum::extract::WebSocketUpgrade,
 ) -> Response {
-    match served.daemon().observe_session_check(run).await {
+    match served.sessions().observe_session_check(run).await {
         Ok(live) => upgrade.on_upgrade(move |socket| crate::following::relay_session_check(socket, live)),
         Err(refusal) => refused(refusal),
     }
@@ -1588,7 +1588,7 @@ pub(crate) async fn stop_session_check(
     State(served): State<Served>,
     axum::extract::Path(run): axum::extract::Path<u64>,
 ) -> Response {
-    match served.daemon().stop_session_check(run, false).await {
+    match served.sessions().stop_session_check(run, false).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1599,7 +1599,7 @@ pub(crate) async fn force_stop_session_check(
     State(served): State<Served>,
     axum::extract::Path(run): axum::extract::Path<u64>,
 ) -> Response {
-    match served.daemon().stop_session_check(run, true).await {
+    match served.sessions().stop_session_check(run, true).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1610,7 +1610,7 @@ pub(crate) async fn get_session_check_output(
     State(served): State<Served>,
     axum::extract::Path(run): axum::extract::Path<u64>,
 ) -> Response {
-    match served.daemon().get_session_check_output(run).await {
+    match served.sessions().get_session_check_output(run).await {
         Ok(output) => answer(StatusCode::OK, &output, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1632,7 +1632,7 @@ pub(crate) async fn recall(
     Query(asked): Query<Recalling>,
 ) -> Response {
     let manifest = asked.manifest_id.map(ipc::ManifestId::carried);
-    match served.daemon().recall(manifest, asked.query, asked.section).await {
+    match served.sessions().recall(manifest, asked.query, asked.section).await {
         Ok(recalled) => answer(StatusCode::OK, &recalled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1647,7 +1647,7 @@ pub(crate) async fn get_logbook_for_subagent(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().get_logbook_for_subagent(asked.session_id, asked.prompt).await {
+    match served.sessions().get_logbook_for_subagent(asked.session_id, asked.prompt).await {
         Ok(handed) => answer(StatusCode::OK, &handed, served.run_id()),
         Err(refusal) => refused(refusal),
     }

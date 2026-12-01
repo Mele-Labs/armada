@@ -21,7 +21,7 @@ pub(crate) async fn get_slot_history(
     Query(asked): Query<Asked>,
 ) -> Response {
     let ask = ipc::BayHistoryAsk { manifest_id: ipc::ManifestId::carried(asked.manifest_id), slot: asked.slot };
-    match served.daemon().get_slot_history(ask).await {
+    match served.queries().get_slot_history(ask).await {
         Ok(history) => answer(StatusCode::OK, &history, served.run_id()),
         Err(refusal) => refused(refusal),
     }

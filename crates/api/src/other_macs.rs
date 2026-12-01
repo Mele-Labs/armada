@@ -58,28 +58,28 @@ pub(crate) fn mounted() -> Router<Served> {
 }
 
 async fn share_sessions(State(served): State<Served>) -> Response {
-    match served.daemon().share_sessions().await {
+    match served.other_macs().share_sessions().await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 async fn share_bug_reports(State(served): State<Served>) -> Response {
-    match served.daemon().share_bug_reports().await {
+    match served.other_macs().share_bug_reports().await {
         Ok(reports) => answer(StatusCode::OK, &reports, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 async fn share_preview_offers(State(served): State<Served>) -> Response {
-    match served.daemon().share_preview_offers().await {
+    match served.other_macs().share_preview_offers().await {
         Ok(offers) => answer(StatusCode::OK, &offers, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 async fn share_projects(State(served): State<Served>) -> Response {
-    match served.daemon().share_projects().await {
+    match served.other_macs().share_projects().await {
         Ok(projects) => answer(StatusCode::OK, &projects, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -90,7 +90,7 @@ async fn project_act_from_mac(State(served): State<Served>, body: Bytes) -> Resp
         Ok(sent) => sent,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().project_act_from_mac(sent).await {
+    match served.other_macs().project_act_from_mac(sent).await {
         Ok(projects) => answer(StatusCode::OK, &projects, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -106,7 +106,7 @@ async fn hold_refresh_claim(State(served): State<Served>, headers: axum::http::H
     let Some(mac) = named else {
         return undecodable("a Refresh another Mac has under way names the Mac in x-armada-mac", served.run_id());
     };
-    match served.daemon().hold_refresh_claim(mac.to_string(), sent).await {
+    match served.other_macs().hold_refresh_claim(mac.to_string(), sent).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(refusal) => refused(refusal),
     }
@@ -114,7 +114,7 @@ async fn hold_refresh_claim(State(served): State<Served>, headers: axum::http::H
 
 async fn share_kit(State(served): State<Served>, headers: axum::http::HeaderMap) -> Response {
     let asking = headers.get(crate::acting::MAC_HEADER).and_then(|one| one.to_str().ok()).map(str::trim).filter(|one| !one.is_empty());
-    match served.daemon().share_kit(asking.map(str::to_string)).await {
+    match served.other_macs().share_kit(asking.map(str::to_string)).await {
         Ok(offer) => answer(StatusCode::OK, &offer, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -125,14 +125,14 @@ async fn hold_other_mac_kit(State(served): State<Served>, body: Bytes) -> Respon
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().hold_other_mac_kit(held).await {
+    match served.other_macs_shared().hold_other_mac_kit(held).await {
         Ok(named) => answer(StatusCode::OK, &named, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 async fn share_home_layout(State(served): State<Served>) -> Response {
-    match served.daemon().share_home_layout().await {
+    match served.other_macs().share_home_layout().await {
         Ok(home) => answer(StatusCode::OK, &home, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -143,7 +143,7 @@ async fn hold_other_mac_home_layout(State(served): State<Served>, body: Bytes) -
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().hold_other_mac_home_layout(held).await {
+    match served.other_macs().hold_other_mac_home_layout(held).await {
         Ok(named) => answer(StatusCode::OK, &named, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -159,7 +159,7 @@ async fn kit_settle_from_mac(State(served): State<Served>, headers: axum::http::
     let Some(mac) = named else {
         return undecodable("a Kit clash another Mac settled names the Mac in x-armada-mac", served.run_id());
     };
-    match served.daemon().kit_settle_from_mac(mac.to_string(), settled).await {
+    match served.other_macs().kit_settle_from_mac(mac.to_string(), settled).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(refusal) => refused(refusal),
     }
@@ -178,7 +178,7 @@ async fn watch(mut socket: WebSocket, served: Served) {
     }
     while let Some(next) = subscription.next().await {
         let delivered = match next {
-            Next::Send(Delivered { cursor, event }) => match served.daemon().share_event(event).await {
+            Next::Send(Delivered { cursor, event }) => match served.other_macs().share_event(event).await {
                 Some(event) => send(&mut socket, &StreamMessage::Event(Delivered { cursor, event })).await,
                 None => true,
             },
@@ -208,7 +208,7 @@ async fn share_job_thread(State(served): State<Served>, Query(which): Query<Whic
         limit: which.limit,
         upto: which.upto,
     };
-    match served.shared().share_job_thread(read).await {
+    match served.other_macs_shared().share_job_thread(read).await {
         Ok(thread) => answer(StatusCode::OK, &thread, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -224,7 +224,7 @@ struct WhichSession {
 
 async fn share_job_session(State(served): State<Served>, Query(which): Query<WhichSession>) -> Response {
     let window = which.last.map(|last| ipc::SessionWindow { last, before: which.before });
-    match served.shared().share_job_session(ipc::SessionId::carried(which.session_id), window).await {
+    match served.other_macs_shared().share_job_session(ipc::SessionId::carried(which.session_id), window).await {
         Ok(thread) => answer(StatusCode::OK, &thread, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -237,7 +237,7 @@ struct WhichArtifacts {
 }
 
 async fn share_job_artifacts(State(served): State<Served>, Query(which): Query<WhichArtifacts>) -> Response {
-    match served.daemon().share_job_artifacts(ipc::SessionId::carried(which.session_id)).await {
+    match served.other_macs().share_job_artifacts(ipc::SessionId::carried(which.session_id)).await {
         Ok(artifacts) => answer(StatusCode::OK, &artifacts, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -255,7 +255,7 @@ struct WhichArtifactPage {
 
 async fn share_job_artifact_page(State(served): State<Served>, Query(which): Query<WhichArtifactPage>) -> Response {
     let job = ipc::SessionId::carried(which.session_id);
-    match served.daemon().share_job_artifact_page(job, which.artifact, which.revision, which.host_kit).await {
+    match served.other_macs().share_job_artifact_page(job, which.artifact, which.revision, which.host_kit).await {
         Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -270,7 +270,7 @@ struct WhichMargin {
 
 async fn share_job_margin(State(served): State<Served>, Query(which): Query<WhichMargin>) -> Response {
     let get = ipc::GetMarginThreads { session_id: ipc::SessionId::carried(which.session_id), document: which.document };
-    match served.daemon().share_job_margin(get).await {
+    match served.other_macs().share_job_margin(get).await {
         Ok(threads) => answer(StatusCode::OK, &threads, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -284,7 +284,7 @@ struct WhichPage {
 }
 
 async fn share_job_page(State(served): State<Served>, Query(which): Query<WhichPage>) -> Response {
-    match served.daemon().share_job_page(ipc::SessionId::carried(which.session_id), which.port).await {
+    match served.other_macs().share_job_page(ipc::SessionId::carried(which.session_id), which.port).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(refusal) => refused(refusal),
     }
@@ -295,7 +295,7 @@ async fn open_other_mac_page(State(served): State<Served>, body: Bytes) -> Respo
         Ok(open) => open,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().open_other_mac_page(open).await {
+    match served.other_macs().open_other_mac_page(open).await {
         Ok(opened) => answer(StatusCode::OK, &opened, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -306,7 +306,7 @@ async fn hold_other_mac_sessions(State(served): State<Served>, body: Bytes) -> R
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().hold_other_mac_sessions(held).await {
+    match served.other_macs().hold_other_mac_sessions(held).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -317,7 +317,7 @@ async fn hold_other_mac_projects(State(served): State<Served>, body: Bytes) -> R
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().hold_other_mac_projects(held).await {
+    match served.other_macs_shared().hold_other_mac_projects(held).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -328,7 +328,7 @@ async fn hold_other_mac_bug_reports(State(served): State<Served>, body: Bytes) -
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().hold_other_mac_bug_reports(held).await {
+    match served.other_macs().hold_other_mac_bug_reports(held).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -339,7 +339,7 @@ async fn hold_other_mac_preview_offers(State(served): State<Served>, body: Bytes
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().hold_other_mac_preview_offers(held).await {
+    match served.other_macs_shared().hold_other_mac_preview_offers(held).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -350,7 +350,7 @@ async fn hold_other_mac_event(State(served): State<Served>, body: Bytes) -> Resp
         Ok(event) => event,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().hold_other_mac_event(event).await {
+    match served.other_macs_shared().hold_other_mac_event(event).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -361,7 +361,7 @@ async fn forget_other_mac(State(served): State<Served>, body: Bytes) -> Response
         Ok(named) => named,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().forget_other_mac(named).await {
+    match served.other_macs().forget_other_mac(named).await {
         Ok(mac) => answer(StatusCode::OK, &mac, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -372,7 +372,7 @@ async fn hold_mac_claims(State(served): State<Served>, body: Bytes) -> Response 
         Ok(held) => held,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().hold_mac_claims(held).await {
+    match served.other_macs().hold_mac_claims(held).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }

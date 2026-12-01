@@ -19,7 +19,7 @@ pub(crate) async fn get_run_memory(
     State(served): State<Served>,
     Query(OfRepository { repository }): Query<OfRepository>,
 ) -> Response {
-    match served.daemon().get_run_memory(repository).await {
+    match served.queries().get_run_memory(repository).await {
         Ok(memory) => answer(StatusCode::OK, &memory, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -30,7 +30,7 @@ pub(crate) async fn get_run_memory_place(
     State(served): State<Served>,
     Query(OfRepository { repository }): Query<OfRepository>,
 ) -> Response {
-    match served.daemon().get_run_memory_place(repository).await {
+    match served.queries().get_run_memory_place(repository).await {
         Ok(place) => answer(StatusCode::OK, &place, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -42,7 +42,7 @@ pub(crate) async fn set_run_memory_place(State(served): State<Served>, body: Byt
         Ok(chosen) => chosen,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().set_run_memory_place(chosen).await {
+    match served.commands().set_run_memory_place(chosen).await {
         Ok(place) => answer(StatusCode::OK, &place, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -54,7 +54,7 @@ pub(crate) async fn drop_run_fact(State(served): State<Served>, body: Bytes) -> 
         Ok(dropping) => dropping,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().drop_run_fact(dropping).await {
+    match served.commands().drop_run_fact(dropping).await {
         Ok(memory) => answer(StatusCode::OK, &memory, served.run_id()),
         Err(refusal) => refused(refusal),
     }

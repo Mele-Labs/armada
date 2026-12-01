@@ -19,7 +19,7 @@ pub(crate) struct OfRound {
 
 /// One round, whole.
 pub(crate) async fn get_uat_round(State(served): State<Served>, Query(asked): Query<OfRound>) -> Response {
-    match served.daemon().get_uat_round(crate::acting::asking(), asked.round).await {
+    match served.features().get_uat_round(crate::acting::asking(), asked.round).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -27,7 +27,7 @@ pub(crate) async fn get_uat_round(State(served): State<Served>, Query(asked): Qu
 
 /// A project's rounds, or one suite's, newest first.
 pub(crate) async fn list_uat_rounds(State(served): State<Served>, Query(asked): Query<ipc::ListUatRounds>) -> Response {
-    match served.daemon().list_uat_rounds(crate::acting::asking(), asked).await {
+    match served.features().list_uat_rounds(crate::acting::asking(), asked).await {
         Ok(rounds) => answer(StatusCode::OK, &rounds, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -39,7 +39,7 @@ pub(crate) async fn start_uat_round(State(served): State<Served>, body: Bytes) -
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().start_uat_round(crate::acting::asking(), start).await {
+    match served.features().start_uat_round(crate::acting::asking(), start).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -51,7 +51,7 @@ pub(crate) async fn trim_round_case(State(served): State<Served>, body: Bytes) -
         Ok(trim) => trim,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().trim_round_case(crate::acting::asking(), trim).await {
+    match served.features().trim_round_case(crate::acting::asking(), trim).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -63,7 +63,7 @@ pub(crate) async fn start_uat_session(State(served): State<Served>, body: Bytes)
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_uat_session(crate::acting::asking(), start).await {
+    match served.features_shared().start_uat_session(crate::acting::asking(), start).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -75,7 +75,7 @@ pub(crate) async fn record_case_result(State(served): State<Served>, body: Bytes
         Ok(record) => record,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().record_case_result(crate::acting::asking(), record).await {
+    match served.features().record_case_result(crate::acting::asking(), record).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -87,7 +87,7 @@ pub(crate) async fn waive_round_case(State(served): State<Served>, body: Bytes) 
         Ok(waive) => waive,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().waive_round_case(crate::acting::asking(), waive).await {
+    match served.features().waive_round_case(crate::acting::asking(), waive).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -99,7 +99,7 @@ pub(crate) async fn sign_off_uat_round(State(served): State<Served>, body: Bytes
         Ok(sign) => sign,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().sign_off_uat_round(crate::acting::asking(), sign).await {
+    match served.features().sign_off_uat_round(crate::acting::asking(), sign).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -111,7 +111,7 @@ pub(crate) async fn set_up_uat_round(State(served): State<Served>, body: Bytes) 
         Ok(set) => set,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().set_up_uat_round(crate::acting::asking(), set).await {
+    match served.features().set_up_uat_round(crate::acting::asking(), set).await {
         Ok(set_up) => answer(StatusCode::OK, &set_up, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -123,7 +123,7 @@ pub(crate) async fn run_allowed_command(State(served): State<Served>, body: Byte
         Ok(run) => run,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().run_allowed_command(crate::acting::asking(), run).await {
+    match served.features().run_allowed_command(crate::acting::asking(), run).await {
         Ok(asked) => answer(StatusCode::OK, &asked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -135,7 +135,7 @@ pub(crate) async fn record_environment_change(State(served): State<Served>, body
         Ok(record) => record,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().record_environment_change(crate::acting::asking(), record).await {
+    match served.features().record_environment_change(crate::acting::asking(), record).await {
         Ok(round) => answer(StatusCode::OK, &round, served.run_id()),
         Err(refusal) => refused(refusal),
     }

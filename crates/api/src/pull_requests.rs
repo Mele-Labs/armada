@@ -15,7 +15,7 @@ pub(crate) async fn get_pull_request(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_requests()
         .get_pull_request(ManifestId::carried(repository), number)
         .await
     {
@@ -30,7 +30,7 @@ pub(crate) async fn ready_pull_request(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .ready_pull_request(ManifestId::carried(repository), number)
         .await
     {
@@ -46,11 +46,11 @@ pub(crate) async fn merge_pull_request_by_number(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     // The Job runs on the Mac it was sent to, so the merge goes there and nothing is merged from this one.
-    if let Some((mac, session_id)) = served.daemon().mac_holding_pull(&repository, number).await {
+    if let Some((mac, session_id)) = served.other_macs().mac_holding_pull(&repository, number).await {
         return across(&served, mac, ipc::JobAct::Merge { session_id, repository, number }).await;
     }
     match served
-        .shared()
+        .pull_requests_shared()
         .merge_pull_request_by_number(ManifestId::carried(repository), number)
         .await
     {
@@ -65,7 +65,7 @@ pub(crate) async fn enable_auto_merge(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .enable_auto_merge(ManifestId::carried(repository), number)
         .await
     {
@@ -80,7 +80,7 @@ pub(crate) async fn refresh_pull_request(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .refresh_pull_request(ManifestId::carried(repository), number)
         .await
     {

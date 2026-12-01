@@ -53,7 +53,7 @@ pub(crate) async fn catch_up_checkout(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().catch_up_checkout(asked).await {
+    match served.commands().catch_up_checkout(asked).await {
         Ok(pulled) => answer(StatusCode::OK, &pulled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -69,7 +69,7 @@ pub(crate) async fn checkout_to_pull_request(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().checkout_to_pull_request(asked).await {
+    match served.commands_shared().checkout_to_pull_request(asked).await {
         Ok(sent) => answer(StatusCode::OK, &sent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -90,7 +90,7 @@ pub(crate) async fn change_slot_pool(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .change_slot_pool(asked, scope.manifest())
         .await
     {
@@ -111,7 +111,7 @@ pub(crate) async fn rescue_slot(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().rescue_slot(asked, scope.manifest()).await {
+    match served.commands_shared().rescue_slot(asked, scope.manifest()).await {
         Ok(done) => answer(StatusCode::OK, &done, served.run_id()),
         Err(refusal) => refused(refusal),
     }

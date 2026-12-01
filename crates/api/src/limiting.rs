@@ -15,7 +15,7 @@ use crate::served::Served;
 
 /// The limits in force, and what shipped.
 pub(crate) async fn get_limits(State(served): State<Served>) -> Response {
-    match served.daemon().get_limits().await {
+    match served.settings().get_limits().await {
         Ok(limits) => answer(StatusCode::OK, &limits, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -33,7 +33,7 @@ pub(crate) async fn save_limits(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_limits(save).await {
+    match served.settings().save_limits(save).await {
         Ok(limits) => answer(StatusCode::OK, &limits, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -47,7 +47,7 @@ pub(crate) struct OfSpan {
 
 /// The machine over the span, the limits that hold it and the change log.
 pub(crate) async fn get_vitals(State(served): State<Served>, Query(asked): Query<OfSpan>) -> Response {
-    match served.daemon().get_vitals(asked.span).await {
+    match served.settings().get_vitals(asked.span).await {
         Ok(vitals) => answer(StatusCode::OK, &vitals, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -59,7 +59,7 @@ pub(crate) async fn change_limit(State(served): State<Served>, body: Bytes) -> R
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().change_limit(crate::acting::asking(), change).await {
+    match served.settings().change_limit(crate::acting::asking(), change).await {
         Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -67,7 +67,7 @@ pub(crate) async fn change_limit(State(served): State<Served>, body: Bytes) -> R
 
 /// Drop build output now, as Fleet's own sweep does, and answer what it freed.
 pub(crate) async fn clean_disk(State(served): State<Served>) -> Response {
-    match served.daemon().clean_disk().await {
+    match served.settings().clean_disk().await {
         Ok(cleaned) => answer(StatusCode::OK, &cleaned, served.run_id()),
         Err(refusal) => refused(refusal),
     }

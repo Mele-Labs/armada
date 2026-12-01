@@ -15,7 +15,7 @@ pub(crate) async fn share_package(State(served): State<Served>, body: Bytes) -> 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().share_package(asked).await {
+    match served.commands().share_package(asked).await {
         Ok(made) => answer(StatusCode::OK, &made, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -27,7 +27,7 @@ pub(crate) async fn read_package(State(served): State<Served>, body: Bytes) -> R
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().read_package(asked).await {
+    match served.commands().read_package(asked).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -39,7 +39,7 @@ pub(crate) async fn add_package(State(served): State<Served>, body: Bytes) -> Re
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().add_package(asked).await {
+    match served.commands().add_package(asked).await {
         Ok(added) => answer(StatusCode::OK, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -47,7 +47,7 @@ pub(crate) async fn add_package(State(served): State<Served>, body: Bytes) -> Re
 
 /// The pieces kept unbound.
 pub(crate) async fn list_unbound_pieces(State(served): State<Served>) -> Response {
-    match served.daemon().list_unbound_pieces().await {
+    match served.queries().list_unbound_pieces().await {
         Ok(pieces) => answer(StatusCode::OK, &pieces, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -59,7 +59,7 @@ pub(crate) async fn bind_unbound_piece(State(served): State<Served>, body: Bytes
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().bind_unbound_piece(asked).await {
+    match served.commands().bind_unbound_piece(asked).await {
         Ok(added) => answer(StatusCode::OK, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }

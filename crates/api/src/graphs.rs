@@ -17,7 +17,7 @@ pub(crate) async fn show_graph(State(served): State<Served>, body: Bytes) -> Res
         Ok(show) => show,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().show_graph(crate::acting::asking(), show).await {
+    match served.graphs().show_graph(crate::acting::asking(), show).await {
         Ok(shown) => answer(StatusCode::OK, &shown, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -28,7 +28,7 @@ pub(crate) async fn graph_points(State(served): State<Served>, body: Bytes) -> R
         Ok(points) => points,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().graph_points(crate::acting::asking(), points).await {
+    match served.graphs().graph_points(crate::acting::asking(), points).await {
         Ok(taken) => answer(StatusCode::OK, &taken, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -39,7 +39,7 @@ pub(crate) async fn withdraw_graph(State(served): State<Served>, body: Bytes) ->
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().withdraw_graph(crate::acting::asking(), withdraw).await {
+    match served.graphs().withdraw_graph(crate::acting::asking(), withdraw).await {
         Ok(shown) => answer(StatusCode::OK, &shown, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -54,7 +54,7 @@ pub(crate) struct ForGraphs {
 
 pub(crate) async fn list_graphs(State(served): State<Served>, Query(asked): Query<ForGraphs>) -> Response {
     let named = asked.session_id.filter(|id| !id.trim().is_empty()).map(|id| ipc::SessionId::carried(id.trim()));
-    match served.daemon().list_graphs(crate::acting::asking(), named).await {
+    match served.graphs().list_graphs(crate::acting::asking(), named).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }

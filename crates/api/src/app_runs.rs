@@ -26,7 +26,7 @@ pub(crate) async fn list_app_runs(
 ) -> Response {
     let manifest_id = asked.manifest_id.map(ipc::ManifestId::carried);
     let job = asked.job_id.filter(|id| !id.trim().is_empty());
-    match served.daemon().list_app_runs(manifest_id, job).await {
+    match served.app_runs().list_app_runs(manifest_id, job).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -36,7 +36,7 @@ pub(crate) async fn get_app_run_draft(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_app_run_draft(scope.manifest()).await {
+    match served.app_runs().get_app_run_draft(scope.manifest()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -52,7 +52,7 @@ pub(crate) async fn start_app_run(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_app_run(scope.manifest(), asked).await {
+    match served.app_runs_shared().start_app_run(scope.manifest(), asked).await {
         Ok(run) => answer(StatusCode::ACCEPTED, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -67,7 +67,7 @@ pub(crate) async fn stop_app_run(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().stop_app_run(scope.manifest(), asked).await {
+    match served.app_runs().stop_app_run(scope.manifest(), asked).await {
         Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -82,7 +82,7 @@ pub(crate) async fn restart_app_run(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().restart_app_run(scope.manifest(), asked).await {
+    match served.app_runs_shared().restart_app_run(scope.manifest(), asked).await {
         Ok(run) => answer(StatusCode::ACCEPTED, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -97,7 +97,7 @@ pub(crate) async fn save_app_run(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().save_app_run(scope.manifest(), asked).await {
+    match served.app_runs_shared().save_app_run(scope.manifest(), asked).await {
         Ok(saved) => answer(StatusCode::ACCEPTED, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -112,7 +112,7 @@ pub(crate) async fn pin_app_run_port(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().pin_app_run_port(scope.manifest(), asked).await {
+    match served.app_runs().pin_app_run_port(scope.manifest(), asked).await {
         Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -127,7 +127,7 @@ pub(crate) async fn unpin_app_run_port(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().unpin_app_run_port(scope.manifest(), asked).await {
+    match served.app_runs().unpin_app_run_port(scope.manifest(), asked).await {
         Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }

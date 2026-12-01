@@ -83,63 +83,63 @@ pub(crate) struct Weeks {
 }
 
 pub(crate) async fn list_features(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().list_features(crate::acting::asking(), asked.project).await {
+    match served.features().list_features(crate::acting::asking(), asked.project).await {
         Ok(library) => answer(StatusCode::OK, &library, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_features_by_meaning(State(served): State<Served>, Query(asked): Query<OfWords>) -> Response {
-    match served.daemon().get_features_by_meaning(crate::acting::asking(), asked.project, asked.words).await {
+    match served.features().get_features_by_meaning(crate::acting::asking(), asked.project, asked.words).await {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_feature_page(State(served): State<Served>, Query(asked): Query<OfFeaturePage>) -> Response {
-    match served.daemon().get_feature_page(crate::acting::asking(), asked.project, asked.feature, asked.section, asked.files).await {
+    match served.features().get_feature_page(crate::acting::asking(), asked.project, asked.feature, asked.section, asked.files).await {
         Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_glossary(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().get_glossary(crate::acting::asking(), asked.project).await {
+    match served.features().get_glossary(crate::acting::asking(), asked.project).await {
         Ok(glossary) => answer(StatusCode::OK, &glossary, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_project_overview(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().get_project_overview(crate::acting::asking(), asked.project).await {
+    match served.features().get_project_overview(crate::acting::asking(), asked.project).await {
         Ok(overview) => answer(StatusCode::OK, &overview, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_since_you_looked(State(served): State<Served>, Query(asked): Query<OfSince>) -> Response {
-    match served.daemon().get_since_you_looked(crate::acting::asking(), asked.project, asked.since).await {
+    match served.features().get_since_you_looked(crate::acting::asking(), asked.project, asked.since).await {
         Ok(looked) => answer(StatusCode::OK, &looked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_whos_on_what(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().get_whos_on_what(crate::acting::asking(), asked.project).await {
+    match served.features().get_whos_on_what(crate::acting::asking(), asked.project).await {
         Ok(who) => answer(StatusCode::OK, &who, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_feature_brief(State(served): State<Served>, Query(asked): Query<OfFeature>) -> Response {
-    match served.daemon().get_feature_brief(crate::acting::asking(), asked.project, asked.feature).await {
+    match served.features().get_feature_brief(crate::acting::asking(), asked.project, asked.feature).await {
         Ok(brief) => answer(StatusCode::OK, &brief, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_features_of_path(State(served): State<Served>, Query(asked): Query<OfPath>) -> Response {
-    match served.daemon().get_features_of_path(crate::acting::asking(), asked.project, asked.manifest_id, asked.path).await {
+    match served.features().get_features_of_path(crate::acting::asking(), asked.project, asked.manifest_id, asked.path).await {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -151,7 +151,7 @@ pub(crate) async fn write_feature_sections(State(served): State<Served>, body: B
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().write_feature_sections(crate::acting::asking(), write).await {
+    match served.features().write_feature_sections(crate::acting::asking(), write).await {
         Ok(written) => answer(StatusCode::OK, &written, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -163,7 +163,7 @@ pub(crate) async fn add_feature_picture(State(served): State<Served>, body: Byte
         Ok(add) => add,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().add_feature_picture(crate::acting::asking(), add).await {
+    match served.features().add_feature_picture(crate::acting::asking(), add).await {
         Ok(added) => answer(StatusCode::OK, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -175,7 +175,7 @@ pub(crate) async fn draft_test_cases(State(served): State<Served>, body: Bytes) 
         Ok(draft) => draft,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().draft_test_cases(crate::acting::asking(), draft).await {
+    match served.features().draft_test_cases(crate::acting::asking(), draft).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -187,7 +187,7 @@ pub(crate) async fn import_test_cases(State(served): State<Served>, body: Bytes)
         Ok(import) => import,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().import_test_cases(crate::acting::asking(), import).await {
+    match served.features().import_test_cases(crate::acting::asking(), import).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -195,7 +195,7 @@ pub(crate) async fn import_test_cases(State(served): State<Served>, body: Bytes)
 
 /// One suite's test cases.
 pub(crate) async fn list_test_cases(State(served): State<Served>, Query(asked): Query<ipc::ListTestCases>) -> Response {
-    match served.daemon().list_test_cases(crate::acting::asking(), asked).await {
+    match served.features().list_test_cases(crate::acting::asking(), asked).await {
         Ok(cases) => answer(StatusCode::OK, &cases, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -209,7 +209,7 @@ pub(crate) struct OfTestCase {
 
 /// One test case with every version of it.
 pub(crate) async fn get_test_case(State(served): State<Served>, Query(asked): Query<OfTestCase>) -> Response {
-    match served.daemon().get_test_case(crate::acting::asking(), asked.case).await {
+    match served.features().get_test_case(crate::acting::asking(), asked.case).await {
         Ok(history) => answer(StatusCode::OK, &history, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -221,7 +221,7 @@ pub(crate) async fn write_test_case(State(served): State<Served>, body: Bytes) -
         Ok(write) => write,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().write_test_case(crate::acting::asking(), write).await {
+    match served.features().write_test_case(crate::acting::asking(), write).await {
         Ok(case) => answer(StatusCode::OK, &case, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -233,7 +233,7 @@ pub(crate) async fn confirm_test_case(State(served): State<Served>, body: Bytes)
         Ok(confirm) => confirm,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().confirm_test_case(crate::acting::asking(), confirm).await {
+    match served.features().confirm_test_case(crate::acting::asking(), confirm).await {
         Ok(case) => answer(StatusCode::OK, &case, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -245,7 +245,7 @@ pub(crate) async fn remove_feature_picture(State(served): State<Served>, body: B
         Ok(remove) => remove,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().remove_feature_picture(crate::acting::asking(), remove).await {
+    match served.features().remove_feature_picture(crate::acting::asking(), remove).await {
         Ok(removed) => answer(StatusCode::OK, &removed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -259,7 +259,7 @@ pub(crate) struct OfPicture {
 
 /// One picture's bytes, as a PNG.
 pub(crate) async fn get_feature_picture(State(served): State<Served>, Query(asked): Query<OfPicture>) -> Response {
-    match served.daemon().get_feature_picture(asked.id).await {
+    match served.features().get_feature_picture(asked.id).await {
         Ok(bytes) => crate::answers::file("picture.png", bytes),
         Err(refusal) => refused(refusal),
     }
@@ -271,7 +271,7 @@ pub(crate) async fn upsert_features(State(served): State<Served>, body: Bytes) -
         Ok(upsert) => upsert,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().upsert_features(crate::acting::asking(), upsert).await {
+    match served.features().upsert_features(crate::acting::asking(), upsert).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -283,7 +283,7 @@ pub(crate) async fn answer_retire(State(served): State<Served>, body: Bytes) -> 
         Ok(retiring) => retiring,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().answer_retire(crate::acting::asking(), retiring).await {
+    match served.features().answer_retire(crate::acting::asking(), retiring).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -295,7 +295,7 @@ pub(crate) async fn check_docs(State(served): State<Served>, body: Bytes) -> Res
         Ok(check) => check,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().check_docs(crate::acting::asking(), check).await {
+    match served.features().check_docs(crate::acting::asking(), check).await {
         Ok(checked) => answer(StatusCode::OK, &checked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -307,7 +307,7 @@ pub(crate) async fn dismiss_doc_flag(State(served): State<Served>, body: Bytes) 
         Ok(flag) => flag,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().dismiss_doc_flag(crate::acting::asking(), flag).await {
+    match served.features().dismiss_doc_flag(crate::acting::asking(), flag).await {
         Ok(dismissed) => answer(StatusCode::OK, &dismissed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -319,14 +319,14 @@ pub(crate) async fn start_doc_job(State(served): State<Served>, body: Bytes) -> 
         Ok(flag) => flag,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_doc_job(crate::acting::asking(), flag).await {
+    match served.features_shared().start_doc_job(crate::acting::asking(), flag).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_library_start(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().get_library_start(crate::acting::asking(), asked.project).await {
+    match served.features().get_library_start(crate::acting::asking(), asked.project).await {
         Ok(start) => answer(StatusCode::OK, &start, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -338,7 +338,7 @@ pub(crate) async fn draft_module_features(State(served): State<Served>, body: By
         Ok(draft) => draft,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().draft_module_features(crate::acting::asking(), draft).await {
+    match served.features().draft_module_features(crate::acting::asking(), draft).await {
         Ok(drafted) => answer(StatusCode::OK, &drafted, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -350,14 +350,14 @@ pub(crate) async fn start_sub_project(State(served): State<Served>, body: Bytes)
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_sub_project(start).await {
+    match served.features_shared().start_sub_project(start).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_sub_projects(State(served): State<Served>, Query(asked): Query<OfSubProjects>) -> Response {
-    match served.shared().list_sub_projects(asked.project, asked.ended).await {
+    match served.features_shared().list_sub_projects(asked.project, asked.ended).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -369,7 +369,7 @@ pub(crate) async fn turn_into_orchestrator(State(served): State<Served>, body: B
         Ok(turn) => turn,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().turn_into_orchestrator(turn).await {
+    match served.features_shared().turn_into_orchestrator(turn).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -380,7 +380,7 @@ pub(crate) async fn ungroup_sub_project(State(served): State<Served>, body: Byte
         Ok(ungroup) => ungroup,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().ungroup_sub_project(ungroup).await {
+    match served.features().ungroup_sub_project(ungroup).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(refusal) => refused(refusal),
     }
@@ -392,7 +392,7 @@ pub(crate) async fn seed_features(State(served): State<Served>, body: Bytes) -> 
         Ok(seed) => seed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().seed_features(crate::acting::asking(), seed).await {
+    match served.features().seed_features(crate::acting::asking(), seed).await {
         Ok(seeded) => answer(StatusCode::OK, &seeded, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -404,7 +404,7 @@ pub(crate) async fn run_librarian(State(served): State<Served>, body: Bytes) -> 
         Ok(run) => run,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().run_librarian(crate::acting::asking(), run).await {
+    match served.features().run_librarian(crate::acting::asking(), run).await {
         Ok(ran) => answer(StatusCode::OK, &ran, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -416,7 +416,7 @@ pub(crate) async fn stop_librarian(State(served): State<Served>, body: Bytes) ->
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().stop_librarian(crate::acting::asking(), stop).await {
+    match served.features().stop_librarian(crate::acting::asking(), stop).await {
         Ok(stopping) => answer(StatusCode::OK, &stopping, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -428,7 +428,7 @@ pub(crate) async fn ask_librarian(State(served): State<Served>, body: Bytes) -> 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().ask_librarian(crate::acting::asking(), asked).await {
+    match served.features().ask_librarian(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -440,7 +440,7 @@ pub(crate) async fn undo_librarian_ask(State(served): State<Served>, body: Bytes
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().undo_librarian_ask(crate::acting::asking(), asked).await {
+    match served.features().undo_librarian_ask(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -452,7 +452,7 @@ pub(crate) async fn refile_librarian_ask(State(served): State<Served>, body: Byt
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().refile_librarian_ask(crate::acting::asking(), asked).await {
+    match served.features().refile_librarian_ask(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -464,7 +464,7 @@ pub(crate) async fn rank_with_librarian(State(served): State<Served>, body: Byte
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().rank_with_librarian(crate::acting::asking(), asked).await {
+    match served.features().rank_with_librarian(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -476,7 +476,7 @@ pub(crate) async fn forget_librarian_ranking(State(served): State<Served>, body:
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().forget_librarian_ranking(crate::acting::asking(), asked).await {
+    match served.features().forget_librarian_ranking(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -489,7 +489,7 @@ pub(crate) async fn hand_over_features(State(served): State<Served>, body: Bytes
         Ok(hand) => hand,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().hand_over_features(hand).await {
+    match served.features().hand_over_features(hand).await {
         Ok(handed) => answer(StatusCode::OK, &handed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -501,7 +501,7 @@ pub(crate) async fn change_feature(State(served): State<Served>, body: Bytes) ->
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().change_feature(crate::acting::asking(), change).await {
+    match served.features().change_feature(crate::acting::asking(), change).await {
         Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -513,7 +513,7 @@ pub(crate) async fn change_area(State(served): State<Served>, body: Bytes) -> Re
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().change_area(crate::acting::asking(), change).await {
+    match served.features().change_area(crate::acting::asking(), change).await {
         Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -525,14 +525,14 @@ pub(crate) async fn reject_in_catalog(State(served): State<Served>, body: Bytes)
         Ok(reject) => reject,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().reject_in_catalog(crate::acting::asking(), reject).await {
+    match served.features().reject_in_catalog(crate::acting::asking(), reject).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_catalog_rules(State(served): State<Served>, Query(asked): Query<OfProject>) -> Response {
-    match served.daemon().list_catalog_rules(asked.project).await {
+    match served.features().list_catalog_rules(asked.project).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -544,7 +544,7 @@ pub(crate) async fn drop_catalog_rule(State(served): State<Served>, body: Bytes)
         Ok(drop) => drop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().drop_catalog_rule(crate::acting::asking(), drop).await {
+    match served.features().drop_catalog_rule(crate::acting::asking(), drop).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -556,14 +556,14 @@ pub(crate) async fn check_commit_feature(State(served): State<Served>, body: Byt
         Ok(check) => check,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().check_commit_feature(check).await {
+    match served.features().check_commit_feature(check).await {
         Ok(checked) => answer(StatusCode::OK, &checked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_first_edit_searches(State(served): State<Served>, Query(asked): Query<Weeks>) -> Response {
-    match served.daemon().get_first_edit_searches(asked.weeks).await {
+    match served.features().get_first_edit_searches(asked.weeks).await {
         Ok(figure) => answer(StatusCode::OK, &figure, served.run_id()),
         Err(refusal) => refused(refusal),
     }

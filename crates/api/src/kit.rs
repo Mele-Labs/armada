@@ -28,7 +28,7 @@ use crate::served::Served;
 /// **Machine-wide**, so no Manifest scopes it: what somebody has is theirs and
 /// not a repository's.
 pub(crate) async fn get_kit_inventory(State(served): State<Served>) -> Response {
-    match served.daemon().get_kit_inventory().await {
+    match served.queries().get_kit_inventory().await {
         Ok(inventory) => answer(StatusCode::OK, &inventory, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -37,7 +37,7 @@ pub(crate) async fn get_kit_inventory(State(served): State<Served>) -> Response 
 /// The Cockpit's flight controls, from `~/.armada/flight-controls.toml`. **Machine-wide**, as
 /// the inventory is.
 pub(crate) async fn get_flight_controls(State(served): State<Served>) -> Response {
-    match served.daemon().get_flight_controls().await {
+    match served.queries().get_flight_controls().await {
         Ok(controls) => answer(StatusCode::OK, &controls, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -52,7 +52,7 @@ pub(crate) async fn save_flight_controls(
         Ok(controls) => controls,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_flight_controls(controls).await {
+    match served.commands().save_flight_controls(controls).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -72,7 +72,7 @@ pub(crate) async fn get_repository_flight_controls(
     Query(OfRepositoryInJob { repository, session_id }): Query<OfRepositoryInJob>,
 ) -> Response {
     let session_id = session_id.map(ipc::SessionId::carried);
-    match served.daemon().get_repository_flight_controls(repository, session_id).await {
+    match served.queries().get_repository_flight_controls(repository, session_id).await {
         Ok(controls) => answer(StatusCode::OK, &controls, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -88,7 +88,7 @@ pub(crate) async fn save_repository_flight_controls(
             Ok(saving) => saving,
             Err(why) => return undecodable(&why.to_string(), served.run_id()),
         };
-    match served.daemon().save_repository_flight_controls(saving).await {
+    match served.commands().save_repository_flight_controls(saving).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -103,7 +103,7 @@ pub(crate) async fn save_kit_manifest(
         Ok(saving) => saving,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_kit_manifest(crate::acting::asking(), saving).await {
+    match served.commands().save_kit_manifest(crate::acting::asking(), saving).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -118,7 +118,7 @@ pub(crate) async fn approve_repository_tile(
         Ok(approving) => approving,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().approve_repository_tile(approving).await {
+    match served.commands().approve_repository_tile(approving).await {
         Ok(controls) => answer(StatusCode::OK, &controls, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -133,7 +133,7 @@ pub(crate) async fn commit_to_repository(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().commit_to_repository(asked).await {
+    match served.commands_shared().commit_to_repository(asked).await {
         Ok(committed) => answer(StatusCode::OK, &committed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -145,7 +145,7 @@ pub(crate) async fn get_kit_servers(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_kit_servers(scope.manifest()).await {
+    match served.queries().get_kit_servers(scope.manifest()).await {
         Ok(servers) => answer(StatusCode::OK, &servers, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -161,7 +161,7 @@ pub(crate) async fn add_kit_server(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .add_kit_server(adding, scope.manifest())
         .await
     {
@@ -180,7 +180,7 @@ pub(crate) async fn forget_kit_server(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .forget_kit_server(forgetting, scope.manifest())
         .await
     {
@@ -199,7 +199,7 @@ pub(crate) async fn set_kit_server_reach(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .set_kit_server_reach(setting, scope.manifest())
         .await
     {
@@ -219,7 +219,7 @@ pub(crate) async fn set_manifest_server_reach(
             Err(why) => return undecodable(&why.to_string(), served.run_id()),
         };
     match served
-        .daemon()
+        .commands()
         .set_manifest_server_reach(setting, scope.manifest())
         .await
     {
@@ -240,7 +240,7 @@ pub(crate) async fn remove_kit_allowed_command(
             Ok(removing) => removing,
             Err(why) => return undecodable(&why.to_string(), served.run_id()),
         };
-    match served.daemon().remove_kit_allowed_command(removing).await {
+    match served.commands().remove_kit_allowed_command(removing).await {
         Ok(allowed) => answer(StatusCode::OK, &allowed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -252,7 +252,7 @@ pub(crate) async fn look_at_kit_source(State(served): State<Served>, body: Bytes
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().look_at_kit_source(asked).await {
+    match served.commands().look_at_kit_source(asked).await {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -264,7 +264,7 @@ pub(crate) async fn install_kit_piece(State(served): State<Served>, body: Bytes)
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().install_kit_piece(asked).await {
+    match served.commands().install_kit_piece(asked).await {
         Ok(installed) => answer(StatusCode::OK, &installed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -276,7 +276,7 @@ pub(crate) async fn remove_kit_piece(State(served): State<Served>, body: Bytes) 
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().remove_kit_piece(asked).await {
+    match served.commands().remove_kit_piece(asked).await {
         Ok(removed) => answer(StatusCode::OK, &removed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -288,7 +288,7 @@ pub(crate) async fn restore_kit_piece(State(served): State<Served>, body: Bytes)
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().restore_kit_piece(asked).await {
+    match served.commands().restore_kit_piece(asked).await {
         Ok(setup) => answer(StatusCode::OK, &setup, served.run_id()),
         Err(refusal) => refused(refusal),
     }

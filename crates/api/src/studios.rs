@@ -49,7 +49,7 @@ pub(crate) async fn list_studios(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    let listed = served.daemon().list_studios(scope.manifest()).await;
+    let listed = served.studios().list_studios(scope.manifest()).await;
     answered(&served, StatusCode::OK, listed)
 }
 
@@ -59,7 +59,7 @@ pub(crate) async fn get_studio(
     scope: Scope,
 ) -> Response {
     let studio = served
-        .daemon()
+        .studios()
         .get_studio(StudioId::carried(studio_id), within(scope))
         .await;
     answered(&served, StatusCode::OK, studio)
@@ -91,7 +91,7 @@ pub(crate) async fn get_studio_frame(
     scope: Scope,
 ) -> Response {
     let kept = served
-        .daemon()
+        .studios()
         .get_studio_frame(
             StudioId::carried(studio_id),
             ipc::StudioNodeId::carried(node_id),
@@ -116,7 +116,7 @@ pub(crate) async fn create_studio(
         Err(response) => return response,
     };
     let created = served
-        .daemon()
+        .studios()
         .create_studio(create, scope.manifest())
         .await;
     answered(&served, StatusCode::CREATED, created)
@@ -143,7 +143,7 @@ pub(crate) async fn rename_studio(
         Err(response) => return response,
     };
     let renamed = served
-        .daemon()
+        .studios()
         .rename_studio(
             StudioId::carried(studio_id),
             rename,
@@ -161,7 +161,7 @@ pub(crate) async fn delete_studio(
     scope: Scope,
 ) -> Response {
     let deleted = served
-        .daemon()
+        .studios()
         .delete_studio(StudioId::carried(studio_id), within(scope))
         .await;
     answered(&served, StatusCode::OK, deleted)
@@ -181,7 +181,7 @@ pub(crate) async fn add_studio_node(
         Err(response) => return response,
     };
     let added = served
-        .daemon()
+        .studios()
         .add_studio_node(
             StudioId::carried(studio_id),
             add,
@@ -205,7 +205,7 @@ pub(crate) async fn capture_studio_note(
         Err(response) => return response,
     };
     let captured = served
-        .daemon()
+        .studios()
         .capture_studio_note(StudioId::carried(studio_id), capture, within(scope))
         .await;
     answered(&served, StatusCode::OK, captured)
@@ -222,7 +222,7 @@ pub(crate) async fn move_studio_node(
         Err(response) => return response,
     };
     let moved = served
-        .daemon()
+        .studios()
         .move_studio_node(StudioId::carried(studio_id), moving, within(scope))
         .await;
     answered(&served, StatusCode::OK, moved)
@@ -239,7 +239,7 @@ pub(crate) async fn remove_studio_nodes(
         Err(response) => return response,
     };
     let removed = served
-        .daemon()
+        .studios()
         .remove_studio_nodes(StudioId::carried(studio_id), removing, within(scope))
         .await;
     answered(&served, StatusCode::OK, removed)
@@ -257,7 +257,7 @@ pub(crate) async fn propose_studio_edge(
         Err(response) => return response,
     };
     let proposed = served
-        .daemon()
+        .studios()
         .propose_studio_edge(
             StudioId::carried(studio_id),
             proposal,
@@ -279,7 +279,7 @@ pub(crate) async fn decide_studio_edge(
         Err(response) => return response,
     };
     let decided = served
-        .daemon()
+        .studios()
         .decide_studio_edge(StudioId::carried(studio_id), decision, within(scope))
         .await;
     answered(&served, StatusCode::OK, decided)
@@ -298,7 +298,7 @@ pub(crate) async fn ask_scout(
         Err(response) => return response,
     };
     let asked = served
-        .shared()
+        .studios_shared()
         .ask_scout(StudioId::carried(studio_id), ask, within(scope))
         .await;
     answered(&served, StatusCode::OK, asked)
@@ -315,7 +315,7 @@ pub(crate) async fn start_scout(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_scout(StudioId::carried(studio_id), start, within(scope))
         .await;
     answered(&served, StatusCode::OK, started)
@@ -335,7 +335,7 @@ pub(crate) async fn read_in_link(
         Err(response) => return response,
     };
     let read = served
-        .shared()
+        .studios_shared()
         .read_in_link(
             StudioId::carried(studio_id),
             read_in,
@@ -357,7 +357,7 @@ pub(crate) async fn stop_scout(
         Err(response) => return response,
     };
     let stopped = served
-        .daemon()
+        .studios()
         .stop_scout(StudioId::carried(studio_id), stop, within(scope))
         .await;
     answered(&served, StatusCode::OK, stopped)
@@ -376,7 +376,7 @@ pub(crate) async fn start_studio_run(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_studio_run(
             StudioId::carried(studio_id),
             asked,
@@ -402,7 +402,7 @@ pub(crate) async fn start_studio_server(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_studio_server(
             StudioId::carried(studio_id),
             asked,
@@ -428,7 +428,7 @@ pub(crate) async fn group_studio_nodes(
         Err(response) => return response,
     };
     let grouped = served
-        .daemon()
+        .studios()
         .group_studio_nodes(StudioId::carried(studio_id), group, within(scope))
         .await;
     answered(&served, StatusCode::OK, grouped)
@@ -445,7 +445,7 @@ pub(crate) async fn defer_on_studio(
         Err(response) => return response,
     };
     let deferred = served
-        .daemon()
+        .studios()
         .defer_on_studio(StudioId::carried(studio_id), deferring, within(scope))
         .await;
     answered(&served, StatusCode::OK, deferred)
@@ -464,7 +464,7 @@ pub(crate) async fn write_up_studio_node(
         Err(response) => return response,
     };
     let written = served
-        .daemon()
+        .studios()
         .write_up_studio_node(
             StudioId::carried(studio_id),
             writing,
@@ -486,7 +486,7 @@ pub(crate) async fn edit_studio_draft(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_draft(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
@@ -503,7 +503,7 @@ pub(crate) async fn edit_studio_link(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_link(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
@@ -520,7 +520,7 @@ pub(crate) async fn edit_studio_sketch(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_sketch(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
@@ -537,7 +537,7 @@ pub(crate) async fn settle_contradiction(
         Err(response) => return response,
     };
     let settled = served
-        .daemon()
+        .studios()
         .settle_contradiction(StudioId::carried(studio_id), settling, within(scope))
         .await;
     answered(&served, StatusCode::OK, settled)

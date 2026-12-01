@@ -27,7 +27,7 @@ pub(crate) async fn get_style_sources(
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
     let path = which.path.map(|path| path.trim().to_string()).filter(|path| !path.is_empty());
-    match served.daemon().get_style_sources(crate::acting::asking(), named, path).await {
+    match served.sessions().get_style_sources(crate::acting::asking(), named, path).await {
         Ok(sources) => answer(StatusCode::OK, &sources, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -58,7 +58,7 @@ pub(crate) async fn get_design_catalogue(
         matching: given(which.matching),
         repository: given(which.repository),
     };
-    match served.daemon().get_design_catalogue(crate::acting::asking(), named, asked).await {
+    match served.sessions().get_design_catalogue(crate::acting::asking(), named, asked).await {
         Ok(catalogue) => answer(StatusCode::OK, &catalogue, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -74,7 +74,7 @@ pub(crate) async fn get_kept_styles(
     State(served): State<Served>,
     Query(which): Query<WhichKept>,
 ) -> Response {
-    match served.daemon().get_kept_styles(which.hash).await {
+    match served.sessions().get_kept_styles(which.hash).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }

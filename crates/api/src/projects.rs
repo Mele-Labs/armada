@@ -25,7 +25,7 @@ fn decoded<T: DeserializeOwned>(served: &Served, what: &'static str, body: &Byte
 }
 
 pub(crate) async fn list_projects(State(served): State<Served>) -> Response {
-    let result = served.daemon().list_projects().await;
+    let result = served.projects().list_projects().await;
     answered(&served, result)
 }
 
@@ -37,7 +37,7 @@ pub(crate) async fn add_project(
         Ok(project) => project,
         Err(response) => return response,
     };
-    let result = served.daemon().add_project(project).await;
+    let result = served.projects().add_project(project).await;
     answered(&served, result)
 }
 
@@ -50,7 +50,7 @@ pub(crate) async fn edit_project(
         Ok(edit) => edit,
         Err(response) => return response,
     };
-    let result = served.daemon().edit_project(project, edit).await;
+    let result = served.projects().edit_project(project, edit).await;
     answered(&served, result)
 }
 
@@ -58,7 +58,7 @@ pub(crate) async fn list_holding_projects(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    let result = served.daemon().list_holding_projects(scope.manifest()).await;
+    let result = served.projects().list_holding_projects(scope.manifest()).await;
     answered(&served, result)
 }
 
@@ -72,7 +72,7 @@ pub(crate) struct ValuesFor {
 }
 
 pub(crate) async fn get_values(State(served): State<Served>, Query(asked): Query<ValuesFor>) -> Response {
-    let result = served.daemon().get_values(asked.project, asked.manifest_id.map(ipc::ManifestId::carried)).await;
+    let result = served.projects().get_values(asked.project, asked.manifest_id.map(ipc::ManifestId::carried)).await;
     match result {
         Ok(values) => answer(StatusCode::OK, &values, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -91,7 +91,7 @@ pub(crate) async fn list_project_issues(
     Path(project): Path<String>,
     Query(asked): Query<Refresh>,
 ) -> Response {
-    match served.daemon().list_project_issues(project, asked.refresh).await {
+    match served.projects().list_project_issues(project, asked.refresh).await {
         Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -106,12 +106,12 @@ pub(crate) async fn set_project_workflow(
         Ok(set) => set,
         Err(response) => return response,
     };
-    let result = served.daemon().set_project_workflow(project, set).await;
+    let result = served.projects().set_project_workflow(project, set).await;
     answered(&served, result)
 }
 
 pub(crate) async fn get_project_board(State(served): State<Served>, Path(project): Path<String>) -> Response {
-    match served.daemon().get_project_board(project).await {
+    match served.projects().get_project_board(project).await {
         Ok(board) => answer(StatusCode::OK, &board, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -122,14 +122,14 @@ pub(crate) async fn save_project_board(State(served): State<Served>, Path(projec
         Ok(save) => save,
         Err(response) => return response,
     };
-    match served.daemon().save_project_board(project, save).await {
+    match served.projects().save_project_board(project, save).await {
         Ok(board) => answer(StatusCode::OK, &board, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
-    match served.daemon().read_metrics(project).await {
+    match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -140,7 +140,7 @@ pub(crate) async fn try_metric(State(served): State<Served>, Path(project): Path
         Ok(ask) => ask,
         Err(response) => return response,
     };
-    match served.daemon().try_metric(project, ask).await {
+    match served.projects().try_metric(project, ask).await {
         Ok(reading) => answer(StatusCode::OK, &reading, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -151,14 +151,14 @@ pub(crate) async fn save_metric(State(served): State<Served>, Path(project): Pat
         Ok(ask) => ask,
         Err(response) => return response,
     };
-    match served.daemon().save_metric(project, ask).await {
+    match served.projects().save_metric(project, ask).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn remove_metric(State(served): State<Served>, Path((project, id)): Path<(String, String)>) -> Response {
-    match served.daemon().remove_metric(project, id).await {
+    match served.projects().remove_metric(project, id).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -169,28 +169,28 @@ pub(crate) async fn save_metric_token(State(served): State<Served>, Path(project
         Ok(save) => save,
         Err(response) => return response,
     };
-    match served.daemon().save_metric_token(project, save).await {
+    match served.projects().save_metric_token(project, save).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn list_ranked_issues(State(served): State<Served>, Path(project): Path<String>) -> Response {
-    match served.daemon().list_ranked_issues(project).await {
+    match served.projects().list_ranked_issues(project).await {
         Ok(ranked) => answer(StatusCode::OK, &ranked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_project_store(State(served): State<Served>, Path(project): Path<String>) -> Response {
-    match served.daemon().get_project_store(project).await {
+    match served.projects().get_project_store(project).await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_project_claims(State(served): State<Served>, Path(project): Path<String>) -> Response {
-    match served.daemon().get_project_claims(project).await {
+    match served.projects().get_project_claims(project).await {
         Ok(claims) => answer(StatusCode::OK, &claims, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -201,7 +201,7 @@ pub(crate) async fn set_project_store(State(served): State<Served>, Path(project
         Ok(set) => set,
         Err(response) => return response,
     };
-    match served.daemon().set_project_store(project, set).await {
+    match served.projects().set_project_store(project, set).await {
         Ok(state) => answer(StatusCode::OK, &state, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -212,7 +212,7 @@ pub(crate) async fn deploy_project_store(State(served): State<Served>, Path(proj
         Ok(deploy) => deploy,
         Err(response) => return response,
     };
-    match served.daemon().deploy_project_store(project, deploy).await {
+    match served.projects().deploy_project_store(project, deploy).await {
         Ok(deployed) => answer(StatusCode::OK, &deployed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -223,7 +223,7 @@ pub(crate) async fn save_kit_values(State(served): State<Served>, body: Bytes) -
         Ok(save) => save,
         Err(response) => return response,
     };
-    match served.daemon().save_kit_values(save).await {
+    match served.projects().save_kit_values(save).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -234,7 +234,7 @@ pub(crate) async fn merge_projects(State(served): State<Served>, body: Bytes) ->
         Ok(merge) => merge,
         Err(response) => return response,
     };
-    let result = served.daemon().merge_projects(merge).await;
+    let result = served.projects().merge_projects(merge).await;
     answered(&served, result)
 }
 
@@ -242,7 +242,7 @@ pub(crate) async fn delete_project(
     State(served): State<Served>,
     Path(project): Path<String>,
 ) -> Response {
-    let result = served.daemon().delete_project(project).await;
+    let result = served.projects().delete_project(project).await;
     answered(&served, result)
 }
 
@@ -254,7 +254,7 @@ pub(crate) async fn add_project_task(
         Ok(task) => task,
         Err(response) => return response,
     };
-    let result = served.daemon().add_project_task(task).await;
+    let result = served.projects().add_project_task(task).await;
     answered(&served, result)
 }
 
@@ -267,7 +267,7 @@ pub(crate) async fn edit_project_task(
         Ok(task) => task,
         Err(response) => return response,
     };
-    let result = served.daemon().edit_project_task(row, task).await;
+    let result = served.projects().edit_project_task(row, task).await;
     answered(&served, result)
 }
 
@@ -279,7 +279,7 @@ pub(crate) async fn link_project_issue(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().link_project_issue(link).await;
+    let result = served.projects().link_project_issue(link).await;
     answered(&served, result)
 }
 
@@ -287,7 +287,7 @@ pub(crate) async fn remove_project_row(
     State(served): State<Served>,
     Path(row): Path<String>,
 ) -> Response {
-    let result = served.daemon().remove_project_row(row).await;
+    let result = served.projects().remove_project_row(row).await;
     answered(&served, result)
 }
 
@@ -300,7 +300,7 @@ pub(crate) async fn move_project_row(
         Ok(to) => to,
         Err(response) => return response,
     };
-    let result = served.daemon().move_project_row(row, to).await;
+    let result = served.projects().move_project_row(row, to).await;
     answered(&served, result)
 }
 
@@ -313,7 +313,7 @@ pub(crate) async fn move_project_task_repository(
         Ok(to) => to,
         Err(response) => return response,
     };
-    let result = served.daemon().move_project_task_repository(row, to).await;
+    let result = served.projects().move_project_task_repository(row, to).await;
     answered(&served, result)
 }
 
@@ -326,7 +326,7 @@ pub(crate) async fn tick_project_task(
         Ok(tick) => tick,
         Err(response) => return response,
     };
-    let result = served.daemon().tick_project_task(row, tick).await;
+    let result = served.projects().tick_project_task(row, tick).await;
     answered(&served, result)
 }
 
@@ -339,7 +339,7 @@ pub(crate) async fn add_project_subtask(
         Ok(task) => task,
         Err(response) => return response,
     };
-    let result = served.daemon().add_project_subtask(row, task).await;
+    let result = served.projects().add_project_subtask(row, task).await;
     answered(&served, result)
 }
 
@@ -352,7 +352,7 @@ pub(crate) async fn link_task_issue(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().link_task_issue(row, link).await;
+    let result = served.projects().link_task_issue(row, link).await;
     answered(&served, result)
 }
 
@@ -365,7 +365,7 @@ pub(crate) async fn unlink_task_issue(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().unlink_task_issue(row, link).await;
+    let result = served.projects().unlink_task_issue(row, link).await;
     answered(&served, result)
 }
 
@@ -378,7 +378,7 @@ pub(crate) async fn link_task_job(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().link_task_job(row, link).await;
+    let result = served.projects().link_task_job(row, link).await;
     answered(&served, result)
 }
 
@@ -386,7 +386,7 @@ pub(crate) async fn unlink_task_job(
     State(served): State<Served>,
     Path(row): Path<String>,
 ) -> Response {
-    let result = served.daemon().unlink_task_job(row).await;
+    let result = served.projects().unlink_task_job(row).await;
     answered(&served, result)
 }
 
@@ -399,7 +399,7 @@ pub(crate) async fn link_task_pull(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().link_task_pull(row, link).await;
+    let result = served.projects().link_task_pull(row, link).await;
     answered(&served, result)
 }
 
@@ -412,6 +412,6 @@ pub(crate) async fn unlink_task_pull(
         Ok(link) => link,
         Err(response) => return response,
     };
-    let result = served.daemon().unlink_task_pull(row, link).await;
+    let result = served.projects().unlink_task_pull(row, link).await;
     answered(&served, result)
 }

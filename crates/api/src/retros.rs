@@ -54,7 +54,7 @@ pub(crate) async fn get_session_retro(
     Path(NamedSession { session_id }): Path<NamedSession>,
     Query(which): Query<WhichRetro>,
 ) -> Response {
-    match served.daemon().get_session_retro(session_id, which.n).await {
+    match served.retros().get_session_retro(session_id, which.n).await {
         Ok(retro) => answer(StatusCode::OK, &retro, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -66,7 +66,7 @@ pub(crate) async fn write_session_retro(
     State(served): State<Served>,
     Path(NamedSession { session_id }): Path<NamedSession>,
 ) -> Response {
-    match served.shared().write_session_retro(session_id).await {
+    match served.retros_shared().write_session_retro(session_id).await {
         Ok(retro) => answer(StatusCode::OK, &retro, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -79,7 +79,7 @@ pub(crate) async fn list_lessons(
 ) -> Response {
     let manifest = listing.manifest_id.map(ipc::ManifestId::carried);
     match served
-        .daemon()
+        .retros()
         .list_lessons(
             manifest,
             listing.lands_in,
@@ -100,7 +100,7 @@ pub(crate) async fn start_lesson_session(
     State(served): State<Served>,
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
-    match served.shared().start_lesson_session(lesson_id).await {
+    match served.retros_shared().start_lesson_session(lesson_id).await {
         Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -111,7 +111,7 @@ pub(crate) async fn disagree_lesson(
     State(served): State<Served>,
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
-    match served.daemon().disagree_lesson(lesson_id).await {
+    match served.retros().disagree_lesson(lesson_id).await {
         Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -132,7 +132,7 @@ pub(crate) async fn review_lessons(
         }
     };
     let manifest = review.manifest_id.map(ipc::ManifestId::carried);
-    match served.daemon().review_lessons(manifest).await {
+    match served.retros().review_lessons(manifest).await {
         Ok(review) => answer(StatusCode::OK, &review, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -148,7 +148,7 @@ pub(crate) async fn ask_lesson(
         Ok(ask) => ask,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().ask_lesson(lesson_id, ask).await {
+    match served.retros().ask_lesson(lesson_id, ask).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }

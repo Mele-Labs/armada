@@ -41,14 +41,14 @@ pub(crate) async fn start_review_search(State(served): State<Served>, body: Byte
         Ok(start) => start,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().start_review_search(start).await {
+    match served.pull_request_panel_shared().start_review_search(start).await {
         Ok(run) => answer(StatusCode::OK, &run, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 pub(crate) async fn get_review_searches(State(served): State<Served>) -> Response {
-    match served.daemon().get_review_searches().await {
+    match served.pull_request_panel().get_review_searches().await {
         Ok(runs) => answer(StatusCode::OK, &runs, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -59,7 +59,7 @@ pub(crate) async fn forget_review_search(State(served): State<Served>, body: Byt
         Ok(forget) => forget,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().forget_review_search(forget).await {
+    match served.pull_request_panel().forget_review_search(forget).await {
         Ok(runs) => answer(StatusCode::OK, &runs, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -71,7 +71,7 @@ pub(crate) async fn find_walk_place(
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .find_walk_place(ManifestId::carried(repository), number)
         .await
     {
@@ -81,7 +81,7 @@ pub(crate) async fn find_walk_place(
 }
 
 pub(crate) async fn list_walk_places(State(served): State<Served>) -> Response {
-    match served.daemon().list_walk_places().await {
+    match served.pull_request_panel().list_walk_places().await {
         Ok(places) => answer(StatusCode::OK, &places, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -98,7 +98,7 @@ pub(crate) async fn save_walk_place(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .pull_request_panel()
         .save_walk_place(ManifestId::carried(repository), save)
         .await
     {
@@ -112,7 +112,7 @@ pub(crate) async fn forget_walk_place(
     Path((repository, id)): Path<(String, String)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .forget_walk_place(ManifestId::carried(repository), id)
         .await
     {
@@ -132,7 +132,7 @@ pub(crate) async fn open_review_walk(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .pull_request_panel_shared()
         .open_review_walk(ManifestId::carried(repository), open)
         .await
     {
@@ -146,7 +146,7 @@ pub(crate) async fn close_review_walk(
     Path((repository, id)): Path<(String, String)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_request_panel()
         .close_review_walk(ManifestId::carried(repository), id)
         .await
     {

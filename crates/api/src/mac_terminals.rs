@@ -24,7 +24,7 @@ async fn share_job_terminal(State(served): State<Served>, body: Bytes) -> Respon
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().share_job_terminal(asked).await {
+    match served.other_macs_shared().share_job_terminal(asked).await {
         Ok(TerminalShared::Run(run)) => answer(StatusCode::OK, &run, served.run_id()),
         Ok(TerminalShared::Terminals(terminals)) => answer(StatusCode::OK, &terminals, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -36,7 +36,7 @@ async fn share_job_terminal_output(
     Query(which): Query<ipc::TerminalOfJob>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    match served.daemon().share_job_terminal_output(which).await {
+    match served.other_macs().share_job_terminal_output(which).await {
         Ok(observed) => upgrade.on_upgrade(move |socket| crate::watching_session_run::relay_session_run(socket, observed)),
         Err(refusal) => refused(refusal),
     }

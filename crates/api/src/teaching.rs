@@ -25,7 +25,7 @@ pub(crate) async fn read_teaching(State(served): State<Served>, body: Bytes) -> 
         Ok(teach) => teach,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().read_teaching(teach).await {
+    match served.teaching().read_teaching(teach).await {
         Ok(proposal) => answer(StatusCode::OK, &proposal, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -37,7 +37,7 @@ pub(crate) async fn save_teaching(State(served): State<Served>, body: Bytes) -> 
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().save_teaching(save).await {
+    match served.teaching_shared().save_teaching(save).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -45,7 +45,7 @@ pub(crate) async fn save_teaching(State(served): State<Served>, body: Bytes) -> 
 
 /// The patterns that have an address for a repository.
 pub(crate) async fn list_word_rules(State(served): State<Served>, Query(listing): Query<Listing>) -> Response {
-    match served.shared().list_word_rules(listing.repository, listing.session_id).await {
+    match served.teaching_shared().list_word_rules(listing.repository, listing.session_id).await {
         Ok(rules) => answer(StatusCode::OK, &rules, served.run_id()),
         Err(refusal) => refused(refusal),
     }

@@ -23,7 +23,7 @@ async fn driven<T: DeserializeOwned>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     let (session_id, act) = act(asked);
-    match served.daemon().drive_browser(crate::acting::asking(), session_id, act).await {
+    match served.sessions().drive_browser(crate::acting::asking(), session_id, act).await {
         Ok(done) => answer(StatusCode::OK, &done, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -96,7 +96,7 @@ pub(crate) async fn answer_browser_request(State(served): State<Served>, body: B
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().answer_browser_request(said).await {
+    match served.sessions().answer_browser_request(said).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -108,7 +108,7 @@ pub(crate) async fn sign_in(State(served): State<Served>, body: Bytes) -> Respon
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().sign_in_account(crate::acting::asking(), asked).await {
+    match served.sessions().sign_in_account(crate::acting::asking(), asked).await {
         Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -120,7 +120,7 @@ pub(crate) async fn take_browser_secret(State(served): State<Served>, body: Byte
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().take_browser_secret(asked).await {
+    match served.sessions().take_browser_secret(asked).await {
         Ok(taken) => answer(StatusCode::OK, &taken, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -131,7 +131,7 @@ pub(crate) async fn get_sign_ins(
     State(served): State<Served>,
     Query(asked): Query<ipc::GetAccountSignIns>,
 ) -> Response {
-    match served.daemon().get_sign_ins(crate::acting::asking(), asked).await {
+    match served.sessions().get_sign_ins(crate::acting::asking(), asked).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -143,7 +143,7 @@ pub(crate) async fn raise_browser_ask(State(served): State<Served>, body: Bytes)
         Ok(raised) => raised,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().raise_browser_ask(raised).await {
+    match served.sessions().raise_browser_ask(raised).await {
         Ok(noted) => answer(StatusCode::OK, &noted, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -155,7 +155,7 @@ pub(crate) async fn end_browser_ask(State(served): State<Served>, body: Bytes) -
         Ok(ended) => ended,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().end_browser_ask(ended).await {
+    match served.sessions().end_browser_ask(ended).await {
         Ok(noted) => answer(StatusCode::OK, &noted, served.run_id()),
         Err(refusal) => refused(refusal),
     }

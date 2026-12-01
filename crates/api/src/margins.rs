@@ -22,7 +22,7 @@ pub(crate) async fn comment_margin(State(served): State<Served>, body: Bytes) ->
     if let Some(mac) = held_artifact_mac(&served, Some(&comment.session_id)).await {
         return across(&served, mac, ipc::JobAct::MarginComment(comment)).await;
     }
-    match served.shared().comment_margin(comment).await {
+    match served.margins_shared().comment_margin(comment).await {
         Ok(threads) => answer(StatusCode::OK, &threads, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -36,7 +36,7 @@ pub(crate) async fn send_held_margin(State(served): State<Served>, body: Bytes) 
     if let Some(mac) = held_artifact_mac(&served, Some(&send.session_id)).await {
         return across(&served, mac, ipc::JobAct::MarginSendHeld(send)).await;
     }
-    match served.shared().send_held_margin(send).await {
+    match served.margins_shared().send_held_margin(send).await {
         Ok(threads) => answer(StatusCode::OK, &threads, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -50,7 +50,7 @@ pub(crate) async fn act_on_margin_thread(State(served): State<Served>, body: Byt
     if let Some(mac) = held_artifact_mac(&served, Some(&act.session_id)).await {
         return across(&served, mac, ipc::JobAct::MarginAct(act)).await;
     }
-    match served.shared().act_on_margin_thread(act).await {
+    match served.margins_shared().act_on_margin_thread(act).await {
         Ok(threads) => answer(StatusCode::OK, &threads, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -70,7 +70,7 @@ pub(crate) async fn get_margin_threads(State(served): State<Served>, Query(asked
         return undecodable("a page's margin threads are read by `session_id` and `document`", served.run_id());
     }
     let get = ipc::GetMarginThreads { session_id: ipc::SessionId::carried(asked.session_id.trim()), document: asked.document.trim().to_string() };
-    match served.daemon().get_margin_threads(get).await {
+    match served.margins().get_margin_threads(get).await {
         Ok(threads) => answer(StatusCode::OK, &threads, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -81,7 +81,7 @@ pub(crate) async fn answer_thread(State(served): State<Served>, body: Bytes) -> 
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().answer_thread(crate::acting::asking(), said).await {
+    match served.margins_shared().answer_thread(crate::acting::asking(), said).await {
         Ok(thread) => answer(StatusCode::OK, &thread, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -92,7 +92,7 @@ pub(crate) async fn suggest_edit(State(served): State<Served>, body: Bytes) -> R
         Ok(said) => said,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().suggest_edit(crate::acting::asking(), said).await {
+    match served.margins_shared().suggest_edit(crate::acting::asking(), said).await {
         Ok(thread) => answer(StatusCode::OK, &thread, served.run_id()),
         Err(refusal) => refused(refusal),
     }

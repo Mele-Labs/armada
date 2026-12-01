@@ -24,7 +24,7 @@ pub(crate) async fn get_manifest_file(
     State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_manifest_file(scope.manifest()).await {
+    match served.queries().get_manifest_file(scope.manifest()).await {
         Ok(file) => answer(StatusCode::OK, &file, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -45,7 +45,7 @@ pub(crate) async fn save_manifest_file(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .save_manifest_file(save, scope.manifest())
         .await
     {

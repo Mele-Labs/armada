@@ -30,7 +30,7 @@ pub(crate) async fn edit_manifest(
         Ok(edit) => edit,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().edit_manifest(edit, scope.manifest()).await {
+    match served.commands().edit_manifest(edit, scope.manifest()).await {
         Ok(edited) => answer(StatusCode::OK, &edited, served.run_id()),
         Err(refusal) => refused(refusal),
     }
