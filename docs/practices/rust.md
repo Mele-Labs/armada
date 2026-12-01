@@ -242,7 +242,7 @@ once M1 fills the crate in.
 `crates/fleet/tests/<subject>/`, and not a module of `fleet`'s library. A test
 module inside the library is compiled with it: `cargo test` built all of
 `fleet` a second time under `cfg(test)` beside its 140,000 lines of tests, and
-that one compile peaked at 14.8 GB on a Mac (`../spikes/ci-test-compile.md`,
+that one compile peaked at 15.1 GB on a Mac (`../spikes/ci-test-compile.md`,
 *Fleet's tests out of its library*). A program links the library already built
 and compiles only its own tests. The owner approved this on 30 Nov 2026
 (armada-b6yr); a test of one function, with no Fleet, still lives beside its
