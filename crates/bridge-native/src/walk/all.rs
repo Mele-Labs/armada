@@ -118,7 +118,7 @@ pub static STEPS: &[Step] = &[
     press_on("Take over asks once, naming the machine that holds it", "button", "Take over", "dialog", "Take over from Nicks-MacBook-Pro"),
     step("Esc shuts it and the keys go back to the strip", Verb::Key("escape"), "region", "Merge queue"),
     marks("A Job that took the red main shows on the card in place of the button", "strip-red-taken", "region", "main"),
-    marks("On All the strip stacks one row for each repository and shows one; a main turning red brings its row in", "strip-all", "button", "Main is red in sample-api"),
+    marks("A project of several repositories stacks one row for each in the strip and shows one; a main turning red brings its row in", "strip-all", "button", "Main is red in sample-api"),
     marks("A Job's context ring, the stand-in for the Job head: the window filled clockwise, a tick at the autocompact threshold", "ring-normal", "button", "Context 63%"),
     step("Tab opens the ring's card as a hover does: each category, the heaviest memory files and MCP servers, and Compact", Verb::Keys(&["tab"]), "region", "Context"),
     step("Esc puts the card away, and the keys stay on the ring", Verb::Key("escape"), "button", "Context 63%"),

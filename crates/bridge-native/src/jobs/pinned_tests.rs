@@ -6,7 +6,7 @@ use super::*;
 use crate::look::token;
 
 fn ledger(all: &[SessionRecord], builds: &built::Builds, group: Group, hide_done: bool) -> Vec<Line> {
-    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, &[], group, hide_done, &leads::Leads::default(), builds)
+    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, None, &[], group, hide_done, &leads::Leads::default(), builds)
 }
 
 fn builds_of(rows: &[(&str, &str, bool, Option<&str>)]) -> built::Builds {

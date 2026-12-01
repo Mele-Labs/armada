@@ -125,13 +125,14 @@ impl Stage {
             }
             Screen::App => {
                 super::strip_marks::leave(cx);
-                if walk.scenario == "project-filter" {
-                    crate::titlebar::scenes::begin_on_all(cx);
-                } else {
-                    crate::titlebar::scenes::begin(cx);
-                }
+                crate::titlebar::scenes::begin(cx);
                 let records = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
+                // These walks open with the list on the bar's project, as a live window does.
+                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project") {
+                    let project = crate::titlebar::scenes::opening_project(cx);
+                    list.update(cx, |list, cx| list.keep_to_project(project, cx));
+                }
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));

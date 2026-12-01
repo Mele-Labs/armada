@@ -241,6 +241,20 @@ const jobs = (heading?: string) =>
     ),
   );
 const titles = (heading?: string) => jobs(heading).map((one) => one.getAttribute("aria-label"));
+/** The project picker's choice, set as its select is. */
+const pickProject = async (value: string) => {
+  const select = host.querySelector<HTMLSelectElement>(
+    'select[aria-label="Which project the list shows"]',
+  );
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+    select!.dispatchEvent(
+      new Event("change", {
+        bubbles: true,
+      }),
+    );
+  });
+};
 const job = (title: string) =>
   host.querySelector<HTMLElement>(`.pk-home li.pk-job button.pk-job__open[aria-label="${title}"]`);
 /** A row's lamp, the tone native draws its card in. */
@@ -302,6 +316,7 @@ beforeEach(async () => {
   ).IS_REACT_ACT_ENVIRONMENT = true;
   // Each test opens on the address it names, not on the list an earlier test stood on.
   localStorage.removeItem("pocket.list");
+  localStorage.removeItem("pocket.project");
   await world();
 });
 
@@ -331,13 +346,12 @@ afterEach(async () => {
 describe("Pocket v2 with two Macs", {
   timeout: 30_000,
 }, () => {
-  it("lists every Job from both Macs under a heading for each project, in each project's standing order, each row with its Mac's dot", async () => {
+  it("lists the first project's Jobs from both Macs, in its standing order, each row with its Mac's dot, and the Jobs of a repository in no project once its row is picked", async () => {
     await open("/jobs");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
     expect(Array.from(host.querySelectorAll("h2")).map((one) => one.textContent)).toEqual([
       "Needs you",
       "Armada",
-      "store",
     ]);
     const listed: [
       string,
@@ -428,48 +442,73 @@ describe("Pocket v2 with two Macs", {
         "laptop",
       ],
     ];
-    expect(titles()).toEqual(listed.map(([title]) => title));
-    // The ten that ask him, from both Macs, head the list and leave their project.
-    expect(titles("Needs you")).toEqual(listed.slice(0, 10).map(([title]) => title));
+    const inArmada = [
+      ...listed.slice(0, 8),
+      ...listed.slice(10, 18),
+    ];
+    expect(titles()).toEqual(inArmada.map(([title]) => title));
+    // The eight of the project that ask him head the list and leave their project.
+    expect(titles("Needs you")).toEqual(listed.slice(0, 8).map(([title]) => title));
     expect(titles("Armada")).toEqual(listed.slice(10, 18).map(([title]) => title));
-    expect(titles("store")).toEqual(listed.slice(18).map(([title]) => title));
-    for (const [title, mac] of listed)
+    for (const [title, mac] of inArmada)
       expect(job(title)!.querySelector(".pk-mac")!.getAttribute("aria-label")).toBe(mac);
     const said = job("Trim the Drone pool tests")!.querySelector(".pk-job__says")!.textContent;
     expect(said).toContain("The pool tests now cover shrinking to four slots");
     expect(text()).not.toContain("Fix the merge line");
-  });
-
-  it("narrows the list to one project from its dropdown, and lists a Job in no project only under All", async () => {
-    await open("/jobs");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
-    const select = host.querySelector<HTMLSelectElement>(
-      'select[aria-label="Which project the list shows"]',
-    );
-    expect(Array.from(select!.options).map((one) => one.textContent)).toEqual([
-      "All",
-      "Armada",
-    ]);
-    const pick = async (value: string) =>
-      act(async () => {
-        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
-          select,
-          value,
-        );
-        select!.dispatchEvent(
-          new Event("change", {
-            bubbles: true,
-          }),
-        );
-      });
-    await pick("Armada");
+    // A repository in no project has its own row, and its Jobs show there, with those of it that ask him.
+    await pickProject("repository store");
     expect(Array.from(host.querySelectorAll("h2")).map((one) => one.textContent)).toEqual([
       "Needs you",
-      "Armada",
+      "store",
     ]);
+    const inStore = [
+      ...listed.slice(8, 10),
+      ...listed.slice(18),
+    ];
+    expect(titles("Needs you")).toEqual(listed.slice(8, 10).map(([title]) => title));
+    expect(titles("store")).toEqual(listed.slice(18).map(([title]) => title));
+    for (const [title, mac] of inStore)
+      expect(job(title)!.querySelector(".pk-mac")!.getAttribute("aria-label")).toBe(mac);
+  });
+
+  it("offers no All in the project picker, lists each repository in no project after the projects under a group of its own, and keeps the pick across a reload", async () => {
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
+    const select = () =>
+      host.querySelector<HTMLSelectElement>('select[aria-label="Which project the list shows"]')!;
+    expect(Array.from(select().options).map((one) => one.textContent)).toEqual([
+      "Armada",
+      "store",
+    ]);
+    expect(Array.from(select().querySelectorAll("optgroup")).map((one) => one.label)).toEqual([
+      "Not in a project",
+    ]);
+    expect(select().querySelector("optgroup")!.textContent).toBe("store");
+    expect(select().value).toBe("project Armada");
+    // The Jobs in no project show on their repository's row, and not under a project.
+    await pickProject("repository store");
+    expect(titles()).toEqual([
+      "Rename the slot pool",
+      "Open the push payload PR",
+      "Read the push payload",
+      "Move the slot docs",
+      "Trace every slot lease",
+    ]);
+    await pickProject("project Armada");
+    expect(titles()).not.toContain("Read the push payload");
     expect(jobs()).toHaveLength(16);
-    await pick("");
-    expect(titles("store")).toHaveLength(3);
+    // The last pick is what the list opens on after a reload.
+    await pickProject("repository store");
+    await act(async () => root?.unmount());
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(5));
+    expect(select().value).toBe("repository store");
+    // A pick no longer listed gives way to the first project.
+    localStorage.setItem("pocket.project", "project Gone");
+    await act(async () => root?.unmount());
+    await open("/jobs");
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
+    expect(select().value).toBe("project Armada");
   });
 
   it("marks only the Mac that answered 401 as not paired, and the other still lists", async () => {
@@ -676,7 +715,7 @@ describe("the phone draws as Bridge does", {
 
   it("lists Home as native's Jobs list, a Job that needs him in the needs lamp, each with its age", async () => {
     await open("/jobs");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
     const lampOfRow = (row: HTMLElement) =>
       row.closest("li")!.querySelector<HTMLElement>(".pk-job__card")!.dataset["lamp"];
     const asking = jobs().filter((row) => lampOfRow(row) === "needs");
@@ -689,8 +728,6 @@ describe("the phone draws as Bridge does", {
       "Move the walk engine",
       "Close out the tracker mod",
       "Write the Draft screen copy",
-      "Rename the slot pool",
-      "Open the push payload PR",
     ]);
     expect(
       jobs().every((row) =>
@@ -710,6 +747,19 @@ describe("the phone draws as Bridge does", {
     expect(headings).toEqual([
       "Needs you",
       "Armada",
+    ]);
+    // The two that ask him from the repository in no project show when its row is picked.
+    await pickProject("repository store");
+    expect(
+      jobs()
+        .filter((row) => lampOfRow(row) === "needs")
+        .map((row) => row.getAttribute("aria-label")),
+    ).toEqual([
+      "Rename the slot pool",
+      "Open the push payload PR",
+    ]);
+    expect(Array.from(host.querySelectorAll("h2")).map((one) => one.textContent)).toEqual([
+      "Needs you",
       "store",
     ]);
   });
@@ -799,7 +849,7 @@ describe("the phone draws as Bridge does", {
       title: "Plan the restart notes",
     };
     await open("/jobs");
-    await vi.waitFor(() => expect(jobs()).toHaveLength(21));
+    await vi.waitFor(() => expect(jobs()).toHaveLength(16));
     const depth = (title: string) => {
       const item = job(title)!.closest("li")!;
       return {

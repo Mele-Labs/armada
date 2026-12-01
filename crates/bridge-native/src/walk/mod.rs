@@ -2402,14 +2402,14 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-project-filter",
-        title: "The project switcher narrows the Jobs list, and ⌘T starts its Job in the project",
+        title: "The project switcher narrows the Jobs list, marks a project that needs you, and ⌃⌘1 goes back",
         screen: Screen::App,
         scenario: "project-filter",
         steps: &project_filter::STEPS,
     },
     Walk {
         name: "native-move-job-to-project",
-        title: "Select two Jobs, move them into Storefront, then take one out",
+        title: "On Armada, select two Jobs, move them into Storefront, then take one out there",
         screen: Screen::App,
         scenario: "project-filter",
         steps: &move_to_project::STEPS,

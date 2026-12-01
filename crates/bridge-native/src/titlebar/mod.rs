@@ -50,6 +50,7 @@ pub use face::{refreshing, restarting, stage_word, Refreshing};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
 pub use link_layer::StandIn;
+pub use projects::hold_needing;
 /// A place on the strip.
 pub use face::Place;
 pub use face::RunsPlaceKind;
@@ -71,7 +72,8 @@ pub enum Asked {
     Settings,
     Account,
     Doctor,
-    Repository(Option<usize>),
+    /// Put the window on a repository in no project.
+    Repository(usize),
     /// Scope the window to a project.
     Project(usize),
     /// Settings, scoped to a project or to a repository in none: the switcher's Settings, and ⌘, in it.
@@ -239,6 +241,10 @@ pub struct TitleBar {
     /// A window width the bar draws at in place of the window's own: a walk's way of narrowing it.
     pub width: Option<Pixels>,
     _asked: Subscription,
+    /// Redraws the switcher's Needs you marks as the projects that need him change.
+    _needing: Subscription,
+    /// Fleet has said which projects there are, so a window on none can be put on one.
+    projects_read: bool,
     // The window held through a swap, and what the chime needs to know of the snapshot (`swap_hold.rs`).
     swap_since: Option<std::time::Instant>,
     swap_dismissed: Option<String>,
@@ -295,7 +301,7 @@ struct Live(WeakEntity<TitleBar>);
 
 impl Global for Live {}
 
-/// The bar's keys that work from anywhere: ⌘K, ⌘, , ⇧⌘R and ⌘1 to ⌘9 (`actions.toml`, scope `anywhere`). A
+/// The bar's keys that work from anywhere: ⌘K, ⌘, , ⇧⌘R, ⌘1 to ⌘9, ⌃⌘1 to ⌃⌘9 and ⌃⌘P (`actions.toml`, scope `anywhere`). A
 /// screen's own handler runs first; what it does not take reaches here.
 pub fn bind(cx: &mut App) {
     cx.on_action(|key: &Act, cx: &mut App| {
@@ -310,6 +316,22 @@ pub fn bind(cx: &mut App) {
                 if let Some(bar) = cx.try_global::<Live>().and_then(|live| live.0.upgrade()) {
                     bar.update(cx, |bar, cx| bar.go_to_digit(n, cx));
                 }
+                return;
+            }
+            // ⌃⌘1 to ⌃⌘9 and ⌃⌘P need the window, for the keys the switcher takes and gives back. The window is
+            // still dispatching this key and refuses an update until it is done, so the switch waits for that.
+            "switch_project" | "open_project_switcher" => {
+                let (Some(bar), Some(window)) = (live(cx), cx.active_window().or_else(|| cx.windows().first().copied())) else { return cx.propagate() };
+                let (id, digit) = (key.id, key.digit);
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        bar.update(cx, |bar, cx| match (id, digit) {
+                            ("switch_project", Some(n)) => bar.go_to_project(n, window, cx),
+                            ("open_project_switcher", _) => bar.find_project(window, cx),
+                            _ => {}
+                        })
+                    });
+                });
                 return;
             }
             // Not the bar's: the key goes on to whatever else listens, such as a menu's Esc.
@@ -357,6 +379,7 @@ impl TitleBar {
                 (sink.0)(asked, cx);
             }
         });
+        let needing = cx.observe_global::<projects::Needing>(|_, cx| cx.notify());
         let meter_focus = cx.focus_handle().tab_stop(true);
         let arrived = cx.on_focus_in(&meter_focus, window, |this, window, cx| this.meter_focused(true, window, cx));
         let left = cx.on_focus_out(&meter_focus, window, |this, _, window, cx| this.meter_focused(false, window, cx));
@@ -385,6 +408,8 @@ impl TitleBar {
             _builds_differ_tick: None,
             width: None,
             _asked: asked,
+            _needing: needing,
+            projects_read: false,
             swap_since: None,
             swap_dismissed: None,
             snapshot_was: None,
@@ -541,7 +566,7 @@ impl TitleBar {
     }
 
     /// The repositories Fleet serves, as the picker lists them: each by its directory's name, `Not set
-    /// up` where no Manifest has loaded. A pick that no longer names one goes back to All.
+    /// up` where no Manifest has loaded. A pick that no longer names one puts the window on the first project.
     pub fn set_repositories(&mut self, served: &[ipc::RepositorySummary], cx: &mut Context<Self>) {
         let listed = face::repositories_of(served, &self.face.repositories);
         if listed == self.face.repositories {
@@ -549,11 +574,46 @@ impl TitleBar {
         }
         self.face.chosen = self.face.chosen.filter(|&at| at < listed.len());
         self.face.repositories = listed;
+        if self.projects_read {
+            self.settle(cx);
+        }
         cx.notify();
     }
 
+    /// The window is always somewhere while Fleet lists anything: the project it was on when the app last ran, else
+    /// the first project, else the first repository in no project. Where it is already on one, nothing moves.
+    fn settle(&mut self, cx: &mut Context<Self>) {
+        let face = &self.face;
+        if face.scoped_to().is_some() || face.chosen.is_some_and(|at| at < face.repositories.len()) {
+            return;
+        }
+        let kept = crate::window_place::kept_project(cx);
+        let project = kept
+            .and_then(|id| face.listed().find(|(_, one, _)| one.id.as_ref() == id).map(|(at, _, _)| at))
+            .or_else(|| face.listed().next().map(|(at, _, _)| at));
+        let lone = if project.is_none() { face.lone().first().copied() } else { None };
+        self.face.scoped = project;
+        self.face.chosen = lone;
+        match (project, lone) {
+            (Some(at), _) => {
+                self.keep_project(cx);
+                cx.emit(Asked::Project(at));
+            }
+            (None, Some(at)) => cx.emit(Asked::Repository(at)),
+            (None, None) => {}
+        }
+        cx.notify();
+    }
+
+    /// The project the window is on is kept with its place, for the next launch to open on.
+    fn keep_project(&self, cx: &mut Context<Self>) {
+        if let Some(id) = self.face.scoped_project() {
+            crate::window_place::keep_project(id, cx);
+        }
+    }
+
     /// The projects Fleet serves, by the repositories it serves. The window stays on the project it is
-    /// scoped to by its id, his own or a copy of another Mac's, and goes back to All where Fleet no longer lists it.
+    /// scoped to by its id, his own or a copy of another Mac's, and goes to the first project where Fleet no longer lists it.
     pub fn set_projects(&mut self, served: &[ipc::RepositorySummary], read: &ipc::Projects, cx: &mut Context<Self>) {
         let listed = face::projects_of(served, read);
         let copies = face::copies_of(served, read);
@@ -566,13 +626,15 @@ impl TitleBar {
                 listed.iter().position(|one| one.id == id)
             }
         });
+        self.projects_read = true;
         if listed == self.face.projects && scoped == self.face.scoped && copies == self.face.copies && unread == self.face.unread {
-            return;
+            return self.settle(cx);
         }
         self.face.projects = listed;
         self.face.scoped = scoped;
         self.face.copies = copies;
         self.face.unread = unread;
+        self.settle(cx);
         cx.notify();
     }
 
@@ -611,6 +673,7 @@ impl TitleBar {
     fn answer(&mut self, change: impl FnOnce(&mut Face), cx: &mut Context<Self>) {
         self.before = Some(self.face.clone());
         change(&mut self.face);
+        self.keep_project(cx);
         self.faced(cx);
     }
 
@@ -788,7 +851,6 @@ impl TitleBar {
 
     fn picked(&mut self, kind: MenuKind, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         match (kind, id) {
-            (MenuKind::Account, "all") => self.choose_repository(None, window, cx),
             (MenuKind::Account, id) if id.starts_with("project-") => {
                 let at = id["project-".len()..].parse::<usize>().unwrap_or(1).saturating_sub(1);
                 self.give_keys_back(window, cx);
@@ -800,7 +862,7 @@ impl TitleBar {
             }
             (MenuKind::Account, id) if REPO.contains(&id) => {
                 if let Some(at) = REPO.iter().position(|one| *one == id) {
-                    self.choose_repository(Some(at), window, cx);
+                    self.choose_repository(at, window, cx);
                 }
             }
             (MenuKind::Account, "scoped-settings") => {
@@ -836,8 +898,13 @@ impl TitleBar {
     }
 
     /// Scope the window to the project at `project`, or the repository at `repository`, as a row of the picker does:
-    /// the bar holds the pick and hands it on for the Jobs list to follow.
+    /// the bar holds the pick and hands it on for the Jobs list to follow. Naming neither moves nothing.
     pub fn scope_to(&mut self, project: Option<usize>, repository: Option<usize>, cx: &mut Context<Self>) {
+        let asked = match (project, repository) {
+            (Some(at), _) => Asked::Project(at),
+            (None, Some(at)) => Asked::Repository(at),
+            (None, None) => return,
+        };
         self.answer(
             |face| {
                 face.scoped = project;
@@ -845,17 +912,14 @@ impl TitleBar {
             },
             cx,
         );
-        match (project, repository) {
-            (Some(at), _) => cx.emit(Asked::Project(at)),
-            (None, at) => cx.emit(Asked::Repository(at)),
-        }
+        cx.emit(asked);
     }
 
-    fn choose_repository(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {
+    fn choose_repository(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         self.give_keys_back(window, cx);
         self.answer(
             |face| {
-                face.chosen = at;
+                face.chosen = Some(at);
                 face.scoped = None;
             },
             cx,
@@ -1045,6 +1109,8 @@ impl TitleBar {
         let chip_at = Rc::clone(&self.at.repository);
         let opened = self.popup == Some(Popup::Projects);
         let (name, members) = self.face.chosen_said();
+        // Another project than the window's needs him: the Needs you mark, its tooltip naming them.
+        let others = projects::others_said(&self.face, projects::needing(cx));
         // Short of room the repositories beside the name go whole, so nothing short reads "…", then the name
         // truncates. The project's Settings is in the switcher, so the start holds no button of its own. The
         // start's share was measured last frame; it does not hang on what it holds.
@@ -1056,7 +1122,8 @@ impl TitleBar {
             window.text_system().shape_line(text.clone(), look.length(size), &[gpui::TextRun { len: text.len(), font, ..Default::default() }], None).width
         };
         let lead = space(token::SPACE_12) * 2. + mark + space(token::SPACE_6) + border + space(token::SPACE_3) * 2.;
-        let chip = space(token::SPACE_3) * 3. + glyph_side + space(token::SPACE_1) + space(token::SPACE_2) + border * 2. + wide(&name, token::TEXT_SM, token::WEIGHT_MEDIUM);
+        let needs_room = if others.is_some() { space(token::SPACE_2) + glyph_side } else { px(0.) };
+        let chip = space(token::SPACE_3) * 3. + glyph_side + space(token::SPACE_1) + space(token::SPACE_2) + border * 2. + needs_room + wide(&name, token::TEXT_SM, token::WEIGHT_MEDIUM);
         let fits = |width| room.is_some_and(|room| lead + chip + width <= room);
         let members = members.filter(|said| fits(space(token::SPACE_2) + wide(said, token::TEXT_XS, token::WEIGHT_BODY)));
         let chip = labelled(
@@ -1102,6 +1169,13 @@ impl TitleBar {
                 .children(members.map(|said| {
                     // Many times the name's give: the members go before the name starts to truncate.
                     div().flex_shrink(100.).min_w_0().truncate().ml(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_BODY))).text_color(look.color(token::FG_MUTED)).child(said)
+                }))
+                .children(others.map(|said| {
+                    labelled(
+                        div().id("repository-needs").flex_none().flex().items_center().ml(look.length(token::SPACE_2)).tooltip(tip(said.clone())).child(glyph("bell-ring", glyph_side, look.color(token::YOU))),
+                        Role::Image,
+                        said,
+                    )
                 }))
                 .child(div().flex_none().ml(look.length(token::SPACE_2)).child(glyph("chevron-down", look.length(token::SPACE_3), look.color(token::FG_MUTED))))
                 .on_click(cx.listener(|this, _, window, cx| this.repository_pressed(window, cx)))),
@@ -1162,14 +1236,17 @@ impl TitleBar {
         self.open_switcher(window, cx);
     }
 
-    /// The switcher's rows inside the menu of a narrow window: All, each project over its
-    /// repositories, then those in no project, those not set up with their detail.
+    /// The switcher's rows inside the menu of a narrow window: each project over its repositories,
+    /// then those in no project, those not set up with their detail.
     fn repository_entries(&self, macs: &[ipc::Mac]) -> Vec<Entry> {
         let face = &self.face;
         let mut entries = vec![Entry::Search { label: "Find a project", to_rule: true }];
-        entries.push(Entry::Row(Row::new("all", "All").icon("globe").ticked(face.chosen.is_none() && face.scoped.is_none())));
         for (p, project, mac) in face.listed() {
             let row = Row::new(id_of(format!("project-{}", p + 1)), project.name.clone()).icon("layers").ticked(face.scoped == Some(p));
+            let row = match u8::try_from(p + 1).ok().filter(|n| *n <= 9).and_then(|n| crate::keymap::shown_digit("switch_project", n)) {
+                Some(key) => row.key(key),
+                None => row,
+            };
             entries.push(Entry::Row(match mac {
                 Some(mac) => row.under(face::from_said(macs, mac)),
                 None => row,

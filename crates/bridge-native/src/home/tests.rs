@@ -1,10 +1,10 @@
-//! The home blocks: what each draws, how the Needs cards are scoped, and that each fills the box it is given.
+//! The home blocks: what each draws, that the Needs cards keep to the window's project, and that each fills the box it is given.
 
 use gpui::{div, prelude::*, px, AnyView, Bounds, Context, Entity, Modifiers, Pixels, Role, TestAppContext, VisualTestContext, Window};
 use ipc::SessionRecord;
 
-use super::needs::needing;
-use super::{HomeBlockKind, NeedsCards, NeedsScope, PlaceholderBlock, ScopeChanged};
+use super::needs::{needing, projects_needing};
+use super::{HomeBlockKind, NeedsCards, PlaceholderBlock};
 use crate::features::floor_home::{cards, Floor};
 use crate::features::{mock as features_mock, FeaturesScreen};
 use crate::jobs::JobsList;
@@ -53,12 +53,12 @@ fn jobs() -> Vec<SessionRecord> {
 }
 
 /// Needs cards over `records`, in a box, with the list that holds them.
-fn needs_in(wide: f32, tall: f32, scope: NeedsScope, records: Vec<SessionRecord>, cx: &mut TestAppContext) -> (Entity<NeedsCards>, Entity<JobsList>, &mut VisualTestContext) {
+fn needs_in(wide: f32, tall: f32, records: Vec<SessionRecord>, cx: &mut TestAppContext) -> (Entity<NeedsCards>, Entity<JobsList>, &mut VisualTestContext) {
     ready(cx);
     let mut held = None;
     let (_, cx) = cx.add_window_view(|_, cx| {
         let list = cx.new(|cx| JobsList::mock(&records, cx));
-        let block = cx.new(|cx| NeedsCards::new(list.clone(), scope, cx));
+        let block = cx.new(|cx| NeedsCards::new(list.clone(), cx));
         held = Some((block.clone(), list));
         Boxed { block: block.into(), wide, tall }
     });
@@ -86,7 +86,7 @@ fn ids(cards: &[super::NeedCard]) -> Vec<&str> {
     cards.iter().map(|card| card.id.as_str()).collect()
 }
 
-// -- kinds and scope ------------------------------------------------------------------------------
+// -- kinds ----------------------------------------------------------------------------------------
 
 #[test]
 fn each_kind_is_named_by_its_slug_and_a_stranger_is_none() {
@@ -100,31 +100,46 @@ fn each_kind_is_named_by_its_slug_and_a_stranger_is_none() {
     assert_eq!(HomeBlockKind::NeedsCards.title(), "Needs you");
 }
 
-#[test]
-fn the_scope_is_kept_as_a_word_and_starts_on_the_selected_project() {
-    assert_eq!(NeedsScope::default(), NeedsScope::Selected);
-    for scope in NeedsScope::ALL {
-        assert_eq!(NeedsScope::from_slug(scope.slug()), Some(scope));
-    }
-    assert_eq!((NeedsScope::Selected.slug(), NeedsScope::All.slug()), ("selected", "all"));
-    assert_eq!(NeedsScope::from_slug("everything"), None);
-}
-
 // -- who needs him ----------------------------------------------------------------------------------
 
 #[test]
-fn the_selected_scope_keeps_one_projects_jobs_and_all_keeps_every_one() {
+fn the_block_keeps_the_window_projects_jobs() {
     let (records, projects) = (jobs(), crate::mock::projects());
-    let in_all = needing(&records, Some(&projects), NeedsScope::All, Some("armada"));
-    assert_eq!(ids(&in_all), ["mock-01", "mock-10"], "the Jobs whose mark says Needs you, longest waiting first");
-    let armada = needing(&records, Some(&projects), NeedsScope::Selected, Some("armada"));
+    let armada = needing(&records, Some(&projects), Some("armada"), None);
     assert_eq!(ids(&armada), ["mock-01"], "Armada's own");
-    let storefront = needing(&records, Some(&projects), NeedsScope::Selected, Some("storefront"));
+    let storefront = needing(&records, Some(&projects), Some("storefront"), None);
     assert_eq!(ids(&storefront), ["mock-10"], "a Job of a repository the project holds is in it");
     assert_eq!(storefront[0].project.as_deref(), Some("Storefront"));
-    let none = needing(&records, Some(&projects), NeedsScope::Selected, None);
-    assert_eq!(ids(&none), ["mock-01", "mock-10"], "with no project selected there is nothing to narrow to");
-    assert!(needing(&records, Some(&projects), NeedsScope::Selected, Some("ledger")).is_empty(), "a project with no Job waiting has no card");
+    let none = needing(&records, Some(&projects), None, None);
+    assert_eq!(ids(&none), ["mock-01", "mock-10"], "with the window on no project there is nothing to narrow to, longest waiting first");
+    assert!(needing(&records, Some(&projects), Some("ledger"), None).is_empty(), "a project with no Job waiting has no card");
+}
+
+#[test]
+fn on_a_repository_in_no_project_the_block_keeps_its_jobs_that_are_in_no_project() {
+    let (mut records, projects) = (jobs(), crate::mock::projects());
+    let base = records.iter().find(|job| job.id.as_str() == "mock-01").expect("the fixture holds the Job").clone();
+    for (id, project) in [("docs-01", None), ("docs-02", Some("armada"))] {
+        let mut one = base.clone();
+        one.id = ipc::SessionId::carried(id);
+        one.manifest_id = Some(ipc::ManifestId::carried("sample-docs"));
+        let started = project.map(|id| format!(r#","project":"{id}""#)).unwrap_or_default();
+        let facts = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false{started}}}"#);
+        one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", facts.as_bytes()).expect("the facts decode"));
+        records.push(one);
+    }
+    assert_eq!(ids(&needing(&records, Some(&projects), None, Some("sample-docs"))), ["docs-01"], "the one started for Armada is Armada's");
+    assert!(needing(&records, Some(&projects), None, Some("sample-api")).is_empty(), "a repository a project holds has its Jobs in that project");
+}
+
+#[test]
+fn the_projects_that_need_him_are_those_the_block_would_draw_a_card_in() {
+    let (mut records, projects) = (jobs(), crate::mock::projects());
+    assert_eq!(projects_needing(&records, Some(&projects)), ["armada", "storefront"]);
+    let at = records.iter().position(|job| job.id.as_str() == "mock-10").expect("the fixture holds the Job");
+    records[at].snoozed_until = Some(ipc::Instant::carried("2099-01-01T00:00:00Z"));
+    assert_eq!(projects_needing(&records, Some(&projects)), ["armada"], "a snoozed Job marks no project, as it draws no card");
+    assert!(projects_needing(&records, None).is_empty(), "with no projects read none is marked");
 }
 
 #[test]
@@ -134,13 +149,13 @@ fn a_snoozed_job_and_a_job_that_is_not_live_are_left_out_as_the_jobs_list_leaves
     records[at].snoozed_until = Some(ipc::Instant::carried("2099-01-01T00:00:00Z"));
     let at = records.iter().position(|job| job.id.as_str() == "mock-01").expect("the fixture holds the Job");
     records[at].state = ipc::SessionState::Ended;
-    assert!(needing(&records, Some(&projects), NeedsScope::All, None).is_empty());
+    assert!(needing(&records, Some(&projects), None, None).is_empty());
 }
 
 #[test]
 fn a_card_says_what_its_job_waits_for_in_a_few_lines_and_says_there_is_more() {
     let (records, projects) = (jobs(), crate::mock::projects());
-    let mut all = needing(&records, Some(&projects), NeedsScope::All, None);
+    let mut all = needing(&records, Some(&projects), None, None);
     let bare = all.remove(1);
     let one = all.remove(0);
     assert_eq!(one.title, "Fix the merge line freshness chip");
@@ -154,14 +169,14 @@ fn a_card_says_what_its_job_waits_for_in_a_few_lines_and_says_there_is_more() {
 #[test]
 fn the_same_jobs_give_equal_cards_which_is_what_keeps_a_redraw_away() {
     let (records, projects) = (jobs(), crate::mock::projects());
-    assert_eq!(needing(&records, Some(&projects), NeedsScope::All, None), needing(&records, Some(&projects), NeedsScope::All, None));
+    assert_eq!(needing(&records, Some(&projects), None, None), needing(&records, Some(&projects), None, None));
 }
 
 // -- the Needs block drawn ------------------------------------------------------------------------------
 
 #[gpui::test]
 fn the_block_draws_a_card_for_each_job_that_needs_him_and_a_press_opens_it(cx: &mut TestAppContext) {
-    let (block, list, cx) = needs_in(900., 400., NeedsScope::All, jobs(), cx);
+    let (block, list, cx) = needs_in(900., 400., jobs(), cx);
     assert!(find(cx, Role::List, "Jobs that need you").is_some(), "the cards stand in a list");
     assert!(find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").is_some(), "a card names its Job and what it waits for");
     assert!(find(cx, Role::Button, "Flaky login test").is_some());
@@ -174,58 +189,35 @@ fn the_block_draws_a_card_for_each_job_that_needs_him_and_a_press_opens_it(cx: &
 }
 
 #[gpui::test]
-fn the_scope_control_narrows_to_the_selected_project_and_back_and_says_so_to_its_host(cx: &mut TestAppContext) {
-    let (block, _list, cx) = needs_in(900., 400., NeedsScope::Selected, jobs(), cx);
+fn the_block_keeps_to_the_project_the_window_is_on_and_draws_no_scope_control(cx: &mut TestAppContext) {
+    let (block, _list, cx) = needs_in(900., 400., jobs(), cx);
     block.update(cx, |block, cx| block.select_project(Some("storefront".into()), cx));
     redraw(cx);
-    assert!(find(cx, Role::Button, "Flaky login test").is_some(), "the selected project's Job");
+    assert!(find(cx, Role::Button, "Flaky login test").is_some(), "the window's project's Job");
     assert!(find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").is_none(), "and not Armada's");
-    assert!(find(cx, Role::Button, "Needs you in the selected project").is_some() && find(cx, Role::Button, "Needs you in all projects").is_some(), "both segments are named");
-
-    let told = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
-    let sink = told.clone();
-    let _watch = cx.update(|_, cx| cx.subscribe(&block, move |_, event: &ScopeChanged, _| sink.borrow_mut().push(event.0)));
-    press(cx, Role::Button, "Needs you in all projects");
-    assert_eq!(block.read_with(cx, |block, _| block.scope()), NeedsScope::All);
-    assert_eq!(*told.borrow(), [NeedsScope::All], "the host is told once, to keep it with the layout");
-    assert!(find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").is_some(), "every project's Jobs");
-    assert!(find(cx, Role::Button, "Flaky login test").is_some());
-
-    press(cx, Role::Button, "Needs you in all projects");
-    assert_eq!(told.borrow().len(), 1, "a press on the scope already held says nothing");
-    press(cx, Role::Button, "Needs you in the selected project");
-    assert_eq!(*told.borrow(), [NeedsScope::All, NeedsScope::Selected]);
-    assert!(find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").is_none());
+    assert!(find(cx, Role::Group, "Scope of Needs you").is_none(), "no All projects to switch to");
 }
 
 #[gpui::test]
-fn the_scope_control_stands_on_one_line_with_one_height_and_one_baseline(cx: &mut TestAppContext) {
-    let (_block, _list, cx) = needs_in(900., 400., NeedsScope::All, jobs(), cx);
-    let selected = find(cx, Role::Button, "Needs you in the selected project").expect("the first segment");
-    let all = find(cx, Role::Button, "Needs you in all projects").expect("the second segment");
-    assert_eq!(selected.size.height, all.size.height, "the segments are one height");
-    assert_eq!(selected.origin.y, all.origin.y, "and stand on one line");
-    assert!(selected.right() <= all.left() + px(0.5), "side by side, not over each other");
-}
-
-#[gpui::test]
-fn with_nobody_waiting_the_block_says_so_and_keeps_its_scope_control(cx: &mut TestAppContext) {
+fn with_nobody_waiting_the_block_says_so_naming_the_windows_project(cx: &mut TestAppContext) {
     let calm: Vec<SessionRecord> = jobs().into_iter().filter(|job| job.mark.is_none_or(|mark| mark.lamp != ipc::JobLamp::Needs)).collect();
-    let (_block, _list, cx) = needs_in(900., 400., NeedsScope::All, calm, cx);
+    let (block, _list, cx) = needs_in(900., 400., calm, cx);
     assert!(find(cx, Role::Status, "Nothing needs you").is_some());
     assert!(find(cx, Role::List, "Jobs that need you").is_none());
-    assert!(find(cx, Role::Button, "Needs you in all projects").is_some(), "the scope can still be changed");
+    block.update(cx, |block, cx| block.select_project(Some("storefront".into()), cx));
+    redraw(cx);
+    assert!(find(cx, Role::Status, "Nothing needs you in Storefront").is_some());
 }
 
 #[gpui::test]
 fn the_cards_wrap_to_the_width_of_the_box_and_never_leave_it(cx: &mut TestAppContext) {
-    let (_block, _list, cx) = needs_in(900., 400., NeedsScope::All, jobs(), cx);
+    let (_block, _list, cx) = needs_in(900., 400., jobs(), cx);
     let first = find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").expect("first card");
     let second = find(cx, Role::Button, "Flaky login test").expect("second card");
     assert_eq!(first.origin.y, second.origin.y, "a wide box holds the cards side by side");
     assert!(second.right() <= px(900.) + px(0.5), "inside the box");
 
-    let (_block, _list, cx) = needs_in(220., 400., NeedsScope::All, jobs(), cx);
+    let (_block, _list, cx) = needs_in(220., 400., jobs(), cx);
     let first = find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").expect("first card");
     let second = find(cx, Role::Button, "Flaky login test").expect("second card");
     assert!(second.origin.y > first.origin.y, "a narrow box stacks them");
@@ -357,7 +349,7 @@ fn asks_over(port: u16, cx: &mut TestAppContext) -> (Entity<NeedsCards>, Entity<
     let over = fleet.clone();
     let (_, cx) = cx.add_window_view(|_, cx| {
         let list = cx.new(|cx| JobsList::mock_over(&records, over, cx));
-        let block = cx.new(|cx| NeedsCards::new(list.clone(), NeedsScope::All, cx));
+        let block = cx.new(|cx| NeedsCards::new(list.clone(), cx));
         held = Some((block.clone(), list));
         Boxed { block: block.into(), wide: 900., tall: 700. }
     });
@@ -367,17 +359,23 @@ fn asks_over(port: u16, cx: &mut TestAppContext) -> (Entity<NeedsCards>, Entity<
 }
 
 #[test]
-fn fleets_asks_stand_oldest_first_and_the_scope_keeps_a_projects_own() {
+fn fleets_asks_stand_oldest_first_and_follow_the_window() {
     crate::mock::jobs("fleet-asks").expect("the fixture decodes");
     let all = crate::mock::fleet_asks();
     let ids = |asks: &[ipc::FleetAsk]| asks.iter().map(|ask| ask.row.id.clone()).collect::<Vec<_>>();
     let mut backwards = all.clone();
     backwards.reverse();
-    assert_eq!(ids(&super::needs::asked(&backwards, NeedsScope::All, Some("armada"))), ["red:armada:3a8deeec92", "disk:armada", "review:sample-web:42"], "oldest first, whatever order they came in");
-    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, Some("armada"))), ["red:armada:3a8deeec92", "disk:armada"], "a project selected keeps its own");
-    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, Some("storefront"))), ["review:sample-web:42"]);
-    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, None)).len(), 3, "none selected keeps every one");
-    assert!(super::needs::asked(&all, NeedsScope::Selected, Some("ledger")).is_empty());
+    assert_eq!(ids(&super::needs::asked(&backwards, None, None)), ["red:armada:3a8deeec92", "disk:armada", "review:sample-web:42"], "oldest first, whatever order they came in");
+    assert_eq!(ids(&super::needs::asked(&all, Some("armada"), None)), ["red:armada:3a8deeec92", "disk:armada"], "the window's project keeps its own");
+    assert_eq!(ids(&super::needs::asked(&all, Some("storefront"), None)), ["review:sample-web:42"]);
+    assert!(super::needs::asked(&all, Some("ledger"), None).is_empty());
+    // A repository in no project keeps the asks about it that are in no project.
+    let mut lone = all.clone();
+    let mut docs = all[0].clone();
+    (docs.row.id, docs.manifest, docs.project) = ("red:sample-docs".into(), "sample-docs".into(), None);
+    lone.push(docs);
+    assert_eq!(ids(&super::needs::asked(&lone, None, Some("sample-docs"))), ["red:sample-docs"]);
+    assert!(super::needs::asked(&lone, None, Some("armada")).is_empty(), "Armada's asks are in its project");
 }
 
 #[gpui::test]
@@ -386,7 +384,7 @@ fn each_kind_of_ask_is_a_row_in_no_jobs_group_with_its_options_for_buttons(cx: &
         ready(cx);
         crate::mock::jobs("fleet-asks").expect("the fixture decodes")
     };
-    let (block, _list, cx) = needs_in(900., 700., NeedsScope::All, records, cx);
+    let (block, _list, cx) = needs_in(900., 700., records, cx);
     assert_eq!(block.read_with(cx, |block, _| block.asks().len()), 3);
     let rows: Vec<Bounds<Pixels>> = ["Main is red", "The disk is short", "New pull request #42"].iter().map(|name| find(cx, Role::Group, name).unwrap_or_else(|| panic!("{name} is a row"))).collect();
     assert!(rows[0].origin.y < rows[1].origin.y && rows[1].origin.y < rows[2].origin.y, "oldest first, one under the other");
@@ -400,10 +398,10 @@ fn each_kind_of_ask_is_a_row_in_no_jobs_group_with_its_options_for_buttons(cx: &
 }
 
 #[gpui::test]
-fn a_row_stands_alone_where_no_job_needs_him_and_the_scope_leaves_out_other_projects(cx: &mut TestAppContext) {
+fn a_row_stands_alone_where_no_job_needs_him_and_the_window_leaves_out_other_projects(cx: &mut TestAppContext) {
     ready(cx);
     let calm: Vec<SessionRecord> = crate::mock::jobs("fleet-asks").expect("the fixture decodes").into_iter().filter(|job| job.mark.is_none_or(|mark| mark.lamp != ipc::JobLamp::Needs)).collect();
-    let (block, _list, cx) = needs_in(900., 700., NeedsScope::Selected, calm, cx);
+    let (block, _list, cx) = needs_in(900., 700., calm, cx);
     assert!(find(cx, Role::Status, "Nothing needs you").is_none(), "an ask is something that needs him");
     assert!(find(cx, Role::Group, "Main is red").is_some());
     block.update(cx, |block, cx| block.select_project(Some("storefront".into()), cx));

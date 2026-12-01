@@ -1,7 +1,7 @@
-//! Where the live window was when the app last ran: its size, its place, and whether it was zoomed or
-//! full screen, so a restart opens it as he left it. The file is read once, before the window opens;
-//! a move or resize is written a moment after the last one, and once more as the app quits. A place no
-//! display still shows, or no file at all, opens the window centred as before.
+//! Where the live window was when the app last ran: its size, its place, whether it was zoomed or
+//! full screen, and the project it was on, so a restart opens it as he left it. The file is read as the
+//! window opens; a move, a resize or a switch of project is written a moment after the last one, and once
+//! more as the app quits. A place no display still shows, or no file at all, opens the window centred as before.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -39,6 +39,16 @@ struct Place {
     height: f32,
     #[serde(default)]
     state: State,
+}
+
+/// What the file holds: the window's place, and the project it was on by Fleet's id. A file from before the
+/// project was kept reads with none.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+struct Held {
+    #[serde(flatten)]
+    place: Option<Place>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    project: Option<String>,
 }
 
 impl Place {
@@ -79,11 +89,18 @@ impl Place {
 struct Kept {
     file: PathBuf,
     last: Option<Place>,
+    project: Option<String>,
     unwritten: bool,
     wait: Option<Task<()>>,
 }
 
 impl Global for Kept {}
+
+impl Kept {
+    fn held(&self) -> Held {
+        Held { place: self.last, project: self.project.clone() }
+    }
+}
 
 /// The file the live app keeps its window's place in.
 pub fn file() -> Option<PathBuf> {
@@ -93,7 +110,7 @@ pub fn file() -> Option<PathBuf> {
 /// How the window opens: as the file keeps it where a display still shows it, else centred at the first size.
 pub fn opening(file: Option<&Path>, cx: &App) -> WindowBounds {
     let displays: Vec<Bounds<Pixels>> = cx.displays().iter().map(|display| display.bounds()).collect();
-    match file.and_then(read).filter(|place| place.on_any(&displays)) {
+    match file.and_then(read).and_then(|held| held.place).filter(|place| place.on_any(&displays)) {
         Some(place) => place.window_bounds(),
         None => WindowBounds::Windowed(Bounds::centered(None, size(px(FIRST.0), px(FIRST.1)), cx)),
     }
@@ -101,17 +118,33 @@ pub fn opening(file: Option<&Path>, cx: &App) -> WindowBounds {
 
 /// Keep the window's place in `file` from here on, as it moves and as the app quits.
 pub fn follow<T: 'static>(file: PathBuf, window: &mut Window, cx: &mut Context<T>) {
-    cx.set_global(Kept { file, last: None, unwritten: false, wait: None });
+    let held = read(&file).unwrap_or_default();
+    cx.set_global(Kept { file, last: held.place, project: held.project, unwritten: false, wait: None });
     cx.observe_window_bounds(window, |_, window, cx| moved(Place::of(window.window_bounds()), cx)).detach();
     cx.on_app_quit(|_, cx| {
-        let due = cx.try_global::<Kept>().filter(|kept| kept.unwritten).and_then(|kept| kept.last.map(|place| (kept.file.clone(), place)));
+        let due = cx.try_global::<Kept>().filter(|kept| kept.unwritten).map(|kept| (kept.file.clone(), kept.held()));
         async move {
-            if let Some((file, place)) = due {
-                write(&file, &place);
+            if let Some((file, held)) = due {
+                write(&file, &held);
             }
         }
     })
     .detach();
+}
+
+/// The project the window was on when the app last ran, by Fleet's id. None in a walk, a mock or a test.
+pub fn kept_project(cx: &App) -> Option<String> {
+    cx.try_global::<Kept>().and_then(|kept| kept.project.clone())
+}
+
+/// Keep the project the window is on, by Fleet's id, for the next launch to open on.
+pub fn keep_project(id: &str, cx: &mut App) {
+    let Some(kept) = cx.try_global::<Kept>() else { return };
+    if kept.project.as_deref() == Some(id) {
+        return;
+    }
+    cx.global_mut::<Kept>().project = Some(id.to_string());
+    write_soon(cx);
 }
 
 fn moved(place: Place, cx: &mut App) {
@@ -119,25 +152,27 @@ fn moved(place: Place, cx: &mut App) {
     if kept.last == Some(place) {
         return;
     }
-    let kept = cx.global_mut::<Kept>();
-    kept.last = Some(place);
-    kept.unwritten = true;
-    // A newer move replaces the wait, which is the debounce.
+    cx.global_mut::<Kept>().last = Some(place);
+    write_soon(cx);
+}
+
+/// Write the file once nothing has changed for [`QUIET`].
+fn write_soon(cx: &mut App) {
+    cx.global_mut::<Kept>().unwritten = true;
+    // A newer change replaces the wait, which is the debounce.
     let wait = cx.spawn(async move |cx| {
         cx.background_executor().timer(QUIET).await;
-        let due = cx.update(|cx| {
+        let (file, held) = cx.update(|cx| {
             let kept = cx.global_mut::<Kept>();
             kept.unwritten = false;
-            kept.last.map(|place| (kept.file.clone(), place))
+            (kept.file.clone(), kept.held())
         });
-        if let Some((file, place)) = due {
-            cx.background_executor().spawn(async move { write(&file, &place) }).await;
-        }
+        cx.background_executor().spawn(async move { write(&file, &held) }).await;
     });
     cx.global_mut::<Kept>().wait = Some(wait);
 }
 
-fn read(path: &Path) -> Option<Place> {
+fn read(path: &Path) -> Option<Held> {
     let bytes = match std::fs::read(path) {
         Ok(bytes) => bytes,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return None,
@@ -146,13 +181,13 @@ fn read(path: &Path) -> Option<Place> {
             return None;
         }
     };
-    ipc::decode::<Place>("the window's kept place", &bytes)
+    ipc::decode::<Held>("the window's kept place", &bytes)
         .map_err(|why| Note::warn("the window's kept place was not understood").field("why", why.to_string()).emit())
         .ok()
 }
 
-fn write(path: &Path, place: &Place) {
-    let result = ipc::encode(place).map_err(|why| why.to_string()).and_then(|text| crate::crash::write_atomic(path, &text).map_err(|why| why.to_string()));
+fn write(path: &Path, held: &Held) {
+    let result = ipc::encode(held).map_err(|why| why.to_string()).and_then(|text| crate::crash::write_atomic(path, &text).map_err(|why| why.to_string()));
     if let Err(why) = result {
         Note::warn("the window's place was not written").field("why", why).emit();
     }
@@ -177,9 +212,20 @@ mod tests {
     #[test]
     fn a_kept_place_survives_the_file() {
         let file = scratch("kept");
-        let kept = place(120., 80., State::Zoomed);
+        let kept = Held { place: Some(place(120., 80., State::Zoomed)), project: Some("storefront".into()) };
         write(&file, &kept);
         assert_eq!(read(&file), Some(kept));
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[test]
+    fn a_file_from_before_the_project_was_kept_reads_with_none_and_a_project_alone_has_no_place() {
+        let file = scratch("before-project");
+        std::fs::write(&file, r#"{"x":120.0,"y":80.0,"width":1200.0,"height":800.0,"state":"zoomed"}"#).unwrap();
+        assert_eq!(read(&file), Some(Held { place: Some(place(120., 80., State::Zoomed)), project: None }));
+        let alone = Held { place: None, project: Some("armada".into()) };
+        write(&file, &alone);
+        assert_eq!(read(&file), Some(alone));
         let _ = std::fs::remove_file(&file);
     }
 
