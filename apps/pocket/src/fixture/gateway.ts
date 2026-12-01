@@ -18,7 +18,7 @@ import type {
 } from "../wire";
 
 import type { LiveChange, PhoneSession } from "../gateway";
-import type { AnswerFleetAsk, FleetAskAnswered } from "../reviewList";
+import type { AnswerFleetAsk, FleetAskAnswered } from "../wire";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
 import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";

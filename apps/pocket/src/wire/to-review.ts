@@ -44,6 +44,20 @@ export type FleetAskKind =
   /** A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`. */
   | "new_pull_request";
 
+/** `answer_fleet_ask`: his pick on one of Fleet's asks. */
+export type AnswerFleetAsk = {
+  /** The row's id. */
+  id: string;
+  /** An index into the row's options. */
+  choice: number;
+};
+
+/** What a pick did. */
+export type FleetAskAnswered = {
+  /** The Job a pick started: `Start a fix`'s. */
+  started?: SessionId;
+};
+
 /** One heading and its items, each in the order its Job set with `order_waiting`, then oldest first. */
 export type ToReviewGroup = {
   head: ToReviewHead;

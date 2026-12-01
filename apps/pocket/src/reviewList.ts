@@ -8,11 +8,13 @@ import { Refused, call, getJson, refusal } from "./client";
 import { loadLists, onChange, useFleet, type Mac } from "./fleet";
 import type { Machine } from "./machines";
 import type {
+  AnswerFleetAsk,
   AnswerItems,
   AnswerWaiting,
   DismissWaiting,
   DoneWaiting,
   FleetAsk,
+  FleetAskAnswered,
   ItemsSettled,
   SessionId,
   ToReview,
@@ -31,17 +33,6 @@ export type FleetEntry = {
   mac: Mac;
   ask: FleetAsk;
   /** The Job a pick of it started, which the row offers to open. */
-  started?: SessionId;
-};
-
-/** `answer_fleet_ask`'s body: the row's id and an index into its options. Not generated, so declared here. */
-export type AnswerFleetAsk = {
-  id: string;
-  choice: number;
-};
-
-/** What a pick did. `started` is the Job `Start a fix` began. */
-export type FleetAskAnswered = {
   started?: SessionId;
 };
 
