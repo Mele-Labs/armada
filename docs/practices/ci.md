@@ -247,7 +247,7 @@ A compile creeping toward the limit shows there before it hangs a job.
 **Each compile of Fleet has a memory budget, and `ci` fails when one passes it, naming the unit and its peak.**
 `test`, `test_compile` and `native` set `RUSTC_WORKSPACE_WRAPPER` to `.github/ci/rustc-peak.sh`, which runs each compile of Armada's own crates under `/usr/bin/time` and logs its peak.
 The step after the Check, *Memory budget*, runs `.github/ci/memory_budget.py`: it prints a `PEAK` line for every unit, writes them to the job summary, and fails the job with `<unit> peaked at <peak>, over its budget of <budget>` for each unit over.
-The budgets are in `.github/ci/memory-budgets.toml`, each the unit's peak on the runner plus 25%, measured on 1 Dec 2026 (`docs/spikes/ci-test-compile.md`, *The memory budget*).
+The budgets are in `.github/ci/memory-budgets.toml`, each the unit's higher peak of two runner runs plus 25%, measured on 1 Dec 2026 (`docs/spikes/ci-test-compile.md`, *The memory budget*).
 They cover `fleet`'s library, the library under `cfg(test)`, each test program under `crates/fleet/tests`, `fleet-support`, each `fleet-*` crate armada-b6yr.3 made, `fleet-router`, `armada`'s library and the native Bridge's test harness.
 A unit with no budget is printed and never fails.
 On Linux a budget reads peak resident memory.
@@ -258,7 +258,7 @@ The wrapper is set after `rust-setup`, so rust-cache's key never hashes it.
 
 **`fleet-router` and `armada`'s library are the two compiles over 5 GB on a Mac, at 6.13 and 6.40 GB, and stay so until `api`'s router stops being generic over the daemon.**
 Both build that router over `Fleet`, and their budgets are their own figure plus 25%, as every other unit's.
-On the runner they read 3.57 and 3.85 GB: Linux reports resident memory, which reads lower than a Mac's footprint.
+On the runner they read 3.77 and 4.20 GB: Linux reports resident memory, which reads lower than a Mac's footprint.
 
 **On a developer Mac the same harness peaks at 13.3 to 19 GB cold, and no setting takes it under 8 GB**, measured on 30 Nov 2026 on a 32 GB Mac.
 Fewer codegen units, incremental off, no line tables and one to four threads all left it there; after a one-line edit, with incremental on, it peaks at 6.3 GB whatever the setting.
