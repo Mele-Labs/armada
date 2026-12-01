@@ -4456,7 +4456,7 @@ impl JobsScreen {
         match self.home.clone().filter(|_| self.list.read(cx).at_home()) {
             Some(home) => home.update(cx, |page, cx| page.focus_box(window, cx)),
             None => {
-                let act = Act { id: "operator", slot: 0, digit: None };
+                let act = Act { id: "side_chat", slot: 0, digit: None };
                 self.view.update(cx, |view, cx| view.side_chat_act(&act, window, cx));
             }
         }
@@ -4567,7 +4567,7 @@ impl JobsScreen {
             self.view.update(cx, |view, cx| view.to_composer(window, cx));
         } else if self.palette.read(cx).is_open() {
             cx.propagate();
-        } else if act.is("operator") && self.home.is_some() && self.list.read(cx).at_home() {
+        } else if act.is("side_chat") && self.home.is_some() && self.list.read(cx).at_home() {
             // ⌘J on the Cockpit with no Job open puts the caret in the Operator's box.
             self.operator_key(window, cx);
         } else if self.view.update(cx, |view, cx| view.side_chat_act(act, window, cx)) {

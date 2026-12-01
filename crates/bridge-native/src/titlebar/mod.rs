@@ -302,7 +302,7 @@ pub fn bind(cx: &mut App) {
     cx.on_action(|key: &Act, cx: &mut App| {
         let asked = match key.id {
             "command_palette" => Asked::Palette,
-            "operator" => Asked::Operator,
+            "side_chat" => Asked::Operator,
             "open_kit" => Asked::Place("kit"),
             "open_vitals" => Asked::Place("vitals"),
             "open_settings" => Asked::Settings,
@@ -1210,7 +1210,7 @@ impl TitleBar {
             let key = |id: &str| act(id).map(|row| row.shortcut).unwrap_or_default();
             entries.push(Entry::Row(Row::new("search", "Search").icon("search").key(key("command_palette"))));
             entries.push(Entry::Row(Row::new("dispatch", "Dispatch").icon("plus").key(key("new_job")).off_when(!self.face.fleet.connection.is_live(), "Fleet is not connected")));
-            entries.push(Entry::Row(Row::new("operator", "Operator").icon("bot").key(key("operator"))));
+            entries.push(Entry::Row(Row::new("operator", "Operator").icon("bot").key(key("side_chat"))));
         }
         entries
     }
@@ -1545,7 +1545,7 @@ impl TitleBar {
     fn end(&self, narrow: bool, look: &Look, cx: &Context<Self>) -> impl IntoElement {
         let ring = Self::focus_ring(look);
         let operator = {
-            let key = act("operator").map(|row| row.shortcut).unwrap_or_default();
+            let key = act("side_chat").map(|row| row.shortcut).unwrap_or_default();
             labelled(
                 no_drag(div()
                     .id("operator")

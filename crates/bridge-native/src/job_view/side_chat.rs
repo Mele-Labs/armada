@@ -31,7 +31,7 @@ const BUTTON_TIP: &str = "Side chat: ask about this Job without it seeing.";
 
 /// The key that opens the side chat as the registry spells the Operator's, which a Job on the deck gives up to it.
 pub(super) fn open_key() -> Option<gpui::Keystroke> {
-    let row = crate::generated::actions::act("operator")?;
+    let row = crate::generated::actions::act("side_chat")?;
     let chord = crate::keymap::parse_chord(row.shortcut)?;
     let modifiers = gpui::Modifiers { control: chord.ctrl, alt: chord.alt, shift: chord.shift, platform: chord.meta, function: false };
     Some(gpui::Keystroke { modifiers, key: chord.key, key_char: None })
@@ -877,7 +877,7 @@ impl JobView {
 
     /// ⌘J, which the registry gives the Operator everywhere: with a Job open on the deck it opens the Job's side chat.
     pub fn side_chat_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !act.is("operator") || self.shown.is_none() {
+        if !act.is("side_chat") || self.shown.is_none() {
             return false;
         }
         // Words selected in the thread are what the box quotes.
@@ -1021,7 +1021,7 @@ mod tests {
     }
 
     fn operator() -> crate::keymap::Act {
-        crate::keymap::Act { id: "operator", slot: 0, digit: None }
+        crate::keymap::Act { id: "side_chat", slot: 0, digit: None }
     }
 
     fn drawn(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
