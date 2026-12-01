@@ -1,18 +1,14 @@
 //! The librarian, written before the code: **it runs on a press, and Fleet never starts a run by itself while the setting says
 //! `on_press`, which is what ships.** `docs/concepts/feature-catalog.md`, *Librarian*.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{Features, Projects, Settings};
-use ipc::{AreaSeed, FeatureSeed, LibrarianPart, LibrarianStepState, NewProject, ProjectMember, RunLibrarian, SaveSettings, SettingValue, SinceYouLooked, StopLibrarian, UpsertFeatures};
-use store::{feature_link_kind, KeptFeatureLink};
+use api::Features;
+use ipc::{LibrarianPart, LibrarianStepState, RunLibrarian, SettingValue, StopLibrarian};
 
 use testkit::FakeJudge;
 
-use fleet_support::peer::Placing;
-use fleet_support::session_host::{rig_fitted, rig_placing, Rig};
 #[allow(unused_imports)]
 use fleet_support::librarian::*;
 

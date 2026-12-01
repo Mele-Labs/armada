@@ -8,7 +8,6 @@ use std::sync::Arc;
 use api::HostedSessions;
 use core_model::{ForgeFact, Observed};
 use ipc::{SessionId, SessionRow};
-use store::rule_act_standing as standing;
 
 use crate::repositories::Planted;
 use crate::session_host::{rig_fitted, Rig};

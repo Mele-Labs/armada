@@ -13,7 +13,6 @@
 //! be a transcription of the transcription.
 
 use std::net::{SocketAddr, TcpListener, TcpStream};
-use std::sync::{Arc, Mutex};
 
 use fleet::peer::{held_anywhere_within, held_within, Kernel, PeerOf};
 use api::Caller;

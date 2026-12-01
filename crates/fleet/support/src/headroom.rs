@@ -17,8 +17,7 @@
 //! either.
 
 use fleet::headroom::{
-    disk_free, load_in_use, memory_in_use, Bytes, Headroom, InUse, Machine, Reading,
-    Short, Spare, TheMachine,
+    Bytes, Headroom, InUse, Machine, Reading, Spare,
 };
 
 /// The threshold that ships. Every fixture is held against the real one.

@@ -12,17 +12,11 @@
 
 use std::sync::Arc;
 
-use api::{Next, Subscription};
-use config::Manifest;
-use ipc::{Event, ServerPhase, ServerState, StartedBy};
-use testkit::FakeWorkProduct;
+use ipc::{ServerPhase, ServerState, StartedBy};
 
 use fleet::checkouts::Checkout;
-use fleet::daemon::{Fittings, Fleet};
-use fleet::ports::{detect_ceiling, BindConnectProbe, PortProbe, PortRange};
+use fleet::ports::{detect_ceiling, BindConnectProbe, PortProbe};
 use fleet::servers::Unservable;
-use fleet::slots::Concurrency;
-use fleet_support::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
 
 // A server outlives the Fleet that started it, and the next Fleet takes it back.
@@ -32,7 +26,7 @@ use fleet::test_support::tmp::TempDir;
 // Fleet that stopped. Every one is ended by the test, through the stop path under test or, where
 // nothing adopted it, by the group call that `TempDir` makes too.
 
-use fleet::process::{holder_of, Holder as Process, StartedAt};
+use fleet::process::StartedAt;
 use fleet::servers::{left, Holder};
 #[allow(unused_imports)]
 use fleet_support::servers::*;

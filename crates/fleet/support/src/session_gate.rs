@@ -8,9 +8,8 @@
 use std::process::Command;
 use std::sync::Arc;
 
-use api::HostedSessions;
 
-use crate::session_host::{denied, eventually, reason, rig_fitted, rig_placing, Rig};
+use crate::session_host::{denied, eventually, rig_fitted, Rig};
 use crate::peer::Placing;
 
 /// A lease record naming `pid` as its holder, as `armada worktree lease` writes

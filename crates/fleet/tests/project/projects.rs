@@ -5,16 +5,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{Next, Projects, Refusal};
+use api::{Next, Projects};
 use ipc::{
-    EditProject, Event, IssueState, LinkProjectIssue, LinkTaskPull, ManifestId, MoveProjectRow, NewProject, NewProjectIssue, NewProjectTask,
+    Event, IssueState, LinkTaskPull, ManifestId, MoveProjectRow,
     ProjectRow, ProjectTask, ProjectTaskState, TickProjectTask,
 };
-use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
+use testkit::FakeTracker;
 
-use fleet::daemon::Fleet;
-use fleet::repositories::{Located, SetUp};
-use fleet_support::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::projects::*;

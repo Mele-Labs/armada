@@ -3,20 +3,19 @@
 //! that reconciles both.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::path::Path;
+use std::sync::Arc;
 
 use axum::http::StatusCode;
-use ipc::{ManifestSummary, RepositoryList, RepositoryScan, RunId, WireError};
+use ipc::{ManifestSummary, RepositoryList, RepositoryScan};
 use testkit::{FakeHarness, FakeWorkProduct};
 
 use fleet::daemon::Fleet;
 use fleet::repositories::{
-    Catalogued, Located, Locating, NotLocated, SavedWorkflow, SetUp, WorkflowNotRemoved, WorkflowNotSaved,
+    Located, Locating, SetUp,
 };
 use fleet_support::daemon::fitted_with;
 use fleet_support::daemon::manifest;
-use fleet_support::daemon::one;
 use fleet_support::http::call;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

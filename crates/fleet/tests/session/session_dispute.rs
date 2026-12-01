@@ -5,15 +5,13 @@
 
 use std::sync::Arc;
 
-use api::{HostedSessions, Sessions};
-use config::Manifest;
-use ipc::{DisputeFleet, DisputeSpotted, SessionId, SessionRow, SessionVoice};
+use api::Sessions;
+use ipc::{DisputeFleet, DisputeSpotted, SessionId, SessionRow};
 
 use testkit::FakeJudge;
 
 use fleet_support::agent_starts::kind;
-use fleet_support::daemon::workflow_named;
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
+use fleet_support::session_host::eventually;
 use fleet::session_host::dispute_review::NAMING;
 #[allow(unused_imports)]
 use fleet_support::session_dispute::*;

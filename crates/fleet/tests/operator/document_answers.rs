@@ -7,12 +7,10 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{CallDetail, DroneEvent};
 use api::{HostedSessions, Refusal, Sessions};
-use ipc::{AnswerDocument, Attachment, DocumentHow, SessionId, SessionRecord, SessionRow, SessionVoice, WaitingSource};
+use ipc::{DocumentHow, SessionId, WaitingSource};
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
-use fleet::test_support::tmp::TempDir;
+use fleet_support::session_host::rig_placing;
 use fleet::session_host::document_answers::approved_on_newest;
 #[allow(unused_imports)]
 use fleet_support::document_answers::*;

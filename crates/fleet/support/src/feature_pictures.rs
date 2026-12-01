@@ -3,11 +3,10 @@
 //! one off and keeps why.** `docs/concepts/feature-catalog.md`, *Pictures*.
 
 use api::{Commands, Features};
-use ipc::{AddFeaturePicture, FeatureRow, PictureBy, RemoveFeaturePicture, SessionId};
+use ipc::{AddFeaturePicture, FeatureRow, SessionId};
 
-use crate::agent_starts::{caller, rig, Rig};
+use crate::agent_starts::Rig;
 use crate::feature_library::VOTING;
-use crate::feature_reads::{a_job, page};
 
 /// The bytes of a PNG `width` by `height`: its signature and header, which is all Fleet reads.
 pub fn png(width: u32, height: u32) -> Vec<u8> {

@@ -5,23 +5,17 @@
 //! The sign-ins are the scripted forge and store of `signing_in`'s tests over a
 //! real machine directory, so what is on disk is what is read back.
 
-use std::collections::BTreeMap;
-use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{ClaimKind, Claimant, Store};
-use ipc::{Accounts, BoundHow};
-use store::{MainCi, MainState};
-use testkit::{FakeSignIn, FakeStore, FakeWorkProduct};
+use adapter_traits::Claimant;
+use ipc::BoundHow;
+use testkit::FakeSignIn;
 
-use fleet_support::red_claim::Viewed;
-use fleet_support::signing_in::{begin, files_under, holds, quickly, settled, Enrolled};
+use fleet_support::signing_in::{files_under, holds, Enrolled};
 use fleet::profiles;
-use fleet::red_claim::{keys_of, owner_key_of, Reaching, Taker};
-use fleet::repositories::{Located, SetUp};
-use fleet::repository_profiles::{Repo, FILE};
+use fleet::red_claim::Taker;
+use fleet::repository_profiles::FILE;
 use fleet::signing_in::{Refused, SigningIn};
-use fleet_support::daemon::fittings;
 use fleet_support::planted::Ticking;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

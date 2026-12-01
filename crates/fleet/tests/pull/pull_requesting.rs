@@ -9,16 +9,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    NotMerged, PullRequestFacts, PullRequestStanding, UnderReview, WhatTheForgeRan,
+    NotMerged, PullRequestFacts, PullRequestStanding, WhatTheForgeRan,
 };
-use api::{Next, PullRequests, Refusal, Sessions, Subscription};
+use api::{PullRequests, Sessions};
 use ipc::{
-    AttachmentReport, AttachmentState, ForgeChecks, ManifestId, PullRequestStanding as Wire, SessionFact, SessionId, SessionRecord, SessionReport,
+    AttachmentReport, AttachmentState, ForgeChecks, ManifestId, PullRequestStanding as Wire, SessionFact, SessionId, SessionReport,
 };
-use testkit::{FakeWorkProduct, Merging};
+use testkit::Merging;
 
-use fleet::daemon::Fleet;
-use fleet_support::daemon::{fittings, one, workflow_named};
 use fleet_support::session_issues::with_origin;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

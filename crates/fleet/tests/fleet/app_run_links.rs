@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::AppRuns;
-use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+use ipc::{AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
 use store::KeptRun;
 
 use fleet::app_runs::links::{self, Changes, Link};

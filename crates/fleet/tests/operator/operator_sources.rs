@@ -3,17 +3,15 @@
 //! that no open issue covers is refused whatever the Operator is, so the Job settles it itself. A red main
 //! reaches the Autopilot that finds it, and a red a Job already holds never does.
 
-use std::sync::Arc;
 
-use adapter_traits::{FromOutside, OpenIssue};
+use adapter_traits::FromOutside;
 use api::Sessions;
-use ipc::{AutopilotDecision, LaterHow, ReportBug, SessionId, SettleLater};
-use testkit::{FakeBeads, FakeBeadsRemote, FakeTracker, FakeTrackers};
+use ipc::{AutopilotDecision, LaterHow, SettleLater};
+use testkit::FakeTracker;
 
 use fleet_support::autopilot_decisions::{rig_calling, started, SURE_OF_THE_FIRST};
 use fleet_support::autopilot_decisions_repository::{jobs_titled, red_main};
-use fleet_support::backlog::{machine, manifest};
-use fleet_support::session_host::{rig_fitted, Rig};
+use fleet_support::backlog::manifest;
 #[allow(unused_imports)]
 use fleet_support::operator_sources::*;
 

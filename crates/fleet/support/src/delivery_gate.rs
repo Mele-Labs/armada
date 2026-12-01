@@ -5,11 +5,10 @@
 use std::sync::Arc;
 
 use api::HostedSessions;
-use ipc::{AnswerWaiting, DeliveryChoice, DismissWaiting, SessionId, SessionRecord, SetSessionWorkflow, WaitingItem, WaitingSource};
+use ipc::{AnswerWaiting, SessionId, SessionRecord, SetSessionWorkflow, WaitingItem, WaitingSource};
 use testkit::FakeJudge;
 
 use crate::session_host::{eventually, rig_fitted, Rig};
-use fleet::session_host::delivering::{delivery_of, named_delivery};
 
 pub const WORKFLOW: &str = "version: 1\nworkflow_id: gate\nname: Gate\nsteps:\n  \
     - id: plan\n    label: \"Plan the change\"\n    instructions: \"Record the plan before editing.\"\n    asks_delivery: true\n    \

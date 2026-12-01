@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::{Features, Projects, Settings};
-use ipc::{AreaSeed, FeatureSeed, LibrarianPart, LibrarianStepState, NewProject, ProjectMember, RunLibrarian, SaveSettings, SettingValue, SinceYouLooked, StopLibrarian, UpsertFeatures};
+use ipc::{AreaSeed, FeatureSeed, LibrarianStepState, NewProject, ProjectMember, RunLibrarian, SaveSettings, SettingValue, SinceYouLooked, UpsertFeatures};
 use store::{feature_link_kind, KeptFeatureLink};
 
 use testkit::FakeJudge;

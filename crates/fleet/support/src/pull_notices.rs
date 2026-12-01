@@ -7,19 +7,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{CiState, FromOutside, PullQueue, RecentlyMerged, FollowedCheck, FollowedPull};
-use api::{HostedSessions, Next, Sessions};
+use api::{HostedSessions, Sessions};
 use ipc::{
-    ManifestId, SendSessionMessage, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow, SessionVoice,
-    SetWaitingFor, StartSession, TakeHeld, WaitingInput, WaitingSource,
+    ManifestId, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow, StartSession, TakeHeld,
 };
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{Delivered, FakeVcs, FakeWorkProduct};
+use testkit::{FakeVcs, FakeWorkProduct};
 
-use crate::main_ci::{run, ONE};
+use crate::main_ci::ONE;
 use crate::main_fix::a_fleet_holding_bug;
-use crate::session_host::{eventually, Shared, StandIn};
+use crate::session_host::{Shared, StandIn};
 use fleet::daemon::Fleet;
-use crate::slot_leases::{leased, released, By};
 use fleet::test_support::tmp::TempDir;
 
 pub type Hosted = Fleet;

@@ -6,21 +6,18 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{CiState, FromOutside, PullQueue, RecentlyMerged, FollowedCheck, FollowedPull};
+use adapter_traits::{CiState, FromOutside, PullQueue, RecentlyMerged, FollowedPull};
 use api::{HostedSessions, Next, Sessions};
 use ipc::{
-    ManifestId, SendSessionMessage, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow, SessionVoice,
-    SetWaitingFor, StartSession, TakeHeld, WaitingInput, WaitingSource,
+    SendSessionMessage, SessionFact, SessionId, SessionOrigin, SessionReport, SessionRow, SessionVoice,
+    SetWaitingFor, WaitingInput, WaitingSource,
 };
 use store::{AttachmentState, Holder, KeptAttachment};
-use testkit::{Delivered, FakeVcs, FakeWorkProduct};
+use testkit::Delivered;
 
 use fleet_support::main_ci::{run, ONE};
-use fleet_support::main_fix::a_fleet_holding_bug;
-use fleet_support::session_host::{eventually, Shared, StandIn};
-use fleet::daemon::Fleet;
+use fleet_support::session_host::eventually;
 use fleet_support::slot_leases::{leased, released, By};
-use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::pull_notices::*;
 

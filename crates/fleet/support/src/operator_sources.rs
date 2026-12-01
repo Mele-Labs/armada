@@ -5,14 +5,12 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{FromOutside, OpenIssue};
+use adapter_traits::OpenIssue;
 use api::Sessions;
-use ipc::{AutopilotDecision, LaterHow, ReportBug, SessionId, SettleLater};
+use ipc::{LaterHow, ReportBug, SessionId, SettleLater};
 use testkit::{FakeBeads, FakeBeadsRemote, FakeTracker, FakeTrackers};
 
-use crate::autopilot_decisions::{rig_calling, started, SURE_OF_THE_FIRST};
-use crate::autopilot_decisions_repository::{jobs_titled, red_main};
-use crate::backlog::{machine, manifest};
+use crate::backlog::machine;
 use crate::session_host::{rig_fitted, Rig};
 
 pub const SCROLLBACK: &str = "Terminal scrollback is lost when the pane redraws";

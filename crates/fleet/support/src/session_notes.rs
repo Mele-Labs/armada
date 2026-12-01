@@ -4,15 +4,13 @@
 //! `send_session_notes` sends a walk's notes as one turn, numbered, each with its own lines.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use api::{HostedSessions, Refusal};
 use ipc::{
-    NoteCrop, NoteElement, NotePlace, NoteState, NoteTake, NoteWalk, SendSessionNote, SendSessionNotes, SessionId,
-    SessionNote, SessionRow,
+    NoteCrop, NoteElement, NotePlace, NoteState, NoteTake, NoteWalk, SendSessionNote, SessionId,
+    SessionNote,
 };
 
-use crate::session_host::{eventually, rig_fitted, Rig};
+use crate::session_host::{eventually, Rig};
 
 pub const PATH: &str = "packages/components/src/compositions/UsagePage/UsagePage.tsx";
 pub const USAGE_PAGE: &str = include_str!("../../../acceptance/tests/bench/pinned_note/UsagePage.tsx.txt");

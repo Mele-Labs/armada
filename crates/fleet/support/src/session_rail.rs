@@ -7,17 +7,16 @@
 use std::sync::Arc;
 
 use adapter_traits::{CallDetail, DroneEvent};
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Sessions};
 use core_model::{CriterionId, JudgeCriterion, OnRefusal, StepEnd};
 use ipc::{
-    ApprovePlan, PlanGroupInput, PlanTaskInput, RecordPlan, SessionFact, SessionId, SessionRecord, SessionReport,
+    ApprovePlan, PlanGroupInput, PlanTaskInput, RecordPlan, SessionId, SessionRecord,
     SetSessionWorkflow,
 };
 use testkit::FakeJudge;
 
-use crate::session_host::{eventually, rig_fitted, Rig};
+use crate::session_host::{rig_fitted, Rig};
 use fleet::rail::{self, Facts, Fit, RailStep};
-use fleet::rail_ends;
 
 // ---- The rules ----
 

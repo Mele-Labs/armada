@@ -7,11 +7,10 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CallDetail, DroneEvent};
-use api::{HostedSessions, Refusal, Sessions};
-use ipc::{PageAct, PagePress, PressDid, PressPageAction, SessionId, SessionRow, SessionVoice, SetWaitingFor, WaitingInput, WaitingOption};
+use api::{HostedSessions, Sessions};
+use ipc::{PageAct, PressDid, SessionRow, SetWaitingFor, WaitingInput, WaitingOption};
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{eventually, rig_placing};
 #[allow(unused_imports)]
 use fleet_support::page_actions::*;
 

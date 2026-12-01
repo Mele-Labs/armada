@@ -8,10 +8,10 @@
 use std::sync::Arc;
 
 use adapter_traits::{CallDetail, DroneEvent};
-use api::{HostedSessions, Refusal, Sessions};
-use ipc::{PageAct, PagePress, PressDid, PressPageAction, SessionId, SessionRow, SessionVoice, SetWaitingFor, WaitingInput, WaitingOption};
+use api::{HostedSessions, Refusal};
+use ipc::{PagePress, PressPageAction, SessionId, SessionRow, SessionVoice};
 
-use crate::session_host::{eventually, rig_placing, Rig};
+use crate::session_host::{eventually, Rig};
 
 /// A Job with its process up, and where the stand-in holds it.
 pub async fn a_job(rig: &Rig) -> (SessionId, usize) {

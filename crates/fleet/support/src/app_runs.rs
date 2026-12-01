@@ -6,12 +6,10 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::Refusal;
-use ipc::{Event, ServerPhase, ServerState, StartedBy};
+use ipc::ServerPhase;
 
-use fleet::app_runs::{ProcessState, RunPhase, RunTarget, RunView};
-use fleet::checkouts::Checkout;
-use fleet::ports::{BindConnectProbe, PortProbe};
-use crate::servers::{a_fleet_holding, next_event, Fixture};
+use fleet::app_runs::{ProcessState, RunTarget, RunView};
+use crate::servers::{a_fleet_holding, Fixture};
 use fleet::test_support::tmp::TempDir;
 
 /// `api` and `web` each serve their own folder on their own port, so what a process answers says

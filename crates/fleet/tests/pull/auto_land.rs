@@ -1,13 +1,11 @@
 //! Auto land on a hosted Session: the forge's auto-merge follows the flag. **No forge is called**:
 //! `FakeVcs` stands in for `gh`, and a test says what was asked of it by counting.
 
-use adapter_traits::{CiState, FromOutside, PullQueue, PullRequestStanding, FollowedCheck, FollowedPull};
-use api::{HostedSessions, Sessions};
-use ipc::{AttachmentReport, SessionFact, SessionId, SessionRecord, SessionReport, SetSessionAutoLand};
-use store::{AttachmentState, Holder, KeptAttachment};
+use adapter_traits::{CiState, PullQueue, PullRequestStanding, FollowedPull};
+use api::HostedSessions;
+use store::Holder;
 
-use fleet_support::pull_requesting::{facts, forge_ran, passed};
-use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::pull_requesting::facts;
 #[allow(unused_imports)]
 use fleet_support::auto_land::*;
 

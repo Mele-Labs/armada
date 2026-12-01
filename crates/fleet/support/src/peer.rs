@@ -12,11 +12,9 @@
 //! thing being tested is a transcription of `sys/proc_info.h` and a fake would
 //! be a transcription of the transcription.
 
-use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
-use fleet::peer::{held_anywhere_within, held_within, Kernel, PeerOf};
-use api::Caller;
+use fleet::peer::PeerOf;
 
 /// A `PeerOf` a test plants, for the cases that are about Fleet rather than
 /// about the kernel. It answers from a list of connections somebody wrote down.

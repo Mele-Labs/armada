@@ -3,20 +3,16 @@
 //! sent back when he answers by buttons, `all_done` held until a picture is shown when he looks, and the
 //! block a plan step ends with. Each is Fleet's, so none rests on a Job choosing to read a list.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use api::{Sessions, Settings};
-use config::ResolvedWorkflow;
-use core_model::WorkflowId;
 use ipc::{
-    AllDone, AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, SavePreference, SessionId, SetWaitingFor,
-    TakeIn, WaitingAct, WaitingActKind, WaitingInput, WaitingOption,
+    AnswerWith, LookQuestions, LookResults, Preferences, ReadResults,
+    TakeIn, WaitingAct, WaitingActKind, WaitingInput,
 };
-use store::{AttachmentState, Holder, KeptAttachment};
 
 use fleet_support::rule_acting::notices_in;
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::rig_placing;
 use fleet::session_host::proposing::workflow_words;
 use fleet::ways;
 #[allow(unused_imports)]

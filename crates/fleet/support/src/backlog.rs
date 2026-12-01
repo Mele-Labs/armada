@@ -4,10 +4,9 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{Backlog, Tracker};
-use api::{Issues, Sessions};
+use api::Sessions;
 use ipc::{ClaimIssue, ManifestId, SessionId};
-use testkit::{FakeBeads, FakeBeadsRemote, FakeTrackers};
+use testkit::{FakeBeads, FakeTrackers};
 
 use crate::session_host::{rig_fitted, Rig};
 

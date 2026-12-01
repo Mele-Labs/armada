@@ -7,14 +7,12 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
 use config::Manifest;
-use ipc::{DisputeFleet, DisputeSpotted, SessionId, SessionRow, SessionVoice};
+use ipc::{DisputeFleet, SessionId, SessionRow, SessionVoice};
 
 use testkit::FakeJudge;
 
-use crate::agent_starts::kind;
 use crate::daemon::workflow_named;
 use crate::session_host::{eventually, rig_fitted, Rig};
-use fleet::session_host::dispute_review::NAMING;
 
 pub const NOTICE: &str = "Subagents burned 5.0 units in your last hour, 87% of it, on opus. Pass model sonnet on reading and searching agents.";
 pub const WHY: &str = "My reading agents already run on sonnet; the opus spend is the two building agents, which the rules say run on the job's own model.";

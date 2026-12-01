@@ -14,15 +14,15 @@ use std::time::Duration;
 
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AnswerWaiting, AskingToRun, AttachmentState, DismissWaiting, HandoffBrief, HandoffPick, ReleaseSessionHolds, RetryHandoff,
-    SessionId, SessionState, StartSession, WaitingSource, HANDOFF_STAY, HANDOFF_YES,
+    AnswerWaiting, AskingToRun, AttachmentState, HandoffBrief, ReleaseSessionHolds,
+    SessionId, SessionState, StartSession, WaitingSource, HANDOFF_YES,
 };
 use store::{AttachmentState as Kept, Holder, KeptAttachment};
 
 use crate::agent_starts::{kind, rig, Rig};
 use crate::session_host::eventually;
 use fleet::session_host::replacing::FAULT;
-use fleet::session_host::{Process, Start};
+use fleet::session_host::Start;
 
 pub const BRIEF: &str = "The fix is on branch fix/reader. The lint run is open.";
 

@@ -4,16 +4,12 @@
 //! files and `image` becomes the address `GET /sessions/shown` serves it at; a file the Job already
 //! showed is served where it is.** `docs/practices/protocol/how-he-works-with-jobs-and-a-question-offered-as-pictures.md`.
 
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::path::Path;
 
-use api::{HostedSessions, Refusal, Sessions, ShownFile};
-use ipc::{
-    OptionPicture, PicturePart, SessionId, SetWaitingFor, ShowFile, WaitingAct, WaitingActKind, WaitingInput,
-    WaitingOption,
-};
+use api::{Refusal, Sessions, ShownFile};
+use ipc::ShowFile;
 
-use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::session_host::rig_placing;
 use fleet::session_host::picture_keeping::address_path;
 #[allow(unused_imports)]
 use fleet_support::picture_keeping::*;

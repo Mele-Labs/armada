@@ -5,16 +5,14 @@
 
 use api::{Features, HostedSessions, Projects, Sessions};
 use ipc::{
-    AllDone, AreaSeed, FeatureSectionKind, FeatureSectionText, FeatureSeed, NewProject, ProjectMember, SessionId, StartSession, UpsertFeatures,
+    AreaSeed, FeatureSectionKind, FeatureSectionText, FeatureSeed, NewProject, ProjectMember, SessionId, StartSession, UpsertFeatures,
     WriteFeatureSections,
 };
 use store::{AttachmentState, Holder, KeptAttachment, KeptFeatureMerge};
 
-use crate::agent_starts::{caller, rig, Rig};
+use crate::agent_starts::Rig;
 use fleet::clashing::Who;
-use fleet::feature_library::brief::{condensed, BriefFacts, CAP_CHARS};
-use fleet::feature_library::mapping::{owns, FeatureMap, How};
-use fleet::feature_library::staleness::{owned, stale_since};
+use fleet::feature_library::brief::BriefFacts;
 
 pub const VOTING: &str = "voting-on-takes";
 pub const SOMEWHERE: &str = "crates/pages/voting";

@@ -4,21 +4,16 @@
 //! block a plan step ends with. Each is Fleet's, so none rests on a Job choosing to read a list.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use api::{Sessions, Settings};
 use config::ResolvedWorkflow;
 use core_model::WorkflowId;
 use ipc::{
-    AllDone, AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, SavePreference, SessionId, SetWaitingFor,
-    TakeIn, WaitingAct, WaitingActKind, WaitingInput, WaitingOption,
+    AllDone, AnswerWith, Preferences, SavePreference, SessionId, SetWaitingFor,
+    TakeIn, WaitingInput, WaitingOption,
 };
 use store::{AttachmentState, Holder, KeptAttachment};
 
-use crate::rule_acting::notices_in;
-use crate::session_host::{eventually, rig_placing, Rig};
-use fleet::session_host::proposing::workflow_words;
-use fleet::ways;
+use crate::session_host::{eventually, Rig};
 
 pub fn prefs(take_in: TakeIn, answer_with: AnswerWith) -> Preferences {
     Preferences { take_in, answer_with, ..Preferences::default() }

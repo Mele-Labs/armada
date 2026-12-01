@@ -17,10 +17,8 @@ use config::Manifest;
 use ipc::{Event, ServerPhase, ServerState, StartedBy};
 use testkit::FakeWorkProduct;
 
-use fleet::checkouts::Checkout;
 use fleet::daemon::{Fittings, Fleet};
-use fleet::ports::{detect_ceiling, BindConnectProbe, PortProbe, PortRange};
-use fleet::servers::Unservable;
+use fleet::ports::{detect_ceiling, PortRange};
 use fleet::slots::Concurrency;
 use crate::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
@@ -235,7 +233,7 @@ pub async fn exited(watching: &mut Subscription, id: &str) -> ServerState {
 // nothing adopted it, by the group call that `TempDir` makes too.
 
 use fleet::process::{holder_of, Holder as Process, StartedAt};
-use fleet::servers::{left, Holder};
+use fleet::servers::left;
 
 /// One `sleep` Fleet left running, and the record that finds it.
 pub struct Left {

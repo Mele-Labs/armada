@@ -2,12 +2,9 @@
 //! of the same Job to a file the feature owns comes after it.** Run through the facts a Job's mod tells and the page a
 //! feature serves.
 
-use api::{Features, Sessions};
-use ipc::{FeaturePage, SessionFact, SessionId, SessionReport};
 
-use fleet_support::agent_starts::{rig, Rig};
-use fleet_support::feature_library::{a_project, an_agent_for, seeded, VOTING};
-use fleet_support::slot_leases::{lease_record, By};
+use fleet_support::agent_starts::rig;
+use fleet_support::feature_library::{an_agent_for, VOTING};
 #[allow(unused_imports)]
 use fleet_support::feature_reads::*;
 

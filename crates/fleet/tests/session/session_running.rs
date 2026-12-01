@@ -4,16 +4,13 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{HostedSessions, ObservedSessionRun, SessionRunEnd, SessionRunEvent, Sessions};
+use api::{SessionRunEnd, Sessions};
 use ipc::{
     ResizeSessionRun, SessionFact, SessionId, SessionReport, SetWaitingFor, StartSessionRun,
-    StopSessionRun, TakeHeld, WaitingAct, WaitingActKind, WaitingInput, WriteSessionRun,
+    StopSessionRun, WaitingAct, WaitingActKind, WaitingInput,
 };
-use testkit::FakeWorkProduct;
 
-use fleet::daemon::Fleet;
 use fleet::session_running::{plain, whole_characters};
-use fleet_support::daemon::a_fleet;
 use fleet_support::session_host::eventually;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

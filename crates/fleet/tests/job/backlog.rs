@@ -6,10 +6,8 @@ use std::sync::Arc;
 
 use adapter_traits::{Backlog, Tracker};
 use api::{Issues, Sessions};
-use ipc::{ClaimIssue, ManifestId, SessionId};
-use testkit::{FakeBeads, FakeBeadsRemote, FakeTrackers};
+use testkit::{FakeBeads, FakeBeadsRemote};
 
-use fleet_support::session_host::{rig_fitted, Rig};
 #[allow(unused_imports)]
 use fleet_support::backlog::*;
 

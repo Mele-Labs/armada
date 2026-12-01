@@ -3,16 +3,13 @@
 //! whatever is checked. Every answer goes on record. The call is the fake and the process is the
 //! stand-in: what runs is Fleet's sort, its reading of the answer, the Job's message and the store.
 
-use std::collections::BTreeSet;
 use std::sync::Arc;
 
-use api::{Autopilots, HostedSessions, Sessions};
-use ipc::{AutopilotDecision, AutopilotSettings, AutopilotWork, SessionRow, SessionVoice};
-use store::KeptWaiting;
+use api::{Autopilots, Sessions};
+use ipc::AutopilotDecision;
 use testkit::FakeJudge;
 
-use fleet_support::planted::Held;
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
+use fleet_support::session_host::{eventually, rig_fitted};
 #[allow(unused_imports)]
 use fleet_support::autopilot_decisions::*;
 

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::thread::JoinHandle;
 
 use adapter_traits::{
@@ -16,12 +16,11 @@ use api::Requests;
 use ipc::{
     RequestBy, RequestCollection, RequestEnvironment, RequestEnvironmentWrite, RequestHeader,
     RequestToSend, RequestVariable, SaveRequestEnvironment, SavedRequest, SavedRequestNamed,
-    SendRequest, SessionId, SessionRow, VariableWrite,
+    SendRequest, SessionId, VariableWrite,
 };
 
 use crate::session_host::{rig_fitted, Rig};
-use fleet::requesting::{sent, Bounds, Filling, Unsent};
-use crate::session_host::eventually;
+use fleet::requesting::{sent, Bounds, Filling};
 
 pub const TOKEN: &str = "t0ken-0f-the-0wner-1234";
 

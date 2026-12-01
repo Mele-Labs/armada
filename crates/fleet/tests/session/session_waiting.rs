@@ -5,13 +5,12 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AnswerWaiting, DismissWaiting, CallAnswer, CallInFlight, Instant, ManifestId, RunOrNot, SessionMode,
-    SessionRow, SessionVoice, SetWaitingFor, ShowWindow, TuneSession, WaitingAct, WaitingActKind,
-    WaitingInput, WaitingMode, WaitingOption, WaitingSource, WindowFailed, WindowTake,
+    DismissWaiting, RunOrNot, SessionMode,
+    SessionRow, SessionVoice, SetWaitingFor, ShowWindow, TuneSession, WaitingAct, WaitingActKind, WaitingMode, WaitingSource, WindowFailed,
 };
 use store::KeptWaiting;
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::rig_placing;
 use fleet::session_host::waiting::merged;
 #[allow(unused_imports)]
 use fleet_support::session_waiting::*;

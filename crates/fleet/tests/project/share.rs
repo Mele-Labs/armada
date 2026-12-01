@@ -2,10 +2,10 @@
 //! of none, sends nothing and is answered as a Job that does not exist; the same Job sends once its project is
 //! shared, and stops the moment it is turned off.
 
-use api::{HostedSessions, Projects, Refusal, Sessions};
-use ipc::{EditProject, Event, JobThreadChanged, NewProject, ProjectMember, ReportBug, SessionId, StartSession};
+use api::{Projects, Sessions};
+use ipc::{Event, ReportBug, SessionId};
 
-use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::session_host::rig_placing;
 #[allow(unused_imports)]
 use fleet_support::share::*;
 

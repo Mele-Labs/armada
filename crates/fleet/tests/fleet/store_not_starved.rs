@@ -5,7 +5,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
 
-use api::{HostedSessions, Next, Sessions};
+use api::Sessions;
 use ipc::{SessionFact, SessionId, SessionReport};
 use testkit::{FakeHarness, FakeWorkProduct};
 

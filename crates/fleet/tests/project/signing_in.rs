@@ -7,18 +7,16 @@
 //! own and a test reads what it left once it has said it is done, so no case
 //! sleeps for a length it tuned on a quiet machine.
 
-use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::path::Path;
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
 
-use adapter_traits::{Secret, SignedInAs, StoreError};
-use core_model::StoreAddress;
-use ipc::{AccountFlow, Accounts, SignInOutcome};
-use testkit::{FakeSignIn, FakeStore};
+use adapter_traits::{SignedInAs, StoreError};
+use ipc::{AccountFlow, SignInOutcome};
+use testkit::FakeSignIn;
 
 use fleet::profiles;
-use fleet::signing_in::{Begin, Enrolling, Pacing, Refused, SigningIn};
+use fleet::signing_in::{Begin, Refused, SigningIn};
 use fleet_support::planted::Ticking;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

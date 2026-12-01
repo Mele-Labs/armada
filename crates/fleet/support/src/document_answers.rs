@@ -4,16 +4,14 @@
 //! Job as his message and settles that revision; a new revision asks again, and only the newest revision
 //! can be answered.** `crates/ipc/operations/answer_document.toml`.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use adapter_traits::{CallDetail, DroneEvent};
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Sessions};
 use ipc::{AnswerDocument, Attachment, DocumentHow, SessionId, SessionRecord, SessionRow, SessionVoice, WaitingSource};
 
-use crate::session_host::{eventually, rig_placing, Rig};
+use crate::session_host::{eventually, Rig};
 use fleet::test_support::tmp::TempDir;
-use fleet::session_host::document_answers::approved_on_newest;
 
 pub const TITLE: &str = "Lease expiry";
 /// The question Fleet words for the page, which titles its item.

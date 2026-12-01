@@ -4,13 +4,11 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::Duration;
 
 use adapters::HeadlessAgent;
 
 use fleet::drone::HostPaths;
-use fleet::repair::{report_of, verdict_of, Finish, RepairBreak, RepairEnded, RepairHost, Repairs, Report, REPAIR_LIMIT};
+use fleet::repair::{Finish, RepairEnded, RepairHost};
 use fleet::test_support::tmp::TempDir;
 
 /// The agent CLI as a repair meets it. It logs what it was started with and told, waits while a test

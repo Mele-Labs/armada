@@ -2,18 +2,17 @@
 //! Bridge by relay, never sent back out; the edits made on a copy, sent to the Mac that holds it, queued while it
 //! cannot be reached and sent when it speaks; and, on the Mac that holds one, the gate and the latest edit winning.
 
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use std::time::Duration;
 
-use api::{OtherMacs, Projects, Refusal, Subscription};
+use api::{OtherMacs, Projects, Refusal};
 use ipc::{
-    Event, MacNamed, MoveProjectRow, NewProjectTask, OtherMacProjects, PhoneGateway, Project, ProjectAct,
-    ProjectActFromMac, ProjectRow, ProjectTask, ProjectTaskState, TickProjectTask, WireError,
+    Event, MacNamed, MoveProjectRow, NewProjectTask, OtherMacProjects, ProjectAct, ProjectRow, ProjectTaskState, TickProjectTask, WireError,
 };
 
-use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::session_host::rig_placing;
 use fleet_support::share::{project, shared};
-use fleet::phone::{OtherMacRead, PhoneSwitch};
+use fleet::phone::PhoneSwitch;
 #[allow(unused_imports)]
 use fleet_support::other_mac_projects::*;
 

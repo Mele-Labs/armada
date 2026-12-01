@@ -2,14 +2,13 @@
 //! Fleet from the Job's own commit, opened by the person's press and owned by Fleet for as long as the
 //! walk is. `crates/fleet/src/native_walks.rs`, `crates/fleet/src/walk_builds.rs`.
 
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use api::{HostedSessions, Sessions};
-use ipc::{OpenNativeWalk, SessionId, SessionRow, ShowWindow, WalkBuild, WalkBuildState, WalkStep, WindowClosed, WithdrawWindow};
+use ipc::{OpenNativeWalk, SessionId, SessionRow, ShowWindow, WalkBuild, WalkBuildState};
 
-use crate::session_gate::{in_its_slot, in_its_slot_fitted};
+use crate::session_gate::in_its_slot_fitted;
 use crate::session_host::Rig;
 use crate::peer::Placing;
 

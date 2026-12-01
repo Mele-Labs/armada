@@ -7,19 +7,12 @@
 //! **Here and not in `crates/acceptance`**: the claim is a file on disk and an
 //! admission turn, and that crate writes no file and cannot turn a Fleet.
 
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 use api::Settings;
-use config::settings::Supplied;
-use ipc::{SaveSettings, SettingValue, SettingsList};
-use testkit::{FakeHarness, FakeJudge, FakeWorkProduct, Sketch};
+use ipc::SettingValue;
 
-use fleet::daemon::{Fittings, Fleet};
+use fleet::daemon::Fleet;
 use fleet::settings::migrated;
-use fleet::slots::Concurrency;
-use fleet_support::daemon::fitted_with;
-use fleet_support::daemon::one;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::settings_json::*;

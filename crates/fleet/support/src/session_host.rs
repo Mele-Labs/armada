@@ -11,18 +11,15 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{CallDetail, DroneEvent, HarnessReading, Speaker};
-use api::{HostedSessions, Sessions};
+use adapter_traits::{DroneEvent, HarnessReading, Speaker};
+use api::HostedSessions;
 use ipc::{
-    AnswerSessionAsk, CloseSession, GateAnswer, CallAnswer, ManifestId, SendSessionMessage,
-    SessionAskState, SessionFact, SessionGate, SessionId, SessionMode, SessionOrigin,
-    SessionReport, SessionRow, SessionState, SessionTurn, SessionVoice, StartSession, TuneSession,
+    AnswerSessionAsk, GateAnswer, CallAnswer, ManifestId, SendSessionMessage, SessionGate, SessionId, SessionRow, SessionTurn, StartSession,
 };
 use testkit::FakeWorkProduct;
 
 use fleet::daemon::Fleet;
-use fleet::session_host::{address_of, Heard, Process, Processes, Sink, Start};
-use crate::daemon::a_fleet;
+use fleet::session_host::{Heard, Process, Processes, Sink, Start};
 use fleet::test_support::tmp::TempDir;
 
 pub type Hosted = Fleet;

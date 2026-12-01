@@ -10,16 +10,14 @@ use std::time::Duration;
 
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    CloseSession, ForkThisSession, HandToSession, LinkedEvent, ManifestId, PlanGroupInput, PlanTaskInput, RecordPlan,
-    RenameSession, SendSessionMessage, SessionFact, SessionHeld, SessionId, SessionRecord, SessionReport, SessionRow, SessionState,
-    SessionVoice, SetWaitingFor, StartAnotherSession, StartSession, WaitingActKind, WaitingInput, WaitingSource,
+    CloseSession, ForkThisSession, HandToSession, LinkedEvent,
+    RenameSession, SessionFact, SessionHeld, SessionRecord, SessionRow, SessionState,
+    SessionVoice, SetWaitingFor, StartAnotherSession, WaitingActKind, WaitingInput, WaitingSource,
 };
-use testkit::{FakeJudge, FakeWorkProduct};
+use testkit::FakeJudge;
 
-use fleet::daemon::Fleet;
 use fleet_support::peer::Placing;
-use fleet_support::session_host::{eventually, Shared, StandIn};
-use fleet::test_support::tmp::TempDir;
+use fleet_support::session_host::eventually;
 #[allow(unused_imports)]
 use fleet_support::agent_starts::*;
 

@@ -13,7 +13,7 @@ use std::time::Duration;
 use adapter_traits::{EnvironmentShell, Incoming, Outgoing, Printed, RequestFailure, RequestSender};
 use api::{Features, HostedSessions};
 use ipc::{
-    AnswerWaiting, CheckedBy, ConfirmTestCase, DraftTestCases, SessionId, SetUpCheck, SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding, StartUatRound, StartUatSession, TestCaseWords,
+    AnswerWaiting, CheckedBy, ConfirmTestCase, DraftTestCases, SessionId, SetUpCheck, SetUpPart, StartUatRound, StartUatSession, TestCaseWords,
     TestStep, UatRound, WaitingItem, WaitingSource,
 };
 

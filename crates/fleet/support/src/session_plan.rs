@@ -5,15 +5,13 @@
 use std::sync::Arc;
 
 use adapter_traits::{CallDetail, DroneEvent};
-use api::{HostedSessions, Refusal, Sessions};
+use api::{HostedSessions, Sessions};
 use ipc::{
-    ApprovePlan, DismissWaiting, PlanGroupInput, PlanMark, PlanSketchInput, PlanTaskInput, PlanTaskState, RecordPlan,
-    ReportedTask, ReportedTaskStatus, SendPlanChanges, SessionFact, SessionId, SessionRecord, SessionReport,
-    SessionRow, TouchAct, WaitingSource,
+    PlanGroupInput, PlanSketchInput, PlanTaskInput, PlanTaskState, RecordPlan,
+    ReportedTask, ReportedTaskStatus, SessionFact, SessionId, SessionRecord, SessionReport,
 };
 
-use crate::session_host::{eventually, rig_placing, Rig};
-use fleet::session_host::Heard;
+use crate::session_host::Rig;
 
 pub fn group(id: Option<&str>, title: &str, agent: &str, paths: &[&str], tasks: &[(Option<&str>, &str)]) -> PlanGroupInput {
     PlanGroupInput {
@@ -108,8 +106,6 @@ pub fn edit(path: &str) -> DroneEvent {
     DroneEvent::Called { tool: testkit::EDITS.into(), call: "toolu_1".into(), detail: CallDetail::of(path) }
 }
 
-use PlanTaskState::{Done, HandedIn, Open, Working};
-use ReportedTaskStatus::{Completed, InProgress, Pending};
 
 /// A hosted stream, as the process says it: the agent's line that starts a subagent, and the
 /// subagent's own, which names that call as its parent.

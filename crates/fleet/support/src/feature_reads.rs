@@ -5,8 +5,8 @@
 use api::{Features, Sessions};
 use ipc::{FeaturePage, SessionFact, SessionId, SessionReport};
 
-use crate::agent_starts::{rig, Rig};
-use crate::feature_library::{a_project, an_agent_for, seeded, VOTING};
+use crate::agent_starts::Rig;
+use crate::feature_library::{a_project, an_agent_for, seeded};
 use crate::slot_leases::{lease_record, By};
 
 pub const FILE: &str = "crates/pages/voting/ranks.rs";

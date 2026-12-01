@@ -18,7 +18,7 @@ use ipc::{AccountFlow, Accounts, SignInOutcome};
 use testkit::{FakeSignIn, FakeStore};
 
 use fleet::profiles;
-use fleet::signing_in::{Begin, Enrolling, Pacing, Refused, SigningIn};
+use fleet::signing_in::{Begin, Enrolling, Pacing, SigningIn};
 use crate::planted::Ticking;
 use fleet::test_support::tmp::TempDir;
 

@@ -4,15 +4,13 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CallDetail, DroneEvent};
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    ApprovePlan, DismissWaiting, PlanGroupInput, PlanMark, PlanSketchInput, PlanTaskInput, PlanTaskState, RecordPlan,
-    ReportedTask, ReportedTaskStatus, SendPlanChanges, SessionFact, SessionId, SessionRecord, SessionReport,
+    ApprovePlan, DismissWaiting, PlanMark, PlanTaskState, RecordPlan, ReportedTaskStatus, SendPlanChanges, SessionFact, SessionRecord, SessionReport,
     SessionRow, TouchAct, WaitingSource,
 };
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{eventually, rig_placing};
 use fleet::session_host::Heard;
 
 use PlanTaskState::{Done, HandedIn, Open, Working};

@@ -7,17 +7,15 @@
 //! Beside `session_rail`, which sits near the line count the gate reports, and whose tests of the
 //! main switch these follow. What a held Job takes as its default is in `start_card`.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use api::{Autopilots, HostedSessions, Refusal, Sessions};
 use ipc::{
     AutopilotSettings, BeginSession, DeliveryChoice, SaveSettings, SessionFact, SessionReport, SetSessionWorkflow,
-    SettingValue, SettingsList,
 };
 use testkit::{FakeBeads, FakeBeadsRemote, FakeJudge, FakeTrackers};
 
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
+use fleet_support::session_host::{eventually, rig_fitted};
 use fleet_support::session_rail::{approved_plan, edit, on_the_rail, record, told, workflow, REQUEST};
 #[allow(unused_imports)]
 use fleet_support::workflow_off::*;

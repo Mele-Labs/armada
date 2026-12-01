@@ -5,7 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{HostedSessions, Queries, Refusal, Sessions};
+use api::{Queries, Refusal, Sessions};
 use ipc::{FilesFound, SessionFact, SessionId, SessionOrigin, SessionReport};
 use testkit::FakeWorkProduct;
 

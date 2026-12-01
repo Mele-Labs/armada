@@ -5,13 +5,12 @@
 use std::sync::Arc;
 
 use api::{HostedSessions, Watches};
-use ipc::{SessionId, SessionRecord, SessionRow, SessionStanding, SetWaitingFor, StartWatch, StopReason, StopRepair, StopRestart, StopSession, WaitingInput, WatchStarts};
+use ipc::{SessionStanding, SetWaitingFor, StartWatch, StopReason, StopRepair, StopRestart, StopSession, WaitingInput, WatchStarts};
 use store::KeptStop;
 
-use fleet::session_host::stopping::{self, read as read_after, Read};
-use fleet::session_host::Heard;
+use fleet::session_host::stopping::{self, Read};
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{eventually, rig_placing};
 #[allow(unused_imports)]
 use fleet_support::session_stops::*;
 

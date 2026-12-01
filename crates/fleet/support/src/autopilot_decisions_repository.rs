@@ -5,14 +5,13 @@
 use std::sync::Arc;
 
 use adapter_traits::{CiState, FollowedCheck, FollowedPull, FromOutside, PullQueue, PullRequestStanding};
-use api::Autopilots;
-use ipc::{AutopilotDecision, AutopilotSettings, AutopilotWork};
+use ipc::AutopilotDecision;
 use store::{AttachmentState, Holder, KeptAttachment, KeptPick, MainCi, MainFailedJob, MainState};
-use testkit::{FakeJudge, FakeTracker, FakeTrackers};
+use testkit::FakeJudge;
 
-use crate::autopilot_decisions::{item, keep, rig_calling, started, told, waiting, OLD, SURE_OF_THE_FIRST};
+use crate::autopilot_decisions::{rig_calling, OLD};
 use crate::pull_requesting::{facts, forge_ran, passed};
-use crate::session_host::{rig_fitted, Rig};
+use crate::session_host::Rig;
 
 pub const NUMBER: u64 = 12;
 

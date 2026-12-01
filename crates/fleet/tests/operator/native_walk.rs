@@ -3,14 +3,13 @@
 //! walk is. `crates/fleet/src/native_walks.rs`, `crates/fleet/src/walk_builds.rs`.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::Duration;
 
-use api::{HostedSessions, Sessions};
-use ipc::{OpenNativeWalk, SessionId, SessionRow, ShowWindow, WalkBuild, WalkBuildState, WalkStep, WindowClosed, WithdrawWindow};
+use api::Sessions;
+use ipc::{SessionRow, ShowWindow, WalkBuildState, WalkStep, WindowClosed, WithdrawWindow};
 
 use fleet_support::session_gate::{in_its_slot, in_its_slot_fitted};
-use fleet_support::session_host::Rig;
 use fleet_support::peer::Placing;
 #[allow(unused_imports)]
 use fleet_support::native_walk::*;

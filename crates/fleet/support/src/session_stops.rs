@@ -4,14 +4,14 @@
 
 use std::sync::Arc;
 
-use api::{HostedSessions, Watches};
-use ipc::{SessionId, SessionRecord, SessionRow, SessionStanding, SetWaitingFor, StartWatch, StopReason, StopRepair, StopRestart, StopSession, WaitingInput, WatchStarts};
+use api::HostedSessions;
+use ipc::{SessionId, SessionRecord, SessionRow, SessionStanding};
 use store::KeptStop;
 
 use fleet::session_host::stopping::{self, read as read_after, Read};
 use fleet::session_host::Heard;
 
-use crate::session_host::{eventually, rig_placing, Rig};
+use crate::session_host::{eventually, Rig};
 
 pub const ENDED: &str = "2026-11-03T10:00:00.000Z";
 pub const LATER: &str = "2026-11-03T10:03:00.000Z";

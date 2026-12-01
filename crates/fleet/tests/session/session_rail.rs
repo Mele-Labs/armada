@@ -6,16 +6,15 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CallDetail, DroneEvent};
 use api::{HostedSessions, Refusal, Sessions};
-use core_model::{CriterionId, JudgeCriterion, OnRefusal, StepEnd};
+use core_model::StepEnd;
 use ipc::{
-    ApprovePlan, PlanGroupInput, PlanTaskInput, RecordPlan, SessionFact, SessionId, SessionRecord, SessionReport,
+    SessionFact, SessionReport,
     SetSessionWorkflow,
 };
 use testkit::FakeJudge;
 
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
+use fleet_support::session_host::{eventually, rig_fitted};
 use fleet::rail::{self, Facts, Fit, RailStep};
 use fleet::rail_ends;
 #[allow(unused_imports)]

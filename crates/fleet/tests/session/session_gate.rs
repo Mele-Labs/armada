@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use api::HostedSessions;
 
-use fleet_support::session_host::{denied, eventually, reason, rig_fitted, rig_placing, Rig};
+use fleet_support::session_host::{denied, reason, rig_placing};
 use fleet_support::peer::Placing;
 #[allow(unused_imports)]
 use fleet_support::session_gate::*;

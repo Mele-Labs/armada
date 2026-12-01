@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use adapter_traits::{FromOutside, PullRequestStanding, ReadIssue};
-use api::{HostedSessions, PullRequests, Sessions};
+use api::{PullRequests, Sessions};
 use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 use ipc::{
-    AttachmentReport, AttachmentState, SendSessionMessage, SessionFact, SessionId, SessionReport, SessionTag, TagKind,
+    AttachmentState, SessionTag, TagKind,
 };
 
 use fleet::daemon::Fleet;
@@ -16,7 +16,7 @@ use fleet_support::daemon::fittings;
 use fleet_support::pull_requesting::{
     a_fleet, a_session_holding_pull_request_12, facts, forge_ran, manifest, passed, the_row,
 };
-use fleet_support::session_host::{rig_fitted, Rig};
+use fleet_support::session_host::rig_fitted;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::session_issues::*;

@@ -5,14 +5,13 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AnswerWaiting, DismissWaiting, CallAnswer, CallInFlight, Instant, ManifestId, RunOrNot, SessionMode,
-    SessionRow, SessionVoice, SetWaitingFor, ShowWindow, TuneSession, WaitingAct, WaitingActKind,
-    WaitingInput, WaitingMode, WaitingOption, WaitingSource, WindowFailed, WindowTake,
+    AnswerWaiting, DismissWaiting, CallAnswer, CallInFlight, Instant, ManifestId,
+    SessionRow, SessionVoice, SetWaitingFor, ShowWindow, WaitingAct, WaitingActKind,
+    WaitingInput, WaitingOption, WindowTake,
 };
 use store::KeptWaiting;
 
-use crate::session_host::{eventually, rig_placing, Rig};
-use fleet::session_host::waiting::merged;
+use crate::session_host::{eventually, Rig};
 
 pub fn kept(id: &str, kind: &str, target: &str) -> KeptWaiting {
     KeptWaiting {

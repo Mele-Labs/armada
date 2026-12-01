@@ -3,16 +3,14 @@
 //! thread keeps only the person's words. The ranking itself is `acceptance::pinned_note`'s.
 //! `send_session_notes` sends a walk's notes as one turn, numbered, each with its own lines.
 
-use std::path::Path;
 use std::sync::Arc;
 
 use api::{HostedSessions, Refusal};
 use ipc::{
-    NoteCrop, NoteElement, NotePlace, NoteState, NoteTake, NoteWalk, SendSessionNote, SendSessionNotes, SessionId,
-    SessionNote, SessionRow,
+    SendSessionNotes, SessionRow,
 };
 
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
+use fleet_support::session_host::rig_fitted;
 #[allow(unused_imports)]
 use fleet_support::session_notes::*;
 

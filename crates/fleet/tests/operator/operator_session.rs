@@ -1,7 +1,7 @@
 //! The Operator as one hosted session: started while its switch is on, in a folder of its own with no
 //! repository, ended with the switch, and carried on to a successor that is still the Operator.
 
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{eventually, rig_placing};
 #[allow(unused_imports)]
 use fleet_support::operator_session::*;
 

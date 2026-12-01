@@ -6,9 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use api::HostedSessions;
-use ipc::{CloseSession, SessionId, SessionTurn};
 
-use fleet_support::session_host::{denied, eventually, reason, rig_placing, Rig};
+use fleet_support::session_host::{denied, eventually, reason, rig_placing};
 use fleet::session_host::queueing::keep_granting_slots;
 #[allow(unused_imports)]
 use fleet_support::session_queue::*;

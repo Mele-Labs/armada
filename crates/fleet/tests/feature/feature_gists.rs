@@ -2,7 +2,7 @@
 //! and wins over any heard later, it is refused for a doc the Job never read and linked, and `all_done` is never held for
 //! one.** Run through the facts a Job's mod tells and the page a feature serves.
 
-use api::{Features, HostedSessions, Sessions};
+use api::{Features, Sessions};
 use ipc::{AllDone, DocGist, FeatureSectionKind, SessionId, WriteFeatureSections};
 
 use fleet_support::agent_starts::caller;

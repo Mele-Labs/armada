@@ -4,14 +4,14 @@
 use std::sync::Arc;
 
 use ipc::{
-    FleetTimeline, HubPullCi, HubQueue, HubQueueState, HubPullRequest, MainCiState, MainStanding,
-    MergeLine, MergeLineHub, MergeLines, RunId, TimelineAsk, TimelineEvent, TimelineKind,
+    HubPullCi, HubQueue, HubPullRequest, MainCiState, MainStanding,
+    MergeLine, MergeLineHub, MergeLines, RunId, TimelineAsk, TimelineEvent,
 };
 use testkit::FakeWorkProduct;
 
 use crate::daemon::a_fleet;
 use fleet::test_support::tmp::TempDir;
-use fleet::timeline::{keep_timeline, Between};
+use fleet::timeline::keep_timeline;
 
 pub type Fixture = fleet::Fleet;
 

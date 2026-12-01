@@ -6,11 +6,9 @@
 use std::sync::Arc;
 
 use adapter_traits::{Cloudflare, CloudflareTokens, Secret};
-use testkit::{CloudflareCall, FakeCloudflare, FakeCloudflareTokens, FakeWorkProduct};
+use testkit::{CloudflareCall, FakeCloudflare, FakeCloudflareTokens};
 
-use fleet::store_deploy::{Deployed, Deploying, worker_name};
-use crate::daemon::fittings;
-use fleet::test_support::tmp::TempDir;
+use fleet::store_deploy::Deploying;
 
 pub const ACCOUNT: &str = "acc0001";
 pub const TUNNEL: &str = "tunnel-token";

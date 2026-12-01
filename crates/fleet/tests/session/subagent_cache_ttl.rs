@@ -2,8 +2,6 @@
 //! where nothing is saved, and what a save changed it to for the Jobs started after the save.
 //! `docs/concepts/session/where-the-tokens-went.md`, *Settings that change it*.
 
-use fleet_support::session_host::{eventually, rig_fitted, Rig};
-use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::subagent_cache_ttl::*;
 

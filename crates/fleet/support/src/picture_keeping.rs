@@ -7,14 +7,13 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use api::{HostedSessions, Refusal, Sessions, ShownFile};
+use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    OptionPicture, PicturePart, SessionId, SetWaitingFor, ShowFile, WaitingAct, WaitingActKind, WaitingInput,
+    OptionPicture, PicturePart, SessionId, SetWaitingFor, WaitingAct, WaitingActKind, WaitingInput,
     WaitingOption,
 };
 
-use crate::session_host::{rig_placing, Rig};
-use fleet::session_host::picture_keeping::address_path;
+use crate::session_host::Rig;
 
 /// The head of a PNG: its signature and an IHDR of this size. Fleet reads no more of one.
 pub fn png(width: u32, height: u32) -> Vec<u8> {

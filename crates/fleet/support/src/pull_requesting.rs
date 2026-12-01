@@ -5,21 +5,19 @@
 //! **No forge is called.** `FakeVcs` stands in for `gh`, and a test that says a
 //! merge was refused says so by counting what the fake was asked to write.
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    NotMerged, PullRequestFacts, PullRequestStanding, UnderReview, WhatTheForgeRan,
+    PullRequestFacts, PullRequestStanding, UnderReview, WhatTheForgeRan,
 };
-use api::{Next, PullRequests, Refusal, Sessions, Subscription};
+use api::{Next, Refusal, Sessions, Subscription};
 use ipc::{
-    AttachmentReport, AttachmentState, ForgeChecks, ManifestId, PullRequestStanding as Wire, SessionFact, SessionId, SessionRecord, SessionReport,
+    AttachmentReport, ManifestId, SessionFact, SessionId, SessionRecord, SessionReport,
 };
-use testkit::{FakeWorkProduct, Merging};
+use testkit::FakeWorkProduct;
 
 use fleet::daemon::Fleet;
 use crate::daemon::{fittings, one, workflow_named};
-use crate::session_issues::with_origin;
 use fleet::test_support::tmp::TempDir;
 
 pub type Fixture = Fleet;

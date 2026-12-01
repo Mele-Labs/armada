@@ -4,21 +4,14 @@
 //! `adapters`' tests; here the pool is the fake and the Scout is a real
 //! process through the real renderer and reader.
 
-use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{slot_path, SlotRescue, StrandedWork};
-use adapters::HeadlessAgent;
+use adapter_traits::SlotRescue;
 use api::Refusal;
 use ipc::{RescueAct, RescueSlot, SlotFindingState};
-use testkit::FakeWorkProduct;
 
-use fleet::daemon::Fleet;
-use fleet::drone::HostPaths;
 use fleet::leasing::Reading;
-use fleet::scout::ScoutHost;
-use fleet_support::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::rescuing::*;

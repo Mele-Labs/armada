@@ -3,16 +3,14 @@
 //! since the first other Job's merge that changed a file of its feature; a condensed page keeps its head and loses its
 //! tail when over the cap.
 
-use api::{Features, HostedSessions, Projects, Sessions};
+use api::{Features, Sessions};
 use ipc::{
-    AllDone, AreaSeed, FeatureSectionKind, FeatureSectionText, FeatureSeed, NewProject, ProjectMember, SessionId, StartSession, UpsertFeatures,
-    WriteFeatureSections,
+    AllDone, FeatureSectionKind, SessionId,
 };
-use store::{AttachmentState, Holder, KeptAttachment, KeptFeatureMerge};
+use store::KeptFeatureMerge;
 
-use fleet_support::agent_starts::{caller, rig, Rig};
-use fleet::clashing::Who;
-use fleet::feature_library::brief::{condensed, BriefFacts, CAP_CHARS};
+use fleet_support::agent_starts::{caller, rig};
+use fleet::feature_library::brief::{condensed, CAP_CHARS};
 use fleet::feature_library::mapping::{owns, FeatureMap, How};
 use fleet::feature_library::staleness::{owned, stale_since};
 #[allow(unused_imports)]

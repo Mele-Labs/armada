@@ -5,10 +5,10 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{Cloudflare, CloudflareTokens, Secret};
-use testkit::{CloudflareCall, FakeCloudflare, FakeCloudflareTokens, FakeWorkProduct};
+use adapter_traits::Secret;
+use testkit::{FakeCloudflare, FakeCloudflareTokens, FakeWorkProduct};
 
-use fleet::store_deploy::{Deployed, Deploying, worker_name};
+use fleet::store_deploy::{Deployed, worker_name};
 use fleet_support::daemon::fittings;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

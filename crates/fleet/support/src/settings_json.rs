@@ -10,13 +10,11 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use api::Settings;
 use config::settings::Supplied;
 use ipc::{SaveSettings, SettingValue, SettingsList};
 use testkit::{FakeHarness, FakeJudge, FakeWorkProduct, Sketch};
 
-use fleet::daemon::{Fittings, Fleet};
-use fleet::settings::migrated;
+use fleet::daemon::Fittings;
 use fleet::slots::Concurrency;
 use crate::daemon::fitted_with;
 use crate::daemon::one;

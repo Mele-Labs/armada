@@ -2,10 +2,10 @@
 //! carries every standing one newest first and the list its cover, one route serves the bytes, and his Not this feature takes
 //! one off and keeps why.** `docs/concepts/feature-catalog.md`, *Pictures*.
 
-use api::{Commands, Features};
-use ipc::{AddFeaturePicture, FeatureRow, PictureBy, RemoveFeaturePicture, SessionId};
+use api::Features;
+use ipc::{AddFeaturePicture, PictureBy, RemoveFeaturePicture};
 
-use fleet_support::agent_starts::{caller, rig, Rig};
+use fleet_support::agent_starts::{caller, rig};
 use fleet_support::feature_library::VOTING;
 use fleet_support::feature_reads::{a_job, page};
 #[allow(unused_imports)]

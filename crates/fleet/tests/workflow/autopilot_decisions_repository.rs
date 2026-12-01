@@ -4,15 +4,13 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{CiState, FollowedCheck, FollowedPull, FromOutside, PullQueue, PullRequestStanding};
+use adapter_traits::{CiState, FollowedPull, PullQueue};
 use api::Autopilots;
 use ipc::{AutopilotDecision, AutopilotSettings, AutopilotWork};
-use store::{AttachmentState, Holder, KeptAttachment, KeptPick, MainCi, MainFailedJob, MainState};
 use testkit::{FakeJudge, FakeTracker, FakeTrackers};
 
-use fleet_support::autopilot_decisions::{item, keep, rig_calling, started, told, waiting, OLD, SURE_OF_THE_FIRST};
-use fleet_support::pull_requesting::{facts, forge_ran, passed};
-use fleet_support::session_host::{rig_fitted, Rig};
+use fleet_support::autopilot_decisions::{item, keep, rig_calling, started, told, waiting, SURE_OF_THE_FIRST};
+use fleet_support::session_host::rig_fitted;
 #[allow(unused_imports)]
 use fleet_support::autopilot_decisions_repository::*;
 

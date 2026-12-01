@@ -4,9 +4,7 @@
 //! assert. Under test here is what Fleet makes of an answer, what it keeps
 //! across a restart, and which asks it does not make.
 
-use adapter_traits::{CiRun, CiState, FromOutside, OpenPull};
 
-use fleet::daemon::Fleet;
 #[allow(unused_imports)]
 use fleet_support::main_ci::*;
 

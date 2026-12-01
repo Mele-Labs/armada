@@ -1,7 +1,7 @@
 //! The Operator as one hosted session: started while its switch is on, in a folder of its own with no
 //! repository, ended with the switch, and carried on to a successor that is still the Operator.
 
-use crate::session_host::{eventually, rig_placing, Rig};
+use crate::session_host::Rig;
 
 pub async fn switched(rig: &Rig, on: bool) {
     let save = ipc::SaveSettings { changes: std::collections::BTreeMap::from([("features.operator".to_string(), Some(ipc::SettingValue::Bool(on)))]) };

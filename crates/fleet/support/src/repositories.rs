@@ -6,8 +6,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use axum::http::StatusCode;
-use ipc::{ManifestSummary, RepositoryList, RepositoryScan, RunId, WireError};
+use ipc::{RunId, WireError};
 use testkit::{FakeHarness, FakeWorkProduct};
 
 use fleet::daemon::Fleet;
@@ -15,9 +14,7 @@ use fleet::repositories::{
     Catalogued, Located, Locating, NotLocated, SavedWorkflow, SetUp, WorkflowNotRemoved, WorkflowNotSaved,
 };
 use crate::daemon::fitted_with;
-use crate::daemon::manifest;
 use crate::daemon::one;
-use crate::http::call;
 use fleet::test_support::tmp::TempDir;
 
 pub type Fixture = Fleet;

@@ -15,12 +15,11 @@ use store::{MainCi, MainState};
 use testkit::{FakeSignIn, FakeStore, FakeWorkProduct};
 
 use crate::red_claim::Viewed;
-use crate::signing_in::{begin, files_under, holds, quickly, settled, Enrolled};
-use fleet::profiles;
-use fleet::red_claim::{keys_of, owner_key_of, Reaching, Taker};
+use crate::signing_in::{begin, quickly, settled, Enrolled};
+use fleet::red_claim::{keys_of, owner_key_of, Reaching};
 use fleet::repositories::{Located, SetUp};
-use fleet::repository_profiles::{Repo, FILE};
-use fleet::signing_in::{Refused, SigningIn};
+use fleet::repository_profiles::Repo;
+use fleet::signing_in::SigningIn;
 use crate::daemon::fittings;
 use crate::planted::Ticking;
 use fleet::test_support::tmp::TempDir;

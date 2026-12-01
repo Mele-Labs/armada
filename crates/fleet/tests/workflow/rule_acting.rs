@@ -2,16 +2,12 @@
 //! the owner or the agent is told where it still fails. **A watch a rule starts for a deploy is the
 //! deploy's**: its readings move the instance the Job took on with it.
 
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use api::HostedSessions;
-use core_model::{ForgeFact, Observed};
-use ipc::{SessionId, SessionRow};
+use ipc::SessionRow;
 use store::rule_act_standing as standing;
 
-use fleet_support::repositories::Planted;
-use fleet_support::session_host::{rig_fitted, Rig};
 #[allow(unused_imports)]
 use fleet_support::rule_acting::*;
 

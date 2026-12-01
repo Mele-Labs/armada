@@ -8,21 +8,18 @@
 //! as it was and exactly one Job live, records `handoff_failed` with the reason, and the owner's Retry
 //! runs it again. `docs/concepts/session/a-handed-off-job.md`.
 
-use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
 
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AnswerWaiting, AskingToRun, AttachmentState, DismissWaiting, HandoffBrief, HandoffPick, ReleaseSessionHolds, RetryHandoff,
+    AnswerWaiting, AttachmentState, DismissWaiting, HandoffPick, RetryHandoff,
     SessionId, SessionState, StartSession, WaitingSource, HANDOFF_STAY, HANDOFF_YES,
 };
-use store::{AttachmentState as Kept, Holder, KeptAttachment};
 
-use fleet_support::agent_starts::{kind, rig, Rig};
+use fleet_support::agent_starts::{kind, rig};
 use fleet_support::session_host::eventually;
-use fleet::session_host::replacing::FAULT;
-use fleet::session_host::{Process, Start};
+use fleet::session_host::Process;
 #[allow(unused_imports)]
 use fleet_support::session_handoff::*;
 

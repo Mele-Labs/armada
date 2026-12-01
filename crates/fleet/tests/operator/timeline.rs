@@ -4,12 +4,10 @@
 use std::sync::Arc;
 
 use ipc::{
-    FleetTimeline, HubPullCi, HubQueue, HubQueueState, HubPullRequest, MainCiState, MainStanding,
-    MergeLine, MergeLineHub, MergeLines, RunId, TimelineAsk, TimelineEvent, TimelineKind,
+    FleetTimeline, HubPullCi, HubQueue, HubQueueState, MainCiState, TimelineAsk, TimelineKind,
 };
 use testkit::FakeWorkProduct;
 
-use fleet_support::daemon::a_fleet;
 use fleet::test_support::tmp::TempDir;
 use fleet::timeline::{keep_timeline, Between};
 #[allow(unused_imports)]

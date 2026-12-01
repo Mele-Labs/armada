@@ -7,12 +7,12 @@ use std::time::Duration;
 
 use api::{OtherMacs, Projects, Refusal, Subscription};
 use ipc::{
-    Event, MacNamed, MoveProjectRow, NewProjectTask, OtherMacProjects, PhoneGateway, Project, ProjectAct,
-    ProjectActFromMac, ProjectRow, ProjectTask, ProjectTaskState, TickProjectTask, WireError,
+    Event, NewProjectTask, OtherMacProjects, PhoneGateway, Project, ProjectAct,
+    ProjectActFromMac, ProjectRow, ProjectTask, ProjectTaskState,
 };
 
-use crate::session_host::{rig_placing, Rig};
-use crate::share::{project, shared};
+use crate::session_host::Rig;
+use crate::share::project;
 use fleet::phone::{OtherMacRead, PhoneSwitch};
 
 pub const WORK: &str = "mac-work";

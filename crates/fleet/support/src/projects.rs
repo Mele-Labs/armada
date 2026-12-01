@@ -3,12 +3,11 @@
 //! projects whole, and each refusal is the status its neighbours use.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use api::{Next, Projects, Refusal};
+use api::{Projects, Refusal};
 use ipc::{
-    EditProject, Event, IssueState, LinkProjectIssue, LinkTaskPull, ManifestId, MoveProjectRow, NewProject, NewProjectIssue, NewProjectTask,
-    ProjectRow, ProjectTask, ProjectTaskState, TickProjectTask,
+    EditProject, IssueState, LinkProjectIssue, ManifestId, NewProject, NewProjectIssue, NewProjectTask,
+    ProjectRow, ProjectTask, ProjectTaskState,
 };
 use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
 

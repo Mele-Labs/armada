@@ -7,21 +7,20 @@
 //! a model and an account. It records what Fleet started and wrote, and says
 //! what a test tells it to, through the same channel the real reader uses.
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{CallDetail, DroneEvent, HarnessReading, Speaker};
+use adapter_traits::{CallDetail, DroneEvent};
 use api::{HostedSessions, Sessions};
 use ipc::{
-    AnswerSessionAsk, CloseSession, GateAnswer, CallAnswer, ManifestId, SendSessionMessage,
-    SessionAskState, SessionFact, SessionGate, SessionId, SessionMode, SessionOrigin,
+    AnswerSessionAsk, CloseSession, CallAnswer, ManifestId, SendSessionMessage,
+    SessionAskState, SessionFact, SessionId, SessionMode, SessionOrigin,
     SessionReport, SessionRow, SessionState, SessionTurn, SessionVoice, StartSession, TuneSession,
 };
 use testkit::FakeWorkProduct;
 
-use fleet::daemon::Fleet;
-use fleet::session_host::{address_of, Heard, Process, Processes, Sink, Start};
+use fleet::session_host::{address_of, Heard};
 use fleet_support::daemon::a_fleet;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]

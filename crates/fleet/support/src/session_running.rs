@@ -6,13 +6,11 @@ use std::time::Duration;
 
 use api::{HostedSessions, ObservedSessionRun, SessionRunEnd, SessionRunEvent, Sessions};
 use ipc::{
-    ResizeSessionRun, SessionFact, SessionId, SessionReport, SetWaitingFor, StartSessionRun,
-    StopSessionRun, TakeHeld, WaitingAct, WaitingActKind, WaitingInput, WriteSessionRun,
+    SessionFact, SessionId, SessionReport, SetWaitingFor, StartSessionRun, TakeHeld, WaitingAct, WaitingActKind, WaitingInput, WriteSessionRun,
 };
 use testkit::FakeWorkProduct;
 
 use fleet::daemon::Fleet;
-use fleet::session_running::{plain, whole_characters};
 use crate::daemon::a_fleet;
 use crate::session_host::eventually;
 use fleet::test_support::tmp::TempDir;

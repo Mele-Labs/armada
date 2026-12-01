@@ -5,22 +5,13 @@
 //!
 //! Hermetic: the sender, the shell and the secrets are planted, so no socket opens and no process starts.
 
-use std::collections::BTreeMap;
 use std::path::PathBuf;
-use std::sync::{Arc, Mutex};
-use std::time::Duration;
 
-use adapter_traits::{EnvironmentShell, Incoming, Outgoing, Printed, RequestFailure, RequestSender};
-use api::{Features, HostedSessions};
+use api::Features;
 use ipc::{
-    AnswerWaiting, CheckedBy, ConfirmTestCase, DraftTestCases, SessionId, SetUpCheck, SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding, StartUatRound, StartUatSession, TestCaseWords,
-    TestStep, UatRound, WaitingItem, WaitingSource,
+    SetUpOutcome, SetUpPart, SetUpUatRound, SignInStanding, WaitingSource,
 };
 
-use fleet_support::agent_starts::{caller, rigged_fitted, Rig};
-use fleet_support::daemon::workflow_named;
-use fleet_support::feature_library::VOTING;
-use fleet_support::feature_reads::a_job;
 #[allow(unused_imports)]
 use fleet_support::uat_set_up::*;
 

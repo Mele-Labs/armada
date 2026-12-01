@@ -8,7 +8,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{slot_path, SlotRescue, StrandedWork};
+use adapter_traits::{slot_path, StrandedWork};
 use adapters::HeadlessAgent;
 use api::Refusal;
 use ipc::{RescueAct, RescueSlot, SlotFindingState};

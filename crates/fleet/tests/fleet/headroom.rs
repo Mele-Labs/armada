@@ -17,7 +17,7 @@
 //! either.
 
 use fleet::headroom::{
-    disk_free, load_in_use, memory_in_use, Bytes, Headroom, InUse, Machine, Reading,
+    disk_free, load_in_use, memory_in_use, Bytes, InUse, Machine, Reading,
     Short, Spare, TheMachine,
 };
 #[allow(unused_imports)]

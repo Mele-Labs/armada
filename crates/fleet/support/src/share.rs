@@ -2,10 +2,10 @@
 //! of none, sends nothing and is answered as a Job that does not exist; the same Job sends once its project is
 //! shared, and stops the moment it is turned off.
 
-use api::{HostedSessions, Projects, Refusal, Sessions};
-use ipc::{EditProject, Event, JobThreadChanged, NewProject, ProjectMember, ReportBug, SessionId, StartSession};
+use api::{HostedSessions, Projects, Refusal};
+use ipc::{EditProject, Event, JobThreadChanged, NewProject, ProjectMember, SessionId, StartSession};
 
-use crate::session_host::{rig_placing, Rig};
+use crate::session_host::Rig;
 
 /// A project of the rig's repository, unshared as every new one is.
 pub async fn project(rig: &Rig, name: &str) -> String {

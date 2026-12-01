@@ -8,17 +8,13 @@
 //! main switch these follow. What a held Job takes as its default is in `start_card`.
 
 use std::collections::BTreeMap;
-use std::sync::Arc;
 
-use api::{Autopilots, HostedSessions, Refusal, Sessions};
 use ipc::{
-    AutopilotSettings, BeginSession, DeliveryChoice, SaveSettings, SessionFact, SessionReport, SetSessionWorkflow,
+    SaveSettings,
     SettingValue, SettingsList,
 };
-use testkit::{FakeBeads, FakeBeadsRemote, FakeJudge, FakeTrackers};
 
-use crate::session_host::{eventually, rig_fitted, Rig};
-use crate::session_rail::{approved_plan, edit, on_the_rail, record, told, workflow, REQUEST};
+use crate::session_host::Rig;
 
 /// The `workflows.off` setting as Bridge saves it: the machine's list, and one list per repository.
 pub fn off(machine: &[&str], repositories: &[(&str, &[&str])]) -> SaveSettings {

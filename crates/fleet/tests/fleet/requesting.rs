@@ -3,24 +3,16 @@
 //! row in the Job's thread, the owner's send told to the agent and the agent's not, and the
 //! secret's value nowhere a reader looks. Then the fill itself, as a function of values.
 
-use std::collections::BTreeMap;
-use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
+use std::sync::Arc;
 
-use adapter_traits::{
-    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, Secret, SecretError, SecretRun, SecretVariable,
-};
 use api::Requests;
 use ipc::{
-    RequestBy, RequestCollection, RequestEnvironment, RequestEnvironmentWrite, RequestHeader,
-    RequestToSend, RequestVariable, SaveRequestEnvironment, SavedRequest, SavedRequestNamed,
-    SendRequest, SessionId, SessionRow, VariableWrite,
+    RequestBy,
+    RequestToSend, SessionRow,
 };
 
-use fleet_support::session_host::{rig_fitted, Rig};
-use fleet::requesting::{sent, Bounds, Filling, Unsent};
+use fleet::requesting::{sent, Bounds, Unsent};
 use fleet_support::session_host::eventually;
 #[allow(unused_imports)]
 use fleet_support::requesting::*;

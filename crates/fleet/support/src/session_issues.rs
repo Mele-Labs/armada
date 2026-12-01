@@ -4,17 +4,17 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{FromOutside, PullRequestStanding, ReadIssue};
-use api::{HostedSessions, PullRequests, Sessions};
-use testkit::{FakeTracker, FakeTrackers, FakeWorkProduct};
+use adapter_traits::PullRequestStanding;
+use api::{HostedSessions, Sessions};
+use testkit::FakeWorkProduct;
 use ipc::{
-    AttachmentReport, AttachmentState, SendSessionMessage, SessionFact, SessionId, SessionReport, SessionTag, TagKind,
+    AttachmentReport, SendSessionMessage, SessionFact, SessionId, SessionReport, SessionTag,
 };
 
 use fleet::daemon::Fleet;
 use crate::daemon::fittings;
 use crate::pull_requesting::{
-    a_fleet, a_session_holding_pull_request_12, facts, forge_ran, manifest, passed, the_row,
+    a_session_holding_pull_request_12, facts, forge_ran, passed,
 };
 use crate::session_host::{rig_fitted, Rig};
 use fleet::test_support::tmp::TempDir;

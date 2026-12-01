@@ -10,9 +10,9 @@ use std::sync::Arc;
 
 use axum::http::StatusCode;
 
-use fleet::repositories::{Catalogued, SavedWorkflow, WorkflowNotRemoved, WorkflowNotSaved};
+use fleet::repositories::Catalogued;
 use crate::http::call;
-use crate::repositories::{a_fleet_reading, code, served, Fixture, Planted};
+use crate::repositories::{a_fleet_reading, served, Fixture, Planted};
 use fleet::test_support::tmp::TempDir;
 
 /// Propose waits for a reply, Plan records the plan, Walk is walked or passed over, Deliver merges.

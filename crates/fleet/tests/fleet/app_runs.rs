@@ -3,15 +3,13 @@
 //! a fake cannot stand in for. **Every case stands on the fixture that file builds.**
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use api::Refusal;
 use ipc::{Event, ServerPhase, ServerState, StartedBy};
 
 use fleet::app_runs::{ProcessState, RunPhase, RunTarget, RunView};
 use fleet::checkouts::Checkout;
 use fleet::ports::{BindConnectProbe, PortProbe};
-use fleet_support::servers::{a_fleet_holding, next_event, Fixture};
+use fleet_support::servers::next_event;
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::app_runs::*;

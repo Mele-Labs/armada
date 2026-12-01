@@ -2,15 +2,11 @@
 //! reads to its end** and stops at twenty minutes. The brief is `fleet::repair::brief`'s tests; the
 //! store is `store`'s. Here are the pure rules and the host against a stand-in process.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapters::HeadlessAgent;
 
-use fleet::drone::HostPaths;
-use fleet::repair::{report_of, verdict_of, Finish, RepairBreak, RepairEnded, RepairHost, Repairs, Report, REPAIR_LIMIT};
+use fleet::repair::{report_of, verdict_of, Finish, RepairBreak, RepairEnded, Repairs, Report, REPAIR_LIMIT};
 use fleet::test_support::tmp::TempDir;
 #[allow(unused_imports)]
 use fleet_support::repairing::*;
