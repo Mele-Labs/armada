@@ -463,11 +463,11 @@ async fn an_artifact_is_linked_to_each_feature_it_names_and_a_name_the_project_d
     let now = rig.fleet.now().as_str().to_string();
     let mut store = rig.fleet.store().lock().await;
 
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "sketch:Vote results", &made("sketch", "voting-on-takes,page-actions,brand-new"), &now);
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "http://localhost:5173/", &made("window", "voting-on-takes"), &now);
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "draft:Vote results", &made("draft", "voting-on-takes"), &now);
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "/docs/votes.html", &made("document", "voting-on-takes"), &now);
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "sketch:Unnamed", &[("form".to_string(), "sketch".to_string())].into(), &now);
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "sketch:Vote results", &made("sketch", "voting-on-takes,page-actions,brand-new"), &now, &rig.fleet.projects_held());
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "http://localhost:5173/", &made("window", "voting-on-takes"), &now, &rig.fleet.projects_held());
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "draft:Vote results", &made("draft", "voting-on-takes"), &now, &rig.fleet.projects_held());
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "/docs/votes.html", &made("document", "voting-on-takes"), &now, &rig.fleet.projects_held());
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "sketch:Unnamed", &[("form".to_string(), "sketch".to_string())].into(), &now, &rig.fleet.projects_held());
 
     let kinds_of = |store: &store::Store, slug: &str| {
         let feature = store.feature_named(&project, slug).expect("read").expect("the feature");
@@ -491,7 +491,7 @@ async fn a_name_in_a_project_with_no_library_is_not_kept_for_the_operator() {
     let id = an_agent_for(&rig, &project).await;
     let now = rig.fleet.now().as_str().to_string();
     let mut store = rig.fleet.store().lock().await;
-    rig.fleet.artifact_filed(&mut store, id.as_str(), "sketch:Vote results", &made("sketch", "voting-on-takes"), &now);
+    rig.fleet.feature_library().artifact_filed(&mut store, id.as_str(), "sketch:Vote results", &made("sketch", "voting-on-takes"), &now, &rig.fleet.projects_held());
     assert!(store.feature_named(&project, "voting-on-takes").expect("read").is_none());
 }
 

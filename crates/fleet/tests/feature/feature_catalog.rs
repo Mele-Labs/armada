@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use api::{Features, Projects, Refusal, Story};
-use adapters::feature_commits::NamingCommit;
+use fleet_feature_library::filing::NamingCommit;
 use api::HostedSessions;
 use ipc::{AreaSeed, AskKind, AskState, ChangeFeature, FeatureSeed, FeatureState, FileAsk, NewProject, ProjectMember, SeedFeatures, SessionId, StartSession, UpsertFeatures};
 
@@ -326,7 +326,7 @@ pub(super) fn trailer(slug: &str, sha: &str, files: &[&str]) -> NamingCommit {
 pub(super) async fn commits_filed(rig: &Rig, job: &SessionId, named: &[NamingCommit]) {
     let now = rig.fleet.now().as_str().to_string();
     let mut store = rig.fleet.store().lock().await;
-    rig.fleet.commits_filed_in(&mut store, job.as_str(), named, &now);
+    rig.fleet.feature_library().commits_filed_in(&mut store, job.as_str(), named, &now, &rig.fleet.projects_held());
 }
 
 async fn state_of(rig: &Rig, project: &str, slug: &str) -> Option<(FeatureState, String)> {
@@ -367,7 +367,7 @@ async fn an_act_that_names_a_feature_the_library_lacks_files_its_artifact_under_
     let job = a_job_in(&rig, &project).await;
     let detail = std::collections::BTreeMap::from([("feature".to_string(), "phone-voting".to_string()), ("form".to_string(), "sketch".to_string())]);
     let now = rig.fleet.now().as_str().to_string();
-    rig.fleet.artifact_filed(&mut *rig.fleet.store().lock().await, job.as_str(), "sketches/phone.html", &detail, &now);
+    rig.fleet.feature_library().artifact_filed(&mut *rig.fleet.store().lock().await, job.as_str(), "sketches/phone.html", &detail, &now, &rig.fleet.projects_held());
 
     assert_eq!(state_of(&rig, &project, "phone-voting").await.map(|one| one.0), Some(FeatureState::Pending));
     let page = rig.fleet.get_feature_page(None, Some(project), "phone-voting".to_string(), None, false).await.expect("page");

@@ -4,78 +4,49 @@
 //! the files filed first, and the floor plan, which need Fleet.
 
 use api::Refusal;
-use ipc::{FeatureAreaRow, FeatureBrief, FeatureFile, FeatureJob, FeatureLibrary, FeaturePage, FeatureSectionKind};
-use store::{feature_link_kind, KeptFeature, Store};
+use ipc::{FeatureAreaRow, FeatureBrief, FeatureFile, FeatureLibrary, FeaturePage, FeatureSectionKind};
+use store::{feature_link_kind, Store};
 
 use super::health::Health;
 use crate::daemon::Fleet;
-use crate::my_pulls::Mine;
 use fleet_feature_library::staleness::owned;
 
 pub use fleet_feature_library::reading::*;
 
 impl Fleet {
-    /// The project ids a call is about: the one named, else the project the calling Job was started for, else those that
-    /// hold its repository.
-    pub(super) fn projects_asked(&self, store: &Store, caller: Option<api::Caller>, named: Option<&str>) -> Result<Vec<String>, Refusal> {
-        self.feature_library().projects_asked(store, named, &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))
-    }
-
     /// The projects a Job's work is filed in: the one it was started for, else those that hold its repository.
     pub fn projects_of_job_in(&self, store: &Store, job: &str) -> Vec<String> {
         self.feature_library().projects_of_job_in(store, job, &self.projects_held())
-    }
-
-    /// The repositories the project's members name, which a feature that names none is read in. **A copy of another
-    /// Mac's names its own**, read in this Mac's catalog.
-    pub(super) fn repositories_of(&self, store: &Store, project: &str) -> Vec<String> {
-        self.feature_library().repositories_of(project, &self.projects_held(), || self.copy_read_in(store, project))
-    }
-
-    fn feature_fault(&self, why: store::WriteError) -> Refusal {
-        self.feature_library().feature_fault(why)
     }
 
     pub fn feature_unknown(&self, slug: &str) -> Refusal {
         self.feature_library().feature_unknown(slug)
     }
 
-    pub(super) fn jobs_on_features(&self, store: &Store, project: &str) -> Result<std::collections::BTreeMap<String, Vec<FeatureJob>>, Refusal> {
-        self.feature_library().jobs_on_features(store, project)
-    }
-
-    fn feature_in(&self, store: &Store, projects: &[String], slug: &str) -> Result<(Loaded, KeptFeature), Refusal> {
-        self.feature_library().feature_in(store, projects, slug)
-    }
-
-    pub(super) fn feature_brief_of(&self, store: &Store, loaded: &Loaded, feature: &KeptFeature, mine: &Mine) -> Result<FeatureBrief, Refusal> {
-        self.feature_library().feature_brief_of(store, loaded, feature, mine)
-    }
-
     /// `list_features`.
     pub(super) async fn features_listed(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<FeatureLibrary, Refusal> {
         self.feature_writes_filed().await;
-        let tonight = self.librarian_night().await;
+        let tonight = self.feature_library().librarian_night().await;
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         // A Job in several projects reads the first that has a library.
         let mut chosen = projects[0].clone();
         for one in &projects {
-            if store.project_has_features(one).map_err(|why| self.feature_fault(why))? {
+            if store.project_has_features(one).map_err(|why| self.feature_library().feature_fault(why))? {
                 chosen = one.clone();
                 break;
             }
         }
-        let loaded = Loaded::read(&store, &chosen).map_err(|why| self.feature_fault(why))?;
-        let on = self.jobs_on_features(&store, &chosen)?;
+        let loaded = Loaded::read(&store, &chosen).map_err(|why| self.feature_library().feature_fault(why))?;
+        let on = self.feature_library().jobs_on_features(&store, &chosen)?;
         let mut areas: Vec<FeatureAreaRow> = loaded.areas.iter().map(|area| FeatureAreaRow { slug: area.slug.clone(), title: area.title.clone(), features: Vec::new() }).collect();
-        let mut health = Health::new(&store, &loaded, self.repositories_of(&store, &loaded.project));
-        let upkeep = store.upkeep_in(&chosen).map_err(|why| self.feature_fault(why))?;
-        let covers = store.feature_covers(&chosen).map_err(|why| self.feature_fault(why))?;
+        let mut health = Health::new(&store, &loaded, self.feature_library().repositories_of(&loaded.project, &self.projects_held(), || self.copy_read_in(&store, &loaded.project)));
+        let upkeep = store.upkeep_in(&chosen).map_err(|why| self.feature_library().feature_fault(why))?;
+        let covers = store.feature_covers(&chosen).map_err(|why| self.feature_library().feature_fault(why))?;
         // Every feature's sections are read against one read of the merges after the oldest of them.
-        let sections = loaded.map.features().iter().map(|feature| store.feature_sections(&feature.id)).collect::<Result<Vec<_>, _>>().map_err(|why| self.feature_fault(why))?;
+        let sections = loaded.map.features().iter().map(|feature| store.feature_sections(&feature.id)).collect::<Result<Vec<_>, _>>().map_err(|why| self.feature_library().feature_fault(why))?;
         let merges = match sections.iter().flatten().map(|one| one.written_at.as_str()).min() {
-            Some(oldest) => owned(&loaded.map, store.feature_merges_after("", oldest).map_err(|why| self.feature_fault(why))?),
+            Some(oldest) => owned(&loaded.map, store.feature_merges_after("", oldest).map_err(|why| self.feature_library().feature_fault(why))?),
             None => Vec::new(),
         };
         for (feature, sections) in loaded.map.features().iter().zip(sections) {
@@ -89,9 +60,9 @@ impl Fleet {
                 None => areas.push(FeatureAreaRow { slug: feature.area.clone(), title: feature.area.clone(), features: vec![row] }),
             }
         }
-        let mut librarian = super::librarian::state_of(&store, &chosen).map_err(|why| self.feature_fault(why))?;
+        let mut librarian = super::librarian::state_of(&store, &chosen).map_err(|why| self.feature_library().feature_fault(why))?;
         librarian.steps = self.librarian_steps(&store, &chosen, &librarian, &tonight)?;
-        librarian.running = self.librarian_running().now(&chosen);
+        librarian.running = self.feature_library().running().now(&chosen);
         Ok(FeatureLibrary { project: chosen, areas, librarian })
     }
 
@@ -107,39 +78,39 @@ impl Fleet {
         };
         self.feature_writes_filed().await;
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
-        let (loaded, feature) = self.feature_in(&store, &projects, &slug)?;
-        let on = self.jobs_on_features(&store, &loaded.project)?;
-        let marked = sections_marked(&store, &loaded, &feature).map_err(|why| self.feature_fault(why))?;
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
+        let (loaded, feature) = self.feature_library().feature_in(&store, &projects, &slug)?;
+        let on = self.feature_library().jobs_on_features(&store, &loaded.project)?;
+        let marked = sections_marked(&store, &loaded, &feature).map_err(|why| self.feature_library().feature_fault(why))?;
         let stale = marked.iter().filter_map(|(_, since)| *since).min();
         let jobs = on.get(&feature.id).cloned().unwrap_or_default();
-        let health = Health::new(&store, &loaded, self.repositories_of(&store, &loaded.project)).of(&feature, &marked, &jobs);
+        let health = Health::new(&store, &loaded, self.feature_library().repositories_of(&loaded.project, &self.projects_held(), || self.copy_read_in(&store, &loaded.project))).of(&feature, &marked, &jobs);
         let (links, files, decisions) = if only.is_some() {
             (Vec::new(), Vec::new(), Vec::new())
         } else {
             (
-                store.feature_links(&feature.id).map_err(|why| self.feature_fault(why))?,
-                store.feature_top_files(&feature.id, 20).map_err(|why| self.feature_fault(why))?,
-                store.feature_decisions(&feature.id).map_err(|why| self.feature_fault(why))?,
+                store.feature_links(&feature.id).map_err(|why| self.feature_library().feature_fault(why))?,
+                store.feature_top_files(&feature.id, 20).map_err(|why| self.feature_library().feature_fault(why))?,
+                store.feature_decisions(&feature.id).map_err(|why| self.feature_library().feature_fault(why))?,
             )
         };
         let mut docs = reads_of(&links, feature_link_kind::DOC);
         if !docs.is_empty() {
-            for kept in store.doc_drift_in(&loaded.project).map_err(|why| self.feature_fault(why))? {
+            for kept in store.doc_drift_in(&loaded.project).map_err(|why| self.feature_library().feature_fault(why))? {
                 if let Some(doc) = docs.iter_mut().find(|doc| doc.target == kept.target) {
                     doc.drifted = kept.names;
                 }
             }
             // A doc the upkeep check found no longer a file of the repository keeps its gist and says `gone`.
-            let gone = store.docs_gone_in(&loaded.project).map_err(|why| self.feature_fault(why))?;
+            let gone = store.docs_gone_in(&loaded.project).map_err(|why| self.feature_library().feature_fault(why))?;
             for doc in docs.iter_mut().filter(|doc| gone.contains(&doc.target)) {
                 doc.state = "gone".to_string();
             }
-            super::doc_checking::checks_onto(&store, &feature.id, &mut docs).map_err(|why| self.feature_fault(why))?;
+            super::doc_checking::checks_onto(&store, &feature.id, &mut docs).map_err(|why| self.feature_library().feature_fault(why))?;
         }
-        let upkeep = store.upkeep_in(&loaded.project).map_err(|why| self.feature_fault(why))?;
+        let upkeep = store.upkeep_in(&loaded.project).map_err(|why| self.feature_library().feature_fault(why))?;
         let tickets = reads_of(&links, feature_link_kind::TICKET);
-        let pictures = super::pictures::standing(&store, &feature.id).map_err(|why| self.feature_fault(why))?;
+        let pictures = super::pictures::standing(&store, &feature.id).map_err(|why| self.feature_library().feature_fault(why))?;
         let cover = pictures.first().map(|one| one.id.clone());
         let mut page = FeaturePage {
             project: loaded.project.clone(),
@@ -172,9 +143,8 @@ impl Fleet {
         self.feature_writes_filed().await;
         let mine = self.owner_logins().await;
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
-        let (loaded, feature) = self.feature_in(&store, &projects, &slug)?;
-        self.feature_brief_of(&store, &loaded, &feature, &mine)
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
+        let (loaded, feature) = self.feature_library().feature_in(&store, &projects, &slug)?;
+        self.feature_library().feature_brief_of(&store, &loaded, &feature, &mine)
     }
-
 }

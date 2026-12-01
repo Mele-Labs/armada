@@ -19,7 +19,7 @@ impl Fleet {
     ) -> Result<FeaturesOfPath, Refusal> {
         self.feature_writes_filed().await;
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         self.feature_library().features_of_path(&store, projects, manifest_id.as_deref(), path)
     }
 }
@@ -193,7 +193,7 @@ impl Features for Fleet {
     }
 
     async fn ungroup_sub_project(&self, ungroup: ipc::UngroupSubProject) -> Result<(), Refusal> {
-        self.sub_project_ungrouped(ungroup).await
+        self.feature_library().sub_project_ungrouped(ungroup).await
     }
 
     async fn seed_features(&self, caller: Option<api::Caller>, seed: SeedFeatures) -> Result<FeaturesSeeded, Refusal> {

@@ -163,7 +163,7 @@ impl Fleet {
         let store = self.store().lock().await;
         let mut pulls = store.open_pulls_kept().map_err(|why| self.ledger_fault(why))?;
         pulls.retain(|pull| members.contains(&pull.manifest_id));
-        let on = self.jobs_on_features(&store, &loaded.project)?;
+        let on = self.feature_library().jobs_on_features(&store, &loaded.project)?;
         let mut by_feature: BTreeMap<&str, (&KeptFeature, BTreeMap<String, Cell>)> = BTreeMap::new();
         for feature in loaded.map.features().iter().filter(|feature| feature.state != feature_state::PENDING) {
             let mut cells: BTreeMap<String, Cell> = BTreeMap::new();

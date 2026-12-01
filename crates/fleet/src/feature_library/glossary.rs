@@ -11,7 +11,7 @@ impl Fleet {
     /// `get_glossary`.
     pub(super) async fn glossary_read(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<Glossary, Refusal> {
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         self.feature_library().glossary_of(&store, &projects)
     }
 

@@ -19,6 +19,7 @@ workspace = true
 
 [dependencies]
 core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
 store = { path = "../store" }
 config = { path = "../config" }
 ipc = { path = "../ipc" }
@@ -29,7 +30,9 @@ fleet-context = { path = "../fleet-context" }
 fleet-system-map = { path = "../fleet-system-map" }
 serde = { version = "1", features = ["derive"] }
 # A module scan and a file read run on a blocking thread, off the runtime.
-tokio = { version = "1", features = ["rt"] }
+tokio = { version = "1", features = ["rt", "fs"] }
+# Armada's own catalog, the seed, is TOML shipped in the binary.
+toml = "1"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

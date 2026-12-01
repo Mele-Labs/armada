@@ -7,7 +7,6 @@ use store::{feature_link_kind, Store, WriteError};
 
 use crate::daemon::Fleet;
 
-pub use fleet_feature_library::consulting::{cut, GIST_MOST, READ};
 
 impl Fleet {
     /// A read the mod heard: kept where it is a doc or a ticket, and nothing otherwise. **Kept for any Job**, since the

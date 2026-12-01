@@ -337,7 +337,7 @@ async fn the_nights_forty_asks_spent_the_next_is_refused_until_midnight() {
     let (rig, judge) = rig_judged(FakeJudge::saying("ACT answer\nREPLY Yes."));
     let (project, _) = libraried(&rig).await;
     assert_eq!(rig.fleet.librarian_set().ask_share, 40, "as it ships");
-    let night = rig.fleet.librarian_night().await;
+    let night = rig.fleet.feature_library().librarian_night().await;
     {
         let mut store = rig.fleet.store().lock().await;
         for _ in 0..39 {

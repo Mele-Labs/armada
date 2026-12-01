@@ -238,7 +238,7 @@ impl Sessions for Fleet {
                     return Err(self.ledger_unnamed("a kind and a target on an attachment"));
                 }
                 if attachment.kind == "artifact" {
-                    self.artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
+                    self.feature_library().artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now, &self.projects_held());
                     self.artifact_decided(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
                 }
                 // A branch or pull request read from a slot the lease is another's is theirs, but a

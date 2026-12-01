@@ -8,114 +8,21 @@
 //! adds its part to [`BUILT`] with the work it does. **A part that writes with a model spends from the night's share**
 //! (`features.librarianModelShare`, in model calls for one project, a night being the machine's local midnight to midnight),
 //! and where the share is spent the part is left out and the run says so.
+//!
+//! **Fleet's half.** `fleet_feature_library::librarian` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
+//! a repository or the Operator.
 
 use api::Refusal;
-use config::settings::{self as keys, Resolved};
+use config::settings::{self as keys};
 use ipc::{Instant, LibrarianPart, LibrarianRan, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
-
 use super::doc_drift;
-use super::librarian_gists;
 use super::librarian_steps as steps;
 use super::since_paragraph::Since;
 use super::upkeep;
 use store::{feature_link_kind, librarian_run_by, KeptLibrarianRun, Store, WriteError};
-
 use crate::daemon::Fleet;
 
-/// When the librarian runs without a press.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Runs {
-    /// Only on a press. What ships, and what any word Fleet cannot read means.
-    OnPress,
-    /// After a merge it has not read through.
-    AfterMerges,
-    /// Once in twenty-four hours.
-    Nightly,
-}
-
-impl Runs {
-    fn from_word(word: &str) -> Runs {
-        match word {
-            "after_merges" => Runs::AfterMerges,
-            "nightly" => Runs::Nightly,
-            _ => Runs::OnPress,
-        }
-    }
-
-    fn by(self) -> &'static str {
-        match self {
-            Runs::OnPress => librarian_run_by::PRESS,
-            Runs::AfterMerges => librarian_run_by::AFTER_MERGES,
-            Runs::Nightly => librarian_run_by::NIGHTLY,
-        }
-    }
-}
-
-/// What `features.librarian*` say, read at one instant with the other live dials.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Librarian {
-    pub runs: Runs,
-    /// The enabled parts, in the order they run.
-    pub parts: Vec<LibrarianPart>,
-    /// How many model calls a night may spend: `features.librarianModelShare`.
-    pub model_share: u32,
-    /// How many model calls his asks may spend in a night, apart: `features.librarianAskShare`.
-    pub ask_share: u32,
-}
-
-impl Librarian {
-    /// As it ships: on press, every part, twenty calls a night and forty for asks.
-    pub fn shipped() -> Librarian {
-        Librarian { runs: Runs::OnPress, parts: LibrarianPart::ALL.to_vec(), model_share: 20, ask_share: 40 }
-    }
-
-    pub fn overlaid_by(&self, settings: &Resolved) -> Librarian {
-        Librarian {
-            runs: settings.chosen(keys::LIBRARIAN_RUNS).map_or(self.runs, |word| Runs::from_word(&word)),
-            parts: settings
-                .chosen(keys::LIBRARIAN_PARTS)
-                .map_or_else(|| self.parts.clone(), |names| LibrarianPart::ALL.into_iter().filter(|part| names.iter().any(|name| name == part.name())).collect()),
-            model_share: settings.chosen(keys::LIBRARIAN_MODEL_SHARE).map_or(self.model_share, |n| u32::try_from(n).unwrap_or(0)),
-            ask_share: settings.chosen(keys::LIBRARIAN_ASK_SHARE).map_or(self.ask_share, |n| u32::try_from(n).unwrap_or(0)),
-        }
-    }
-}
-
-/// The parts that have work behind them. Drift's is its free half: the model half runs only on a press of Check
-/// (`check_docs`). Links and Retire share one free step, which reads features and linked docs against the code.
-const BUILT: &[LibrarianPart] = &[LibrarianPart::Links, LibrarianPart::Drift, LibrarianPart::Retire, LibrarianPart::SinceYouLooked, LibrarianPart::Gists, LibrarianPart::Pictures];
-
-const A_DAY_MILLIS: i64 = 24 * 60 * 60 * 1000;
-
-/// A press while the project's librarian is running.
-const RUNNING: &str = "fleet.librarian_running";
-
-/// Where `project`'s librarian stands: its last run, and the merges Fleet kept for its features since.
-pub fn state_of(store: &Store, project: &str) -> Result<LibrarianState, WriteError> {
-    let last = store.librarian_last_run(project)?;
-    let mut merges = store.project_links(project, feature_link_kind::MERGE)?;
-    // Oldest first, a pull request once however many features it touched.
-    merges.reverse();
-    let mut seen = std::collections::BTreeSet::new();
-    let merged: Vec<(u64, String)> =
-        merges.into_iter().filter_map(|link| link.target.parse::<u64>().ok().map(|number| (number, link.at))).filter(|(number, _)| seen.insert(*number)).collect();
-    Ok(match last {
-        None => LibrarianState { last_run: None, read_through: None, merged_since: merged.into_iter().map(|(number, _)| number).collect(), steps: Vec::new(), running: None },
-        Some(run) => LibrarianState {
-            last_run: Some(Instant::carried(run.ran_at)),
-            read_through: Some(run.through_pr).filter(|number| *number > 0),
-            merged_since: merged.into_iter().filter(|(_, at)| at.as_str() > run.through_at.as_str()).map(|(number, _)| number).collect(),
-            steps: Vec::new(),
-            running: None,
-        },
-    })
-}
-
-/// What the steps of `project` read, from the store.
-fn counts_of(store: &Store, project: &str, docs: usize) -> Result<steps::Counts, WriteError> {
-    let gaps = librarian_gists::lacking(store, project)?.len().min(librarian_gists::MOST_DOCS);
-    Ok(steps::Counts { docs, features: upkeep::checked_count(store, project)?, gaps })
-}
+pub use fleet_feature_library::librarian::*;
 
 impl Fleet {
     /// `run_librarian`: the enabled parts for one project, now. **Whatever the setting says, a press runs.**
@@ -132,7 +39,7 @@ impl Fleet {
         };
         let at = self.now().as_str().to_string();
         let run = Instant::carried(at.clone());
-        let Some(held) = self.librarian_running().begin(project, &run) else {
+        let Some(held) = self.feature_library().running().begin(project, &run) else {
             return Err(Refusal::IllegalMove(ipc::WireError::raised(RUNNING, format!("the librarian is already running for project `{project}`"), self.run_id())));
         };
         let set = self.librarian_set();
@@ -140,7 +47,7 @@ impl Fleet {
             Some(root) => tokio::task::spawn_blocking(move || adapters::feature_commits::head(&root)).await.ok().flatten().unwrap_or_default(),
             None => String::new(),
         };
-        let night = self.night_of(&at).await;
+        let night = self.feature_library().night_of(&at).await;
         let (state, last, spent, docs, counts) = {
             let store = self.store().lock().await;
             let state = state_of(&store, project).map_err(|why| self.ledger_fault(why))?;
@@ -307,11 +214,6 @@ impl Fleet {
         Ok(steps::steps_of(&set.parts, BUILT, state, set.model_share, spent, counts))
     }
 
-    /// The night it is now, which a night's share of model calls is counted by.
-    pub async fn librarian_night(&self) -> String {
-        self.night_of(self.now().as_str()).await
-    }
-
     /// `stop_librarian`: the project's running run stops before its next step.
     pub(super) fn librarian_stop_pressed(&self, caller: Option<api::Caller>, stop: StopLibrarian) -> Result<LibrarianStopping, Refusal> {
         self.owner_or_operator_called(caller)?;
@@ -319,13 +221,7 @@ impl Fleet {
         if self.seed_roots(project).is_none() {
             return Err(self.hosted_refusal(super::seeding::PROJECT, &format!("no project is named `{project}`")));
         }
-        Ok(LibrarianStopping { project: project.to_string(), stopping: self.librarian_running().stop(project) })
-    }
-
-    /// The night `at` falls in, as this machine's local date: `2026-11-18`. A night is local midnight to midnight.
-    pub(super) async fn night_of(&self, at: &str) -> String {
-        let reading = crate::clock::local_reading(core_model::Timestamp::from_rfc3339(at.to_string()).epoch_millis().unwrap_or(0)).await;
-        format!("{:04}-{:02}-{:02}", reading.year, reading.month, reading.day)
+        Ok(LibrarianStopping { project: project.to_string(), stopping: self.feature_library().running().stop(project) })
     }
 
     /// Once a tick: the projects whose librarian the setting says is due, run. **Under `on_press` this returns first, and

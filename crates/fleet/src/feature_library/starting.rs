@@ -26,7 +26,7 @@ impl Fleet {
     pub(super) async fn library_start_read(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<LibraryStart, Refusal> {
         let project = {
             let store = self.store().lock().await;
-            self.projects_asked(&store, caller, project.as_deref())?.remove(0)
+            self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?.remove(0)
         };
         let repositories = self.start_repositories(&project)?;
         self.feature_library().library_start_read(project, repositories).await

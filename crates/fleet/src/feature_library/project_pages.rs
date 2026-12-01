@@ -16,7 +16,7 @@ impl Fleet {
     pub(super) async fn project_library(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<(Loaded, std::collections::BTreeMap<String, Vec<Merge>>), Refusal> {
         self.feature_writes_filed().await;
         let store = self.store().lock().await;
-        let projects = self.projects_asked(&store, caller, project.as_deref())?;
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
         self.feature_library().project_library(&store, &projects)
     }
 

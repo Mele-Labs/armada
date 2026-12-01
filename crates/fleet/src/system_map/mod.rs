@@ -62,7 +62,7 @@ impl Fleet {
 
     /// `map_system_with_librarian`.
     pub async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
-        if self.librarian_running().now(&project).is_some() {
+        if self.feature_library().running().now(&project).is_some() {
             return Err(Refusal::IllegalMove(WireError::raised(RUNNING, "the project's librarian is running; its map is added to when it ends", self.run_id())));
         }
         let maps = self.system_mapped(&project).await?;

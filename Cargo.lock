@@ -904,6 +904,7 @@ dependencies = [
 name = "fleet-feature-library"
 version = "0.0.0"
 dependencies = [
+ "adapter-traits",
  "api",
  "config",
  "core-model",
@@ -913,6 +914,7 @@ dependencies = [
  "serde",
  "store",
  "tokio",
+ "toml",
 ]
 
 [[package]]
