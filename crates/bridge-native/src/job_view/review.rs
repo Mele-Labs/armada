@@ -3186,15 +3186,17 @@ mod tests {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("mock-01 is in the fixture");
             job.plan.as_mut().expect("mock-01 holds a plan").changes = None;
         });
-        assert!(drawn(cx, Role::List, "Groups"), "an unrevised plan is the sheet's own reading");
+        assert!(drawn(cx, Role::List, "Plan"), "an unrevised plan is the sheet's reading of the card's own track");
         for note in [UNANCHORED, ON_A_TASK, ON_A_GROUP, PUT_AWAY] {
             assert!(drawn(cx, Role::Group, note), "the sheet's reading draws {note}");
         }
-        let group = drawn_at(cx, Role::ListItem, "Fleet reports how far behind");
+        // The track's rows are its groups' buttons: a group's note stands under its own row and above the next group's.
+        let group = drawn_at(cx, Role::Button, "Fleet reports how far behind");
+        let next = drawn_at(cx, Role::Button, "Write it down");
         let on_group = drawn_at(cx, Role::Group, ON_A_GROUP);
-        assert!(on_group.top() >= group.top() && on_group.bottom() <= group.bottom() + px(1.), "a group's note stands in its group: {on_group:?} {group:?}");
-        let groups = drawn_at(cx, Role::List, "Groups");
-        assert!(drawn_at(cx, Role::Group, UNANCHORED).bottom() <= groups.top() + px(1.), "a note on the whole plan stands above the groups");
+        assert!(on_group.top() >= group.bottom() - px(1.) && on_group.bottom() <= next.top() + px(1.), "a group's note stands under its group, before the next: {on_group:?} {group:?} {next:?}");
+        let track = drawn_at(cx, Role::List, "Plan");
+        assert!(drawn_at(cx, Role::Group, UNANCHORED).bottom() <= track.top() + px(1.), "a note on the whole plan stands above the track");
     }
 
     #[gpui::test]
