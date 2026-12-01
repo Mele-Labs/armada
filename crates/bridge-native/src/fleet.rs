@@ -133,6 +133,11 @@ pub struct Held {
     /// Every standing write clash, as Fleet last said. `None` until Fleet has answered, and again once the
     /// connection drops, as Electron clears its marks: a clash Fleet cannot vouch for is not drawn.
     pub clashes: Option<ipc::AllWriteClashes>,
+    /// What Fleet asks him itself, in no Job and oldest first, as `list_to_review` last said in `fleet`. `None` until Fleet has
+    /// answered, and again once the connection drops: a row Fleet cannot vouch for is not drawn.
+    pub fleet_asks: Option<Vec<ipc::FleetAsk>>,
+    /// The asks are to be read again: `fleet_asks.changed` came, the link came up or a gap may have lost one. Taken once.
+    fleet_asks_due: bool,
     /// What the runtime file said on the last attempt, with its path. `None` until it has been read.
     pub presence: Option<(crate::runtime_file::Presence, String)>,
     /// When the link last went unreachable, when Fleet last sent anything, and when a connection last dropped.
@@ -245,6 +250,8 @@ impl Held {
             downshift: None,
             agent_sign_in: None,
             clashes: None,
+            fleet_asks: None,
+            fleet_asks_due: false,
             presence: None,
             silent_since: None,
             read_at: None,
@@ -338,6 +345,13 @@ impl Held {
         self.graphs_asked.clear();
         // And a `job_map.changed`: each map is read again when a view next asks.
         self.job_maps_asked.clear();
+        // And a `fleet_asks.changed`: To review is read again.
+        self.fleet_asks_due = true;
+    }
+
+    /// Whether To review is to be read again, once since the last time this was asked.
+    pub fn take_fleet_asks_due(&mut self) -> bool {
+        std::mem::take(&mut self.fleet_asks_due)
     }
 
     /// A read of a Job's watches lands unless `watches.changed` has spoken for that Job since it was asked.
@@ -571,6 +585,9 @@ impl Held {
                         if !matches!(state, LinkState::Connected) {
                             self.clashes = None;
                             self.disk = None;
+                            self.fleet_asks = None;
+                        } else {
+                            self.fleet_asks_due = true;
                         }
                         if matches!(self.state, LinkState::Connected) {
                             self.dropped = Some(std::time::Instant::now());
@@ -732,6 +749,8 @@ impl Held {
                         Event::GraphsChanged(changed) => self.graphs_moved.push(changed),
                         // Only the id is kept: the map is read again, never patched.
                         Event::JobMapChanged(changed) => self.job_maps_moved.push(changed.session_id.as_str().to_string()),
+                        // The kind alone: To review is read again, as Fleet's asks are in no Job's record.
+                        Event::FleetAsksChanged => self.fleet_asks_due = true,
                         Event::TerminalOpened(shell) => self.shells.push(ShellNews::Opened(shell)),
                         Event::TerminalExited(shell) => self.shells.push(ShellNews::Exited(shell)),
                         Event::TerminalShown(shell) => self.shells.push(ShellNews::Shown(shell)),
@@ -925,6 +944,8 @@ pub struct FleetConnection {
     /// The workflow changes asked for, by id and the definition the card showed, so one is asked
     /// once per text and a send back that redrafts it is asked again.
     changes_asked: BTreeSet<(i64, u64)>,
+    /// Reads of To review started so far: an answer lands only if no newer read was started after it.
+    fleet_ask_reads: u64,
     /// Kept, or the drain is cancelled with it.
     _drain: Task<()>,
 }
@@ -1503,6 +1524,42 @@ impl FleetConnection {
         }
     }
 
+    /// Read To review (`GET /sessions/to_review`) off the main thread and hold what Fleet asks him itself. The newest read
+    /// started is the one that lands, and a read that failed leaves what is held and says so in the log.
+    fn read_fleet_asks(&mut self, cx: &mut Context<Self>) {
+        let Some(port) = self.held.port() else { return };
+        self.fleet_ask_reads += 1;
+        let read = self.fleet_ask_reads;
+        cx.spawn(async move |this, cx| {
+            let answer = cx
+                .background_executor()
+                .spawn(async move {
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                    let (status, bytes) = runtime.block_on(crate::transport::get(port, "/sessions/to_review"))?;
+                    if !(200..300).contains(&status) {
+                        return Err(ipc::decode::<ipc::WireError>("WireError", &bytes).map_or_else(|_| format!("Fleet answered {status}"), |error| error.message));
+                    }
+                    ipc::decode::<ipc::ToReview>("ToReview", &bytes).map_err(|why| why.to_string())
+                })
+                .await;
+            let _ = this.update(cx, |this, cx| {
+                if this.fleet_ask_reads != read {
+                    return;
+                }
+                match answer {
+                    Ok(list) => {
+                        if this.held.fleet_asks.as_deref() != Some(list.fleet.as_slice()) {
+                            this.held.fleet_asks = Some(list.fleet);
+                            cx.notify();
+                        }
+                    }
+                    Err(why) => Note::warn("what Fleet asks him could not be read").field("why", why).emit(),
+                }
+            });
+        })
+        .detach();
+    }
+
     /// Each `graphs.changed` folded, into its Job's book. A Job no view asked for has no book and is read whole when
     /// one does; a book whose rows went by unseen is read again.
     fn graphs_moved(&mut self, cx: &mut Context<Self>) {
@@ -1608,6 +1665,9 @@ impl FleetConnection {
                     }
                     this.graphs_moved(cx);
                     this.job_maps_moved(cx);
+                    if this.held.take_fleet_asks_due() {
+                        this.read_fleet_asks(cx);
+                    }
                     // A change that reached too far back, or a gap in the stream: read those again.
                     for id in this.held.stale_threads() {
                         if let Some(held) = this.held.threads.get_mut(&id) {
@@ -1686,6 +1746,7 @@ impl FleetConnection {
             needs_failed: BTreeMap::new(),
             following: None,
             changes_asked: BTreeSet::new(),
+            fleet_ask_reads: 0,
             _drain: drain,
         }
     }
@@ -1705,6 +1766,7 @@ impl FleetConnection {
             needs_failed: BTreeMap::new(),
             following: None,
             changes_asked: BTreeSet::new(),
+            fleet_ask_reads: 0,
             _drain: Task::ready(()),
         }
     }
@@ -1735,6 +1797,11 @@ impl FleetConnection {
         self.held.needs.insert(job.to_string(), HeldNeeds { view, read_for });
     }
 
+    /// What Fleet asks him, as a read of To review would hold it.
+    pub fn hold_fleet_asks(&mut self, asks: Vec<ipc::FleetAsk>) {
+        self.held.fleet_asks = Some(asks);
+    }
+
     /// Connected to a stand-in Fleet on `port`, as the link says it once the socket opens.
     pub fn connect_at(&mut self, port: u16, cx: &mut Context<Self>) {
         self.held.fold(vec![Signal::State(LinkState::Connecting { port, pid: 1 }), Signal::State(LinkState::Connected)]);
@@ -1747,6 +1814,9 @@ impl FleetConnection {
         self.held.fold(batch);
         self.graphs_moved(cx);
         self.job_maps_moved(cx);
+        if self.held.take_fleet_asks_due() {
+            self.read_fleet_asks(cx);
+        }
         cx.notify();
         self.tell_vitals(cx);
     }
@@ -1824,6 +1894,25 @@ mod tests {
         assert_eq!(lines[0].get("events"), Some(&FieldValue::Int(3)));
         assert_eq!(lines[0].get("kinds"), Some(&FieldValue::Str("repositories.changed x3".into())));
         assert_eq!(held.cursor, Some(Cursor::at(3)));
+    }
+
+    #[test]
+    fn to_review_is_read_again_once_for_a_change_a_gap_or_the_link_coming_up_and_is_dropped_with_the_link() {
+        let mut held = Held::new();
+        assert!(!held.take_fleet_asks_due());
+        held.fold(vec![event(1)]);
+        assert!(!held.take_fleet_asks_due(), "an event that is not about Fleet's asks asks nothing");
+        let changed = |at| Signal::Stream(StreamMessage::Event(ipc::Delivered { cursor: Cursor::at(at), event: Event::FleetAsksChanged }));
+        held.fold(vec![changed(2), changed(3)]);
+        assert!(held.take_fleet_asks_due(), "a change reads To review again");
+        assert!(!held.take_fleet_asks_due(), "once, however many came");
+        held.fold(vec![Signal::State(LinkState::Connecting { port: 1, pid: 1 }), Signal::State(LinkState::Connected)]);
+        held.fleet_asks = Some(Vec::new());
+        assert!(held.take_fleet_asks_due(), "a link that comes up reads it");
+        held.all_stale();
+        assert!(held.take_fleet_asks_due(), "a gap may have lost a change");
+        held.fold(vec![Signal::State(LinkState::NotRunning("gone".into()))]);
+        assert_eq!(held.fleet_asks, None, "a row Fleet cannot vouch for is not drawn");
     }
 
     #[test]

@@ -45,6 +45,7 @@ mod api_client;
 mod features;
 mod first_run;
 mod fleet;
+mod fleet_asks;
 mod frames;
 mod grid;
 mod graph;

@@ -291,3 +291,189 @@ fn the_plan_block_lays_its_areas_out_by_its_own_width_not_the_windows(cx: &mut T
     assert!(b.origin.y > a.origin.y, "a narrow box stacks them");
     assert!(a.right() <= px(260.) + px(0.5) && b.right() <= px(260.) + px(0.5), "none wider than its box");
 }
+
+// -- what Fleet asks him itself ---------------------------------------------------------------------------
+
+/// What a stand-in Fleet was asked: method, path and body.
+type Asked = std::sync::Arc<std::sync::Mutex<Vec<(String, String, String)>>>;
+
+/// A stand-in Fleet on a port of its own that answers each call with `answer(method, path)` as a status and a body.
+fn stand_in(answer: impl Fn(&str, &str) -> (u16, String) + Send + 'static) -> (u16, Asked) {
+    use std::io::{BufRead, BufReader, Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    let port = listener.local_addr().expect("its address").port();
+    let asked: Asked = Asked::default();
+    let seen = asked.clone();
+    std::thread::spawn(move || {
+        for stream in listener.incoming().flatten() {
+            let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
+            let mut first = String::new();
+            if reader.read_line(&mut first).is_err() {
+                continue;
+            }
+            let mut length = 0usize;
+            let mut line = String::new();
+            while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                    length = value.trim().parse().unwrap_or(0);
+                }
+                line.clear();
+            }
+            let mut body = vec![0u8; length];
+            let _ = reader.read_exact(&mut body);
+            let (method, path) = (first.split_whitespace().next().unwrap_or_default().to_string(), first.split_whitespace().nth(1).unwrap_or_default().to_string());
+            let (status, said) = answer(&method, &path);
+            seen.lock().expect("seen").push((method, path, String::from_utf8_lossy(&body).to_string()));
+            let mut stream = stream;
+            let _ = write!(stream, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{said}", said.len());
+        }
+    });
+    (port, asked)
+}
+
+/// Park until `done` holds, with a stand-in answering on its own thread.
+fn settle(cx: &mut VisualTestContext, done: impl Fn(&mut VisualTestContext) -> bool) {
+    for _ in 0..100 {
+        redraw(cx);
+        if done(cx) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+}
+
+/// The Needs block over a Fleet connected to the stand-in on `port`, holding the mock's asks as a read of To review would.
+fn asks_over(port: u16, cx: &mut TestAppContext) -> (Entity<NeedsCards>, Entity<JobsList>, Entity<crate::fleet::FleetConnection>, &mut VisualTestContext) {
+    ready(cx);
+    let records = crate::mock::jobs("fleet-asks").expect("the fixture decodes");
+    let fleet = gpui::AppContext::new(cx, |cx| crate::fleet::FleetConnection::idle(cx));
+    fleet.update(cx, |fleet, cx| {
+        fleet.connect_at(port, cx);
+        records.iter().for_each(|record| fleet.hold_job(record.clone()));
+        fleet.hold_fleet_asks(crate::mock::fleet_asks());
+        cx.notify();
+    });
+    let mut held = None;
+    let over = fleet.clone();
+    let (_, cx) = cx.add_window_view(|_, cx| {
+        let list = cx.new(|cx| JobsList::mock_over(&records, over, cx));
+        let block = cx.new(|cx| NeedsCards::new(list.clone(), NeedsScope::All, cx));
+        held = Some((block.clone(), list));
+        Boxed { block: block.into(), wide: 900., tall: 700. }
+    });
+    redraw(cx);
+    let (block, list) = held.expect("the block was made");
+    (block, list, fleet, cx)
+}
+
+#[test]
+fn fleets_asks_stand_oldest_first_and_the_scope_keeps_a_projects_own() {
+    crate::mock::jobs("fleet-asks").expect("the fixture decodes");
+    let all = crate::mock::fleet_asks();
+    let ids = |asks: &[ipc::FleetAsk]| asks.iter().map(|ask| ask.row.id.clone()).collect::<Vec<_>>();
+    let mut backwards = all.clone();
+    backwards.reverse();
+    assert_eq!(ids(&super::needs::asked(&backwards, NeedsScope::All, Some("armada"))), ["red:armada:3a8deeec92", "disk:armada", "review:sample-web:42"], "oldest first, whatever order they came in");
+    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, Some("armada"))), ["red:armada:3a8deeec92", "disk:armada"], "a project selected keeps its own");
+    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, Some("storefront"))), ["review:sample-web:42"]);
+    assert_eq!(ids(&super::needs::asked(&all, NeedsScope::Selected, None)).len(), 3, "none selected keeps every one");
+    assert!(super::needs::asked(&all, NeedsScope::Selected, Some("ledger")).is_empty());
+}
+
+#[gpui::test]
+fn each_kind_of_ask_is_a_row_in_no_jobs_group_with_its_options_for_buttons(cx: &mut TestAppContext) {
+    let records = {
+        ready(cx);
+        crate::mock::jobs("fleet-asks").expect("the fixture decodes")
+    };
+    let (block, _list, cx) = needs_in(900., 700., NeedsScope::All, records, cx);
+    assert_eq!(block.read_with(cx, |block, _| block.asks().len()), 3);
+    let rows: Vec<Bounds<Pixels>> = ["Main is red", "The disk is short", "New pull request #42"].iter().map(|name| find(cx, Role::Group, name).unwrap_or_else(|| panic!("{name} is a row"))).collect();
+    assert!(rows[0].origin.y < rows[1].origin.y && rows[1].origin.y < rows[2].origin.y, "oldest first, one under the other");
+    for (name, at) in [("Start a fix", 0), ("Drop them", 1), ("Leave them", 1), ("Run review", 2), ("Not now", 2)] {
+        let button = find(cx, Role::Button, name).unwrap_or_else(|| panic!("{name} is a button"));
+        assert!(button.origin.y >= rows[at].origin.y && button.bottom() <= rows[at].bottom() + px(0.5), "{name} stands in its own row");
+    }
+    let card = find(cx, Role::Button, "Fix the merge line freshness chip, Which colour does the stale chip take?").expect("a Job's card");
+    assert!(card.origin.y > rows[2].origin.y, "the asks stand above the Jobs' cards, in no Job's group");
+    assert!(find(cx, Role::Status, "Nothing needs you").is_none());
+}
+
+#[gpui::test]
+fn a_row_stands_alone_where_no_job_needs_him_and_the_scope_leaves_out_other_projects(cx: &mut TestAppContext) {
+    ready(cx);
+    let calm: Vec<SessionRecord> = crate::mock::jobs("fleet-asks").expect("the fixture decodes").into_iter().filter(|job| job.mark.is_none_or(|mark| mark.lamp != ipc::JobLamp::Needs)).collect();
+    let (block, _list, cx) = needs_in(900., 700., NeedsScope::Selected, calm, cx);
+    assert!(find(cx, Role::Status, "Nothing needs you").is_none(), "an ask is something that needs him");
+    assert!(find(cx, Role::Group, "Main is red").is_some());
+    block.update(cx, |block, cx| block.select_project(Some("storefront".into()), cx));
+    redraw(cx);
+    assert!(find(cx, Role::Group, "Main is red").is_none() && find(cx, Role::Group, "New pull request #42").is_some());
+}
+
+#[gpui::test]
+fn a_press_sends_the_rows_id_and_the_options_index_and_the_row_waits_for_fleet_to_put_it_away(cx: &mut TestAppContext) {
+    let (port, asked) = stand_in(|method, _| if method == "POST" { (200, "{}".into()) } else { (404, "{}".into()) });
+    let (_block, _list, _fleet, cx) = asks_over(port, cx);
+    press(cx, Role::Button, "Leave them");
+    settle(cx, |_| !asked.lock().expect("asked").is_empty());
+    assert_eq!(*asked.lock().expect("asked"), [("POST".to_string(), "/sessions/fleet_asks/answer".to_string(), r#"{"id":"disk:armada","choice":1}"#.to_string())]);
+    redraw(cx);
+    assert!(find(cx, Role::Alert, "Fleet is not connected").is_none());
+    press(cx, Role::Button, "Run review");
+    settle(cx, |_| asked.lock().expect("asked").len() == 2);
+    assert_eq!(asked.lock().expect("asked")[1].2, r#"{"id":"review:sample-web:42","choice":0}"#);
+}
+
+#[gpui::test]
+fn a_pick_that_started_a_job_leaves_open_and_open_opens_that_job_as_any_job_opens(cx: &mut TestAppContext) {
+    let (port, asked) = stand_in(|method, _| if method == "POST" { (200, r#"{"started":"mock-10"}"#.into()) } else { (404, "{}".into()) });
+    let (_block, list, fleet, cx) = asks_over(port, cx);
+    press(cx, Role::Button, "Start a fix");
+    settle(cx, |cx| find(cx, Role::Button, "Open").is_some());
+    assert_eq!(asked.lock().expect("asked")[0].2, r#"{"id":"red:armada:3a8deeec92","choice":0}"#);
+    assert!(find(cx, Role::Button, "Start a fix").is_none(), "the options give way to Open");
+    // Fleet puts the row away and says so: the row stays for its Open.
+    fleet.update(cx, |fleet, cx| {
+        fleet.hold_fleet_asks(crate::mock::fleet_asks().into_iter().skip(1).collect());
+        cx.notify();
+    });
+    redraw(cx);
+    assert!(find(cx, Role::Group, "Main is red").is_some() && find(cx, Role::Button, "Open").is_some());
+    press(cx, Role::Button, "Open");
+    assert_eq!(list.read_with(cx, |list, _| list.opened_id().map(|id| id.to_string())), Some("mock-10".to_string()));
+    assert!(find(cx, Role::Group, "Main is red").is_none(), "pressed, the row is gone");
+}
+
+#[gpui::test]
+fn a_refusal_stands_under_the_row_in_fleets_words_and_the_row_can_be_answered_again(cx: &mut TestAppContext) {
+    let refused = r#"{"code":"fleet.fleet_ask_not_done","message":"Main is no longer red there.","run_id":"r","fields":{},"chain":[]}"#.to_string();
+    let (port, asked) = stand_in(move |method, _| if method == "POST" { (409, refused.clone()) } else { (404, "{}".into()) });
+    let (_block, _list, _fleet, cx) = asks_over(port, cx);
+    press(cx, Role::Button, "Start a fix");
+    settle(cx, |cx| find(cx, Role::Alert, "Main is no longer red there.").is_some());
+    let said = find(cx, Role::Alert, "Main is no longer red there.").expect("the refusal is drawn");
+    let row = find(cx, Role::Group, "Main is red").expect("the row");
+    assert!(said.origin.y >= row.origin.y && said.bottom() <= row.bottom() + px(0.5), "inside the row it answers");
+    assert!(find(cx, Role::Button, "Start a fix").is_some(), "the row stands with its options");
+    press(cx, Role::Button, "Start a fix");
+    settle(cx, |_| asked.lock().expect("asked").len() == 2);
+    assert_eq!(asked.lock().expect("asked").len(), 2, "a refused row is answered again");
+}
+
+#[gpui::test]
+fn a_fleet_that_says_its_asks_changed_is_read_again_and_the_block_draws_what_it_answers(cx: &mut TestAppContext) {
+    let only = {
+        let mut one: ipc::ToReview = ipc::decode("ToReview", include_bytes!("../../fixtures/fleet-asks.json")).expect("the fixture decodes");
+        one.fleet.truncate(1);
+        serde_json::to_string(&one).expect("encodes")
+    };
+    let (port, asked) = stand_in(move |method, path| if method == "GET" && path.starts_with("/sessions/to_review") { (200, only.clone()) } else { (404, "{}".into()) });
+    let (block, _list, fleet, cx) = asks_over(port, cx);
+    assert_eq!(block.read_with(cx, |block, _| block.asks().len()), 3);
+    fleet.update(cx, |fleet, cx| fleet.fold_events(vec![ipc::Event::FleetAsksChanged], cx));
+    settle(cx, |cx| block.read_with(cx, |block, _| block.asks().len()) == 1);
+    assert!(asked.lock().expect("asked").iter().any(|(method, path, _)| method == "GET" && path == "/sessions/to_review"));
+    assert_eq!(block.read_with(cx, |block, _| block.asks().len()), 1, "the row Fleet no longer holds is gone");
+    assert!(find(cx, Role::Group, "Main is red").is_some() && find(cx, Role::Group, "The disk is short").is_none());
+}
