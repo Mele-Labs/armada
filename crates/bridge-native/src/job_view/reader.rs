@@ -745,7 +745,7 @@ impl JobView {
         let page = self.pages.get(id)?;
         match kind {
             RowKind::Document => {
-                let card = super::review::document_card(&held.items, key)?;
+                let Some(card) = super::review::document_card(&held.items, key) else { return self.subject_of_artifact(id, key) };
                 let id_key = card.id.clone();
                 let settled = settled_of(card.settled.as_ref(), page.cards.answers.get(&id_key));
                 let kept = self.artifact_of(id, &card.page);
@@ -823,6 +823,36 @@ impl JobView {
             }
             _ => None,
         }
+    }
+
+    /// What Fleet's artifact says of page `key`, where its card is older than the part of the thread Bridge holds: a page
+    /// approved once and asking again keeps its talk (his note of 1 Dec: N did nothing on it in the sheet).
+    fn subject_of_artifact(&self, id: &SharedString, key: &str) -> Option<Subject> {
+        let page = self.pages.get(id)?;
+        let kept = self.artifact_of(id, key).filter(|one| one.form == ArtifactForm::Page && one.parts.len() <= 1)?;
+        let item = format!("document:{key}");
+        let archived = kept.archived.is_some();
+        let stand = if page.cards.answers.get(&item) == Some(&Answer::Withdrawn) { Stand::Dismissed } else { Stand::of(kept.state) };
+        Some(Subject {
+            form: ArtifactForm::Page,
+            title: kept.title.clone(),
+            artifact: key.to_string(),
+            card_key: item.clone(),
+            item,
+            stand,
+            words: kept.words.clone(),
+            for_line: kept.for_line.clone(),
+            asking: stand == Stand::Asking && !archived,
+            closed: !matches!(stand, Stand::Asking | Stand::Reading) || archived,
+            archived,
+            newest: kept.revisions.last().map_or(1, |last| last.number),
+            revisions: kept.revisions.clone(),
+            seen: kept.seen,
+            text: None,
+            before: None,
+            page: Some(key.to_string()),
+            row: None,
+        })
     }
 
     /// Each draft and page tab holds its reader once, read from the thread as it comes, and a tab that closed lets its

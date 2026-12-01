@@ -844,28 +844,50 @@ mod tests {
 
     /// The page as a real Fleet lists it: an artifact of one page part, which asks him to approve it, named by the page's path.
     fn as_fleet_lists_it(view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext) {
-        view.update(cx, |view, cx| {
-            view.mock_parts_tuned(
-                "quiet",
-                |artifact| {
-                    let revision = artifact.revisions.last().map_or(1, |last| last.number);
-                    let added = artifact.revisions.first().map(|first| first.at.clone()).expect("the page's first revision");
-                    artifact.parts = vec![ipc::ArtifactPart {
-                        id: "quiet".into(),
-                        content: ipc::PartContent::Page { path: "quiet".into() },
-                        asks: true,
-                        state: ipc::PartState::Open,
-                        revision,
-                        drawn: revision.to_string(),
-                        added,
-                        answer: None,
-                        question: Some("Approve \u{201c}Quiet hours for notices\u{201d}?".into()),
-                    }];
-                },
-                cx,
-            )
-        });
+        view.update(cx, |view, cx| view.mock_parts_tuned("quiet", one_page_part, cx));
         redraw(cx);
+    }
+
+    fn one_page_part(artifact: &mut ipc::JobArtifact) {
+        let revision = artifact.revisions.last().map_or(1, |last| last.number);
+        let added = artifact.revisions.first().map(|first| first.at.clone()).expect("the page's first revision");
+        artifact.parts = vec![ipc::ArtifactPart {
+            id: "quiet".into(),
+            content: ipc::PartContent::Page { path: "quiet".into() },
+            asks: true,
+            state: ipc::PartState::Open,
+            revision,
+            drawn: revision.to_string(),
+            added,
+            answer: None,
+            question: Some("Approve \u{201c}Quiet hours for notices\u{201d}?".into()),
+        }];
+    }
+
+    /// His note of 1 Dec: N did nothing on a page approved once and asking again. Its card was older than the newest part of the
+    /// thread Bridge holds, so the sheet found no card, gave the page no talk, and left N to nothing.
+    #[gpui::test]
+    fn n_in_the_sheet_works_on_a_page_whose_card_is_older_than_the_thread_held(cx: &mut gpui::TestAppContext) {
+        let is_card = |item: &ipc::ThreadItem| matches!(item, ipc::ThreadItem::Document(card) if card.page == "quiet");
+        let mut card = None;
+        let (view, cx) = rooted_job_with(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {}, |threads| {
+            let thread = threads.get_mut("plan-job").expect("the fixture has plan-job's thread");
+            card = thread.items.iter().find(|item| is_card(item)).cloned();
+            thread.items.retain(|item| !is_card(item));
+        });
+        // Fleet still lists the page, as an artifact of its one page part.
+        let mut kept = super::super::artifacts_tab::mock_artifacts(&[card.expect("the fixture holds the page's card")]).pop().expect("the page as Fleet keeps it");
+        one_page_part(&mut kept);
+        view.update(cx, |view, cx| view.mock_parts_kept(&"plan-job".into(), kept, cx));
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| view.open_document("quiet", window, cx));
+        redraw(cx);
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the page asks, so it opens in the sheet");
+        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), reader_name())), "the sheet's page has its talk");
+        assert!(view.update_in(cx, |view, window, _| view.review_focus.list.is_focused(window)), "the sheet's list holds the keys");
+        assert!(view.update_in(cx, |view, window, cx| view.margin_sheet_key(&pressed("n"), window, cx)), "N is the margin's in the sheet");
+        assert!(drawn(cx, Role::Button, "Resolved threads"), "and the page's head reaches its resolved threads");
     }
 
     #[gpui::test]

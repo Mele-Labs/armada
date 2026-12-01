@@ -229,8 +229,8 @@ impl JobView {
     }
 
     /// The page the sheet shows of Job `job` with its margin: the page its chosen item asks him to approve, where the Job's thread
-    /// holds the page's card. Fleet lists every page as an artifact of its one page part, and that artifact stands for the page's
-    /// own item in the sheet, so a page alone that still asks is one too.
+    /// holds the page's card or Fleet keeps it as a page. Fleet lists every page as an artifact of its one page part, and that
+    /// artifact stands for the page's own item in the sheet, so a page alone that still asks is one too.
     pub(super) fn sheet_margin_page(&self, job: &str, cx: &gpui::App) -> Option<String> {
         let item = self.review_chosen().filter(|item| self.review_open() && item.job == job)?;
         let page = match item.kind {
@@ -238,8 +238,11 @@ impl JobView {
             Kind::Artifact if self.page_alone(&item) && self.artifact_verdict(&item) == Some(None) => self.panel_pages_of(&item, cx).into_iter().next()?.0,
             _ => return None,
         };
-        self.thread(job, cx).and_then(|held| super::review::document_card(&held.items, &page))?;
-        Some(page)
+        // The card of a page asking again can be older than the newest part of the thread Bridge holds (1 Dec: N did nothing on
+        // it), so Fleet's artifact of the page stands for it.
+        let held = self.thread(job, cx).is_some_and(|held| super::review::document_card(&held.items, &page).is_some());
+        let kept = self.artifact_of(job, &page).is_some_and(|one| one.form == ipc::ArtifactForm::Page);
+        (held || kept).then_some(page)
     }
 
     /// The sheet's page's reader, as the Job and the reader's name, where the sheet shows a page with its margin.
