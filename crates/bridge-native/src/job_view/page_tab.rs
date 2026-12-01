@@ -25,6 +25,8 @@ pub enum PageTabEvent {
     Posted(PageToHost),
     /// The page's headings were read, for the reader's contents.
     Read,
+    /// He pressed the mark of a thread on a passage, or its badge: its panel opens.
+    Mark(String),
 }
 
 enum Held {
@@ -59,6 +61,8 @@ pub struct PageTab {
     marks: Option<String>,
     /// What is to run in the page once it is up: a thread or a passage to bring into view.
     then: Vec<String>,
+    /// What the reader asked before the page was up, answered once it is.
+    asks: Vec<(String, async_channel::Sender<Option<String>>)>,
     /// The next fetch is a newer revision of what he reads: it loads out of sight and takes the place of the one he reads,
     /// at the words he was reading, so nothing reloads under him.
     keep_place: bool,
@@ -97,6 +101,7 @@ impl PageTab {
             _told: Vec::new(),
             marks: None,
             then: Vec::new(),
+            asks: Vec::new(),
             keep_place: false,
             coming: None,
             _swapping: None,
@@ -164,6 +169,51 @@ impl PageTab {
                 }
             });
         }));
+    }
+
+    /// A script of the reader's asked of the page after what is already on its way in, the page pictured again with what it
+    /// changed. The channel answers `None` where the page is not up.
+    pub fn ask_then_picture(&mut self, script: String, cx: &mut Context<Self>) -> async_channel::Receiver<Option<String>> {
+        let (tx, rx) = async_channel::bounded(1);
+        let Some(page) = self.up(cx) else {
+            match self.held {
+                Held::Refused(_) => drop(tx.try_send(None)),
+                _ => self.asks.push((script, tx)),
+            }
+            return rx;
+        };
+        self.ask_into(page, script, tx, cx);
+        rx
+    }
+
+    /// The asks made before the page was up, now that it is.
+    fn answer_asks(&mut self, cx: &mut Context<Self>) {
+        let Some(page) = self.up(cx) else { return };
+        for (script, tx) in std::mem::take(&mut self.asks) {
+            self.ask_into(page.clone(), script, tx, cx);
+        }
+    }
+
+    fn ask_into(&mut self, page: Entity<WebPage>, script: String, tx: async_channel::Sender<Option<String>>, cx: &mut Context<Self>) {
+        self._told.retain(|task| !task.is_ready());
+        self._told.push(cx.spawn(async move |_, cx| {
+            let asked = page.read_with(cx, |page, _| page.ask(&script));
+            let answer = asked.recv().await.ok().flatten();
+            page.update(cx, |page, cx| {
+                if page.mode() != Mode::Live {
+                    page.take_picture(cx);
+                }
+            });
+            let _ = tx.try_send(answer);
+        }));
+    }
+
+    /// The size the page was last drawn at, where a pane draws it: the panel over it keeps inside it.
+    pub fn frame(&self, cx: &gpui::App) -> Option<gpui::Size<gpui::Pixels>> {
+        match &self.held {
+            Held::Ready(page) => page.read(cx).place().map(|(bounds, _)| bounds.size),
+            _ => None,
+        }
     }
 
     /// The revision the page draws.
@@ -263,7 +313,10 @@ impl PageTab {
             }
             // The page he reads stays where a newer one is refused.
             Err(_) if keep && matches!(self.held, Held::Ready(_)) => return,
-            Err(why) => self.held = Held::Refused(why.into()),
+            Err(why) => {
+                self.asks.clear();
+                self.held = Held::Refused(why.into());
+            }
         }
         cx.notify();
     }
@@ -285,12 +338,16 @@ impl PageTab {
             WebPageEvent::Posted(text) => {
                 if let Some(posted) = kit::read(text) {
                     cx.emit(PageTabEvent::Posted(posted));
+                } else if let Some(thread) = reader::pressed_of(text) {
+                    cx.emit(PageTabEvent::Mark(thread));
                 }
             }
             // A page drawn as a picture (under a layer, or with no window of its own) is pictured once it has loaded.
             WebPageEvent::Loaded | WebPageEvent::Shown => {
                 let ready = *page.read(cx).status() == Status::Ready;
                 if matches!(event, WebPageEvent::Loaded) && ready {
+                    // A press on a mark is heard from the kit's world, the one its handler is in.
+                    drop(page.read(cx).tell(reader::PRESSES));
                     if this.coming.as_ref().is_some_and(|coming| coming.page == page) {
                         this.swap_in(cx);
                         return;
@@ -298,6 +355,7 @@ impl PageTab {
                     let mut scripts: Vec<String> = this.marks.iter().cloned().collect();
                     scripts.append(&mut this.then);
                     this.tell_all(page.clone(), scripts, cx);
+                    this.answer_asks(cx);
                     this.read_heads(cx);
                 }
                 let pictured = ready && page.read(cx).mode() == Mode::Picture;
@@ -333,6 +391,7 @@ impl PageTab {
                 this.take_up(coming.page, coming.html, coming.hearing, cx);
                 let then = std::mem::take(&mut this.then);
                 this.tell_all(page, then, cx);
+                this.answer_asks(cx);
                 this.read_heads(cx);
                 cx.notify();
             })
@@ -580,6 +639,7 @@ impl JobView {
                 match event {
                     PageTabEvent::Posted(posted) => this.carry(tab.clone(), posted.clone(), window, cx),
                     PageTabEvent::Read => cx.notify(),
+                    PageTabEvent::Mark(thread) => this.margin_pressed(tab, thread, window, cx),
                 }
             });
             let mut opened = cx.try_global::<Opened>().map(|kept| kept.0.clone()).unwrap_or_default();
@@ -611,6 +671,7 @@ impl JobView {
             let carrying = cx.subscribe_in(&tab, window, |this, tab, event: &PageTabEvent, window, cx| match event {
                 PageTabEvent::Posted(posted) => this.carry(tab.clone(), posted.clone(), window, cx),
                 PageTabEvent::Read => {}
+                PageTabEvent::Mark(thread) => this.margin_pressed(tab, thread, window, cx),
             });
             let mut opened = cx.try_global::<Opened>().map(|kept| kept.0.clone()).unwrap_or_default();
             opened.retain(|one| one.upgrade().is_some());
@@ -624,7 +685,7 @@ impl JobView {
                 self.panel_seen(&job, &page, revision, window, cx);
             }
             if margin.as_deref() == Some(page.as_str()) {
-                // The margin beside a page that asks marks its passages in the page, and brings the thread he is on into view.
+                // A page that asks marks its passages, and the panel open on one finds where it stands.
                 self.margin_page_came(&job, &super::reader::reader_id(super::row_tabs::RowKind::Document, &page), cx);
             }
         }

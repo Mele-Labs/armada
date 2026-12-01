@@ -163,6 +163,11 @@ impl JobView {
                 }))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     let mods = &event.keystroke.modifiers;
+                    // Esc closes the panel open over a page first.
+                    if event.keystroke.key == "escape" && !mods.modified() && this.margin_close(&job, &key_name, window, cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
                     // Words typed into a note or a block are theirs: the reader hears a bare key anywhere else in it.
                     if mods.modified() || this.reader_of(&job, &key_name).is_none_or(|held| held.typing(window, cx)) {
                         return;
@@ -275,7 +280,7 @@ impl JobView {
                 said,
             )
         });
-        let (under_acts, foot_acts) = if pinned { ((None, None, None), (switch, away, Some(notes))) } else { ((switch, away, Some(notes)), (None, None, None)) };
+        let (under_acts, foot_acts) = if pinned { ((None, None, None), (switch, away, notes)) } else { ((switch, away, notes), (None, None, None)) };
         let under = div()
             .flex()
             .items_center()
@@ -353,25 +358,24 @@ impl JobView {
             .into_any_element()
     }
 
-    /// The notes' margin on or off, as the registry gives a document's head: the glyph shows what a press does.
-    fn reader_notes_button(&self, id: &SharedString, name: &str, on: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// The notes' margin on or off, as the registry gives a draft's head: the glyph shows what a press does. A page has no
+    /// margin, its talk being over it: its head has the way to its resolved threads in this place.
+    fn reader_notes_button(&self, id: &SharedString, name: &str, on: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        if self.reader_of(id, name).is_some_and(|held| held.kind == super::row_tabs::RowKind::Document) {
+            return Some(self.margin_resolved_button(id, name, look, cx));
+        }
         let (job, name_c) = (id.clone(), name.to_string());
-        // A page's margin holds the talk about it; a draft's holds his notes.
-        let page = self.reader_of(id, name).is_some_and(|held| held.kind == super::row_tabs::RowKind::Document);
-        let said = match (page, on) {
-            (true, true) => "Hide the margin",
-            (true, false) => "Show the margin",
-            (false, true) => "Hide the notes margin",
-            (false, false) => "Show the notes margin",
-        };
-        labelled(
-            super::head::icon_button(look, "reader-notes", if on { "panel-right-close" } else { "panel-right-open" }, format!("{said}, N").into(), on, false)
-                .id(SharedString::from(format!("reader-notes:{name}")))
-                .on_click(cx.listener(move |this, _, _, cx| this.reader_toggle_notes(&job, &name_c, cx))),
-            Role::Switch,
-            if page { "Margin" } else { "Notes" },
+        let said = if on { "Hide the notes margin" } else { "Show the notes margin" };
+        Some(
+            labelled(
+                super::head::icon_button(look, "reader-notes", if on { "panel-right-close" } else { "panel-right-open" }, format!("{said}, N").into(), on, false)
+                    .id(SharedString::from(format!("reader-notes:{name}")))
+                    .on_click(cx.listener(move |this, _, _, cx| this.reader_toggle_notes(&job, &name_c, cx))),
+                Role::Switch,
+                "Notes",
+            )
+            .into_any_element(),
         )
-        .into_any_element()
     }
 
     /// While he edits: what he is editing, Discard and Save.

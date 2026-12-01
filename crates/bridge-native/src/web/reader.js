@@ -3,7 +3,8 @@
 // the page's scripts see no global of this. It reads text and moves the page's scroll. What it changes: a leading h1 that
 // says the title the head already says, which it hides, and the margin's marks, each a span of its own: a passage a thread
 // is on (`data-armada-mark`), the words a suggested edit strikes (`data-armada-struck`) and the words it adds
-// (`data-armada-added`). Taking the marks out leaves the page's own text as it was. A block is named by its place among the
+// (`data-armada-added`), and the badge after a passage (`data-armada-badge`). Taking the marks out leaves the page's own text
+// as it was. A block is named by its place among the
 // page's block elements, `b0`, `b1`, in document order.
 (function () {
   if (typeof globalThis.ArmadaReader === "object") return;
@@ -24,7 +25,7 @@
   };
   const MARKS = "[data-armada-mark],[data-armada-struck]";
   const unmark = () => {
-    document.querySelectorAll("[data-armada-added]").forEach((el) => el.remove());
+    document.querySelectorAll("[data-armada-added],[data-armada-badge]").forEach((el) => el.remove());
     document.querySelectorAll(MARKS).forEach((el) => {
       const parent = el.parentNode;
       while (el.firstChild) parent.insertBefore(el.firstChild, el);
@@ -34,7 +35,7 @@
   };
   // The words under `root` as `flat` reads them, and the text node and offset of each character.
   const textIn = (root) => {
-    const skip = (node) => node.parentElement && node.parentElement.closest("script,style,template,[data-armada-added]");
+    const skip = (node) => node.parentElement && node.parentElement.closest("script,style,template,[data-armada-added],[data-armada-badge]");
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (skip(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let words = "";
     const at = [];
@@ -90,6 +91,43 @@
     });
     return made;
   };
+  // The pill after a passage: the message glyph and how many messages the thread holds, or "held" where one waits to go.
+  const badge = (thread, count, held, glyph) => {
+    const pill = document.createElement("span");
+    pill.setAttribute("data-armada-badge", thread);
+    pill.setAttribute("role", "button");
+    const said = held ? "Held until you send held comments" : count === 1 ? "1 message" : count + " messages";
+    pill.setAttribute("title", said);
+    pill.setAttribute("aria-label", said);
+    [
+      ["display", "inline-flex"],
+      ["align-items", "center"],
+      ["gap", "var(--space-1)"],
+      ["height", "var(--h-badge)"],
+      ["padding-inline", "var(--space-1)"],
+      ["margin-inline-start", "var(--space-1)"],
+      ["vertical-align", "middle"],
+      ["border-radius", "calc(var(--h-badge) / 2)"],
+      ["font-size", "var(--text-2xs)"],
+      ["line-height", "1"],
+      ["background", "color-mix(in srgb, var(--you) 16%, transparent)"],
+      ["border", "var(--border-width) solid var(--you-edge)"],
+      ["cursor", "pointer"],
+      ["user-select", "none"],
+      ["-webkit-user-select", "none"],
+    ].forEach(([key, value]) => pill.style.setProperty(key, value));
+    if (!held && glyph) {
+      const drawn = new DOMParser().parseFromString(glyph, "image/svg+xml").documentElement;
+      if (drawn && drawn.tagName.toLowerCase() === "svg") {
+        drawn.setAttribute("width", "1em");
+        drawn.setAttribute("height", "1em");
+        drawn.setAttribute("aria-hidden", "true");
+        pill.appendChild(document.importNode(drawn, true));
+      }
+    }
+    pill.appendChild(document.createTextNode(held ? "held" : String(count)));
+    return pill;
+  };
   const reader = {
     // The headings in the order the page holds them, each with the block it is.
     words(title) {
@@ -137,9 +175,10 @@
       }
       return reader.go(block);
     },
-    // The margin's marks, drawn again from `list`: each thread's passage in his colour, the one he is on stronger, and a
-    // suggested edit as its struck words with the added words after them. A passage the page no longer holds draws nothing.
-    mark(list) {
+    // The marks, drawn again from `list`: each thread's passage in his colour, the one he is on stronger, a held one outlined
+    // dashed in place of its tint, and a suggested edit as its struck words with the added words after them; the thread's
+    // badge after the last of them. A passage the page no longer holds draws nothing.
+    mark(list, glyph) {
       unmark();
       const tint = (share) => `color-mix(in srgb, var(--you) ${share}%, transparent)`;
       (Array.isArray(list) ? list : []).forEach((one) => {
@@ -155,22 +194,40 @@
           added.textContent = String(one.added || "");
           [["color", "var(--diff-add-fg)"], ["background", "var(--diff-add-bg)"], ["border-radius", "var(--radius-sm)"], ["margin-inline-start", "var(--space-1)"]].forEach(([key, value]) => added.style.setProperty(key, value));
           last.after(added);
+          added.after(badge(thread, Number(one.count) || 0, !!one.held, glyph));
           return;
         }
         const found = find(one.quote, one.block);
         if (!found) return;
-        wrap(found, "data-armada-mark", thread, { background: tint(one.on ? 34 : 16), "border-block-end": "var(--border-width) solid var(--you-edge)", "border-radius": "var(--radius-sm)" });
+        const style = one.held
+          ? { outline: "var(--border-width) dashed var(--you-edge)", "outline-offset": "0", "border-radius": "var(--radius-sm)" }
+          : { background: tint(one.on ? 34 : 16), "border-radius": "var(--radius-sm)" };
+        const spans = wrap(found, "data-armada-mark", thread, style);
+        const last = spans[spans.length - 1];
+        if (last && thread !== "new") last.after(badge(thread, Number(one.count) || 0, !!one.held, glyph));
       });
       return JSON.stringify(true);
     },
-    // A thread's mark scrolled to the middle of the view; its words found where it draws no mark.
-    reach(thread, quote, block) {
-      const el = Array.from(document.querySelectorAll("[data-armada-mark],[data-armada-struck]")).find((one) => one.getAttribute("data-armada-mark") === thread || one.getAttribute("data-armada-struck") === thread);
-      if (el) {
-        el.scrollIntoView({ block: "center", inline: "nearest" });
-        return JSON.stringify(true);
+    // A thread's passage brought into view a fifth of the way down, so the panel under it has room, and where it then stands
+    // in the view: its words found where it draws no mark. Null where the page holds it nowhere.
+    spot(thread, quote, block) {
+      const marked = Array.from(document.querySelectorAll("[data-armada-mark],[data-armada-struck],[data-armada-added]")).filter((one) => ["data-armada-mark", "data-armada-struck", "data-armada-added"].some((name) => one.getAttribute(name) === thread));
+      let first = marked[0] || null;
+      let last = marked[marked.length - 1] || null;
+      if (!first) {
+        const found = find(quote, block);
+        if (!found) return JSON.stringify(null);
+        const range = document.createRange();
+        range.setStart(found.first[0], found.first[1]);
+        range.setEnd(found.last[0], found.last[1] + 1);
+        first = range;
+        last = range;
       }
-      return reader.show(quote, block);
+      const top = first.getBoundingClientRect().top;
+      window.scrollBy(0, top - window.innerHeight / 5);
+      const head = first.getBoundingClientRect();
+      const foot = last.getBoundingClientRect();
+      return JSON.stringify({ left: head.left, top: head.top, bottom: Math.max(head.bottom, foot.bottom) });
     },
     // Where he is in the page: the first block in view, by its words and its place, and how far it stands from the top.
     place() {

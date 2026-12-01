@@ -215,7 +215,7 @@ impl JobView {
 
     /// The live page filling the detail, where the chosen item is a document or an artifact whose only part is a page: the whole
     /// of the detail between its head and its answer bar, edge to edge, which the page scrolls inside. A page that asks has its
-    /// margin beside it, or under it where the detail is narrow, as its tab would.
+    /// talk over it and the held comments' bar under it, as its tab does.
     pub(super) fn review_page_stage(&self, item: &Item, cx: &Context<Self>) -> Option<AnyElement> {
         let alone = item.kind == Kind::Document || self.page_alone(item);
         let (page, revision, _) = self.panel_pages_of(item, cx).into_iter().next().filter(|_| alone)?;
@@ -225,12 +225,7 @@ impl JobView {
         let name = super::reader::reader_id(RowKind::Document, &page);
         let held = self.sheet_margin_page(&item.job, cx).filter(|one| *one == page).and_then(|_| self.reader_of(&job, &name));
         let Some(held) = held else { return Some(view.into_any_element()) };
-        let look = cx.look();
-        // The sheet has no contents rail: the margin stands beside the page wherever the two have the room.
-        let beside = super::reader_page::margin_beside(held, super::reader::Room::Medium, look);
-        let margin = self.margin_column(&job, &name, held, Vec::new(), beside, look, cx);
-        let measure = super::reader_draw::width_probe(held.width.clone(), cx.weak_entity());
-        Some(div().relative().flex_1().min_w_0().min_h_0().flex().child(super::reader_page::page_and_margin(view, margin, beside, look)).child(measure).into_any_element())
+        Some(self.margin_page(&job, &name, held, view, Vec::new(), cx.look(), cx))
     }
 
     /// The page the sheet shows of Job `job` with its margin: the page its chosen item asks him to approve, where the Job's thread

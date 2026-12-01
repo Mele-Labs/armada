@@ -1,6 +1,8 @@
-//! The margin beside a page: his comments on its passages and the agent's answers, one thread a passage, as Fleet keeps
-//! them (`ipc::MarginThread`). This file holds what the margin remembers and what its acts send; `reader_talk.rs`
-//! draws it. **An answer changes nothing on the page**: only his Accept of a suggested edit writes a revision.
+//! The talk on a page: his comments on its passages and the agent's answers, one thread a passage, as Fleet keeps them
+//! (`ipc::MarginThread`). The page takes its whole width: each open thread's passage is tinted in the page with a badge
+//! after it, and a press on either opens the thread in one panel floating under the passage (his pick of 30 Nov, in place
+//! of a margin column). This file holds what the talk remembers and what its acts send; `reader_talk.rs` draws it.
+//! **An answer changes nothing on the page**: only his Accept of a suggested edit writes a revision.
 //!
 //! The threads are read once a page's reader opens and again whenever the Job's thread says a round moved
 //! (`ThreadItem::Margin`). What he types in a comment or a reply is kept as he types, so it is there when he comes back
@@ -25,10 +27,10 @@ pub(super) struct Margin {
     pub threads: Vec<MarginThread>,
     /// Fleet has answered once, so the threads draw in place of the shapes.
     pub loaded: bool,
-    /// The Resolved tab is in front.
-    pub settled: bool,
     /// The thread J and K are on.
     pub on: Option<String>,
+    /// What the panel floating over the page holds, while it is open.
+    pub pop: Option<Popped>,
     /// The comment he is writing on a passage, not sent yet.
     pub new: Option<NewComment>,
     /// The reply box of each thread still open.
@@ -41,13 +43,23 @@ pub(super) struct Margin {
     pub stamp: Option<String>,
     /// The comment he left half written is back.
     pub restored: bool,
-    /// The margin's own scroll, so a thread chosen from the Job's thread is brought into view.
-    pub scroll: gpui::ScrollHandle,
-    /// The thread to bring into view once the margin is drawn at the width it stands at.
-    pub reach: std::cell::RefCell<Option<String>>,
     /// The threads he pressed Make this change on, until the agent answers: Fleet's answer to the press leaves the
     /// thread as it stood.
     pub asked: std::collections::HashSet<String>,
+}
+
+/// What the floating panel holds: one thread, the comment he is writing, or the list of resolved threads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) enum Pop {
+    Thread(String),
+    New,
+    Resolved,
+}
+
+/// The panel and where its passage stands in the page's view, once the page said so. `None`: it stands at the page's top.
+pub(super) struct Popped {
+    pub what: Pop,
+    pub at: Option<ask::Spot>,
 }
 
 /// A comment begun on a passage.
@@ -158,11 +170,9 @@ impl Margin {
         one.state == MarginState::Open && (self.asked.contains(&one.id) || one.messages.last().is_some_and(|said| said.by == MarginVoice::You && !said.held))
     }
 
-    /// Where thread `thread` stands among what scrolls under the Open tab's head, as `margin_column` lays it out: Fleet's
-    /// refusal, the held bar and the comment being written come before the threads.
-    pub(super) fn place_of(&self, thread: &str) -> Option<usize> {
-        let before = usize::from(self.said.is_some()) + usize::from(self.holds()) + usize::from(self.new.is_some());
-        self.open().position(|one| one.id == thread).map(|at| before + at)
+    /// Whether the panel holds `what`.
+    pub(super) fn shows(&self, what: &Pop) -> bool {
+        self.pop.as_ref().is_some_and(|pop| pop.what == *what)
     }
 
     /// Whether the caret is in a comment or a reply.
@@ -172,8 +182,8 @@ impl Margin {
         self.new.as_ref().is_some_and(|new| in_area(&new.area)) || self.replies.values().any(|(area, _)| in_area(area))
     }
 
-    /// The marks the page draws: each open thread's passage in his colour, a suggested edit struck and added, and the
-    /// passage of the comment he is writing. A thread whose passage is gone marks nothing.
+    /// The marks the page draws: each open thread's passage in his colour with its badge, a suggested edit struck and added,
+    /// and the passage of the comment he is writing. A thread whose passage is gone marks nothing.
     pub(super) fn marks(&self) -> Vec<ask::Mark> {
         let mut marks: Vec<ask::Mark> = self
             .open()
@@ -187,11 +197,13 @@ impl Margin {
                     on: self.on.as_deref() == Some(one.id.as_str()),
                     struck: pending.map(|edit| edit.struck.clone()),
                     added: pending.map(|edit| edit.added.clone()),
+                    count: one.messages.len(),
+                    held: one.messages.iter().any(|said| said.held),
                 }
             })
             .collect();
         if let Some(new) = &self.new {
-            marks.push(ask::Mark { thread: "new".into(), quote: new.anchor.quote.clone(), block: new.anchor.block.clone().unwrap_or_default(), on: true, struck: None, added: None });
+            marks.push(ask::Mark { thread: ask::NEW.into(), quote: new.anchor.quote.clone(), block: new.anchor.block.clone().unwrap_or_default(), on: true, struck: None, added: None, count: 0, held: false });
         }
         marks
     }
@@ -312,6 +324,10 @@ impl JobView {
                 if held.margin.on.as_ref().is_some_and(|on| !open.contains(on)) {
                     held.margin.on = None;
                 }
+                // A thread resolved takes its panel with it.
+                if held.margin.pop.as_ref().is_some_and(|pop| matches!(&pop.what, Pop::Thread(thread) if !open.contains(thread))) {
+                    held.margin.pop = None;
+                }
             }
             Err(why) => {
                 let Some(held) = self.reader_mut(id, name) else { return };
@@ -327,9 +343,9 @@ impl JobView {
             self.margin_working_view(id, name, &thread, cx);
         }
         self.margin_marks(id, name, cx);
-        // A thread chosen before the threads came in is brought into view now that they have.
+        // A thread chosen before the threads came in has its passage to stand under now that they have.
         if first {
-            self.margin_reach(id, name, cx);
+            self.margin_spot(id, name, cx);
         }
         cx.notify();
     }
@@ -356,12 +372,12 @@ impl JobView {
         let (area, typing) = self.margin_area(id, name, Typed::New, &text, window, cx);
         let Some(held) = self.reader_mut(id, name) else { return };
         held.margin.new = Some(NewComment { anchor, area: area.clone(), _typing: typing });
-        held.margin.settled = false;
         held.margin.said = None;
-        held.notes_on = true;
+        held.margin.pop = Some(Popped { what: Pop::New, at: None });
         self.margin_caret(id, name, &area, window, cx);
         self.margin_typed(id, name, &Typed::New, cx);
         self.margin_marks(id, name, cx);
+        self.margin_spot(id, name, cx);
     }
 
     /// Esc in an empty comment, or its ×: it goes, and so does what was kept of it.
@@ -369,6 +385,9 @@ impl JobView {
         let Some(held) = self.reader_mut(id, name) else { return };
         let page = held.key.clone();
         held.margin.new = None;
+        if held.margin.shows(&Pop::New) {
+            held.margin.pop = None;
+        }
         self.keep_words(&new_key(id, &page), "", cx);
         self.margin_leave(id, name, window, cx);
         self.margin_marks(id, name, cx);
@@ -487,8 +506,12 @@ impl JobView {
             let page = self.reader_of(id, name).map(|held| held.key.clone()).unwrap_or_default();
             match &sent {
                 Sent::New => {
+                    // The comment stands in the page now, tinted with its badge, and its panel closes.
                     if let Some(held) = self.reader_mut(id, name) {
                         held.margin.new = None;
+                        if held.margin.shows(&Pop::New) {
+                            held.margin.pop = None;
+                        }
                     }
                     self.keep_words(&new_key(id, &page), "", cx);
                     self.margin_leave(id, name, window, cx);
@@ -527,11 +550,11 @@ impl JobView {
         self.fetch_page(tab, window, cx);
     }
 
-    /// J and K: the next thread or the one before, its passage brought into view and marked.
+    /// J and K: the next thread or the one before, its passage brought into view and its panel open.
     pub(super) fn margin_move(&mut self, id: &SharedString, name: &str, down: bool, cx: &mut Context<Self>) {
         let Some(held) = self.reader_of(id, name) else { return };
         let ids: Vec<String> = held.margin.open().map(|one| one.id.clone()).collect();
-        if ids.is_empty() || held.margin.settled {
+        if ids.is_empty() {
             return;
         }
         let at = held.margin.on.as_ref().and_then(|on| ids.iter().position(|one| one == on));
@@ -548,21 +571,77 @@ impl JobView {
         self.margin_on(id, name, &ids[at], cx);
     }
 
-    /// A thread chosen: its passage is brought into view in the page and marked as the one he is on.
+    /// A thread chosen: its passage is marked as the one he is on, and its panel opens under it.
     pub(super) fn margin_on(&mut self, id: &SharedString, name: &str, thread: &str, cx: &mut Context<Self>) {
         let Some(held) = self.reader_mut(id, name) else { return };
         held.margin.on = Some(thread.to_string());
-        held.margin.settled = false;
-        held.notes_on = true;
+        held.margin.pop = Some(Popped { what: Pop::Thread(thread.to_string()), at: None });
         self.margin_marks(id, name, cx);
-        self.margin_reach(id, name, cx);
+        self.margin_spot(id, name, cx);
         cx.notify();
     }
 
-    /// The page the margin stands beside came: its marks are drawn, and the thread he is on is brought into view.
+    /// The page's head control: the panel lists the resolved threads, and the open ones whose passage is gone.
+    pub(super) fn margin_list(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
+        let Some(held) = self.reader_mut(id, name) else { return };
+        held.margin.pop = if held.margin.shows(&Pop::Resolved) { None } else { Some(Popped { what: Pop::Resolved, at: None }) };
+        cx.notify();
+    }
+
+    /// A press on a passage's tint or its badge in the page.
+    pub(super) fn margin_pressed(&mut self, tab: &Entity<super::page_tab::PageTab>, thread: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let (job, page) = {
+            let held = tab.read(cx);
+            (held.job().clone(), held.page().to_string())
+        };
+        let name = super::reader::reader_id(RowKind::Document, &page);
+        if thread != ask::NEW {
+            // The press left the keys with the page: they come back, so Esc and J and K reach the panel.
+            tab.read(cx).release_keys(cx);
+            self.margin_leave(&job, &name, window, cx);
+            self.margin_on(&job, &name, thread, cx);
+            return;
+        }
+        // The comment he left unsent opens again, with the caret in it.
+        let Some(area) = self.reader_of(&job, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()) else { return };
+        if let Some(held) = self.reader_mut(&job, &name) {
+            held.margin.pop = Some(Popped { what: Pop::New, at: None });
+        }
+        self.margin_caret(&job, &name, &area, window, cx);
+        self.margin_spot(&job, &name, cx);
+        cx.notify();
+    }
+
+    /// Esc or a press outside the panel: it closes, and what he typed in it stays kept. An empty comment goes. False where no
+    /// panel is open.
+    pub(super) fn margin_close(&mut self, id: &SharedString, name: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(held) = self.reader_of(id, name) else { return false };
+        let Some(what) = held.margin.pop.as_ref().map(|pop| pop.what.clone()) else { return false };
+        let typing = held.margin.typing(window, cx);
+        if what == Pop::New && held.margin.new.as_ref().is_some_and(|new| new.area.read(cx).value().trim().is_empty()) {
+            self.margin_drop_new(id, name, window, cx);
+            return true;
+        }
+        if let Some(held) = self.reader_mut(id, name) {
+            held.margin.pop = None;
+        }
+        if typing {
+            self.margin_leave(id, name, window, cx);
+        }
+        cx.notify();
+        true
+    }
+
+    /// Esc while the review sheet holds the keys closes the panel over its page first.
+    pub(super) fn margin_close_in_sheet(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((job, name)) = self.sheet_reader(cx) else { return false };
+        self.margin_close(&job, &name, window, cx)
+    }
+
+    /// The page came: its marks are drawn, and an open panel finds its passage again.
     pub(super) fn margin_page_came(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
         self.margin_marks(id, name, cx);
-        self.margin_reach(id, name, cx);
+        self.margin_spot(id, name, cx);
     }
 
     /// The keys leave a comment or a reply for what holds the margin: the reader in a tab, the sheet's list in the sheet.
@@ -574,20 +653,39 @@ impl JobView {
         }
     }
 
-    /// The thread he is on, brought into view: its passage in the page, and the thread in the margin.
-    fn margin_reach(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
+    /// The panel's passage brought into view in the page, and where it then stands read back, so the panel opens under it.
+    fn margin_spot(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
         let Some(held) = self.reader_of(id, name) else { return };
-        let Some(one) = held.margin.on.as_ref().and_then(|on| held.margin.threads.iter().find(|one| &one.id == on)).cloned() else { return };
-        held.margin.reach.replace(Some(one.id.clone()));
-        if let Some(tab) = self.reader_page(id, name) {
-            let script = ask::reach(&one.id, &one.anchor.quote, one.anchor.block.as_deref().unwrap_or_default());
-            tab.update(cx, |tab, cx| tab.run(script, cx));
-        }
+        let Some(what) = held.margin.pop.as_ref().map(|pop| pop.what.clone()) else { return };
+        let (thread, anchor) = match &what {
+            Pop::Thread(thread) => (thread.clone(), held.margin.threads.iter().find(|one| one.id == *thread).map(|one| one.anchor.clone())),
+            Pop::New => (ask::NEW.to_string(), held.margin.new.as_ref().map(|new| new.anchor.clone())),
+            Pop::Resolved => return,
+        };
+        let Some(anchor) = anchor else { return };
+        let Some(tab) = self.reader_page(id, name) else { return };
+        let script = ask::spot(&thread, &anchor.quote, anchor.block.as_deref().unwrap_or_default());
+        let asked = tab.update(cx, |tab, cx| tab.ask_then_picture(script, cx));
+        let (job, reader) = (id.clone(), name.to_string());
+        cx.spawn(async move |this, cx| {
+            let spot = ask::spot_of(asked.recv().await.ok().flatten().as_deref());
+            let _ = this.update(cx, |this, cx| {
+                if let Some(pop) = this.reader_mut(&job, &reader).and_then(|held| held.margin.pop.as_mut()).filter(|pop| pop.what == what) {
+                    pop.at = spot;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
-    /// Enter on the thread J and K are on: the caret goes into its reply.
+    /// Enter on the thread J and K are on: its panel opens where it is closed, and the caret goes into its reply.
     pub(super) fn margin_into(&mut self, id: &SharedString, name: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let area = self.reader_of(id, name).and_then(|held| held.margin.on.as_ref().and_then(|on| held.margin.replies.get(on))).map(|(area, _)| area.clone());
+        let Some(on) = self.reader_of(id, name).and_then(|held| held.margin.on.clone()) else { return };
+        if !self.reader_of(id, name).is_some_and(|held| held.margin.shows(&Pop::Thread(on.clone()))) {
+            self.margin_on(id, name, &on, cx);
+        }
+        let area = self.reader_of(id, name).and_then(|held| held.margin.replies.get(&on)).map(|(area, _)| area.clone());
         if let Some(area) = area {
             self.margin_caret(id, name, &area, window, cx);
         }
@@ -600,14 +698,6 @@ impl JobView {
             tab.read(cx).release_keys(cx);
         }
         area.update(cx, |area, cx| area.focus(window, cx));
-    }
-
-    /// The Open or the Resolved tab in front.
-    pub(super) fn margin_tab(&mut self, id: &SharedString, name: &str, settled: bool, cx: &mut Context<Self>) {
-        if let Some(held) = self.reader_mut(id, name) {
-            held.margin.settled = settled;
-            cx.notify();
-        }
     }
 
     /// ⇧⌘↵ sends what he holds on the page whose reader has the keys, or on the page the review sheet shows. False where no
@@ -647,9 +737,10 @@ impl JobView {
         true
     }
 
-    /// N, J, K and Enter on the margin the review sheet draws, while the sheet's list holds the keys: N comments on the
-    /// words selected in the page, J and K go down and up its open threads, and Enter puts the caret in the reply of the
-    /// one he is on. False where the sheet shows no page with a margin, a box has the caret, or the key is none of them.
+    /// N, J, K and Enter on the page the review sheet shows, while the sheet's list holds the keys: N comments on the words
+    /// selected in the page, J and K open the next and the one before of its open threads, and Enter puts the caret in the
+    /// reply of the one he is on. False where the sheet shows no page with its talk, a box has the caret, or the key is none
+    /// of them.
     pub(super) fn margin_sheet_key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mods = event.keystroke.modifiers;
         if mods.alt || mods.platform || mods.control || mods.shift || mods.function || !self.review_focus.list.is_focused(window) {
@@ -661,18 +752,17 @@ impl JobView {
             return false;
         }
         match event.keystroke.key.as_str() {
-            // The sheet always draws its page's margin, so N with nothing selected says what to select rather than
-            // switching the margin off as it does in a tab.
+            // N with nothing selected says what to select.
             "n" => self.reader_page_note(&job, &name, false, window, cx),
-            key @ ("j" | "k") if !held.margin.settled && held.margin.open().next().is_some() => self.margin_move(&job, &name, key == "j", cx),
-            "enter" if held.margin.on.is_some() && !held.margin.settled => self.margin_into(&job, &name, window, cx),
+            key @ ("j" | "k") if held.margin.open().next().is_some() => self.margin_move(&job, &name, key == "j", cx),
+            "enter" if held.margin.on.is_some() => self.margin_into(&job, &name, window, cx),
             _ => return false,
         }
         true
     }
 
-    /// Open on a round of talk in the thread: the page in its tab, or in the review sheet while it asks him to approve it, the
-    /// margin's Open tab, and the round's first thread brought into view; a passage of a page sent back is shown in the page.
+    /// Open on a round of talk in the thread: the page in its tab, or in the review sheet while it asks him to approve it, with
+    /// the round's first thread open in its panel; a passage of a page sent back is shown in the page.
     pub(super) fn margin_open(&mut self, page: &str, thread: Option<&str>, passage: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         match self.sheet_item(&id, &format!("document:{page}"), cx).filter(|item| item.kind == super::review::Kind::Document) {
@@ -719,8 +809,24 @@ mod tests {
         super::super::reader::reader_id(super::RowKind::Document, "quiet")
     }
 
+    /// The panel over the page, as the latest frame drew it.
+    const PANEL: &str = "Comment thread";
+
+    /// A press of his on the badge, or the tint, of thread `thread` in the sheet's page, as the page posts it.
+    fn press_in_sheet(view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext, thread: &str) {
+        let tab = view.read_with(cx, |view, _| view.sheet_page("plan-job", "quiet")).expect("the sheet holds the live page");
+        let thread = thread.to_string();
+        tab.update(cx, |_, cx| cx.emit(super::super::page_tab::PageTabEvent::Mark(thread)));
+        redraw(cx);
+    }
+
+    /// What the panel over the sheet's page holds, where one is open.
+    fn popped(view: &super::JobView) -> Option<super::Pop> {
+        view.reader_of("plan-job", &reader_name()).and_then(|held| held.margin.pop.as_ref().map(|pop| pop.what.clone()))
+    }
+
     #[gpui::test]
-    fn the_sheet_draws_the_margin_beside_a_page_that_asks_and_folds_it_under_a_narrow_one(cx: &mut gpui::TestAppContext) {
+    fn the_sheet_draws_a_page_that_asks_at_its_whole_width_with_no_margin(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
@@ -728,16 +834,12 @@ mod tests {
         assert!(view.read_with(cx, |view, _| view.review_open()), "a page that asks opens in the review sheet");
         assert!(view.read_with(cx, |view, _| !view.row_tab_list("plan-job").iter().any(|tab| tab.key == "quiet")), "and has no tab");
         let sheet = all_of(cx, Role::Dialog, "Review").pop().expect("the sheet is drawn");
-        let wide = all_of(cx, Role::Group, "Margin").pop().expect("the margin is drawn in the sheet");
-        assert!(sheet.contains(&wide.origin), "the margin stands in the sheet: {wide:?} in {sheet:?}");
-        let width = f32::from(super::super::reader_talk::margin_width(&crate::look::Look::dark()));
-        assert!((f32::from(wide.size.width) - width).abs() < 1., "beside the page the margin is {width} wide, not {:?}", wide.size.width);
-        cx.simulate_resize(size(px(900.), px(1080.)));
-        redraw(cx);
-        redraw(cx);
-        let narrow = all_of(cx, Role::Group, "Margin").pop().expect("the margin is still drawn");
-        assert!(f32::from(narrow.size.width) > width + 1., "under the page the margin takes the page's width, {:?}", narrow.size.width);
-        assert!(narrow.top() > wide.top(), "and stands below the page");
+        assert!(all_of(cx, Role::Group, "Margin").is_empty(), "no margin stands beside the page");
+        let page = all_of(cx, Role::Region, "Page").pop().expect("the page is drawn in the sheet");
+        let edge = f32::from(crate::look::Look::dark().length(crate::look::token::SPACE_4));
+        assert!(f32::from(sheet.right() - page.right()) < edge, "the page reaches the sheet's edge: {page:?} in {sheet:?}");
+        assert!(all_of(cx, Role::Dialog, PANEL).is_empty(), "no thread is open over it");
+        assert!(drawn(cx, Role::Button, "Resolved threads"), "the head keeps the way to the resolved threads");
     }
 
     /// The page as a real Fleet lists it: an artifact of one page part, which asks him to approve it, named by the page's path.
@@ -767,7 +869,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_page_fleet_lists_as_an_artifact_of_one_page_part_reads_in_the_sheet_with_its_margin(cx: &mut gpui::TestAppContext) {
+    fn a_page_fleet_lists_as_an_artifact_of_one_page_part_reads_in_the_sheet_with_its_talk(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         as_fleet_lists_it(&view, cx);
         view.update_in(cx, |view, window, cx| view.open_document("quiet", window, cx));
@@ -777,8 +879,8 @@ mod tests {
         assert_eq!((chosen.job.as_str(), chosen.kind), ("plan-job", super::super::review::Kind::Artifact), "the page's artifact stands for it");
         let tab = view.read_with(cx, |view, _| view.sheet_page("plan-job", "quiet")).expect("the sheet holds the live page");
         assert_eq!(tab.read_with(cx, |tab, _| tab.job().to_string()), "plan-job", "the page is read from its own Job");
-        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), reader_name())), "the page's margin is the sheet's");
-        assert!(all_of(cx, Role::Group, "Margin").pop().is_some(), "and is drawn beside the page");
+        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), reader_name())), "the page's talk is the sheet's");
+        assert!(drawn(cx, Role::Button, "Resolved threads"), "and its head reaches the resolved threads");
     }
 
     #[gpui::test]
@@ -790,9 +892,9 @@ mod tests {
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.id)), Some("document:quiet".to_string()), "the sheet is open on the page");
         let on = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| held.margin.on.clone()));
         assert_eq!(on, Some(Some("m5".to_string())), "the round's thread is the one he is on");
-        let margin = all_of(cx, Role::Group, "Margin").pop().expect("the margin is drawn");
+        let panel = all_of(cx, Role::Dialog, PANEL).pop().expect("its panel is open");
         let thread = all_of(cx, Role::Group, "Thread on \u{201c}A Job asking a question waits until the next workday.\u{201d}").pop().expect("m5 is drawn");
-        assert!(margin.contains(&thread.origin) && thread.top() < margin.bottom(), "m5 stands in the margin's view: {thread:?} in {margin:?}");
+        assert!(panel.contains(&thread.origin), "m5 stands in the panel: {thread:?} in {panel:?}");
     }
 
     #[gpui::test]
@@ -919,32 +1021,34 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
-        let (ids, on) = view.read_with(cx, |view, _| threads_and_on(view));
-        assert!(on.is_none(), "he is on no thread yet");
+        let ids = view.read_with(cx, |view, _| threads_and_on(view).0);
+        press_in_sheet(&view, cx, "m1");
         let first = all_of(cx, Role::Group, "Thread on \u{201c}Notices that arrive wait until 9:00 and come in as one digest\u{201d}").pop().expect("the first thread is drawn");
         let settle = all_of(cx, Role::Button, "Resolve").into_iter().find(|button| first.contains(&button.center())).expect("its Resolve");
         cx.simulate_click(settle.center(), Modifiers::none());
         redraw(cx);
         let (left, on) = view.read_with(cx, |view, _| threads_and_on(view));
         assert_eq!(left.len(), ids.len() - 1, "Resolve closed the thread");
-        assert_eq!(on, None, "the press does not choose the thread it closed, so the page finds and selects none of its words");
+        assert_eq!(on, None, "the thread it closed is chosen no longer, so the page finds and selects none of its words");
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), None, "and its panel went with it");
+        assert!(all_of(cx, Role::Dialog, PANEL).is_empty());
     }
 
     #[gpui::test]
-    fn the_margin_stands_beside_a_wide_page_at_its_width_and_folds_under_a_narrow_one(cx: &mut gpui::TestAppContext) {
+    fn a_page_in_its_tab_takes_its_whole_width_with_no_margin(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), no_ask);
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
         redraw(cx);
-        let wide = all_of(cx, Role::Group, "Margin").pop().expect("the margin is drawn");
-        let width = f32::from(super::super::reader_talk::margin_width(&crate::look::Look::dark()));
-        assert!((f32::from(wide.size.width) - width).abs() < 1., "beside the page the margin is {width} wide, not {:?}", wide.size.width);
+        assert!(all_of(cx, Role::Group, "Margin").is_empty(), "no margin stands beside the page");
+        assert!(all_of(cx, Role::Switch, "Margin").is_empty(), "and the head has no switch for one");
+        assert!(drawn(cx, Role::Button, "Resolved threads"), "the head reaches the resolved threads in its place");
+        let wide = all_of(cx, Role::Region, "Page").pop().expect("the page is drawn");
         cx.simulate_resize(size(px(760.), px(1080.)));
         redraw(cx);
         redraw(cx);
-        let narrow = all_of(cx, Role::Group, "Margin").pop().expect("the margin is still drawn");
-        assert!(f32::from(narrow.size.width) > width + 1., "under the page the margin takes the page's width, {:?}", narrow.size.width);
-        assert!(narrow.top() > wide.top(), "and stands below the page");
+        let narrow = all_of(cx, Role::Region, "Page").pop().expect("the page is still drawn");
+        assert!(narrow.size.width < wide.size.width && all_of(cx, Role::Group, "Margin").is_empty(), "a narrow tab draws the page alone too");
     }
 
     #[gpui::test]
@@ -984,6 +1088,7 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
+        press_in_sheet(&view, cx, "m1");
         assert!(!in_thread(cx, FIRST, Role::Status, "Asked for the change"), "nothing is asked yet");
         let thread = all_of(cx, Role::Group, FIRST).pop().expect("the first thread is drawn");
         let change = all_of(cx, Role::Button, "Make this change").into_iter().find(|button| thread.contains(&button.center())).expect("its Make this change");
@@ -1001,7 +1106,7 @@ mod tests {
             view.margin_fetch(&id, &name, window, cx);
         });
         redraw(cx);
-        assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "the edit waits for his Accept");
+        assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "the edit waits for his Accept, in the panel still open");
         assert!(!in_thread(cx, FIRST, Role::Status, "Asked for the change"), "and the thread no longer says it was asked");
     }
 
@@ -1022,6 +1127,7 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
+        press_in_sheet(&view, cx, "m1");
         assert!(!in_thread(cx, FIRST, Role::Status, REPLYING), "the agent answered m1, so nothing waits");
         reply_on_first(&view, cx, false);
         assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
@@ -1041,6 +1147,7 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), idle);
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
+        press_in_sheet(&view, cx, "m1");
         reply_on_first(&view, cx, false);
         assert!(in_thread(cx, FIRST, Role::Status, SENT), "the agent reads it on its next turn, so the thread says it went");
         assert!(!in_thread(cx, FIRST, Role::Status, REPLYING), "and draws no working mark");
@@ -1051,6 +1158,7 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
+        press_in_sheet(&view, cx, "m1");
         reply_on_first(&view, cx, false);
         assert!(in_thread(cx, FIRST, Role::Status, REPLYING), "the thread waits on the agent");
         // The agent's answer, as Fleet keeps it and publishes it: a message on m1, and the round's line moves.
@@ -1081,6 +1189,7 @@ mod tests {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
         redraw(cx);
+        press_in_sheet(&view, cx, "m1");
         reply_on_first(&view, cx, true);
         let held = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).and_then(|held| held.margin.threads.iter().find(|one| one.id == "m1").map(|one| one.messages.last().is_some_and(|said| said.held))));
         assert_eq!(held, Some(true), "his reply is held");
@@ -1096,7 +1205,7 @@ mod tests {
     const KEPT: &str = "/fleet/documents/plan-job/.armada/documents/quiet";
 
     #[gpui::test]
-    fn in_the_sheet_an_edit_the_agent_suggests_shows_in_the_margin_without_closing_the_sheet(cx: &mut gpui::TestAppContext) {
+    fn in_the_sheet_an_edit_the_agent_suggests_shows_in_its_open_panel_without_closing_the_sheet(cx: &mut gpui::TestAppContext) {
         let asks_at_kept = |jobs: &mut Vec<ipc::SessionRecord>| {
             jobs.iter_mut().flat_map(|job| job.waiting_for.iter_mut()).filter(|item| item.id == "document:quiet").for_each(|item| item.id = format!("document:{KEPT}"));
         };
@@ -1126,7 +1235,10 @@ mod tests {
         view.update_in(cx, |view, window, cx| view.margin_open(KEPT, None, None, window, cx));
         redraw(cx);
         let name = super::super::reader::reader_id(super::RowKind::Document, KEPT);
-        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), name.clone())), "the sheet holds the page's margin");
+        assert_eq!(view.read_with(cx, |view, cx| view.sheet_reader(cx)), Some(("plan-job".into(), name.clone())), "the sheet holds the page's talk");
+        let id = gpui::SharedString::from("plan-job");
+        view.update(cx, |view, cx| view.margin_on(&id, &name, "m1", cx));
+        redraw(cx);
         let state = |view: &super::JobView| view.reader_of("plan-job", &name).and_then(|held| held.margin.threads.iter().find(|one| one.id == "m1").map(|one| one.state));
         assert_eq!(view.read_with(cx, |view, _| state(view)), Some(ipc::MarginState::Answered), "m1 is drawn as Fleet first read it");
         // The agent's suggest_edit, as Fleet keeps it and publishes it: the thread holds the edit, and the round's line moves.
@@ -1151,6 +1263,7 @@ mod tests {
         assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet stays up");
         assert_eq!(view.read_with(cx, |view, _| state(view)), Some(ipc::MarginState::Suggested), "the margin read the page's threads again");
         assert!(in_thread(cx, FIRST, Role::Button, "Accept"), "and m1 shows the edit with its Accept");
+        assert!(all_of(cx, Role::Dialog, PANEL).pop().is_some(), "in its panel, still open");
     }
 
     #[test]
@@ -1161,15 +1274,114 @@ mod tests {
     }
 
     #[gpui::test]
-    fn open_on_a_round_brings_its_first_thread_into_the_margins_view(cx: &mut gpui::TestAppContext) {
+    fn open_on_a_round_opens_its_first_thread_in_the_panel_over_the_page(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(560.)), no_ask);
         view.update_in(cx, |view, window, cx| view.margin_open("quiet", Some("m5"), None, window, cx));
         redraw(cx);
         redraw(cx);
-        let on = view.read_with(cx, |view, _| view.reader_of("plan-job", &super::super::reader::reader_id(super::RowKind::Document, "quiet")).map(|held| (held.margin.on.clone(), held.margin.place_of("m5"))));
-        assert_eq!(on, Some((Some("m5".to_string()), Some(4))), "the round's thread is the one he is on");
-        let margin = all_of(cx, Role::Group, "Margin").pop().expect("the margin is drawn");
+        let on = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| (held.margin.on.clone(), held.margin.pop.as_ref().map(|pop| pop.what.clone()))));
+        assert_eq!(on, Some((Some("m5".to_string()), Some(super::Pop::Thread("m5".into())))), "the round's thread is the one he is on, open in the panel");
+        let page = all_of(cx, Role::Region, "Page").pop().expect("the page is drawn");
+        let panel = all_of(cx, Role::Dialog, PANEL).pop().expect("the panel is drawn");
         let thread = all_of(cx, Role::Group, "Thread on \u{201c}A Job asking a question waits until the next workday.\u{201d}").pop().expect("m5 is drawn");
-        assert!(margin.contains(&thread.origin) && thread.top() < margin.bottom(), "m5 stands in the margin's view: {thread:?} in {margin:?}");
+        assert!(page.contains(&panel.origin) && panel.contains(&thread.origin), "m5 stands in the panel over the page: {thread:?} in {panel:?} over {page:?}");
+    }
+
+    #[gpui::test]
+    fn pressing_a_badge_in_the_page_opens_its_thread_in_the_one_panel(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        assert!(all_of(cx, Role::Dialog, PANEL).is_empty(), "no panel is open before a press");
+        press_in_sheet(&view, cx, "m1");
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), Some(super::Pop::Thread("m1".into())), "the badge opens its thread");
+        let page = all_of(cx, Role::Region, "Page").pop().expect("the page is drawn");
+        let panel = all_of(cx, Role::Dialog, PANEL).pop().expect("the panel is drawn");
+        let thread = all_of(cx, Role::Group, FIRST).pop().expect("m1 is drawn");
+        assert!(page.contains(&panel.origin) && panel.contains(&thread.origin), "over the page, holding the thread: {thread:?} in {panel:?}");
+        assert!(in_thread(cx, FIRST, Role::TextInput, "Reply") && in_thread(cx, FIRST, Role::Button, "Resolve"), "with its reply box and its acts");
+        press_in_sheet(&view, cx, "m2");
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), Some(super::Pop::Thread("m2".into())), "another badge opens its own");
+        assert_eq!(all_of(cx, Role::Dialog, PANEL).len(), 1, "in the one panel");
+        assert!(all_of(cx, Role::Group, FIRST).is_empty(), "and the first thread is no longer drawn");
+    }
+
+    #[gpui::test]
+    fn esc_closes_the_panel_and_keeps_the_words_in_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        let (id, name) = (gpui::SharedString::from("plan-job"), reader_name());
+        let picked = crate::web::reader::Picked { quote: "Whether a merged pull request is worth a notice at all.".into(), ..Default::default() };
+        view.update_in(cx, |view, window, cx| view.margin_begin(&id, &name, picked, window, cx));
+        redraw(cx);
+        assert!(all_of(cx, Role::Dialog, "New comment").pop().is_some(), "a new comment opens in the panel");
+        let area = view.read_with(cx, |view, _| view.reader_of(&id, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone())).expect("the comment's box");
+        view.update_in(cx, |_, window, cx| area.update(cx, |area, cx| area.set_value("Not on weekends".to_string(), window, cx)));
+        redraw(cx);
+        cx.update(|_, cx| crate::keymap::install(&crate::keymap::Rebinding::default(), cx));
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(all_of(cx, Role::Dialog, "New comment").is_empty() && view.read_with(cx, |view, _| popped(view)).is_none(), "Esc closes the panel");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "and the sheet stays up");
+        let kept = view.read_with(cx, |view, cx| view.reader_of(&id, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.read(cx).value().to_string()));
+        assert_eq!(kept.as_deref(), Some("Not on weekends"), "the words he typed are kept");
+        press_in_sheet(&view, cx, crate::web::reader::NEW);
+        assert!(all_of(cx, Role::Dialog, "New comment").pop().is_some(), "a press on its passage opens it again");
+        assert!(view.update_in(cx, |view, window, cx| view.reader_of(&id, &name).is_some_and(|held| held.margin.typing(window, cx))), "with the caret in it");
+    }
+
+    #[gpui::test]
+    fn a_held_comment_draws_held_on_its_badge_and_the_send_held_bar_under_the_page(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        let marks = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| held.margin.marks()).unwrap_or_default());
+        let m3 = marks.iter().find(|mark| mark.thread == "m3").expect("the held comment marks its passage");
+        assert!(m3.held && m3.count == 1, "its mark is held, so the page outlines it and its badge says held: {m3:?}");
+        assert!(marks.iter().filter(|mark| mark.thread != "m3").all(|mark| !mark.held), "only the held one");
+        assert!(crate::web::reader::mark(&marks).contains(r#""thread":"m3""#) && crate::web::reader::mark(&marks).contains(r#""held":true"#), "the page is told so");
+        let page = all_of(cx, Role::Region, "Page").pop().expect("the page is drawn");
+        let bar = all_of(cx, Role::Group, "Held comments").pop().expect("the held comments' bar is drawn");
+        assert!(bar.top() >= page.bottom() - px(1.), "at the page's foot: {bar:?} under {page:?}");
+        let send = all_of(cx, Role::Button, "Send held").into_iter().find(|button| bar.contains(&button.center())).expect("its Send held");
+        cx.simulate_click(send.center(), Modifiers::none());
+        redraw(cx);
+        let held = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).map(|held| held.margin.holds()));
+        assert_eq!(held, Some(false), "Send held sends them together");
+        assert!(all_of(cx, Role::Group, "Held comments").is_empty(), "and the bar goes");
+    }
+
+    #[gpui::test]
+    fn an_agent_reply_appears_in_the_open_panel_without_closing_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        press_in_sheet(&view, cx, "m1");
+        reply_on_first(&view, cx, false);
+        const ANSWER: &str = "Agent: Done at 8:00 if you accept it";
+        assert!(!in_thread(cx, FIRST, Role::Comment, ANSWER), "the agent has not answered yet");
+        view.update(cx, |view, cx| {
+            let kept = view.row_tabs.get_mut("plan-job").and_then(|tabs| tabs.mock_margin.get_mut("quiet")).expect("the mock Fleet holds the page's threads");
+            let m1 = kept.threads.iter_mut().find(|one| one.id == "m1").expect("m1");
+            m1.messages.push(ipc::MarginMessage { by: ipc::MarginVoice::Agent, text: "Done at 8:00 if you accept it".into(), at: ipc::Instant::carried("2026-11-30T10:00:00Z"), held: false });
+            m1.state = ipc::MarginState::Answered;
+            // Fleet publishes the answer as the round's line moving.
+            let thread = view.mock.get_mut("plan-job").expect("the Job's thread");
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::Margin(card) = item {
+                    if card.id == "margin:2" {
+                        card.summary = "The agent answered your comment".into();
+                    }
+                }
+            }
+            thread.version += 1;
+            cx.notify();
+        });
+        redraw(cx);
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), Some(super::Pop::Thread("m1".into())), "the panel stays open");
+        let panel = all_of(cx, Role::Dialog, PANEL).pop().expect("the panel is drawn");
+        let answer = all_of(cx, Role::Comment, ANSWER).pop().expect("the agent's answer is drawn");
+        assert!(panel.contains(&answer.origin), "in the open panel: {answer:?} in {panel:?}");
     }
 }

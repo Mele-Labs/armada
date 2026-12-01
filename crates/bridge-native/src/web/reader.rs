@@ -1,11 +1,49 @@
 //! What the reader asks of a page it shows: its headings for the contents, the words he selected for a comment, a scroll to
-//! a block or to words he marked, and the margin's marks on the passages its threads are on. **The page is told nothing**:
-//! each ask is `reader.js` evaluated in the finder's content world (`ask` on the web page), and each answer is a small plain
-//! value read and bounded here. The marks are spans of the reader's own, which it takes out before it draws them again.
+//! a block or to words he marked, and the marks on the passages its threads are on, each with its badge. **The page is told
+//! nothing**: each ask is `reader.js` evaluated in the finder's content world (`ask` on the web page), and each answer is a
+//! small plain value read and bounded here. The marks are spans of the reader's own, which it takes out before it draws them
+//! again. A press on a mark or its badge is heard by `PRESSES`, run in the kit's world, the one world that may post.
 
+use gpui::AssetSource;
 use serde::{Deserialize, Serialize};
 
 const SOURCE: &str = include_str!("reader.js");
+
+/// The thread a mark of the comment he is writing names.
+pub const NEW: &str = "new";
+
+/// Heard in the kit's world, where the page's handler is: a press of his on a mark or its badge, with no words selected,
+/// posted as `{"margin": thread}` (`pressed_of` reads it). A press the page's own script makes is not his, and posts nothing;
+/// a walk's, made through the kit's `armadaHostPress`, counts as his, as the kit counts it.
+pub const PRESSES: &str = r#"(function () {
+  if (globalThis.armadaMarksHeard) return;
+  globalThis.armadaMarksHeard = true;
+  const NAMES = ["data-armada-badge", "data-armada-mark", "data-armada-struck", "data-armada-added"];
+  let hostPressing = false;
+  const host = globalThis.armadaHostPress;
+  if (typeof host === "function") {
+    globalThis.armadaHostPress = (element) => {
+      hostPressing = true;
+      try {
+        host(element);
+      } finally {
+        hostPressing = false;
+      }
+    };
+  }
+  document.addEventListener("click", (event) => {
+    if (!event.isTrusted && !hostPressing) return;
+    const picked = getSelection();
+    if (picked && !picked.isCollapsed) return;
+    const target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+    const el = target && target.closest(NAMES.map((name) => "[" + name + "]").join(","));
+    if (!el) return;
+    const thread = NAMES.map((name) => el.getAttribute(name)).find((one) => one);
+    if (!thread) return;
+    event.preventDefault();
+    window.webkit.messageHandlers.armada.postMessage({ margin: thread });
+  }, true);
+})();"#;
 
 /// One heading of the page, in the order the page holds them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -40,6 +78,23 @@ pub struct Mark {
     pub struck: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub added: Option<String>,
+    /// The messages the thread holds, which its badge counts.
+    pub count: usize,
+    /// One of them is held: the passage is outlined dashed in place of its tint, and its badge says held.
+    pub held: bool,
+}
+
+/// Where a passage stands in the page's view, in points from its top left: the panel opens under it.
+#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+pub struct Spot {
+    pub left: f64,
+    pub top: f64,
+    pub bottom: f64,
+}
+
+#[derive(Deserialize)]
+struct Pressed {
+    margin: String,
 }
 
 /// Where he is in the page: the first block in view, by its words and its place, and how far it stands from the top.
@@ -89,14 +144,29 @@ pub fn show(quote: &str, block: &str) -> String {
     ask(&format!("ArmadaReader.show({}, {})", quoted(quote), quoted(block)))
 }
 
-/// The script that draws the margin's marks again: the ones it drew before go first.
+/// The script that draws the marks again, each badge with the registry's message glyph: the ones it drew before go first.
 pub fn mark(marks: &[Mark]) -> String {
-    ask(&format!("ArmadaReader.mark({})", serde_json::to_string(marks).unwrap_or_else(|_| "[]".into())))
+    let glyph = crate::assets::Assets.load(&crate::assets::icon_path("message-square")).ok().flatten().map(|svg| String::from_utf8_lossy(&svg).into_owned()).unwrap_or_default();
+    ask(&format!("ArmadaReader.mark({}, {})", serde_json::to_string(marks).unwrap_or_else(|_| "[]".into()), quoted(&glyph)))
 }
 
-/// The script that scrolls a thread's mark to the middle of the view, or finds its words where it draws none.
-pub fn reach(thread: &str, quote: &str, block: &str) -> String {
-    ask(&format!("ArmadaReader.reach({}, {}, {})", quoted(thread), quoted(quote), quoted(block)))
+/// The script that brings a thread's passage into view, near the top so the panel under it has room, and answers where it
+/// stands (`spot_of`).
+pub fn spot(thread: &str, quote: &str, block: &str) -> String {
+    ask(&format!("ArmadaReader.spot({}, {}, {})", quoted(thread), quoted(quote), quoted(block)))
+}
+
+/// Where a passage stands, as an answer reads it. `None`: the page holds it nowhere.
+pub fn spot_of(answer: Option<&str>) -> Option<Spot> {
+    let spot: Spot = ipc::decode("passage spot", answer?.as_bytes()).ok()?;
+    (spot.left.is_finite() && spot.top.is_finite() && spot.bottom.is_finite()).then_some(spot)
+}
+
+/// The thread of a mark he pressed, from what `PRESSES` posted. `None`: the post is the kit's, or nothing of this.
+pub fn pressed_of(posted: &str) -> Option<String> {
+    let pressed: Pressed = ipc::decode("mark pressed", posted.as_bytes()).ok()?;
+    let thread: String = pressed.margin.chars().take(200).collect();
+    (!thread.is_empty()).then_some(thread)
 }
 
 /// The script that reads where he is in the page.
@@ -171,15 +241,27 @@ mod tests {
     #[test]
     fn the_marks_carry_each_thread_and_a_suggestion_as_json() {
         let marks = [
-            Mark { thread: "m1".into(), quote: "wait until \"9:00\"".into(), block: "b16".into(), on: true, struck: None, added: None },
-            Mark { thread: "m2".into(), quote: "A failed check".into(), block: "b17".into(), on: false, struck: Some("A failed check still interrupts.".into()), added: Some("One on main interrupts.".into()) },
+            Mark { thread: "m1".into(), quote: "wait until \"9:00\"".into(), block: "b16".into(), on: true, struck: None, added: None, count: 2, held: false },
+            Mark { thread: "m2".into(), quote: "A failed check".into(), block: "b17".into(), on: false, struck: Some("A failed check still interrupts.".into()), added: Some("One on main interrupts.".into()), count: 3, held: false },
+            Mark { thread: "m3".into(), quote: "The sound".into(), block: "b18".into(), on: false, struck: None, added: None, count: 1, held: true },
         ];
         let script = mark(&marks);
-        assert!(script.ends_with(r#"ArmadaReader.mark([{"thread":"m1","quote":"wait until \"9:00\"","block":"b16","on":true},{"thread":"m2","quote":"A failed check","block":"b17","on":false,"struck":"A failed check still interrupts.","added":"One on main interrupts."}])"#), "{script}");
-        assert!(mark(&[]).ends_with("ArmadaReader.mark([])"));
-        assert!(reach("m1", "wait", "b2").ends_with(r#"ArmadaReader.reach("m1", "wait", "b2")"#));
+        assert!(script.contains(r#"ArmadaReader.mark([{"thread":"m1","quote":"wait until \"9:00\"","block":"b16","on":true,"count":2,"held":false},{"thread":"m2","quote":"A failed check","block":"b17","on":false,"struck":"A failed check still interrupts.","added":"One on main interrupts.","count":3,"held":false},{"thread":"m3","quote":"The sound","block":"b18","on":false,"count":1,"held":true}], "<svg"#), "{script}");
+        assert!(mark(&[]).contains("ArmadaReader.mark([], \"<svg"), "each badge draws the registry's message glyph");
+        assert!(spot("m1", "wait", "b2").ends_with(r#"ArmadaReader.spot("m1", "wait", "b2")"#));
         let source = include_str!("reader.js");
-        assert!(source.contains("data-armada-mark") && source.contains("data-armada-struck") && source.contains("data-armada-added"), "the marks are the reader's own spans");
+        assert!(source.contains("data-armada-mark") && source.contains("data-armada-struck") && source.contains("data-armada-added") && source.contains("data-armada-badge"), "the marks are the reader's own spans");
+    }
+
+    #[test]
+    fn a_spot_reads_where_the_passage_stands_and_a_press_names_its_thread() {
+        assert_eq!(spot_of(Some(r#"{"left":40,"top":120.5,"bottom":141}"#)), Some(Spot { left: 40., top: 120.5, bottom: 141. }));
+        assert_eq!(spot_of(Some("null")), None);
+        assert_eq!(spot_of(None), None);
+        assert_eq!(pressed_of(r#"{"margin":"m3"}"#).as_deref(), Some("m3"));
+        assert_eq!(pressed_of(r#"{"margin":""}"#), None);
+        assert_eq!(pressed_of(r#"{"version":1,"message":{"type":"press"}}"#), None);
+        assert!(PRESSES.contains("event.isTrusted") && PRESSES.contains("messageHandlers.armada"), "only his own press posts");
     }
 
     #[test]

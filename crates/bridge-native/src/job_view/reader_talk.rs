@@ -1,16 +1,18 @@
-//! The talk about a page, drawn from Fleet's margin threads (`margin.rs` holds them): the margin beside the page, one
-//! thread a passage, and the rounds of it in the Job's thread. An answer changes nothing on the page; a suggested edit
-//! stands struck and added, in the page and in its thread, until he presses Accept; a resolved thread leaves the Open tab
-//! for the page's Decisions.
+//! The talk about a page, drawn from Fleet's margin threads (`margin.rs` holds them): one thread a passage, opened in a
+//! panel floating under its passage over the page, the held comments' bar at the page's foot, and the rounds of the talk in
+//! the Job's thread. The page itself draws each thread's tint and badge (`web/reader.js`). An answer changes nothing on the
+//! page; a suggested edit stands struck and added, in the page and in its thread, until he presses Accept; a resolved thread
+//! leaves the page for its Decisions, and the page head's Resolved threads lists it.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString};
+use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString};
 use gpui_component::input::{Enter, Textarea};
 use ipc::{MarginAct, MarginRoundKind, MarginState, MarginThread, MarginVoice, SuggestionHow, ThreadMargin};
 
-use super::acts::{button, kbd, refusal, Tone};
+use super::acts::{button, refusal, Tone};
 use super::reader::Reader;
 use super::rows::tip;
 use super::sketch_card::mixed;
+use super::margin::Pop;
 use super::JobView;
 use crate::assets::icon_path;
 use crate::labels::labelled;
@@ -24,11 +26,6 @@ const ASKED: &str = "Asked for the change";
 /// Under a thread whose newest words are his and went, until the agent answers: while its turn runs, and before.
 const REPLYING: &str = "The agent is replying";
 const SENT: &str = "Sent to the agent";
-
-/// The margin's width, where it stands beside the page.
-pub(super) fn margin_width(look: &Look) -> gpui::Pixels {
-    look.length(token::SIDEBAR_MAX)
-}
 
 fn glyph(look: &Look, name: &str, ink: Hsla) -> gpui::Svg {
     gpui::svg().path(icon_path(name)).flex_none().size(look.length(token::TEXT_SM)).text_color(ink)
@@ -63,13 +60,14 @@ fn small(look: &Look, ink: Token, words: impl Into<SharedString>) -> gpui::Div {
 
 /// One line of a thread: who said it, when, and the words. Who is the name alone: the registry keeps the human figure
 /// and the robot's head for other meanings.
-fn said(look: &Look, by: MarginVoice, at: &ipc::Instant, words: &str, held: bool) -> AnyElement {
+fn said(look: &Look, key: String, by: MarginVoice, at: &ipc::Instant, words: &str, held: bool) -> AnyElement {
     let (name, ink) = match by {
         MarginVoice::You => ("You", token::YOU),
         MarginVoice::Agent => ("Agent", token::ACCENT),
     };
     let when = crate::settings::time::stamp_at(at.as_str()).unwrap_or_default();
-    div()
+    let line = div()
+        .id(SharedString::from(key))
         .flex()
         .flex_col()
         .child(
@@ -80,8 +78,8 @@ fn said(look: &Look, by: MarginVoice, at: &ipc::Instant, words: &str, held: bool
                 .child(small(look, token::FG_SUBTLE, when))
                 .when(held, |line| line.child(small(look, token::YOU, "Held"))),
         )
-        .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(words.to_string())))
-        .into_any_element()
+        .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(words.to_string())));
+    labelled(line, Role::Comment, format!("{name}: {words}")).into_any_element()
 }
 
 /// The passage a thread is on, in his colour.
@@ -133,148 +131,170 @@ fn typing_box(look: &Look, focused: bool) -> gpui::Div {
 }
 
 impl JobView {
-    /// The margin: Open and Resolved at its head, the comments he holds, the comment he is writing, then a thread for
-    /// each passage. `pins` are notes he left on the page before it had a margin. `beside` the page it is a column of
-    /// its own width; under it, it takes the page's width.
+    /// A page and the talk on it: the panel floating over the page while one is open, and under the page the bar of the
+    /// comments he holds, what Fleet refused, and `pins`, notes he left on the page before it had talk of its own.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn margin_column(&self, id: &SharedString, name: &str, held: &Reader, pins: Vec<AnyElement>, beside: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn margin_page(&self, id: &SharedString, name: &str, held: &Reader, view: gpui::Stateful<gpui::Div>, pins: Vec<AnyElement>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let over = self.margin_over(id, name, held, look, cx);
+        let foot = self.margin_foot(id, name, held, pins, look, cx);
+        div().flex_1().min_h_0().min_w_0().flex().flex_col().child(view.children(over.into_iter().flatten())).children(foot).into_any_element()
+    }
+
+    /// The panel over the page, under the passage it is on, and under the panel a layer over the whole page that closes it
+    /// on a press and holds the page still as its picture meanwhile, as a live page cannot be drawn over.
+    fn margin_over(&self, id: &SharedString, name: &str, held: &Reader, look: &Look, cx: &Context<Self>) -> Option<Vec<AnyElement>> {
         let margin = &held.margin;
-        let settled_tab = margin.settled;
-        let tab = |which: bool, said: &'static str| {
-            let (job, reader) = (id.clone(), name.to_string());
-            let on = settled_tab == which;
-            labelled(
-                div()
-                    .id(SharedString::from(format!("margin-tab:{said}:{name}")))
-                    .flex()
-                    .items_center()
-                    .h(look.length(token::H_CONTROL_SM))
-                    .px(look.length(token::SPACE_3))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .text_size(look.length(token::TEXT_XS))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(if on { look.color(token::BORDER_DEFAULT) } else { gpui::transparent_black() })
-                    .when(on, |tab| tab.bg(look.color(token::BG_RAISED)).text_color(look.color(token::FG_DEFAULT)))
-                    .when(!on, |tab| tab.cursor_pointer().text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
-                    .on_click(cx.listener(move |this, _, _, cx| this.margin_tab(&job, &reader, which, cx)))
-                    .child(said),
-                Role::Tab,
-                said,
-            )
+        let pop = margin.pop.as_ref()?;
+        let (content, said): (AnyElement, &'static str) = match &pop.what {
+            Pop::Thread(thread) => {
+                let one = margin.open().find(|one| one.id == *thread)?;
+                (self.margin_thread(id, name, one, margin, look, cx), "Comment thread")
+            }
+            Pop::New => (self.margin_new_card(id, name, margin.new.as_ref()?, margin.busy, look, cx), "New comment"),
+            Pop::Resolved => (self.margin_resolved_list(id, name, margin, look, cx), "Resolved threads"),
+        };
+        let frame = self.reader_page(id, name).and_then(|tab| tab.read(cx).frame(cx));
+        let edge = look.length(token::SPACE_4);
+        let wide = frame.map_or(look.length(token::W_DIALOG), |frame| look.length(token::W_DIALOG).min(frame.width - edge * 2.).max(px(0.)));
+        let room = |frame: Option<gpui::Size<gpui::Pixels>>, top: gpui::Pixels| frame.map(|frame| (frame.height - top - edge).max(look.length(token::SPACE_12) * 4.));
+        // Under its passage where the page said where it stands; at the page's top otherwise, the list at its right.
+        let (left, top) = match (&pop.what, pop.at, frame) {
+            (Pop::Resolved, _, Some(frame)) => ((frame.width - wide - edge).max(edge), look.length(token::SPACE_2)),
+            (_, Some(at), frame) => {
+                let left = px(at.left as f32).max(edge);
+                let left = frame.map_or(left, |frame| left.min((frame.width - wide - edge).max(edge)));
+                let top = px(at.bottom as f32) + look.length(token::SPACE_2);
+                let top = frame.map_or(top, |frame| top.min((frame.height - look.length(token::SPACE_12) * 4. - edge).max(edge)));
+                (left, top.max(edge))
+            }
+            _ => (edge, edge),
         };
         let (job, reader) = (id.clone(), name.to_string());
-        let begin = labelled(
+        let (job_esc, reader_esc) = (id.clone(), name.to_string());
+        let scrim = div()
+            .id(SharedString::from(format!("margin-scrim:{name}")))
+            .absolute()
+            .inset_0()
+            .occlude()
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, window, cx| {
+                this.margin_close(&job, &reader, window, cx);
+            }))
+            .into_any_element();
+        let panel = labelled(
             div()
-                .id(SharedString::from(format!("margin-begin:{name}")))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_1))
-                .cursor_pointer()
-                .text_size(look.length(token::TEXT_2XS))
-                .text_color(look.color(token::FG_SUBTLE))
-                .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-                .tooltip(tip("Comment on the words selected in the page"))
-                .child(kbd(look, "N"))
-                .child("comment on a passage")
-                .on_click(cx.listener(move |this, _, window, cx| this.reader_page_note(&job, &reader, false, window, cx))),
-            Role::Button,
-            "Comment on a passage",
-        );
-        let head = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .child(
-                labelled(
-                    div().id(SharedString::from(format!("margin-tabs:{name}"))).flex().gap(look.length(token::SPACE_1)).p(look.length(token::BORDER_WIDTH) * 2.).rounded(look.length(token::RADIUS_MD)).bg(look.color(token::BG_SUNKEN)).child(tab(false, "Open")).child(tab(true, "Resolved")),
-                    Role::TabList,
-                    "Margin",
-                ),
-            )
-            .child(begin);
-
-        let mut body: Vec<AnyElement> = Vec::new();
-        if let Some(why) = margin.said.clone() {
-            body.push(refusal(look, &format!("margin:{name}"), why));
-        }
-        if !margin.loaded {
-            body.extend((0..3).map(|at| {
-                div()
-                    .id(SharedString::from(format!("margin-shape:{name}:{at}")))
-                    .h(look.length(token::SPACE_12) * 2.)
-                    .rounded(look.length(token::RADIUS_LG))
-                    .bg(look.color(token::BG_SUNKEN))
-                    .into_any_element()
-            }));
-        } else if settled_tab {
-            let done: Vec<&MarginThread> = margin.threads.iter().filter(|one| one.state == MarginState::Settled).collect();
-            if done.is_empty() {
-                body.push(small(look, token::FG_SUBTLE, "No thread on this page is resolved").into_any_element());
-            }
-            body.extend(done.into_iter().map(|one| self.margin_settled(name, one, look)));
-        } else {
-            if margin.holds() {
-                body.push(self.margin_held_bar(id, name, margin.busy, look, cx));
-            }
-            if let Some(new) = &margin.new {
-                body.push(self.margin_new_card(id, name, new, margin.busy, look, cx));
-            }
-            let open: Vec<&MarginThread> = margin.open().collect();
-            if open.is_empty() && margin.new.is_none() {
-                body.push(small(look, token::FG_SUBTLE, "Select words in the page and press N to comment on them").into_any_element());
-            }
-            body.extend(open.into_iter().map(|one| self.margin_thread(id, name, one, margin, look, cx)));
-        }
-        body.extend(pins);
-        // A thread chosen from the Job's thread scrolls into view. The scroll reads the margin's bounds from the frame
-        // before, so it is asked again each frame until that frame laid the margin out as this one does.
-        if f32::from(held.width.get()) > 0. && !settled_tab {
-            let place = margin.reach.borrow().as_deref().and_then(|thread| margin.place_of(thread));
-            if let Some(place) = place {
-                margin.scroll.scroll_to_item(place);
-                let was = f32::from(margin.scroll.bounds().size.width);
-                // The threads' scroll stands inside the margin's border.
-                let inside = f32::from(margin_width(look)) - f32::from(look.length(token::BORDER_WIDTH));
-                let settled = if beside { (was - inside).abs() < 1. } else { was > f32::from(margin_width(look)) + 1. };
-                if settled {
-                    margin.reach.replace(None);
-                }
-            }
-        }
-
-        labelled(
-            div()
-                .id(SharedString::from(format!("margin:{name}")))
-                .flex_none()
-                .when(beside, |column| column.w(margin_width(look)).border_l(look.length(token::BORDER_WIDTH)))
-                .when(!beside, |column| column.w_full().border_t(look.length(token::BORDER_WIDTH)))
-                .min_h_0()
+                .id(SharedString::from(format!("margin-panel:{name}")))
+                .absolute()
+                .left(left)
+                .top(top)
+                .w(wide)
+                .when_some(room(frame, top), |panel, high| panel.max_h(high))
                 .flex()
                 .flex_col()
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_OVERLAY))
+                .shadow(look.shadows(token::SHADOW_OVERLAY))
+                .occlude()
+                .overflow_y_scroll()
+                // Esc in the panel closes it, as a press outside it does; what he typed stays.
+                .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && this.margin_close(&job_esc, &reader_esc, window, cx) {
+                        cx.stop_propagation();
+                    }
+                }))
+                .children(margin.said.clone().map(|why| div().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_3)).child(refusal(look, &format!("margin:{name}"), why))))
+                .child(content),
+            Role::Dialog,
+            said,
+        )
+        .into_any_element();
+        Some(vec![scrim, panel])
+    }
+
+    /// Under the page: the bar of the comments he holds, what Fleet refused where no panel shows it, and `pins`.
+    fn margin_foot(&self, id: &SharedString, name: &str, held: &Reader, pins: Vec<AnyElement>, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let margin = &held.margin;
+        let said = margin.said.clone().filter(|_| margin.pop.is_none()).map(|why| refusal(look, &format!("margin:{name}"), why));
+        let bar = margin.holds().then(|| self.margin_held_bar(id, name, margin.busy, look, cx));
+        if said.is_none() && bar.is_none() && pins.is_empty() {
+            return None;
+        }
+        Some(
+            div()
+                .id(SharedString::from(format!("margin-foot:{name}")))
+                .flex_none()
+                .max_h(look.length(token::SPACE_12) * 4.)
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_2))
+                .border_t(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .bg(look.color(token::BG_BASE))
-                // The head stays put; the threads scroll under it.
-                .child(div().flex_none().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(head))
-                .child(
-                    div()
-                        .id(SharedString::from(format!("margin-threads:{name}")))
-                        .flex_1()
-                        .min_h_0()
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_3))
-                        .px(look.length(token::SPACE_4))
-                        .pb(look.length(token::SPACE_4))
-                        .overflow_y_scroll()
-                        .track_scroll(&margin.scroll)
-                        .children(body),
-                ),
-            Role::Group,
-            "Margin",
+                .overflow_y_scroll()
+                .children(said)
+                .children(bar)
+                .children(pins)
+                .into_any_element(),
+        )
+    }
+
+    /// The page head's way to the threads the page no longer marks: the resolved ones, and those whose passage is gone.
+    pub(super) fn margin_resolved_button(&self, id: &SharedString, name: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (job, reader) = (id.clone(), name.to_string());
+        let lit = self.reader_of(id, name).is_some_and(|held| held.margin.shows(&Pop::Resolved));
+        labelled(
+            super::head::icon_button(look, "margin-resolved", "list-checks", "Resolved threads".into(), lit, false)
+                .id(SharedString::from(format!("margin-resolved:{name}")))
+                .on_click(cx.listener(move |this, _, _, cx| this.margin_list(&job, &reader, cx))),
+            Role::Button,
+            "Resolved threads",
         )
         .into_any_element()
+    }
+
+    /// The panel as a list: each resolved thread with what came of it, then each open thread whose passage is gone, which
+    /// opens it.
+    fn margin_resolved_list(&self, id: &SharedString, name: &str, margin: &super::margin::Margin, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let done: Vec<AnyElement> = margin.threads.iter().filter(|one| one.state == MarginState::Settled).map(|one| self.margin_settled(name, one, look)).collect();
+        let gone: Vec<AnyElement> = margin
+            .open()
+            .filter(|one| one.gone)
+            .map(|one| {
+                let (job, reader, thread) = (id.clone(), name.to_string(), one.id.clone());
+                let words = format!("\u{201c}{}\u{201d}", one.anchor.quote);
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("margin-gone:{name}:{}", one.id)))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .cursor_pointer()
+                        .text_size(look.length(token::TEXT_SM))
+                        .text_color(look.color(token::FG_MUTED))
+                        .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+                        .tooltip(tip("The passage is gone from the page"))
+                        .on_click(cx.listener(move |this, _, _, cx| this.margin_on(&job, &reader, &thread, cx)))
+                        .child(glyph(look, "message-square", look.color(token::FG_MUTED)))
+                        .child(div().flex_1().min_w_0().truncate().line_through().child(SharedString::from(words.clone()))),
+                    Role::Button,
+                    format!("Thread on {words}"),
+                )
+                .into_any_element()
+            })
+            .collect();
+        let empty = (done.is_empty() && gone.is_empty()).then(|| small(look, token::FG_SUBTLE, "No thread on this page is resolved"));
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .p(look.length(token::SPACE_3))
+            .children(empty)
+            .children(done)
+            .children(gone)
+            .into_any_element()
     }
 
     /// The comments he holds wait here until he sends them together.
@@ -302,7 +322,7 @@ impl JobView {
                 .text_size(look.length(token::TEXT_SM))
                 .text_color(look.color(token::FG_DEFAULT))
                 .child(glyph(look, "clock", look.color(token::YOU)))
-                .child(div().flex_1().min_w_0().truncate().child("Held comments"))
+                .child(div().flex_1().min_w_0().truncate().child("Held comments go together"))
                 .child(send),
             Role::Group,
             "Held comments",
@@ -358,20 +378,16 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
                 .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_LG))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(mixed(look, token::YOU, 0.55))
-                .bg(look.color(token::BG_RAISED))
                 .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key != "escape" || event.keystroke.modifiers.modified() {
                         return;
                     }
-                    // Esc drops an empty comment, and leaves one with words in it unsent, kept.
+                    // Esc drops an empty comment, and closes the panel on one with words in it, unsent and kept.
                     cx.stop_propagation();
                     if edge.read(cx).value().trim().is_empty() {
                         this.margin_drop_new(&job, &reader, window, cx);
                     } else {
-                        this.margin_leave(&job, &reader, window, cx);
+                        this.margin_close(&job, &reader, window, cx);
                     }
                 }))
                 .capture_action(cx.listener(move |this, action: &Enter, window, cx| {
@@ -395,10 +411,10 @@ impl JobView {
         .into_any_element()
     }
 
-    /// One thread: the passage and where it stands, what was said, a suggested edit, his reply, and its acts.
+    /// One thread, as its panel holds it: the passage and where it stands, what was said, a suggested edit, his reply, and
+    /// its acts.
     #[allow(clippy::too_many_arguments)]
     fn margin_thread(&self, id: &SharedString, name: &str, one: &MarginThread, margin: &super::margin::Margin, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let on = margin.on.as_deref() == Some(one.id.as_str());
         let busy = margin.busy;
         let (icon, what, ink) = state_of(one.state);
         let key = format!("{name}:{}", one.id);
@@ -412,7 +428,7 @@ impl JobView {
             .child(glyph(look, icon, look.color(ink)));
         let head = div().flex().items_start().gap(look.length(token::SPACE_2)).child(quote(look, &one.anchor.quote, one.gone)).child(labelled(state, Role::Image, what));
         let gone = one.gone.then(|| small(look, token::FG_SUBTLE, "The passage is gone from the page"));
-        let lines: Vec<AnyElement> = one.messages.iter().map(|said_| said(look, said_.by, &said_.at, &said_.text, said_.held)).collect();
+        let lines: Vec<AnyElement> = one.messages.iter().enumerate().map(|(at, said_)| said(look, format!("margin-said:{key}:{at}"), said_.by, &said_.at, &said_.text, said_.held)).collect();
 
         let pending = one.suggestion.as_ref().filter(|edit| edit.decided.is_none());
         let suggestion = one.suggestion.as_ref().map(|edit| {
@@ -451,7 +467,7 @@ impl JobView {
                 .capture_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     if event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() {
                         cx.stop_propagation();
-                        this.margin_leave(&job_esc, &reader_esc, window, cx);
+                        this.margin_close(&job_esc, &reader_esc, window, cx);
                     }
                 }))
                 .capture_action(cx.listener(move |this, action: &Enter, window, cx| {
@@ -489,7 +505,6 @@ impl JobView {
         };
         let acts = div().flex().gap(look.length(token::SPACE_2)).child(act(true)).child(act(false));
 
-        let (job, reader, thread) = (id.clone(), name.to_string(), one.id.clone());
         let label = format!("Thread on \u{201c}{}\u{201d}", one.anchor.quote);
         labelled(
             div()
@@ -498,17 +513,6 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_3))
                 .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_LG))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(if on { mixed(look, token::YOU, 0.55) } else { look.color(token::BORDER_DEFAULT) })
-                .bg(look.color(token::BG_RAISED))
-                // A press on its Resolve reaches the thread too, after it closed: a closed thread is not chosen, or its
-                // unmarked words would be found and left selected in the page.
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if this.reader_of(&job, &reader).is_some_and(|held| held.margin.open().any(|one| one.id == thread)) {
-                        this.margin_on(&job, &reader, &thread, cx);
-                    }
-                }))
                 .child(head)
                 .children(gone)
                 .children(lines)
@@ -554,7 +558,7 @@ impl JobView {
         .into_any_element()
     }
 
-    /// A resolved thread, in the Resolved tab: what came of it, kept in the page's Decisions.
+    /// A resolved thread, in the Resolved threads list: what came of it, kept in the page's Decisions.
     fn margin_settled(&self, name: &str, one: &MarginThread, look: &Look) -> AnyElement {
         let words = one.outcome.clone().unwrap_or_else(|| one.anchor.quote.clone());
         labelled(
