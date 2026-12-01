@@ -13,6 +13,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Settings: Send + Sync + 'static {
     /// `get_settings` — every setting: its kind, default, what the file holds
     /// and what is in force, and the last hand edit refused, if one stands.

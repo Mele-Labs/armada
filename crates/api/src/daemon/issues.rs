@@ -15,6 +15,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Issues: Send + Sync + 'static {
     /// `list_issues` — the open issues Fleet last read, or a fresh read where
     /// `refresh` asks for one or what is held is old. [`Refusal::Fault`] where
@@ -89,6 +90,7 @@ pub trait Issues: Send + Sync + 'static {
 ///
 /// **Beside [`Issues`] because it picks from that list**, and like it takes no Job: a pick that
 /// starts one goes through Fleet's own drafting, never through a handler.
+#[api_twin::twin]
 pub trait Autopilots: Send + Sync + 'static {
     /// `propose_autopilot`: one sentence read as settings, with the words each came from.
     /// **Starts nothing.**

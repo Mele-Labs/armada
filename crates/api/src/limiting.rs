@@ -11,12 +11,11 @@ use axum::response::Response;
 use ipc::SaveLimits;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::Settings;
 use crate::served::Served;
 
 /// The limits in force, and what shipped.
-pub(crate) async fn get_limits<D: Settings>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().get_limits().await {
+pub(crate) async fn get_limits(State(served): State<Served>) -> Response {
+    match served.settings().get_limits().await {
         Ok(limits) => answer(StatusCode::OK, &limits, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -26,15 +25,15 @@ pub(crate) async fn get_limits<D: Settings>(State(served): State<Served<D>>) -> 
 ///
 /// **A value out of range is the 400 an undecodable body gets**, and the daemon
 /// is never asked: `ipc::SaveLimits` cannot hold one, so nothing is saved.
-pub(crate) async fn save_limits<D: Settings>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_limits(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let save: SaveLimits = match ipc::decode_body("limits to save", &body) {
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_limits(save).await {
+    match served.settings().save_limits(save).await {
         Ok(limits) => answer(StatusCode::OK, &limits, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -47,28 +46,28 @@ pub(crate) struct OfSpan {
 }
 
 /// The machine over the span, the limits that hold it and the change log.
-pub(crate) async fn get_vitals<D: Settings>(State(served): State<Served<D>>, Query(asked): Query<OfSpan>) -> Response {
-    match served.daemon().get_vitals(asked.span).await {
+pub(crate) async fn get_vitals(State(served): State<Served>, Query(asked): Query<OfSpan>) -> Response {
+    match served.settings().get_vitals(asked.span).await {
         Ok(vitals) => answer(StatusCode::OK, &vitals, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Change one limit, or undo a logged change, as the caller.
-pub(crate) async fn change_limit<D: Settings>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn change_limit(State(served): State<Served>, body: Bytes) -> Response {
     let change: ipc::ChangeLimit = match ipc::decode_body("a limit to change", &body) {
         Ok(change) => change,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().change_limit(crate::acting::asking(), change).await {
+    match served.settings().change_limit(crate::acting::asking(), change).await {
         Ok(changed) => answer(StatusCode::OK, &changed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Drop build output now, as Fleet's own sweep does, and answer what it freed.
-pub(crate) async fn clean_disk<D: Settings>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().clean_disk().await {
+pub(crate) async fn clean_disk(State(served): State<Served>) -> Response {
+    match served.settings().clean_disk().await {
         Ok(cleaned) => answer(StatusCode::OK, &cleaned, served.run_id()),
         Err(refusal) => refused(refusal),
     }

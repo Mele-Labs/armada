@@ -12,6 +12,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Watches: Send + Sync + 'static {
     /// `start_watch` — check it against the recipe and the limits, and keep it for the Job
     /// `caller` places, else the one `start.session_id` names.
