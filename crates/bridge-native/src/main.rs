@@ -26,6 +26,7 @@ mod assets;
 mod banner;
 mod build_notes;
 mod capture;
+mod card;
 mod chrome;
 mod clash_mark;
 mod context_ring;

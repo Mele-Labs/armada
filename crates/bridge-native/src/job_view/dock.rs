@@ -30,7 +30,7 @@ use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{press, Weight};
+use crate::card::press::{press, Weight};
 use crate::ways;
 
 /// What the panel remembers of one Job.

@@ -28,7 +28,7 @@ use crate::keymap::Act;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::operator::page::OperatorPageView;
-use crate::operator::view::{chip, press, pressed, Weight};
+use crate::card::press::{chip, press, pressed, Weight};
 use crate::project_board::system::{posed, PoseRect, SystemBlock, SystemEvent};
 use crate::settings::view::{bounds_of, ring_colour};
 use crate::titlebar::parts::{card, glyph, sans, spinner, tip};
