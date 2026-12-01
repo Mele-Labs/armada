@@ -204,9 +204,29 @@ where
                 report.mac = Some(mac.to_string());
                 Ok((report.id.clone(), self.encoded(&report)?))
             })
-            .collect::<Result<Vec<_>, Refusal>>()?;
-        self.store().lock().await.replace_from_mac(FromMac::BugReports, mac, &rows).map_err(|why| self.ledger_fault(why))?;
-        self.every_bug_report_relayed().await
+            .collect::<Result<BTreeMap<String, String>, Refusal>>()?;
+        // **A list the same as the one held is not relayed**: the relay crosses back to the Mac that sent it, which
+        // holds it and relays it again, so the two Macs passed one list between them a thousand times a minute.
+        let moved = {
+            let mut store = self.store().lock().await;
+            let held: BTreeMap<String, String> = store
+                .held_from_macs(FromMac::BugReports)
+                .map_err(|why| self.ledger_fault(why))?
+                .into_iter()
+                .filter(|one| one.mac == mac)
+                .map(|one| (one.id, one.body))
+                .collect();
+            let moved = held != rows;
+            if moved {
+                let rows: Vec<(String, String)> = rows.into_iter().collect();
+                store.replace_from_mac(FromMac::BugReports, mac, &rows).map_err(|why| self.ledger_fault(why))?;
+            }
+            moved
+        };
+        if moved {
+            self.every_bug_report_relayed().await?;
+        }
+        Ok(())
     }
 
     /// `session.removed` for each row held from another Mac that went, to Bridge alone.

@@ -339,6 +339,27 @@ async fn another_macs_bug_reports_are_listed_and_published_beside_this_macs() {
     assert_eq!(rig.fleet.list_bug_reports().await.expect("listed"), left);
 }
 
+#[tokio::test]
+async fn a_bug_report_list_another_mac_sends_again_unchanged_is_not_relayed() {
+    let rig = rig_placing(None);
+    let mine = job_in(&rig, None).await;
+    reported(&rig, &mine).await;
+    let mut theirs: BugReport = rig.fleet.list_bug_reports().await.expect("listed").reports.remove(0);
+    theirs.id = "work-report".into();
+    theirs.session_id = "01WORKA".into();
+    let mut watching = rig.fleet.events().subscribe();
+    let relayed = |events: Vec<Event>| events.iter().filter(|one| matches!(one, Event::BugReportsChanged(_))).count();
+
+    rig.fleet.hold_other_mac_bug_reports(OtherMacBugReports { mac: WORK.into(), reports: vec![theirs.clone()] }).await.expect("held");
+    assert_eq!(relayed(sent(&mut watching).await), 1, "a list that moved is relayed");
+
+    // The relay crosses back to that Mac, which sends the same list again: relayed, the two Macs pass it between them without end.
+    rig.fleet.hold_other_mac_bug_reports(OtherMacBugReports { mac: WORK.into(), reports: vec![theirs.clone()] }).await.expect("held again");
+    let again = Event::BugReportsChanged(BugReports { reports: vec![theirs] });
+    Arc::clone(&rig.fleet).hold_other_mac_event(OtherMacEvent { mac: WORK.into(), event: again }).await.expect("kept");
+    assert_eq!(relayed(sent(&mut watching).await), 0, "the same list moves nothing");
+}
+
 /// The Gateway as a stand-in: what Fleet asked of which Mac, and one answer for every read.
 struct Link {
     asked: Mutex<Vec<(String, String)>>,

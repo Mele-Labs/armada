@@ -164,6 +164,12 @@ async fn a_bug_report_follows_the_job_that_filed_it() {
     let crossing = rig.fleet.bug_reports_for_other_mac(reports.clone()).await.sent();
     let from: Vec<&str> = crossing.reports.iter().map(|one| one.session_id.as_str()).collect();
     assert_eq!(from, [in_shop.as_str()], "only the shared Job's report crosses");
+    let mut held = reports.clone();
+    let mut theirs = crossing.reports[0].clone();
+    theirs.id = "work-report".into();
+    theirs.mac = Some("mac-work".into());
+    held.reports.push(theirs);
+    assert_eq!(rig.fleet.bug_reports_for_other_mac(held).await.sent(), crossing, "one held from another Mac never goes back out");
 
     let Some(Event::BugReportsChanged(published)) = rig.fleet.event_for_other_mac(Event::BugReportsChanged(reports)).await.map(|one| one.sent())
     else {
