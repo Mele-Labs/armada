@@ -46,6 +46,8 @@ impl<T: Vcs + Delivery + std::any::Any + Send + Sync> VersionControl for T {}
 pub struct Fleet {
     /// The store, the clock and the run id, as a subsystem crate is handed them. `fleet_context`.
     context: fleet_context::Context,
+    /// The retros over the store. `fleet_retro`; the glue is `crate::retro`.
+    retro: fleet_retro::RetroBook,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

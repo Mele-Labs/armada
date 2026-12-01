@@ -28,6 +28,13 @@ use crate::store_lock::StoreLock;
 /// A failure of Fleet's own ground: a read or a write that did not land. A 500.
 pub const FAULT: &str = "fleet.fault";
 
+/// What another session addresses this one by. **Derived from the id and
+/// nothing else**, so it is the same after a restart of Fleet and of the
+/// session. Here so a subsystem names a Session as the session host does.
+pub fn address_of(session: &str) -> String {
+    format!("s-{}", &session[..session.len().min(8)])
+}
+
 /// The store, the clock and the run id, shared with Fleet. Cheap to clone.
 #[derive(Clone)]
 pub struct Context {

@@ -8,16 +8,17 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::Ask;
-use api::{Refusal, Retros};
+use adapter_traits::{Ask, SpawnConfigRefused};
+use api::Refusal;
 use config::settings::PROMPT_RETRO_REVIEW;
+use fleet_context::judging::Explaining;
+use fleet_context::prompts::Prompts;
 use ipc::{
     Lesson, LessonReview, LessonState, ManifestId, ReviewEntry, SetAside, WireError,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::daemon::Fleet;
-use crate::prompts::Prompts;
+use crate::RetroBook;
 
 /// The model's call failed, or its answer would not read. A 500.
 const REVIEW_FAILED: &str = "fleet.lesson_review_failed";
@@ -111,21 +112,24 @@ struct SaidAside {
     why: String,
 }
 
-impl Fleet {
-    /// Read the open items together. **No open item, no call.**
+impl RetroBook {
+    /// Read the open items together, in the words `prompts` holds, of the
+    /// model `explaining` names. **No open item, no call.**
     pub async fn reviewed(
         &self,
         manifest_id: Option<ManifestId>,
+        prompts: &Prompts,
+        explaining: Result<Explaining, SpawnConfigRefused>,
     ) -> Result<LessonReview, Refusal> {
-        let open = Retros::list_lessons(
-            self,
-            manifest_id,
-            None,
-            Some(LessonState::from(core_model::LessonState::Open)),
-            OPEN_MOST,
-        )
-        .await?
-        .lessons;
+        let open = self
+            .list_lessons(
+                manifest_id,
+                None,
+                Some(LessonState::from(core_model::LessonState::Open)),
+                OPEN_MOST,
+            )
+            .await?
+            .lessons;
         if open.is_empty() {
             return Ok(LessonReview {
                 model: String::new(),
@@ -134,16 +138,15 @@ impl Fleet {
             });
         }
         let failed = |why: &str| {
-            Refusal::Fault(WireError::raised(REVIEW_FAILED, why, self.run_id()))
+            Refusal::Fault(WireError::raised(REVIEW_FAILED, why, self.ctx.run_id()))
         };
-        let explaining = self
-            .writing_retros()
-            .map_err(|_| failed("the call could not be put together on this machine"))?;
-        let question = question(&self.prompts(), &open, self.now().epoch_millis())
+        let explaining =
+            explaining.map_err(|_| failed("the call could not be put together on this machine"))?;
+        let question = question(prompts, &open, self.ctx.now().epoch_millis())
             .ok_or_else(|| failed("the items would not encode"))?;
         let ask = Ask::put(explaining.model.clone(), &question, explaining.environment)
             .map_err(|_| failed("the call could not be put together"))?;
-        let said = crate::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
+        let said = fleet_context::judging::said(explaining.client.as_ref(), &ask, explaining.budget)
             .await
             .map_err(|why| failed(&format!("the call failed: {why}")))?;
         let ids: Vec<&str> = open.iter().map(|lesson| lesson.id.as_str()).collect();

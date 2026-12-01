@@ -842,6 +842,7 @@ dependencies = [
  "crypto-common",
  "fleet",
  "fleet-context",
+ "fleet-retro",
  "fleet-support",
  "futures-util",
  "hmac",
@@ -879,6 +880,21 @@ dependencies = [
  "store",
  "tokio",
  "verification",
+]
+
+[[package]]
+name = "fleet-retro"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
 ]
 
 [[package]]

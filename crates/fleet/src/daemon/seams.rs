@@ -48,6 +48,10 @@ impl Fleet {
     pub fn context(&self) -> &fleet_context::Context {
         &self.context
     }
+    /// The retros over the store, and a person's answers to their items. `fleet_retro`.
+    pub fn retro_book(&self) -> &fleet_retro::RetroBook {
+        &self.retro
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }

@@ -43,7 +43,7 @@ async fn a_job_is_read_against_the_median_of_every_job_kept_of_its_workflow() {
         }
     }
 
-    let timing = rig.fleet.timing_of("c").await.unwrap().expect("c has a usual");
+    let timing = rig.fleet.retro_book().timing_of("c").await.unwrap().expect("c has a usual");
 
     assert_eq!(timing.workflow, "build");
     assert_eq!(timing.jobs, 3);
@@ -57,6 +57,6 @@ async fn a_job_with_no_time_kept_or_no_workflow_has_nothing_to_be_read_against()
     let rig = a_rig();
     rig.fleet.store().lock().await.keep_job_time(&job("loose", "", 300)).unwrap();
 
-    assert!(rig.fleet.timing_of("loose").await.unwrap().is_none(), "a Job with no workflow has no usual");
-    assert!(rig.fleet.timing_of("never-timed").await.unwrap().is_none());
+    assert!(rig.fleet.retro_book().timing_of("loose").await.unwrap().is_none(), "a Job with no workflow has no usual");
+    assert!(rig.fleet.retro_book().timing_of("never-timed").await.unwrap().is_none());
 }

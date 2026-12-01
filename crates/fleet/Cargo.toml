@@ -46,6 +46,8 @@ adapters = { path = "../adapters" }
 api = { path = "../api" }
 # The store, the clock and the run id a subsystem crate is handed, and what they share. armada-b6yr.3.
 fleet-context = { path = "../fleet-context" }
+# Retros: the record, the questions and a person's answers to the items. The glue is `crate::retro`.
+fleet-retro = { path = "../fleet-retro" }
 # `fs` is the transcript sink's: a Drone's rows are appended to a file on a
 # task of their own, and a blocking write there would hold a runtime thread.
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }

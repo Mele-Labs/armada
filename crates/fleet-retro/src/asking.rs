@@ -4,19 +4,23 @@
 //! **One model call, nothing kept.** The model is handed the item, the rows of
 //! the record the item cites as the record stands now, the earlier turns and
 //! the question, and told to answer from those alone. Bridge carries the
-//! conversation, so Fleet holds no thread.
+//! conversation, so Fleet holds no thread. **The record is read by Fleet**,
+//! since a retro's record reads the Session's thread, and handed in.
 
-use adapter_traits::Ask;
+use std::future::Future;
+
+use adapter_traits::{Ask, SpawnConfigRefused};
 use api::Refusal;
 use config::settings::PROMPT_RETRO_ASK;
+use fleet_context::judging::Explaining;
+use fleet_context::prompts::Prompts;
 use ipc::{
     AskLessonAnswer, AskRole, AskTurn, Lesson, LessonAsk, RetroRecord, WireError,
 };
 use serde::Serialize;
 
-use super::serving::{parsed_session, session_lesson_of};
-use crate::daemon::Fleet;
-use crate::prompts::Prompts;
+use crate::serving::{parsed_session, session_lesson_of};
+use crate::RetroBook;
 
 /// A question that cannot be put: empty, or past a bound. A 422.
 const QUESTION_REFUSED: &str = "fleet.lesson_question_refused";
@@ -66,32 +70,39 @@ struct Turn<'a> {
     text: &'a str,
 }
 
-impl Fleet {
-    /// Answer a question about an item. **Refused before anything is read**
-    /// where the question is empty or past a bound, and for an unknown id.
-    pub async fn asked_about(
+impl RetroBook {
+    /// Answer a question about an item, in the words `prompts` holds, of the
+    /// model `explaining` names. **Refused before anything is read** where the
+    /// question is empty or past a bound, and for an unknown id. `record_of`
+    /// reads a Session's numbered retro's record, empty where it will not read.
+    pub async fn asked_about<Reading>(
         &self,
         lesson_id: &str,
         ask: LessonAsk,
-    ) -> Result<AskLessonAnswer, Refusal> {
+        prompts: &Prompts,
+        explaining: Result<Explaining, SpawnConfigRefused>,
+        record_of: impl FnOnce(String, i64) -> Reading,
+    ) -> Result<AskLessonAnswer, Refusal>
+    where
+        Reading: Future<Output = RetroRecord>,
+    {
         let question = ask.question.trim();
         if let Some(why) = bound(question, &ask.history) {
             return Err(Refusal::Unacceptable(WireError::raised(
                 QUESTION_REFUSED,
                 why,
-                self.run_id(),
+                self.ctx.run_id(),
             )));
         }
-        let (lesson, cited) = self.lesson_and_rows(lesson_id).await?;
-        let failed = |why: &str| Refusal::Fault(WireError::raised(ASK_FAILED, why, self.run_id()));
-        let explaining = self
-            .writing_retros()
-            .map_err(|_| failed("the call could not be put together on this machine"))?;
-        let text = prompt(&self.prompts(), &lesson, cited, question, &ask.history)
+        let (lesson, cited) = self.lesson_and_rows(lesson_id, record_of).await?;
+        let failed = |why: &str| Refusal::Fault(WireError::raised(ASK_FAILED, why, self.ctx.run_id()));
+        let explaining =
+            explaining.map_err(|_| failed("the call could not be put together on this machine"))?;
+        let text = prompt(prompts, &lesson, cited, question, &ask.history)
             .ok_or_else(|| failed("the item would not encode"))?;
         let put = Ask::put(explaining.model.clone(), &text, explaining.environment)
             .map_err(|_| failed("the call could not be put together"))?;
-        let said = crate::judging::said(explaining.client.as_ref(), &put, explaining.budget)
+        let said = fleet_context::judging::said(explaining.client.as_ref(), &put, explaining.budget)
             .await
             .map_err(|why| failed(&format!("the call failed: {why}")))?;
         let answer = said.trim();
@@ -106,40 +117,41 @@ impl Fleet {
     /// The item as the Lessons list serves it, and only the rows it cites.
     /// **A record that will not read leaves the rows empty**, and the prompt
     /// says so through the empty list: the model then has nothing to show.
-    async fn lesson_and_rows(&self, lesson_id: &str) -> Result<(Lesson, Cited), Refusal> {
+    async fn lesson_and_rows<Reading>(
+        &self,
+        lesson_id: &str,
+        record_of: impl FnOnce(String, i64) -> Reading,
+    ) -> Result<(Lesson, Cited), Refusal>
+    where
+        Reading: Future<Output = RetroRecord>,
+    {
         let (session, retro, ordinal) =
             parsed_session(lesson_id).ok_or_else(|| self.no_such_lesson(lesson_id))?;
         let held = self
+            .ctx
             .store()
             .lock()
             .await
             .session_lesson(retro, ordinal)
-            .map_err(|cause| {
-                self.refusal(crate::adrift::Adrift::Reading(store::ReadError::Unreadable(
-                    cause,
-                )))
-            })?
+            .map_err(|cause| self.ctx.unread(store::ReadError::Unreadable(cause)))?
             .filter(|held| held.session_id == session)
             .ok_or_else(|| self.no_such_lesson(lesson_id))?;
         let kept = self
+            .ctx
             .store()
             .lock()
             .await
             .session(&session)
-            .map_err(|why| self.ledger_fault(why))?;
+            .map_err(|why| self.ctx.unwritten(why))?;
         let named = kept.as_ref().map_or_else(
             || ipc::RetroSession {
                 id: session.clone(),
                 title: None,
             },
-            super::session_writing::session_of,
+            crate::session_writing::session_of,
         );
         let lesson = session_lesson_of(held, named);
-        let record = self
-            .read_session_retro(&session, Some(retro))
-            .await
-            .map(|retro| retro.record)
-            .unwrap_or_default();
+        let record = record_of(session, retro).await;
         Ok((lesson.clone(), only_cited(record, &lesson.evidence)))
     }
 }
