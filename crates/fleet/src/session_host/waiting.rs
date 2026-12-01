@@ -326,6 +326,7 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 
@@ -414,6 +415,7 @@ pub fn merged(
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
         matches!((&item.act, act), (Some(a), Some((kind, target)))
@@ -449,6 +451,7 @@ pub fn merged(
             operator_read: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
+            quiz: None,
         })
         .collect();
     items.extend(
@@ -501,6 +504,7 @@ impl Fleet {
                     operator_read: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
+                    quiz: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
             })
@@ -621,6 +625,7 @@ impl Fleet {
                     operator_read: None,
                     artifact: None,
                     goal_met: None,
+                    quiz: None,
                 });
             }
         }
@@ -721,6 +726,7 @@ impl Fleet {
                     operator_read: None,
                     artifact: None,
                     goal_met: None,
+                    quiz: None,
                 });
             }
             // A Job its agent started waits on the person's Start; answering or dismissing it is refused.
@@ -814,6 +820,7 @@ impl Fleet {
                         operator_read: None,
                         artifact: None,
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 // A draft that joined an artifact is asked for by the artifact.
@@ -848,6 +855,7 @@ impl Fleet {
                         operator_read: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 // Fleet's handoff card, while the Job is live to hand on.
@@ -876,6 +884,7 @@ impl Fleet {
                         operator_read: None,
                         artifact: None,
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 _ => None,
@@ -1533,6 +1542,10 @@ impl Fleet {
             WaitingSource::Document => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "a document is approved, or sent back, from its own card",
+            )),
+            WaitingSource::Quiz => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a round of a quiz is answered from its own card, with answer_quiz_round",
             )),
             WaitingSource::ReadyToTry => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,

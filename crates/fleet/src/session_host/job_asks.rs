@@ -114,6 +114,7 @@ fn job_ask_item(ask: &KeptJobAsk) -> Option<WaitingItem> {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     })
 }
 

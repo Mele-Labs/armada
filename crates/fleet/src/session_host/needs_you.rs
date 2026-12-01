@@ -60,6 +60,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `done` | done | plain |
 /// | `slot_choice`, `delivery`, `task_done`, `held_child`, `gate`, `goal_met` | questions | none: Fleet refuses it |
 /// | `words_address`, `fleet_call`, `watch_not_ours`, `browser_ask` | questions | plain |
+/// | `quiz` | questions | none: Fleet refuses it; its round is answered by `answer_quiz_round` |
 /// | `preview_offer` | by act | skip; Fleet no longer raises it |
 /// | `rule_act`, `operator_suggestion` | questions | skip |
 /// | `operator_undone` | by act: a question | plain; nothing is told the agent |
@@ -86,6 +87,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::Delivery => rule(Questions, Dismiss::None),
         WaitingSource::WordsAddress => rule(Questions, Dismiss::Plain),
         WaitingSource::FleetCall => rule(Questions, Dismiss::Plain),
+        WaitingSource::Quiz => rule(Questions, Dismiss::None),
         WaitingSource::TaskDone => rule(Questions, Dismiss::None),
         WaitingSource::WatchNotOurs => rule(Questions, Dismiss::Plain),
         WaitingSource::HeldChild => rule(Questions, Dismiss::None),
@@ -113,6 +115,7 @@ pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
         WaitingSource::SlotChoice => Some("whether a job waits for a slot or has one added is answered, not dismissed"),
         WaitingSource::TaskDone => Some("whether the tasks are done is answered, not dismissed"),
         WaitingSource::GoalMet => Some("whether the goal is met is answered, not dismissed"),
+        WaitingSource::Quiz => Some("a round of a quiz is answered, not dismissed"),
         WaitingSource::HeldChild => Some(HELD_CHILD_SETTLED_BY),
         WaitingSource::Gate => Some("a gate is approved or its group skipped, not dismissed"),
         WaitingSource::JobConflict => Some("a conflict is answered by telling a Job to change or holding both, not dismissed"),

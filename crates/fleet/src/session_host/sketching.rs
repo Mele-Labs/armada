@@ -628,5 +628,6 @@ pub fn sketch_items<'a>(
         operator_read: None,
         artifact: Some(one.target.clone()),
         goal_met: None,
+        quiz: None,
     })
 }

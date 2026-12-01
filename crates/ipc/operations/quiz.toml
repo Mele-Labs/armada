@@ -1,0 +1,17 @@
+[operations.quiz]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Send one round of a quiz to the owner and end your turn: one to four questions, each with two to four options, your pick first, and what choosing each costs. Body: quiz (the quiz's title, such as First mate; one page per title per Job), questions [{id?, question (ends with ?), header?, multi?, options: [{label, cost}]}], optional left (topics still to settle, shown at the round's end), optional wrap_pick (your pick at the round's end: false is Keep going first, true is Wrap up first) and optional summary (for the top of the quiz's page; replaces the last one). Each round is one item on his Needs you list; Fleet keeps it and writes the quiz's page. Answered with the round's id and number. You are not blocked: end your turn, and Fleet messages you when he sends the round. A question put again under the same id in a later round is that question asked again or reworded"
+notes = """
+`POST /sessions/quiz`, body `SendQuizRound`: `quiz`, `questions` (`QuizQuestion`: an optional `id`, `question`, `header`, `multi`, `options` of `QuizOption` `{label, cost}`), `left`, `wrap_pick`, `summary` and an optional `session_id`. Answered with the round's `round` id and `number` and the sentence `End your turn; Fleet tells you when he sends the round.`; **through the agent's door, a receipt**.
+
+**The job is the one whose process holds the connection** when Fleet hosts it; `session_id` is read only for a job in a terminal, as `add_part`'s is.
+
+**The round is kept in Fleet's store**, one row, so a restart loses nothing, and its item is derived again on every read: `WaitingSource::Quiz`, id `quiz:<round>`, text `Quiz: <title>, round <n>`, the round as `WaitingItem.quiz`. Fleet writes the quiz's page, `.armada/documents/quiz-<title slug>.html`, in the job's worktree and rewrites it on each round and answer.
+
+**Refused with 422 and nothing kept**: `fleet.quiz_refused`, naming every rule broken at once (a blank title, no question or more than four, a question that does not end with `?`, fewer than two or more than four options, an option with a blank label or cost, a repeated question id in the round); `fleet.quiz_unnamed` for a call that places no job.
+
+`agent_access` is `Yes`: it is the job's own questions. The owner answers in Bridge with `answer_quiz_round`.
+"""

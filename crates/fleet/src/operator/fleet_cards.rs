@@ -161,6 +161,7 @@ impl Fleet {
             operator_read: None,
             artifact: None,
             goal_met: None,
+            quiz: None,
         };
         let row = KeptTurn {
             item: id,

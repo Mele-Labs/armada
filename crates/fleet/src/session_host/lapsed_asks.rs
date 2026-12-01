@@ -61,6 +61,7 @@ impl LapsedOne {
             operator_read: None,
             artifact: None,
             goal_met: None,
+            quiz: None,
         }
     }
 }

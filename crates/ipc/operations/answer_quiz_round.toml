@@ -1,0 +1,14 @@
+[operations.answer_quiz_round]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Send a round of a quiz the person answered, with how he ends it"
+notes = """
+`POST /sessions/quiz/answer`, body `AnswerQuizRound`: `session_id`, `round` (the round's id, from the item's `quiz.round`), `answers` (`QuizAnswer`: `question` the question's id, `chosen` option labels, `other`, `note`, `skipped`, `more_like_this`) and `end` (`QuizEnd`, tagged by `kind`: `keep_going`, `wrap_up` or `other` with `text`). Answered with 200.
+
+Fleet keeps the answers and the end on the round, so its Needs you item goes, rewrites the quiz's page, and **sends the job one message** as the person's own word: `Quiz "<title>", round <n>, answered.`, a line for each question, `- <question> -> <chosen>; Other: <text>; note: <text>; skipped; more like this`, then `He chose: Keep going.`, `He chose: Wrap up. ...` or `He said: <text>`. **Wrap up ends the quiz**: its page asks for his approval, as one thing to review.
+
+**Refused**: a job Fleet does not host, 422 `fleet.no_such_session`; a round the job has none of, 404 `fleet.quiz_unknown`; a round already answered, 409 `fleet.quiz_settled`.
+
+`agent_access` is `No`: the person answers; the agent is told after.
+"""

@@ -50,6 +50,7 @@ fn item(id: &str, text: &str, source: WaitingSource, second: u32) -> WaitingItem
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

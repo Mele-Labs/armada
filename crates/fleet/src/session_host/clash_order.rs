@@ -103,6 +103,7 @@ fn clash_item(clash: &KeptClash, session: &str) -> WaitingItem {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

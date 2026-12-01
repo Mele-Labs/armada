@@ -34,6 +34,7 @@ pub fn call_item(call: &store::KeptCall) -> WaitingItem {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

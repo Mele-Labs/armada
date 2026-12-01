@@ -101,6 +101,7 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild
@@ -154,6 +155,7 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::RuleAct

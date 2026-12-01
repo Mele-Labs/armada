@@ -39,6 +39,7 @@ fn item(id: &str, source: Source, act: Option<(WaitingActKind, &str)>, choices: 
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

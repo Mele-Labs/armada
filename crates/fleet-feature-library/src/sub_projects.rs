@@ -100,6 +100,7 @@ pub fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
         operator_read: None,
         artifact: None,
         goal_met: Some(GoalMet { sub_project: ask.kept.id.clone(), goal: ask.kept.goal.clone(), landed: ask.landed.clone() }),
+        quiz: None,
     })
 }
 

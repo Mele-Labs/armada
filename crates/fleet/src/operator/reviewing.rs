@@ -96,6 +96,7 @@ impl Fleet {
             operator_read: None,
             artifact: None,
             goal_met: None,
+            quiz: None,
         };
         let raising = &self.operator_seat().raising;
         let _turn = raising.turn.lock().await;

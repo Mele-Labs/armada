@@ -75,6 +75,7 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

@@ -132,6 +132,7 @@ pub fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<Wai
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     })
 }
 

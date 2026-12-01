@@ -65,6 +65,7 @@ fn secret_command_item(ask: &KeptSecretCommands) -> WaitingItem {
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

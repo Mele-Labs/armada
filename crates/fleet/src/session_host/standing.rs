@@ -214,6 +214,7 @@ fn item(id: String, text: &str, since: &str, source: WaitingSource) -> WaitingIt
         operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 
