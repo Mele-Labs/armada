@@ -480,6 +480,143 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   font-weight: var(--weight-body);
 }
 
+/* A Job's quiz round: the band with its dots, the options as radios or checkboxes, the talk, and the presses. A picked
+   row and a dot of an answered question take the waiting hue, as the native card's do. */
+.pk-quiz__band {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pk-quiz__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-quiz__dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.pk-quiz__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+.pk-quiz__dot[aria-current="step"] {
+  border-color: var(--step-waiting);
+}
+.pk-quiz__dot[data-done="true"] {
+  border-color: var(--step-waiting);
+  background: var(--step-waiting);
+  color: var(--bg-sunken);
+}
+.pk-quiz__dot[data-skipped="true"] {
+  opacity: 0.5;
+}
+.pk-quiz__header {
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.pk-quiz__title {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  font-weight: var(--weight-heading);
+}
+.pk-quiz__left {
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-sm);
+}
+.pk-quiz .pk-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  height: auto;
+  padding-block: var(--space-3);
+  width: 100%;
+}
+.pk-quiz .pk-choice[aria-checked="true"] {
+  border-color: var(--step-waiting);
+  background: color-mix(in srgb, var(--step-waiting) 14%, transparent);
+}
+.pk-quiz__mark {
+  flex: none;
+  margin-top: var(--space-1);
+  color: var(--fg-muted);
+}
+.pk-quiz .pk-choice[aria-checked="true"] .pk-quiz__mark {
+  color: var(--step-waiting);
+}
+.pk-quiz .pk-choice__words {
+  flex: 1;
+  min-width: 0;
+}
+.pk-quiz__chip {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  line-height: var(--h-badge);
+}
+.pk-quiz__talk {
+  display: grid;
+  gap: var(--space-1);
+}
+.pk-quiz__said {
+  display: grid;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.pk-quiz__said[data-by="you"] {
+  background: var(--bg-hover);
+}
+.pk-quiz__by {
+  color: var(--fg-subtle);
+  font-size: var(--text-2xs);
+}
+.pk-quiz__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.pk-quiz__rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.pk-quiz .armada-button[data-lit="true"] {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+
 .pk-shown__text {
   margin: 0;
   white-space: pre-wrap;
