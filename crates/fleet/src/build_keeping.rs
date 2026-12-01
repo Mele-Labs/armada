@@ -11,6 +11,7 @@ use crate::build_record::{
     current_pull, derived, landed_since, merged, reached, seeded, taken, usual_road, Observed, Read, FORECAST_WINDOW,
     NEVER,
 };
+use crate::operator::{shared_plans, SharedPlan};
 
 /// Keep one thing heard of the Session's work. Answers whether the row shows it.
 ///
@@ -75,18 +76,27 @@ pub struct BuildReads {
 
 /// Each repository's forecast, read once for every row a caller draws from one hold of the lock.
 /// It is a reading of the repository's recent landings and says nothing of the Session, yet costs
-/// twenty road reads, so a list of every Session paid it once per row.
+/// twenty road reads, so a list of every Session paid it once per row. The plans his other Macs share
+/// are read once the same way: each planned row weighed against them read every row they share.
 #[derive(Default)]
-pub struct Forecasts(HashMap<String, Vec<BuildStopId>>);
+pub struct Forecasts {
+    landings: HashMap<String, Vec<BuildStopId>>,
+    shared_plans: Option<Vec<SharedPlan>>,
+}
 
 impl Forecasts {
     fn of(&mut self, store: &Store, manifest: &str) -> Result<Vec<BuildStopId>, WriteError> {
-        if let Some(read) = self.0.get(manifest) {
+        if let Some(read) = self.landings.get(manifest) {
             return Ok(read.clone());
         }
         let read = forecast_of(store, manifest)?;
-        self.0.insert(manifest.to_string(), read.clone());
+        self.landings.insert(manifest.to_string(), read.clone());
         Ok(read)
+    }
+
+    /// The plans his other Macs share at `now`, in seconds, read on the first call.
+    pub fn shared_plans(&mut self, store: &Store, now: i64) -> &[SharedPlan] {
+        self.shared_plans.get_or_insert_with(|| shared_plans(store, now))
     }
 }
 
