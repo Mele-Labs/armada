@@ -1472,7 +1472,7 @@ impl Fleet {
                     let choice = picked.as_deref().or(item.approves.then_some(ASKED_FOR_CHANGES));
                     let at = self.now().as_str().to_string();
                     if let Some(choice) = choice {
-                        self.owner_decision_filed(Decided { job: &id, key: format!("item:{}:{at}", item.id), artifact: "", question: &item.text, choice, note: words, at: &at }).await;
+                        self.feature_library().owner_decision_filed(Decided { job: &id, key: format!("item:{}:{at}", item.id), artifact: "", question: &item.text, choice, note: words, at: &at }).await;
                     }
                 }
                 // Delivered, so the item goes now: a failed send above leaves it standing.

@@ -12,35 +12,10 @@ use super::reading::{forge_fact, tracker_word};
 use crate::daemon::Fleet;
 
 impl Fleet {
-    /// The live Jobs in `manifest_id` that hold `lifecycle` `key`.
-    async fn lifecycle_holders_of(&self, lifecycle: &str, manifest_id: &str, key: &str) -> Vec<String> {
-        let store = self.store().lock().await;
-        let Ok(holders) = store.live_lifecycle_holders(lifecycle) else { return Vec::new() };
-        holders
-            .into_iter()
-            .filter(|job| {
-                let here = store.session(job).ok().flatten().and_then(|one| one.manifest_id);
-                here.as_deref() == Some(manifest_id)
-                    && store
-                        .lifecycle_instances_of(job)
-                        .is_ok_and(|held| held.iter().any(|one| one.lifecycle == lifecycle && one.key == key))
-            })
-            .collect()
-    }
-
     /// The pull requests live Jobs in `manifest_id` hold that no end state has taken, for the pull
-    /// reading to go on asking about. **A ledger row settled says nothing of them**: the mod's own
-    /// `gh pr view` or a press here settles it, and neither moves the instance.
+    /// reading to go on asking about. `LifecycleBook::pulls_in_flight`.
     pub async fn lifecycle_pulls_in_flight(&self, manifest_id: &str) -> Vec<u64> {
-        let store = self.store().lock().await;
-        let Ok(holders) = store.live_lifecycle_holders(PULL_REQUEST) else { return Vec::new() };
-        holders
-            .iter()
-            .filter(|job| store.session(job).ok().flatten().and_then(|one| one.manifest_id).as_deref() == Some(manifest_id))
-            .flat_map(|job| self.lifecycles_flying(&store, job))
-            .filter(|one| one.lifecycle == PULL_REQUEST)
-            .filter_map(|one| one.key.parse().ok())
-            .collect()
+        self.lifecycle_book().pulls_in_flight(manifest_id, &|store, job, manifest| self.lifecycles_of_job(store, job, manifest)).await
     }
 
     /// A pull request as the pull ledger just read it. **The forge is asked once more, for its
@@ -48,7 +23,7 @@ impl Fleet {
     /// closed are in what was read, and a forge that stays silent leaves the instance as it was.
     pub async fn lifecycle_pull_seen(&self, manifest_id: &ManifestId, root: &str, state: &PullRequestState) {
         let number = state.number.to_string();
-        let holders = self.lifecycle_holders_of(PULL_REQUEST, manifest_id.as_str(), &number).await;
+        let holders = self.lifecycle_book().holders_of(PULL_REQUEST, manifest_id.as_str(), &number).await;
         if holders.is_empty() {
             return;
         }
@@ -74,7 +49,7 @@ impl Fleet {
     /// An issue as the issue ledger just read it, handed to every live Job that holds it.
     pub async fn lifecycle_ticket_seen(&self, manifest_id: &ManifestId, issue: &str, read: &ReadIssue) {
         let word = tracker_word(read);
-        for job in self.lifecycle_holders_of(TICKET, manifest_id.as_str(), issue).await {
+        for job in self.lifecycle_book().holders_of(TICKET, manifest_id.as_str(), issue).await {
             self.lifecycle_seen(&job, TICKET, issue, Observed::Tracker(&word)).await;
         }
     }

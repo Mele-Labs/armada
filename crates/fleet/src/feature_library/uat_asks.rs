@@ -149,7 +149,7 @@ impl Fleet {
         let Some(id) = store.uat_round_of_newest_session(job).map_err(|why| self.ledger_fault(why))? else { return Ok(None) };
         let live = store.session(job).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.state != SessionState::Ended);
         match live {
-            true => self.round_read(store, &id).map(Some),
+            true => self.feature_library().round_read(store, &id).map(Some),
             false => Ok(None),
         }
     }
@@ -217,7 +217,7 @@ impl Fleet {
             (job, round)
         };
         let environments = self.round_environments(&round.repository, Some(&job)).await?;
-        let environment = round_environment(&environments, &round.environment).map_err(|why| self.round_refused(RoundRefused::Environment(why)))?;
+        let environment = round_environment(&environments, &round.environment).map_err(|why| self.feature_library().round_refused(RoundRefused::Environment(why)))?;
         let name = run.name.trim();
         let Some(allowed) = environment.allowed.iter().find(|one| one.name == name) else {
             let names: Vec<String> = environment.allowed.iter().map(|one| format!("`{}`", one.name)).collect();
@@ -313,8 +313,8 @@ impl Fleet {
         let Writer::Job(job) = self.case_writer(&store, caller, record.session_id.as_ref())? else {
             return Err(self.hosted_refusal(NOT_RUNNING, "a round's session job says what it changed"));
         };
-        let round = self.round_read(&store, &record.round)?;
-        match change_said(&round, &SessionId::carried(job.clone()), &record).map_err(|why| self.round_refused(why))? {
+        let round = self.feature_library().round_read(&store, &record.round)?;
+        match change_said(&round, &SessionId::carried(job.clone()), &record).map_err(|why| self.feature_library().round_refused(why))? {
             ChangeSaid::PutBack { id, put_back } => store.put_back_environment_change(&round.id, id, &put_back).map(|_| ()),
             ChangeSaid::Own { what, put_back } => {
                 let change = KeptEnvironmentChange { id: 0, session_id: job, what, ran: String::new(), put_back, at };
@@ -322,6 +322,6 @@ impl Fleet {
             }
         }
         .map_err(|why| self.ledger_fault(why))?;
-        self.round_read(&store, &round.id)
+        self.feature_library().round_read(&store, &round.id)
     }
 }

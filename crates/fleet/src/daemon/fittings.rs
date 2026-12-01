@@ -316,8 +316,19 @@ impl Fleet {
         let shipped_tuning = fittings.shipped_tuning();
         let tuning = shipped_tuning.overlaid_by(&settings_now);
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
+        let context = fleet_context::Context::new(
+            Arc::new(crate::store_lock::StoreLock::noting(fittings.store, Arc::clone(&fittings.clock), run.clone())),
+            Arc::clone(&fittings.clock),
+            ipc::RunId::carried(run.as_str()),
+        );
         Fleet {
-            store: crate::store_lock::StoreLock::new(fittings.store),
+            system_maps: fleet_system_map::SystemMaps::new(context.clone()),
+            retro: fleet_retro::RetroBook::new(context.clone()),
+            logbook: fleet_logbook::Logbooks::new(context.clone()),
+            lifecycles: fleet_lifecycles::LifecycleBook::new(context.clone()),
+            autopilot: fleet_autopilot::AutopilotBook::new(context.clone()),
+            feature_library: fleet_feature_library::Library::new(context.clone(), Arc::clone(&fittings.mint)),
+            context,
             harness: fittings.harness,
             vcs: fittings.vcs,
             work: fittings.work,
@@ -373,8 +384,6 @@ impl Fleet {
             sessions,
             session_runs: Default::default(),
             session_check_live: Default::default(),
-            librarian_running: Default::default(),
-            librarian_asks: Default::default(),
             window_sign_ins: Default::default(),
             job_browser: Default::default(),
             scouts,
@@ -401,7 +410,6 @@ impl Fleet {
             gate_runs: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
-            logbook: crate::logbook::Distils::default(),
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
@@ -465,13 +473,6 @@ impl Fleet {
         &self.session_check_live
     }
 
-    pub fn librarian_running(&self) -> &crate::feature_library::librarian_steps::Running {
-        &self.librarian_running
-    }
-
-    pub fn librarian_asks(&self) -> &crate::feature_library::asking::Asks {
-        &self.librarian_asks
-    }
 
     pub fn session_runs(&self) -> &crate::session_running::SessionRuns {
         &self.session_runs

@@ -7,7 +7,8 @@
 **Kind:** Fleet record.
 `#2092`; on Jobs since the 15 Oct 2026 decision, `.claude/decisions/2026-10-15-sessions-absorb-jobs.md`.
 Why it exists, and what it is not, is [`../capabilities/autopilot.md`](../capabilities/autopilot.md).
-The code is `crates/fleet/src/autopilot.rs` and the modules under it, the decision pass in `crates/fleet/src/autopilot/decisions.rs`; the store's half is `crates/store/src/autopilot.rs`.
+The pure half is the crate `crates/fleet-autopilot`: the caps and states, the three questions put to a model and the reading of each answer, and `AutopilotBook` over the store.
+The glue is `crates/fleet/src/autopilot.rs` and the modules under it, which pass, publish and start Sessions, the decision pass in `crates/fleet/src/autopilot/decisions.rs`; the store's half is `crates/store/src/autopilot.rs`.
 
 **Autopilot is the away state of the [Operator](operator.md).**
 The switch means the person is away.

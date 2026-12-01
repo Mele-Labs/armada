@@ -231,6 +231,7 @@ settles one row of it from the Projects tab: done, or open again. The item leave
 404 `fleet.no_such_project_row` is a row he has none of.
 422 `fleet.project_blank` is a blank project name or task title.
 422 `fleet.project_malformed` is members that do not make a project: a folder that is not a path inside its repository, a member listed twice, a whole repository beside a folder of it, or an id that is a member's too.
+Every write of a project's file reads the text back by the rules a load reads it by, and refuses one that would not read with the same code, such as a member with no repository, so nothing is written.
 `add_project` and `edit_project`.
 422 `fleet.project_place_refused` is a place that cannot be used: `repository`, a synced folder that is not there, a cloud place with no address, a bucket that cannot be reached.
 `add_project` and `edit_project`.
@@ -305,7 +306,7 @@ A piece names the part it is in as `within`, and a piece of another part keeps t
 A project that holds several repositories names the repository in `manifest_id`, and a part id that two repositories share is told apart as `id@manifest`.
 
 Detection is table-driven and reads, never runs.
-The tables are `crates/fleet/src/system_map/known.toml`, so a vendor's name is data and not code.
+The tables are `crates/fleet-system-map/src/known.toml`, so a vendor's name is data and not code.
 Fleet finds the modules and their dependencies with the floor plan's reader, the workspaces and compose services, and the servers a Kit manifest declares.
 An entry point is a module on an app or frontend dependency, an HTTP server nobody runs from here, the binary named for the project, a browser extension's `manifest.json` or a script that takes arguments.
 A service is a module on a server dependency with a `main`, a module that implements an HTTP API, or a deployed service by its files.

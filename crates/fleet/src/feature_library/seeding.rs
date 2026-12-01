@@ -5,54 +5,16 @@
 //!
 //! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick, with the Operator on or off; the Operator's `seed_features` is the same act on his word. A project that holds any feature is refused, and so is one none of
 //! whose repositories holds the seed's marker paths. A path the repositories do not hold is left out and named.
+//!
+//! **Fleet's half.** `fleet_feature_library::seeding` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
+//! a repository or the Operator.
 
 use std::path::PathBuf;
-
 use api::Refusal;
-use ipc::{AreaSeed, FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
-
+use ipc::{FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
 use crate::daemon::Fleet;
 
-const ARMADA: &str = include_str!("seed/armada.toml");
-
-const SEEDED: &str = "fleet.feature_seeded";
-const NOT_FOR: &str = "fleet.seed_not_for_project";
-pub const PROJECT: &str = "fleet.feature_project";
-
-/// A seed as its file holds it.
-#[derive(Debug, serde::Deserialize)]
-pub struct Seed {
-    /// Paths that tell a repository is the one this seed describes. All of them are in one repository, or the seed is not for
-    /// the project.
-    pub marker: Vec<String>,
-    #[serde(default)]
-    pub areas: Vec<AreaSeed>,
-    #[serde(default)]
-    pub features: Vec<FeatureSeed>,
-    #[serde(default)]
-    pub glossary: Vec<GlossarySeed>,
-}
-
-/// A term of the seed's glossary, as its file holds it.
-#[derive(Debug, serde::Deserialize)]
-pub struct GlossarySeed {
-    pub term: String,
-    pub meaning: String,
-    #[serde(default)]
-    pub not: Vec<String>,
-}
-
-impl Seed {
-    /// Armada's own, read from the file compiled in.
-    pub fn armada() -> Result<Seed, toml::de::Error> {
-        toml::from_str(ARMADA)
-    }
-}
-
-/// The path of an entry point: `path` or `path:line`.
-fn path_of(entry: &str) -> &str {
-    entry.split(':').next().unwrap_or(entry)
-}
+pub use fleet_feature_library::seeding::*;
 
 impl Fleet {
     /// The roots of the repositories `project` holds that Fleet serves, or `None` for a project Fleet does not hold.

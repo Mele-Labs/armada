@@ -7,12 +7,11 @@ use axum::response::Response;
 use ipc::{AddRepository, CloneRepository, CreateProject, LinkRepository};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Authoring, Commands, Queries};
 use crate::scoped::InManifest;
 use crate::served::Served;
 
-pub(crate) async fn list_repositories<D: Queries>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_repositories().await {
+pub(crate) async fn list_repositories(State(served): State<Served>) -> Response {
+    match served.queries().list_repositories().await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -26,11 +25,11 @@ pub(crate) struct OfRequest {
 }
 
 /// Which served repository a request's words are about. Never refuses.
-pub(crate) async fn read_request_repository<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn read_request_repository(
+    State(served): State<Served>,
     Query(OfRequest { q }): Query<OfRequest>,
 ) -> Response {
-    match served.daemon().read_request_repository(q).await {
+    match served.queries().read_request_repository(q).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -44,27 +43,27 @@ pub(crate) struct ForgeAsk {
 }
 
 /// The repositories the person's forge account can see, to clone one.
-pub(crate) async fn list_forge_repositories<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_forge_repositories(
+    State(served): State<Served>,
     Query(ForgeAsk { q }): Query<ForgeAsk>,
 ) -> Response {
-    match served.daemon().list_forge_repositories(q).await {
+    match served.queries().list_forge_repositories(q).await {
         Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Each served repository's merge line, where it has one.
-pub(crate) async fn get_merge_lines<D: Queries>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().get_merge_lines().await {
+pub(crate) async fn get_merge_lines(State(served): State<Served>) -> Response {
+    match served.queries().get_merge_lines().await {
         Ok(lines) => answer(StatusCode::OK, &lines, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Each served repository's merge line as a screen draws it, read by Fleet.
-pub(crate) async fn get_merge_line_view<D: Queries>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().get_merge_line_view().await {
+pub(crate) async fn get_merge_line_view(State(served): State<Served>) -> Response {
+    match served.queries().get_merge_line_view().await {
         Ok(view) => answer(StatusCode::OK, &view, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -78,72 +77,72 @@ pub(crate) struct CheckoutDiffQuery {
 }
 
 /// One uncommitted file of a held checkout, as a diff: `Queries::checkout_diff`.
-pub(crate) async fn checkout_diff<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn checkout_diff(
+    State(served): State<Served>,
     Query(asked): Query<CheckoutDiffQuery>,
 ) -> Response {
     let ask = ipc::CheckoutDiffAsk { manifest_id: ipc::ManifestId::carried(asked.manifest_id), path: asked.path };
-    match served.daemon().checkout_diff(ask).await {
+    match served.queries().checkout_diff(ask).await {
         Ok(diff) => answer(StatusCode::OK, &diff, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 201: the repository is served when this answers.
-pub(crate) async fn add_repository<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_repository(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: AddRepository = match ipc::decode_body("a folder to serve", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().add_repository(asked).await {
+    match served.commands().add_repository(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 201: the repository a pull request link names, served unlisted, or the one served already.
-pub(crate) async fn link_repository<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn link_repository(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: LinkRepository = match ipc::decode_body("a repository to link", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().link_repository(asked).await {
+    match served.commands_shared().link_repository(asked).await {
         Ok(linked) => answer(StatusCode::CREATED, &linked, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 201: cloned and served when this answers, which may be minutes.
-pub(crate) async fn clone_repository<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn clone_repository(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: CloneRepository = match ipc::decode_body("a repository to clone", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().clone_repository(asked).await {
+    match served.commands_shared().clone_repository(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 201: the folder is made, started as a repository and served when this answers.
-pub(crate) async fn create_project<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn create_project(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let asked: CreateProject = match ipc::decode_body("a project to create", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().create_project(asked).await {
+    match served.commands_shared().create_project(asked).await {
         Ok(added) => answer(StatusCode::CREATED, &added, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -152,8 +151,8 @@ pub(crate) async fn create_project<D: Commands>(
 /// Check one workflow definition against the repository and write it in the
 /// scope named — protocol 23.26. **200 and not 201**, for `save_manifest_file`'s
 /// reason: the file is on disk and held when this answers.
-pub(crate) async fn save_workflow<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_workflow(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -161,7 +160,7 @@ pub(crate) async fn save_workflow<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_workflow(asked, scope.manifest()).await {
+    match served.authoring().save_workflow(asked, scope.manifest()).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -184,12 +183,12 @@ pub(crate) struct OneWorkflow {
 
 /// One definition as its file holds it, or, for `source=base`, the text a copy began from. A 422 where this repository holds
 /// none by that id and source, and a 404 where a copy has no base.
-pub(crate) async fn get_workflow<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_workflow(
+    State(served): State<Served>,
     Query(asked): Query<OneWorkflow>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_workflow(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -206,12 +205,12 @@ pub(crate) async fn get_workflow<D: Queries>(
 
 /// One definition step by step: the words and what ends each.
 /// A 422 where this repository holds none by that id and source.
-pub(crate) async fn get_workflow_steps<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_workflow_steps(
+    State(served): State<Served>,
     Query(asked): Query<OneWorkflow>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_workflow_steps(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -225,8 +224,8 @@ pub(crate) async fn get_workflow_steps<D: Queries>(
 }
 
 /// Delete a repository's or Kit's copy of a workflow.
-pub(crate) async fn delete_workflow_copy<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn delete_workflow_copy(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -234,15 +233,15 @@ pub(crate) async fn delete_workflow_copy<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().delete_workflow_copy(asked, scope.manifest()).await {
+    match served.authoring().delete_workflow_copy(asked, scope.manifest()).await {
         Ok(deleted) => answer(StatusCode::OK, &deleted, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Rewrite a copy with Armada's definition of the same id. **200**, for `save_workflow`'s reason.
-pub(crate) async fn reset_workflow_copy<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn reset_workflow_copy(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -250,7 +249,7 @@ pub(crate) async fn reset_workflow_copy<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().reset_workflow_copy(asked, scope.manifest()).await {
+    match served.authoring().reset_workflow_copy(asked, scope.manifest()).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -269,12 +268,12 @@ pub(crate) struct ChangesOf {
 }
 
 /// The open changes to one workflow in one place.
-pub(crate) async fn list_workflow_changes<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_workflow_changes(
+    State(served): State<Served>,
     Query(asked): Query<ChangesOf>,
 ) -> Response {
     match served
-        .daemon()
+        .authoring()
         .list_workflow_changes(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -289,9 +288,9 @@ pub(crate) async fn list_workflow_changes<D: Authoring>(
 }
 
 /// The draft of one workflow in one place.
-pub(crate) async fn get_workflow_draft<D: Authoring>(State(served): State<Served<D>>, Query(asked): Query<ChangesOf>) -> Response {
+pub(crate) async fn get_workflow_draft(State(served): State<Served>, Query(asked): Query<ChangesOf>) -> Response {
     match served
-        .daemon()
+        .authoring()
         .get_workflow_draft(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -306,8 +305,8 @@ pub(crate) async fn get_workflow_draft<D: Authoring>(State(served): State<Served
 }
 
 /// Keep the owner's text as a workflow's draft. **200**: the draft is kept when this answers.
-pub(crate) async fn put_workflow_draft<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn put_workflow_draft(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -315,19 +314,19 @@ pub(crate) async fn put_workflow_draft<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().put_workflow_draft(asked, scope.manifest()).await {
+    match served.authoring().put_workflow_draft(asked, scope.manifest()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Throw away a workflow's draft.
-pub(crate) async fn discard_workflow_draft<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn discard_workflow_draft(
+    State(served): State<Served>,
     Query(asked): Query<ChangesOf>,
 ) -> Response {
     match served
-        .daemon()
+        .authoring()
         .discard_workflow_draft(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -342,8 +341,8 @@ pub(crate) async fn discard_workflow_draft<D: Authoring>(
 }
 
 /// Write a workflow's draft through the save path. **200**, for `save_workflow`'s reason.
-pub(crate) async fn publish_workflow_draft<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn publish_workflow_draft(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -351,15 +350,15 @@ pub(crate) async fn publish_workflow_draft<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().publish_workflow_draft(asked, scope.manifest()).await {
+    match served.authoring().publish_workflow_draft(asked, scope.manifest()).await {
         Ok(published) => answer(StatusCode::OK, &published, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Ask an agent to rewrite a workflow as the owner words it. **200**: the change is drafting.
-pub(crate) async fn ask_workflow_change<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ask_workflow_change(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -367,15 +366,15 @@ pub(crate) async fn ask_workflow_change<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().ask_workflow_change(asked, scope.manifest()).await {
+    match served.authoring_shared().ask_workflow_change(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Keep a workflow a Job proposes, ready for the owner to approve.
-pub(crate) async fn propose_new_workflow<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn propose_new_workflow(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -383,15 +382,15 @@ pub(crate) async fn propose_new_workflow<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_new_workflow(asked, scope.manifest()).await {
+    match served.authoring_shared().propose_new_workflow(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Keep a Job's proposal of new text for a workflow that exists, ready for the owner to approve.
-pub(crate) async fn propose_workflow_change<D: Authoring>(
-    State(served): State<Served<D>>,
+pub(crate) async fn propose_workflow_change(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     body: Bytes,
 ) -> Response {
@@ -399,79 +398,79 @@ pub(crate) async fn propose_workflow_change<D: Authoring>(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_workflow_change(asked, scope.manifest()).await {
+    match served.authoring_shared().propose_workflow_change(asked, scope.manifest()).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Write a ready change.
-pub(crate) async fn approve_workflow_change<D: Authoring>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn approve_workflow_change(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::WorkflowChangeRef = match ipc::decode_body("a change to approve", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().approve_workflow_change(asked).await {
+    match served.authoring().approve_workflow_change(asked).await {
         Ok(approved) => answer(StatusCode::OK, &approved, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Put an open change aside.
-pub(crate) async fn dismiss_workflow_change<D: Authoring>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn dismiss_workflow_change(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::WorkflowChangeRef = match ipc::decode_body("a change to dismiss", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().dismiss_workflow_change(asked).await {
+    match served.authoring().dismiss_workflow_change(asked).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Send a change back with notes.
-pub(crate) async fn send_back_workflow_change<D: Authoring>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn send_back_workflow_change(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::SendBackWorkflowChange = match ipc::decode_body("a change to send back", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().send_back_workflow_change(asked).await {
+    match served.authoring_shared().send_back_workflow_change(asked).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Start a Job on Armada's own repository that lands a definition.
-pub(crate) async fn propose_workflow_to_armada<D: Authoring>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn propose_workflow_to_armada(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::ProposeToArmada = match ipc::decode_body("a workflow to propose", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().propose_workflow_to_armada(asked).await {
+    match served.authoring_shared().propose_workflow_to_armada(asked).await {
         Ok(proposed) => answer(StatusCode::OK, &proposed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// Start a Job on Armada's own repository that builds what a change lacks.
-pub(crate) async fn build_workflow_support<D: Authoring>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn build_workflow_support(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::WorkflowChangeRef = match ipc::decode_body("a change to build support for", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().build_workflow_support(asked).await {
+    match served.authoring_shared().build_workflow_support(asked).await {
         Ok(building) => answer(StatusCode::OK, &building, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// What one repository's catalogue left out of its workflows, each with why — #425.
-pub(crate) async fn list_left_out_workflows<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_left_out_workflows(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .list_left_out_workflows(scope.manifest())
         .await
     {
@@ -481,9 +480,9 @@ pub(crate) async fn list_left_out_workflows<D: Queries>(
 }
 
 /// The versions of one workflow in one place, newest first.
-pub(crate) async fn get_workflow_versions<D: Authoring>(State(served): State<Served<D>>, Query(asked): Query<ChangesOf>) -> Response {
+pub(crate) async fn get_workflow_versions(State(served): State<Served>, Query(asked): Query<ChangesOf>) -> Response {
     match served
-        .daemon()
+        .authoring()
         .get_workflow_versions(
             ipc::WorkflowId::carried(asked.workflow_id),
             asked.source,
@@ -498,12 +497,12 @@ pub(crate) async fn get_workflow_versions<D: Authoring>(State(served): State<Ser
 }
 
 /// Put one version's text in the draft. **200**: the draft holds it when this answers, and nothing is published.
-pub(crate) async fn revert_workflow<D: Authoring>(State(served): State<Served<D>>, Query(scope): Query<InManifest>, body: Bytes) -> Response {
+pub(crate) async fn revert_workflow(State(served): State<Served>, Query(scope): Query<InManifest>, body: Bytes) -> Response {
     let asked: ipc::RevertWorkflow = match ipc::decode_body("a workflow version to go back to", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().revert_workflow(asked, scope.manifest()).await {
+    match served.authoring().revert_workflow(asked, scope.manifest()).await {
         Ok(draft) => answer(StatusCode::OK, &draft, served.run_id()),
         Err(refusal) => refused(refusal),
     }

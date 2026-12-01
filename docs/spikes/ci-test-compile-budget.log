@@ -1,0 +1,161 @@
+# The memory budget, 1 Dec 2026. docs/spikes/ci-test-compile.md, *The memory budget*.
+# Native Bridge, cold, owner's Mac: rustc-peak.sh lines are unit, resident KB, footprint KB.
+02:29:10 load={ 1.59 1.38 1.95 } warm start
+02:31:21 load={ 3.38 2.48 2.34 } warm end exit=0
+02:31:21 load={ 3.38 2.48 2.34 } cold build 1 start
+02:32:27 load={ 3.50 2.65 2.40 } cold build 1 end exit=0 secs=66
+bridge-native bin	8197584	7796599
+02:32:27 load={ 3.50 2.65 2.40 } cold test --no-run 1 start
+02:33:52 load={ 3.04 2.67 2.43 } cold test --no-run 1 end exit=0 secs=85
+bridge-native bin test	10724432	10322521
+02:33:52 load={ 3.04 2.67 2.43 } cold build 2 start
+02:34:58 load={ 3.32 2.77 2.48 } cold build 2 end exit=0 secs=66
+bridge-native bin	8146416	7745431
+02:34:58 load={ 3.32 2.77 2.48 } cold test --no-run 2 start
+02:36:23 load={ 4.90 3.21 2.67 } cold test --no-run 2 end exit=0 secs=85
+bridge-native bin test	10737488	10335513
+02:36:23 load={ 4.90 3.21 2.67 } done
+
+# Runner, run 46598667350: unit, least and most GB of the four test shards' PEAK lines.
+adapter-traits lib	0.24	0.25
+adapter-traits lib test	0.28	0.28
+adapters lib	1.16	1.16
+adapters lib test	1.67	1.67
+api lib	0.72	0.72
+api lib test	2.89	3.37
+armada bin	2.52	2.53
+armada bin test	1.02	1.02
+armada lib	3.67	3.85
+armada lib test	3.70	3.93
+armada test job_cli	0.97	0.97
+armada test session_keep	0.97	0.97
+armada test terminal_keep	0.97	0.97
+checks-runner lib	0.28	0.28
+checks-runner lib test	0.33	0.33
+config lib	0.40	0.41
+config lib test	0.72	0.72
+config test carried	0.54	0.54
+config test shipped	0.54	0.54
+core-model lib	0.27	0.27
+core-model lib test	0.34	0.34
+fleet build	0.21	0.21
+fleet lib	3.63	3.84
+fleet lib test	3.00	3.09
+fleet test feature	1.88	1.88
+fleet test fleet	2.26	2.27
+fleet test job	2.24	2.25
+fleet test operator	2.25	2.26
+fleet test project	2.49	2.50
+fleet test pull	1.86	1.87
+fleet test session	1.92	1.93
+fleet test workflow	2.22	2.23
+fleet-autopilot lib	0.36	0.36
+fleet-autopilot lib test	0.36	0.36
+fleet-autopilot test deciding	0.31	0.31
+fleet-autopilot test sorting	0.32	0.32
+fleet-context lib	0.35	0.35
+fleet-context lib test	0.36	0.36
+fleet-feature-library lib	0.49	0.49
+fleet-feature-library lib test	0.44	0.45
+fleet-lifecycles lib	0.35	0.35
+fleet-lifecycles lib test	0.34	0.34
+fleet-lifecycles test reading	0.32	0.32
+fleet-lifecycles test saying	0.31	0.31
+fleet-logbook lib	0.41	0.41
+fleet-logbook lib test	0.43	0.43
+fleet-retro lib	0.37	0.37
+fleet-retro lib test	0.38	0.39
+fleet-router lib	3.47	3.57
+fleet-support lib	0.86	0.87
+fleet-system-map lib	0.43	0.43
+fleet-system-map lib test	0.39	0.39
+ipc build	0.21	0.21
+ipc lib	2.86	2.86
+ipc lib test	3.63	3.64
+pocket lib	1.24	1.25
+pocket lib test	1.50	1.51
+store build	0.21	0.21
+store lib	0.64	0.65
+store lib test	0.81	0.83
+testkit lib	0.48	0.48
+testkit lib test	0.54	0.54
+verification lib	0.22	0.22
+verification lib test	0.23	0.23
+xtask bin test	0.36	0.37
+
+# Runner, run 46598667350, native on macos-15: PEAK lines.
+PEAK bridge-native bin test: 8.16 GB, budget none
+PEAK bridge-native build: 0.03 GB, budget none
+
+# Runner, run 46601162363 (budgets lowered to prove the step): unit and most GB of the four test shards' PEAK lines.
+adapter-traits lib	0.26
+adapter-traits lib test	0.30
+adapters lib	1.25
+adapters lib test	1.80
+api lib	0.77
+api lib test	3.33
+armada bin	2.73
+armada bin test	1.10
+armada lib	4.20
+armada lib test	4.21
+armada test job_cli	1.05
+armada test session_keep	1.04
+armada test terminal_keep	1.05
+checks-runner lib	0.30
+checks-runner lib test	0.36
+config lib	0.44
+config lib test	0.77
+config test carried	0.58
+config test shipped	0.58
+core-model lib	0.29
+core-model lib test	0.36
+fleet build	0.23
+fleet lib	3.90
+fleet lib test	3.34
+fleet test feature	2.03
+fleet test fleet	2.44
+fleet test job	2.41
+fleet test operator	2.43
+fleet test project	2.69
+fleet test pull	2.00
+fleet test session	2.08
+fleet test workflow	2.40
+fleet-autopilot lib	0.38
+fleet-autopilot lib test	0.39
+fleet-autopilot test deciding	0.33
+fleet-autopilot test sorting	0.35
+fleet-context lib	0.38
+fleet-context lib test	0.38
+fleet-feature-library lib	0.53
+fleet-feature-library lib test	0.48
+fleet-lifecycles lib	0.37
+fleet-lifecycles lib test	0.37
+fleet-lifecycles test reading	0.34
+fleet-lifecycles test saying	0.33
+fleet-logbook lib	0.44
+fleet-logbook lib test	0.46
+fleet-retro lib	0.40
+fleet-retro lib test	0.41
+fleet-router lib	3.77
+fleet-support lib	0.93
+fleet-system-map lib	0.47
+fleet-system-map lib test	0.42
+ipc build	0.23
+ipc lib	3.07
+ipc lib test	3.90
+pocket lib	1.34
+pocket lib test	1.62
+store build	0.23
+store lib	0.70
+store lib test	0.89
+testkit lib	0.51
+testkit lib test	0.58
+verification lib	0.24
+verification lib test	0.25
+xtask bin test	0.40
+
+# Runner, run 46601162363, native on macos-15, and the budget errors.
+##[error]bridge-native bin test peaked at 8.61 GB, over its budget of 6.00 GB in .github/ci/memory-budgets.toml
+##[error]fleet lib peaked at 3.90 GB, over its budget of 3.00 GB in .github/ci/memory-budgets.toml
+PEAK bridge-native bin test: 8.61 GB (resident 3.34 GB), budget 6.00 GB
+PEAK bridge-native build: 0.04 GB (resident 0.13 GB), budget none

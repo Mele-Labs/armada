@@ -44,6 +44,20 @@ adapters = { path = "../adapters" }
 # `cargo tree -p api` names no `fleet`, and a dependency the other way would
 # put the transport under the thing it serves.
 api = { path = "../api" }
+# The store, the clock and the run id a subsystem crate is handed, and what they share. armada-b6yr.3.
+fleet-context = { path = "../fleet-context" }
+# A project's system map, and the module and file reads the feature library shares with it. armada-b6yr.3.
+fleet-system-map = { path = "../fleet-system-map" }
+# Retros: the record, the questions and a person's answers to the items. The glue is `crate::retro`.
+fleet-retro = { path = "../fleet-retro" }
+# The Logbook: distilling, curating, its passes and a person's acts, over the store. The glue is `crate::logbook`.
+fleet-logbook = { path = "../fleet-logbook" }
+# Lifecycles: what a Job holds, standing in the states of its lifecycles, and the rules and writes over them. The glue is `crate::lifecycles`.
+fleet-lifecycles = { path = "../fleet-lifecycles" }
+# Autopilot: its caps, its three questions, the decisions it keeps and what it reads of the store. The glue is `crate::autopilot`.
+fleet-autopilot = { path = "../fleet-autopilot" }
+# A project's feature library over the store. The glue is `crate::feature_library`.
+fleet-feature-library = { path = "../fleet-feature-library" }
 # `fs` is the transcript sink's: a Drone's rows are appended to a file on a
 # task of their own, and a blocking write there would hold a runtime thread.
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }

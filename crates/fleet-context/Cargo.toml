@@ -1,0 +1,29 @@
+[package]
+name = "fleet-context"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# What a Fleet subsystem in a crate of its own is handed, and the pieces they all share: the store
+# lock, the clock, the model-call runner, the prompts table. Below `fleet` and every subsystem crate,
+# so none of them names `Fleet`. armada-b6yr.3, `docs/practices/rust.md`.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
+store = { path = "../store" }
+config = { path = "../config" }
+ipc = { path = "../ipc" }
+verification = { path = "../verification" }
+# A subsystem answers a request with `api::Refusal`, as Fleet does.
+api = { path = "../api" }
+# The model-call runner's child process, its pipes and its budget; the store lock's `Mutex`.
+tokio = { version = "1", features = ["io-util", "process", "sync", "time"] }
+serde = { version = "1", features = ["derive"] }

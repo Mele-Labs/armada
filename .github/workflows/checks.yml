@@ -361,6 +361,15 @@ jobs:
           key: test
           nextest: "true"
       - uses: ./.github/actions/swap
+      # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
+      # Check fails the job naming any unit over its budget in .github/ci/memory-budgets.toml.
+      # Set after rust-setup, so rust-cache's key never hashes the wrapper.
+      # docs/practices/ci.md, *Memory on the runner*.
+      - name: Record each compile's peak memory
+        run: |
+          [ -x /usr/bin/time ] || { sudo apt-get update -q && sudo apt-get install -yq time; }
+          echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/.github/ci/rustc-peak.sh" >> "$GITHUB_ENV"
+          echo "RUSTC_PEAK_LOG=$RUNNER_TEMP/rustc-peaks.tsv" >> "$GITHUB_ENV"
       - name: Slice nextest
         env:
           SHARD: ${{ matrix.shard }}
@@ -383,6 +392,9 @@ jobs:
             chmod +x bin/armada
             export PATH="$PWD/bin:$PATH"
             if [ "${{ needs.plan.outputs.whole }}" = true ]; then armada check test; else armada check test --changed < plan/changed.txt; fi
+      - name: Memory budget
+        if: success() || failure()
+        run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml linux
 
   # A pull request's run only: compiles the test code of the Rust Checks it
   # leaves to the merge queue, and runs no test. `cargo build` compiles no test
@@ -418,6 +430,15 @@ jobs:
           shared: test-test
           nextest: "true"
       - uses: ./.github/actions/swap
+      # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
+      # Check fails the job naming any unit over its budget in .github/ci/memory-budgets.toml.
+      # Set after rust-setup, so rust-cache's key never hashes the wrapper.
+      # docs/practices/ci.md, *Memory on the runner*.
+      - name: Record each compile's peak memory
+        run: |
+          [ -x /usr/bin/time ] || { sudo apt-get update -q && sudo apt-get install -yq time; }
+          echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/.github/ci/rustc-peak.sh" >> "$GITHUB_ENV"
+          echo "RUSTC_PEAK_LOG=$RUNNER_TEMP/rustc-peaks.tsv" >> "$GITHUB_ENV"
       - name: No-run nextest
         run: |
           mkdir -p "$RUNNER_TEMP/norun"
@@ -445,6 +466,9 @@ jobs:
               if [ "$key" = test ]; then armada check test --changed < plan/changed.txt || code=1; else armada check "$key" || code=1; fi
             done
             exit $code
+      - name: Memory budget
+        if: success() || failure()
+        run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml linux
 
   # The xtask tests read `apps/` and `packages/` (vocabulary, error codes,
   # design rules). Nextest directly, as the root `armada.yml` runs it: the
@@ -881,10 +905,21 @@ jobs:
           key: native
           nextest: "true"
           workspaces: crates/bridge-native -> target
+      # Each of Armada's own compiles runs under /usr/bin/time, and the step after the
+      # Check fails the job naming any unit over its budget in .github/ci/memory-budgets.toml.
+      # Set after rust-setup, so rust-cache's key never hashes the wrapper.
+      # docs/practices/ci.md, *Memory on the runner*.
+      - name: Record each compile's peak memory
+        run: |
+          echo "RUSTC_WORKSPACE_WRAPPER=$GITHUB_WORKSPACE/.github/ci/rustc-peak.sh" >> "$GITHUB_ENV"
+          echo "RUSTC_PEAK_LOG=$RUNNER_TEMP/rustc-peaks.tsv" >> "$GITHUB_ENV"
       # Its own lockfile, hence `--locked` on its own manifest. `armada check crates/bridge-native:test`
       # runs this before a pull request opens.
       - name: Test the native Bridge
         run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml
+      - name: Memory budget
+        if: success() || failure()
+        run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos
 
   # The one name the ruleset requires. A Check
   # the plan skipped passes; one that failed or was cancelled fails; a plan

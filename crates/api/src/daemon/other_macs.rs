@@ -41,6 +41,7 @@ pub enum ActBegun {
     Run(ActTurn),
 }
 
+#[api_twin::twin]
 pub trait OtherMacs: Send + Sync + 'static {
     /// `share_sessions` — this Mac's own Jobs in a project shared with his other Macs, whole. Never a row
     /// held from another Mac.

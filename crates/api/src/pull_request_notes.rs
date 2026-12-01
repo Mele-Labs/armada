@@ -8,22 +8,21 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::PullRequestPanel;
 use crate::served::Served;
 
-pub(crate) async fn list_pull_request_notes<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_pull_request_notes(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u32)>,
 ) -> Response {
-    match served.daemon().list_pull_request_notes(ManifestId::carried(repository), number).await {
+    match served.pull_request_panel().list_pull_request_notes(ManifestId::carried(repository), number).await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 422 for a blank body, a note missing where it is, or one that can no longer be edited.
-pub(crate) async fn save_pull_request_note<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_pull_request_note(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u32)>,
     body: Bytes,
 ) -> Response {
@@ -31,25 +30,25 @@ pub(crate) async fn save_pull_request_note<D: PullRequestPanel>(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_pull_request_note(ManifestId::carried(repository), number, save).await {
+    match served.pull_request_panel().save_pull_request_note(ManifestId::carried(repository), number, save).await {
         Ok(note) => answer(StatusCode::OK, &note, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn remove_pull_request_note<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_pull_request_note(
+    State(served): State<Served>,
     Path((repository, number, id)): Path<(String, u32, String)>,
 ) -> Response {
-    match served.daemon().remove_pull_request_note(ManifestId::carried(repository), number, id).await {
+    match served.pull_request_panel().remove_pull_request_note(ManifestId::carried(repository), number, id).await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// 422 for an id that names no note on the pull request.
-pub(crate) async fn send_pull_request_notes<D: PullRequestPanel>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_pull_request_notes(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u32)>,
     body: Bytes,
 ) -> Response {
@@ -57,7 +56,7 @@ pub(crate) async fn send_pull_request_notes<D: PullRequestPanel>(
         Ok(send) => send,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().send_pull_request_notes(ManifestId::carried(repository), number, send).await {
+    match served.pull_request_panel().send_pull_request_notes(ManifestId::carried(repository), number, send).await {
         Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
         Err(refusal) => refused(refusal),
     }

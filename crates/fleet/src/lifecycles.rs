@@ -20,27 +20,23 @@ pub mod ending;
 mod following;
 pub mod ends;
 mod handing;
-pub mod holding;
 mod keeping;
-pub mod looking;
 mod polling;
-pub mod reading;
 mod reviewing;
 pub mod ruling;
-pub mod saying;
 mod serving;
 pub(crate) mod taking_on;
 pub(crate) mod waking;
-pub mod wire;
 pub mod writing;
 }
 
-use adapter_traits::TicketState;
 use core_model::{Lifecycle, ManifestId, Ulid};
 use store::Store;
 
 use crate::daemon::Fleet;
 
+pub use fleet_lifecycles::{holding, looking, reading, saying, wire};
+pub use fleet_lifecycles::{ticket_state_id, ticket_state_ids};
 pub use following::keep_the_rules;
 pub use keeping::keep_the_lifecycles;
 
@@ -80,20 +76,4 @@ impl Fleet {
         let manifest = store.session(session).ok().flatten().and_then(|one| one.manifest_id);
         self.built_in_lifecycles_in(manifest.as_deref(), crate::job_tracking::job_project(store, session).as_deref())
     }
-}
-
-/// The state of the ticket Armada carries that a tracker's `state` is. **The one place the two
-/// vocabularies meet**: the match has no wildcard, so a state added to either fails to build here.
-fn ticket_state_id(state: TicketState) -> &'static str {
-    match state {
-        TicketState::ToDo => "todo",
-        TicketState::InProgress => "in_progress",
-        TicketState::InReview => "in_review",
-        TicketState::Closed => "closed",
-    }
-}
-
-#[cfg(any(test, feature = "test-support"))]
-pub fn ticket_state_ids() -> [&'static str; 4] {
-    TicketState::ALL.map(ticket_state_id)
 }

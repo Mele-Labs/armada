@@ -8,7 +8,7 @@
 
 Since 30 Nov 2026, armada-90r5.3.
 The design the owner approved is the UAT sessions page of 29 Nov 2026; its *What you decided* table holds his rulings.
-The wire is `docs/practices/protocol/uat-rounds.md`. The rules over a round are `crates/fleet/src/uat_rounds.rs`, and the claim is `crates/acceptance/tests/uat_rounds.rs`.
+The wire is `docs/practices/protocol/uat-rounds.md`. The rules over a round are `crates/fleet-feature-library/src/uat_rounds.rs`, and the claim is `crates/acceptance/tests/uat_rounds.rs`.
 Test cases are `feature-catalog.md`, *Test cases*; environments are `requests.md`, *What a round reaches*.
 
 ## A round

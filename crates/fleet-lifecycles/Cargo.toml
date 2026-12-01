@@ -1,0 +1,28 @@
+[package]
+name = "fleet-lifecycles"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Fleet's lifecycles: what a Job holds, standing in the states of its lifecycles, and the readers,
+# rules and writes over them, over the store. What publishes events, starts Sessions or reaches the
+# trackers, the forge and the repositories stays in fleet as glue. armada-b6yr.3,
+# `docs/concepts/session/the-rail.md`.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
+store = { path = "../store" }
+config = { path = "../config" }
+ipc = { path = "../ipc" }
+api = { path = "../api" }
+fleet-context = { path = "../fleet-context" }
+# `acting::Owed` wakes a worker with a `Notify`.
+tokio = { version = "1", features = ["sync"] }

@@ -317,7 +317,7 @@ impl Fleet {
         if let Some(row) = found {
             // A workflow proposal carries a change and is no decision about a feature.
             if let SessionRow::Draft { title, change: None, .. } = &row {
-                self.draft_decided(session, row_id, title, how, words.as_deref()).await;
+                self.feature_library().draft_decided(session, row_id, title, how, words.as_deref(), &format!("{DRAFT_PREFIX}{title}")).await;
             }
             self.row_put(session, row).await;
         }

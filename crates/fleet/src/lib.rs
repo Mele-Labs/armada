@@ -131,7 +131,6 @@ mod check_output;
 mod checkouts;
 /// Who wrote the same file as whom, and telling both.
 mod clashing;
-pub mod clock;
 /// `api::Commands`, implemented over a real Fleet — the write half of the seam
 /// `serving` holds the read half of. Three traits, three impl blocks, three
 /// files, and no delegating signature between them.
@@ -158,7 +157,6 @@ mod following;
 mod framing;
 mod group;
 pub mod headroom;
-pub mod judging;
 /// The builds a restart keeps, and the swap back to the one before.
 pub mod kept_builds;
 /// The Cockpit's flight controls a person arranged, in `~/.armada`. `docs/concepts/kit.md`.
@@ -178,8 +176,6 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
-/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
-pub mod uat_rounds;
 /// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
 pub mod account_signing;
 pub mod picture_capture;
@@ -470,8 +466,6 @@ mod taking_red;
 /// Signing in to an account with the forge's device flow, and enrolling the machine with the store.
 pub mod signing_in;
 pub mod slots;
-/// The lock on the store, which names a holder past a quarter second.
-mod store_lock;
 /// The test map: collectors as plugs, laps written as edges, the map read for paths.
 /// `docs/concepts/test-map.md`.
 pub mod test_map;
@@ -509,7 +503,6 @@ mod job_tracking;
 mod project_issues;
 /// Where a path an agent named lies in a repository, and its name from its worktree's root.
 mod tree_paths;
-pub mod transcript;
 /// The live dials settings.json moves, shipped and overlaid by saved.
 pub mod tuning;
 mod worktrees_kept;
@@ -542,8 +535,13 @@ pub mod workspaces;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
+/// The store lock, the clock and the model-call runner live below Fleet, in the crate every
+/// subsystem crate shares; they keep their paths here. armada-b6yr.3.
+pub use fleet_context::{clock, judging, store_lock, transcript};
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
+/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
+pub use fleet_feature_library::uat_rounds;
 pub use clock::{Clock, SystemClock};
 pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn, VersionControl};
 pub use project_store::JoinedStore;

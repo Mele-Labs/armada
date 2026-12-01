@@ -7,7 +7,6 @@ use std::sync::Arc;
 use api::Autopilots;
 use ipc::{AutopilotDecision, ManifestId};
 
-use super::bounds::PickState;
 use super::deciding::Deciding;
 use super::decisions::Helping;
 use super::destructive::destructive_text;
@@ -20,15 +19,7 @@ impl Fleet {
             return 0;
         }
         let run = helping.kept.run_id.clone();
-        let aside: Vec<_> = self
-            .store()
-            .lock()
-            .await
-            .autopilot_picks(&run)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|pick| pick.state == PickState::SetAside.as_stored())
-            .collect();
+        let aside = self.autopilot_book().set_aside_of(&run).await;
         let mut started = 0;
         for pick in aside {
             let id = format!("pick:{}", pick.pick_id);
@@ -46,15 +37,7 @@ impl Fleet {
             if Arc::clone(self).dispatch_set_aside(manifest, pick.pick_id.clone()).await.is_err() {
                 continue;
             }
-            let session = self
-                .store()
-                .lock()
-                .await
-                .autopilot_picks(&run)
-                .unwrap_or_default()
-                .into_iter()
-                .find(|one| one.pick_id == pick.pick_id)
-                .and_then(|one| one.started_session);
+            let session = self.autopilot_book().started_session_of(&run, &pick.pick_id).await;
             let chose = &deciding.ways[way];
             self.decision_kept_as(helping, &id, session.as_deref(), &pick.issue_title, AutopilotDecision::Unsure, deciding.subject.clone(), chose, because).await;
             started += 1;

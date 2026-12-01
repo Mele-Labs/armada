@@ -26,6 +26,7 @@ pub enum ShownFile {
     TooLarge { bytes: u64 },
 }
 
+#[api_twin::twin]
 pub trait Sessions: Send + Sync + 'static {
     /// `report_session` — record one fact about a session, creating its row if
     /// this is the first Fleet has heard of it. Answers with the row as it

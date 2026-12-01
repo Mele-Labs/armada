@@ -1,6 +1,6 @@
 # Armada v2 — Cargo workspace.
 #
-# Thirteen crates under `crates/`, and `xtask`, the gate. ARCHITECTURE.md,
+# The crates under `crates/`, and `xtask`, the gate. ARCHITECTURE.md,
 # *The crate graph*, draws how they depend on each other.
 [workspace]
 resolver = "2"

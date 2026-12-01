@@ -2,100 +2,20 @@
 //! the bytes the gallery draws. `docs/concepts/feature-catalog.md`, *Pictures*. The librarian's takes are `picture_taking`.
 //!
 //! **The file is Fleet's**, copied under the support folder by project and feature, so a Job's scratch folder may go.
+//!
+//! **Fleet's half.** `fleet_feature_library::pictures` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
+//! a repository or the Operator.
 
 use std::path::{Path, PathBuf};
-
 use api::Refusal;
-use ipc::{AddFeaturePicture, CatalogRuleAct, FeaturePicture, FeaturePictureAdded, FeaturePictureRemoved, Instant, PictureBy, RemoveFeaturePicture};
-use store::{picture_by, KeptPicture, SessionState, Store, WriteError};
-
+use ipc::{AddFeaturePicture, CatalogRuleAct, FeaturePictureAdded, FeaturePictureRemoved, RemoveFeaturePicture};
+use store::{picture_by, KeptPicture, SessionState};
 use super::reading::Loaded;
 use crate::daemon::Fleet;
 
-/// Under Fleet's support folder: `<project>/<feature id>/<picture id>.png`.
-pub(super) const DIR: &str = "feature-pictures";
-
-/// The most a picture may weigh.
-const MOST_BYTES: u64 = 20 * 1024 * 1024;
-
-pub(super) const UNKNOWN: &str = "fleet.picture_unknown";
-const SOURCE: &str = "fleet.picture_source";
-const UNREADABLE: &str = "fleet.picture_unreadable";
-
-/// What every PNG begins with.
-const PNG: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
-
-/// The width and height a PNG's header gives, or `None` for bytes that are no PNG.
-pub fn png_size(bytes: &[u8]) -> Option<(u32, u32)> {
-    if bytes.len() < 24 || &bytes[..8] != PNG || &bytes[12..16] != b"IHDR" {
-        return None;
-    }
-    let width = u32::from_be_bytes(bytes[16..20].try_into().ok()?);
-    let height = u32::from_be_bytes(bytes[20..24].try_into().ok()?);
-    (width > 0 && height > 0).then_some((width, height))
-}
-
-/// The pictures folder under the support folder of `home`.
-pub(super) fn folder(home: &str) -> PathBuf {
-    crate::runtime::support_dir(home).join(DIR)
-}
-
-/// Where a picture's file is kept, under [`folder`].
-pub(super) fn file_of(project: &str, feature_id: &str, id: &str) -> String {
-    format!("{}/{}/{id}.png", plain(project), plain(feature_id))
-}
-
-/// A name with anything that could leave its folder taken out.
-fn plain(name: &str) -> String {
-    name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '-' | '_') { c } else { '_' }).collect()
-}
-
-/// The standing pictures of `feature_id`, newest first.
-pub(super) fn standing(store: &Store, feature_id: &str) -> Result<Vec<KeptPicture>, WriteError> {
-    Ok(store.feature_pictures(feature_id)?.into_iter().filter(|one| one.removed_at.is_none()).collect())
-}
-
-pub(super) fn on_the_wire(kept: KeptPicture) -> FeaturePicture {
-    let some = |text: String| Some(text).filter(|text| !text.is_empty());
-    FeaturePicture {
-        id: kept.id,
-        url: some(kept.url),
-        screen: some(kept.screen),
-        commit: some(kept.at_commit),
-        taken_at: Instant::carried(kept.taken_at),
-        width: kept.width,
-        height: kept.height,
-        bytes: kept.bytes,
-        by: if kept.taken_by == picture_by::LIBRARIAN { PictureBy::Librarian } else { PictureBy::Job },
-        job: some(kept.job),
-    }
-}
-
-/// Write `bytes` as the file `file` names under `home`'s pictures folder. **Blocking.**
-pub(super) fn write_file(home: &str, file: &str, bytes: &[u8]) -> std::io::Result<()> {
-    let path = folder(home).join(file);
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
-    std::fs::write(path, bytes)
-}
-
-/// The bytes at `path`, where they are a PNG of at most [`MOST_BYTES`], with its size.
-async fn read_png(path: &Path) -> Result<(Vec<u8>, (u32, u32)), String> {
-    let meta = tokio::fs::metadata(path).await.map_err(|why| format!("{} cannot be read: {why}", path.display()))?;
-    if meta.len() > MOST_BYTES {
-        return Err(format!("{} is over 20 MB", path.display()));
-    }
-    let bytes = tokio::fs::read(path).await.map_err(|why| format!("{} cannot be read: {why}", path.display()))?;
-    let size = png_size(&bytes).ok_or_else(|| format!("{} is not a PNG", path.display()))?;
-    Ok((bytes, size))
-}
+pub use fleet_feature_library::pictures::*;
 
 impl Fleet {
-    fn picture_unknown(&self, id: &str) -> Refusal {
-        Refusal::NotFound(ipc::WireError::raised(UNKNOWN, format!("no picture `{id}`"), self.run_id()))
-    }
-
     /// `add_feature_picture`. **Nothing is kept on a refusal.**
     pub(super) async fn feature_picture_added(&self, caller: Option<api::Caller>, add: AddFeaturePicture) -> Result<FeaturePictureAdded, Refusal> {
         let job = self.waiting_session(caller, add.session_id.as_ref())?;
@@ -145,7 +65,7 @@ impl Fleet {
             removed_why: String::new(),
         };
         let (home, file) = (self.host().home.clone(), kept.file.clone());
-        tokio::task::spawn_blocking(move || write_file(&home, &file, &bytes))
+        tokio::task::spawn_blocking(move || write_file(&folder(&home), &file, &bytes))
             .await
             .map_err(|why| self.hosted_fault(UNREADABLE, &why.to_string()))?
             .map_err(|why| self.hosted_fault(UNREADABLE, &format!("the picture could not be kept: {why}")))?;
@@ -161,13 +81,13 @@ impl Fleet {
         let why = remove.why.as_deref().map(str::trim).unwrap_or_default();
         let now = self.now().as_str().to_string();
         let mut store = self.store().lock().await;
-        let picture = store.feature_picture(id).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.picture_unknown(id))?;
+        let picture = store.feature_picture(id).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.feature_library().picture_unknown(id))?;
         let removed = store.remove_feature_picture(id, &now, why).map_err(|why| self.ledger_fault(why))?;
         let slug = store.features_in(&picture.project).map_err(|why| self.ledger_fault(why))?.into_iter().find(|one| one.id == picture.feature_id).map(|one| one.slug).unwrap_or_default();
         let rule = match removed && !slug.is_empty() {
             true => {
                 let about = super::catalog_rules::About { features: vec![slug.clone()], ..Default::default() };
-                self.rule_kept(&mut store, &picture.project, Some(why), CatalogRuleAct::NotThisFeature, about).map_err(|why| self.ledger_fault(why))?
+                self.feature_library().rule_kept(&mut store, &picture.project, Some(why), CatalogRuleAct::NotThisFeature, about).map_err(|why| self.ledger_fault(why))?
             }
             false => None,
         };
@@ -177,8 +97,13 @@ impl Fleet {
 
     /// `get_feature_picture`.
     pub(super) async fn feature_picture_bytes(&self, id: String) -> Result<Vec<u8>, Refusal> {
-        let picture = self.store().lock().await.feature_picture(id.trim()).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.picture_unknown(&id))?;
+        let picture = self.store().lock().await.feature_picture(id.trim()).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| self.feature_library().picture_unknown(&id))?;
         let path = folder(&self.host().home).join(&picture.file);
-        tokio::fs::read(path).await.map_err(|_| self.picture_unknown(&id))
+        tokio::fs::read(path).await.map_err(|_| self.feature_library().picture_unknown(&id))
     }
+}
+
+/// The pictures folder under the support folder of `home`.
+pub fn folder(home: &str) -> PathBuf {
+    crate::runtime::support_dir(home).join(DIR)
 }

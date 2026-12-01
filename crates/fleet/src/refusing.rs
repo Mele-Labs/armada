@@ -19,14 +19,17 @@ use api::Refusal;
 use ipc::{RunId, WireError, WireValue};
 use store::WriteError;
 
+use fleet_context::FAULT;
+
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 
-/// The codes this boundary raises, declared beside the thing that raises them.
-///
-/// The set is closed by collection rather than by authorship — a central
-/// registry would put every code far from the failure it names.
-const FAULT: &str = "fleet.fault";
+// The codes this boundary raises, declared beside the thing that raises them; `FAULT` is spelled
+// below Fleet, where a subsystem crate raises it too.
+//
+// The set is closed by collection rather than by authorship — a central
+// registry would put every code far from the failure it names.
+
 /// A Manifest this Fleet does not serve. A 422.
 pub const NOT_SERVED: &str = "fleet.repository_not_served";
 /// A `save_preferences` naming something outside the five preferences it

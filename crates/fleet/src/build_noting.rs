@@ -339,7 +339,7 @@ impl Fleet {
                 let note = self.store().lock().await.build_note_of(&asked.branch, &asked.tip).map_err(|why| self.ledger_fault(why))?;
                 let note = note.ok_or_else(|| self.card_unknown(&asked.branch, &asked.tip))?;
                 self.store().lock().await.keep_build_note_looked_at(&asked.branch, &asked.tip, &at, Some(if skipped { SKIPPED_KEPT } else { verdict_kept(NoteVerdict::Good) })).map_err(|why| self.ledger_fault(why))?;
-                self.looked_good(session, &asked.branch, &asked.tip, &note.about, &at, skipped).await;
+                self.feature_library().looked_good(session, &asked.branch, &asked.tip, &note.about, &at, skipped).await;
                 // His looks-good is his Approve, as an item the Job raised asking for it is: it closes the Job's first
                 // open `you_approved` gate. A preview names no plan group, so no group is picked for it. His Skip is the same.
                 let how = if skipped { "Ready to try, skipped" } else { "Ready to try" };
@@ -399,7 +399,7 @@ impl Fleet {
         // of its preview news. A mark that says nothing new tells it nothing.
         let news = before.clone().filter(|note| note.looked_at.is_none() || (verdict.is_some() && verdict_read(note.verdict.as_deref()) != asked.verdict));
         if let (Some(note), Some(NoteVerdict::Good)) = (&before, asked.verdict) {
-            self.looked_good(&note.session_id, &asked.branch, &asked.tip, &note.about, &at, false).await;
+            self.feature_library().looked_good(&note.session_id, &asked.branch, &asked.tip, &note.about, &at, false).await;
         }
         if let Some(note) = news {
             let live = self.store().lock().await.session(&note.session_id).ok().flatten().is_some_and(|row| row.state != SessionState::Ended);

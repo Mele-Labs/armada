@@ -14,7 +14,7 @@ use serde::de::DeserializeOwned;
 use serde::Serialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Redirector, Refusal, Studios};
+use crate::daemon::{Redirector, Refusal};
 use crate::door::{WordsCalled, Scoped};
 use crate::scoped::InManifest;
 use crate::served::Served;
@@ -25,8 +25,8 @@ fn within(scope: Scope) -> Option<ManifestId> {
     scope.map(|Extension(scoped)| scoped.manifest_id())
 }
 
-fn answered<T: Serialize, D: Studios>(
-    served: &Served<D>,
+fn answered<T: Serialize>(
+    served: &Served,
     status: StatusCode,
     result: Result<T, Refusal>,
 ) -> Response {
@@ -37,29 +37,29 @@ fn answered<T: Serialize, D: Studios>(
 }
 
 /// The body, or the 400 that says why it is not one.
-fn body<T: DeserializeOwned, D: Studios>(
-    served: &Served<D>,
+fn body<T: DeserializeOwned>(
+    served: &Served,
     what: &'static str,
     bytes: &Bytes,
 ) -> Result<T, Response> {
     ipc::decode_body(what, bytes).map_err(|why| undecodable(&why.to_string(), served.run_id()))
 }
 
-pub(crate) async fn list_studios<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_studios(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    let listed = served.daemon().list_studios(scope.manifest()).await;
+    let listed = served.studios().list_studios(scope.manifest()).await;
     answered(&served, StatusCode::OK, listed)
 }
 
-pub(crate) async fn get_studio<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_studio(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
 ) -> Response {
     let studio = served
-        .daemon()
+        .studios()
         .get_studio(StudioId::carried(studio_id), within(scope))
         .await;
     answered(&served, StatusCode::OK, studio)
@@ -84,14 +84,14 @@ pub(crate) struct PictureNamed {
 ///
 /// One path segment, not two: a Studio keeps one frame per node, under the
 /// node's own id, so the node names the file and the record supplies its name.
-pub(crate) async fn get_studio_frame<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_studio_frame(
+    State(served): State<Served>,
     Path((studio_id, node_id)): Path<(String, String)>,
     Query(named): Query<PictureNamed>,
     scope: Scope,
 ) -> Response {
     let kept = served
-        .daemon()
+        .studios()
         .get_studio_frame(
             StudioId::carried(studio_id),
             ipc::StudioNodeId::carried(node_id),
@@ -106,8 +106,8 @@ pub(crate) async fn get_studio_frame<D: Studios>(
 }
 
 /// 201: the Studio exists now.
-pub(crate) async fn create_studio<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn create_studio(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
     bytes: Bytes,
 ) -> Response {
@@ -116,7 +116,7 @@ pub(crate) async fn create_studio<D: Studios>(
         Err(response) => return response,
     };
     let created = served
-        .daemon()
+        .studios()
         .create_studio(create, scope.manifest())
         .await;
     answered(&served, StatusCode::CREATED, created)
@@ -131,8 +131,8 @@ fn acting(job: Option<Extension<WordsCalled>>) -> Redirector {
     }
 }
 
-pub(crate) async fn rename_studio<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn rename_studio(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -143,7 +143,7 @@ pub(crate) async fn rename_studio<D: Studios>(
         Err(response) => return response,
     };
     let renamed = served
-        .daemon()
+        .studios()
         .rename_studio(
             StudioId::carried(studio_id),
             rename,
@@ -155,13 +155,13 @@ pub(crate) async fn rename_studio<D: Studios>(
 }
 
 /// **Reads no body**, as `forget_job` reads none: the id is the whole request.
-pub(crate) async fn delete_studio<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn delete_studio(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
 ) -> Response {
     let deleted = served
-        .daemon()
+        .studios()
         .delete_studio(StudioId::carried(studio_id), within(scope))
         .await;
     answered(&served, StatusCode::OK, deleted)
@@ -169,8 +169,8 @@ pub(crate) async fn delete_studio<D: Studios>(
 
 /// Who added it is the transport's word: a Job on your words the door placed, or
 /// a person.
-pub(crate) async fn add_studio_node<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn add_studio_node(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -181,7 +181,7 @@ pub(crate) async fn add_studio_node<D: Studios>(
         Err(response) => return response,
     };
     let added = served
-        .daemon()
+        .studios()
         .add_studio_node(
             StudioId::carried(studio_id),
             add,
@@ -194,8 +194,8 @@ pub(crate) async fn add_studio_node<D: Studios>(
 
 /// **No `Redirector`**: the route is offered to no agent, so a capture is a
 /// person's by construction.
-pub(crate) async fn capture_studio_note<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn capture_studio_note(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -205,14 +205,14 @@ pub(crate) async fn capture_studio_note<D: Studios>(
         Err(response) => return response,
     };
     let captured = served
-        .daemon()
+        .studios()
         .capture_studio_note(StudioId::carried(studio_id), capture, within(scope))
         .await;
     answered(&served, StatusCode::OK, captured)
 }
 
-pub(crate) async fn move_studio_node<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn move_studio_node(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -222,14 +222,14 @@ pub(crate) async fn move_studio_node<D: Studios>(
         Err(response) => return response,
     };
     let moved = served
-        .daemon()
+        .studios()
         .move_studio_node(StudioId::carried(studio_id), moving, within(scope))
         .await;
     answered(&served, StatusCode::OK, moved)
 }
 
-pub(crate) async fn remove_studio_nodes<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn remove_studio_nodes(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -239,14 +239,14 @@ pub(crate) async fn remove_studio_nodes<D: Studios>(
         Err(response) => return response,
     };
     let removed = served
-        .daemon()
+        .studios()
         .remove_studio_nodes(StudioId::carried(studio_id), removing, within(scope))
         .await;
     answered(&served, StatusCode::OK, removed)
 }
 
-pub(crate) async fn propose_studio_edge<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn propose_studio_edge(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -257,7 +257,7 @@ pub(crate) async fn propose_studio_edge<D: Studios>(
         Err(response) => return response,
     };
     let proposed = served
-        .daemon()
+        .studios()
         .propose_studio_edge(
             StudioId::carried(studio_id),
             proposal,
@@ -268,8 +268,8 @@ pub(crate) async fn propose_studio_edge<D: Studios>(
     answered(&served, StatusCode::OK, proposed)
 }
 
-pub(crate) async fn decide_studio_edge<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn decide_studio_edge(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -279,7 +279,7 @@ pub(crate) async fn decide_studio_edge<D: Studios>(
         Err(response) => return response,
     };
     let decided = served
-        .daemon()
+        .studios()
         .decide_studio_edge(StudioId::carried(studio_id), decision, within(scope))
         .await;
     answered(&served, StatusCode::OK, decided)
@@ -287,8 +287,8 @@ pub(crate) async fn decide_studio_edge<D: Studios>(
 
 /// A person's ask, started. **Reads the daemon by its `Arc`**, since the
 /// scout is read on a task of its own.
-pub(crate) async fn ask_scout<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ask_scout(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -298,14 +298,14 @@ pub(crate) async fn ask_scout<D: Studios>(
         Err(response) => return response,
     };
     let asked = served
-        .shared()
+        .studios_shared()
         .ask_scout(StudioId::carried(studio_id), ask, within(scope))
         .await;
     answered(&served, StatusCode::OK, asked)
 }
 
-pub(crate) async fn start_scout<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_scout(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -315,7 +315,7 @@ pub(crate) async fn start_scout<D: Studios>(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_scout(StudioId::carried(studio_id), start, within(scope))
         .await;
     answered(&served, StatusCode::OK, started)
@@ -323,8 +323,8 @@ pub(crate) async fn start_scout<D: Studios>(
 
 /// A Link read in. **Reads the daemon by its `Arc`**, as a scout's ask does:
 /// the scout Fleet starts outlives this request. `#1293`.
-pub(crate) async fn read_in_link<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn read_in_link(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -335,7 +335,7 @@ pub(crate) async fn read_in_link<D: Studios>(
         Err(response) => return response,
     };
     let read = served
-        .shared()
+        .studios_shared()
         .read_in_link(
             StudioId::carried(studio_id),
             read_in,
@@ -346,8 +346,8 @@ pub(crate) async fn read_in_link<D: Studios>(
     answered(&served, StatusCode::OK, read)
 }
 
-pub(crate) async fn stop_scout<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_scout(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -357,15 +357,15 @@ pub(crate) async fn stop_scout<D: Studios>(
         Err(response) => return response,
     };
     let stopped = served
-        .daemon()
+        .studios()
         .stop_scout(StudioId::carried(studio_id), stop, within(scope))
         .await;
     answered(&served, StatusCode::OK, stopped)
 }
 
 /// 202: the run is underway, and the Studio holds a node for it. `#1289`.
-pub(crate) async fn start_studio_run<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_studio_run(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -376,7 +376,7 @@ pub(crate) async fn start_studio_run<D: Studios>(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_studio_run(
             StudioId::carried(studio_id),
             asked,
@@ -390,8 +390,8 @@ pub(crate) async fn start_studio_run<D: Studios>(
 /// 202: the server is up or coming up, and the Studio holds a node for it.
 /// **`#1345`, and 202 for `start_studio_run`'s reason**: `ready` has not
 /// necessarily passed when this answers.
-pub(crate) async fn start_studio_server<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_studio_server(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -402,7 +402,7 @@ pub(crate) async fn start_studio_server<D: Studios>(
         Err(response) => return response,
     };
     let started = served
-        .shared()
+        .studios_shared()
         .start_studio_server(
             StudioId::carried(studio_id),
             asked,
@@ -417,8 +417,8 @@ pub(crate) async fn start_studio_server<D: Studios>(
 // write on one does. Only the two a Job on your words may take on a person's ask read `job`;
 // the rest are a person's and nothing places a Job on your words on them.
 
-pub(crate) async fn group_studio_nodes<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn group_studio_nodes(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -428,14 +428,14 @@ pub(crate) async fn group_studio_nodes<D: Studios>(
         Err(response) => return response,
     };
     let grouped = served
-        .daemon()
+        .studios()
         .group_studio_nodes(StudioId::carried(studio_id), group, within(scope))
         .await;
     answered(&served, StatusCode::OK, grouped)
 }
 
-pub(crate) async fn defer_on_studio<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn defer_on_studio(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -445,15 +445,15 @@ pub(crate) async fn defer_on_studio<D: Studios>(
         Err(response) => return response,
     };
     let deferred = served
-        .daemon()
+        .studios()
         .defer_on_studio(StudioId::carried(studio_id), deferring, within(scope))
         .await;
     answered(&served, StatusCode::OK, deferred)
 }
 
 /// Who wrote it up is the transport's word, as on `add_studio_node`.
-pub(crate) async fn write_up_studio_node<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn write_up_studio_node(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     job: Option<Extension<WordsCalled>>,
@@ -464,7 +464,7 @@ pub(crate) async fn write_up_studio_node<D: Studios>(
         Err(response) => return response,
     };
     let written = served
-        .daemon()
+        .studios()
         .write_up_studio_node(
             StudioId::carried(studio_id),
             writing,
@@ -475,8 +475,8 @@ pub(crate) async fn write_up_studio_node<D: Studios>(
     answered(&served, StatusCode::OK, written)
 }
 
-pub(crate) async fn edit_studio_draft<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_studio_draft(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -486,14 +486,14 @@ pub(crate) async fn edit_studio_draft<D: Studios>(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_draft(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
 }
 
-pub(crate) async fn edit_studio_link<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_studio_link(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -503,14 +503,14 @@ pub(crate) async fn edit_studio_link<D: Studios>(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_link(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
 }
 
-pub(crate) async fn edit_studio_sketch<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_studio_sketch(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -520,14 +520,14 @@ pub(crate) async fn edit_studio_sketch<D: Studios>(
         Err(response) => return response,
     };
     let edited = served
-        .daemon()
+        .studios()
         .edit_studio_sketch(StudioId::carried(studio_id), edit, within(scope))
         .await;
     answered(&served, StatusCode::OK, edited)
 }
 
-pub(crate) async fn settle_contradiction<D: Studios>(
-    State(served): State<Served<D>>,
+pub(crate) async fn settle_contradiction(
+    State(served): State<Served>,
     Path(studio_id): Path<String>,
     scope: Scope,
     bytes: Bytes,
@@ -537,7 +537,7 @@ pub(crate) async fn settle_contradiction<D: Studios>(
         Err(response) => return response,
     };
     let settled = served
-        .daemon()
+        .studios()
         .settle_contradiction(StudioId::carried(studio_id), settling, within(scope))
         .await;
     answered(&served, StatusCode::OK, settled)

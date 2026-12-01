@@ -93,19 +93,6 @@ pub fn commands_of(environment: &RequestEnvironment) -> Vec<String> {
     secrets.chain(versions).chain(log).collect()
 }
 
-/// The environment `named` as a UAT round's: **a production one is refused**, and so is a name no
-/// environment has.
-pub fn round_environment<'a>(environments: &'a [RequestEnvironment], named: &str) -> Result<&'a RequestEnvironment, String> {
-    let environment = environments
-        .iter()
-        .find(|one| one.name == named)
-        .ok_or_else(|| format!("there is no environment {named:?}"))?;
-    match environment.production {
-        true => Err(format!("{named} is marked production, and a round never runs against production")),
-        false => Ok(environment),
-    }
-}
-
 /// A request before it is filled.
 pub(super) struct Asked {
     pub(super) method: String,

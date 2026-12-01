@@ -7,10 +7,9 @@
 //! and this follows.
 
 use std::collections::HashMap;
-use std::path::Path;
 
 use api::{Lifecycles, Projects, Refusal};
-use core_model::{InstanceRef, Lifecycle, Standing};
+use core_model::{Lifecycle, Standing};
 use ipc::{
     AppliedLifecycle, AppliedRule, AutonomyLayer, HeldInstance, InstanceLink, InstanceMove, JobLifecycles, ManifestId,
     RepositoryAutonomy, RepositoryLifecycleRules, RepositoryLifecycles, RuleActReading, SessionId, WireError,
@@ -18,60 +17,19 @@ use ipc::{
 use store::Store;
 
 use super::holding::rebuilt;
-use super::keeping::{JOB, PULL_REQUEST};
 use super::wire;
 use crate::daemon::Fleet;
 use crate::job_lanes::{editor_lanes, Drafts, EditorInput, PiecesRead, RepositoryRead, WorkspaceRead};
 use crate::session_host::NO_SUCH_SESSION;
+
+pub(super) use fleet_lifecycles::serving::label_of;
+use fleet_lifecycles::serving::{applied_rules, copy_rules};
 
 /// `get_workflow_lanes` or `get_lifecycle_lanes` asked for a level that is not the default's, a Workspace that holds the repository, or a
 /// repository read with it. A 422.
 const NO_SUCH_LANES_LEVEL: &str = "fleet.no_such_lanes_level";
 
 const UNPLACED: &str = "fleet.job_lifecycles_unplaced";
-
-/// What a person reads for an instance: the ticket's key, `PR #812`, the Job's title. **A Job with
-/// no title, or none Fleet holds, is its id**, and nothing is made up in its place.
-pub(super) fn label_of(store: &Store, subject: &InstanceRef) -> String {
-    match subject.lifecycle().as_str() {
-        PULL_REQUEST => format!("PR #{}", subject.key()),
-        JOB => store
-            .session(subject.key())
-            .ok()
-            .flatten()
-            .and_then(|kept| kept.title)
-            .filter(|title| !title.trim().is_empty())
-            .unwrap_or_else(|| subject.key().to_string()),
-        _ => subject.key().to_string(),
-    }
-}
-
-/// The rules `session` froze, as the file each was read from says them. **Where it was kept is read from the
-/// path**: a file under a repository's `.armada` is the repository's, and any other is Kit's.
-fn copy_rules(store: &Store, session: &str) -> Vec<AppliedRule> {
-    let Some(copy) = store.job_copy_of(session).ok().flatten() else { return Vec::new() };
-    copy.pieces
-        .iter()
-        .filter(|piece| piece.kind == store::PieceKind::Rule)
-        .filter_map(|piece| {
-            let rule = config::parse_rule(Path::new(&piece.path), &piece.text).ok()?;
-            let source = if piece.path.contains("/.armada/") { "repository" } else { "kit" };
-            let reach = match rule.scope() {
-                core_model::LifecycleScope::Everywhere => "everywhere",
-                core_model::LifecycleScope::Within(_) => "repository",
-            };
-            Some(AppliedRule {
-                rule: wire::rule(&rule),
-                kept: ipc::PieceKept {
-                    rank: ipc::PieceRank { reach: reach.to_string(), source: source.to_string(), home: false },
-                    path: Some(piece.path.clone()),
-                    overridden_by: None,
-                    hides: None,
-                },
-            })
-        })
-        .collect()
-}
 
 /// What `session` holds, as the wire spells it. **Empty** for a Job that holds nothing, which is every
 /// Job that began before lifecycles existed, and for one in no repository. **`applying` is
@@ -151,18 +109,6 @@ pub fn job_lifecycles_of(store: &Store, session: &str, applying: &dyn Fn(&str) -
         })
         .collect();
     held
-}
-
-/// The rules of `applying` as the wire spells them, each under the autonomy `defaults` lay for its acts.
-fn applied_rules(applying: &config::Rules, defaults: &core_model::rule::AutonomyDefaults) -> Vec<AppliedRule> {
-    applying
-        .files()
-        .iter()
-        .map(|file| AppliedRule {
-            rule: wire::rule_under(file.rule(), defaults),
-            kept: wire::kept(file.rank(), Some(file.path()), file.overridden_by(), file.hides()),
-        })
-        .collect()
 }
 
 impl Fleet {
