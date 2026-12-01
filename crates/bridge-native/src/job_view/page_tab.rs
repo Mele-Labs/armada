@@ -27,6 +27,10 @@ pub enum PageTabEvent {
     Read,
     /// He pressed the mark of a thread on a passage, or its badge: its panel opens.
     Mark(String),
+    /// He let go of words he selected, or they went: the Comment button stands over them while they are there.
+    Selected(Option<reader::Selected>),
+    /// He pressed the Comment button over words he selected.
+    Comment,
 }
 
 enum Held {
@@ -340,6 +344,11 @@ impl PageTab {
                     cx.emit(PageTabEvent::Posted(posted));
                 } else if let Some(thread) = reader::pressed_of(text) {
                     cx.emit(PageTabEvent::Mark(thread));
+                } else if let Some(posted) = reader::posted_of(text) {
+                    cx.emit(match posted {
+                        reader::Posted::Selected(selected) => PageTabEvent::Selected(selected),
+                        reader::Posted::Comment => PageTabEvent::Comment,
+                    });
                 }
             }
             // A page drawn as a picture (under a layer, or with no window of its own) is pictured once it has loaded.
@@ -347,7 +356,7 @@ impl PageTab {
                 let ready = *page.read(cx).status() == Status::Ready;
                 if matches!(event, WebPageEvent::Loaded) && ready {
                     // A press on a mark is heard from the kit's world, the one its handler is in.
-                    drop(page.read(cx).tell(reader::PRESSES));
+                    drop(page.read(cx).tell(&reader::presses()));
                     if this.coming.as_ref().is_some_and(|coming| coming.page == page) {
                         this.swap_in(cx);
                         return;
@@ -640,6 +649,8 @@ impl JobView {
                     PageTabEvent::Posted(posted) => this.carry(tab.clone(), posted.clone(), window, cx),
                     PageTabEvent::Read => cx.notify(),
                     PageTabEvent::Mark(thread) => this.margin_pressed(tab, thread, window, cx),
+                    PageTabEvent::Selected(selected) => this.margin_selected(tab, selected.clone(), cx),
+                    PageTabEvent::Comment => this.margin_comment_pressed(tab, window, cx),
                 }
             });
             let mut opened = cx.try_global::<Opened>().map(|kept| kept.0.clone()).unwrap_or_default();
@@ -672,6 +683,8 @@ impl JobView {
                 PageTabEvent::Posted(posted) => this.carry(tab.clone(), posted.clone(), window, cx),
                 PageTabEvent::Read => {}
                 PageTabEvent::Mark(thread) => this.margin_pressed(tab, thread, window, cx),
+                PageTabEvent::Selected(selected) => this.margin_selected(tab, selected.clone(), cx),
+                PageTabEvent::Comment => this.margin_comment_pressed(tab, window, cx),
             });
             let mut opened = cx.try_global::<Opened>().map(|kept| kept.0.clone()).unwrap_or_default();
             opened.retain(|one| one.upgrade().is_some());

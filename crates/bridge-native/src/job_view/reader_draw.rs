@@ -163,8 +163,8 @@ impl JobView {
                 }))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     let mods = &event.keystroke.modifiers;
-                    // Esc closes the panel open over a page first.
-                    if event.keystroke.key == "escape" && !mods.modified() && this.margin_close(&job, &key_name, window, cx) {
+                    // Esc closes the panel open over a page first, then the Comment button over his selection.
+                    if event.keystroke.key == "escape" && !mods.modified() && (this.margin_close(&job, &key_name, window, cx) || this.margin_toolbar_off(&job, &key_name, cx)) {
                         cx.stop_propagation();
                         return;
                     }

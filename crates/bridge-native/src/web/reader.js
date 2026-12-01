@@ -4,8 +4,9 @@
 // says the title the head already says, which it hides, and the margin's marks, each a span of its own: a passage a thread
 // is on (`data-armada-mark`), the words a suggested edit strikes (`data-armada-struck`) and the words it adds
 // (`data-armada-added`), and the badge after a passage (`data-armada-badge`). Taking the marks out leaves the page's own text
-// as it was. A block is named by its place among the
-// page's block elements, `b0`, `b1`, in document order.
+// as it was. The Comment button over words he selected (`data-armada-comment`) is the reader's too. A block is named by its
+// place among the page's block elements, `b0`, `b1`, in document order. The kit's world runs this as well, to read the
+// selection it posts.
 (function () {
   if (typeof globalThis.ArmadaReader === "object") return;
   const BLOCKS = "h1,h2,h3,h4,h5,h6,p,li,td,th,pre,blockquote,figcaption,armada-sketch";
@@ -35,7 +36,7 @@
   };
   // The words under `root` as `flat` reads them, and the text node and offset of each character.
   const textIn = (root) => {
-    const skip = (node) => node.parentElement && node.parentElement.closest("script,style,template,[data-armada-added],[data-armada-badge]");
+    const skip = (node) => node.parentElement && node.parentElement.closest("script,style,template,[data-armada-added],[data-armada-badge],[data-armada-comment]");
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (node) => (skip(node) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
     let words = "";
     const at = [];
@@ -128,6 +129,21 @@
     pill.appendChild(document.createTextNode(held ? "held" : String(count)));
     return pill;
   };
+  // The words he selected, the block they start in and its section; with none selected, the block at the top of the view.
+  const picked = () => {
+    const now = getSelection();
+    let quote = "";
+    let el = null;
+    if (now && now.rangeCount > 0 && !now.isCollapsed) {
+      quote = flat(now.toString());
+      const node = now.getRangeAt(0).startContainer;
+      const holder = node.nodeType === 1 ? node : node.parentElement;
+      el = holder ? holder.closest(BLOCKS) : null;
+    }
+    if (!el) el = blocks().find((one) => one.getBoundingClientRect().bottom > 0) || null;
+    return { quote, block: named(el), section: sectionOf(el) };
+  };
+  const COMMENT = "data-armada-comment";
   const reader = {
     // The headings in the order the page holds them, each with the block it is.
     words(title) {
@@ -144,17 +160,70 @@
     },
     // The words he selected and the block they start in; with none selected, the block at the top of the view.
     selection() {
-      const picked = getSelection();
-      let quote = "";
-      let el = null;
-      if (picked && picked.rangeCount > 0 && !picked.isCollapsed) {
-        quote = flat(picked.toString());
-        const node = picked.getRangeAt(0).startContainer;
-        const holder = node.nodeType === 1 ? node : node.parentElement;
-        el = holder ? holder.closest(BLOCKS) : null;
+      return JSON.stringify(picked());
+    },
+    // Words he selected and where they end in the view, for the Comment button over them; null with none selected.
+    selected() {
+      const now = getSelection();
+      if (!now || now.rangeCount === 0 || now.isCollapsed) return JSON.stringify(null);
+      const said = picked();
+      if (!said.quote) return JSON.stringify(null);
+      const range = now.getRangeAt(0);
+      const rects = Array.from(range.getClientRects()).filter((one) => one.width > 0 || one.height > 0);
+      const end = rects[rects.length - 1] || range.getBoundingClientRect();
+      return JSON.stringify({ at: { left: end.right, top: end.top, bottom: end.bottom }, picked: said });
+    },
+    // The Comment button just above where his selection ends, or under it where the view has no room above; null takes it away.
+    toolbar(at, glyph) {
+      document.querySelectorAll("[" + COMMENT + "]").forEach((el) => el.remove());
+      if (!at) return JSON.stringify(false);
+      const button = document.createElement("span");
+      button.setAttribute(COMMENT, "");
+      button.setAttribute("role", "button");
+      button.setAttribute("aria-label", "Comment");
+      button.setAttribute("title", "Comment, N");
+      [
+        ["position", "absolute"],
+        ["z-index", "2147483647"],
+        ["display", "inline-flex"],
+        ["align-items", "center"],
+        ["gap", "var(--space-1)"],
+        ["height", "var(--h-control-sm)"],
+        ["padding-inline", "var(--space-2)"],
+        ["border-radius", "var(--radius-md)"],
+        ["background", "var(--bg-overlay)"],
+        ["border", "var(--border-width) solid var(--border-default)"],
+        ["color", "var(--fg-default)"],
+        ["font-family", "var(--font-sans)"],
+        ["font-size", "var(--text-xs)"],
+        ["line-height", "1"],
+        ["white-space", "nowrap"],
+        ["cursor", "pointer"],
+        ["user-select", "none"],
+        ["-webkit-user-select", "none"],
+      ].forEach(([key, value]) => button.style.setProperty(key, value));
+      if (glyph) {
+        const drawn = new DOMParser().parseFromString(glyph, "image/svg+xml").documentElement;
+        if (drawn && drawn.tagName.toLowerCase() === "svg") {
+          drawn.setAttribute("width", "1em");
+          drawn.setAttribute("height", "1em");
+          drawn.setAttribute("aria-hidden", "true");
+          button.appendChild(document.importNode(drawn, true));
+        }
       }
-      if (!el) el = blocks().find((one) => one.getBoundingClientRect().bottom > 0) || null;
-      return JSON.stringify({ quote, block: named(el), section: sectionOf(el) });
+      button.appendChild(document.createTextNode("Comment"));
+      // Under the root, not the body, so a body the page positions does not move it.
+      document.documentElement.appendChild(button);
+      // Placed by its own size, so it stands centred over the end of the words and inside the view.
+      const gap = parseFloat(getComputedStyle(button).getPropertyValue("gap")) || 0;
+      const wide = button.offsetWidth;
+      const high = button.offsetHeight;
+      const left = Math.min(Math.max(Number(at.left) - wide / 2, gap), Math.max(gap, document.documentElement.clientWidth - wide - gap));
+      const above = Number(at.top) - high - gap;
+      const top = above >= 0 ? above : Number(at.bottom) + gap;
+      button.style.setProperty("left", left + window.scrollX + "px");
+      button.style.setProperty("top", top + window.scrollY + "px");
+      return JSON.stringify(true);
     },
     // The block scrolled to the top of the view.
     go(block) {

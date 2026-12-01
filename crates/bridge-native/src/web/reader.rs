@@ -14,11 +14,43 @@ pub const NEW: &str = "new";
 
 /// Heard in the kit's world, where the page's handler is: a press of his on a mark or its badge, with no words selected,
 /// posted as `{"margin": thread}` (`pressed_of` reads it). A press the page's own script makes is not his, and posts nothing;
-/// a walk's, made through the kit's `armadaHostPress`, counts as his, as the kit counts it.
-pub const PRESSES: &str = r#"(function () {
+/// a walk's, made through the kit's `armadaHostPress`, counts as his, as the kit counts it. Words he selects are posted as
+/// `{"selected": {at, picked}}` once he lets go of them, and `{"selected": null}` once they are gone or the page scrolls; a
+/// press on the Comment button over them posts `{"comment": true}`, and keeps them selected (`posted_of` reads both).
+const PRESSES: &str = r#"(function () {
   if (globalThis.armadaMarksHeard) return;
   globalThis.armadaMarksHeard = true;
   const NAMES = ["data-armada-badge", "data-armada-mark", "data-armada-struck", "data-armada-added"];
+  const post = (said) => window.webkit.messageHandlers.armada.postMessage(said);
+  const onButton = (event) => {
+    const target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+    return !!(target && target.closest("[data-armada-comment]"));
+  };
+  let told = false;
+  const tell = () => {
+    const said = JSON.parse(ArmadaReader.selected());
+    if (!said && !told) return;
+    told = !!said;
+    post({ selected: said });
+  };
+  document.addEventListener("mousedown", (event) => {
+    if (onButton(event)) event.preventDefault();
+  }, true);
+  document.addEventListener("mouseup", (event) => {
+    if (event.isTrusted && !onButton(event)) setTimeout(tell, 0);
+  }, true);
+  document.addEventListener("keyup", (event) => {
+    if (event.isTrusted && event.shiftKey) tell();
+  }, true);
+  document.addEventListener("selectionchange", () => {
+    const now = getSelection();
+    if (told && (!now || now.isCollapsed)) tell();
+  });
+  window.addEventListener("scroll", () => {
+    if (!told) return;
+    told = false;
+    post({ selected: null });
+  }, { capture: true, passive: true });
   let hostPressing = false;
   const host = globalThis.armadaHostPress;
   if (typeof host === "function") {
@@ -33,6 +65,12 @@ pub const PRESSES: &str = r#"(function () {
   }
   document.addEventListener("click", (event) => {
     if (!event.isTrusted && !hostPressing) return;
+    if (onButton(event)) {
+      event.preventDefault();
+      told = false;
+      post({ comment: true });
+      return;
+    }
     const picked = getSelection();
     if (picked && !picked.isCollapsed) return;
     const target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
@@ -41,9 +79,14 @@ pub const PRESSES: &str = r#"(function () {
     const thread = NAMES.map((name) => el.getAttribute(name)).find((one) => one);
     if (!thread) return;
     event.preventDefault();
-    window.webkit.messageHandlers.armada.postMessage({ margin: thread });
+    post({ margin: thread });
   }, true);
 })();"#;
+
+/// What is told to the kit's world once the page loads: the reader, which reads his selection there too, and `PRESSES`.
+pub fn presses() -> String {
+    format!("{SOURCE}\n{PRESSES}")
+}
 
 /// One heading of the page, in the order the page holds them.
 #[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
@@ -85,11 +128,27 @@ pub struct Mark {
 }
 
 /// Where a passage stands in the page's view, in points from its top left: the panel opens under it.
-#[derive(Clone, Copy, Debug, PartialEq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Spot {
     pub left: f64,
     pub top: f64,
     pub bottom: f64,
+}
+
+/// Words he selected in the page, and where they end in its view: the Comment button stands over that end.
+#[derive(Clone, Debug, PartialEq, Deserialize)]
+pub struct Selected {
+    pub at: Spot,
+    pub picked: Picked,
+}
+
+/// What the page posted of his selection, read by `posted_of`.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Posted {
+    /// Words he let go of, or None where they are gone or the page scrolled.
+    Selected(Option<Selected>),
+    /// He pressed the Comment button.
+    Comment,
 }
 
 #[derive(Deserialize)]
@@ -144,10 +203,32 @@ pub fn show(quote: &str, block: &str) -> String {
     ask(&format!("ArmadaReader.show({}, {})", quoted(quote), quoted(block)))
 }
 
+/// The registry's message glyph, which a badge and the Comment button draw.
+fn message_glyph() -> String {
+    crate::assets::Assets.load(&crate::assets::icon_path("message-square")).ok().flatten().map(|svg| String::from_utf8_lossy(&svg).into_owned()).unwrap_or_default()
+}
+
 /// The script that draws the marks again, each badge with the registry's message glyph: the ones it drew before go first.
 pub fn mark(marks: &[Mark]) -> String {
-    let glyph = crate::assets::Assets.load(&crate::assets::icon_path("message-square")).ok().flatten().map(|svg| String::from_utf8_lossy(&svg).into_owned()).unwrap_or_default();
-    ask(&format!("ArmadaReader.mark({}, {})", serde_json::to_string(marks).unwrap_or_else(|_| "[]".into()), quoted(&glyph)))
+    ask(&format!("ArmadaReader.mark({}, {})", serde_json::to_string(marks).unwrap_or_else(|_| "[]".into()), quoted(&message_glyph())))
+}
+
+/// The script that puts the Comment button over the end of his selection at `at`, or takes it away.
+pub fn toolbar(at: Option<&Spot>) -> String {
+    ask(&format!("ArmadaReader.toolbar({}, {})", serde_json::to_string(&at).unwrap_or_else(|_| "null".into()), quoted(&message_glyph())))
+}
+
+/// What `PRESSES` posted of his selection or the Comment button. `None`: the post is something else.
+pub fn posted_of(posted: &str) -> Option<Posted> {
+    let said: serde_json::Value = ipc::decode("selection posted", posted.as_bytes()).ok()?;
+    let said = said.as_object()?;
+    if said.get("comment") == Some(&serde_json::Value::Bool(true)) {
+        return Some(Posted::Comment);
+    }
+    let selected = said.get("selected")?;
+    let Ok(Some(one)) = serde_json::from_value::<Option<Selected>>(selected.clone()) else { return Some(Posted::Selected(None)) };
+    let fine = one.at.left.is_finite() && one.at.top.is_finite() && one.at.bottom.is_finite() && !one.picked.quote.trim().is_empty();
+    Some(Posted::Selected(fine.then(|| Selected { picked: Picked { quote: one.picked.quote.chars().take(2000).collect(), ..one.picked }, ..one })))
 }
 
 /// The script that brings a thread's passage into view, near the top so the panel under it has room, and answers where it
@@ -262,6 +343,30 @@ mod tests {
         assert_eq!(pressed_of(r#"{"margin":""}"#), None);
         assert_eq!(pressed_of(r#"{"version":1,"message":{"type":"press"}}"#), None);
         assert!(PRESSES.contains("event.isTrusted") && PRESSES.contains("messageHandlers.armada"), "only his own press posts");
+    }
+
+    #[test]
+    fn his_selection_and_a_press_on_comment_are_read_from_what_the_page_posts() {
+        let posted = r#"{"selected":{"at":{"left":310.5,"top":96,"bottom":114},"picked":{"quote":"Weekends could be quiet all day","block":"b7","section":"What you'd see"}}}"#;
+        let picked = Picked { quote: "Weekends could be quiet all day".into(), block: "b7".into(), section: "What you'd see".into() };
+        assert_eq!(posted_of(posted), Some(Posted::Selected(Some(Selected { at: Spot { left: 310.5, top: 96., bottom: 114. }, picked }))));
+        assert_eq!(posted_of(r#"{"selected":null}"#), Some(Posted::Selected(None)));
+        assert_eq!(posted_of(r#"{"selected":{"at":{"left":1,"top":2,"bottom":3},"picked":{"quote":"  "}}}"#), Some(Posted::Selected(None)), "no words is no selection");
+        assert_eq!(posted_of(r#"{"comment":true}"#), Some(Posted::Comment));
+        assert_eq!(posted_of(r#"{"margin":"m3"}"#), None, "a press on a mark is not his selection");
+        assert_eq!(posted_of("not json"), None);
+    }
+
+    #[test]
+    fn the_comment_button_is_drawn_at_the_end_of_his_selection_and_taken_away() {
+        let at = Spot { left: 310.5, top: 96., bottom: 114. };
+        assert!(toolbar(Some(&at)).contains(r#"ArmadaReader.toolbar({"left":310.5,"top":96.0,"bottom":114.0}, "<svg"#), "it draws the registry's message glyph");
+        assert!(toolbar(None).contains("ArmadaReader.toolbar(null, "));
+        let source = include_str!("reader.js");
+        assert!(source.contains(r#"setAttribute("title", "Comment, N")"#) && source.contains(r#"setAttribute("aria-label", "Comment")"#), "the button names itself and its key");
+        let heard = presses();
+        assert!(heard.starts_with(SOURCE) && heard.contains("ArmadaReader.selected()"), "the kit's world reads the selection with the reader's own code");
+        assert!(PRESSES.contains("post({ comment: true })") && PRESSES.contains("post({ selected: null })"), "{PRESSES}");
     }
 
     #[test]

@@ -1741,12 +1741,13 @@ impl JobView {
             // One Esc leaves from any depth, and the keys go back to what opened the sheet. The picture zoomer, drawn over it
             // with its own focus, hears its Esc first.
             "escape" => {
-                // A list open over the bar's words goes first, then the panel over the page, then the box, then the sheet.
+                // A list open over the bar's words goes first, then the panel over the page, then the Comment button over his
+                // selection, then the box, then the sheet.
                 if self.review_note_offering(cx) {
                     if let Some(note) = self.review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()) {
                         note.update(cx, |note, cx| note.close_offer(cx));
                     }
-                } else if self.margin_close_in_sheet(window, cx) {
+                } else if self.margin_close_in_sheet(window, cx) || self.margin_toolbar_off_in_sheet(cx) {
                 } else if !self.review_close_box(window, cx) {
                     self.close_review(window, cx);
                 }

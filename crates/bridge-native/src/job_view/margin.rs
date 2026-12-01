@@ -46,6 +46,8 @@ pub(super) struct Margin {
     /// The threads he pressed Make this change on, until the agent answers: Fleet's answer to the press leaves the
     /// thread as it stood.
     pub asked: std::collections::HashSet<String>,
+    /// The words he selected in the page while the Comment button stands over them.
+    pub picked: Option<ask::Selected>,
 }
 
 /// What the floating panel holds: one thread, the comment he is writing, or the list of resolved threads.
@@ -367,6 +369,7 @@ impl JobView {
     /// N on words selected in the page: a comment begins on them, with the caret in it. Words typed in one begun before
     /// go with it to the new passage.
     pub(super) fn margin_begin(&mut self, id: &SharedString, name: &str, picked: ask::Picked, window: &mut Window, cx: &mut Context<Self>) {
+        self.margin_toolbar_off(id, name, cx);
         let anchor = MarginAnchor { quote: picked.quote.trim().to_string(), block: some(picked.block), section: some(picked.section), plan: None };
         let text = self.reader_of(id, name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.read(cx).value().to_string()).unwrap_or_default();
         let (area, typing) = self.margin_area(id, name, Typed::New, &text, window, cx);
@@ -573,6 +576,7 @@ impl JobView {
 
     /// A thread chosen: its passage is marked as the one he is on, and its panel opens under it.
     pub(super) fn margin_on(&mut self, id: &SharedString, name: &str, thread: &str, cx: &mut Context<Self>) {
+        self.margin_toolbar_off(id, name, cx);
         let Some(held) = self.reader_mut(id, name) else { return };
         held.margin.on = Some(thread.to_string());
         held.margin.pop = Some(Popped { what: Pop::Thread(thread.to_string()), at: None });
@@ -583,6 +587,7 @@ impl JobView {
 
     /// The page's head control: the panel lists the resolved threads, and the open ones whose passage is gone.
     pub(super) fn margin_list(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
+        self.margin_toolbar_off(id, name, cx);
         let Some(held) = self.reader_mut(id, name) else { return };
         held.margin.pop = if held.margin.shows(&Pop::Resolved) { None } else { Some(Popped { what: Pop::Resolved, at: None }) };
         cx.notify();
@@ -595,6 +600,7 @@ impl JobView {
             (held.job().clone(), held.page().to_string())
         };
         let name = super::reader::reader_id(RowKind::Document, &page);
+        self.margin_toolbar_off(&job, &name, cx);
         if thread != ask::NEW {
             // The press left the keys with the page: they come back, so Esc and J and K reach the panel.
             tab.read(cx).release_keys(cx);
@@ -610,6 +616,57 @@ impl JobView {
         self.margin_caret(&job, &name, &area, window, cx);
         self.margin_spot(&job, &name, cx);
         cx.notify();
+    }
+
+    /// He let go of words selected in the page, or they went: the Comment button stands over the end of them, or goes. None
+    /// stands while a panel is open over the page.
+    pub(super) fn margin_selected(&mut self, tab: &Entity<super::page_tab::PageTab>, selected: Option<ask::Selected>, cx: &mut Context<Self>) {
+        let (job, page) = {
+            let held = tab.read(cx);
+            (held.job().clone(), held.page().to_string())
+        };
+        let name = super::reader::reader_id(RowKind::Document, &page);
+        let Some(held) = self.reader_mut(&job, &name) else { return };
+        let selected = selected.filter(|_| held.margin.pop.is_none());
+        if held.margin.picked.is_none() && selected.is_none() {
+            return;
+        }
+        let at = selected.as_ref().map(|one| one.at);
+        held.margin.picked = selected;
+        tab.update(cx, |tab, cx| tab.run(ask::toolbar(at.as_ref()), cx));
+        cx.notify();
+    }
+
+    /// The Comment button pressed: as N, a comment begins on the words he selected, with the caret in it.
+    pub(super) fn margin_comment_pressed(&mut self, tab: &Entity<super::page_tab::PageTab>, window: &mut Window, cx: &mut Context<Self>) {
+        let (job, page) = {
+            let held = tab.read(cx);
+            (held.job().clone(), held.page().to_string())
+        };
+        let name = super::reader::reader_id(RowKind::Document, &page);
+        match self.reader_of(&job, &name).and_then(|held| held.margin.picked.clone()) {
+            Some(selected) => self.margin_begin(&job, &name, selected.picked, window, cx),
+            None => self.reader_page_note(&job, &name, false, window, cx),
+        }
+    }
+
+    /// The Comment button goes, on Esc or as a panel opens. False where none stood.
+    pub(super) fn margin_toolbar_off(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) -> bool {
+        let Some(held) = self.reader_mut(id, name) else { return false };
+        if held.margin.picked.take().is_none() {
+            return false;
+        }
+        if let Some(tab) = self.reader_page(id, name) {
+            tab.update(cx, |tab, cx| tab.run(ask::toolbar(None), cx));
+        }
+        cx.notify();
+        true
+    }
+
+    /// Esc while the review sheet holds the keys takes the Comment button off its page, after any panel over it.
+    pub(super) fn margin_toolbar_off_in_sheet(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some((job, name)) = self.sheet_reader(cx) else { return false };
+        self.margin_toolbar_off(&job, &name, cx)
     }
 
     /// Esc or a press outside the panel: it closes, and what he typed in it stays kept. An empty comment goes. False where no
@@ -640,6 +697,10 @@ impl JobView {
 
     /// The page came: its marks are drawn, and an open panel finds its passage again.
     pub(super) fn margin_page_came(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
+        // A page that loaded again holds no Comment button.
+        if let Some(held) = self.reader_mut(id, name) {
+            held.margin.picked = None;
+        }
         self.margin_marks(id, name, cx);
         self.margin_spot(id, name, cx);
     }
@@ -888,6 +949,58 @@ mod tests {
         assert!(view.update_in(cx, |view, window, _| view.review_focus.list.is_focused(window)), "the sheet's list holds the keys");
         assert!(view.update_in(cx, |view, window, cx| view.margin_sheet_key(&pressed("n"), window, cx)), "N is the margin's in the sheet");
         assert!(drawn(cx, Role::Button, "Resolved threads"), "and the page's head reaches its resolved threads");
+    }
+
+    const SELECTED: &str = "Whether a merged pull request is worth a notice at all.";
+
+    /// He lets go of words he selected in the sheet's page, as the page posts it.
+    fn select_in_sheet(view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext) {
+        let tab = view.read_with(cx, |view, _| view.sheet_page("plan-job", "quiet")).expect("the sheet holds the live page");
+        let picked = crate::web::reader::Picked { quote: SELECTED.into(), block: "b9".into(), section: "What you'd see".into() };
+        let selected = crate::web::reader::Selected { at: crate::web::reader::Spot { left: 420., top: 180., bottom: 198. }, picked };
+        tab.update(cx, |_, cx| cx.emit(super::super::page_tab::PageTabEvent::Selected(Some(selected))));
+        redraw(cx);
+    }
+
+    /// The words the Comment button stands over, where it stands.
+    fn button_over(view: &super::JobView) -> Option<String> {
+        view.reader_of("plan-job", &reader_name()).and_then(|held| held.margin.picked.as_ref().map(|one| one.picked.quote.clone()))
+    }
+
+    #[gpui::test]
+    fn the_comment_button_over_his_selection_begins_a_comment_on_it_with_the_caret_in_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        select_in_sheet(&view, cx);
+        assert_eq!(view.read_with(cx, |view, _| button_over(view)), Some(SELECTED.to_string()), "the button stands over the words he selected");
+        let tab = view.read_with(cx, |view, _| view.sheet_page("plan-job", "quiet")).expect("the sheet holds the live page");
+        tab.update(cx, |_, cx| cx.emit(super::super::page_tab::PageTabEvent::Comment));
+        redraw(cx);
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), Some(super::Pop::New), "the panel opens on a new comment, as N opens it");
+        let anchor = view.read_with(cx, |view, _| view.reader_of("plan-job", &reader_name()).and_then(|held| held.margin.new.as_ref().map(|new| new.anchor.quote.clone())));
+        assert_eq!(anchor.as_deref(), Some(SELECTED), "on the words he selected");
+        assert!(view.update_in(cx, |view, window, cx| view.reader_of("plan-job", &reader_name()).is_some_and(|held| held.margin.typing(window, cx))), "with the caret in the comment");
+        assert!(drawn(cx, Role::TextInput, "Comment"));
+        assert_eq!(view.read_with(cx, |view, _| button_over(view)), None, "the button goes as the panel opens");
+    }
+
+    #[gpui::test]
+    fn esc_takes_the_comment_button_away_and_leaves_the_sheet_up(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.margin_open("quiet", None, None, window, cx));
+        redraw(cx);
+        select_in_sheet(&view, cx);
+        assert!(view.read_with(cx, |view, _| button_over(view)).is_some());
+        assert!(view.update_in(cx, |view, window, _| view.review_focus.list.is_focused(window)), "the sheet's list holds the keys");
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert_eq!(view.read_with(cx, |view, _| button_over(view)), None, "Esc takes the button away");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "and leaves the sheet up");
+        assert_eq!(view.read_with(cx, |view, _| popped(view)), None, "with no panel open");
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the next Esc closes the sheet");
     }
 
     #[gpui::test]
