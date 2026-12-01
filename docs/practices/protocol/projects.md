@@ -231,6 +231,7 @@ settles one row of it from the Projects tab: done, or open again. The item leave
 404 `fleet.no_such_project_row` is a row he has none of.
 422 `fleet.project_blank` is a blank project name or task title.
 422 `fleet.project_malformed` is members that do not make a project: a folder that is not a path inside its repository, a member listed twice, a whole repository beside a folder of it, or an id that is a member's too.
+Every write of a project's file reads the text back by the rules a load reads it by, and refuses one that would not read with the same code, such as a member with no repository, so nothing is written.
 `add_project` and `edit_project`.
 422 `fleet.project_place_refused` is a place that cannot be used: `repository`, a synced folder that is not there, a cloud place with no address, a bucket that cannot be reached.
 `add_project` and `edit_project`.

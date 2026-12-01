@@ -23,7 +23,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 use api::Refusal;
-use config::{project_text, ProjectLeftOut, ProjectPlace, ProjectWritten, Projects};
+use config::{parse_project, project_text, ProjectLeftOut, ProjectPlace, ProjectWritten, Projects};
 use core_model::{Folder, ManifestId as Repository, Member, Project, ScopeId, Title, Ulid};
 use ipc::{ProjectMember, RunCloud, RunPlace};
 use store::KeptPlace;
@@ -40,7 +40,8 @@ pub const NOT_MEMBER: &str = "fleet.project_not_member";
 /// A Job was started for a project whose file did not read, so Fleet cannot say what it holds. A 422.
 pub const UNREADABLE: &str = "fleet.project_unreadable";
 /// The members given do not make a project: a folder that is not a path inside its repository, a member
-/// listed twice, a whole repository beside a folder of it. A 422.
+/// listed twice, a whole repository beside a folder of it, or anything else that would leave a file that does not
+/// read, such as a member with no repository. A 422, and nothing is written.
 pub const MALFORMED: &str = "fleet.project_malformed";
 /// The place chosen for a project cannot be used. A 422.
 pub const PLACE_REFUSED: &str = "fleet.project_place_refused";
@@ -209,6 +210,11 @@ impl Fleet {
             return Err(self.project_unwritable(&id, "its id cannot name a file"));
         }
         let text = project_text(project).map_err(|why| self.project_unwritable(&id, why))?;
+        // **A file that would not read is never written**: the text is read back by the rules a load reads it by, so
+        // no caller can leave a project Fleet then drops, as an empty member once did.
+        if let Err(why) = parse_project(std::path::Path::new(&format!("{id}.yml")), &text) {
+            return Err(Refusal::Unacceptable(self.project_refusal(MALFORMED, format!("The project {id} was not written, since its file would not read: {why}"))));
+        }
         match places::where_kept(&self.kit_folder(), held).1 {
             places::Where::Folder(base) => {
                 let path = places::project_file(&base, &id);
