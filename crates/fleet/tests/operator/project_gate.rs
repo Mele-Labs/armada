@@ -88,7 +88,8 @@ async fn a_call_naming_another_project_is_held_with_nothing_done_and_one_inside_
     let two = two().await;
     assert_eq!(two.rig.fleet.call_held(two.caller_a, &issues_of(&two.rig.manifest)).await, None, "its own repository");
     let held = two.rig.fleet.call_held(two.caller_a, &issues_of(&two.second)).await.expect("held");
-    assert_eq!(held, "fleet.operator_other_project: held: `list_issues` names something in Beta, and this session is Alpha's. Nothing was done: read the issues of Beta");
+    let want = format!("fleet.operator_other_project: held: `list_issues` names something in Beta, and this session is Alpha's. Nothing was done: read the issues of {}", two.second.as_str());
+    assert_eq!(held, want);
     assert!(two.rig.fleet.call_held(two.caller_a, &issues_of(&two.second)).await.is_some(), "asked again, still held");
     assert_eq!(two.rig.fleet.call_held(two.caller_b, &issues_of(&two.second)).await, None, "Beta's own");
 }
