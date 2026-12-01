@@ -2677,7 +2677,12 @@ button.pk-send__title {
   color: var(--fg-muted);
 }
 .pk-map__by {
-  flex: none;
+  /* "Started by" gives way before the Job's name does. */
+  flex: 0 50 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .pk-map__heading {
   flex: 0 1 auto;
@@ -2690,7 +2695,8 @@ button.pk-send__title {
 }
 .pk-map__asks {
   display: inline-flex;
-  flex: 0 1 auto;
+  /* The Job's name has priority: the question gives way first. */
+  flex: 0 20 auto;
   max-width: 100%;
   align-items: center;
   gap: var(--space-1);
