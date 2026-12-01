@@ -12,14 +12,14 @@
 use std::collections::BTreeSet;
 use std::future::Future;
 
+use fleet_context::prompts::fill;
+use fleet_context::store_lock::StoreLock;
 use ipc::{AppliedOrganizeLogbook, OrganizeAction, OrganizeProposal};
 use serde::{Deserialize, Serialize};
 use store::{LogEntry, LogHow, LogSection, LogState};
 
 use super::answer::{lenient, written};
 use super::tidying::{fold, question as merge_question, read as merge_read, tidyable};
-use crate::prompts::fill;
-use crate::store_lock::StoreLock;
 
 /// How long an entry goes unconfirmed, and untripped, before it reads as stale.
 const STALE_AFTER_MS: u64 = 45 * 24 * 60 * 60 * 1000;
@@ -123,7 +123,7 @@ where
         offered.iter().filter_map(|entry| Some(Offered { id: entry.id?, kind: entry.kind.as_text(), text: &entry.text })).collect();
     let json = ipc::encode(&shown).map_err(|_| "the entries would not encode")?;
     let said = ask(fill(BUGS_QUESTION, &[("entries", &json)])).await?;
-    let said: Said = crate::review_runs::said(crate::review_runs::object_in(&said)?)?;
+    let said: Said = fleet_context::answer::said(fleet_context::answer::object_in(&said)?)?;
     let mut seen = BTreeSet::new();
     let mut out = Vec::new();
     for one in said.faults {

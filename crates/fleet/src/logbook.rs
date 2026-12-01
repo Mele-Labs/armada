@@ -1,91 +1,25 @@
 //! The Logbook: what Fleet learns from every Session of a repository, with no person's press, so
 //! the next agent does not learn it again. `docs/concepts/logbook.md`.
 //!
-//! **Distil reads, Curate decides.** A Session's record is distilled into claims as it ends and
-//! before it hands on ([`distilling`]); plain rules merge them ([`curating`]). The machine note
-//! keeps its own detector and is read in beside. Run memory is not: it keeps every command that
-//! worked, word for word, and folded in it buried what Sessions learnt.
+//! **Fleet's half.** Distilling, curating, the passes and a person's acts over the store are
+//! `fleet_logbook`'s; what is left here reaches repositories served, projects, a hosted Session,
+//! the machine note or the mods, and hands what it read to [`fleet_logbook::Logbooks`].
+//! [`wire`] answers `api::Logbook`; [`passes`] runs the distils, the backlog pass, the tidies and
+//! the sorts off the turn; [`files`] writes the files the Logbook is mirrored to.
 
 internal! {
-pub(crate) mod answer;
-mod acting;
-mod backlog;
-pub(crate) mod curating;
-mod distilling;
-mod kept;
-pub(crate) mod noting;
-pub(crate) mod organizing;
-pub(crate) mod recalling;
-pub(crate) mod serving;
-pub(crate) mod sorting;
-pub(crate) mod tidying;
+mod files;
+mod passes;
+mod wire;
 }
 
-use std::collections::{BTreeMap, VecDeque};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-
-use store::{LogKind, LogSection, LogState};
+use store::{LogKind, LogSection};
 
 use crate::daemon::Fleet;
-pub use distilling::QUESTION;
-pub use serving::{Logged, Source};
-
-/// The Sessions waiting to be distilled, and whether one is being. Never written down: a Fleet
-/// that stops loses the queue, and a Session's next distil reads from where its last one ended.
-#[derive(Default)]
-pub struct Distils {
-    waiting: Mutex<VecDeque<String>>,
-    running: AtomicBool,
-    /// Whether this process already started the pass over the open lessons.
-    backlog: AtomicBool,
-    /// Whether a tidy is running, and when each repository's last call was asked, so one that
-    /// failed waits a day.
-    tidying: AtomicBool,
-    tried: Mutex<BTreeMap<String, u64>>,
-    /// What the last tidy that ended folded, when (epoch millis), and whether a call failed. Lost on a restart.
-    tidy_last: Mutex<Option<(u32, u64, bool)>>,
-    /// Whether an Organize look is running, and what the last one that finished found, held until
-    /// it is applied or dismissed. Lost on a restart.
-    organizing: AtomicBool,
-    organize_last: Mutex<Option<ipc::OrganizedLogbook>>,
-}
-
-impl Distils {
-    /// Put a Session in the queue, once.
-    pub fn queue(&self, session: &str) {
-        let mut waiting = self.waiting.lock().expect("the distil queue is not held across a panic");
-        if !waiting.iter().any(|one| one == session) {
-            waiting.push_back(session.to_string());
-        }
-    }
-
-    /// The next Session to distil, where none is being.
-    fn next(&self) -> Option<String> {
-        if self.running.swap(true, Ordering::AcqRel) {
-            return None;
-        }
-        let next = self.waiting.lock().expect("the distil queue is not held across a panic").pop_front();
-        if next.is_none() {
-            self.running.store(false, Ordering::Release);
-        }
-        next
-    }
-}
+pub use fleet_logbook::{answer, curating, noting, organizing, recalling, serving, sorting, tidying};
+pub use fleet_logbook::{Logged, Source, QUESTION};
 
 impl Fleet {
-    /// Start the next distil on a task of its own, where none is running. Called on the notice
-    /// loop's tick, so a Session's end never waits on it.
-    pub fn logbook_distils_run(self: &Arc<Self>) {
-        let Some(session) = self.logbook_distils().next() else { return };
-        let fleet = Arc::clone(self);
-        tokio::spawn(async move {
-            // Quiet, as run memory is: nothing was kept, so the Session's next distil reads it again.
-            let _ = fleet.logbook_distilled(&session).await;
-            fleet.logbook_distils().running.store(false, Ordering::Release);
-        });
-    }
-
     /// Everything the Logbook holds for a repository: its entries, the habits and this Mac's, and
     /// what the machine note knows, as entries. Forgotten entries are not in it.
     pub async fn logbook_read(&self, root: &str) -> Vec<Logged> {
@@ -96,12 +30,7 @@ impl Fleet {
     pub async fn logbook_read_in(&self, root: Option<&str>) -> Vec<Logged> {
         let key = root.map(crate::run_memory::places::key_of).unwrap_or_default();
         let projects = root.map(|root| self.projects_holding_root(root)).unwrap_or_default();
-        let store = self.store().lock().await;
-        let mut learnt = store.logbook_of(&key).unwrap_or_default();
-        // A project's entries are told to every repository it holds, and read by id apart from `logbook_of`.
-        learnt.extend(store.logbook_of_projects(&projects).unwrap_or_default());
-        drop(store);
-        let mut all: Vec<Logged> = learnt.into_iter().map(|entry| Logged { entry, from: Source::Learnt }).collect();
+        let mut all = self.logbooks().learnt(&key, &projects).await;
         let missing = self.missing_now().await;
         all.extend(
             missing
@@ -137,19 +66,8 @@ impl Fleet {
     /// served is marked, which keeps it from fading. The start note calls it.
     pub async fn logbook_to_serve(&self, root: &str, budget: usize) -> Vec<Logged> {
         let served = serving::served(self.logbook_read(root).await, budget);
-        self.logbook_marked(&served).await;
+        self.logbooks().marked(&served).await;
         served
-    }
-
-    /// Mark the learnt standing entries among `served` as served now.
-    async fn logbook_marked(&self, served: &[Logged]) {
-        let ids: Vec<i64> = served
-            .iter()
-            .filter(|one| one.from == Source::Learnt && one.entry.state == LogState::Standing)
-            .filter_map(|one| one.entry.id)
-            .collect();
-        let now = self.now().epoch_millis().unwrap_or(0).max(0) as u64;
-        let _ = self.store().lock().await.logbook_served(&ids, now);
     }
 
     /// The Logbook note a Session's process is started with: habits, then the repository's
@@ -172,7 +90,7 @@ impl Fleet {
         let named = recalling::named_paths(prompt, root.as_deref().unwrap_or_default());
         let all = self.logbook_read(root.as_deref().unwrap_or_default()).await;
         let handed = recalling::for_subagent(all, &named, recalling::SUBAGENT_TOKENS - noting::SUBAGENT_HEADER_TOKENS);
-        self.logbook_marked(&handed).await;
+        self.logbooks().marked(&handed).await;
         // The owner's ways go to every helper too, so what it hands back is what he takes in.
         let ways = self.ways_note();
         match noting::subagent_note(&handed) {
