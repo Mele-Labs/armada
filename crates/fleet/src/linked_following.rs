@@ -1,8 +1,8 @@
 //! What Fleet does when a Session another Session's agent started leaves its start card, ends, or has
-//! a pull request merged: it tells the one that started it. **So is an open question or approval of the child's**,
-//! to the parent's agent only and once for each item, worded to answer it with `command_started_sessions` or to
-//! leave it and say nothing to the person. **The item stays the child's own** for the person: no `linked` row
-//! is written for it, and nothing reaches him through the parent.
+//! a pull request merged: it tells the one that started it. **So is each question or approval the child asks its parent
+//! first** (`SessionRecord::with_parent`), to the parent's agent only and once for each item, worded to answer it with
+//! `command_started_sessions` or pass it up to the person. **The item stays the child's own**: no `linked` row is
+//! written for it, and passed up it waits on him on the child's row, never through the parent.
 //! `docs/concepts/session.md`, *Linked Sessions*.
 //!
 //! **The parent is told in two places at once.** Its agent is sent a message that wakes it, and its
@@ -20,11 +20,14 @@
 
 use std::sync::Arc;
 
-use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow, WaitingItem, WaitingSource};
+use ipc::{Event, LinkedEvent, SessionLink, SessionRecord, SessionRow, WaitingItem};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
+
+/// The event an item a Job passed up to the person is kept under, keyed by the item's id: it stays his.
+pub const PASSED_UP: &str = "passed_up";
 
 /// The parent of a Session, from its `started_by` row, and the group it was handed.
 fn followed_by(record: &SessionRecord) -> Option<(String, Option<String>)> {
@@ -38,21 +41,13 @@ fn linked_said(title: &str, child: &str, group: Option<&str>, what: &str) -> Str
     format!("Linked Job \"{title}\" ({child}) {what}.{group}")
 }
 
-/// Whether an open item of a Job it started is one the parent may answer: a question the agent asked, or a
-/// permission, a lapsed question or a plan awaiting approval. **The rest are the person's to look at**: his
-/// start card, a walk, a sketch, a document, a choice of slot or of delivery, a reply that happens to end in a question.
-fn asks_its_parent(source: WaitingSource) -> bool {
-    matches!(source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::Permission | WaitingSource::Plan)
-}
-
-/// What the parent's agent is sent of an item: what the child asks, how to answer it, and that the person is
-/// not written to about it.
+/// What the parent's agent is sent of an item held for it: what the child asks, and the three ways to settle it.
 fn ask_said(title: &str, child: &str, item: &WaitingItem) -> String {
     format!(
-        "Linked Job \"{title}\" ({child}) is waiting on the person: \"{}\" (item {}). \
-         If your brief or the plan already settles it, answer it with command_started_sessions, act `answer` or `approve`, \
-         naming this Job and this item. If not, leave it: the person sees it on that Job's own row. \
-         Do not write to the person about it, and do not send it to them again.",
+        "Linked Job \"{title}\" ({child}) asks you first: \"{}\" (item {}). The person does not see it. \
+         If your brief or the plan settles it, answer it with command_started_jobs, act `answer`, or `approve` for an approval or a plan, \
+         naming this Job and this item. If it is truly the person's to decide, act `pass_up`: the same item waits on him on that Job's row. \
+         Do not write to the person about it.",
         item.text.trim(),
         item.id,
     )
@@ -93,10 +88,10 @@ impl Fleet {
                 None => self.linked_told(&parent, &child, &title, LinkedEvent::Done, said("ended"), None).await,
             }
         }
-        // What the child asks the person is told to the parent's agent once for each item: it answers what its brief
-        // settles and leaves the rest, and the item stays the child's own for the person.
+        // What the child asks its parent first is told to the parent's agent once for each item: it answers what its brief
+        // settles and passes the rest up to the person, on the child's own row.
         if record.state != ipc::SessionState::Ended {
-            for item in record.waiting_for.iter().filter(|item| asks_its_parent(item.source)) {
+            for item in &record.with_parent {
                 if self.linked_once(&child, "asked", &item.id).await {
                     let _ = self.told_of_a_linked_ask(&parent, &ask_said(&title, &child, item)).await;
                 }

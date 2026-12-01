@@ -184,6 +184,7 @@ impl Fleet {
             Do::Set { model, effort, workflow } => Box::pin(self.started_set(parent, &id, model, effort, workflow)).await?,
             Do::Answer { item_id, choice, text } => Box::pin(self.started_answered(parent, &id, item_id, choice, text, false)).await?,
             Do::Approve { item_id } => Box::pin(self.started_answered(parent, &id, item_id, None, None, true)).await?,
+            Do::PassUp { item_id } => Box::pin(self.started_passed_up(parent, &id, item_id)).await?,
         }
         self.started_job(&id, parent).await
     }
@@ -247,9 +248,24 @@ impl Fleet {
         text: Option<String>,
         approving: bool,
     ) -> Result<(), Refusal> {
-        let waiting = self.started_job(id, parent).await?.waiting_for;
+        let job = self.started_job(id, parent).await?;
+        let waiting: Vec<ipc::WaitingItem> = job.with_parent.into_iter().chain(job.waiting_for).collect();
         if let Some(item) = waiting.iter().find(|one| one.id == item_id) {
-            if !matches!(item.source, WaitingSource::AskCard | WaitingSource::Agent) {
+            // A plan waiting on approval is approved as his Approve on its card approves it, marked as this Job's.
+            if item.source == WaitingSource::Plan {
+                let version = item.id.strip_prefix("plan:").and_then(|version| version.parse::<u32>().ok());
+                return match (approving, version) {
+                    (true, Some(version)) => {
+                        Arc::clone(self).plan_approved_by(ipc::ApprovePlan { session_id: SessionId::carried(id), version }, Some(parent)).await?;
+                        Ok(())
+                    }
+                    _ => Err(self.hosted_refusal(
+                        started_jobs::NOT_ANSWERABLE,
+                        &format!("item {item_id} is job {id}'s plan: approve it, or tell the job what to change with message_job"),
+                    )),
+                };
+            }
+            if !matches!(item.source, WaitingSource::AskCard | WaitingSource::Agent | WaitingSource::LapsedAsk) {
                 return Err(self.hosted_refusal(started_jobs::NOT_ANSWERABLE, &format!("item {item_id} is not a question job {id} asked, so the person answers it")));
             }
             if approving && !item.approves {
@@ -260,6 +276,22 @@ impl Fleet {
         let choice = if approving { Some(0) } else { choice };
         let said = AnswerWaiting { session_id: SessionId::carried(id), item_id, choice, text, mode: None, fixed: None, extras: Default::default() };
         Arc::clone(self).settle_answer(said, super::waiting::Answerer::Job(parent)).await?;
+        Ok(())
+    }
+
+    /// `pass_up`: an item held for the Jobs above is the person's from now on, the same item on the Job's own row, so
+    /// his answer goes to the Job. **Kept**, so it stays his whoever writes to the Job next.
+    async fn started_passed_up(self: &Arc<Self>, parent: &str, id: &str, item_id: String) -> Result<(), Refusal> {
+        let held = self.started_job(id, parent).await?.with_parent;
+        if !held.iter().any(|one| one.id == item_id) {
+            return Err(self.hosted_refusal(
+                started_jobs::NOT_HELD,
+                &format!("item {item_id} of job {id} is not held for you: the person sees it already, or it is settled"),
+            ));
+        }
+        let now = self.now();
+        self.store().lock().await.keep_linked_told(id, crate::linked_following::PASSED_UP, &item_id, &now).map_err(|why| self.ledger_fault(why))?;
+        self.published_hosted(id).await?;
         Ok(())
     }
 

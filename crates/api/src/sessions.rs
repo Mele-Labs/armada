@@ -1396,9 +1396,9 @@ pub(crate) async fn start_another_session(
         };
         undecodable(&why.to_string(), served.run_id())
     };
-    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, yields, jobs } = starts;
+    let ipc::StartAnotherSessions { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields, jobs } = starts;
     if !jobs.is_empty() {
-        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() || yields {
+        if manifest_id.is_some() || title.is_some() || message.is_some() || group.is_some() || after.is_some() || !also_after.is_empty() || kind.is_some() || workflow.is_some() || plan.is_some() || yields {
             return unreadable("one Job's fields and `jobs` together; give one Job at the top or every Job in `jobs`");
         }
         // Placement is the caller's, not a Job's: a first Job refused unplaced means none would start,
@@ -1422,7 +1422,7 @@ pub(crate) async fn start_another_session(
         return answer(StatusCode::OK, &ipc::SessionsHeld { jobs }, served.run_id());
     }
     let start = match (title, message) {
-        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind, yields },
+        (Some(title), Some(message)) => ipc::StartAnotherSession { manifest_id, title, message, group, after, also_after, kind, workflow, plan, yields },
         (None, _) => return unreadable("missing field `title`"),
         (_, None) => return unreadable("missing field `message`"),
     };

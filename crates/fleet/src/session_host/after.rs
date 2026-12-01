@@ -676,7 +676,7 @@ impl Fleet {
                     }
                 }
                 let Some(was) = mine else {
-                    return Err(self.hosted_refusal(WAIT_NOT_YOURS, &format!("job {waiting} does not wait on you, so its start is not yours to change")));
+                    return Err(self.hosted_refusal(WAIT_NOT_YOURS, &format!("job {waiting} does not wait on you, so its start is not yours to change here: a Job above it changes its wait with command_started_jobs, act `change`")));
                 };
                 (was, WaitBy::Agent)
             }

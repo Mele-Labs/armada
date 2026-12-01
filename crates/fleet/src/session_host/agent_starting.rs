@@ -131,7 +131,15 @@ impl Fleet {
         start: StartAnotherSession,
     ) -> Result<SessionHeld, Refusal> {
         let mut words = self.agent_words(&start.title, &start.message)?;
-        let workflow = self.story_kind_workflow(start.kind.as_deref())?;
+        // A workflow named is the Job's whatever its kind says; `started_hosted` checks it as any start's.
+        let workflow = match start.workflow {
+            Some(named) => Some(named.trim().to_string()),
+            None => self.story_kind_workflow(start.kind.as_deref())?,
+        };
+        // A plan's shape is checked before anything is made, so a refused one leaves no Job behind.
+        if let Some(plan) = &start.plan {
+            plan.clone().checked().map_err(|why| self.hosted_refusal(super::planning::PLAN_REFUSED, &why))?;
+        }
         let mut manifest = start.manifest_id;
         // A Session it waits on is checked before anything is made, so a refused wait leaves no Session behind.
         // `after` and `also_after` are the waits, in that order: a start that names only `also_after` waits on its first.
@@ -181,6 +189,17 @@ impl Fleet {
                 workflow,
             }, super::Marked::Plain)
             .await?;
+        // The caller's plan for it is recorded and approved by the caller before its first turn, so its plan step is
+        // passed rather than skipped: later gates still hang on the plan's groups. The brief says who approved it.
+        if let Some(plan) = start.plan {
+            match self.started_with_plan(&me, made.id.as_str(), plan).await {
+                Ok(approved) => words.message = format!("{}\n\n{approved}", words.message),
+                Err(refusal) => {
+                    let _ = self.closed_and_parked(ipc::CloseSession { session_id: made.id.clone() }).await;
+                    return Err(refusal);
+                }
+            }
+        }
         let brief = words.message.clone();
         // The agent's title, a plan group's too, is a hint the proposer names the Job over.
         self.hosts().of(made.id.as_str()).state().proposal.hint = Some(words.title.clone());
