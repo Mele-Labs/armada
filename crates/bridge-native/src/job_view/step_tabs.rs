@@ -5,7 +5,7 @@
 //! **A step brings forward what the Job produced** ([`JobView::follow_steps`]): of its tabs the four the column is for
 //! (`pane_tree::PRODUCED`: Artifacts, Pull Requests, Issues, Child Jobs), each the Job holds in no pane goes in beside his own,
 //! and the first comes to the front of its pane, Artifacts where the step lists none, unless his pointer or his keys are in that
-//! pane. Any other tab a step lists opens nothing. A step names Child Jobs `jobs`.
+//! pane. Any other tab a step lists opens nothing. A step names Child Jobs `jobs`, which for an orchestrator opens Sub project.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
@@ -95,8 +95,8 @@ impl JobView {
                 let started = !self.children_of(&id, cx).is_empty();
                 self.offer_children(&id, started, cx);
             }
-            // An orchestrator opens on its Sub project tab, once.
-            self.offer_sub_project_tab(&id, cx);
+            // A Job that became an orchestrator gets its Sub project tab in front, once.
+            self.offer_kind_tabs(&id, cx);
             let seen = self.pages.get(&id).and_then(|page| page.side.stepped);
             if seen == Some(step) {
                 continue;
@@ -105,7 +105,9 @@ impl JobView {
                 if !self.panes_answered(&id) {
                     continue;
                 }
-                let kinds = kinds_of(&tabs);
+                // An orchestrator's Jobs tab is its Sub project, so a step's Child Jobs opens that.
+                let jobs = self.kind_of(&id, cx).default().jobs;
+                let kinds: Vec<&str> = kinds_of(&tabs).into_iter().map(|kind| if kind == "children" { jobs } else { kind }).collect();
                 let held = self.panes_held(&id, window, cx);
                 self.rearrange_in(&id, None, true, |arrangement| with_step_tabs(arrangement, &kinds, &|pane| held.contains(pane)), cx);
             }

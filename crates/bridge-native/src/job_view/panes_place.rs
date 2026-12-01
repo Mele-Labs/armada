@@ -468,12 +468,13 @@ impl JobView {
         }
     }
 
-    /// The Job has an arrangement: the default until the store's answers. A change made meanwhile is kept.
+    /// The Job has an arrangement: its kind's default until the store's answers. A change made meanwhile is kept.
     pub(super) fn ensure_placed(&mut self, job: &SharedString, cx: &mut Context<Self>) {
         if self.arranged.jobs.contains_key(job) {
             return;
         }
-        self.arranged.jobs.insert(job.clone(), Placed::new(tree::default_arrangement()));
+        let kind = self.kind_of(job, cx);
+        self.arranged.jobs.insert(job.clone(), Placed::new(super::job_kind::default_of(kind)));
         let read = pane_store::read(&pane_store::job_key(job), cx);
         let job = job.clone();
         cx.spawn(async move |this, cx| {
@@ -497,15 +498,16 @@ impl JobView {
                 this.look_in(&job, leave_now, cx);
                 this.offer_artifacts(&job, cx);
                 this.offer_story_tab(&job, cx);
-                this.offer_sub_project_tab(&job, cx);
+                this.offer_kind_tabs(&job, cx);
             });
         })
         .detach();
     }
 
     /// The Job has started a Job, and has none of its Child Jobs tab yet: it opens, behind, once. It waits for the store's answer.
+    /// A kind whose Jobs tab is another, as an orchestrator's Sub project is, is not offered it.
     pub(super) fn offer_children(&mut self, job: &SharedString, started: bool, cx: &mut Context<Self>) {
-        if started && self.panes_answered(job) {
+        if started && self.panes_answered(job) && self.kind_of(job, cx).default().jobs == "children" {
             self.look_in(job, offer_children_tab, cx);
         }
     }

@@ -197,6 +197,8 @@ impl JobView {
         }));
         let key = uid.clone();
         let press = uid.clone();
+        // An orchestrator's own folded line opens its Sub project tab, its one tab of the Jobs it started.
+        let to_tab = (matches!(head, Head::Started) && !open && self.kind_of(&uid, cx) == super::job_kind::JobKind::Orchestrator).then_some(super::sub_project_tab::KIND);
         let name = match &head {
             Head::Started => format!("Jobs it started, {}", if open { "open" } else { "folded" }),
             Head::StartedBy(title) => format!("Started by {title}, {}", if open { "open" } else { "folded" }),
@@ -241,10 +243,16 @@ impl JobView {
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
                     if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
                         cx.stop_propagation();
-                        this.toggle_map(&key, cx);
+                        match to_tab {
+                            Some(kind) => this.open_kind(kind, cx),
+                            None => this.toggle_map(&key, cx),
+                        }
                     }
                 }))
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle_map(&press, cx))),
+                .on_click(cx.listener(move |this, _, _, cx| match to_tab {
+                    Some(kind) => this.open_kind(kind, cx),
+                    None => this.toggle_map(&press, cx),
+                })),
             Role::Button,
             name,
         )

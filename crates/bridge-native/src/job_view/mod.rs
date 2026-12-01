@@ -124,6 +124,7 @@ mod panel_tab;
 mod pane_store;
 pub(crate) mod pane_tree;
 mod panes_place;
+mod job_kind;
 mod place_drag;
 mod place_draw;
 mod place_menu;

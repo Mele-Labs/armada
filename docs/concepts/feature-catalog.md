@@ -379,6 +379,7 @@ The pull requests are those the Reviews lists name, so the screen shows none unt
 A sub project is a group of Jobs the owner picked in the Jobs list and named, toward a goal in his words.
 He picks them with ⌘-click or a right click and Start a sub project, and gives it a goal, whose first line names it too.
 The Jobs list draws it on top of the list as its orchestrator's card, named by the goal's first line, with its Jobs nested under it.
+The orchestrator and its Jobs stand there only, in every grouping; once Agree folds the sub project away or he ungroups it, each goes back to its own group.
 Where the orchestrator is not listed, a heading of the goal's first line stands in the card's place.
 A press on the card or the heading opens the orchestrator. A sub project has no board.
 A right click on a running Job offers Turn into orchestrator, which asks the goal in the same sheet.
@@ -403,7 +404,9 @@ He talks to it as he talks to any Job.
 > Why: the owner decided it, so its thread, its waiting list and every way he reaches a Job serve it as they are.
 
 `start_sub_project` starts it before the sub project is kept, titled with his goal, in the repository of the first picked Job.
-Its right column has a Sub project tab, put in front the first time Bridge sees it orchestrate: the goal a line each, Ungroup, and the Jobs it started a row each, which a press opens.
+Its right column opens on a Sub project tab, its one tab of the Jobs it started: the goal a line each, Ungroup, and the map of those Jobs, where a press on one opens it.
+It has no Child Jobs tab, and the Jobs it started line pinned over its thread opens Sub project.
+A Job turned into an orchestrator gets the tab in front once.
 Its first message is its brief: the sub project, the goal, and each picked Job's title and id.
 
 `turn_into_orchestrator` makes a running Job the orchestrator of a new sub project named with its title.
