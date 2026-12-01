@@ -477,13 +477,18 @@ impl JobView {
         let work = self.work(job, cx);
         let plan = job.plan.as_ref().filter(|plan| !plan.groups.is_empty());
         let brief = self.plan_brief(id, job, look, cx);
-        let head = work.head().then(|| div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, look, cx)));
+        let scope = format!("pane:{id}");
+        // A plan's Job on a stepped workflow has no rows to carry its steps' acts, so they stand on the head's line.
+        let stepped = plan.is_some() && work.stepped();
+        let head = work.head().then(|| {
+            let acts = if stepped { self.flow_head(&scope, &work, job.hosted.is_some(), look, cx) } else { Vec::new() };
+            div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, look, cx)).children(acts)
+        });
         let column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS));
         // A workflow with no step set, or no workflow, and no plan: the head and the Brief alone.
         if plan.is_none() && !work.stepped() {
             return (head.is_some() || brief.is_some()).then(|| labelled(column.children(head).children(brief), Role::Region, "Plan").into_any_element());
         }
-        let scope = format!("pane:{id}");
         let pressed = |key: &str| self.panes.plan_open.contains(key);
         let flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)> = Rc::new(|this, key, cx| {
             if !this.panes.plan_open.remove(key) {

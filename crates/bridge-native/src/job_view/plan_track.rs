@@ -5,7 +5,7 @@
 //! [`rows_of`] works out which rows the track holds and where each stands, from the plan Fleet served and
 //! nothing else; the drawing only reads them.
 
-use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
+use gpui::{canvas, div, prelude::*, Animation, AnimationExt, AnyElement, Bounds, Context, FontWeight, Hsla, KeyDownEvent, PathBuilder, Pixels, Role, SharedString, Stateful, Window};
 use gpui::{point, px};
 use ipc::{PlanChanges, PlanGate, PlanTaskState, SessionPlan, SessionPlanGroup};
 
@@ -14,6 +14,7 @@ use std::rc::Rc;
 use super::plan::task_look;
 use super::rows::{glyph, mono, tip, Size};
 use super::spine::Offer;
+use super::workflow::Work;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -788,6 +789,44 @@ impl JobView {
             "Plan",
         )
         .into_any_element()
+    }
+
+    /// A plan's Job on a stepped workflow has no workflow rows to carry Skip, Undo and Jump here, so they stand on the
+    /// head's line, after the picker: the step under way, tinted as the track tints it, then the acts for the next step to
+    /// come by the track's own rules. A place held for each keeps the line from shifting, and the name is what gives way.
+    pub(super) fn flow_head(&self, scope: &str, work: &Work, can: bool, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
+        let Some((at, name)) = work.at.and_then(|at| work.steps.get(at).map(|name| (at, name))) else { return Vec::new() };
+        let id = format!("{scope}:head");
+        let ring = look.color(token::STEP_RUNNING);
+        let under = labelled(
+            div()
+                .id(SharedString::from(format!("{id}:step")))
+                .flex()
+                .flex_shrink(1.)
+                .min_w_0()
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .bg(ring.opacity(0.07))
+                .text_color(ring)
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .child(div().min_w_0().truncate().child(SharedString::from(name.clone()))),
+            Role::Status,
+            name.clone(),
+        )
+        .into_any_element();
+        let next = at + 1;
+        let last = work.steps.len().saturating_sub(1);
+        let acts = work.steps.get(next).map(|to| {
+            let skipped = work.skipped.contains(&next) && next != last;
+            let jump = if can && !skipped { self.flow_act(&id, next, to, Flow::Jump, look, cx) } else { act_place(look) };
+            let skip = match (can && next != last, skipped) {
+                (true, true) => self.flow_act(&id, next, to, Flow::Undo, look, cx),
+                (true, false) => self.flow_act(&id, next, to, Flow::Skip, look, cx),
+                (false, _) => act_place(look),
+            };
+            div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(jump).child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).flex().justify_end().child(skip)).into_any_element()
+        });
+        std::iter::once(under).chain(acts).collect()
     }
 
     /// One of a step's acts, a small button a press, Enter or Space works. Skip is its glyph alone with the word in its

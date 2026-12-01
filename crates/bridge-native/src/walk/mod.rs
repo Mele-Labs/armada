@@ -3325,6 +3325,10 @@ pub static WALKS: &[Walk] = &[
         scenario: "plan-tab",
         steps: &[
             press_on("A Job under way opens on its Plan tab: the workflow and its picker at the head, the Brief folded to its first line, then the same live track as the card", "row", "Pause a Job, on its Plan tab", "region", "Plan"),
+            step("A Job with a plan has no workflow rows, so the head's line also names the step under way, with Jump here and Skip for the step after it", Verb::Look, "status", "Plan"),
+            step("Skip marks the step after it Skipped, and Undo takes Skip's place", Verb::PressOn("button", "Skip step: Build"), "button", "Undo skip: Build"),
+            step("Undo puts the step back, and Skip stands in its place again", Verb::PressOn("button", "Undo skip: Build"), "button", "Skip step: Build"),
+            step("Jump here moves the Job to that step, and the head names it", Verb::PressOn("button", "Jump here: Build"), "status", "Build"),
             step("A press or Enter opens the Brief in place: the whole brief, how the Job started, and the tasks it holds", Verb::PressOn("button", "Brief"), "list", "How it started"),
             step("A done step opens to what it made: the issue it closed, its pull request, its commits and the page it wrote", Verb::PressOn("button", "Pause and Resume on the row"), "list", "Made by Pause and Resume on the row"),
             step("Tests failed after a step opens, as a step does, to the tests that hold its gate and those red on main too", Verb::PressOn("button", "tests failed"), "list", "Tests"),
