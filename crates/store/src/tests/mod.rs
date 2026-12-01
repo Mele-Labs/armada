@@ -86,6 +86,7 @@ mod notice_mutes;
 mod word_asks;
 mod job_renames;
 mod margin_threads;
+mod quizzes;
 mod request_runs;
 mod lifecycle_instances;
 mod job_copy_edits;
