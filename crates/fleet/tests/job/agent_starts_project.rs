@@ -1,12 +1,11 @@
-//! The claim, written before the code: **a Job an agent starts is for its starter's project.** It takes that
-//! project's values as any Job does, its repository becomes a whole member where it was not one, and a starter in
-//! no project starts its Job in none. `docs/concepts/project.md`.
+//! The claim, written before the code: **a Job an agent starts is for its starter's project** where that project
+//! holds its repository. It takes that project's values as any Job does, and a starter in no project starts its Job
+//! in none. **A start never changes a project's members** (1 Dec). `docs/concepts/project.md`.
 
 use std::sync::Arc;
-use std::time::Duration;
 
-use api::{HostedSessions, Next, Projects, Sessions};
-use ipc::{Event, ForkFrom, ForkThisSession, MoveSession, NewProject, ProjectMember, SessionId, StartSession, ValuesSet, HANDOFF_YES};
+use api::{HostedSessions, Projects, Sessions};
+use ipc::{ForkFrom, ForkThisSession, MoveSession, NewProject, ProjectMember, SessionId, StartSession, ValuesSet, HANDOFF_YES};
 
 use fleet_support::agent_starts::{begins, caller, rig, Rig};
 use fleet_support::session_handoff::asked_and_answered;
@@ -63,40 +62,27 @@ async fn a_started_job_is_for_its_starters_project_and_takes_the_values_the_proj
     assert_eq!(rig.fleet.review_model_of_job(held.session_id.as_str()).await.as_deref(), Some("project-model"), "frozen at its start");
 }
 
+/// Members as `project`'s file lists them, after a fresh read.
+async fn members_of(rig: &Rig, project: &str) -> Vec<ipc::ManifestId> {
+    let listed = rig.fleet.list_projects().await.expect("listed").projects;
+    listed.iter().find(|one| one.id == project).expect("the project").members.iter().map(|one| one.manifest_id.clone()).collect()
+}
+
 #[tokio::test]
-async fn a_repository_the_project_does_not_hold_becomes_a_whole_member_and_the_change_is_published() {
+async fn a_repository_the_project_does_not_hold_is_not_joined_and_the_job_is_in_no_project() {
     let rig = rig(None);
     let project = a_project(&rig).await;
     let second = a_second_repository(&rig.fleet, &rig.home);
     an_agent_for(&rig, &project).await;
-    let mut watching = rig.fleet.events().subscribe();
+    let before = std::fs::read_to_string(file(&rig.home, &project)).expect("its file");
     let mut start = begins(&rig, "Check the other", BRIEF);
     start.manifest_id = Some(second.clone());
 
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), start).await.expect("started");
 
-    assert_eq!(project_of(&rig, &held.session_id).await.as_deref(), Some(project.as_str()));
-    let listed = rig.fleet.list_projects().await.expect("listed").projects;
-    let members: Vec<_> = listed.iter().find(|one| one.id == project).expect("the project").members.iter().map(|one| (one.manifest_id.clone(), one.folder.clone())).collect();
-    assert_eq!(members, [(rig.manifest.clone(), None), (second.clone(), None)], "whole, after the first");
-    let written = std::fs::read_to_string(file(&rig.home, &project)).expect("its file");
-    assert!(written.contains(second.as_str()), "the file says so: {written}");
-    let published = tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            match watching.next().await {
-                Some(Next::Send(delivered)) => {
-                    if let Event::ProjectsChanged(projects) = delivered.event {
-                        if projects.projects.iter().any(|one| one.members.iter().any(|member| member.manifest_id == second)) {
-                            return;
-                        }
-                    }
-                }
-                other => panic!("the stream ended or dropped: {other:?}"),
-            }
-        }
-    })
-    .await;
-    assert!(published.is_ok(), "a projects.changed carries the new member");
+    assert_eq!(project_of(&rig, &held.session_id).await, None);
+    assert_eq!(members_of(&rig, &project).await, [rig.manifest.clone()], "its members are as they were");
+    assert_eq!(std::fs::read_to_string(file(&rig.home, &project)).expect("its file"), before, "the file is not written");
 }
 
 #[tokio::test]
@@ -192,7 +178,7 @@ async fn a_fork_the_person_makes_from_bridge_is_for_the_jobs_project() {
 }
 
 #[tokio::test]
-async fn a_job_moved_into_another_repository_stays_in_its_project_and_the_repository_becomes_a_member() {
+async fn a_job_moved_into_a_repository_its_project_does_not_hold_is_in_no_project_and_the_members_stay() {
     let rig = rig(None);
     let project = a_project(&rig).await;
     let second = a_second_repository(&rig.fleet, &rig.home);
@@ -200,10 +186,8 @@ async fn a_job_moved_into_another_repository_stays_in_its_project_and_the_reposi
 
     let moved = Arc::clone(&rig.fleet).move_session(MoveSession { session_id: old, manifest_id: second.clone() }).await.expect("moved");
 
-    assert_eq!(project_of(&rig, &moved.id).await.as_deref(), Some(project.as_str()));
-    let listed = rig.fleet.list_projects().await.expect("listed").projects;
-    let members: Vec<_> = listed.iter().find(|one| one.id == project).expect("the project").members.iter().map(|one| one.manifest_id.clone()).collect();
-    assert_eq!(members, [rig.manifest.clone(), second], "the repository it went to joined");
+    assert_eq!(project_of(&rig, &moved.id).await, None);
+    assert_eq!(members_of(&rig, &project).await, [rig.manifest.clone()], "the repository it went to did not join");
 }
 
 /// A pin rather than a fail-first: the hand's copy of the old Job's settings also sets the project, so this holds
@@ -229,7 +213,7 @@ fn notes_listing(rig: &Rig, more: &[&ipc::ManifestId]) -> ipc::Project {
 }
 
 #[tokio::test]
-async fn a_starter_in_a_copy_starts_its_job_in_the_copy_and_a_repository_it_lacks_is_added_on_the_mac_that_keeps_it() {
+async fn a_starter_in_a_copy_starts_its_job_in_the_copy_where_it_lists_the_repository_and_otherwise_in_none() {
     use fleet_support::other_mac_projects::{Link, WORK};
     let rig = rig(None);
     let link = Link::new();
@@ -240,36 +224,12 @@ async fn a_starter_in_a_copy_starts_its_job_in_the_copy_and_a_repository_it_lack
     // In a repository the copy lists: the Job is in the copy, and nothing is sent.
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), begins(&rig, "Check the reader", BRIEF)).await.expect("started");
     assert_eq!(project_of(&rig, &held.session_id).await.as_deref(), Some("p-notes"));
-    assert!(link.calls().is_empty());
 
-    // In one it lacks: Work is asked to add it, whole, and the Job is in the copy.
+    // In one it lacks: the Job is in none, and Work is not asked to add it.
     let second = a_second_repository(&rig.fleet, &rig.home);
-    let both = notes_listing(&rig, &[&second]);
-    link.answers(200, &ipc::Projects { projects: vec![both.clone()], loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() });
-    let mut start = begins(&rig, "Check the other", BRIEF);
-    start.manifest_id = Some(second.clone());
-    let held = Arc::clone(&rig.fleet).start_another_session(caller(), start).await.expect("started");
-    assert_eq!(project_of(&rig, &held.session_id).await.as_deref(), Some("p-notes"));
-    let calls = link.calls();
-    let [sent] = calls.as_slice() else { panic!("{calls:?}") };
-    let ipc::ProjectAct::EditProject { project, edit } = &sent.act else { panic!("{sent:?}") };
-    assert_eq!((project.as_str(), edit.members.as_ref()), ("p-notes", Some(&both.members)), "the copy's members and the new one, whole");
-}
-
-#[tokio::test]
-async fn a_starter_in_a_copy_whose_mac_refuses_the_repository_starts_its_job_in_none() {
-    use fleet_support::other_mac_projects::{Link, WORK};
-    let rig = rig(None);
-    let link = Link::new();
-    rig.fleet.switching_phone_with(Arc::clone(&link) as Arc<dyn fleet::phone::PhoneSwitch>);
-    rig.fleet.copies_replaced(WORK, vec![notes_listing(&rig, &[])]).await.expect("held");
-    an_agent_for(&rig, "p-notes").await;
-    let second = a_second_repository(&rig.fleet, &rig.home);
-    link.answers(404, &ipc::WireError::raised("fleet.no_such_project", "there is no project p-notes", ipc::RunId::carried("01THEIRRUN")));
     let mut start = begins(&rig, "Check the other", BRIEF);
     start.manifest_id = Some(second);
-
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), start).await.expect("a start is never refused for its project");
-
     assert_eq!(project_of(&rig, &held.session_id).await, None);
+    assert!(link.calls().is_empty(), "{:?}", link.calls());
 }
