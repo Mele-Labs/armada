@@ -48,6 +48,8 @@ pub struct Fleet {
     context: fleet_context::Context,
     /// Projects' system maps, read with the same context. `fleet_system_map`.
     system_maps: fleet_system_map::SystemMaps,
+    /// The retros over the store. `fleet_retro`; the glue is `crate::retro`.
+    retro: fleet_retro::RetroBook,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

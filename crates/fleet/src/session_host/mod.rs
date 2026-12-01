@@ -521,12 +521,9 @@ impl Hosts {
     }
 }
 
-/// What another session addresses this one by. **Derived from the id and
-/// nothing else**, so it is the same after a restart of Fleet and of the
-/// session.
-pub fn address_of(session: &str) -> String {
-    format!("s-{}", &session[..session.len().min(8)])
-}
+/// What another session addresses this one by: `fleet_context`'s, so a subsystem crate names a
+/// Session the same way.
+pub use fleet_context::address_of;
 
 /// The lease a session is waiting to be moved into.
 #[derive(Clone, Debug, PartialEq, Eq)]

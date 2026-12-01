@@ -1,21 +1,21 @@
-//! The Fleet side of a retro's timing row: the Job's kept time and the usual of its workflow, read
+//! The store side of a retro's timing row: the Job's kept time and the usual of its workflow, read
 //! from the store in one short hold. What the row is made of is `session_time.rs`.
 
 use api::Refusal;
 use ipc::RecordSplit;
 
-use super::session_time::TimingSources;
-use crate::daemon::Fleet;
+use crate::session_time::TimingSources;
+use crate::RetroBook;
 
-impl Fleet {
+impl RetroBook {
     /// The Job's time and the usual of its workflow, read in one short hold of the store. None where
     /// no time is kept for it, or its workflow has no name or no other Job to be usual from.
     pub async fn timing_of(&self, id: &str) -> Result<Option<TimingSources>, Refusal> {
         let (kept, usual) = {
-            let store = self.store().lock().await;
-            let kept = store.job_time(id).map_err(|why| self.ledger_fault(why))?;
+            let store = self.ctx.store().lock().await;
+            let kept = store.job_time(id).map_err(|why| self.ctx.unwritten(why))?;
             let usual = match &kept {
-                Some(kept) if !kept.workflow.is_empty() => store.usual_splits().map_err(|why| self.ledger_fault(why))?,
+                Some(kept) if !kept.workflow.is_empty() => store.usual_splits().map_err(|why| self.ctx.unwritten(why))?,
                 _ => Vec::new(),
             };
             (kept, usual)

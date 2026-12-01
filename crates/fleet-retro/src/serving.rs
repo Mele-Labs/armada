@@ -1,13 +1,10 @@
-//! `list_lessons`, the Session retro reads, and the acts on a Lesson.
+//! `list_lessons`, and how an item of a Session's retro is named and listed.
 
-use std::sync::Arc;
-
-use api::{Refusal, Retros};
-use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, Retro, RetroChange, RetroItem};
+use api::Refusal;
+use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, RetroChange, RetroItem};
 use store::RetroLine;
 
-use crate::adrift::Adrift;
-use crate::daemon::Fleet;
+use crate::RetroBook;
 
 /// What names one item of a Session's retro: the Session, its retro's number
 /// and the item's place. A Session's id holds hyphens, so the number is
@@ -51,7 +48,7 @@ pub fn session_lesson_of(
     let line = item_named(id, lesson.line);
     Lesson {
         id: line.id,
-        handle: super::session_writing::handle_of(&lesson.session_id),
+        handle: crate::session_writing::handle_of(&lesson.session_id),
         at: (&lesson.at).into(),
         who: line.who,
         title: line.title,
@@ -68,12 +65,12 @@ pub fn session_lesson_of(
     }
 }
 
-impl Retros for Fleet {
+impl RetroBook {
     /// Every written retro's items, newest first, narrowed to one repository's
     /// Sessions where one is named, to where each fix lands where that is, and to
     /// one state. **A Manifest Fleet does not serve is refused**, as every
     /// narrowed list is.
-    async fn list_lessons(
+    pub async fn list_lessons(
         &self,
         manifest_id: Option<ManifestId>,
         lands_in: Option<LandsIn>,
@@ -83,6 +80,7 @@ impl Retros for Fleet {
         let within = manifest_id;
         let mut lessons = Vec::new();
         let sessions = self
+            .ctx
             .store()
             .lock()
             .await
@@ -91,11 +89,10 @@ impl Retros for Fleet {
                 lands_in.map(|lands| lands.domain()),
                 Some(state.map_or(core_model::LessonState::Open, |state| state.domain())),
             )
-            .map_err(|cause| {
-                self.refusal(Adrift::Reading(store::ReadError::Unreadable(cause)))
-            })?;
+            .map_err(|cause| self.ctx.unread(store::ReadError::Unreadable(cause)))?;
         for lesson in sessions {
             let kept = self
+                .ctx
                 .store()
                 .lock()
                 .await
@@ -108,55 +105,10 @@ impl Retros for Fleet {
                     continue;
                 }
             }
-            lessons.push(session_lesson_of(lesson, super::session_writing::session_of(&kept)));
+            lessons.push(session_lesson_of(lesson, crate::session_writing::session_of(&kept)));
         }
         lessons.sort_by(|one, other| other.at.as_str().cmp(one.at.as_str()));
         lessons.truncate(most as usize);
         Ok(Lessons { lessons })
-    }
-
-    async fn get_session_retro(
-        &self,
-        session_id: String,
-        retro: Option<i64>,
-    ) -> Result<Retro, Refusal> {
-        self.read_session_retro(&session_id, retro).await
-    }
-
-    async fn write_session_retro(
-        self: Arc<Self>,
-        session_id: String,
-    ) -> Result<Retro, Refusal> {
-        Fleet::write_session_retro(&self, &session_id).await
-    }
-
-    /// Start a Session for an item. `starting` has it.
-    async fn start_lesson_session(
-        self: Arc<Self>,
-        lesson_id: String,
-    ) -> Result<ipc::LessonSessionStarted, Refusal> {
-        self.started_from(&lesson_id).await
-    }
-
-    /// Disagree with an item. `agreeing` has it.
-    async fn disagree_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
-        self.disagreed_with(&lesson_id).await
-    }
-
-    /// Read the open items together. `reviewing` has it.
-    async fn review_lessons(
-        &self,
-        manifest_id: Option<ManifestId>,
-    ) -> Result<ipc::LessonReview, Refusal> {
-        self.reviewed(manifest_id).await
-    }
-
-    /// Answer a question about an item. `asking` has it.
-    async fn ask_lesson(
-        &self,
-        lesson_id: String,
-        ask: ipc::LessonAsk,
-    ) -> Result<ipc::AskLessonAnswer, Refusal> {
-        self.asked_about(&lesson_id, ask).await
     }
 }
