@@ -98,7 +98,7 @@ fn stand_of(record: &SessionRecord) -> (JobMapBand, JobMapState) {
     if pull_of(record).is_some_and(|pull| pull.state == JobMapPullState::Merged) {
         return (JobMapBand::Done, JobMapState::Merged);
     }
-    if record.waits.is_some() {
+    if record.waits.is_some() || record.queued_for_place {
         return (JobMapBand::Next, JobMapState::Queued);
     }
     if held_on_card(record) {

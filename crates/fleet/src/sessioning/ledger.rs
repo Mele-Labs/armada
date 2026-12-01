@@ -245,6 +245,7 @@ where
         Ok(LedgerReads {
             values,
             wait,
+            queued: store.started_queued(&session.id).map_err(fault)?.is_some(),
             rail,
             held,
             build,
@@ -435,6 +436,7 @@ where
         });
         record.waits = waits.next();
         record.also_waits = waits.collect();
+        record.queued_for_place = reads.queued && session.state == store::SessionState::Live;
         record.started = reads.started;
         self.rail_drawn(session, &reads.rail, reply_owed_since.as_deref(), &mut record);
         self.lanes_drawn(session, reads.lanes, &mut record);

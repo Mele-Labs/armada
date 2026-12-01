@@ -592,6 +592,36 @@ async fn a_projects_delivery_beats_kits_and_the_answer_names_the_layer() {
     assert_eq!((projects.value.as_deref(), projects.from), (Some("auto_land"), ValueLayer::Project));
 }
 
+fn places_set(places: u8) -> ValuesSet {
+    ValuesSet { jobs_at_once: Some(places), ..ValuesSet::default() }
+}
+
+#[tokio::test]
+async fn a_projects_jobs_at_once_beats_kits_and_the_answer_names_the_layer_and_a_number_outside_one_to_eight_is_refused() {
+    let rig = a_rig("");
+    let repository = rig.manifest();
+    let unset = rig.project(None).await;
+    let set = rig.project(Some(places_set(4))).await;
+    let asked = |project: Option<String>| rig.fleet.values_asked(project, Some(repository.clone()));
+
+    let shipped = asked(Some(unset.clone())).await.expect("read").jobs_at_once.expect("the key");
+    assert_eq!((shipped.value.as_deref(), shipped.from), (Some("2"), ValueLayer::Default), "two where no layer says");
+    rig.kit_values("version: 1\nvalues:\n  jobs_at_once: 3\n");
+    let kits = asked(Some(unset)).await.expect("read").jobs_at_once.expect("the key");
+    assert_eq!((kits.value.as_deref(), kits.from), (Some("3"), ValueLayer::Kit));
+    let projects = asked(Some(set.clone())).await.expect("read").jobs_at_once.expect("the key");
+    assert_eq!((projects.value.as_deref(), projects.from), (Some("4"), ValueLayer::Project));
+
+    let before = std::fs::read_to_string(file(&rig.home, &set)).expect("its file");
+    for out in [0, 9] {
+        let refused = rig.fleet.edit_project(set.clone(), EditProject { values: Some(places_set(out)), ..Default::default() }).await.expect_err("out of range");
+        assert_eq!(code_of(refused), (422, "fleet.project_values_refused".to_string()), "{out}");
+    }
+    assert_eq!(std::fs::read_to_string(file(&rig.home, &set)).expect("its file"), before, "nothing was written");
+    let saved = rig.fleet.save_kit_values(SaveKitValues { values: places_set(9) }).await.expect_err("Kit refuses it too");
+    assert_eq!(code_of(saved).1, "fleet.project_values_refused");
+}
+
 #[tokio::test]
 async fn a_value_the_project_overrides_says_what_kit_would_give() {
     let rig = a_rig("");

@@ -801,3 +801,111 @@ async fn the_parent_is_told_once_when_a_child_ends_and_by_nothing_else() {
     settled().await;
     assert_eq!(rig.linked_rows(&parent, 1).await.len(), 1, "one row, and the queue and the places added none");
 }
+
+// ---- A start with no wait queues behind the places, and every Job below a parent holds it ------------------------
+
+#[tokio::test]
+async fn a_job_started_with_no_wait_queues_while_every_place_is_taken_and_begins_in_start_order() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let up = rig.stand_in.starts().len();
+
+    let early = rig.started("Early").await;
+    let late = rig.started("Late").await;
+    settled().await;
+    for id in [&early, &late] {
+        let record = rig.record(id).await;
+        assert!(record.queued_for_place && record.waits.is_none(), "no place is free, and it waits on no Job: {}", id.as_str());
+        assert_eq!(state_of(&rig, &parent, id).await, ipc::JobMapState::Queued);
+    }
+    assert_eq!(rig.stand_in.starts().len(), up, "no process was started for either");
+    let order: Vec<(String, Option<u32>)> =
+        the_map(&rig, &parent).await.nodes.iter().filter(|one| one.band == ipc::JobMapBand::Next).map(|one| (one.id.clone(), one.order)).collect();
+    assert_eq!(order, vec![(early.as_str().to_string(), Some(1)), (late.as_str().to_string(), Some(2))]);
+
+    ended(&rig, &runner).await;
+    eventually(|| async { !rig.record(&early).await.queued_for_place && rig.stand_in.starts().len() == up + 1 }).await;
+    settled().await;
+    assert!(rig.record(&late).await.queued_for_place, "one place frees one Job, and the first started is it");
+    assert_eq!(state_of(&rig, &parent, &early).await, ipc::JobMapState::Working);
+    assert_eq!(rig.stand_in.starts().len(), up + 1);
+}
+
+#[tokio::test]
+async fn a_queued_job_with_no_wait_is_withdrawn_and_never_begins() {
+    let rig = placing_rig();
+    watching(&rig);
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let up = rig.stand_in.starts().len();
+    let queued = rig.started("Queued").await;
+    settled().await;
+
+    let answers = rig.commanded(vec![command(&queued, StartedAct::Withdraw)]).await;
+    assert!(answers[0].is_ok(), "it has not begun, so it is withdrawn: {:?}", answers[0].as_ref().err().map(|why| why.error().code.clone()));
+    assert_eq!(rig.record(&queued).await.state, SessionState::Ended);
+
+    ended(&rig, &runner).await;
+    settled().await;
+    assert_eq!(rig.stand_in.starts().len(), up, "the place that freed began nothing");
+}
+
+#[tokio::test]
+async fn every_job_below_a_parent_that_has_not_ended_holds_its_all_done_whether_queued_waiting_on_a_card_or_paused() {
+    let rig = placing_rig();
+    watching(&rig);
+    crate::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
+    let parent = rig.an_agent().await;
+    ipc_places(&rig, Some(&parent), 1).await.expect("one place");
+    let runner = running(&rig, "Runner").await;
+    eventually(|| async { rig.stand_in.starts().len() >= 2 }).await;
+    let queued = rig.started("Queued").await;
+    let card = on_a_card(&rig, "Card").await;
+    let gate = on_a_card(&rig, "Gate").await;
+    let waiting = begins_after(&rig, "Waiting", &[&gate]).await;
+    let answers = rig.commanded(vec![command(&runner, StartedAct::Pause)]).await;
+    assert!(answers[0].is_ok(), "paused");
+
+    let done = || {
+        let fleet = Arc::clone(&rig.fleet);
+        let parent = parent.clone();
+        async move { fleet.all_done(None, AllDone { session_id: Some(parent), summary: None }).await }
+    };
+    eventually(|| async {
+        let store = rig.fleet.store().lock().await;
+        let held = rig.fleet.lifecycles_flying(&store, parent.as_str());
+        ["Runner", "Queued", "Card", "Gate", "Waiting"].iter().all(|title| held.iter().any(|one| one.label == *title))
+    })
+    .await;
+    let refused = done().await.expect_err("five Jobs below it have not ended");
+    assert_eq!(refused.error().code, crate::lifecycles::ending::IN_FLIGHT);
+    for title in ["Runner", "Queued", "Card", "Gate", "Waiting"] {
+        assert!(refused.error().message.contains(&format!("- {title} is ")), "{title} holds it: {}", refused.error().message);
+    }
+
+    // Each is ended in turn, and the parent is held until the last.
+    for (at, id) in [&runner, &queued, &waiting, &card, &gate].into_iter().enumerate() {
+        assert!(done().await.is_err(), "still held with {} below it", 5 - at);
+        ended(&rig, id).await;
+        settled().await;
+    }
+    eventually(|| async { done().await.is_ok() }).await;
+}
+
+#[tokio::test]
+async fn a_kits_number_sets_the_places_below_a_job_and_its_own_beats_it() {
+    let rig = placing_rig();
+    let parent = rig.an_agent().await;
+    rig.agents_start("at_once");
+    rig.kit_says("version: 1\nvalues:\n  agent_starts: at_once\n  jobs_at_once: 1\n");
+    assert_eq!(the_map(&rig, &parent).await.places, 1, "Kit's number, over the machine's two");
+
+    ipc_places(&rig, Some(&parent), 3).await.expect("its own");
+    assert_eq!(the_map(&rig, &parent).await.places, 3, "the Job's own is read ahead of Kit's");
+}
