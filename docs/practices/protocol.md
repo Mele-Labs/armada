@@ -226,7 +226,7 @@ If your change touches `crates/ipc`, the route table in
 | [The merge line, read by Fleet](protocol/the-merge-line-fleet-reads.md) |
 | [A Job's in-flight list: `SessionRecord.in_flight`](protocol/a-jobs-in-flight-list.md) |
 | [A Job's row mark: `SessionRecord.mark`](protocol/a-jobs-row-mark.md) |
-| [A Job's lanes, worked out by Fleet: `SessionRecord.lanes`, and a workflow's for its editor: `get_workflow_lanes`](protocol/a-jobs-lanes-fleet-works-out.md) |
+| [A Job's lanes, worked out by Fleet: `SessionRecord.lanes`, and a workflow's for its editor: `get_workflow_lanes`, and the lifecycles' with none: `get_lifecycle_lanes`](protocol/a-jobs-lanes-fleet-works-out.md) |
 | [The repair under way, on a Job's card: `SessionRecord.repairing`](protocol/a-jobs-repairing-line.md) |
 | [A draft names the pull request it describes: `SessionRecord.pull_request_drafts`, `PullRequestPage.draft`](protocol/a-draft-names-the-pull-request-it-describes.md) |
 | [A Job's wait on a held item: `SessionRecord.claim_waits`, `claims_unsent`](protocol/a-jobs-wait-on-a-held-item.md) |

@@ -34,6 +34,27 @@ pub(crate) async fn list_lifecycle_rules<D: Lifecycles>(
     }
 }
 
+/// `?scope=` on `get_lifecycle_lanes`, beside `?manifest_id=`.
+#[derive(Deserialize)]
+pub(crate) struct LifecycleLanesAsked {
+    #[serde(default)]
+    scope: Option<String>,
+    #[serde(default)]
+    manifest_id: Option<String>,
+}
+
+/// The lifecycles and the rules of no workflow, as the Lifecycles page draws them. A 422 where `scope`
+/// names a level nothing is kept at.
+pub(crate) async fn get_lifecycle_lanes<D: Lifecycles>(
+    State(served): State<Served<D>>,
+    Query(asked): Query<LifecycleLanesAsked>,
+) -> Response {
+    match served.daemon().get_lifecycle_lanes(asked.scope, asked.manifest_id.map(ipc::ManifestId::carried)).await {
+        Ok(lanes) => answer(StatusCode::OK, &lanes, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?workflow=` and `?scope=` on `get_workflow_lanes`, beside `?manifest_id=`.
 #[derive(Deserialize)]
 pub(crate) struct WorkflowLanesAsked {

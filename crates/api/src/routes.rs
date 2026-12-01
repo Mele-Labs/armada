@@ -1135,6 +1135,7 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/watches/recipes/save", post(crate::watches::save_watch_recipe::<D>))
         .route("/lifecycles", get(crate::lifecycles::list_lifecycles::<D>))
         .route("/lifecycles/rules", get(crate::lifecycles::list_lifecycle_rules::<D>))
+        .route("/lifecycles/lanes", get(crate::lifecycles::get_lifecycle_lanes::<D>))
         .route("/autonomy", get(crate::lifecycles::list_autonomy_defaults::<D>))
         .route("/lifecycles/keep_drafts", get(crate::lifecycles::list_keep_drafts::<D>))
         .route("/lifecycles/pieces/save", post(crate::lifecycles::save_lifecycle_piece::<D>))

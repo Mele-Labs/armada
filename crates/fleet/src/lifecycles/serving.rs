@@ -25,7 +25,7 @@ use crate::daemon::Fleet;
 use crate::job_lanes::{editor_lanes, Drafts, EditorInput, PiecesRead, RepositoryRead, WorkspaceRead};
 use crate::session_host::NO_SUCH_SESSION;
 
-/// `get_workflow_lanes` asked for a level that is not the default's, a Workspace that holds the repository, or a
+/// `get_workflow_lanes` or `get_lifecycle_lanes` asked for a level that is not the default's, a Workspace that holds the repository, or a
 /// repository read with it. A 422.
 const NO_SUCH_LANES_LEVEL: &str = "fleet.no_such_lanes_level";
 
@@ -296,6 +296,25 @@ where
         drafts
     }
 
+    /// What a lanes call reads for `current` at `scope`, `default` where absent: the pieces, the level asked, and
+    /// the keep drafts. **A level the pieces do not hold is refused**, as `fleet.no_such_lanes_level`.
+    async fn editor_lanes_read(&self, current: &ManifestId, scope: Option<String>) -> Result<(PiecesRead, String, Drafts), Refusal> {
+        let read = self.editor_pieces(current).await?;
+        let scope = scope.unwrap_or_else(|| "default".into());
+        if !read.levels().contains(&scope) {
+            return Err(Refusal::Unacceptable(
+                ipc::WireError::raised(
+                    NO_SUCH_LANES_LEVEL,
+                    format!("No lanes are kept at `{scope}`. Lanes are kept as Armada's defaults, for this repository, for a project this repository is in, or for another repository in one of those projects."),
+                    self.run_id(),
+                )
+                .with_field("scope", ipc::WireValue::Str(scope)),
+            ));
+        }
+        let drafts = self.editor_drafts(current).await;
+        Ok((read, scope, drafts))
+    }
+
     /// The Job a call is about: the hosted one holding the connection, else the one named, which
     /// Fleet must hold.
     async fn lifecycles_job(&self, caller: Option<api::Caller>, named: Option<&SessionId>) -> Result<String, Refusal> {
@@ -387,20 +406,15 @@ where
             .ok_or_else(|| self.no_such_definition(&workflow, None))?;
         let steps: Vec<(String, String)> = crate::rail::steps_of(found).into_iter().map(|step| (step.id, step.label)).collect();
         let current = ManifestId::from(served.manifest().id());
-        let read = self.editor_pieces(&current).await?;
-        let scope = scope.unwrap_or_else(|| "default".into());
-        if !read.levels().contains(&scope) {
-            return Err(Refusal::Unacceptable(
-                ipc::WireError::raised(
-                    NO_SUCH_LANES_LEVEL,
-                    format!("No lanes are kept at `{scope}`. Lanes are kept as Armada's defaults, for this repository, for a project this repository is in, or for another repository in one of those projects."),
-                    self.run_id(),
-                )
-                .with_field("scope", ipc::WireValue::Str(scope)),
-            ));
-        }
-        let drafts = self.editor_drafts(&current).await;
-        Ok(editor_lanes(&EditorInput { workflow: &workflow, steps: &steps, read: &read, drafts: &drafts, scope: &scope }))
+        let (read, scope, drafts) = self.editor_lanes_read(&current, scope).await?;
+        Ok(editor_lanes(&EditorInput { workflow: Some(&workflow), steps: &steps, read: &read, drafts: &drafts, scope: &scope }))
+    }
+
+    async fn get_lifecycle_lanes(&self, scope: Option<String>, manifest_id: Option<ManifestId>) -> Result<ipc::JobLanesView, Refusal> {
+        let served = self.served_named(manifest_id.as_ref())?;
+        let current = ManifestId::from(served.manifest().id());
+        let (read, scope, drafts) = self.editor_lanes_read(&current, scope).await?;
+        Ok(editor_lanes(&EditorInput { workflow: None, steps: &[], read: &read, drafts: &drafts, scope: &scope }))
     }
 
     async fn list_autonomy_defaults(&self, manifest_id: Option<ManifestId>) -> Result<RepositoryAutonomy, Refusal> {
