@@ -2657,6 +2657,7 @@ button.pk-send__title {
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--space-8);
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2759,6 +2760,17 @@ button.pk-send__title {
   box-shadow:
     0 0 0 calc(var(--space-1) / 2) var(--bg-raised),
     0 0 0 calc(var(--space-1) / 2 + var(--border-width) * 2) var(--dot);
+}
+.pk-map__fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.pk-map__fold[data-fold="more"] {
+  color: var(--fg-muted);
+}
+.pk-map__fold[data-fold="done"] {
+  color: var(--status-completed-success);
 }
 .pk-map__chevron {
   flex: none;

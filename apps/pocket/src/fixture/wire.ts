@@ -27,7 +27,7 @@ import {
   UAT_SCENE,
   uatRound,
 } from "./artifacts";
-import { childMap, phoneMap } from "./jobMap";
+import { bigMap, childMap, phoneMap } from "./jobMap";
 import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
 import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
@@ -955,6 +955,10 @@ export function fixtureMacs(
     working: false,
     started_at: ago(now, 7),
     waiting_since: ago(now, 1),
+    from: {
+      id: "big",
+      title: "Move every slot to the new pool",
+    },
   });
   const closing = phone({
     id: "o1",
@@ -2274,6 +2278,7 @@ ${Array.from(
       maps: {
         p1: phoneMap(now),
         c1: childMap(now),
+        big: bigMap(now),
       },
       shown: {
         a2: {

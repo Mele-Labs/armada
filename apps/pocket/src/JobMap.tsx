@@ -11,6 +11,7 @@ import {
   CircleDot,
   CirclePause,
   Clock,
+  Ellipsis,
   GitBranch,
   GitMerge,
   GitPullRequest,
@@ -651,6 +652,28 @@ function MapLine({
               title={dot.label}
             />
           ))}
+          {folded.more ? (
+            <span
+              className="pk-map__fold"
+              data-fold="more"
+              role="listitem"
+              aria-label="More in the map"
+              title="More in the map"
+            >
+              <Ellipsis size={16} strokeWidth={2} aria-hidden="true" />
+            </span>
+          ) : null}
+          {folded.done ? (
+            <span
+              className="pk-map__fold"
+              data-fold="done"
+              role="listitem"
+              aria-label="Done Jobs"
+              title="Done Jobs"
+            >
+              <CircleCheck size={16} strokeWidth={2} aria-hidden="true" />
+            </span>
+          ) : null}
         </span>
         <Chevron className="pk-map__chevron" size={16} strokeWidth={2} aria-hidden="true" />
       </div>

@@ -11,7 +11,7 @@ import {
   waitedOf,
   waitsOf,
 } from "./mapBands";
-import { phoneMap } from "./fixture/jobMap";
+import { bigMap, phoneMap } from "./fixture/jobMap";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const map = phoneMap(NOW);
@@ -108,9 +108,9 @@ describe("foldedOf", () => {
       "queued",
       "planned",
       "planned",
-      "done",
-      "ended",
     ]);
+    expect(folded.done).toBe(true);
+    expect(folded.more).toBe(false);
     expect(folded.dots[0]?.label).toBe("Environments, asking");
   });
 
@@ -121,7 +121,17 @@ describe("foldedOf", () => {
     });
     expect(folded.asking).toBeUndefined();
     expect(folded.working).toBeUndefined();
-    expect(folded.dots).toHaveLength(2);
+    expect(folded.dots).toHaveLength(0);
+    expect(folded.done).toBe(true);
+  });
+
+  it("draws no done glyph where nothing is done", () => {
+    const folded = foldedOf({
+      ...map,
+      nodes: map.nodes.filter((node) => node.band !== "done"),
+    });
+    expect(folded.done).toBe(false);
+    expect(folded.dots.length).toBeGreaterThan(0);
   });
 
   it("gives a working Job with no step its title alone", () => {
@@ -134,6 +144,91 @@ describe("foldedOf", () => {
         ],
       }).working,
     ).toBe("Test library");
+  });
+});
+
+describe("sixty Jobs on the folded line", () => {
+  const big = bigMap(NOW);
+  const live = (count: number): typeof big => ({
+    ...big,
+    nodes: [
+      ...Array.from(
+        {
+          length: count,
+        },
+        (_, at) => ({
+          id: `l${String(at)}`,
+          session_id: `l${String(at)}`,
+          parent: "big",
+          title: `Live ${String(at)}`,
+          band: "now" as const,
+          state: "working" as const,
+        }),
+      ),
+      ...big.nodes.filter((node) => node.band === "done"),
+    ],
+  });
+
+  it("folds the done Jobs into one flag and draws a dot for each of the rest", () => {
+    expect(big.nodes).toHaveLength(60);
+    const folded = foldedOf(big);
+    expect(folded.dots).toHaveLength(8);
+    expect(folded.dots.some((dot) => dot.kind === "done")).toBe(false);
+    expect(folded.done).toBe(true);
+    expect(folded.more).toBe(false);
+  });
+
+  it("draws at most twelve dots, the done flag and the one that says there are more", () => {
+    const folded = foldedOf(live(30));
+    expect(folded.dots).toHaveLength(12);
+    expect(folded.dots.map((dot) => dot.id)).toEqual(
+      Array.from(
+        {
+          length: 12,
+        },
+        (_, at) => `l${String(at)}`,
+      ),
+    );
+    expect(folded.done).toBe(true);
+    expect(folded.more).toBe(true);
+  });
+
+  it("draws no more flag at exactly twelve", () => {
+    expect(foldedOf(live(12)).more).toBe(false);
+    expect(foldedOf(live(13)).more).toBe(true);
+  });
+
+  it("keeps this Job's dot where the cut would drop it, in the twelfth place", () => {
+    const folded = foldedOf(live(30), "l25");
+    expect(folded.dots).toHaveLength(12);
+    expect(folded.dots[11]).toMatchObject({
+      id: "l25",
+      self: true,
+    });
+    expect(folded.dots.slice(0, 11).map((dot) => dot.id)).toEqual(
+      Array.from(
+        {
+          length: 11,
+        },
+        (_, at) => `l${String(at)}`,
+      ),
+    );
+    expect(folded.more).toBe(true);
+  });
+
+  it("keeps this Job's dot where it is itself done, and draws no done flag for it alone", () => {
+    const only = {
+      ...big,
+      nodes: big.nodes.filter((node) => node.band !== "done" || node.id === "b-d3"),
+    };
+    const folded = foldedOf(only, "b-d3");
+    expect(folded.dots.at(-1)).toMatchObject({
+      id: "b-d3",
+      kind: "done",
+      self: true,
+    });
+    expect(folded.done).toBe(false);
+    expect(foldedOf(big, "b-d3").done).toBe(true);
   });
 });
 

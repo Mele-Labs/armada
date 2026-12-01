@@ -97,6 +97,9 @@ export const stepOf = (node: JobMapNode): string | undefined =>
 export const isThis = (node: JobMapNode, self: string | undefined): boolean =>
   self !== undefined && node.session_id === self;
 
+/** The most dots the folded line draws; the Jobs past them are the one ellipsis. */
+export const MAX_DOTS = 12;
+
 export type Folded = {
   /** The first node asking the person. */
   asking?: JobMapNode;
@@ -109,6 +112,10 @@ export type Folded = {
     /** This is the Job the card is drawn in. */
     self?: true;
   }[];
+  /** Done Jobs stand as one glyph after the dots; none where no Job is done. */
+  done: boolean;
+  /** Live Jobs past the dots' cap stand as one ellipsis. */
+  more: boolean;
 };
 
 export function foldedOf(map: JobMap, self?: string): Folded {
@@ -130,7 +137,32 @@ export function foldedOf(map: JobMap, self?: string): Folded {
       : {
           working: step === undefined ? newest.title : `${newest.title}: ${step}`,
         }),
-    dots: dotted(map).map((node) => ({
+    ...foldedDots(map, self),
+  };
+}
+
+/**
+ * The folded line's dots: one for each Job that is not done, in band order, at most `MAX_DOTS`, with this Job's
+ * dot in the last place where the cut would drop it. The done Jobs are a flag, drawn as one glyph. This Job's
+ * own dot stays where it is itself done, so the ring is always there.
+ */
+function foldedDots(map: JobMap, self?: string): Pick<Folded, "dots" | "done" | "more"> {
+  const all = dotted(map);
+  const finished = all.filter((node) => node.band === "done");
+  const own = finished.find((node) => isThis(node, self));
+  const live = [
+    ...all.filter((node) => node.band !== "done"),
+    ...(own === undefined
+      ? []
+      : [
+          own,
+        ]),
+  ];
+  const kept = live.slice(0, MAX_DOTS);
+  const last = live.findIndex((node) => isThis(node, self));
+  if (last >= MAX_DOTS) kept[MAX_DOTS - 1] = live[last]!;
+  return {
+    dots: kept.map((node) => ({
       id: node.id,
       kind: dotOf(node.state),
       label: `${node.title}, ${stateSaid(node.state)}${isThis(node, self) ? ", this Job" : ""}`,
@@ -140,6 +172,8 @@ export function foldedOf(map: JobMap, self?: string): Folded {
           }
         : {}),
     })),
+    done: finished.some((node) => node !== own),
+    more: live.length > MAX_DOTS,
   };
 }
 
