@@ -493,3 +493,13 @@ impl Fleet {
         &self.repairs
     }
 }
+
+#[cfg(any(test, feature = "test-support"))]
+impl Fittings {
+    /// The repository a fixture starts in, for a case that varies it.
+    pub fn starting(&mut self) -> &mut StartingIn {
+        self.starting_in
+            .as_mut()
+            .expect("a fixture starts in a repository")
+    }
+}

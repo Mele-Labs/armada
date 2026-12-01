@@ -195,12 +195,12 @@ impl FileIndex {
         }
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     async fn search(&self, root: &Path, query: &str) -> Vec<String> {
         self.answer(root, query, Wanted::Files, RESULT_CAP).await
     }
 
-    #[cfg(any(test, feature = "test-support"))]
+    #[cfg(test)]
     async fn folders(&self, root: &Path, query: &str) -> Vec<String> {
         self.answer(root, query, Wanted::Folders, RESULT_CAP).await
     }

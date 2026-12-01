@@ -247,11 +247,3 @@ pub fn a_fleet(
     Fleet::assembled(fittings(home, work))
 }
 
-impl Fittings {
-    /// The repository a fixture starts in, for a case that varies it.
-    pub fn starting(&mut self) -> &mut StartingIn {
-        self.starting_in
-            .as_mut()
-            .expect("a fixture starts in a repository")
-    }
-}

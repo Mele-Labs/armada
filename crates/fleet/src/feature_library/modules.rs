@@ -6,8 +6,9 @@
 //! of its top folders is a module. **The walk is bounded** by folders, by depth and by modules, and skips what other people
 //! wrote or a build wrote.
 
+// Public, as `feature_library` re-exports it; `modules` itself is not, outside the crate.
+pub mod json_scan;
 internal! {
-pub(crate) mod json_scan;
 mod manifests;
 }
 
