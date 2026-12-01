@@ -48,7 +48,7 @@ impl Key {
             Key::Delivery => "How work lands",
             Key::PrMode => "Pull requests open as",
             Key::AutoMerge => "Merge",
-            Key::AgentStarts => "Jobs a Job or the Operator starts",
+            Key::AgentStarts => "Jobs a Job starts",
             Key::Plans => "Plans",
             Key::PullRequests => "Pull requests",
             Key::Walks => "Walks",
