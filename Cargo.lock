@@ -841,7 +841,9 @@ dependencies = [
  "core-model",
  "crypto-common",
  "fleet",
+ "fleet-autopilot",
  "fleet-context",
+ "fleet-lifecycles",
  "fleet-logbook",
  "fleet-retro",
  "fleet-support",
@@ -870,6 +872,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "fleet-autopilot"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "store",
+]
+
+[[package]]
 name = "fleet-context"
 version = "0.0.0"
 dependencies = [
@@ -882,6 +897,20 @@ dependencies = [
  "store",
  "tokio",
  "verification",
+]
+
+[[package]]
+name = "fleet-lifecycles"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "store",
+ "tokio",
 ]
 
 [[package]]

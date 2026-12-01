@@ -9,25 +9,15 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Refusal};
 use ipc::{CloseSession, SessionId, SessionTag, SessionVoice, SetSessionWorkflow, StartSession, TagKind};
-use store::KeptBugReport;
-
 use crate::daemon::Fleet;
 use crate::enriching::{enrich, Enriched};
 use crate::repositories::Served;
 
+use fleet_autopilot::starting::foot;
+pub use fleet_autopilot::starting::{report_brief, Issue, REPORT_URL};
+
 /// Who the brief is from in the Session's thread.
 const AUTOPILOT: &str = "Autopilot";
-
-/// The address a reported bug is offered and picked under, in place of a tracker's.
-pub(super) const REPORT_URL: &str = "report:";
-
-/// The issue a Session is started on.
-pub(super) struct Issue<'a> {
-    pub url: &'a str,
-    pub title: &'a str,
-    /// What the tracker listed of its body, for when the issue cannot be read in full.
-    pub excerpt: &'a str,
-}
 
 impl Fleet {
     /// A Session on `issue`, running on its brief. Answers its id. **A Session that cannot be
@@ -106,27 +96,4 @@ impl Fleet {
         };
         foot(body, because)
     }
-}
-
-/// `body`, with the picker's reason said at its foot where Autopilot chose.
-fn foot(body: String, because: Option<&str>) -> String {
-    match because {
-        Some(why) => format!("{}\n\nAutopilot picked this issue: {why}", body.trim_end()),
-        None => body.trim_end().to_string(),
-    }
-}
-
-/// A report as a brief, the parts Bridge's own brief of one has: the title, what happened, then the
-/// steps numbered, the errors and the logs, each left out where empty.
-pub fn report_brief(report: &KeptBugReport) -> String {
-    let mut brief = format!("{}\n\n{}", report.title, report.what);
-    let mut part = |name: &str, lines: Vec<String>| {
-        if !lines.is_empty() {
-            brief.push_str(&format!("\n\n{name}\n{}", lines.join("\n")));
-        }
-    };
-    part("Steps", report.steps.iter().enumerate().map(|(at, one)| format!("{}. {one}", at + 1)).collect());
-    part("Errors", report.errors.clone());
-    part("Logs", report.logs.clone());
-    brief
 }

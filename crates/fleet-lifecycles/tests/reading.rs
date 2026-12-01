@@ -1,19 +1,15 @@
-//! What each source says as a lifecycle reads it, what a Job's rows say it holds, and an instance
-//! rebuilt from what was kept. None needs a Fleet, a forge or a tracker to run.
-
-use std::collections::BTreeMap;
+//! What each source says as a lifecycle reads it, and an instance rebuilt from what was kept. None
+//! needs a Fleet, a forge or a tracker to run.
 
 use adapter_traits::{
     FromOutside, IssueField, Mergeability, Omitted, PullRequestPageFacts, PullRequestStanding, ReadIssue, ReviewSaid,
     ReviewStanding, Reviewer, ReviewerKind, Said,
 };
 use core_model::{FleetFact, ForgeFact, HeldInstances, InstanceRef, Lifecycle, Observed, Standing, StateId, StepId};
-use ipc::{Attachment, AttachmentState, Instant};
 use store::KeptInstance;
 
-use fleet::lifecycles::holding::{read_instance, rebuilt, subject_of};
-use fleet::lifecycles::reading::{fleet_fact, forge_fact, tracker_word, JobSeen};
-use fleet::lifecycles::taking_on::{holds, landed, started_by, PullRequestHeld};
+use fleet_lifecycles::holding::{read_instance, rebuilt, subject_of};
+use fleet_lifecycles::reading::{fleet_fact, forge_fact, tracker_word, JobSeen};
 
 fn issue(closed: bool, status: Option<&str>) -> ReadIssue {
     let mut read = ReadIssue::bare("ARM-41".into(), FromOutside::verbatim("t"), FromOutside::verbatim("u"), closed);
@@ -107,40 +103,6 @@ fn the_fact_that_stands_for_a_job_is_the_furthest_one_its_lifecycle_has_a_state_
     assert_eq!(fleet_fact(&job, &seen(false, false, true)), Some(FleetFact::Started), "the Job lifecycle has no state for a step or a pull request");
     assert_eq!(fleet_fact(&job, &seen(false, true, true)), Some(FleetFact::Ended));
     assert_eq!(fleet_fact(&job, &seen(true, true, true)), Some(FleetFact::Landed), "landing outranks the Job closing after it");
-}
-
-fn row(kind: &str, target: &str, state: AttachmentState, detail: &[(&str, &str)]) -> Attachment {
-    Attachment {
-        kind: kind.into(),
-        manifest_id: None,
-        target: target.into(),
-        state,
-        detail: detail.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect::<BTreeMap<_, _>>(),
-        since: Instant::carried("t"),
-        changed_at: Instant::carried("t"),
-    }
-}
-
-#[test]
-fn a_jobs_rows_name_its_tickets_and_the_pull_requests_each_is_for_and_a_row_given_back_is_not_taken() {
-    let rows = [
-        row("issue", "ARM-41", AttachmentState::Standing, &[("pull_requests", "812")]),
-        row("issue", "ARM-42", AttachmentState::Standing, &[("pull_requests", "812,900")]),
-        row("issue", "ARM-43", AttachmentState::GivenBack, &[("pull_requests", "812")]),
-        row("pr", "812", AttachmentState::Standing, &[("state", "open")]),
-        row("pr", "700", AttachmentState::GivenBack, &[]),
-        row("branch", "armada/x", AttachmentState::Standing, &[]),
-    ];
-    let held = holds(&rows);
-    assert_eq!(held.tickets, ["ARM-41", "ARM-42"]);
-    assert_eq!(
-        held.pull_requests,
-        [PullRequestHeld { number: "812".into(), tickets: vec!["ARM-41".into(), "ARM-42".into()] }]
-    );
-    assert!(!landed(&rows));
-    assert!(landed(&[row("pr", "812", AttachmentState::Spent, &[("state", "merged")])]));
-    assert_eq!(started_by(&[row("started_by", "parent-1", AttachmentState::Spent, &[])]), Some("parent-1"));
-    assert_eq!(started_by(&rows), None);
 }
 
 fn kept(lifecycle: &str, key: &str, links: &[(&str, &str)], seen: Option<(&str, &str)>) -> KeptInstance {

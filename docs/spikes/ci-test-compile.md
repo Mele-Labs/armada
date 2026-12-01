@@ -278,6 +278,28 @@ The load average was 2 to 7; nothing waited for quiet.
 A subsystem's crate holds a struct with a `fleet_context::Context` (the store, the clock, the run id), and every method that reaches only those and its own state.
 What else it needs of Fleet, such as the prompts in force or a model to ask, Fleet hands it per call; what reaches a subsystem still in `fleet` stays in `fleet` as a thin `impl Fleet` that calls the struct.
 
+## Lifecycles and autopilot in crates of their own
+
+**Moving lifecycles and autopilot out of `fleet` took its library's cold peak from 4.66 to 4.60 GB, and each new crate compiles cold at 0.13 GB or less.**
+About 3,350 lines moved, and `fleet`'s library source went from 185,400 lines to 182,500.
+3,450 lines stay in `fleet` as glue, where they publish, start Sessions, or reach the repositories, the trackers, the forge and session hosting.
+Neither needed more of Fleet than the `Context` part 1 made: a book method that needs something of Fleet's, such as a Job's lifecycles or the pass's memory, is handed it per call.
+
+The 0.06 GB is no more than two sittings of one build differ by.
+Before the rebase onto part 1's Logbook, the same change read 4.74 and 4.72 GB against 4.74 and 4.72 GB for its base.
+`fleet`'s peak falls with the code that leaves it, about 1.5% of it here, so the 3 GB target waits on the feature library and session hosting.
+
+Measured on 1 Dec 2026 on the same Mac, rustc 1.98.1, by the method of *Fleet's subsystems in crates of their own*, both sides in one sitting.
+The base is `ebed990c71`, part 1's tip; the change is `ab9dd3ecdb`, armada-b6yr.3's second part on it, measured before its rebase onto `main` left its tree unchanged.
+The load average was 3 to 6; nothing waited for quiet.
+`ci-test-compile-crates.log` holds both sittings, after part 1's lines.
+
+| Peak footprint, cold | Part 1's tip | Lifecycles and autopilot out |
+|---|---|---|
+| `fleet` library | 4.65 GB, 45 s; 4.67 GB, 41 s | 4.60 GB, 43 s; 4.60 GB, 44 s |
+| `fleet-lifecycles` | — | 0.11 to 0.12 GB over four builds, under 1 s |
+| `fleet-autopilot` | — | 0.13 GB over four builds, under 1 s |
+
 ## What was not measured
 
 | Not measured | Why |

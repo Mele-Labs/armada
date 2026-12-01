@@ -18,8 +18,8 @@ use store::KeptBugReport;
 use super::sentence::line;
 use super::starting::REPORT_URL;
 use super::Asking;
-use crate::judging::{said, CallFailed};
-use crate::prompts::Prompts;
+use fleet_context::judging::{said, CallFailed};
+use fleet_context::prompts::Prompts;
 
 /// The question, with `{instruction}`, `{issues}` and `{workflows}` to fill. As it ships:
 /// `prompts.autopilotPicker` is the setting that overrides it.

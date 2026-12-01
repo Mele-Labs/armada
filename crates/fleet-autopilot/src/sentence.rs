@@ -12,9 +12,9 @@ use config::settings::PROMPT_AUTOPILOT_SENTENCE;
 use core_model::Timestamp;
 
 use super::Asking;
-use crate::clock::rfc3339_utc;
-use crate::judging::{said, CallFailed};
-use crate::prompts::Prompts;
+use fleet_context::clock::rfc3339_utc;
+use fleet_context::judging::{said, CallFailed};
+use fleet_context::prompts::Prompts;
 
 /// The question, with `{sentence}`, `{now}` and `{local_now}` to fill. As it ships:
 /// `prompts.autopilotSentence` is the setting that overrides it.

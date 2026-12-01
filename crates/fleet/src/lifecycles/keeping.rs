@@ -19,10 +19,7 @@ use super::reading::{fleet_fact, JobSeen};
 use super::taking_on::{holds, landed, opened_pull_request, started_by};
 use crate::daemon::Fleet;
 
-pub(super) const TICKET: &str = "ticket";
-pub(super) const PULL_REQUEST: &str = "pr";
-pub(super) const JOB: &str = "job";
-pub(super) const DEPLOY: &str = "deploy";
+pub(super) use fleet_lifecycles::kinds::{DEPLOY, JOB, PULL_REQUEST, TICKET};
 
 /// What of a row decides whether anything a Job holds moved.
 type Row = (String, String, AttachmentState, String, String);
