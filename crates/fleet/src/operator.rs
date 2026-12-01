@@ -55,7 +55,7 @@ use std::sync::{Mutex, MutexGuard, PoisonError};
 use core_model::{Actor, Timestamp};
 
 pub use arriving::{Arrival, Arrived, InLine, LiveJob, Source};
-pub use elsewhere::plan_overlap;
+pub use elsewhere::{plan_overlap, shared_plans, SharedPlan};
 #[cfg(any(test, feature = "test-support"))]
 pub use erroring::fingerprint;
 pub use hearing::keep_the_ends_told;
