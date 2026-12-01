@@ -82,7 +82,7 @@ impl Fleet {
 
     /// `event`, where it may be sent to another Mac whole or cut to what is shared. **Every kind is ruled on
     /// here by name**, so a new kind does not build until someone says whether it crosses. A kind that is
-    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, Operator, plan
+    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, plan
     /// and terminals), stays.
     pub async fn event_for_other_mac(&self, event: Event) -> Option<Crosses<Event>> {
         let job = match &event {

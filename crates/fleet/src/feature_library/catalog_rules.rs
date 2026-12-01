@@ -1,5 +1,5 @@
 //! His reasons for how a project's catalog is shaped: Fleet's half. `fleet_feature_library::catalog_rules` keeps and lists the rules;
-//! what stays here is placing a call in a project Fleet holds, and the Operator's own act.
+//! what stays here is placing a call in a project Fleet holds, and a project's session's own act.
 
 use api::Refusal;
 use ipc::{CatalogRuleKept, CatalogRules, DropCatalogRule, RejectInCatalog};

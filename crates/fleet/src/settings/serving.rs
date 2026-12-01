@@ -188,7 +188,7 @@ impl Settings for Fleet {
         self.save_preference_now(save).await
     }
 
-    /// A change to how he works is told to the Jobs running and to the Operator, each its own new note as
+    /// A change to how he works is told to the Jobs running and to a project's session, each its own new note as
     /// Fleet's word, so the next result and question follow it. A save that leaves a note as it was tells none.
     async fn preferences_saved(self: Arc<Self>, before: Preferences, now: Preferences) {
         let job = crate::ways::note(&now);

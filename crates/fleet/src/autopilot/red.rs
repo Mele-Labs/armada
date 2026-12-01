@@ -1,7 +1,7 @@
 //! A red main, fixed by one Job. **Fleet starts it whatever the Autopilot switch says** (the
 //! owner's ruling of 13 Nov 2026, `.claude/decisions/2026-11-13-claims-store.md`): every reading of
 //! main that finds a red no Job has taken starts one, once a red commit, and not where another Mac
-//! already holds it. The Operator's own go-ahead, Start a fix, is the same start in its name.
+//! already holds it. The press that answers a red main, `Fleet::red_fix_pressed`, is the same start.
 //!
 //! The claim is the one a Job takes with `take_main_red` (`crate::red_claim`), made for the new Job
 //! before it is briefed, so a Fleet on another machine racing for the same red closes its own Job
@@ -47,7 +47,7 @@ impl Fleet {
     /// A Job titled "Fix main" started on `main`'s red, the red claimed for it and its brief said in
     /// `by`'s name. **Nothing where the red is not free**, or the Job would not take its brief.
     /// `extra` is what the brief ends with, such as how the fix is to be got in. **`held` leaves the Job on its
-    /// start card with the brief for the person**, which is how a Job the Operator starts asks.
+    /// start card with the brief for the person**.
     pub async fn red_started(self: &Arc<Self>, served: &Served, main: &MainCi, by: &str, extra: &str, held: bool) -> Option<String> {
         self.red_is_free(main, false).await.ok()?;
         let started = self
@@ -90,7 +90,7 @@ impl Fleet {
         Some(job)
     }
 
-    /// The red the Operator ruled on, where it is still `commit`'s and no Job holds it.
+    /// The red a press answers, where it is still `commit`'s and no Job holds it.
     pub async fn red_still(&self, manifest: &str, commit: &str) -> Option<(Served, MainCi)> {
         let served = self.served_named(Some(&ManifestId::carried(manifest))).ok()?;
         let (served, main) = self.red_of(served.root()).await.ok()?;
@@ -101,6 +101,7 @@ impl Fleet {
     }
 
     /// Whether `commit`'s red in `manifest` stands with no Job on it.
+    // first-mate-handoff: a red main's item stops being due once this is false; nothing asks it yet.
     pub async fn red_is_standing(&self, manifest: &str, commit: &str) -> bool {
         self.red_still(manifest, commit).await.is_some()
     }

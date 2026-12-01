@@ -94,7 +94,7 @@ pub const ASK_FOR_CHANGES: &str = "Ask for changes";
 pub enum Answerer<'a> {
     /// The person, through a client's route.
     Him,
-    /// The Operator or Autopilot, answering in his place.
+    /// Autopilot, answering in his place.
     InHisPlace,
     /// A Job above the one asked, through `command_started_sessions`. Kept as that Job's answer, not his.
     Job(&'a str),
@@ -188,7 +188,7 @@ pub struct WaitingReads {
     uat_asks: Vec<store::KeptUatAsk>,
     /// The test accounts it asked him to sign in once, until he answers.
     sign_in_asks: Vec<store::KeptSignIn>,
-    /// The asks it made the Operator that stand on its Needs you, or in Your turn.
+    /// The asks it made about another Job that stand on its Needs you.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
     pub clashes: Vec<store::KeptClash>,
@@ -764,11 +764,11 @@ impl Fleet {
                 items.extend(crate::feature_library::uat_asks::uat_ask_items(&uat_asks));
                 // A test account he signs in once, until he says he did or skips it.
                 items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
-                // What it asked the Operator, once it is on his Needs you or in Your turn.
-                // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
+                // What it asked about another Job, once it is on his Needs you.
+                // A conflict naming files is asked as the clash's order instead, so it is one item. The store still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
                 items.extend(super::job_asks::job_ask_items(&shown));
-                // Which of two Jobs lands first, raised to him whether the Operator is on or off.
+                // Which of two Jobs lands first, raised to him.
                 items.extend(super::clash_order::clash_items(&clashes, &session.id));
                 // Whether the goal of the sub project it orchestrates is met, once it said done or its Jobs are.
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
@@ -1195,7 +1195,7 @@ impl Fleet {
         self.store().lock().await.clear_turn_end(id).unwrap_or(false)
     }
 
-    /// An answer the Operator or Autopilot gives in his place: it never stands as his approval.
+    /// An answer Autopilot gives in his place: it never stands as his approval.
     pub async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
         // Boxed: the answer's future is near a megabyte in a debug build, too much for a test thread's stack inline.
         Box::pin(self.settle_answer(said, Answerer::InHisPlace)).await

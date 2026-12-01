@@ -128,6 +128,14 @@ impl Fleet {
             .collect()
     }
 
+    /// The press that answers a red main: a Job on `commit`'s red at once, **with no plan step**. The Job's id, or why
+    /// none was started.
+    pub async fn red_fix_pressed(self: &Arc<Self>, manifest: &str, commit: &str) -> Result<String, String> {
+        let (served, main) = self.red_still(manifest, commit).await.ok_or("main is no longer red there, or a Job is on it already")?;
+        let how = "\n\nJust get the fix in and have a pull request ready. There is no plan step: do not write a plan or wait for one to be approved.";
+        self.red_started(&served, &main, "Fleet", how, false).await.ok_or_else(|| "the Job did not start".to_string())
+    }
+
     /// The press that answers a short disk: the first folders a pass would drop now, each as the pass would and behind the
     /// lock it takes, a folder a build holds left. Why nothing was dropped, where none was.
     pub async fn disk_dropped(self: &Arc<Self>, manifest: &str) -> Result<(), String> {

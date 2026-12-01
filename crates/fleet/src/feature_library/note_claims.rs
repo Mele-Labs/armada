@@ -7,7 +7,7 @@
 //! features, or none of those it was sent to live when the wait is over, Fleet starts one with his words.
 //!
 //! **Fleet's half.** `fleet_feature_library::note_claims` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::sync::Arc;
 use std::time::Duration;

@@ -7,7 +7,7 @@
 //! written back**: a disagreement waits on his Start a Job, which asks him which is right, or his Dismiss.
 //!
 //! **Fleet's half.** `fleet_feature_library::doc_checking` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::path::PathBuf;
 use std::sync::Arc;

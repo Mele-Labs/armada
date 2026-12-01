@@ -61,8 +61,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `slot_choice`, `delivery`, `task_done`, `held_child`, `gate`, `goal_met` | questions | none: Fleet refuses it |
 /// | `words_address`, `fleet_call`, `watch_not_ours`, `browser_ask` | questions | plain |
 /// | `preview_offer` | by act | skip; Fleet no longer raises it |
-/// | `rule_act`, `operator_suggestion` | questions | skip |
-/// | `operator_undone` | by act: a question | plain; nothing is told the agent |
+/// | `rule_act` | questions | skip |
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
 fn rule_of(source: WaitingSource) -> Rule {
@@ -226,7 +225,7 @@ fn glyph(kind: Kind, said: &str) -> NeedsYouGlyph {
 }
 
 /// The mark a row carries and what its tooltip names it. A page he reads has its own; the rest are read as
-/// Bridge reads a row: the Operator's, a sentence read from a reply, a question, a linked Job, a reply, then
+/// Bridge reads a row: a sentence read from a reply, a question, a linked Job, a reply, then
 /// by what pressing does.
 fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {

@@ -1,4 +1,4 @@
-//! What a Job writes into the library, and what the Operator seeds: Fleet's half. `fleet_feature_library::writing` keeps the sections and the
+//! What a Job writes into the library, and what a project's session seeds: Fleet's half. `fleet_feature_library::writing` keeps the sections and the
 //! features; what stays here is placing the call in a Job, the commit its checkout stands at, and filing its writes first.
 
 use api::Refusal;

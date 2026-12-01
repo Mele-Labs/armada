@@ -129,13 +129,13 @@ pub fn keep_noticing(
             }
             // A Ready to try card whose reminder came, back in its Job's thread.
             fleet.ready_cards_come_back().await;
-            // A Job's ask an earlier Fleet held back for the Operator, raised on its Needs you, and each note left filed as an ask.
+            // A Job's ask an earlier Fleet held back, raised on its Needs you, and each note left filed as an ask.
             fleet.sources_handed().await;
             // What each live Job holds, claimed in its project's store, renewed and waited on.
             fleet.claims_kept().await;
             // Who wrote the same file as whom, once the wait after a write is over.
             fleet.clashes_checked().await;
-            // Armada's own catalog, kept once for a project that holds its repository and no feature, Operator or not.
+            // Armada's own catalog, kept once for a project that holds its repository and no feature.
             fleet.projects_seeded().await;
             // Armada's glossary beside it, kept once for the same projects.
             fleet.glossaries_seeded().await;
