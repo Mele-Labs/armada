@@ -110,8 +110,6 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/sessions/to_review" if get => Some(Ruling::ToReview),
         "/fleet/build/offers" if get => Some(Ruling::Offers),
         "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
-        // An Operator's card names no Job of its own: the To review list is already cut to the Jobs the phone sees.
-        "/operator/page/answer" if post => Some(Ruling::Passes),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
         "/features" if get => Some(Ruling::ProjectInQuery),
@@ -365,11 +363,10 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             }
             match read::<JobDispatched>(answered).await {
                 Some(Ok(mut done)) => {
-                    // The Operator may hand the words to a live Job the phone does not see: it is told nothing of it.
+                    // A Job the phone does not see is told nothing of.
                     if let Some(job) = done.session.as_ref().map(|record| record.id.as_str().to_string()) {
                         if !served.daemon().job_for_phone(&job).await {
                             done.session = None;
-                            done.operator = None;
                         }
                     }
                     answer(StatusCode::OK, &done, served.run_id())
@@ -446,7 +443,6 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
         assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
-        assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");

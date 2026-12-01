@@ -840,38 +840,6 @@ impl Sessions for FakeDaemon {
         Ok(ipc::ConflictRaised { id: String::from("conflict:s-a:s-b"), folded: false })
     }
 
-    async fn raise_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _card: ipc::RaiseCard) -> Result<ipc::CardRaised, Refusal> {
-        Ok(ipc::CardRaised { card: String::from("turn:1") })
-    }
-
-    async fn revise_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, revise: ipc::ReviseCard) -> Result<ipc::CardRevised, Refusal> {
-        Ok(ipc::CardRevised { card: revise.card })
-    }
-
-    async fn settle_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, settle: ipc::SettleCard) -> Result<ipc::OperatorCardSettled, Refusal> {
-        Ok(ipc::OperatorCardSettled { card: settle.card })
-    }
-
-    async fn report_card(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, report: ipc::ReportCard) -> Result<ipc::CardRevised, Refusal> {
-        Ok(ipc::CardRevised { card: report.card })
-    }
-
-    async fn list_operator_acts(&self) -> Result<ipc::OperatorActsList, Refusal> {
-        Ok(ipc::OperatorActsList::default())
-    }
-
-    async fn set_operator_acts(&self, _set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
-        Ok(ipc::OperatorActsList::default())
-    }
-
-    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
-        Ok(ipc::OperatorSettingsList::default())
-    }
-
-    async fn set_operator_settings(self: std::sync::Arc<Self>, _set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
-        Ok(ipc::OperatorSettingsList::default())
-    }
-
     async fn ask_held(
         self: std::sync::Arc<Self>,
         _caller: Option<crate::Caller>,
