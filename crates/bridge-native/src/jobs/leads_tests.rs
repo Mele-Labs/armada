@@ -57,7 +57,7 @@ fn drawn(lines: &[Line]) -> Vec<String> {
                 Some(aside) => format!("{} ({aside})", row.id),
                 None => row.id.to_string(),
             }),
-            Line::Asleep(_) => None,
+            Line::Asleep(_) | Line::Card(_) => None,
         })
         .collect()
 }

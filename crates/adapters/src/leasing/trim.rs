@@ -102,8 +102,12 @@ pub(super) fn remove_incremental(target: &Path) {
     }
 }
 
-/// Every `.cargo-lock` under `target` (the profile directories, with or
-/// without a target triple above them), locked; `None` where any is held.
+/// The lock files cargo holds for the length of a build. Newer cargo writes the last two beside
+/// `.cargo-lock`, one for the build directory and one for the artifacts.
+const LOCK_FILES: [&str; 3] = [".cargo-lock", ".cargo-build-lock", ".cargo-artifact-lock"];
+
+/// Every cargo lock file under `target` (the profile directories, with or without a target
+/// triple above them, and `target` itself), locked; `None` where any is held.
 pub(super) fn locks(target: &Path) -> Option<Vec<fs::File>> {
     let mut held = Vec::new();
     let mut dirs = vec![target.to_path_buf()];
@@ -115,7 +119,7 @@ pub(super) fn locks(target: &Path) -> Option<Vec<fs::File>> {
             };
             for entry in entries.flatten() {
                 let path = entry.path();
-                if entry.file_name() == ".cargo-lock" {
+                if LOCK_FILES.iter().any(|name| entry.file_name() == *name) {
                     let file = fs::File::options()
                         .read(true)
                         .write(true)

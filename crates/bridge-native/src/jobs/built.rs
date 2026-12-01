@@ -4,7 +4,9 @@
 
 use std::collections::HashMap;
 
-use ipc::{HeldOpenBy, PreviewOffers, PreviewState, PullRequestWait, SessionRecord};
+use crate::look::token;
+
+use ipc::{FleetBuildReport, HeldOpenBy, PreviewOffers, PreviewState, PullRequestWait, SessionRecord};
 
 /// One Job's newest offer against the running preview.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -30,11 +32,79 @@ impl Built {
             Built::Off(None) => "Off the preview list: Fleet's check failed it".into(),
         }
     }
+
+    /// The word on the Preview card's chip, the glyph before it and the hue it wears. A build the running preview does not
+    /// hold reads Building while Fleet rebuilds it.
+    pub(super) fn chip(&self, building: bool) -> (&'static str, &'static str, crate::look::Token) {
+        match self {
+            Built::In => ("circle-check", "In preview", token::STATUS_COMPLETED_SUCCESS),
+            Built::NotIn if building => ("loader-circle", "Building", token::STATUS_RUNNING),
+            Built::NotIn => ("refresh-cw", "Not in", token::STATUS_AWAITING_REVIEW),
+            Built::Checking => ("loader-circle", "Checking", token::STATUS_RUNNING),
+            Built::Off(_) => ("circle-x", "Off the list", token::STATUS_COMPLETED_FAILED),
+        }
+    }
+
+    /// The tooltip of that chip: the full sentence.
+    pub(super) fn chip_said(&self, building: bool) -> String {
+        match self {
+            Built::NotIn if building => "Your Mac is building the preview".into(),
+            other => other.said(),
+        }
+    }
+}
+
+/// Where the preview's rebuild stands, as Fleet's build report and offers say it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(super) struct Refresh {
+    /// A rebuild is under way, from either Mac's press.
+    pub(super) building: bool,
+    /// Why the last rebuild did not take, in Fleet's words.
+    pub(super) failed: Option<String>,
+    /// The stage it has got to, for the key's tooltip.
+    pub(super) stage: Option<String>,
+}
+
+/// The hue the Preview card wears, from the same reading as its state line.
+pub(super) fn state_hue<'a>(rows: impl IntoIterator<Item = &'a Built>, refresh: &Refresh) -> crate::look::Token {
+    let rows: Vec<&Built> = rows.into_iter().collect();
+    if refresh.building {
+        token::STATUS_RUNNING
+    } else if refresh.failed.is_some() {
+        token::STATUS_COMPLETED_FAILED
+    } else if rows.iter().any(|built| matches!(built, Built::NotIn | Built::Off(_))) {
+        token::STATUS_AWAITING_REVIEW
+    } else if rows.iter().any(|built| matches!(built, Built::Checking)) {
+        token::STATUS_RUNNING
+    } else {
+        token::STATUS_COMPLETED_SUCCESS
+    }
+}
+
+/// The Preview card's state line: a rebuild first, then a failed one, then what the rows say. Never a count.
+pub(super) fn state_said<'a>(rows: impl IntoIterator<Item = &'a Built>, refresh: &Refresh) -> String {
+    if refresh.building {
+        return "Building".into();
+    }
+    if let Some(why) = &refresh.failed {
+        return format!("Refresh failed: {why}");
+    }
+    let rows: Vec<&Built> = rows.into_iter().collect();
+    if rows.iter().any(|built| matches!(built, Built::NotIn | Built::Off(_))) {
+        "Not in your preview yet".into()
+    } else if rows.iter().any(|built| matches!(built, Built::Checking)) {
+        "Checking".into()
+    } else {
+        "All in your preview".into()
+    }
 }
 
 /// Each Job's newest offer, by the Job's id.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Builds(HashMap<String, Built>);
+pub(super) struct Builds {
+    by_job: HashMap<String, Built>,
+    pub(super) refresh: Refresh,
+}
 
 impl Builds {
     /// The offers Fleet last listed, oldest first, so a Job's newer offer stands over its older one.
@@ -49,11 +119,24 @@ impl Builds {
             };
             by_job.insert(one.session_id.as_str().to_string(), built);
         }
-        Builds(by_job)
+        // A restart under way leaves every offer `in_build` false, so a row reads Not in until the build is up.
+        let building = offers.is_some_and(|offers| offers.restarting);
+        Builds { by_job, refresh: Refresh { building, failed: None, stage: None } }
+    }
+
+    /// The same, with the build report's rebuild and failure: a Refresh from either Mac, and why the last one did not take.
+    pub(super) fn with_build(mut self, report: Option<&FleetBuildReport>, macs: &[ipc::Mac]) -> Builds {
+        if let Some(report) = report {
+            let now = crate::titlebar::refreshing(report);
+            self.refresh.building |= crate::titlebar::restarting(report);
+            self.refresh.failed = report.failed.clone().filter(|_| !self.refresh.building);
+            self.refresh.stage = now.map(|now| now.tip(macs));
+        }
+        self
     }
 
     pub(super) fn get(&self, job: &str) -> Option<&Built> {
-        self.0.get(job)
+        self.by_job.get(job)
     }
 }
 

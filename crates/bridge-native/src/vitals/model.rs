@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ipc::graph::Row;
-use ipc::{LimitChange, LimitChangedBy, SettingValue, Vitals, VitalsReading, VitalsShort, VitalsSpan};
+use ipc::{DiskCleanup, LimitChange, LimitChangedBy, SettingValue, Vitals, VitalsReading, VitalsShort, VitalsSpan};
 use serde_json::{json, Value};
 
 use crate::graph::compile::{self, Chart};
@@ -358,6 +358,27 @@ pub fn figure(value: f64) -> String {
         format!("{}", value.round() as i64)
     } else {
         format!("{value:.1}")
+    }
+}
+
+/// Where a press of Cleanup on the Disk tile stands.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Cleanup {
+    Idle,
+    Running,
+    Done(DiskCleanup),
+    Refused(String),
+}
+
+/// What a cleanup freed and when, in this Mac's clock: `Freed 321 GiB at 13:04`, or `Nothing to free at 13:04` where it freed none.
+pub fn cleanup_said(done: &DiskCleanup) -> String {
+    const MIB: f64 = 1_048_576.;
+    let at = chrono::DateTime::parse_from_rfc3339(&done.at).map(|at| format!(" at {}", at.with_timezone(&chrono::Local).format("%H:%M"))).unwrap_or_default();
+    let mib = done.freed_bytes as f64 / MIB;
+    match done.freed_bytes {
+        0 => format!("Nothing to free{at}"),
+        _ if mib < 1024. => format!("Freed {} MiB{at}", mib.round().max(1.) as u64),
+        _ => format!("Freed {} GiB{at}", figure(mib / 1024.)),
     }
 }
 

@@ -154,7 +154,7 @@ pub fn mark_landed(folders: &mut [BuildFolder], base: &str) {
 
 /// The profile directories of `target`: each of `target/<profile>` and `target/<triple>/<profile>`
 /// that holds `deps` or `.fingerprint`.
-fn profiles(target: &Path) -> Vec<PathBuf> {
+pub(super) fn profiles(target: &Path) -> Vec<PathBuf> {
     let children = |dir: &Path| -> Vec<PathBuf> {
         fs::read_dir(dir)
             .into_iter()

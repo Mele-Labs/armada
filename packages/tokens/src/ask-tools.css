@@ -1,5 +1,5 @@
 /* Ask tools — which of Armada's own tools a message asks the agent for, in
-   nine hues. docs/contracts/design-system.md, Ask tools.
+   ten hues. docs/contracts/design-system.md, Ask tools.
 
    Their own file under the owner's ruling of 9 Nov 2026: colour says what a
    thing is, and a surface's kinds declare a file of their own rather than
@@ -8,11 +8,11 @@
    row on the thread: a tint with a hairline of its hue all the way round, and
    its glyph in the hue. Never a solid band, which is a status's.
 
-   Nine distinct hues, soft as the kinds are, each told apart from the status
+   Ten distinct hues, soft as the kinds are, each told apart from the status
    it sits nearest by being lighter and less saturated. Measured 19 Nov 2026:
    as a glyph on --bg-overlay, --bg-hover and --bg-sunken, the lowest is 6.08:1
    (Sketch on --bg-overlay); as a glyph on its own 16% tint, 4.54:1; and
-   --fg-default on any 16% tint reads 8.64:1 or more. */
+   --fg-default on any 16% tint reads 8.55:1 or more. */
 :root {
   /* A screen drawn as a mock (show_sketch). Violet, between --operator and --status-rejected. */
   --ask-sketch: #AD9BF5;
@@ -20,6 +20,8 @@
   --ask-prototype: #C9CC70;
   /* Boxes and arrows: a flow or a map. Blue, below --status-running's cyan. */
   --ask-diagram: #86A8F0;
+  /* Live numbers drawn as a chart (show_graph). Orchid, between --ask-sketch's violet and --ask-features's rose. */
+  --ask-graph: #D7A8E8;
   /* Options side by side, one picked. Sand, softer than --status-awaiting-review. */
   --ask-takes: #DDB66C;
   /* A page he reads and approves. Sky, lighter than --status-running. */

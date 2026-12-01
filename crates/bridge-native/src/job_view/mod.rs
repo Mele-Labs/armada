@@ -473,6 +473,9 @@ pub struct JobView {
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
     #[cfg(test)]
     mock_posted: Vec<(String, String)>,
+    /// Posts whose body holds the first of a pair are refused by the mock Fleet with the second, for a test of a refusal.
+    #[cfg(test)]
+    mock_refusing: Vec<(String, String)>,
     /// How many more sends the mock refuses, so a walk can show a message Fleet did not take.
     mock_refusals: usize,
     /// The workflow changes of a mock scenario, by id, as Fleet's `workflow_changes` holds them live.
@@ -772,6 +775,8 @@ impl JobView {
             mock_ready: Vec::new(),
             #[cfg(test)]
             mock_posted: Vec::new(),
+            #[cfg(test)]
+            mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
             mock_changes,
             shown: None,
