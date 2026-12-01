@@ -27,7 +27,7 @@ const MOST: u8 = MOST_JOBS_AT_ONCE;
 
 impl Fleet {
     /// How many Jobs run at once below `parent`: its own number, else the one its project or Kit sets, else the machine's.
-    pub(crate) async fn places_of(&self, parent: &str) -> u8 {
+    pub async fn places_of(&self, parent: &str) -> u8 {
         let own = self.store().lock().await.started_places(parent).ok().flatten();
         if let Some(own) = own {
             return own;
@@ -55,7 +55,7 @@ impl Fleet {
 
     /// The Job that started `child`, as its `started_by` row names it, followed to the Job that took its
     /// place where it was handed on.
-    pub(crate) async fn started_by_of(&self, child: &str) -> Option<String> {
+    pub async fn started_by_of(&self, child: &str) -> Option<String> {
         let store = self.store().lock().await;
         let held = store.attachments_of(&store::Holder::session(child)).unwrap_or_default();
         let parent = held.into_iter().find(|one| one.kind == STARTED_BY && one.state != store::AttachmentState::GivenBack)?;
@@ -75,7 +75,7 @@ impl Fleet {
     }
 
     /// A Job `waiting` may begin: it was started by no Job, or a place is free below the Job that started it.
-    pub(crate) async fn place_free_for(&self, waiting: &str) -> bool {
+    pub async fn place_free_for(&self, waiting: &str) -> bool {
         match self.started_by_of(waiting).await {
             Some(parent) => self.places_taken(&parent).await < usize::from(self.places_of(&parent).await),
             None => true,
@@ -85,7 +85,7 @@ impl Fleet {
     /// A place may have freed below `parent`: read the Jobs it started that still wait, oldest first, and
     /// let each begin that has its waits and a place, until none is free. **Called by the watcher alone**,
     /// so two readings never count the same free place.
-    pub(crate) async fn queue_advanced(self: &Arc<Self>, parent: &str) {
+    pub async fn queue_advanced(self: &Arc<Self>, parent: &str) {
         // The links alone say who it started, so a Job below a parent that holds none waiting costs two reads.
         let queued: Vec<String> = {
             let store = self.store().lock().await;
@@ -138,7 +138,7 @@ impl Fleet {
     }
 
     /// `change_places`.
-    pub(crate) async fn places_changed(self: &Arc<Self>, caller: Option<Caller>, change: ChangePlaces) -> Result<PlacesChanged, Refusal> {
+    pub async fn places_changed(self: &Arc<Self>, caller: Option<Caller>, change: ChangePlaces) -> Result<PlacesChanged, Refusal> {
         let named = change.session_id.as_ref().map(|one| one.as_str().trim().to_string()).filter(|one| !one.is_empty());
         let id = match caller.as_ref() {
             Some(caller) => {

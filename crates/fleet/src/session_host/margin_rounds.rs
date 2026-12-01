@@ -65,7 +65,7 @@ fn kind_of(word: &str) -> Option<MarginRoundKind> {
 }
 
 /// A kept thread as the wire carries it.
-pub(crate) fn thread_of(kept: &KeptMarginThread) -> MarginThread {
+pub fn thread_of(kept: &KeptMarginThread) -> MarginThread {
     MarginThread {
         id: kept.id.clone(),
         document: kept.document.clone(),
@@ -187,7 +187,7 @@ pub(super) struct Round {
 
 impl Fleet {
     /// The Job's rounds of margin talk, as its thread draws them. None where the store will not read.
-    pub(crate) async fn margin_cards_of(&self, id: &str) -> Vec<ThreadMargin> {
+    pub async fn margin_cards_of(&self, id: &str) -> Vec<ThreadMargin> {
         let mut store = self.store().lock().await;
         let rounds = store.margin_rounds(id).unwrap_or_default();
         if rounds.is_empty() {
@@ -198,7 +198,7 @@ impl Fleet {
     }
 
     /// The Job's threads or rounds moved: its thread, where a client holds it, is folded again with them.
-    pub(crate) async fn margins_moved(self: &Arc<Self>, id: &str) {
+    pub async fn margins_moved(self: &Arc<Self>, id: &str) {
         let cards = self.margin_cards_of(id).await;
         self.job_thread_changed(id, vec![Change::Margins(cards)]).await;
     }

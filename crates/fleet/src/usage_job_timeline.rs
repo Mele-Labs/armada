@@ -13,7 +13,7 @@ fn label(waited_on: WaitedOn) -> &'static str {
     }
 }
 
-pub(crate) fn wire(session_id: String, read: JobTimelineRead) -> ipc::JobTimeline {
+pub fn wire(session_id: String, read: JobTimelineRead) -> ipc::JobTimeline {
     ipc::JobTimeline {
         session_id,
         started: read.started,

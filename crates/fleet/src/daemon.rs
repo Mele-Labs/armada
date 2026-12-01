@@ -23,13 +23,17 @@ use crate::headroom::{Headroom, Machine};
 use crate::mint::Mint;
 use crate::peer::PeerOf;
 
+internal! {
 mod answering;
+}
 pub use answering::Reconciled;
+internal! {
 mod fittings;
 mod rereading;
 mod seams;
+}
 
-pub(crate) use fittings::Local;
+pub use fittings::Local;
 pub use fittings::{Fittings, Host, StartingIn};
 
 /// The version control Fleet holds: the repository's half and the forge's in one object. Held

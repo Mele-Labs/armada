@@ -12,7 +12,7 @@ use crate::daemon::Fleet;
 use crate::job_lanes::{lanes_of_job, LaneInput, LaneWorkflow};
 
 /// What a Job's lanes are drawn from, beyond the record.
-pub(crate) struct LaneReads {
+pub struct LaneReads {
     /// What the Job holds.
     held: JobLifecycles,
     /// What each Job it started holds, by the Job's id.
@@ -33,7 +33,7 @@ fn issue_titles(attachments: &[KeptAttachment], into: &mut HashMap<String, Strin
 impl Fleet {
     /// What the lanes of `session` need from the store. **Nothing for a Job that has ended, and for one that
     /// holds nothing and follows no workflow**, whose lanes are absent. `attachments` are the Job's own.
-    pub(crate) fn lanes_read(&self, store: &Store, session: &KeptSession, attachments: &[KeptAttachment], follows: bool) -> Option<LaneReads> {
+    pub fn lanes_read(&self, store: &Store, session: &KeptSession, attachments: &[KeptAttachment], follows: bool) -> Option<LaneReads> {
         if session.state != store::SessionState::Live {
             return None;
         }
@@ -78,7 +78,7 @@ impl Fleet {
 
     /// Set `record.lanes` off what [`lanes_read`](Self::lanes_read) took. **Called once the rail has drawn the step**, which
     /// the lanes stand on. Workflows off drops the workflow and keeps what the Job holds.
-    pub(crate) fn lanes_drawn(&self, session: &KeptSession, reads: Option<LaneReads>, record: &mut SessionRecord) {
+    pub fn lanes_drawn(&self, session: &KeptSession, reads: Option<LaneReads>, record: &mut SessionRecord) {
         let Some(reads) = reads else { return };
         let workflow = if self.tuned(|dials| dials.workflows) { self.lane_workflow(session, record) } else { None };
         // The rules the Job's copy holds win; a Job whose copy holds none reads those of its repository.

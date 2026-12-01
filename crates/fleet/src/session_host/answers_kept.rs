@@ -10,7 +10,7 @@ use store::{AttachmentState, Holder, KeptAttachment};
 use crate::daemon::Fleet;
 
 /// The ledger kind of a kept answer.
-pub(crate) const ANSWER: &str = "answer";
+pub const ANSWER: &str = "answer";
 
 const ITEM: &str = "item";
 const QUESTION: &str = "question";
@@ -24,7 +24,7 @@ const EXTRAS: &str = "extras";
 const BY_JOB: &str = "by_job";
 
 /// What the person did, before Fleet stamps when.
-pub(crate) struct Answered<'a> {
+pub struct Answered<'a> {
     pub item: &'a str,
     pub question: &'a str,
     pub how: AnswerHow,
@@ -40,7 +40,7 @@ pub(crate) struct Answered<'a> {
 
 impl<'a> Answered<'a> {
     /// An answer with nothing but its item, question and how; the rest is set with struct update.
-    pub(crate) fn to(item: &'a str, question: &'a str, how: AnswerHow) -> Answered<'a> {
+    pub fn to(item: &'a str, question: &'a str, how: AnswerHow) -> Answered<'a> {
         static NONE: BTreeMap<String, String> = BTreeMap::new();
         static NO_EXTRAS: AnswerExtras = AnswerExtras { attachments: Vec::new(), mentions: Vec::new() };
         Answered { item, question, how, words: None, pick: None, artifact: None, part: None, notes: &NONE, extras: &NO_EXTRAS, by_job: None }
@@ -50,7 +50,7 @@ impl<'a> Answered<'a> {
 impl Fleet {
     /// Keeps his answer on the Job's ledger. **Best effort**: the Job was already told and the item is gone, so a
     /// ledger that will not take the row costs the card its answer and nothing else.
-    pub(crate) async fn answer_kept(&self, id: &str, said: Answered<'_>) {
+    pub async fn answer_kept(&self, id: &str, said: Answered<'_>) {
         let at = self.now().as_str().to_string();
         let mut detail = BTreeMap::from([
             (ITEM.to_string(), said.item.to_string()),
@@ -89,7 +89,7 @@ impl Fleet {
 }
 
 /// The answers among a Job's ledger rows, oldest first.
-pub(crate) fn answers_of(held: &[KeptAttachment]) -> Vec<AnsweredAsk> {
+pub fn answers_of(held: &[KeptAttachment]) -> Vec<AnsweredAsk> {
     let mut answers: Vec<AnsweredAsk> = held.iter().filter(|one| one.kind == ANSWER).filter_map(answer_of).collect();
     answers.sort_by(|a, b| a.at.as_str().cmp(b.at.as_str()));
     answers

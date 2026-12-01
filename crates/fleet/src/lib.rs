@@ -19,6 +19,20 @@
 // itself, and `keep_hearing_pulls`' runs past the default depth of 128.
 #![recursion_limit = "256"]
 
+/// A module private to `fleet`, and public to its test programs under `test-support`.
+///
+/// The tests that drive a whole Fleet live in `tests/<subject>/`, each a program of its own that
+/// links this library, and reach what is private here through this. `docs/practices/rust.md`,
+/// *Testing*. A build without the feature keeps each module as it is declared, so nothing
+/// outside the crate may name one and the dead-code lint still reads it.
+macro_rules! internal {
+    ($($(#[$meta:meta])* $vis:vis mod $name:ident;)*) => {$(
+        $(#[$meta])* #[cfg(feature = "test-support")] pub mod $name;
+        $(#[$meta])* #[cfg(not(feature = "test-support"))] $vis mod $name;
+    )*};
+}
+
+internal! {
 pub mod adrift;
 /// The commands a person allowed, kept as a list they can read and take back.
 pub mod allowed;
@@ -477,7 +491,9 @@ mod studio_sketches;
 /// A repository's Studios, through the store and onto the stream. `#1285`.
 mod studios;
 mod subagents_resumed;
+}
 pub use worktrees_kept::keep_worktrees_warm;
+internal! {
 /// settings.json: the file, its watch's re-read, its save, and the move of the
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
@@ -521,9 +537,10 @@ mod piece_places;
 /// Saving and deleting one lifecycle, rule or autonomy default in Kit.
 mod piece_saving;
 pub mod workspaces;
+}
 
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
 pub use adrift::Adrift;
 pub use budget::CheckBudget;

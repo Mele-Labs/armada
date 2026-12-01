@@ -18,11 +18,13 @@ use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 
+internal! {
 mod changing;
 mod kept;
+}
 
 /// Every limit the Vitals page draws, in the order its tiles do. Each is a whole number: a count or seconds.
-pub(crate) const KEYS: &[&str] = &[
+pub const KEYS: &[&str] = &[
     "limits.loadLimit",
     "limits.loadWindow",
     "limits.memorySparePercent",
@@ -45,7 +47,7 @@ pub(crate) const KEYS: &[&str] = &[
 const SPAN_UNKNOWN: &str = "fleet.vitals_span";
 
 /// The most changes `get_vitals` answers with.
-pub(crate) const CHANGES_SHOWN: usize = 200;
+pub const CHANGES_SHOWN: usize = 200;
 
 /// A reading is never taken more often than this, whatever the setting says.
 const AT_MOST_EVERY: Duration = Duration::from_secs(1);
@@ -55,7 +57,7 @@ const GIB: f64 = 1024. * 1024. * 1024.;
 
 /// What the sampler holds between readings. Memory only: a restart starts the CPU figures again.
 #[derive(Default)]
-pub(crate) struct Vitals {
+pub struct Vitals {
     pool: OnceLock<CompilerPool>,
     memory_total: OnceLock<u64>,
     last: Mutex<Option<Last>>,
@@ -69,12 +71,12 @@ struct Last {
 }
 
 impl Vitals {
-    pub(crate) fn pool(&self) -> Option<&CompilerPool> {
+    pub fn pool(&self) -> Option<&CompilerPool> {
         self.pool.get()
     }
 
     /// Keep the pool's handle, and whether this was the first.
-    pub(crate) fn pooled(&self, pool: CompilerPool) -> bool {
+    pub fn pooled(&self, pool: CompilerPool) -> bool {
         self.pool.set(pool).is_ok()
     }
 
@@ -84,7 +86,7 @@ impl Vitals {
 }
 
 /// Everything one reading read, before it is a reading.
-pub(crate) struct Taken {
+pub struct Taken {
     pub at_ms: i64,
     pub at: Instant,
     pub gate: checks_runner::Reading,
@@ -100,12 +102,12 @@ pub(crate) struct Taken {
 }
 
 /// Milliseconds since the epoch, now.
-pub(crate) fn now_ms() -> i64 {
+pub fn now_ms() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |since| i64::try_from(since.as_millis()).unwrap_or(i64::MAX))
 }
 
 /// The reading `taken` makes, against what the reading before saw, which it then replaces.
-pub(crate) fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
+pub fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
     let compiles = taken.processes.as_ref().map(|table| table.compiles(taken.fleet_pid)).unwrap_or_default();
     let fleet_cpu = taken.processes.as_ref().and_then(|table| table.cpu_of(taken.fleet_pid));
     let mut last = vitals.last();
@@ -164,7 +166,7 @@ fn whole(n: usize) -> u32 {
 }
 
 /// What the gate does with `reading` under the limits in `settings`: `crate::limits::gate_limits`, as every Check reads it.
-pub(crate) fn gate_of(reading: Option<&VitalsReading>, settings: &Resolved) -> VitalsGate {
+pub fn gate_of(reading: Option<&VitalsReading>, settings: &Resolved) -> VitalsGate {
     let limits = crate::limits::gate_limits(settings);
     let read = reading.map(|reading| checks_runner::Reading {
         load: match (reading.load1, reading.load5, reading.load15) {
@@ -189,7 +191,7 @@ fn minutes(window: LoadWindow) -> u32 {
 }
 
 /// The readings `span` draws: those inside it, up to the newest, thinned to one every `span.every_ms()`.
-pub(crate) fn within(readings: Vec<VitalsReading>, span: VitalsSpan) -> Vec<VitalsReading> {
+pub fn within(readings: Vec<VitalsReading>, span: VitalsSpan) -> Vec<VitalsReading> {
     let mut kept: Vec<VitalsReading> = Vec::new();
     for one in readings {
         if kept.last().is_none_or(|last| one.at_ms - last.at_ms >= span.every_ms()) {
@@ -214,7 +216,7 @@ pub fn keep_reading_vitals(fleet: Arc<Fleet>) -> JoinHandle<()> {
 
 impl Fleet {
     /// Read the machine now. `None` only where the blocking pool is gone, as at a stop.
-    pub(crate) async fn vitals_taken(&self) -> Option<Taken> {
+    pub async fn vitals_taken(&self) -> Option<Taken> {
         let machine = Arc::clone(self.machine());
         let volume: Option<PathBuf> = self.repositories().served().first().map(|served| PathBuf::from(served.root()));
         let slots = self.check_places().slots().cloned();
@@ -240,7 +242,7 @@ impl Fleet {
     }
 
     /// Make `taken` a reading, keep it, and tell it. A reading the store would not keep is still told.
-    pub(crate) async fn vitals_kept(&self, taken: Taken) -> VitalsReading {
+    pub async fn vitals_kept(&self, taken: Taken) -> VitalsReading {
         let reading = reading_of(self.vitals(), taken);
         let kept = self.store().lock().await.keep_vitals_reading(&kept::kept(&reading));
         if let Err(why) = kept {
@@ -254,13 +256,13 @@ impl Fleet {
     }
 
     /// The limits the page draws, in its order, as `get_settings` lists them.
-    pub(crate) fn vitals_limits(&self) -> Vec<Setting> {
+    pub fn vitals_limits(&self) -> Vec<Setting> {
         let listed = self.machine_settings().listed().settings;
         KEYS.iter().filter_map(|key| listed.iter().find(|one| one.key == *key).cloned()).collect()
     }
 
     /// `get_vitals`.
-    pub(crate) async fn vitals_now(&self, span: Option<String>) -> Result<VitalsAnswer, Refusal> {
+    pub async fn vitals_now(&self, span: Option<String>) -> Result<VitalsAnswer, Refusal> {
         let span = match span.as_deref().map(str::trim) {
             None | Some("") => VitalsSpan::Hour,
             Some(said) => VitalsSpan::named(said).ok_or_else(|| {

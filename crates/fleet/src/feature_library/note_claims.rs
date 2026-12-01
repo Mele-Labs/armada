@@ -20,7 +20,7 @@ use crate::daemon::Fleet;
 
 /// How long a note sent to several Jobs waits for a claim before Fleet gives it to one. Long enough for a Job mid turn
 /// to read it and answer; short enough that he does not wonder where it went. Chosen, not measured.
-pub(crate) const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
+pub const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
 
 /// The paths map to no feature: Bridge offers its picker instead. A 422.
 const NO_FEATURE: &str = "fleet.notes_no_feature";
@@ -92,7 +92,7 @@ impl Fleet {
     }
 
     /// `send_notes_to_features`.
-    pub(crate) async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
+    pub async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
         if sent.notes.is_empty() {
             return Err(Refusal::Unacceptable(self.note_refusal(EMPTY, "the notes sent hold no note: send at least one".into())));
         }
@@ -201,7 +201,7 @@ impl Fleet {
     }
 
     /// `claim_note`.
-    pub(crate) async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
+    pub async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
         let id = self.waiting_session(caller, claim.session_id.as_ref())?;
         let at = self.now().as_str().to_string();
         let (kept, took) = {
@@ -256,13 +256,13 @@ impl Fleet {
     }
 
     /// Each note no Job claimed within [`UNCLAIMED_AFTER`], given to one.
-    pub(crate) async fn notes_given_away(self: &Arc<Self>) {
+    pub async fn notes_given_away(self: &Arc<Self>) {
         self.notes_unclaimed_given(UNCLAIMED_AFTER).await;
     }
 
     /// Each note no Job claimed within `after`, given to the live Job that last wrote one of its paths, else to the first
     /// live one it was sent to. Notes none of them is live to take start a Job, one for the notes sent together.
-    pub(crate) async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
+    pub async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
         let now = self.now();
         let waiting = match self.store().lock().await.notes_unclaimed() {
             Ok(waiting) => waiting,

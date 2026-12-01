@@ -10,7 +10,7 @@ use ipc::{Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, 
 use crate::daemon::Fleet;
 
 /// What the story is built from, an ask at a time.
-pub(crate) struct Entry {
+pub struct Entry {
     pub ask: Ask,
     pub built: Vec<StoryBuilt>,
     pub handed: Vec<StoryHanded>,
@@ -96,7 +96,7 @@ fn replies_of(session: &SessionId, entries: &[Entry], rows: &[SessionRow]) -> Ve
 
 /// The story of `session`: the asks it holds, grouped, with each artifact under the ask he last spoke on and the Job's
 /// replies under the ask they came after. Pure.
-pub(crate) fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: &[JobArtifact], rows: &[SessionRow]) -> JobStory {
+pub fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: &[JobArtifact], rows: &[SessionRow]) -> JobStory {
     entries.sort_by(|a, b| (!open(a.ask.state), a.ask.opened_at.as_str(), &a.ask.ask_id).cmp(&(!open(b.ask.state), b.ask.opened_at.as_str(), &b.ask.ask_id)));
     // When he spoke on each ask in this Job: its first words and each revision or answer written here.
     let spoke: Vec<Vec<&str>> = entries
@@ -135,7 +135,7 @@ pub(crate) fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: 
 
 impl Fleet {
     /// `get_job_story`.
-    pub(crate) async fn job_story_read(&self, session: &SessionId) -> Result<JobStory, Refusal> {
+    pub async fn job_story_read(&self, session: &SessionId) -> Result<JobStory, Refusal> {
         let asks = self.job_asks_listed(session).await?.asks;
         let artifacts = self.job_artifacts(session.as_str()).await?;
         let rows = self.rows_of(session.as_str()).await?;

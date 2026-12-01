@@ -6,20 +6,22 @@
 //! one and what its end does to the Job is [`running`]. **What Fleet does with its end is read from
 //! its first line**, never from the agent saying it is done.
 
+internal! {
 mod brief;
 mod hosting;
 mod running;
+}
 
-pub(crate) use brief::shipped_texts;
-pub(crate) use running::REPAIR_UNHEALTHY;
+pub use brief::shipped_texts;
+pub use running::REPAIR_UNHEALTHY;
 pub use hosting::{RepairHost, Repairs};
-pub(crate) use hosting::{Finish, RepairEnded};
-#[cfg(test)]
-pub(crate) use hosting::REPAIR_LIMIT;
+pub use hosting::{Finish, RepairEnded};
+#[cfg(any(test, feature = "test-support"))]
+pub use hosting::REPAIR_LIMIT;
 
 /// What broke, as Fleet saw it. Each kind has its own brief.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum RepairBreak {
+pub enum RepairBreak {
     /// It stopped twice with nothing asked, its agent alive.
     Quiet,
     /// A turn running with nothing heard for `timeouts.turnStuckMinutes`.
@@ -36,7 +38,7 @@ pub(crate) enum RepairBreak {
 
 impl RepairBreak {
     /// One of each kind, for what must hold for every brief.
-    pub(crate) const ALL: [RepairBreak; 6] = [
+    pub const ALL: [RepairBreak; 6] = [
         RepairBreak::Quiet,
         RepairBreak::Hung,
         RepairBreak::Died,
@@ -46,7 +48,7 @@ impl RepairBreak {
     ];
 
     /// How the store keeps the kind.
-    pub(crate) fn key(self) -> &'static str {
+    pub fn key(self) -> &'static str {
         match self {
             RepairBreak::Quiet => "quiet",
             RepairBreak::Hung => "hung",
@@ -58,7 +60,7 @@ impl RepairBreak {
     }
 
     /// What broke, in the words the note and the Now panel use.
-    pub(crate) fn words(self) -> String {
+    pub fn words(self) -> String {
         match self {
             RepairBreak::Quiet => "it stopped twice with nothing asked".to_string(),
             RepairBreak::Hung => "a command hung".to_string(),
@@ -71,7 +73,7 @@ impl RepairBreak {
 
     /// What the Job is told when the repair did it, or `None` where the Job is not the one to be woken:
     /// a pull request's branch and a stranded slot have no agent to carry on.
-    pub(crate) fn woke_with(self) -> Option<&'static str> {
+    pub fn woke_with(self) -> Option<&'static str> {
         let did = match self {
             RepairBreak::Quiet => "worked out why it stopped",
             RepairBreak::Hung => "stopped the command that hung",
@@ -85,7 +87,7 @@ impl RepairBreak {
 
 /// What a repair's final message said, by its first line.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Report {
+pub enum Report {
     Repaired(String),
     NotRepaired(String),
     /// Neither marker leads the message, or it said nothing.
@@ -93,7 +95,7 @@ pub(crate) enum Report {
 }
 
 /// The first line of `last`, read for the two markers the brief ends with.
-pub(crate) fn report_of(last: Option<&str>) -> Report {
+pub fn report_of(last: Option<&str>) -> Report {
     let first = last.and_then(|text| text.lines().next()).unwrap_or("").trim();
     // `NOT REPAIRED:` is read first: it contains the other marker's word.
     if let Some(rest) = first.strip_prefix("NOT REPAIRED:") {
@@ -107,16 +109,16 @@ pub(crate) fn report_of(last: Option<&str>) -> Report {
 
 /// What came of a repair, as Fleet keeps and says it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Verdict {
+pub struct Verdict {
     /// How the store keeps it: `repaired`, `not_repaired`, `unmarked`, `timed_out`, `stopped` or `failed`.
-    pub(crate) outcome: &'static str,
+    pub outcome: &'static str,
     /// The sentence the note carries.
-    pub(crate) said: String,
-    pub(crate) repaired: bool,
+    pub said: String,
+    pub repaired: bool,
 }
 
 /// What a repair's end comes to. **Only a turn that ended itself and began with `REPAIRED:` counts.**
-pub(crate) fn verdict_of(ended: &RepairEnded, limit: std::time::Duration) -> Verdict {
+pub fn verdict_of(ended: &RepairEnded, limit: std::time::Duration) -> Verdict {
     let not = |outcome, said: String| Verdict { outcome, said, repaired: false };
     match &ended.finish {
         Finish::TimedOut => not("timed_out", format!("it ran past {} minutes", limit.as_secs() / 60)),
@@ -133,6 +135,6 @@ pub(crate) fn verdict_of(ended: &RepairEnded, limit: std::time::Duration) -> Ver
 /// What Fleet's note in the Job's thread begins with when a repair starts, and when it ends. **The
 /// Now panel reads a repair under way from these**, a start with no end after it, so they are one
 /// definition for the writer and the reader.
-pub(crate) const STARTED: &str = "Repair: ";
-pub(crate) const REPAIRED: &str = "Repaired: ";
-pub(crate) const NOT_REPAIRED: &str = "Not repaired: ";
+pub const STARTED: &str = "Repair: ";
+pub const REPAIRED: &str = "Repaired: ";
+pub const NOT_REPAIRED: &str = "Not repaired: ";

@@ -28,23 +28,23 @@ use crate::run_memory::{cloud, place_of};
 use crate::tracking::{HELD_FOR, NO_SUCH_ISSUE};
 
 /// He has no project by that id. A 404.
-pub(crate) const NO_SUCH_PROJECT: &str = "fleet.no_such_project";
+pub const NO_SUCH_PROJECT: &str = "fleet.no_such_project";
 /// There is no row by that id. A 404.
-pub(crate) const NO_SUCH_ROW: &str = "fleet.no_such_project_row";
+pub const NO_SUCH_ROW: &str = "fleet.no_such_project_row";
 /// A project's name or a task's title is blank. A 422.
-pub(crate) const BLANK: &str = "fleet.project_blank";
+pub const BLANK: &str = "fleet.project_blank";
 /// What was linked is not an issue's reference. A 422.
 const NOT_AN_ISSUE: &str = "fleet.project_issue_unreadable";
 /// A task's act on an issue row, whose state and title are its tracker's. A 422.
-pub(crate) const NOT_A_TASK: &str = "fleet.project_row_not_a_task";
+pub const NOT_A_TASK: &str = "fleet.project_row_not_a_task";
 /// A subtask of a subtask, of a task with subtasks, or of itself. A 422.
-pub(crate) const TOO_DEEP: &str = "fleet.project_subtask_too_deep";
+pub const TOO_DEEP: &str = "fleet.project_subtask_too_deep";
 /// What was linked is not a pull request's number. A 422.
 const NOT_A_PULL: &str = "fleet.project_pull_unreadable";
 
 /// A row written into a project, a project of his and not the loose tasks: the project's id and the repositories of the
 /// row and its subtasks, as Fleet names them.
-pub(crate) type Put = (String, Vec<String>);
+pub type Put = (String, Vec<String>);
 
 /// What the tracker said of one issue: open or closed, and its title.
 type Said = (IssueState, String);
@@ -52,7 +52,7 @@ type Said = (IssueState, String);
 /// Issues read one by one because they were not on the open list, by repository and reference.
 /// **In memory**, for [`crate::tracking::Tracking`]'s reason. `None` is an issue the tracker has none of.
 #[derive(Default)]
-pub(crate) struct IssueReads(Mutex<BTreeMap<(String, String), (Timestamp, Option<Said>)>>);
+pub struct IssueReads(Mutex<BTreeMap<(String, String), (Timestamp, Option<Said>)>>);
 
 impl IssueReads {
     fn held(&self, manifest: &str, reference: &str, now: &Timestamp) -> Option<Option<Said>> {
@@ -74,7 +74,7 @@ type PullSaid = (TaskPullState, String);
 /// Pull requests linked in a project and read one by one, by repository and number. **In memory**, as
 /// [`IssueReads`] is. A forge that said nothing is not kept: asking again is reasonable.
 #[derive(Default)]
-pub(crate) struct PullReads(Mutex<BTreeMap<(String, u64), (Timestamp, PullSaid)>>);
+pub struct PullReads(Mutex<BTreeMap<(String, u64), (Timestamp, PullSaid)>>);
 
 impl PullReads {
     fn held(&self, manifest: &str, number: u64, now: &Timestamp) -> Option<PullSaid> {
@@ -82,7 +82,7 @@ impl PullReads {
         held.get(&(manifest.to_string(), number)).filter(|(at, _)| elapsed(at, now) < HELD_FOR).map(|(_, said)| said.clone())
     }
 
-    pub(crate) fn keep(&self, manifest: &str, number: u64, at: Timestamp, said: PullSaid) {
+    pub fn keep(&self, manifest: &str, number: u64, at: Timestamp, said: PullSaid) {
         let mut held = self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         held.insert((manifest.to_string(), number), (at, said));
     }
@@ -101,7 +101,7 @@ fn task_state(state: KeptTaskState) -> (ProjectTaskState, Option<ProjectHolder>)
 
 /// What the trackers said of each issue, and the forges of each pull request, by repository. **An issue read through
 /// a project's own tracker is under that project's key**, since the repository's tracker would say something else.
-pub(crate) type SaidBy = BTreeMap<String, BTreeMap<String, Said>>;
+pub type SaidBy = BTreeMap<String, BTreeMap<String, Said>>;
 
 /// The key an issue read is kept under: the repository's, or the project's and then the repository's where the
 /// project names a tracker.
@@ -111,11 +111,11 @@ fn said_key(project: Option<&str>, manifest: &str) -> String {
         None => manifest.to_string(),
     }
 }
-pub(crate) type PulledBy = BTreeMap<String, BTreeMap<u64, PullSaid>>;
+pub type PulledBy = BTreeMap<String, BTreeMap<u64, PullSaid>>;
 
 /// A row on the wire. A task's links are read from the repository each was linked in, which is not
 /// its task's once the task has moved.
-pub(crate) fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_by: &SaidBy, pulled_by: &PulledBy) -> ProjectRow {
+pub fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_by: &SaidBy, pulled_by: &PulledBy) -> ProjectRow {
     let manifest_id = ManifestId::carried(row.manifest_id.clone());
     match row.item {
         KeptRowItem::Task { title, notes, state, parent, issues, pulls } => {
@@ -162,7 +162,7 @@ pub(crate) fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_b
     }
 }
 
-pub(crate) fn member_on_the_wire(member: &core_model::Member) -> ProjectMember {
+pub fn member_on_the_wire(member: &core_model::Member) -> ProjectMember {
     ProjectMember {
         manifest_id: ManifestId::from(member.repository()),
         folder: member.folder_of().map(|folder| folder.as_str().to_string()),
@@ -200,11 +200,11 @@ fn left_out_is(one: &config::ProjectLeftOut, id: &str) -> bool {
 }
 
 /// What a write put in `project`, where it is one of his: none for the loose tasks.
-pub(crate) fn put_in(project: &str, repositories: Vec<String>) -> Option<Put> {
+pub fn put_in(project: &str, repositories: Vec<String>) -> Option<Put> {
     (project != LOOSE_PROJECT).then(|| (project.to_string(), repositories))
 }
 
-pub(crate) fn rows_of(kept: &KeptProjects) -> impl Iterator<Item = &KeptProjectRow> {
+pub fn rows_of(kept: &KeptProjects) -> impl Iterator<Item = &KeptProjectRow> {
     kept.projects.iter().flat_map(|project| &project.rows).chain(&kept.loose)
 }
 
@@ -252,15 +252,15 @@ fn pull_numbers(kept: &KeptProjects) -> BTreeMap<String, Vec<u64>> {
 }
 
 impl Fleet {
-    pub(crate) fn project_refusal(&self, code: &'static str, said: impl Into<String>) -> WireError {
+    pub fn project_refusal(&self, code: &'static str, said: impl Into<String>) -> WireError {
         WireError::raised(code, said, self.run_id())
     }
 
-    pub(crate) fn blank(&self, said: &str) -> Refusal {
+    pub fn blank(&self, said: &str) -> Refusal {
         Refusal::Unacceptable(self.project_refusal(BLANK, said))
     }
 
-    pub(crate) fn project_in<'k>(&self, kept: &'k KeptProjects, project: &str) -> Result<&'k store::KeptProject, Refusal> {
+    pub fn project_in<'k>(&self, kept: &'k KeptProjects, project: &str) -> Result<&'k store::KeptProject, Refusal> {
         kept.projects.iter().find(|one| one.id == project).ok_or_else(|| {
             Refusal::NotFound(self.project_refusal(NO_SUCH_PROJECT, format!("there is no project {project}")))
         })
@@ -275,7 +275,7 @@ impl Fleet {
     }
 
     /// Row `row` wherever it stands, and the project it is in ([`LOOSE_PROJECT`] for none).
-    pub(crate) fn row_in<'k>(&self, kept: &'k KeptProjects, row: &str) -> Result<(&'k str, &'k KeptProjectRow), Refusal> {
+    pub fn row_in<'k>(&self, kept: &'k KeptProjects, row: &str) -> Result<(&'k str, &'k KeptProjectRow), Refusal> {
         let found = kept
             .projects
             .iter()
@@ -363,7 +363,7 @@ impl Fleet {
         Refusal::Unacceptable(self.project_refusal(NOT_A_PULL, format!("`{number}` is not a pull request's number")))
     }
 
-    pub(crate) fn minted(&self) -> String {
+    pub fn minted(&self) -> String {
         self.mint().ulid().as_str().to_lowercase()
     }
 
@@ -450,7 +450,7 @@ impl Fleet {
     }
 
     /// This Mac's own projects on the wire; [`Fleet::projects_on_the_wire`] adds the copies of his other Macs'.
-    pub(crate) async fn own_projects_on_the_wire(&self, kept: KeptProjects) -> ipc::Projects {
+    pub async fn own_projects_on_the_wire(&self, kept: KeptProjects) -> ipc::Projects {
         let (mut said, mut pulled): (SaidBy, PulledBy) = (BTreeMap::new(), BTreeMap::new());
         let named: BTreeSet<String> = kept.projects.iter().filter(|project| self.project_names_tracker(&project.id)).map(|project| project.id.clone()).collect();
         for ((project, manifest), references) in issue_references(&kept, &named) {
@@ -513,7 +513,7 @@ impl Fleet {
 
     /// [`Fleet::projects_written`], reading every project's file again before the answer where `reading`:
     /// a write of a project itself, and not of a row in it.
-    pub(crate) async fn projects_written_reading<F>(&self, write: F, reading: bool) -> Result<ipc::Projects, Refusal>
+    pub async fn projects_written_reading<F>(&self, write: F, reading: bool) -> Result<ipc::Projects, Refusal>
     where
         F: FnOnce(&mut Store, &KeptProjects) -> Result<(), Refusal> + Send,
     {
@@ -523,7 +523,7 @@ impl Fleet {
     /// [`Fleet::projects_written_reading`], where the write may say it put a row of `repositories` in the project it
     /// returns. **A project's members are the repositories its tasks name**, so any of them the project does not
     /// hold becomes a whole member, written to its file, before the answer.
-    pub(crate) async fn projects_written_following<F>(&self, write: F, reading: bool) -> Result<ipc::Projects, Refusal>
+    pub async fn projects_written_following<F>(&self, write: F, reading: bool) -> Result<ipc::Projects, Refusal>
     where
         F: FnOnce(&mut Store, &KeptProjects) -> Result<Option<Put>, Refusal> + Send,
     {
@@ -546,7 +546,7 @@ impl Fleet {
     }
 
     /// `add_project_task`, the row kept under `id` where the Mac that made the act minted it.
-    pub(crate) async fn add_project_task_as(&self, id: Option<String>, task: NewProjectTask) -> Result<ipc::Projects, Refusal> {
+    pub async fn add_project_task_as(&self, id: Option<String>, task: NewProjectTask) -> Result<ipc::Projects, Refusal> {
         self.served_named(Some(&task.manifest_id))?;
         let (id, held) = self.row_minted(id).await?;
         if held {
@@ -577,7 +577,7 @@ impl Fleet {
     }
 
     /// `add_project_subtask`, the row kept under `id` where the Mac that made the act minted it.
-    pub(crate) async fn add_project_subtask_as(&self, id: Option<String>, row: String, task: ProjectTask) -> Result<ipc::Projects, Refusal> {
+    pub async fn add_project_subtask_as(&self, id: Option<String>, row: String, task: ProjectTask) -> Result<ipc::Projects, Refusal> {
         let (id, held) = self.row_minted(id).await?;
         if held {
             return self.list_projects().await;
@@ -608,7 +608,7 @@ impl Fleet {
 
     /// `edit_project_task`, each field stamped `edited`.
     /// `fields` names the ones the person changed, where it is known; none is both.
-    pub(crate) async fn edit_project_task_edited(
+    pub async fn edit_project_task_edited(
         &self,
         row: String,
         task: ProjectTask,
@@ -628,7 +628,7 @@ impl Fleet {
     }
 
     /// `tick_project_task`, the state stamped `edited`.
-    pub(crate) async fn tick_project_task_edited(&self, row: String, tick: TickProjectTask, edited: Edited) -> Result<ipc::Projects, Refusal> {
+    pub async fn tick_project_task_edited(&self, row: String, tick: TickProjectTask, edited: Edited) -> Result<ipc::Projects, Refusal> {
         let state = if tick.done { KeptTaskState::Done } else { KeptTaskState::Open };
         self.projects_written(|store, kept| {
             self.task_in(kept, &row)?;
@@ -638,7 +638,7 @@ impl Fleet {
     }
 
     /// `move_project_row`, the row's place stamped `edited`.
-    pub(crate) async fn move_project_row_edited(&self, row: String, to: MoveProjectRow, edited: Edited) -> Result<ipc::Projects, Refusal> {
+    pub async fn move_project_row_edited(&self, row: String, to: MoveProjectRow, edited: Edited) -> Result<ipc::Projects, Refusal> {
         self.projects_written_following(
             |store, kept| {
                 let (was, moving) = self.row_in(kept, &row)?;
@@ -684,7 +684,7 @@ impl Fleet {
 
     /// [`Fleet::members_followed`] for `repositories` the Jobs of `project` are in, and where its file changed the projects read
     /// again and published as `projects.changed`. Whether the file changed.
-    pub(crate) async fn members_followed_published(&self, project: &str, repositories: Vec<String>) -> Result<bool, Refusal> {
+    pub async fn members_followed_published(&self, project: &str, repositories: Vec<String>) -> Result<bool, Refusal> {
         if !self.members_followed((project.to_string(), repositories)).await? {
             return Ok(false);
         }

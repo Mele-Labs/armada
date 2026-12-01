@@ -100,17 +100,17 @@ pub type OtherMacRead = std::pin::Pin<Box<dyn std::future::Future<Output = Resul
 
 /// The switch, once the composition root has handed it in.
 #[derive(Default)]
-pub(crate) struct PhoneHeld {
+pub struct PhoneHeld {
     switch: OnceLock<Arc<dyn PhoneSwitch>>,
     /// The Macs whose queued edits are being sent now, so one task sends them and not two.
-    pub(crate) flushing: std::sync::Mutex<std::collections::BTreeSet<String>>,
+    pub flushing: std::sync::Mutex<std::collections::BTreeSet<String>>,
     /// Each Job's row, by (Mac, Job), kept from that Mac's answer to a start until that Mac next speaks of it. A Job
     /// list it read before the start may still be on its way, and that list leaves the Job out. `crate::mac_acts`.
-    pub(crate) started_there: std::sync::Mutex<std::collections::BTreeMap<(String, String), ipc::SessionRecord>>,
+    pub started_there: std::sync::Mutex<std::collections::BTreeMap<(String, String), ipc::SessionRecord>>,
     /// One act from another Mac runs at a time, so an id is run once. `crate::mac_acts`.
-    pub(crate) acts: Arc<tokio::sync::Mutex<()>>,
+    pub acts: Arc<tokio::sync::Mutex<()>>,
     /// The terminals of Jobs held from another Mac that this Mac has opened. `crate::mac_terminals`.
-    pub(crate) terminals: Arc<crate::mac_terminals::Followed>,
+    pub terminals: Arc<crate::mac_terminals::Followed>,
 }
 
 impl Fleet {
@@ -119,7 +119,7 @@ impl Fleet {
         let _ = self.phone_held().switch.set(switch);
     }
 
-    pub(crate) fn phone_switch(&self) -> Result<&Arc<dyn PhoneSwitch>, Refusal> {
+    pub fn phone_switch(&self) -> Result<&Arc<dyn PhoneSwitch>, Refusal> {
         self.phone_held().switch.get().ok_or_else(|| {
             Refusal::IllegalMove(WireError::raised(
                 PHONE_NOT_SERVED,
@@ -129,12 +129,12 @@ impl Fleet {
         })
     }
 
-    pub(crate) fn phone_now(&self) -> Result<PhoneGateway, Refusal> {
+    pub fn phone_now(&self) -> Result<PhoneGateway, Refusal> {
         Ok(self.phone_switch()?.state())
     }
 
     /// A Gateway that stops, or starts afresh, holds no claim from another Mac, so none calls him any more.
-    pub(crate) fn phone_set(&self, on: bool) -> Result<PhoneGateway, Refusal> {
+    pub fn phone_set(&self, on: bool) -> Result<PhoneGateway, Refusal> {
         let switch = self.phone_switch()?;
         let was = switch.state().listening;
         let state = switch.set(on);
@@ -144,12 +144,12 @@ impl Fleet {
         Ok(state)
     }
 
-    pub(crate) fn mac_setup_now(&self) -> Result<MacSetup, Refusal> {
+    pub fn mac_setup_now(&self) -> Result<MacSetup, Refusal> {
         Ok(self.phone_switch()?.setup())
     }
 
     /// Off the async threads, since the press waits a moment for a sign-in page.
-    pub(crate) async fn mac_set_up(&self) -> Result<MacSetup, Refusal> {
+    pub async fn mac_set_up(&self) -> Result<MacSetup, Refusal> {
         let switch = self.phone_switch()?.clone();
         let run_id = self.run_id();
         tokio::task::spawn_blocking(move || switch.set_up()).await.map_err(|why| {

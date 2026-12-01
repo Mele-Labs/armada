@@ -13,7 +13,7 @@ use super::*;
 
 /// What is held for each Job and notice word, until the window ends.
 #[derive(Default)]
-pub(crate) struct NoticeBatches(Mutex<BTreeMap<(String, &'static str), Held>>);
+pub struct NoticeBatches(Mutex<BTreeMap<(String, &'static str), Held>>);
 
 struct Held {
     texts: Vec<String>,

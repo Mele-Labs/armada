@@ -129,7 +129,7 @@ impl Asked {
 }
 
 /// `under` with each header `over` names, in any case, taken out, then `over`.
-pub(crate) fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<RequestHeader> {
+pub fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<RequestHeader> {
     under
         .iter()
         .filter(|one| !over.iter().any(|top| is_named(&top.name, &one.name)))
@@ -139,7 +139,7 @@ pub(crate) fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<Re
 }
 
 /// The one of `items` whose id is `named`, or failing that whose name is.
-pub(crate) fn by_id_or_name<'a, T>(
+pub fn by_id_or_name<'a, T>(
     items: &'a [T],
     named: &str,
     id: impl Fn(&T) -> &str,
@@ -208,7 +208,7 @@ impl Filling {
 
     /// The values `environment` fills `texts` with: its plain ones, and the secrets they name read
     /// from `secrets`.
-    pub(crate) fn values(
+    pub fn values(
         &self,
         environment: Option<&str>,
         texts: &[&str],
@@ -221,7 +221,7 @@ impl Filling {
 
     /// Every value of `named`, each secret read: a watch's command is given the environment
     /// whole, since no text names what it reads.
-    pub(crate) fn every_value(&self, named: &str, secrets: &dyn RequestSecrets) -> Result<Values, Unsent> {
+    pub fn every_value(&self, named: &str, secrets: &dyn RequestSecrets) -> Result<Values, Unsent> {
         self.values_where(named, |_| true, secrets)
     }
 
@@ -308,7 +308,7 @@ fn placeholders(text: &str) -> Vec<(usize, usize, String)> {
 /// The values a send is filled with. **Holds secrets' values**, so it never leaves this module's
 /// caller and has no `Debug`.
 #[derive(Default)]
-pub(crate) struct Values {
+pub struct Values {
     known: BTreeMap<String, String>,
     /// Each secret filled in, by name: what [`Values::hidden`] takes back out.
     secret: Vec<(String, String)>,
@@ -316,7 +316,7 @@ pub(crate) struct Values {
 
 impl Values {
     /// The value of `name`, where one is known: a sign-in reads its account's password and seed.
-    pub(crate) fn value(&self, name: &str) -> Option<&str> {
+    pub fn value(&self, name: &str) -> Option<&str> {
         self.known.get(name).map(String::as_str)
     }
 
@@ -352,12 +352,12 @@ impl Values {
     }
 
     /// Every value, by name, secrets among them: a watch command's environment.
-    pub(crate) fn variables(&self) -> Vec<(String, String)> {
+    pub fn variables(&self) -> Vec<(String, String)> {
         self.known.iter().map(|(name, value)| (name.clone(), value.clone())).collect()
     }
 
     /// Each secret filled in, by name, for [`hidden`] to take back out of what is kept.
-    pub(crate) fn secrets(&self) -> &[(String, String)] {
+    pub fn secrets(&self) -> &[(String, String)] {
         &self.secret
     }
 

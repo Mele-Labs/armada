@@ -18,7 +18,7 @@ use crate::daemon::Fleet;
 use crate::pull_request_panel::file_patch_of;
 
 /// A mark, a compare or a layout that cannot be taken. A 422.
-pub(crate) const MEMORY_INVALID: &str = "fleet.pull_review_memory_invalid";
+pub const MEMORY_INVALID: &str = "fleet.pull_review_memory_invalid";
 /// The forge would not compare the two commits. A 500.
 const COMPARE_UNREADABLE: &str = "fleet.pull_request_compare_unreadable";
 
@@ -29,11 +29,11 @@ const ARRANGEMENT_AT_MOST: usize = 64 * 1024;
 
 /// Fleet's own layout: three columns, the inbox | what changed, the files, the conversation and the
 /// checks | the findings and the comments.
-pub(crate) const DEFAULT_ARRANGEMENT: &str = include_str!("pull_review_memory/default_layout.json");
+pub const DEFAULT_ARRANGEMENT: &str = include_str!("pull_review_memory/default_layout.json");
 
 /// Where a row stands in his inbox. **The first that holds wins**: a head moved since he looked,
 /// then his latest review approving, then it commenting or asking for changes, then anything else.
-pub(crate) fn inbox_of(seen: Option<&PullSeen>, head: &str, mine: Option<&PullMyReview>) -> PullInbox {
+pub fn inbox_of(seen: Option<&PullSeen>, head: &str, mine: Option<&PullMyReview>) -> PullInbox {
     if seen.is_some_and(|seen| !head.is_empty() && seen.head != head) {
         return PullInbox::ChangedSinceYouLooked;
     }
@@ -46,14 +46,14 @@ pub(crate) fn inbox_of(seen: Option<&PullSeen>, head: &str, mine: Option<&PullMy
 
 /// Whether a row is ignored: he kept an ignore, and he has not been asked of it since. `asked_at`
 /// later than `ignored_at` lifts it; one absent or unreadable does not.
-pub(crate) fn ignored_of(ignored_at: Option<&str>, asked_at: Option<&str>) -> bool {
+pub fn ignored_of(ignored_at: Option<&str>, asked_at: Option<&str>) -> bool {
     let Some(ignored_at) = ignored_at else { return false };
     let millis = |at: &str| core_model::Timestamp::from_rfc3339(at.to_string()).epoch_millis();
     !matches!((millis(ignored_at), asked_at.and_then(millis)), (Some(ignored), Some(asked)) if asked > ignored)
 }
 
 /// His latest review as the wire carries it.
-pub(crate) fn my_review_of(latest: LatestReview) -> PullMyReview {
+pub fn my_review_of(latest: LatestReview) -> PullMyReview {
     PullMyReview {
         said: match latest.said {
             LatestReviewSaid::Approved => MyReviewSaid::Approved,
@@ -68,7 +68,7 @@ pub(crate) fn my_review_of(latest: LatestReview) -> PullMyReview {
 /// Whether a file he marked viewed still is: **it has not changed since**. Viewed at the head, it
 /// is. Otherwise the forge's blob for it at the head must be the one he viewed; where he kept none,
 /// or the forge gave none, the head moving is a change.
-pub(crate) fn still_viewed(kept: &KeptViewedFile, head: Option<&str>, blobs: &HashMap<String, Option<String>>) -> bool {
+pub fn still_viewed(kept: &KeptViewedFile, head: Option<&str>, blobs: &HashMap<String, Option<String>>) -> bool {
     if head == Some(kept.commit.as_str()) {
         return true;
     }
@@ -106,7 +106,7 @@ impl Fleet {
 
     /// Each row's seen head and inbox state, from one read of the seen heads. Unreadable, every row
     /// stands as his review alone says.
-    pub(crate) async fn inbox_onto(&self, rows: &mut [PullReviewRow]) {
+    pub async fn inbox_onto(&self, rows: &mut [PullReviewRow]) {
         let kept = self.store().lock().await.seen_heads().unwrap_or_default();
         let seen: HashMap<(&str, String, u64), &KeptSeenHead> = kept
             .iter()
@@ -128,7 +128,7 @@ impl Fleet {
     /// The page with his seen head and the files he marked viewed. **The forge's files are read only
     /// where a mark is at an older head**, for their blobs. Memory that cannot be read leaves the
     /// page as the forge gave it.
-    pub(crate) async fn remembered_onto(&self, page: &mut PullRequestPage, root: &str) {
+    pub async fn remembered_onto(&self, page: &mut PullRequestPage, root: &str) {
         let slug = self.walk_slug(root, &page.manifest_id).await.to_lowercase();
         let (seen, viewed) = {
             let store = self.store().lock().await;
@@ -162,7 +162,7 @@ impl Fleet {
     }
 
     /// Keep the head he left a pull request at, and open a review call on it.
-    pub(crate) async fn pull_seen_marked(&self, manifest_id: ManifestId, mark: MarkPullSeen) -> Result<PullSeen, Refusal> {
+    pub async fn pull_seen_marked(&self, manifest_id: ManifestId, mark: MarkPullSeen) -> Result<PullSeen, Refusal> {
         if !is_commit(&mark.head) {
             return Err(self.memory_invalid(format!("{} is not a commit", mark.head)));
         }
@@ -180,7 +180,7 @@ impl Fleet {
     }
 
     /// Keep a pull request as ignored from now, on this Mac only.
-    pub(crate) async fn pull_ignored(&self, manifest_id: ManifestId, ignore: IgnorePull) -> Result<PullIgnored, Refusal> {
+    pub async fn pull_ignored(&self, manifest_id: ManifestId, ignore: IgnorePull) -> Result<PullIgnored, Refusal> {
         let (_, repository) = self.remembered_repository(&manifest_id).await?;
         let kept = KeptIgnore {
             manifest_id: manifest_id.as_str().to_string(),
@@ -193,7 +193,7 @@ impl Fleet {
     }
 
     /// Stop ignoring a pull request. One not ignored is not an error.
-    pub(crate) async fn pull_unignored(&self, manifest_id: ManifestId, ignore: IgnorePull) -> Result<IgnorePull, Refusal> {
+    pub async fn pull_unignored(&self, manifest_id: ManifestId, ignore: IgnorePull) -> Result<IgnorePull, Refusal> {
         let (_, repository) = self.remembered_repository(&manifest_id).await?;
         self.store()
             .lock()
@@ -204,7 +204,7 @@ impl Fleet {
     }
 
     /// Keep a file as viewed at a commit, with the forge's blob for it there where Bridge has it.
-    pub(crate) async fn file_viewed_marked(&self, manifest_id: ManifestId, mark: MarkFileViewed) -> Result<PullViewedFile, Refusal> {
+    pub async fn file_viewed_marked(&self, manifest_id: ManifestId, mark: MarkFileViewed) -> Result<PullViewedFile, Refusal> {
         if mark.path.trim().is_empty() {
             return Err(self.memory_invalid("a file to mark viewed needs a path"));
         }
@@ -226,7 +226,7 @@ impl Fleet {
     }
 
     /// Forget a file's viewed mark. One not marked is not an error.
-    pub(crate) async fn file_viewed_unmarked(&self, manifest_id: ManifestId, unmark: UnmarkFileViewed) -> Result<UnmarkFileViewed, Refusal> {
+    pub async fn file_viewed_unmarked(&self, manifest_id: ManifestId, unmark: UnmarkFileViewed) -> Result<UnmarkFileViewed, Refusal> {
         let (_, repository) = self.remembered_repository(&manifest_id).await?;
         self.store()
             .lock()
@@ -237,7 +237,7 @@ impl Fleet {
     }
 
     /// What changed from `since` to `head`, as the forge compares them: **from their merge base**.
-    pub(crate) async fn pull_request_compared(
+    pub async fn pull_request_compared(
         &self,
         manifest_id: ManifestId,
         number: u64,
@@ -271,7 +271,7 @@ impl Fleet {
 
     /// Every layout, Fleet's first, and the one picked: Default where he never picked or the one he
     /// picked is gone.
-    pub(crate) async fn review_layouts_listed(&self) -> Result<ReviewLayouts, Refusal> {
+    pub async fn review_layouts_listed(&self) -> Result<ReviewLayouts, Refusal> {
         let store = self.store().lock().await;
         let kept = store.review_layouts().map_err(|why| self.memory_unkept(why))?;
         let picked = store.picked_review_layout().map_err(|why| self.memory_unkept(why))?;
@@ -304,7 +304,7 @@ impl Fleet {
 
     /// Keep a layout under a name, replacing one of that name. **Fleet reads no further into the
     /// arrangement than that it is a JSON object with a root**: the pane tree is Bridge's.
-    pub(crate) async fn review_layout_saved(&self, save: SaveReviewLayout) -> Result<ReviewLayouts, Refusal> {
+    pub async fn review_layout_saved(&self, save: SaveReviewLayout) -> Result<ReviewLayouts, Refusal> {
         let name = self.layout_name(&save.name)?;
         if save.arrangement.len() > ARRANGEMENT_AT_MOST {
             return Err(self.memory_invalid(format!("a layout is at most {ARRANGEMENT_AT_MOST} bytes")));
@@ -319,14 +319,14 @@ impl Fleet {
     }
 
     /// Forget a layout he saved. Picked, the pull requests open on Default after.
-    pub(crate) async fn review_layout_deleted(&self, named: NamedReviewLayout) -> Result<ReviewLayouts, Refusal> {
+    pub async fn review_layout_deleted(&self, named: NamedReviewLayout) -> Result<ReviewLayouts, Refusal> {
         let name = self.layout_name(&named.name)?;
         self.store().lock().await.forget_review_layout(&name).map_err(|why| self.memory_unkept(why))?;
         self.review_layouts_listed().await
     }
 
     /// Name the layout every pull request opens on.
-    pub(crate) async fn review_layout_picked(&self, named: NamedReviewLayout) -> Result<ReviewLayouts, Refusal> {
+    pub async fn review_layout_picked(&self, named: NamedReviewLayout) -> Result<ReviewLayouts, Refusal> {
         let listed = self.review_layouts_listed().await?;
         if !listed.layouts.iter().any(|it| it.name == named.name) {
             return Err(self.memory_invalid(format!("there is no layout named {}", named.name)));

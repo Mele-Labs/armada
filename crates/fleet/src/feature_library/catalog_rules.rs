@@ -134,7 +134,7 @@ fn what(rule: &KeptCatalogRule) -> String {
 }
 
 /// The project's rules, newest first, as the block a prompt carries. Empty where it keeps none.
-pub(crate) fn rules_text(rules: &[KeptCatalogRule]) -> String {
+pub fn rules_text(rules: &[KeptCatalogRule]) -> String {
     if rules.is_empty() {
         return String::new();
     }
@@ -147,7 +147,7 @@ pub(crate) fn rules_text(rules: &[KeptCatalogRule]) -> String {
 }
 
 /// `project`'s rules as [`rules_text`] gives them, empty where they cannot be read.
-pub(crate) fn rules_of(store: &Store, project: &str) -> String {
+pub fn rules_of(store: &Store, project: &str) -> String {
     rules_text(&store.catalog_rules(project).unwrap_or_default())
 }
 

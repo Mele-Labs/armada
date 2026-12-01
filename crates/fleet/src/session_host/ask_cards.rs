@@ -8,7 +8,7 @@ use ipc::{CallInFlight, QuestionAnswer, WaitingAct, WaitingActKind, WaitingItem,
 use crate::daemon::Fleet;
 
 /// The item id of question `at` of the card `call`: the first keeps `ask:<call>`, and each after it is `#<at>`.
-pub(crate) fn ask_item_id(call: &str, at: usize) -> String {
+pub fn ask_item_id(call: &str, at: usize) -> String {
     match at {
         0 => format!("ask:{call}"),
         at => format!("ask:{call}#{at}"),
@@ -16,7 +16,7 @@ pub(crate) fn ask_item_id(call: &str, at: usize) -> String {
 }
 
 /// Which question of its card an `ask:` item is, read back off its id.
-pub(crate) fn ask_item_at(id: &str) -> usize {
+pub fn ask_item_at(id: &str) -> usize {
     id.rsplit_once('#').and_then(|(_, at)| at.parse().ok()).unwrap_or(0)
 }
 

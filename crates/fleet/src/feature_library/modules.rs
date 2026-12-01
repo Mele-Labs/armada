@@ -6,8 +6,10 @@
 //! of its top folders is a module. **The walk is bounded** by folders, by depth and by modules, and skips what other people
 //! wrote or a build wrote.
 
+internal! {
 pub(crate) mod json_scan;
 mod manifests;
+}
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
@@ -15,7 +17,7 @@ use std::path::Path;
 use super::mapping::owns;
 
 /// Folders that hold what other people wrote or what a build wrote.
-pub(crate) const SKIPPED: &[&str] = &["target", "node_modules", "dist", "build", "out", "vendor", "venv", "__pycache__", "bin", "obj", "Pods", "coverage"];
+pub const SKIPPED: &[&str] = &["target", "node_modules", "dist", "build", "out", "vendor", "venv", "__pycache__", "bin", "obj", "Pods", "coverage"];
 
 /// The most folders looked at, so a very large tree costs a bounded read.
 pub(super) const MOST_FOLDERS: usize = 3000;
@@ -28,7 +30,7 @@ const LARGEST_MANIFEST: u64 = 512 * 1024;
 
 /// Which manifest named a module.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kind {
+pub enum Kind {
     Cargo,
     Npm,
     Go,
@@ -41,7 +43,7 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    pub(crate) fn label(self) -> &'static str {
+    pub fn label(self) -> &'static str {
         match self {
             Kind::Cargo => "cargo",
             Kind::Npm => "npm",
@@ -58,35 +60,35 @@ impl Kind {
 
 /// What a manifest says a module depends on, before it is matched to a module of the repository.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Dep {
+pub enum Dep {
     Name(String),
     /// A repository-relative path, in or under a module's folder.
     Path(String),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Module {
-    pub(crate) name: String,
+pub struct Module {
+    pub name: String,
     /// Repository-relative, empty for the repository's own root.
-    pub(crate) root: String,
-    pub(crate) kind: Kind,
-    pub(crate) deps: Vec<Dep>,
+    pub root: String,
+    pub kind: Kind,
+    pub deps: Vec<Dep>,
     /// A `.proto` or OpenAPI file lies in it.
-    pub(crate) spec_files: bool,
+    pub spec_files: bool,
 }
 
 /// A repository's modules, and which depend on which, as indexes into `modules`.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Layout {
-    pub(crate) modules: Vec<Module>,
-    pub(crate) uses: BTreeSet<(usize, usize)>,
+pub struct Layout {
+    pub modules: Vec<Module>,
+    pub uses: BTreeSet<(usize, usize)>,
     /// Its tracked files and their sizes, where the floor plan read them (`floor_files`); empty from [`read`].
-    pub(crate) files: Vec<(String, u64)>,
+    pub files: Vec<(String, u64)>,
 }
 
 impl Layout {
     /// The module a repository-relative path is in: the one with the deepest root holding it.
-    pub(crate) fn holding(&self, path: &str) -> Option<usize> {
+    pub fn holding(&self, path: &str) -> Option<usize> {
         self.modules
             .iter()
             .enumerate()
@@ -104,7 +106,7 @@ fn describes_an_api(file: &str) -> bool {
 }
 
 /// The layout of the repository at `root`. **Blocking**: the caller runs it off the main thread.
-pub(crate) fn read(root: &Path) -> Layout {
+pub fn read(root: &Path) -> Layout {
     let mut found: Vec<Module> = Vec::new();
     let mut spec_dirs: Vec<String> = Vec::new();
     let mut top: Vec<String> = Vec::new();

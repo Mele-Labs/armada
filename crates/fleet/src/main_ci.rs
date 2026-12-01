@@ -58,7 +58,7 @@ impl Fleet {
     /// Read one repository's main, if it is time to. **Empty nearly every
     /// turn**: too soon, nothing served names a base, the head has not moved
     /// and nothing is running, or the forge would not answer.
-    pub(crate) async fn notice_main(&self) -> Result<Vec<MainChanged>, Adrift> {
+    pub async fn notice_main(&self) -> Result<Vec<MainChanged>, Adrift> {
         let Some((served, base)) = self.main_due().await else {
             return Ok(Vec::new());
         };
@@ -287,7 +287,7 @@ impl Fleet {
     }
 
     /// Read main and act on what changed, outside any turn.
-    pub(crate) async fn read_main(self: &Arc<Self>) -> Result<(), Adrift> {
+    pub async fn read_main(self: &Arc<Self>) -> Result<(), Adrift> {
         let changed = self.notice_main().await?;
         self.base_moves_started();
         self.main_acted_on(&changed).await;
@@ -331,7 +331,7 @@ impl Fleet {
     /// One forge ask, off the runtime's own thread. **Its calls to GitHub are counted as asked from
     /// the line that called this**, so the tally names `notice_merged`'s line, not only the adapter's.
     #[track_caller]
-    pub(crate) fn forge_asked<T: Send + 'static>(
+    pub fn forge_asked<T: Send + 'static>(
         &self,
         root: &str,
         ask: impl FnOnce(&dyn crate::VersionControl, &str) -> T + Send + 'static,
@@ -346,7 +346,7 @@ impl Fleet {
     }
 
     /// The minute's calls to GitHub, logged once it is over, and the first rate-limit refusal, once.
-    pub(crate) fn forge_calls_logged(&self) {
+    pub fn forge_calls_logged(&self) {
         let now = self.now();
         let Some(millis) = now.epoch_millis() else { return };
         for line in adapters::forge_tally::tick(millis.div_euclid(60_000), now.as_str()) {

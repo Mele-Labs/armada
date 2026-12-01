@@ -19,7 +19,7 @@ const RUN: &str = "Bash";
 
 /// The kind of `item`, or `None` where it waits for a person. `card` is the open permission card,
 /// which a permission item is read from.
-pub(crate) fn sorted(item: &WaitingItem, card: Option<&CallInFlight>) -> Option<AutopilotDecision> {
+pub fn sorted(item: &WaitingItem, card: Option<&CallInFlight>) -> Option<AutopilotDecision> {
     if destructive(item) {
         return None;
     }
@@ -37,7 +37,7 @@ pub(crate) fn sorted(item: &WaitingItem, card: Option<&CallInFlight>) -> Option<
 
 /// A question with options: an errand, one that asks him to run or approve something, and one with
 /// no options waits.
-pub(crate) fn question(item: &WaitingItem) -> Option<AutopilotDecision> {
+pub fn question(item: &WaitingItem) -> Option<AutopilotDecision> {
     if item.options.is_empty() || item.act.as_ref().is_some_and(|act| act.kind != WaitingActKind::Answer) {
         return None;
     }

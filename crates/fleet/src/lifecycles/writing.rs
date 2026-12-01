@@ -68,14 +68,14 @@ impl Writes {
 
 /// A tracker write with the tracker's own word put in, owned so it can go to a blocking thread.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Resolved {
+pub enum Resolved {
     Move(String),
     Assign(String),
     Close(Option<String>),
 }
 
 impl Resolved {
-    pub(crate) fn as_write(&self) -> IssueWrite<'_> {
+    pub fn as_write(&self) -> IssueWrite<'_> {
         match self {
             Resolved::Move(status) => IssueWrite::Move { status },
             Resolved::Assign(to) => IssueWrite::Assign { to },
@@ -103,7 +103,7 @@ fn ticket<'a>(on: Option<(&'a str, &'a str)>) -> Result<&'a str, String> {
 
 /// `write` as the tracker is asked to make it. **A move writes the first of the target state's
 /// words**, which the Job's own ticket lifecycle gives, so the Project says what its tracker calls it.
-pub(crate) fn tracker_write(write: &TrackerWrite, on: Option<(&str, &str)>, lifecycles: &[Lifecycle]) -> Result<Resolved, String> {
+pub fn tracker_write(write: &TrackerWrite, on: Option<(&str, &str)>, lifecycles: &[Lifecycle]) -> Result<Resolved, String> {
     ticket(on)?;
     let tickets = lifecycles.iter().find(|one| one.id().as_str() == TICKET);
     match write {
@@ -127,7 +127,7 @@ fn closed_word(lifecycles: &[Lifecycle]) -> Option<String> {
 
 /// What his press of a page's `close` button did: each issue closed, and each the tracker refused with its sentence.
 #[derive(Debug, Default)]
-pub(crate) struct IssuesClosed {
+pub struct IssuesClosed {
     pub closed: Vec<String>,
     pub failed: Vec<(String, String)>,
 }
@@ -190,7 +190,7 @@ pub fn forge_written<F: Forge + ?Sized>(forge: &F, in_repo: &str, write: &ForgeW
 
 impl Fleet {
     /// What a Job can write, where it is in `project`: **the project's tracker's** where it names one.
-    pub(crate) fn writes_in(&self, manifest: Option<&str>, project: Option<&str>) -> Writes {
+    pub fn writes_in(&self, manifest: Option<&str>, project: Option<&str>) -> Writes {
         let Some(served) = manifest.and_then(|id| self.repositories().serving(id)) else {
             return Writes::nowhere("the Job is in no repository this Fleet serves");
         };
@@ -198,14 +198,14 @@ impl Fleet {
     }
 
     /// What the Job `session` can write, as its repository and its project say.
-    pub(crate) fn writes_for_job(&self, store: &Store, session: &str) -> Writes {
+    pub fn writes_for_job(&self, store: &Store, session: &str) -> Writes {
         let manifest = store.session(session).ok().flatten().and_then(|one| one.manifest_id);
         self.writes_in(manifest.as_deref(), crate::job_tracking::job_project(store, session).as_deref())
     }
 
     /// Whether the tracker of a Job in the repository `manifest` and `project` closes an issue, and why not.
     /// Runs nothing, so a page's close button is named as one that will not run when the page is kept.
-    pub(crate) fn closes_in(&self, manifest: &str, project: Option<&str>) -> Result<(), String> {
+    pub fn closes_in(&self, manifest: &str, project: Option<&str>) -> Result<(), String> {
         let served = self.repositories().serving(manifest).ok_or_else(|| String::from("it names no repository this Fleet serves"))?;
         let status = closed_word(&self.lifecycles_that_apply(manifest));
         self.trackers().writer(&self.choice_in(&served, project)).can(&IssueWrite::Close { status: status.as_deref() })
@@ -213,7 +213,7 @@ impl Fleet {
 
     /// Close each of `issues` in the tracker of the repository `manifest` and `project`, **only on his press** of a
     /// page's `close` button, with the word for closed a saved rule's close writes. `Err` where it closes none.
-    pub(crate) async fn issues_closed_on_his_press(&self, manifest: &str, project: Option<&str>, issues: &[String]) -> Result<IssuesClosed, String> {
+    pub async fn issues_closed_on_his_press(&self, manifest: &str, project: Option<&str>, issues: &[String]) -> Result<IssuesClosed, String> {
         let served = self.repositories().serving(manifest).ok_or_else(|| String::from("it names no repository this Fleet serves"))?;
         let status = closed_word(&self.lifecycles_that_apply(manifest));
         let (root, tracker) = (served.root().to_string(), self.trackers().writer(&self.choice_in(&served, project)));

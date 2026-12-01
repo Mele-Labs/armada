@@ -21,7 +21,7 @@ const CLASH_REFUSED: &str = "fleet.clash_refused";
 const YIELDED: &str = "It was started to land last, and rebases on main once the other has landed.";
 
 /// What a clash's item id begins with, then the two addresses sorted.
-pub(crate) const CLASH: &str = "clash:";
+pub const CLASH: &str = "clash:";
 
 /// The pair's id: [`CLASH`], then the two addresses sorted.
 fn clash_id(clash: &KeptClash) -> String {
@@ -47,7 +47,7 @@ fn named(clash: &KeptClash, session: &str) -> String {
 }
 
 /// The clash as both Jobs' records carry it.
-pub(crate) fn clash_wire(clash: &KeptClash) -> JobClash {
+pub fn clash_wire(clash: &KeptClash) -> JobClash {
     let (other, other_title) = other_of(clash, &clash.recorded_by);
     let job = |session: &str, title: &str| ipc::OperatorAskJob { session_id: ipc::SessionId::carried(session), address: address_of(session), title: title.trim().to_string() };
     JobClash {
@@ -68,14 +68,14 @@ pub(crate) fn clash_wire(clash: &KeptClash) -> JobClash {
 /// Whether the pair's clash stands for `ask`, a conflict naming files, on the Needs you list: one ask, one item. Its
 /// clash was kept when it was raised or since, so it holds after his choice too; a conflict of wire types alone
 /// keeps no clash and stands as `job_conflict`.
-pub(crate) fn ordered_instead(clashes: &[KeptClash], ask: &KeptJobAsk) -> bool {
+pub fn ordered_instead(clashes: &[KeptClash], ask: &KeptJobAsk) -> bool {
     let Some(other) = ask.other_session_id.as_deref().filter(|_| ask.kind == store::job_ask_kind::CONFLICT && !ask.files.is_empty()) else { return false };
     let pair = KeptClash::pair_of(&ask.session_id, other);
     clashes.iter().any(|clash| clash.pair == pair && clash.at >= ask.at)
 }
 
 /// The question on the raising Job's Needs you while its clash waits on him.
-pub(crate) fn clash_items(clashes: &[KeptClash], session: &str) -> Vec<WaitingItem> {
+pub fn clash_items(clashes: &[KeptClash], session: &str) -> Vec<WaitingItem> {
     clashes.iter().filter(|clash| clash.standing == standing::WAITING && clash.recorded_by == session).map(|clash| clash_item(clash, session)).collect()
 }
 
@@ -137,7 +137,7 @@ fn joined(before: Option<&KeptClash>, more: &[String]) -> Vec<String> {
 
 impl Fleet {
     /// `settle_clash`: the order two Jobs agreed, kept for the pair in place of what it held, its files joined.
-    pub(crate) async fn clash_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleClash) -> Result<JobClash, Refusal> {
+    pub async fn clash_settled(self: &Arc<Self>, caller: Option<api::Caller>, settle: SettleClash) -> Result<JobClash, Refusal> {
         let (session, title, _) = self.asking_job(caller, settle.session_id.as_ref(), CLASH_REFUSED).await?;
         let refuse = |why: &str| self.hosted_refusal(CLASH_REFUSED, why);
         let with = settle.with.trim().to_string();
@@ -184,7 +184,7 @@ impl Fleet {
     /// A pair one of which, `yielder`, was started to land last: its clash on `files` as the yielder's `settle_clash`
     /// with `first: them` would keep it, `agreed` with `other` first, or `files` joined to what the two agreed `before`,
     /// whose order stands. Each of the two is its id and title.
-    pub(crate) fn clash_yielded(&self, before: Option<&KeptClash>, yielder: (&str, &str), other: (&str, &str), files: &[String]) -> KeptClash {
+    pub fn clash_yielded(&self, before: Option<&KeptClash>, yielder: (&str, &str), other: (&str, &str), files: &[String]) -> KeptClash {
         match before {
             Some(before) => KeptClash { files: joined(Some(before), files), at: self.now().as_str().to_string(), ..before.clone() },
             None => self.clash_kept(yielder.0, yielder.1, other.0, other.1, files.to_vec(), standing::AGREED, Some(other.0.to_string()), YIELDED),
@@ -202,14 +202,14 @@ impl Fleet {
     }
 
     /// Both Jobs' records carry the clash, so both are published.
-    pub(crate) async fn clash_published(&self, clash: &KeptClash) {
+    pub async fn clash_published(&self, clash: &KeptClash) {
         for session in &clash.pair {
             let _ = self.published_hosted(session).await;
         }
     }
 
     /// `answer_waiting` on a `clash_order` item: his choice is the pair's order, and both Jobs are told it.
-    pub(crate) async fn clash_order_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
+    pub async fn clash_order_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
         let clash = {
             let store = self.store().lock().await;
             let held = store.job_clashes_of(session).map_err(|why| self.ledger_fault(why))?;

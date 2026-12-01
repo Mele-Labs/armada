@@ -40,7 +40,7 @@ pub(super) fn standing(
 
 /// The pid of the `armada session-keep` serving `socket`, in a `ps -axo
 /// pid=,command=` listing.
-pub(crate) fn keeper_in(listing: &str, socket: &str) -> Option<u32> {
+pub fn keeper_in(listing: &str, socket: &str) -> Option<u32> {
     listing.lines().find_map(|line| {
         let mut words = line.split_whitespace();
         let pid = words.next()?.parse().ok()?;
@@ -51,19 +51,19 @@ pub(crate) fn keeper_in(listing: &str, socket: &str) -> Option<u32> {
 
 /// A Session as a pool slot's holder names it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct SlotSession {
-    pub(crate) id: String,
-    pub(crate) title: Option<String>,
+pub struct SlotSession {
+    pub id: String,
+    pub title: Option<String>,
 }
 
 /// The pid in a holder as the pool says it: `zsh (pid 4120)`.
-pub(crate) fn pid_in(said: &str) -> Option<u32> {
+pub fn pid_in(said: &str) -> Option<u32> {
     said.rsplit_once("(pid ")?.1.strip_suffix(')')?.parse().ok()
 }
 
 /// `ps -axo pid=,command=`, for [`keeper_in`]. Blocking, and empty where `ps`
 /// cannot run.
-pub(crate) fn process_listing() -> String {
+pub fn process_listing() -> String {
     std::process::Command::new("ps")
         .args(["-axo", "pid=,command="])
         .output()
@@ -100,7 +100,7 @@ impl Fleet {
     /// listing. **A subagent's or a tool's lease is the Session's own work**,
     /// so a bay held by one names the Session it began from. `None` for a
     /// process no hosted Session started, and for one that has gone.
-    pub(crate) fn session_holding_pid(&self, pid: u32, listing: &str) -> Option<String> {
+    pub fn session_holding_pid(&self, pid: u32, listing: &str) -> Option<String> {
         let mut ids: Vec<String> = self.hosts().all().into_iter().map(|(id, _)| id).collect();
         ids.sort();
         ids.into_iter().find(|id| {
@@ -119,7 +119,7 @@ impl Fleet {
     }
 
     /// The Session the ledger holds under `id`, with its title.
-    pub(crate) async fn session_in_ledger(&self, id: &str) -> Option<SlotSession> {
+    pub async fn session_in_ledger(&self, id: &str) -> Option<SlotSession> {
         let kept = self.store().lock().await.session(id).ok()??;
         Some(SlotSession {
             id: kept.id,
@@ -164,7 +164,7 @@ impl Fleet {
     /// [`Self::held_directories`] without the repository root. **The root holds every slot and
     /// the preview Bridge runs from**, so a session with no slot, one that gave it back with
     /// `finish_up` among them, ended Bridge and every other Job's binaries on its close (29 Oct).
-    pub(crate) fn process_directories(
+    pub fn process_directories(
         &self,
         id: &str,
         served: &Served,
@@ -297,7 +297,7 @@ impl Fleet {
     /// closed before this fix parked them, or refused then. Each is parked as a
     /// close parks it, and its ledger rows given back once the pool lets go.
     /// Run where the pool is reconciled, so nothing needs a timer.
-    pub(crate) async fn freed_from_ended_sessions(&self, served: &Served) {
+    pub async fn freed_from_ended_sessions(&self, served: &Served) {
         let pool = crate::leasing::pool_of(served);
         let vcs = Arc::clone(self.vcs());
         let held: Vec<(u32, String)> = {
@@ -341,7 +341,7 @@ impl Fleet {
     /// longer shows as the session's is given back; with none recorded, a slot
     /// held by the session's own tree is attached with its branch. Returns the
     /// hosting as it now stands.
-    pub(crate) async fn follow_the_pool(
+    pub async fn follow_the_pool(
         &self,
         id: &str,
         served: &Served,

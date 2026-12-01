@@ -19,7 +19,7 @@ use crate::daemon::Fleet;
 use crate::my_pulls::Mine;
 
 /// The most files kept of a pull request. A pull request that changes more is kept with `files_capped`.
-pub(crate) const MOST_FILES: usize = 100;
+pub const MOST_FILES: usize = 100;
 /// The most pull requests a feature's brief names as open elsewhere.
 const MOST_ELSEWHERE: usize = 5;
 /// The owner's login in a cell where nobody is known to be signed in to the forge.
@@ -86,7 +86,7 @@ impl Fleet {
     /// title and draft mark of one whose head is kept are refreshed from the row at no cost. The ones the lists no
     /// longer name are dropped, but only from a read in which every list answered, since a list that did not leaves
     /// pull requests unnamed that are still open. A read the forge limited changes nothing.
-    pub(crate) async fn open_pulls_filed(&self, project: Option<&str>, lists: &PullReviewLists) {
+    pub async fn open_pulls_filed(&self, project: Option<&str>, lists: &PullReviewLists) {
         if lists.rate_limited.is_some() {
             return;
         }

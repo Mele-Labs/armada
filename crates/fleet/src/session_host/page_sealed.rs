@@ -47,7 +47,7 @@ const ADDRESSED: &[&str] = &["src", "href", "srcset", "poster", "action", "forma
 const SCRIPT_ADDRESSED: &[&str] = &["src", "href", "xlink:href"];
 
 /// The page's policy, its one script source the nonce.
-pub(crate) fn policy(nonce: &str) -> String {
+pub fn policy(nonce: &str) -> String {
     policy_allowing(&format!("'nonce-{nonce}'"))
 }
 
@@ -82,7 +82,7 @@ struct PageRecord<'a> {
 /// where it was linked, the first link to a repository stylesheet replaced by the rules of `repo`, every other link,
 /// `<base>` and `http-equiv` dropped, every relative address and every `nonce` the page wrote taken off its tag, and
 /// the record and the kit's script, both with `nonce`, closing the body.
-pub(crate) fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptStyles>) -> String {
+pub fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptStyles>) -> String {
     let page = rewritten(html, None, repo);
     let record = format!("<script type=\"application/json\" id=\"armada-page-record\" nonce=\"{nonce}\">{}</script>", escaped(record));
     closed(&page, &policy(nonce), &format!("{record}<script nonce=\"{nonce}\">{KIT_SCRIPT}</script>"))
@@ -91,7 +91,7 @@ pub(crate) fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptSt
 /// `html` sealed for a host that draws the kit itself, with its policy: as [`sealed`], but each inline script the page
 /// wrote is allowed by its hash and the kit's script is left out. **No nonce anywhere**, since a page script that read
 /// one could give it to a `<script src>` of its own and fetch. The record is data, so it needs none.
-pub(crate) fn hosted(html: &str, record: &str, repo: Option<&KeptStyles>) -> (String, String) {
+pub fn hosted(html: &str, record: &str, repo: Option<&KeptStyles>) -> (String, String) {
     let mut hashes = Vec::new();
     let page = rewritten(html, Some(&mut hashes), repo);
     let scripts = match hashes.is_empty() {
@@ -316,16 +316,16 @@ impl Fleet {
 
     /// `get_artifact_page_source`: revision `revision` of the page exactly as the Job wrote it, the newest where none is
     /// named, so a client that edits its words keeps the markup and `save_artifact_edit` can check them against it.
-    pub(crate) async fn artifact_page_source(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<String, Refusal> {
+    pub async fn artifact_page_source(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<String, Refusal> {
         Ok(self.page_revision(id.trim(), artifact, revision).await?.2)
     }
 
-    pub(crate) async fn artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
+    pub async fn artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
         self.artifact_page_as(id, artifact, revision, false).await
     }
 
     /// `get_artifact_page` with `host_kit`: the page for a host that draws the kit itself ([`hosted`]).
-    pub(crate) async fn hosted_artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
+    pub async fn hosted_artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
         self.artifact_page_as(id, artifact, revision, true).await
     }
 

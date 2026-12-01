@@ -17,7 +17,7 @@ use crate::daemon::Fleet;
 impl Fleet {
     /// `starter` names the Jobs `waiting` waits on: `afters`, each its own wait. **Every one is checked before
     /// any is kept**, so a refusal leaves the waits as they were.
-    pub(crate) async fn waits_replaced(self: &Arc<Self>, starter: &str, waiting: &str, afters: Vec<StartAfter>) -> Result<(), Refusal> {
+    pub async fn waits_replaced(self: &Arc<Self>, starter: &str, waiting: &str, afters: Vec<StartAfter>) -> Result<(), Refusal> {
         let was = self.open_waits_of(waiting).await?;
         let mut on: Vec<String> = Vec::with_capacity(afters.len());
         for after in &afters {

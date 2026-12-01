@@ -15,12 +15,12 @@ use tokio::sync::Mutex;
 use crate::daemon::Fleet;
 
 /// How long an answer is served from memory: five minutes.
-pub(crate) const FRESH_MILLIS: i64 = 5 * 60 * 1_000;
+pub const FRESH_MILLIS: i64 = 5 * 60 * 1_000;
 
 type Kept<T> = Mutex<HashMap<String, (i64, T)>>;
 
 #[derive(Default)]
-pub(crate) struct Memo {
+pub struct Memo {
     waste: Kept<ipc::UsageWaste>,
     adjustments: Kept<ipc::UsageAdjustments>,
     made: [AtomicUsize; 2],
@@ -29,11 +29,11 @@ pub(crate) struct Memo {
 impl Memo {
     /// The waste of `window`, from memory where it was made less than [`FRESH_MILLIS`] before `now`, and made
     /// by `make` where it was not. **The lock is held while it is made**, so two readers of one window make it once.
-    pub(crate) async fn waste(&self, window: &str, now: Option<i64>, make: impl Future<Output = Result<ipc::UsageWaste, Refusal>>) -> Result<ipc::UsageWaste, Refusal> {
+    pub async fn waste(&self, window: &str, now: Option<i64>, make: impl Future<Output = Result<ipc::UsageWaste, Refusal>>) -> Result<ipc::UsageWaste, Refusal> {
         through(&self.waste, &self.made[0], window, now, make).await
     }
 
-    pub(crate) async fn adjustments(
+    pub async fn adjustments(
         &self,
         window: &str,
         now: Option<i64>,
@@ -43,13 +43,13 @@ impl Memo {
     }
 
     /// A setting the adjustments show changed. Waits for an answer being made, so it cannot be stored over this.
-    pub(crate) async fn adjustments_changed(&self) {
+    pub async fn adjustments_changed(&self) {
         self.adjustments.lock().await.clear();
     }
 
     /// How many waste answers and how many adjustments answers have been made, as a test counts them.
-    #[cfg(test)]
-    pub(crate) fn made(&self) -> (usize, usize) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn made(&self) -> (usize, usize) {
         (self.made[0].load(Ordering::SeqCst), self.made[1].load(Ordering::SeqCst))
     }
 }
@@ -84,7 +84,7 @@ impl Fleet {
     /// Run `work` on a connection of its own that only reads, off the async threads and **off the store's lock**,
     /// which is held only to learn where the file is. A long sum over the kept turns held it for seconds, and
     /// every other request waited behind it.
-    pub(crate) async fn read_apart<T: Send + 'static>(
+    pub async fn read_apart<T: Send + 'static>(
         &self,
         work: impl FnOnce(&store::Store) -> Result<T, store::WriteError> + Send + 'static,
     ) -> Result<T, Refusal> {

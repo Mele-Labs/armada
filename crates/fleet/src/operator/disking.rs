@@ -47,7 +47,7 @@ fn said(free: u64, hold: u64, root: &Path, next: &[PathBuf]) -> String {
 impl Fleet {
     /// What a look left of one root's disk, against the hold floor in force: under it, the item is
     /// offered, and over it, the item has left. **Nothing while the Operator is off**, as a red main.
-    pub(crate) async fn disk_card_for(self: &Arc<Self>, seen: &Seen) {
+    pub async fn disk_card_for(self: &Arc<Self>, seen: &Seen) {
         if !self.operator_on() {
             return;
         }

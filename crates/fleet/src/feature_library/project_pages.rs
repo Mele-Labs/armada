@@ -120,7 +120,7 @@ fn is_furniture(line: &str) -> bool {
 }
 
 /// The first sentence of the first paragraph of prose in a README, with its markup taken off. `None` where there is none.
-pub(crate) fn first_sentence(text: &str) -> Option<String> {
+pub fn first_sentence(text: &str) -> Option<String> {
     let lines: Vec<&str> = text.lines().map(str::trim).collect();
     let (mut fenced, mut front) = (false, false);
     let mut paragraph: Vec<&str> = Vec::new();

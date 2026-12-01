@@ -17,15 +17,15 @@ use super::answer::{Claim, Distilled, Learnt, Titled};
 /// distilled in that time. `limits.logbookStandsAt`, `retention.logbookFadeDays` and
 /// `retention.logbookFadeSessions` say them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Rules {
-    pub(crate) stands_at: usize,
-    pub(crate) fades_after_ms: u64,
-    pub(crate) fades_after_sessions: usize,
+pub struct Rules {
+    pub stands_at: usize,
+    pub fades_after_ms: u64,
+    pub fades_after_sessions: usize,
 }
 
 impl Rules {
     /// What the three settings are on this machine now.
-    pub(crate) fn now(settings: &config::settings::Resolved) -> Rules {
+    pub fn now(settings: &config::settings::Resolved) -> Rules {
         let whole = |value: i64| u64::try_from(value).unwrap_or(0);
         Rules {
             stands_at: usize::try_from(settings.get(keys::LOGBOOK_STANDS_AT)).unwrap_or(0),
@@ -35,14 +35,14 @@ impl Rules {
     }
 
     /// The values the settings ship with, for a test.
-    #[cfg(test)]
-    pub(crate) const SHIPPED: Rules = Rules { stands_at: 2, fades_after_ms: 30 * 24 * 60 * 60 * 1000, fades_after_sessions: 20 };
+    #[cfg(any(test, feature = "test-support"))]
+    pub const SHIPPED: Rules = Rules { stands_at: 2, fades_after_ms: 30 * 24 * 60 * 60 * 1000, fades_after_sessions: 20 };
 }
 /// How alike two texts' words must be for a new one to be read as an entry already held.
 const ALIKE: f64 = 0.8;
 
 /// The distil being curated: whose, for which repository's key, and when.
-pub(crate) struct Distil<'a> {
+pub struct Distil<'a> {
     pub session: &'a str,
     pub repository: &'a str,
     pub now: u64,
@@ -50,7 +50,7 @@ pub(crate) struct Distil<'a> {
 }
 
 /// What Curate asks of the store, so the rules read without one.
-pub(crate) trait Held {
+pub trait Held {
     /// Whether a text was forgotten for this section and repository.
     fn denied(&self, section: LogSection, repository: &str, text: &str) -> bool;
     /// How many of the section's Sessions were distilled after `since`.
@@ -83,7 +83,7 @@ pub(super) fn rewrite(entry: &mut LogEntry, text: &str, why: LogRewrite, now: u6
 
 /// Merge an answer into `entries` and answer the places of those that changed: new ones are pushed
 /// on the end, with no id.
-pub(crate) fn curate(entries: &mut Vec<LogEntry>, answer: &Distilled, distil: &Distil<'_>, held: &dyn Held) -> BTreeSet<usize> {
+pub fn curate(entries: &mut Vec<LogEntry>, answer: &Distilled, distil: &Distil<'_>, held: &dyn Held) -> BTreeSet<usize> {
     let mut changed = BTreeSet::new();
     let place = |entries: &[LogEntry], id: i64| entries.iter().position(|entry| entry.id == Some(id));
     let mut each = |claims: &[Claim], entries: &mut Vec<LogEntry>, act: &dyn Fn(&mut LogEntry, &Claim)| {
@@ -193,7 +193,7 @@ fn learnt_into(entries: &mut Vec<LogEntry>, learnt: &Learnt, distil: &Distil<'_>
 }
 
 /// A candidate stands at `stands_at` distinct Sessions, or on one Session's hard evidence.
-pub(crate) fn stand(entry: &mut LogEntry, stands_at: usize) {
+pub fn stand(entry: &mut LogEntry, stands_at: usize) {
     let hard = entry.evidence.iter().any(|one| one.hard && one.how != LogHow::Contradicted);
     if entry.state == LogState::Candidate && (entry.confirmations() >= stands_at || hard) {
         entry.state = LogState::Standing;
@@ -202,7 +202,7 @@ pub(crate) fn stand(entry: &mut LogEntry, stands_at: usize) {
 
 /// Whether a standing entry fades now: neither confirmed nor served for `rules.fades_after_ms`, and
 /// `rules.fades_after_sessions` of its repository's Sessions since. A locked entry never fades.
-pub(crate) fn fade(entry: &mut LogEntry, now: u64, held: &dyn Held, rules: Rules) -> bool {
+pub fn fade(entry: &mut LogEntry, now: u64, held: &dyn Held, rules: Rules) -> bool {
     if entry.state != LogState::Standing || entry.locked {
         return false;
     }

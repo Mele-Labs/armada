@@ -18,7 +18,7 @@ use crate::session_host::walking::{replaced, walk_approval};
 
 /// What a row's step is derived from.
 #[derive(Default)]
-pub(crate) struct RailReads {
+pub struct RailReads {
     pub extra: Extra,
     /// The steps of the Job's workflow the rail was read against, which every index here is into. Empty where
     /// they did not resolve, and then the row draws no step.
@@ -54,7 +54,7 @@ pub(crate) struct RailReads {
 impl RailReads {
     /// Whether the `you_approved` gate of the plan group whose id is `step` has closed, or any such gate where
     /// no group carries that id.
-    pub(crate) fn approved(&self, step: &str) -> bool {
+    pub fn approved(&self, step: &str) -> bool {
         match self.plan_groups.iter().any(|group| group == step) {
             true => self.approved_groups.iter().any(|group| group == step),
             false => !self.approved_groups.is_empty(),
@@ -65,7 +65,7 @@ impl RailReads {
 /// Read what the rail needs beyond the record. **The commit, the Check run, the thread and the plan's
 /// walk are looked for only where the Session follows a workflow**, since nothing else reads them. `steps` are the
 /// ones the Job's workflow has now (empty where it follows none), since the rail is kept by step id.
-pub(crate) fn rail_read(store: &Store, session: &KeptSession, follows: bool, steps: Vec<RailStep>) -> Result<RailReads, WriteError> {
+pub fn rail_read(store: &Store, session: &KeptSession, follows: bool, steps: Vec<RailStep>) -> Result<RailReads, WriteError> {
     let rail = store.session_rail(&session.id, &rail::step_ids(&steps))?;
     let mut held = Held::default();
     let mut lifecycles = None;
@@ -140,7 +140,7 @@ pub(crate) fn rail_read(store: &Store, session: &KeptSession, follows: bool, ste
 
 /// The steps he wrote on after they began, by the latest visit to each. **Only `You`**: Fleet's own
 /// notices and other Jobs' words are not his.
-pub(crate) fn messaged_on(rows: &[SessionRow], visits: &[(u32, String)]) -> StepBits {
+pub fn messaged_on(rows: &[SessionRow], visits: &[(u32, String)]) -> StepBits {
     let wrote = |since: &str| {
         rows.iter().any(|row| matches!(row, SessionRow::Message { from: SessionVoice::You, at, .. } if at.as_str() >= since))
     };
@@ -154,7 +154,7 @@ pub(crate) fn messaged_on(rows: &[SessionRow], visits: &[(u32, String)]) -> Step
 /// the Job showed a window and he approved one (since the plan's approval, at `plan_approved_at`, and
 /// at all), he approved a sketch or a draft, and he picked an idea. **Only `You` is the person**: Fleet's own
 /// notices and other Sessions' words are not a reply.
-pub(crate) fn thread_facts(rows: &[SessionRow], plan_approved_at: Option<&Instant>) -> Extra {
+pub fn thread_facts(rows: &[SessionRow], plan_approved_at: Option<&Instant>) -> Extra {
     let spoke = rows.iter().position(|row| match row {
         SessionRow::Message { from, .. } => *from == SessionVoice::Agent,
         SessionRow::Tool { .. } => true,
@@ -247,7 +247,7 @@ fn idea_picked(rows: &[SessionRow]) -> bool {
 impl Fleet {
     /// The steps of the workflow `workflow` names in the repository `manifest`, as the rail reads them.
     /// Absent where the repository is not served or no longer holds it.
-    pub(crate) fn rail_steps(&self, manifest: &str, workflow: &str) -> Option<Vec<RailStep>> {
+    pub fn rail_steps(&self, manifest: &str, workflow: &str) -> Option<Vec<RailStep>> {
         let served = self.repositories().serving(manifest)?;
         let held = served.workflows();
         let found = held.get(&WorkflowId::carried(Ulid::carried(workflow)))?;
@@ -256,7 +256,7 @@ impl Fleet {
 
     /// **Keep by id every rail still kept by index**, for each Job whose workflow resolves now, so a workflow saved
     /// afterwards does not move it. A rail whose workflow does not resolve stays as it is and still reads as indexes.
-    pub(crate) async fn rails_kept_by_id(&self) {
+    pub async fn rails_kept_by_id(&self) {
         let Ok(sessions) = self.store().lock().await.rails_kept_by_index() else { return };
         for id in sessions {
             let hosting = self.store().lock().await.hosting(&id).ok().flatten();
@@ -275,7 +275,7 @@ impl Fleet {
 
     /// Draw what the rail adds to a hosted Session's row: the step it is on. **A Session that ended has no step.** A step that ends
     /// on his reply waits on him from `reply_owed_since`, the turn's end, where nothing else does.
-    pub(crate) fn rail_drawn(
+    pub fn rail_drawn(
         &self,
         session: &KeptSession,
         reads: &RailReads,
@@ -341,7 +341,7 @@ impl Fleet {
 
 impl Fleet {
     /// How long a step stays plain after the person last wrote on it: `timeouts.stepQuietMinutes`, in seconds.
-    pub(crate) fn step_quiet_secs(&self) -> i64 {
+    pub fn step_quiet_secs(&self) -> i64 {
         60 * self.machine_settings().now().get(config::settings::STEP_QUIET_MINUTES)
     }
 

@@ -37,8 +37,10 @@ use crate::daemon::Fleet;
 use crate::judging::watched;
 use crate::session_proposer::{unread_wait, PlanPart, WaitBrief};
 
+internal! {
 mod dropping;
 mod replacing_waits;
+}
 
 const WAIT_UNKNOWN: &str = "fleet.wait_session_unknown";
 const WAIT_ON_ITSELF: &str = "fleet.wait_on_itself";
@@ -47,12 +49,12 @@ const WAIT_OVER: &str = "fleet.wait_over";
 const WAIT_NOT_YOURS: &str = "fleet.wait_not_yours";
 const WAIT_UNPLACED: &str = "fleet.wait_unplaced";
 const WAIT_TWICE: &str = "fleet.wait_twice";
-pub(crate) const WAIT_WHICH: &str = "fleet.wait_which";
+pub const WAIT_WHICH: &str = "fleet.wait_which";
 
 // ---- The wire and the store, each in its own spelling ----------------------------------------------------
 
 /// The condition as the store keeps it: its kind and the plan part it names.
-pub(crate) fn condition_kept(condition: &StartCondition) -> (&'static str, String) {
+pub fn condition_kept(condition: &StartCondition) -> (&'static str, String) {
     match condition {
         StartCondition::Ends => ("ends", String::new()),
         StartCondition::GroupDone { group } => ("group_done", group.clone()),
@@ -62,7 +64,7 @@ pub(crate) fn condition_kept(condition: &StartCondition) -> (&'static str, Strin
     }
 }
 
-pub(crate) fn condition_of(wait: &KeptWait) -> StartCondition {
+pub fn condition_of(wait: &KeptWait) -> StartCondition {
     match wait.condition.as_str() {
         "group_done" => StartCondition::GroupDone { group: wait.part.clone() },
         "task_done" => StartCondition::TaskDone { task: wait.part.clone() },
@@ -72,14 +74,14 @@ pub(crate) fn condition_of(wait: &KeptWait) -> StartCondition {
     }
 }
 
-pub(crate) fn base_kept(base: StartBase) -> &'static str {
+pub fn base_kept(base: StartBase) -> &'static str {
     match base {
         StartBase::Main => "main",
         StartBase::Branch => "branch",
     }
 }
 
-pub(crate) fn base_of(wait: &KeptWait) -> StartBase {
+pub fn base_of(wait: &KeptWait) -> StartBase {
     if wait.base == "branch" {
         StartBase::Branch
     } else {
@@ -89,7 +91,7 @@ pub(crate) fn base_of(wait: &KeptWait) -> StartBase {
 
 /// The store's word for a wait the Operator once set: a hold until another Job pushes. On the wire it
 /// is not the person's, so it reads as the agent's.
-pub(crate) const BY_OPERATOR: &str = "operator";
+pub const BY_OPERATOR: &str = "operator";
 
 fn by_kept(by: WaitBy) -> &'static str {
     match by {
@@ -106,13 +108,13 @@ fn by_of(wait: &KeptWait) -> WaitBy {
     }
 }
 
-pub(crate) fn pull_of(wait: &KeptWait) -> Option<WaitPull> {
+pub fn pull_of(wait: &KeptWait) -> Option<WaitPull> {
     let number = wait.pull_number.as_deref()?.parse().ok()?;
     Some(WaitPull { number, branch: wait.pull_branch.clone().unwrap_or_default() })
 }
 
 /// The wait as the record carries it.
-pub(crate) fn wait_wire(wait: &KeptWait, on_title: Option<String>, part_title: Option<String>) -> SessionWait {
+pub fn wait_wire(wait: &KeptWait, on_title: Option<String>, part_title: Option<String>) -> SessionWait {
     SessionWait {
         on: SessionLink { id: ipc::SessionId::carried(&wait.on_session), title: on_title.unwrap_or_else(|| wait.on_session.clone()) },
         condition: condition_of(wait),
@@ -130,7 +132,7 @@ pub(crate) fn wait_wire(wait: &KeptWait, on_title: Option<String>, part_title: O
 }
 
 /// The title of a group or task of a plan.
-pub(crate) fn plan_part_title(plan: &ipc::SessionPlan, id: &str) -> Option<String> {
+pub fn plan_part_title(plan: &ipc::SessionPlan, id: &str) -> Option<String> {
     plan.groups.iter().find_map(|group| {
         if group.id == id {
             return Some(group.title.clone());
@@ -193,7 +195,7 @@ fn change_said(was: &KeptWait, now: &KeptWait, parts: &[PlanPart]) -> (String, S
 }
 
 /// A group is done when it holds tasks and every one is; a task when it is. A task handed in without an edit reads done.
-pub(crate) fn plan_part_done(plan: &ipc::SessionPlan, wait: &KeptWait) -> bool {
+pub fn plan_part_done(plan: &ipc::SessionPlan, wait: &KeptWait) -> bool {
     let done = |task: &ipc::SessionPlanTask| matches!(task.state, ipc::PlanTaskState::Done | ipc::PlanTaskState::HandedIn);
     match wait.condition.as_str() {
         "group_done" => plan
@@ -270,7 +272,7 @@ impl Fleet {
 
     /// Keep the wait of a Session just made, tell the Session it waits on, and publish both.
     /// **The waiting Session's record carries the wait from here on**, which is what [`crate::after_following`] reads.
-    pub(crate) async fn wait_begun(
+    pub async fn wait_begun(
         &self,
         waiting: &str,
         after: StartAfter,
@@ -285,7 +287,7 @@ impl Fleet {
 
     /// Every wait of a Job checked, before anything is made: each is one `after_checked` passes, and no Job is named
     /// twice, since one Job waited on is one condition. Gives the Jobs waited on, as they are now.
-    pub(crate) async fn waits_checked(&self, waiting: &str, afters: &[StartAfter]) -> Result<Vec<String>, Refusal> {
+    pub async fn waits_checked(&self, waiting: &str, afters: &[StartAfter]) -> Result<Vec<String>, Refusal> {
         let mut on: Vec<String> = Vec::new();
         for after in afters {
             self.after_checked(waiting, after).await?;
@@ -301,7 +303,7 @@ impl Fleet {
     /// [`Self::wait_begun`] for a Session that waits on several: **every wait is checked before any is kept**,
     /// so a refused one leaves none, and one Job is waited on once. The first is the Session's first wait.
     /// Each Job waited on is told, except `silent_for`: the Job that asked for the wait.
-    pub(crate) async fn waits_begun(
+    pub async fn waits_begun(
         &self,
         waiting: &str,
         afters: Vec<StartAfter>,
@@ -345,7 +347,7 @@ impl Fleet {
 
     /// A hand on: every open wait on `old` now waits on `new`, which is told of each. Linked once `old`
     /// has ended, as its parent's link is: a hand undone before then closes `new`.
-    pub(crate) async fn waits_followed(self: &Arc<Self>, old: &str, new: &str) {
+    pub async fn waits_followed(self: &Arc<Self>, old: &str, new: &str) {
         let parts = self.plan_parts(old).await;
         let mut followed: Vec<(KeptWait, KeptWait)> = Vec::new();
         {
@@ -385,7 +387,7 @@ impl Fleet {
 
     /// At Fleet's start: a wait still on a Session that was handed on follows to the last of the chain.
     /// A Fleet that stopped partway through a hand left it there, as did one from before waits followed.
-    pub(crate) async fn waits_left_followed(self: &Arc<Self>) {
+    pub async fn waits_left_followed(self: &Arc<Self>) {
         let moves: Vec<(String, String)> = {
             let store = self.store().lock().await;
             let open = store.open_waits().unwrap_or_default();
@@ -414,7 +416,7 @@ impl Fleet {
 
     /// The Session waited on is told what the new one needs, in its thread and as a message. **Once**: the
     /// first call to claim it tells, and a Fleet that restarts finds it told.
-    pub(crate) async fn waiter_told_of_wait(self: &Arc<Self>, waiting: &str) {
+    pub async fn waiter_told_of_wait(self: &Arc<Self>, waiting: &str) {
         self.waiter_told(waiting, "").await;
     }
 
@@ -530,7 +532,7 @@ impl Fleet {
 
     /// Every wait of a Session holds, each with the line that says so: the Session starts on the handoff of
     /// each Job it waited on, in the order of its waits, followed by its brief. **Once**: the first call to claim the start starts it, and any other finds it started.
-    pub(crate) async fn waits_met(self: &Arc<Self>, waits: Vec<(KeptWait, String)>) {
+    pub async fn waits_met(self: &Arc<Self>, waits: Vec<(KeptWait, String)>) {
         let Some((first, _)) = waits.first().cloned() else { return };
         let at = self.now().as_str().to_string();
         let claimed = self.store().lock().await.claim_wait_start(&first.session_id, &at);
@@ -617,7 +619,7 @@ impl Fleet {
     /// `read_session_wait`: what the proposer reads of a brief that tags a Session. **Never refused for
     /// what it could not read**: a call that fails or answers badly is the defaults, as the Session
     /// proposer's is, and says why on Fleet's standard error.
-    pub(crate) async fn wait_read(self: &Arc<Self>, read: ReadSessionWait) -> Result<WaitReading, Refusal> {
+    pub async fn wait_read(self: &Arc<Self>, read: ReadSessionWait) -> Result<WaitReading, Refusal> {
         let on = read.session_id.as_str().to_string();
         let request = read.request.trim().to_string();
         if request.is_empty() {
@@ -652,7 +654,7 @@ impl Fleet {
     /// `change_waiting`. **The agent of the Session waited on may change a Session that waits on it and
     /// no other; the person may change any.** Both threads get a row, and the Session waited on is
     /// told in words when the person changed it.
-    pub(crate) async fn waiting_changed(
+    pub async fn waiting_changed(
         self: &Arc<Self>,
         caller: Option<Caller>,
         change: ChangeWaiting,
@@ -683,7 +685,7 @@ impl Fleet {
     }
 
     /// Every wait of a Job that has not started, or the refusal that it does not wait.
-    pub(crate) async fn open_waits_of(&self, waiting: &str) -> Result<Vec<KeptWait>, Refusal> {
+    pub async fn open_waits_of(&self, waiting: &str) -> Result<Vec<KeptWait>, Refusal> {
         let kept = self.store().lock().await.waits_of(waiting).map_err(|why| self.ledger_fault(why))?;
         let open: Vec<KeptWait> = kept.into_iter().filter(|one| one.started_at.is_none()).collect();
         if open.is_empty() {
@@ -693,7 +695,7 @@ impl Fleet {
     }
 
     /// The one wait of a Job, or the refusal that it waits on several and a single condition or base cannot say which.
-    pub(crate) fn one_wait_of(&self, waiting: &str, mut waits: Vec<KeptWait>) -> Result<KeptWait, Refusal> {
+    pub fn one_wait_of(&self, waiting: &str, mut waits: Vec<KeptWait>) -> Result<KeptWait, Refusal> {
         if waits.len() > 1 {
             return Err(self.hosted_refusal(
                 WAIT_WHICH,
@@ -713,7 +715,7 @@ impl Fleet {
 
     /// `change` made to the wait `was` of `waiting` by `by`. **`starter` is the Job that started `waiting`
     /// where it is the one changing it**, which is told to the Job waited on in words, as the person's is.
-    pub(crate) async fn wait_changed_by(
+    pub async fn wait_changed_by(
         self: &Arc<Self>,
         waiting: String,
         was: KeptWait,
@@ -782,7 +784,7 @@ impl Fleet {
     }
 
     /// `start_waiting_now`: the person starts a waiting Session at once, whatever its condition.
-    pub(crate) async fn waiting_started_now(self: &Arc<Self>, session: &str) -> Result<SessionRecord, Refusal> {
+    pub async fn waiting_started_now(self: &Arc<Self>, session: &str) -> Result<SessionRecord, Refusal> {
         let waits = self.open_waits_of(session).await?;
         self.waits_met(waits.into_iter().map(|wait| (wait, String::from("You started it"))).collect()).await;
         self.published_hosted(session).await
@@ -790,6 +792,6 @@ impl Fleet {
 }
 
 /// The first non-blank line of some words, cut to a title's length.
-pub(crate) fn first_line(words: &str) -> String {
+pub fn first_line(words: &str) -> String {
     super::serving::title_of(words).unwrap_or_default()
 }

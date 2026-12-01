@@ -1,0 +1,33 @@
+[package]
+name = "fleet-support"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The fixtures `fleet`'s test programs share: a Fleet over fakes, and the helpers more than one of
+# them calls. Built once, beside the library, rather than once in each program. Never ships.
+
+[lib]
+doctest = false
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fleet = { path = "..", features = ["test-support"] }
+adapter-traits = { path = "../../adapter-traits" }
+adapters = { path = "../../adapters" }
+api = { path = "../../api" }
+axum = "0.7"
+checks-runner = { path = "../../checks-runner" }
+config = { path = "../../config" }
+core-model = { path = "../../core-model" }
+http-body-util = "0.1"
+ipc = { path = "../../ipc" }
+serde = { version = "1", features = ["derive"] }
+store = { path = "../../store" }
+testkit = { path = "../../testkit" }
+tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }
+tower = { version = "0.5", features = ["util"] }

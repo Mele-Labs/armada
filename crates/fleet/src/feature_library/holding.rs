@@ -11,7 +11,7 @@ use store::{feature_gist_by, feature_link_kind, Holder, SessionState, Store, Wri
 use super::consulting::READ;
 
 /// The code of the refusal.
-pub(crate) const OWED: &str = "fleet.feature_sections_owed";
+pub const OWED: &str = "fleet.feature_sections_owed";
 
 /// For each feature the Job's commits named, the sections it has not written since it started, in a page's order.
 /// A feature the Job wrote every section of is not listed.
@@ -72,7 +72,7 @@ pub(super) fn gists_welcome(store: &Store, job: &str, owed: &[(String, Vec<Featu
 
 /// What `all_done` is told while the Job owes sections, naming each feature and its sections. `None` where nothing is
 /// owed, the Job pushed nothing, or it has ended: the person's End job never asks.
-pub(crate) fn sections_owed_text(store: &Store, job: &str) -> Result<Option<String>, WriteError> {
+pub fn sections_owed_text(store: &Store, job: &str) -> Result<Option<String>, WriteError> {
     let Some(session) = store.session(job)? else {
         return Ok(None);
     };

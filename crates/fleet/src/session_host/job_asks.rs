@@ -22,21 +22,21 @@ const CONFLICT_REFUSED: &str = "fleet.conflict_refused";
 const HELD_REFUSED: &str = "fleet.held_refused";
 
 /// What a conflict's item id begins with, then the two addresses sorted.
-pub(crate) const CONFLICT: &str = "conflict:";
+pub const CONFLICT: &str = "conflict:";
 /// What a landing question's item id begins with, then the repository and the pull request or branch.
-pub(crate) const HELD: &str = "held:";
+pub const HELD: &str = "held:";
 
 /// The choices of a `job_conflict` item, in the order they are drawn.
-pub(crate) const TELL_SENDER: u32 = 0;
-pub(crate) const TELL_OTHER: u32 = 1;
-pub(crate) const HOLD_BOTH: u32 = 2;
+pub const TELL_SENDER: u32 = 0;
+pub const TELL_OTHER: u32 = 1;
+pub const HOLD_BOTH: u32 = 2;
 /// The choices of a `job_held` item.
-pub(crate) const LAND: u32 = 0;
-pub(crate) const HOLD: u32 = 1;
+pub const LAND: u32 = 0;
+pub const HOLD: u32 = 1;
 
 /// What is told the Jobs of an ask.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Said {
+pub enum Said {
     /// The Job that raised the conflict changes its side.
     ChangeSender,
     /// The other Job changes its side.
@@ -71,7 +71,7 @@ fn option(label: String) -> WaitingOption {
 }
 
 /// The items for the asks standing on a Job: the conflicts it raised and the landings it asked about.
-pub(crate) fn job_ask_items(asks: &[KeptJobAsk]) -> Vec<WaitingItem> {
+pub fn job_ask_items(asks: &[KeptJobAsk]) -> Vec<WaitingItem> {
     asks.iter().filter_map(job_ask_item).collect()
 }
 
@@ -123,7 +123,7 @@ fn card_job(session: &str, title: &str) -> ipc::OperatorAskJob {
 }
 
 /// The conflict as Your turn's card draws it. Absent for any other ask.
-pub(crate) fn card_conflict(ask: &KeptJobAsk) -> Option<ipc::OperatorConflict> {
+pub fn card_conflict(ask: &KeptJobAsk) -> Option<ipc::OperatorConflict> {
     let other = ask.other_session_id.as_deref().filter(|_| ask.kind == kind::CONFLICT)?;
     Some(ipc::OperatorConflict {
         raised_by: card_job(&ask.session_id, &ask.job_title),
@@ -137,7 +137,7 @@ pub(crate) fn card_conflict(ask: &KeptJobAsk) -> Option<ipc::OperatorConflict> {
 }
 
 /// The landing question as Your turn's card draws it. Absent for any other ask.
-pub(crate) fn card_held(ask: &KeptJobAsk) -> Option<ipc::OperatorHeld> {
+pub fn card_held(ask: &KeptJobAsk) -> Option<ipc::OperatorHeld> {
     (ask.kind == kind::HELD).then(|| ipc::OperatorHeld {
         pull: ask.pull,
         branch: ask.branch.clone(),
@@ -262,7 +262,7 @@ impl Fleet {
         Ok((live.id, live.title.unwrap_or_default()))
     }
 
-    pub(crate) async fn conflict_raised(self: &Arc<Self>, caller: Option<api::Caller>, conflict: RaiseConflict) -> Result<ConflictRaised, Refusal> {
+    pub async fn conflict_raised(self: &Arc<Self>, caller: Option<api::Caller>, conflict: RaiseConflict) -> Result<ConflictRaised, Refusal> {
         let (session, title, manifest) = self.asking_job(caller, conflict.session_id.as_ref(), CONFLICT_REFUSED).await?;
         let refuse = |why: &str| self.hosted_refusal(CONFLICT_REFUSED, why);
         let with = conflict.with.trim().to_string();
@@ -335,7 +335,7 @@ impl Fleet {
     }
 
     /// `ask_held`. Answered by Fleet, with no call, where the pull request merged or closed.
-    pub(crate) async fn held_asked(self: &Arc<Self>, caller: Option<api::Caller>, asked: AskHeld) -> Result<HeldAsked, Refusal> {
+    pub async fn held_asked(self: &Arc<Self>, caller: Option<api::Caller>, asked: AskHeld) -> Result<HeldAsked, Refusal> {
         let (session, title, manifest) = self.asking_job(caller, asked.session_id.as_ref(), HELD_REFUSED).await?;
         let refuse = |why: &str| self.hosted_refusal(HELD_REFUSED, why);
         let (pull, branch) = held_named(asked.pull, asked.branch.as_deref()).map_err(refuse)?;
@@ -409,7 +409,7 @@ impl Fleet {
 
     /// `withdraw_held`: the Job takes back its own open landing question, and the row goes. **Nothing is sent to the
     /// Job**, it did this. Refused where it holds no open question about that pull request or branch.
-    pub(crate) async fn held_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdrawn: WithdrawHeld) -> Result<HeldWithdrawn, Refusal> {
+    pub async fn held_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdrawn: WithdrawHeld) -> Result<HeldWithdrawn, Refusal> {
         let (session, _, manifest) = self.asking_job(caller, withdrawn.session_id.as_ref(), HELD_REFUSED).await?;
         let refuse = |why: &str| self.hosted_refusal(HELD_REFUSED, why);
         let (pull, branch) = held_named(withdrawn.pull, withdrawn.branch.as_deref()).map_err(refuse)?;
@@ -423,7 +423,7 @@ impl Fleet {
     }
 
     /// His Dismiss on a `job_held` item: the ask is settled with no answer, and the Job that asked is told so.
-    pub(crate) async fn job_held_dismissed(self: &Arc<Self>, session: &str, item: &str) -> Result<ipc::SessionRecord, Refusal> {
+    pub async fn job_held_dismissed(self: &Arc<Self>, session: &str, item: &str) -> Result<ipc::SessionRecord, Refusal> {
         let ask = self.store().lock().await.open_job_ask(item).map_err(|why| self.ledger_fault(why))?;
         // The item must be this Job's: an id from another Job's list settles nothing here.
         let ask = ask.filter(|ask| ask.session_id == session && ask.kind == kind::HELD).ok_or_else(|| self.settled_already())?;
@@ -461,7 +461,7 @@ impl Fleet {
 
     /// Put the open ask `id` on its sender's Needs you, where it was not: the Operator raised it, or it ruled nothing.
     /// Whether it moved.
-    pub(crate) async fn job_ask_raised(&self, id: &str) -> bool {
+    pub async fn job_ask_raised(&self, id: &str) -> bool {
         let moved = {
             let mut store = self.store().lock().await;
             let moved = store.raise_job_ask(id).unwrap_or(false);
@@ -473,7 +473,7 @@ impl Fleet {
     }
 
     /// `answer_waiting` on a `job_conflict` or `job_held` item: his press tells the Jobs it names, and the item goes.
-    pub(crate) async fn job_ask_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
+    pub async fn job_ask_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
         let ask = self.store().lock().await.open_job_ask(item).map_err(|why| self.ledger_fault(why))?;
         // The item must be this Job's: an id from another Job's list settles nothing here.
         let ask = ask.filter(|ask| ask.session_id == session).ok_or_else(|| self.settled_already())?;
@@ -491,7 +491,7 @@ impl Fleet {
 
     /// The open ask answered with `said`, and the Jobs it names told. **The first answer wins**: `Err` where it was
     /// answered already, or `said` does not fit what was asked.
-    pub(crate) async fn job_ask_settled(self: &Arc<Self>, ask: &KeptJobAsk, said: Said) -> Result<(), String> {
+    pub async fn job_ask_settled(self: &Arc<Self>, ask: &KeptJobAsk, said: Said) -> Result<(), String> {
         let fits = match said {
             Said::Land | Said::Hold => ask.kind == kind::HELD,
             _ => ask.kind == kind::CONFLICT,

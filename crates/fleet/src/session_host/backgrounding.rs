@@ -31,7 +31,7 @@ const REMEMBERED: usize = 64;
 
 /// What a shell or watch call asked, by the id of the call. In memory.
 #[derive(Default)]
-pub(crate) struct Calls(VecDeque<(String, &'static str, String)>);
+pub struct Calls(VecDeque<(String, &'static str, String)>);
 
 impl Calls {
     fn told(&mut self, call: &str, form: &'static str, command: &str) {
@@ -145,7 +145,7 @@ impl Fleet {
     /// The background tasks a replaced process had not finished, one line each. **Called where a new
     /// process starts for a session that has run**: they ran in the process that is gone, so none of
     /// them can still be running. Their rows are given back.
-    pub(crate) async fn cut_off_background(&self, id: &str) -> Vec<String> {
+    pub async fn cut_off_background(&self, id: &str) -> Vec<String> {
         self.hosts().of(id).state().check_calls.ended_all();
         self.hosts().of(id).state().tailing = Default::default();
         self.hosts().of(id).state().activity.tails_all_gone();

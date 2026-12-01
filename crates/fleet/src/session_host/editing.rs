@@ -36,7 +36,7 @@ fn quoted(words: &str) -> String {
 impl Fleet {
     /// `edit_session_message`. **Refused with nothing changed**, and a no-op that succeeds where the
     /// words are the row's own.
-    pub(crate) async fn session_message_edited(
+    pub async fn session_message_edited(
         self: &Arc<Self>,
         edit: EditSessionMessage,
     ) -> Result<SessionRecord, Refusal> {

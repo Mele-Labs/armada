@@ -34,7 +34,7 @@ pub struct ForgeListing(tokio::sync::Mutex<Option<(Instant, Arc<AccountRepositor
 
 impl Fleet {
     /// `q` narrows by words, each a case-blind substring of `owner/name`.
-    pub(crate) async fn forge_repositories(&self, q: Option<String>) -> Result<ForgeRepositories, Refusal> {
+    pub async fn forge_repositories(&self, q: Option<String>) -> Result<ForgeRepositories, Refusal> {
         let listed = self.account_listing().await?;
         let words: Vec<String> = q.unwrap_or_default().split_whitespace().map(str::to_lowercase).collect();
         let roots: Vec<String> = self.repositories().served().iter().map(|one| one.root().to_string()).collect();

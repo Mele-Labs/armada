@@ -32,7 +32,7 @@ const BASE_OF_NEEDED: &str = "fleet.workflow_base_of_needed";
 const BASE_FILE: &str = "[the base of this copy]";
 
 /// The sha256 of a text, in hex.
-pub(crate) fn text_hash(text: &str) -> String {
+pub fn text_hash(text: &str) -> String {
     Sha256::digest(text.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -44,12 +44,12 @@ fn carried_of(served: &Served, id: &str) -> Option<(u32, String)> {
 }
 
 /// Armada's carried text of `id` as a base: read before an act that re-reads the folders, so what a copy began from is what was carried when it was made.
-pub(crate) fn carried_base(served: &Served, id: &str) -> Option<KeptBase> {
+pub fn carried_base(served: &Served, id: &str) -> Option<KeptBase> {
     carried_of(served, id).map(|(version, text)| KeptBase { version, hash: text_hash(&text), text })
 }
 
 /// The id and base of the carried definition whose text is `definition` byte for byte, where there is one.
-pub(crate) fn carried_equal_to(served: &Served, definition: &str) -> Option<(String, KeptBase)> {
+pub fn carried_equal_to(served: &Served, definition: &str) -> Option<(String, KeptBase)> {
     let files = served.files();
     let carried = files.iter().find(|file| file.source().as_wire() == "armada" && file.text() == definition)?;
     Some((carried.id().as_str().to_string(), KeptBase { version: carried.def().version(), hash: text_hash(definition), text: definition.to_string() }))
@@ -78,7 +78,7 @@ impl Fleet {
     }
 
     /// The versions of `workflow` in a place, newest first.
-    pub(crate) async fn workflow_versions_read(
+    pub async fn workflow_versions_read(
         &self,
         workflow: &WorkflowId,
         source: &str,
@@ -101,7 +101,7 @@ impl Fleet {
     }
 
     /// Put a version's text in the draft by the path a put takes, so it begins the draft where there is none. Nothing is published.
-    pub(crate) async fn workflow_reverted(&self, revert: RevertWorkflow, served: &Served) -> Result<WorkflowDraft, Refusal> {
+    pub async fn workflow_reverted(&self, revert: RevertWorkflow, served: &Served) -> Result<WorkflowDraft, Refusal> {
         let (id, project) = (revert.workflow_id.as_str(), revert.project.as_deref());
         let place = WorkflowPlace::from(&self.workflow_draft_key(served, id, &revert.source, project)?);
         let kept = self.store().lock().await.workflow_version(&place, revert.version).map_err(|why| self.draft_not_kept(why))?;
@@ -122,7 +122,7 @@ impl Fleet {
 
     /// Keep a publish into `place`: `found`, the text that was there, where it is not the latest version kept; `text` as the next;
     /// and `base`, where the draft was of Armada's. The number `text` took.
-    pub(crate) async fn workflow_publish_kept(
+    pub async fn workflow_publish_kept(
         &self,
         place: &WorkflowPlace,
         found: Option<&str>,
@@ -140,13 +140,13 @@ impl Fleet {
     }
 
     /// The place a publish writes to: a draft's own, or the scope an Armada draft picked.
-    pub(crate) fn publish_place(&self, served: &Served, id: &str, source: &str, project: Option<&str>, scope: &WorkflowScope) -> WorkflowPlace {
+    pub fn publish_place(&self, served: &Served, id: &str, source: &str, project: Option<&str>, scope: &WorkflowScope) -> WorkflowPlace {
         if source == "armada" { scope_place(served, id, scope) } else { place_of(served, id, source, project) }
     }
 
     /// `save_workflow` wrote a copy in `scope`: where `carried` says the text is Armada's of that id byte for byte, which is how a
     /// copy is made, and the place has no base, keep it as the base. Any other save records none.
-    pub(crate) async fn workflow_save_based(&self, served: &Served, scope: &WorkflowScope, carried: Option<(String, KeptBase)>) -> Result<(), Refusal> {
+    pub async fn workflow_save_based(&self, served: &Served, scope: &WorkflowScope, carried: Option<(String, KeptBase)>) -> Result<(), Refusal> {
         let Some((id, base)) = carried else { return Ok(()) };
         let place = scope_place(served, &id, scope);
         let mut store = self.store().lock().await;
@@ -158,7 +158,7 @@ impl Fleet {
 
     /// A copy was deleted, or reset to Armada's text: its versions and base are dropped, and a reset keeps `base`, the carried text it
     /// wrote, as the new one.
-    pub(crate) async fn workflow_copy_dropped(&self, served: &Served, id: &str, source: &str, project: Option<&str>, base: Option<KeptBase>) -> Result<(), Refusal> {
+    pub async fn workflow_copy_dropped(&self, served: &Served, id: &str, source: &str, project: Option<&str>, base: Option<KeptBase>) -> Result<(), Refusal> {
         self.store()
             .lock()
             .await
@@ -167,13 +167,13 @@ impl Fleet {
     }
 
     /// What the copy at `place` began from, as the wire carries it.
-    pub(crate) async fn workflow_based_on(&self, served: &Served, id: &str, source: &str, project: Option<&str>) -> Option<BasedOn> {
+    pub async fn workflow_based_on(&self, served: &Served, id: &str, source: &str, project: Option<&str>) -> Option<BasedOn> {
         let base = self.store().lock().await.workflow_base(&place_of(served, id, source, project)).ok().flatten()?;
         Some(BasedOn { version: base.version, hash: base.hash })
     }
 
     /// The text a copy began from, in the shape of a definition with `source: "base"`.
-    pub(crate) async fn workflow_base_read(&self, served: &Served, workflow: &str, of: Option<&str>, project: Option<&str>) -> Result<WorkflowDefinition, Refusal> {
+    pub async fn workflow_base_read(&self, served: &Served, workflow: &str, of: Option<&str>, project: Option<&str>) -> Result<WorkflowDefinition, Refusal> {
         let Some(of) = of else {
             return Err(Refusal::Unacceptable(
                 WireError::raised(BASE_OF_NEEDED, format!("the base of `{workflow}` is one copy's; say which with `of`: kit, repository or project"), self.run_id())
@@ -200,7 +200,7 @@ impl Fleet {
     }
 
     /// Say on each of `summaries`, which are `served`'s, what its copy was based on and whether Armada's text of it has moved since.
-    pub(crate) fn workflow_bases_marked(
+    pub fn workflow_bases_marked(
         &self,
         summaries: &mut [WorkflowSummary],
         served: &Served,
@@ -215,7 +215,7 @@ impl Fleet {
     }
 
     /// Every base Fleet keeps, by place, for a list. **A store that will not answer marks nothing** rather than refusing the list.
-    pub(crate) async fn workflow_bases_held(&self) -> HashMap<WorkflowPlace, (u32, String)> {
+    pub async fn workflow_bases_held(&self) -> HashMap<WorkflowPlace, (u32, String)> {
         let heads = self.store().lock().await.workflow_base_heads().unwrap_or_default();
         heads.into_iter().map(|(place, version, hash)| (place, (version, hash))).collect()
     }

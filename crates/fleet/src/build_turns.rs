@@ -29,10 +29,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
 /// How long a Job's builds run before the next building Job's do, while none is prioritised.
-pub(crate) const TURN: Duration = Duration::from_secs(5 * 60);
+pub const TURN: Duration = Duration::from_secs(5 * 60);
 
 /// How often Fleet looks: a compiler a running build starts is held within this.
-pub(crate) const EVERY: Duration = Duration::from_secs(5);
+pub const EVERY: Duration = Duration::from_secs(5);
 
 /// The processes held: a build's compilers. A linker or build script they started finishes what it
 /// is doing and waits on its stopped parent, and the cargo that started them waits on them.
@@ -47,7 +47,7 @@ const DEEPEST: usize = 32;
 
 /// A Job whose builds may take a turn, in the order turns go round: oldest first.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Contender {
+pub struct Contender {
     pub job: String,
     /// The Job's agent, or the keeper that started it: what its builds descend from.
     pub roots: Vec<u32>,
@@ -56,7 +56,7 @@ pub(crate) struct Contender {
 
 /// What to send one process.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Signal {
+pub enum Signal {
     Stop(u32),
     Continue(u32),
 }
@@ -72,7 +72,7 @@ struct Row {
 }
 
 /// The command [`Turns::look`] reads.
-pub(crate) const LISTING: [&str; 2] = ["-axo", "pid=,ppid=,stat=,comm="];
+pub const LISTING: [&str; 2] = ["-axo", "pid=,ppid=,stat=,comm="];
 
 /// `comm` is the executable's path, which may hold a space, so it is the rest of the line.
 fn rows(listing: &str) -> Vec<Row> {
@@ -92,7 +92,7 @@ fn rows(listing: &str) -> Vec<Row> {
 
 /// Who holds the turn, and what this Fleet stopped.
 #[derive(Debug, Default)]
-pub(crate) struct Turns {
+pub struct Turns {
     leader: Option<(String, Instant)>,
     /// Each compiler this Fleet stopped, and the Job it is of.
     held: BTreeMap<u32, String>,
@@ -102,7 +102,7 @@ pub(crate) struct Turns {
 
 impl Turns {
     /// The Job whose builds run, while any are held.
-    pub(crate) fn leader(&self) -> Option<&str> {
+    pub fn leader(&self) -> Option<&str> {
         self.leader.as_ref().map(|(job, _)| job.as_str())
     }
 
@@ -111,7 +111,7 @@ impl Turns {
     /// pressure eases, and letting every build go at once then would only bring it back.
     /// Measured 20 Nov 2026: swap used stays near full long after the pressure has gone, and
     /// `memory_pressure` said 30% free while the Mac thrashed; the level read 2.
-    pub(crate) fn loaded(&mut self, short: Option<checks_runner::Short>, now: Instant) -> bool {
+    pub fn loaded(&mut self, short: Option<checks_runner::Short>, now: Instant) -> bool {
         if matches!(short, Some(checks_runner::Short::Memory { .. })) {
             self.pressed = Some(now);
         }
@@ -119,7 +119,7 @@ impl Turns {
     }
 
     /// The Jobs whose builds are held now: told when they join this, and again when they leave it.
-    pub(crate) fn jobs_held(&self) -> BTreeSet<String> {
+    pub fn jobs_held(&self) -> BTreeSet<String> {
         self.held.values().cloned().collect()
     }
 
@@ -129,7 +129,7 @@ impl Turns {
     /// whether a process outside every Job's tree carries that Job's id. **A stopped compiler of a
     /// Job that should run is continued even where this Fleet did not stop it**, so a Fleet that
     /// ended while holding builds lets them go at its next start.
-    pub(crate) fn look(
+    pub fn look(
         &mut self,
         loaded: bool,
         contenders: &[Contender],
@@ -186,7 +186,7 @@ impl Turns {
     }
 
     /// Every process this Fleet holds, given up: what a Fleet that stops sends `SIGCONT`.
-    pub(crate) fn released(&mut self) -> Vec<Signal> {
+    pub fn released(&mut self) -> Vec<Signal> {
         self.leader = None;
         std::mem::take(&mut self.held).into_keys().map(Signal::Continue).collect()
     }
@@ -236,7 +236,7 @@ fn by_descent<'a>(pid: u32, parents: &HashMap<u32, u32>, roots: &HashMap<u32, &'
 /// Send each signal. A process already gone is not an error: it ended between the listing and
 /// now, which is the ordinary case.
 #[allow(unsafe_code)]
-pub(crate) fn send(signals: &[Signal]) {
+pub fn send(signals: &[Signal]) {
     for signal in signals {
         let (pid, which) = match *signal {
             Signal::Stop(pid) => (pid, libc::SIGSTOP),
@@ -255,7 +255,7 @@ pub(crate) fn send(signals: &[Signal]) {
     }
 }
 
-#[cfg(test)]
-pub(crate) fn rows_for_test(listing: &str) -> Vec<(u32, u32, bool, bool)> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn rows_for_test(listing: &str) -> Vec<(u32, u32, bool, bool)> {
     rows(listing).into_iter().map(|row| (row.pid, row.ppid, row.stopped, row.compiler)).collect()
 }

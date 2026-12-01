@@ -98,7 +98,7 @@ pub(super) fn result_sketch(store: &store::Store, id: &str) -> Result<Option<Str
 
 impl Fleet {
     /// The picture the Job last showed. 404 `fleet.no_lead_picture` where it showed none, or withdrew them all.
-    pub(crate) async fn lead_picture(&self, id: &str) -> Result<LeadPicture, Refusal> {
+    pub async fn lead_picture(&self, id: &str) -> Result<LeadPicture, Refusal> {
         let (held, dismissed) = {
             let store = self.store().lock().await;
             store.session(id).map_err(|why| self.ledger_fault(why))?.ok_or_else(|| {

@@ -37,7 +37,7 @@ use crate::Detached;
 /// No served repository can be restarted from, or the running build came from a tree this does not offer. A 409.
 const NOT_OFFERED: &str = "fleet.build_not_offered";
 /// A restart is already under way. A 409.
-pub(crate) const RESTARTING: &str = "fleet.build_restarting";
+pub const RESTARTING: &str = "fleet.build_restarting";
 /// `scripts/restart-build` would not start. A 500.
 const NOT_STARTED: &str = "fleet.build_not_started";
 /// There is no kept build to revert onto, or Fleet does not run from the kept builds. A 409.
@@ -98,21 +98,21 @@ const PLUMBING: [&str; 3] = ["gh-readonly-queue/", "__dolt_remote_info__", "prev
 /// Whether the whole of origin waits for a quieter machine: **the gate's own load limit, in its window**, so a fetch
 /// and a Check never wait on different rules, and never where that limit is off. Memory pressure holds Checks and
 /// not a fetch, and a load that was not read holds nothing, as at the gate.
-pub(crate) fn origin_fetch_waits(gate: &checks_runner::GateLimits, reading: &checks_runner::Reading) -> bool {
+pub fn origin_fetch_waits(gate: &checks_runner::GateLimits, reading: &checks_runner::Reading) -> bool {
     let load_only = checks_runner::GateLimits { pressure_level: 0, ..*gate };
     load_only.short(reading).is_some()
 }
 
 /// Whether `branch` on origin is plumbing, which a snapshot is never offered.
-pub(crate) fn plumbing(branch: &str) -> bool {
+pub fn plumbing(branch: &str) -> bool {
     PLUMBING.iter().any(|prefix| branch.starts_with(prefix))
 }
 /// A `running` status older than this is a wrapper that died, not one working.
-pub(crate) const RUNNING_FOR_AT_MOST: Duration = Duration::from_secs(20 * 60);
+pub const RUNNING_FOR_AT_MOST: Duration = Duration::from_secs(20 * 60);
 
 /// Why a Fleet has no build to offer.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NotOffered {
+pub enum NotOffered {
     /// No served repository holds `scripts/restart-build`.
     NoWrapper,
     /// `restart-source` names a tree other than the preview.
@@ -121,7 +121,7 @@ pub(crate) enum NotOffered {
 
 /// Why a restart was not started.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NotChanged {
+pub enum NotChanged {
     NotOffered(NotOffered),
     /// One is under way.
     Restarting(BuildSource),
@@ -131,7 +131,7 @@ pub(crate) enum NotChanged {
 
 /// Why a revert was not started.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NotReverted {
+pub enum NotReverted {
     /// No previous build is kept, or launchd's Fleet is not on `builds/current`: the reason in a line.
     NotRevertible(String),
     /// A restart is under way.
@@ -144,7 +144,7 @@ pub(crate) enum NotReverted {
 
 /// Why a snapshot was not started.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NotSnapshotted {
+pub enum NotSnapshotted {
     NotOffered(NotOffered),
     /// A restart is under way.
     Restarting(BuildSource),
@@ -156,7 +156,7 @@ pub(crate) enum NotSnapshotted {
 
 /// Why a swap was not started.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum NotSwapped {
+pub enum NotSwapped {
     /// A restart is under way.
     Restarting(BuildSource),
     /// A revert is under way.
@@ -171,7 +171,7 @@ pub(crate) enum NotSwapped {
 
 /// What the status file says.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Status {
+pub enum Status {
     Running(BuildSource, Option<BuildStage>),
     /// Stopped, having failed with the build at `commit`.
     Failed { commit: String, message: String },
@@ -184,21 +184,21 @@ struct Fetched {
 
 /// What Fleet holds of its build: when it last fetched.
 #[derive(Clone, Default)]
-pub(crate) struct Building {
+pub struct Building {
     fetched: Arc<Mutex<Fetched>>,
     /// The Refresh of both Macs this Mac pressed, and the ones other Macs told it of: [`crate::refresh_claim`].
-    pub(crate) refresh: crate::refresh_claim::Claims,
+    pub refresh: crate::refresh_claim::Claims,
 }
 
 /// The first served root that holds the wrapper: the checkout a restart runs from.
-pub(crate) fn checkout_of<'a>(roots: impl IntoIterator<Item = &'a str>) -> Option<PathBuf> {
+pub fn checkout_of<'a>(roots: impl IntoIterator<Item = &'a str>) -> Option<PathBuf> {
     roots
         .into_iter()
         .map(PathBuf::from)
         .find(|root| root.join(WRAPPER).is_file())
 }
 
-pub(crate) fn source_in(support: &Path) -> Result<BuildSource, NotOffered> {
+pub fn source_in(support: &Path) -> Result<BuildSource, NotOffered> {
     let recorded = std::fs::read_to_string(support.join(SOURCE)).unwrap_or_default();
     let tree = recorded.trim();
     if tree.is_empty() {
@@ -211,7 +211,7 @@ pub(crate) fn source_in(support: &Path) -> Result<BuildSource, NotOffered> {
 }
 
 /// The recorded commit, if it is a full object name.
-pub(crate) fn commit_in(support: &Path) -> Option<String> {
+pub fn commit_in(support: &Path) -> Option<String> {
     let recorded = std::fs::read_to_string(support.join(COMMIT)).ok()?;
     let commit = recorded.trim();
     (commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit())).then(|| commit.to_string())
@@ -219,14 +219,14 @@ pub(crate) fn commit_in(support: &Path) -> Option<String> {
 
 /// A branch `scripts/preview` left out of the build: where its tip stood then, and why.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct LeftOut {
-    pub(crate) tip: String,
-    pub(crate) why: String,
+pub struct LeftOut {
+    pub tip: String,
+    pub why: String,
 }
 
 /// The branches `scripts/preview` left out of the build at `commit`: its first line, then
 /// `branch<TAB>tip<TAB>why` lines. **Empty** where the file is missing or was written for another build.
-pub(crate) fn left_out_in(support: &Path, commit: &str) -> BTreeMap<String, LeftOut> {
+pub fn left_out_in(support: &Path, commit: &str) -> BTreeMap<String, LeftOut> {
     let Ok(recorded) = std::fs::read_to_string(support.join(LEFT_OUT)) else {
         return BTreeMap::new();
     };
@@ -246,17 +246,17 @@ pub(crate) fn left_out_in(support: &Path, commit: &str) -> BTreeMap<String, Left
 
 /// One preview round that did not build: the commit, the compiler's first error, and the branches it names.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Broke {
-    pub(crate) commit: String,
-    pub(crate) error: String,
+pub struct Broke {
+    pub commit: String,
+    pub error: String,
     /// Each branch, where its tip stood, and what `scripts/preview` found of it.
-    pub(crate) branches: Vec<(String, String, String)>,
+    pub branches: Vec<(String, String, String)>,
 }
 
 /// The rounds `scripts/preview` recorded as not building: blocks split by a blank line, each the failed
 /// commit, the first error, then `branch<TAB>tip<TAB>what` lines. A line that does not parse is skipped, and
 /// so is a block that names no commit or error. **Empty** where the file is missing.
-pub(crate) fn broke_in(support: &Path) -> Vec<Broke> {
+pub fn broke_in(support: &Path) -> Vec<Broke> {
     let Ok(recorded) = std::fs::read_to_string(support.join(BROKE)) else {
         return Vec::new();
     };
@@ -289,16 +289,16 @@ pub(crate) fn broke_in(support: &Path) -> Vec<Broke> {
 
 /// What a preview holds: the main commit under it and the branches merged into it.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Held {
-    pub(crate) main_commit: String,
-    pub(crate) branches: Vec<String>,
+pub struct Held {
+    pub main_commit: String,
+    pub branches: Vec<String>,
     /// Where each branch stood when it was merged.
-    pub(crate) tips: BTreeMap<String, String>,
+    pub tips: BTreeMap<String, String>,
 }
 
 /// What `scripts/preview` recorded the build at `commit` holds: its first line, then the main commit,
 /// then `branch<TAB>tip` lines. **`None`** where the file is missing or was written for another build.
-pub(crate) fn held_in(support: &Path, commit: &str) -> Option<Held> {
+pub fn held_in(support: &Path, commit: &str) -> Option<Held> {
     let recorded = std::fs::read_to_string(support.join(HELD)).ok()?;
     let mut lines = recorded.lines();
     if lines.next().map(str::trim) != Some(commit) {
@@ -320,7 +320,7 @@ pub(crate) fn held_in(support: &Path, commit: &str) -> Option<Held> {
 /// What a preview holds, the commit's own merges first: the branches and tips `walk` found in it, and the
 /// main commit the file recorded for this build, else the one under the merges. **The file alone** where
 /// the walk found none.
-pub(crate) fn held_by_merges(file: Option<Held>, walk: Option<BuildMerges>) -> Option<Held> {
+pub fn held_by_merges(file: Option<Held>, walk: Option<BuildMerges>) -> Option<Held> {
     let Some(walk) = walk else {
         return file;
     };
@@ -337,7 +337,7 @@ pub(crate) fn held_by_merges(file: Option<Held>, walk: Option<BuildMerges>) -> O
 }
 
 /// When the restart wrote `restart-commit`, in milliseconds since the epoch: when the build began.
-pub(crate) fn commit_written_in(support: &Path) -> Option<i64> {
+pub fn commit_written_in(support: &Path) -> Option<i64> {
     let written = std::fs::metadata(support.join(COMMIT)).ok()?.modified().ok()?;
     i64::try_from(written.duration_since(SystemTime::UNIX_EPOCH).ok()?.as_millis()).ok()
 }
@@ -363,7 +363,7 @@ fn stage_named(word: &str) -> Option<BuildStage> {
     }
 }
 
-pub(crate) fn status_in(support: &Path, now: SystemTime) -> Option<Status> {
+pub fn status_in(support: &Path, now: SystemTime) -> Option<Status> {
     let path = support.join(STATUS);
     let text = std::fs::read_to_string(&path).ok()?;
     let mut lines = text.lines();
@@ -419,11 +419,11 @@ fn snapshot_status_in(support: &Path, now: SystemTime) -> Option<SnapshotStatus>
 }
 
 /// Whether `scripts/restart-build` is working now, so the commit on file is not yet the build.
-pub(crate) fn restarting_in(support: &Path, now: SystemTime) -> bool {
+pub fn restarting_in(support: &Path, now: SystemTime) -> bool {
     matches!(status_in(support, now), Some(Status::Running(..)))
 }
 
-pub(crate) fn build_word(build: BuildSource) -> &'static str {
+pub fn build_word(build: BuildSource) -> &'static str {
     match build {
         BuildSource::Main => "main",
         BuildSource::Preview => "preview",
@@ -434,7 +434,7 @@ pub(crate) fn build_word(build: BuildSource) -> &'static str {
 /// under way. A port of `FleetBuildSection` in `FleetBuild.tsx`: the act follows the build being
 /// restarted onto (`working ?? on`), and with nothing restarting on an aligned main there is nothing
 /// to restart onto.
-pub(crate) fn switcher_of(on: BuildSource, position: Option<BuildPosition>, restarting: Option<BuildSource>) -> BuildSwitcher {
+pub fn switcher_of(on: BuildSource, position: Option<BuildPosition>, restarting: Option<BuildSource>) -> BuildSwitcher {
     let aligned = position.is_some_and(|one| one.ahead == 0 && one.behind == 0);
     let restart = match restarting.unwrap_or(on) {
         BuildSource::Preview => RestartAct::RefreshPreview,
@@ -458,7 +458,7 @@ impl Building {
     /// The build as the files and the repository say it is. **Never waits on the
     /// network**: a fetch that is due runs in the background, and this answers
     /// with the refs as they stand.
-    pub(crate) async fn report(
+    pub async fn report(
         &self,
         checkout: Option<&Path>,
         support: &Path,
@@ -649,7 +649,7 @@ impl Building {
     /// Start the undo, `builds/previous/armada build revert`, detached and answer. **Run by the build
     /// reverted to**, so a broken build never has to run its own undo; **the status is written first**,
     /// as `change` writes its own.
-    pub(crate) fn revert(&self, support: &Path, label: &str, now: SystemTime) -> Result<FleetBuildReverting, NotReverted> {
+    pub fn revert(&self, support: &Path, label: &str, now: SystemTime) -> Result<FleetBuildReverting, NotReverted> {
         if self.refresh_held(now) {
             return Err(NotReverted::Restarting(BuildSource::Preview));
         }
@@ -679,7 +679,7 @@ impl Building {
     /// detached. **Offered on `main` too**, so the tree the running build came from is not asked; the
     /// status is written first and the old `snapshot` is removed, so a read between the answer and
     /// the wrapper's first line says one is being built and offers no stale one.
-    pub(crate) fn snapshot(
+    pub fn snapshot(
         &self,
         checkout: Option<&Path>,
         support: &Path,
@@ -715,7 +715,7 @@ impl Building {
     /// Start the swap onto the snapshot, `builds/current/armada build swap`, detached and answer.
     /// **Run by the build running now**, since it settles the swap and swaps back from a Fleet that
     /// does not answer; the status is written first, as `revert` writes its own.
-    pub(crate) fn swap(&self, support: &Path, label: &str, now: SystemTime) -> Result<FleetBuildSwapping, NotSwapped> {
+    pub fn swap(&self, support: &Path, label: &str, now: SystemTime) -> Result<FleetBuildSwapping, NotSwapped> {
         if self.refresh_held(now) {
             return Err(NotSwapped::Restarting(BuildSource::Preview));
         }
@@ -750,7 +750,7 @@ impl Building {
     /// `--push-as`, `--tell` and `--at`, which [`crate::mac_update`] sends. `asked.clear`
     /// moves the files blocking `main` aside and fast-forwards it first; a failure there starts
     /// nothing. The wrapper is watched until it exits: [`build_start::watch`].
-    pub(crate) async fn change(
+    pub async fn change(
         &self,
         checkout: Option<&Path>,
         support: &Path,
@@ -801,14 +801,14 @@ impl Building {
 }
 
 impl Fleet {
-    pub(crate) fn build_checkout(&self) -> Option<PathBuf> {
+    pub fn build_checkout(&self) -> Option<PathBuf> {
         let roots = self.ledger_roots();
         checkout_of(roots.iter().map(|(_, root)| root.as_str()))
     }
 
     /// `get_fleet_build`. **Names the Jobs a revert moves** and lists the Jobs a restart would carry,
     /// which the files cannot: both are read off the store and the host.
-    pub(crate) async fn fleet_build(&self) -> Result<FleetBuildReport, Refusal> {
+    pub async fn fleet_build(&self) -> Result<FleetBuildReport, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         let checkout = self.build_checkout();
         self.refresh_forget_rebuilt().await;
@@ -854,7 +854,7 @@ impl Fleet {
     /// The title of the Job that held each of `branches` last, ended Jobs included, off the ledger's
     /// `branch` rows, which outlive the Job: one standing first, else the latest settled. A branch no
     /// Job here ever held is not here.
-    pub(crate) async fn titles_of_last(&self, checkout: Option<&Path>, branches: &[&str]) -> BTreeMap<String, String> {
+    pub async fn titles_of_last(&self, checkout: Option<&Path>, branches: &[&str]) -> BTreeMap<String, String> {
         let Some(root) = checkout.map(|one| one.to_string_lossy().into_owned()) else {
             return BTreeMap::new();
         };
@@ -922,7 +922,7 @@ impl Fleet {
     }
 
     /// `revert_fleet_build`.
-    pub(crate) fn revert_fleet_build_now(&self) -> Result<FleetBuildReverting, Refusal> {
+    pub fn revert_fleet_build_now(&self) -> Result<FleetBuildReverting, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         self.building()
             .revert(&support, &kept_builds::fleet_label(), SystemTime::now())
@@ -941,7 +941,7 @@ impl Fleet {
     }
 
     /// `pick_fleet_build_job`.
-    pub(crate) async fn pick_fleet_build_job_now(&self, asked: &PickFleetBuildJob) -> Result<FleetBuildSnapshotting, Refusal> {
+    pub async fn pick_fleet_build_job_now(&self, asked: &PickFleetBuildJob) -> Result<FleetBuildSnapshotting, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         let checkout = self.build_checkout();
         let branch = match (&asked.branch, &asked.session_id) {
@@ -973,7 +973,7 @@ impl Fleet {
     }
 
     /// `swap_fleet_build`.
-    pub(crate) fn swap_fleet_build_now(&self) -> Result<FleetBuildSwapping, Refusal> {
+    pub fn swap_fleet_build_now(&self) -> Result<FleetBuildSwapping, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         self.building()
             .swap(&support, &kept_builds::fleet_label(), SystemTime::now())
@@ -995,7 +995,7 @@ impl Fleet {
     /// and a Job that could not be told, are skipped; each Job named once. **His Keep is his Looks good**
     /// on each branch kept: it closes the holding Job's first open `you_approved` gate, as the Ready to try
     /// card's does. Keep alone left finished Jobs asking him to approve what he had kept (23 Nov 2026).
-    pub(crate) async fn keep_fleet_build_now(self: &Arc<Self>) -> Result<FleetBuildKept, Refusal> {
+    pub async fn keep_fleet_build_now(self: &Arc<Self>) -> Result<FleetBuildKept, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         let branches = kept_builds::kept_tried(&support)
             .map_err(|why| Refusal::Fault(WireError::raised(NOT_KEPT, why.to_string(), self.run_id())))?;
@@ -1019,7 +1019,7 @@ impl Fleet {
     }
 
     /// `change_fleet_build`, with `extra` after the wrapper's own arguments.
-    pub(crate) async fn change_fleet_build_now(
+    pub async fn change_fleet_build_now(
         &self,
         asked: &ChangeFleetBuild,
         extra: &[String],

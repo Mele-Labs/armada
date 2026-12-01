@@ -21,7 +21,7 @@ const DEPLOY: &str = "deploy";
 
 /// What a keep draft waiting on the owner's Approve would add, read from its text by the caller.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Drafts {
+pub struct Drafts {
     /// The lifecycles of the drafts that read.
     pub lifecycles: Vec<LifecycleDefinition>,
     /// The rules of the drafts that read.

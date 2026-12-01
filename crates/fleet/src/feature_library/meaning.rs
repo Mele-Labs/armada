@@ -14,21 +14,21 @@ use ipc::FeaturesByMeaning;
 use crate::daemon::Fleet;
 
 /// Whether this reader is in force, and so whether Fleet fetches and loads the model for it.
-pub(crate) const IN_FORCE: bool = true;
+pub const IN_FORCE: bool = true;
 
 /// The cosine similarity at and above which a feature is about the words. Measured on this library's 85 features (`title: summary`)
 /// against 13 short queries, 26 Nov 2026: the feature meant scored 0.73 to 0.91, the nearest wrong one 0.58 to 0.74 and words
 /// about nothing at most 0.59. At 0.70 every feature meant is kept and each query names one or two. Read with the first
 /// paragraph of its Runs section joined to the summary (40 of the 85 have one), the feature meant fell under 0.70 on 3 of the 13
 /// queries (`alerts and banners` 0.91 to 0.68, `phone` 0.76 to 0.58, `my teammate's claims` 0.76 to under 0.64).
-pub(crate) const NEAR_AT: f32 = 0.70;
+pub const NEAR_AT: f32 = 0.70;
 
 /// The most features it names.
-pub(crate) const MOST: usize = 8;
+pub const MOST: usize = 8;
 
 /// Each feature text's vector, so a read embeds only the texts it has not seen.
 #[derive(Default)]
-pub(crate) struct Vectors {
+pub struct Vectors {
     kept: Mutex<HashMap<String, Vec<f32>>>,
 }
 
@@ -56,7 +56,7 @@ fn texts_of(title: &str, summary: &str, runs: Option<&str>) -> Vec<String> {
 
 /// The slugs of `features` (slug, texts as [`texts_of`] makes them) that `words` are about, nearest first, at most [`MOST`], none
 /// under [`NEAR_AT`]. A feature scores as its nearest text does. Blocking: it embeds.
-pub(crate) fn nearest(model: &dyn TextModel, vectors: &Vectors, words: &str, features: &[(String, Vec<String>)]) -> Vec<String> {
+pub fn nearest(model: &dyn TextModel, vectors: &Vectors, words: &str, features: &[(String, Vec<String>)]) -> Vec<String> {
     let words = words.split_whitespace().collect::<Vec<_>>().join(" ");
     if words.is_empty() || features.is_empty() {
         return Vec::new();

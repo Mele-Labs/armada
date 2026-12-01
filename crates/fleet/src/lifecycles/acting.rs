@@ -38,11 +38,11 @@ use crate::daemon::Fleet;
 pub struct Owed(Notify);
 
 impl Owed {
-    pub(crate) fn wake(&self) {
+    pub fn wake(&self) {
         self.0.notify_one();
     }
 
-    pub(crate) async fn woken(&self) {
+    pub async fn woken(&self) {
         self.0.notified().await;
     }
 }

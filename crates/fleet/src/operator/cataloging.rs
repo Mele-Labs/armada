@@ -42,7 +42,7 @@ impl Fleet {
 
     /// The features a note points to, one project to a line, for the words the Operator is told. **Read off the files its element
     /// was drawn from and the component's name, against the paths each feature keeps**: a note that names neither says so.
-    pub(crate) async fn note_features(&self, manifest: &str, files: &[String], component: Option<&str>) -> String {
+    pub async fn note_features(&self, manifest: &str, files: &[String], component: Option<&str>) -> String {
         let projects: Vec<String> =
             self.projects_held().holding(&ipc::ManifestId::carried(manifest).to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect();
         let store = self.store().lock().await;

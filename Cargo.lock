@@ -840,6 +840,8 @@ dependencies = [
  "config",
  "core-model",
  "crypto-common",
+ "fleet",
+ "fleet-support",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -861,6 +863,27 @@ dependencies = [
  "tower",
  "tower-http",
  "verification",
+]
+
+[[package]]
+name = "fleet-support"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "adapters",
+ "api",
+ "axum",
+ "checks-runner",
+ "config",
+ "core-model",
+ "fleet",
+ "http-body-util",
+ "ipc",
+ "serde",
+ "store",
+ "testkit",
+ "tokio",
+ "tower",
 ]
 
 [[package]]

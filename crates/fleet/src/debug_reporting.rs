@@ -112,7 +112,7 @@ fn name_of(root: &Path) -> String {
 impl Fleet {
     /// `get_debug_report`: every part Fleet can read, laid out. `root` names the repository for its
     /// block, and none leaves the block out.
-    pub(crate) async fn debug_report(&self, root: Option<String>) -> Result<ipc::DebugReport, Refusal> {
+    pub async fn debug_report(&self, root: Option<String>) -> Result<ipc::DebugReport, Refusal> {
         let fault = |why: &str| self.hosted_fault(REPORT_FAILED, why);
         let hour_ago = self.now().epoch_millis().map(|now| crate::clock::rfc3339_utc(now - GH_HOUR_MILLIS));
         let (jobs, place, gh_turns) = {

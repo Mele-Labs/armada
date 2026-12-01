@@ -16,20 +16,20 @@ use super::waiting::SESSION_WAITING_EMPTY;
 use crate::daemon::Fleet;
 
 /// The id of the item for one ask: `account_sign_in:<row id>`.
-pub(crate) const ACCOUNT_SIGN_IN: &str = "account_sign_in:";
+pub const ACCOUNT_SIGN_IN: &str = "account_sign_in:";
 
 /// Choice 0: the person signed it in.
-pub(crate) const SIGNED_IN: u32 = 0;
+pub const SIGNED_IN: u32 = 0;
 /// Choice 1: they will not now.
-pub(crate) const SKIP: u32 = 1;
+pub const SKIP: u32 = 1;
 
 /// The question, naming the account and its environment.
-pub(crate) fn asked_text(account: &str, environment: &str) -> String {
+pub fn asked_text(account: &str, environment: &str) -> String {
     format!("Sign {account} in on {environment}?")
 }
 
 /// The items for the asks standing on a Job, oldest first.
-pub(crate) fn account_sign_in_items(asks: &[KeptSignIn]) -> Vec<WaitingItem> {
+pub fn account_sign_in_items(asks: &[KeptSignIn]) -> Vec<WaitingItem> {
     asks.iter().map(account_sign_in_item).collect()
 }
 
@@ -76,7 +76,7 @@ fn row_of(item: &str) -> Option<i64> {
 }
 
 /// What the agent is told of the person's answer.
-pub(crate) fn answered_words(account: &str, environment: &str, signed: bool) -> String {
+pub fn answered_words(account: &str, environment: &str, signed: bool) -> String {
     match signed {
         true => format!("Fleet: the owner signed {account} in on {environment}. Run its cases."),
         false => format!(
@@ -88,7 +88,7 @@ pub(crate) fn answered_words(account: &str, environment: &str, signed: bool) -> 
 impl Fleet {
     /// `answer_waiting` on an `account_sign_in` item. **Settled in the store first**: a second answer
     /// finds it settled, a 409. A `Signed in` is kept for Review as the person's sign-in.
-    pub(crate) async fn account_sign_in_chosen(
+    pub async fn account_sign_in_chosen(
         self: &Arc<Self>,
         session: &str,
         item: &str,
@@ -130,7 +130,7 @@ impl Fleet {
     }
 
     /// Dismissing the item is Skip.
-    pub(crate) async fn account_sign_in_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
+    pub async fn account_sign_in_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
         self.account_sign_in_chosen(session, item, Some(SKIP)).await.map(|_| ())
     }
 }

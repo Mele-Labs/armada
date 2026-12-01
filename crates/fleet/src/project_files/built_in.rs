@@ -17,7 +17,7 @@ const NAME: &str = "Armada";
 impl Fleet {
     /// Make Armada's project if this Mac serves the repository and has not made it before, and hold it.
     /// **Never stops Fleet**: what cannot be made is not recorded, so the next start tries again.
-    pub(crate) async fn built_in_projects_made(&self) -> Result<(), String> {
+    pub async fn built_in_projects_made(&self) -> Result<(), String> {
         if !self.repositories().served().iter().any(|one| one.manifest().id().as_str() == ARMADA) {
             return Ok(());
         }

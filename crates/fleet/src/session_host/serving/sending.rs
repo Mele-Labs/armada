@@ -13,7 +13,7 @@ const START_AGAIN_AFTER: std::time::Duration = std::time::Duration::from_secs(1)
 /// The line after the person's words when a done stood as they wrote. The message clears the done
 /// and the agent is not otherwise told, so it answered in prose and never called `all_done` again.
 /// Only the agent reads it: the person's row keeps their words.
-pub(crate) const TAKES_DONE_BACK: &str = "You had called all_done, and this message takes that back. If nothing is left once you have dealt with it, call all_done again.";
+pub const TAKES_DONE_BACK: &str = "You had called all_done, and this message takes that back. If nothing is left once you have dealt with it, call all_done again.";
 
 impl Fleet {
     /// **A paused Job is told nothing**: `Ok(false)`, so the caller asks again, and a notice reaches
@@ -332,7 +332,7 @@ impl Fleet {
 
     /// [`Self::deliver_turn`] behind the turns being delivered already, answering after
     /// `DELIVERY_GRACE` however the delivery goes. One that is not done by then finishes behind the answer.
-    pub(crate) async fn delivered_in_order(self: &Arc<Self>, id: &str, held: super::super::proposing::Held) {
+    pub async fn delivered_in_order(self: &Arc<Self>, id: &str, held: super::super::proposing::Held) {
         let (fleet, id) = (Arc::clone(self), id.to_string());
         let mut delivery = tokio::spawn(async move {
             let runtime = fleet.hosts().of(&id);
@@ -346,7 +346,7 @@ impl Fleet {
 
     /// Start the process if it has none, and write the turn to it. A Job whose process would not
     /// start keeps the turn behind the ones that waited already, and tries them all again.
-    pub(crate) async fn deliver_turn(
+    pub async fn deliver_turn(
         self: &Arc<Self>,
         id: &str,
         held: super::super::proposing::Held,
@@ -370,7 +370,7 @@ impl Fleet {
 
     /// `start_again`: the turns a Job's process would not start for, sent again in order. One that
     /// fails again keeps itself and those after it.
-    pub(crate) async fn started_again(self: &Arc<Self>, id: &str) -> Result<SessionRecord, Refusal> {
+    pub async fn started_again(self: &Arc<Self>, id: &str) -> Result<SessionRecord, Refusal> {
         let held = self.hosts().of(id).state().start_failed.take().map(|failed| failed.held);
         let mut held = held.unwrap_or_default().into_iter();
         while let Some(one) = held.next() {
@@ -491,7 +491,7 @@ impl Fleet {
 
     /// Each session a message names, with the address another session writes
     /// to where Fleet hosts it.
-    pub(crate) async fn addressed(
+    pub async fn addressed(
         &self,
         tags: &[ipc::SessionTag],
     ) -> Result<Vec<(ipc::SessionTag, Option<String>)>, Refusal> {
@@ -539,7 +539,7 @@ impl Fleet {
 
     /// A message to a session whose kind the caller has already read: `terminal` is the session
     /// where it is a terminal one.
-    pub(crate) async fn send_known(
+    pub async fn send_known(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -551,7 +551,7 @@ impl Fleet {
 
     /// [`Self::send_known`] with the line [`Self::send_hosted_ahead`] puts ahead of the words.
     /// Read only for a hosted session.
-    pub(crate) async fn send_known_ahead(
+    pub async fn send_known_ahead(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -562,7 +562,7 @@ impl Fleet {
 
     /// [`Self::send_known_ahead`] with what the agent reads in place of the words as well, for a
     /// terminal session too: pinned notes', the words with Fleet's lines.
-    pub(crate) async fn send_known_added(
+    pub async fn send_known_added(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,
@@ -574,7 +574,7 @@ impl Fleet {
 
     /// [`Self::send_known`] for the person's words telling the Job the answer of `aside`, which the
     /// thread's row is marked with.
-    pub(crate) async fn send_known_told(
+    pub async fn send_known_told(
         self: Arc<Self>,
         terminal: Option<KeptSession>,
         sent: SendSessionMessage,

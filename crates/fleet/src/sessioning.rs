@@ -34,7 +34,7 @@ use crate::timeline::{Doer, FileAct};
 const NATIVE_WALK_REFUSED: &str = "fleet.native_walk_refused";
 
 /// What a session's row reads from the store, taken under the lock.
-pub(crate) struct LedgerReads {
+pub struct LedgerReads {
     held: Vec<KeptAttachment>,
     hosting: Option<store::KeptHosting>,
     /// What the Job froze of its values when it started, where it froze any.
@@ -110,6 +110,7 @@ enum SubagentRow {
     Settled(String, ipc::ToolSubagentState),
 }
 
+internal! {
 mod ledger;
 /// The state a Jobs-list row draws, on `SessionRecord::mark`.
 pub(crate) mod marking;
@@ -117,10 +118,11 @@ pub(crate) mod marking;
 pub(crate) mod compact;
 mod shown;
 mod wire;
+}
 
-pub(crate) use ledger::{placed, Placed};
-pub(crate) use shown::steps_shown;
-pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+pub use ledger::{placed, Placed};
+pub use shown::steps_shown;
+pub use wire::{context_reading, mod_copy_version, mod_is_older};
 use shown::{brief_shown, origins_named, shows_a_page, sign_in_named, takes_shown, ONE_AT_A_TIME};
 use wire::{
     attachment_state, held_wire, mod_version_in, origin_text, session_state, session_wire,

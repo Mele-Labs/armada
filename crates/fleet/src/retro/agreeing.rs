@@ -22,14 +22,14 @@ const ARMADA_NOT_SERVED: &str = "fleet.lesson_armada_not_served";
 /// The Manifest id of the repository Armada itself is built in. **A name and
 /// not a probe**: Fleet holds no marker for which repository it is, and a
 /// machine that serves Armada serves it under this id.
-pub(crate) const ARMADAS_OWN: &str = "armada";
+pub const ARMADAS_OWN: &str = "armada";
 
 impl Fleet {
 
     /// Disagree with an item. The row stays, `discarded`. **An item already
     /// answered answers with where it stands**: a Session started is never
     /// taken back by pressing this.
-    pub(crate) async fn disagreed_with(&self, lesson_id: &str) -> Result<Lesson, Refusal> {
+    pub async fn disagreed_with(&self, lesson_id: &str) -> Result<Lesson, Refusal> {
         let session = super::serving::parsed_session(lesson_id)
             .ok_or_else(|| self.no_such_lesson(lesson_id))?;
         self.disagreed_with_session(lesson_id, session).await
@@ -44,7 +44,7 @@ impl Fleet {
     }
 
     /// Armada's own repository, where this Fleet serves it.
-    pub(crate) fn armadas_own(&self) -> Option<ManifestId> {
+    pub fn armadas_own(&self) -> Option<ManifestId> {
         let own = ManifestId::carried(ARMADAS_OWN);
         self.served_named(Some(&own)).is_ok().then_some(own)
     }

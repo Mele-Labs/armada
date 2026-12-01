@@ -18,18 +18,18 @@ use store::{AttachmentState, Holder, KeptAttachment};
 use crate::daemon::Fleet;
 
 /// On the Job's ledger once the owner pressed [`ipc::HANDOFF_QUIET`]: `spent`, a fact that stays.
-pub(crate) const QUIET: &str = "handoff_quiet";
+pub const QUIET: &str = "handoff_quiet";
 /// On the Job's ledger once the owner pressed a "Remind at" figure: `standing` until the Job's
 /// context passes it and it is told again. The target is the figure in tokens.
-pub(crate) const REMIND_AT: &str = "handoff_remind_at";
+pub const REMIND_AT: &str = "handoff_remind_at";
 /// On the Job's ledger once the Context rule told it to send a brief: `standing` until a brief raises
 /// the card, `spent` from then. `handoff_brief` is refused without a standing one.
-pub(crate) const ASKED: &str = "handoff_asked";
+pub const ASKED: &str = "handoff_asked";
 
 /// The id a handoff card's waiting item goes by, from its row's.
-pub(crate) const HANDOFF_PREFIX: &str = "handoff:";
+pub const HANDOFF_PREFIX: &str = "handoff:";
 /// What the card asks, the waiting item's text.
-pub(crate) const CARD_ASKS: &str = "Carry on in a new Job?";
+pub const CARD_ASKS: &str = "Carry on in a new Job?";
 
 /// A `handoff_brief` that places no Job Fleet knows.
 const HANDOFF_UNNAMED: &str = "fleet.handoff_unnamed";
@@ -40,7 +40,7 @@ const HANDOFF_BRIEF_EMPTY: &str = "fleet.handoff_brief_empty";
 
 /// The card's options, in the order a `choice` indexes them: carry on, stay, don't ask again, then
 /// a "Remind at" for each figure.
-pub(crate) fn card_options(remind_at: &[u64]) -> Vec<WaitingOption> {
+pub fn card_options(remind_at: &[u64]) -> Vec<WaitingOption> {
     let option = |label: String| WaitingOption { label, description: None, picture: None };
     [ipc::HANDOFF_YES, ipc::HANDOFF_STAY, ipc::HANDOFF_QUIET]
         .into_iter()
@@ -51,7 +51,7 @@ pub(crate) fn card_options(remind_at: &[u64]) -> Vec<WaitingOption> {
 }
 
 /// What a `choice` on the card picks. `None` for an index past its options.
-pub(crate) fn pick_of(choice: u32, remind_at: &[u64]) -> Option<HandoffPick> {
+pub fn pick_of(choice: u32, remind_at: &[u64]) -> Option<HandoffPick> {
     match choice {
         0 => Some(HandoffPick::CarryOn),
         1 => Some(HandoffPick::Stay),
@@ -62,11 +62,11 @@ pub(crate) fn pick_of(choice: u32, remind_at: &[u64]) -> Option<HandoffPick> {
 
 /// How Bridge opens the person's answer to a question kept for a walk, a line a question
 /// (`lapsedAnswerText`, `classic-final:packages/screens/src/sessions-wire.ts`).
-pub(crate) const ANSWERED_LATER: &str = "Answering your earlier question";
+pub const ANSWERED_LATER: &str = "Answering your earlier question";
 
 /// What the person chose on the kept `questions`, read off their message: each label one the
 /// question offered, so words of their own choose nothing.
-pub(crate) fn answered_later(questions: &[AskedQuestion], text: &str) -> Vec<QuestionAnswer> {
+pub fn answered_later(questions: &[AskedQuestion], text: &str) -> Vec<QuestionAnswer> {
     questions
         .iter()
         .filter_map(|asked| {
@@ -78,14 +78,14 @@ pub(crate) fn answered_later(questions: &[AskedQuestion], text: &str) -> Vec<Que
 }
 
 /// The questions that lapsed, oldest first, as [`super::lapsed_asks::lapsed_asks`] reads them.
-pub(crate) fn lapsed_question(rows: &[SessionRow]) -> Option<Vec<AskedQuestion>> {
+pub fn lapsed_question(rows: &[SessionRow]) -> Option<Vec<AskedQuestion>> {
     let lapsed: Vec<AskedQuestion> = super::lapsed_asks::lapsed_asks(rows).into_iter().map(|one| one.asked).collect();
     (!lapsed.is_empty()).then_some(lapsed)
 }
 
 /// What the Context rule does for one Job whose context is over the line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum ContextAct {
+pub enum ContextAct {
     /// Tell the Job to send its brief for the card. `reminded` where it is the reminder the owner asked for, which
     /// is told even where the rule told it already and has not seen it fall under.
     Tell { reminded: bool },
@@ -96,7 +96,7 @@ pub(crate) enum ContextAct {
 
 /// The Context rule's act for a Job at `tokens`, by its own answers first and then the setting.
 /// `due` is whether the rule's own watch would tell it now.
-pub(crate) fn context_act(quiet: bool, remind_at: Option<u64>, setting: &str, tokens: f64, due: bool) -> ContextAct {
+pub fn context_act(quiet: bool, remind_at: Option<u64>, setting: &str, tokens: f64, due: bool) -> ContextAct {
     if quiet {
         return ContextAct::Nothing;
     }
@@ -116,7 +116,7 @@ pub(crate) fn context_act(quiet: bool, remind_at: Option<u64>, setting: &str, to
 
 impl Fleet {
     /// The Context rule's act for Job `session` at `tokens`.
-    pub(crate) async fn context_act_of(&self, session: &str, tokens: f64, due: bool) -> ContextAct {
+    pub async fn context_act_of(&self, session: &str, tokens: f64, due: bool) -> ContextAct {
         // The Operator hands on to a fresh copy when its context fills, with no card and whatever the setting says:
         // there is no person on its card to press.
         if self.session_is_the_operator(session) {
@@ -133,23 +133,23 @@ impl Fleet {
     }
 
     /// The owner chose not to be asked again on this Job.
-    pub(crate) async fn handoff_quieted(&self, session: &str) {
+    pub async fn handoff_quieted(&self, session: &str) {
         self.handoff_answer_kept(session, QUIET, session, AttachmentState::Spent).await;
     }
 
     /// The owner chose to be asked again once the Job's context passes `tokens`. An earlier figure is
     /// given back.
-    pub(crate) async fn handoff_remind_kept(&self, session: &str, tokens: u64) {
+    pub async fn handoff_remind_kept(&self, session: &str, tokens: u64) {
         self.handoff_answer_kept(session, REMIND_AT, &tokens.to_string(), AttachmentState::Standing).await;
     }
 
     /// The Job was told to send its brief: `handoff_brief` takes one from it now.
-    pub(crate) async fn handoff_asked(&self, session: &str) {
+    pub async fn handoff_asked(&self, session: &str) {
         self.handoff_answer_kept(session, ASKED, session, AttachmentState::Standing).await;
     }
 
     /// The reminder was told: the figure is spent, and the rule's watch takes over again.
-    pub(crate) async fn handoff_reminded(&self, session: &str) {
+    pub async fn handoff_reminded(&self, session: &str) {
         let now = self.now().as_str().to_string();
         let _ = self.store().lock().await.settle_held(&Holder::session(session), Some(REMIND_AT), AttachmentState::Spent, &now);
     }
@@ -174,7 +174,7 @@ impl Fleet {
     }
 
     /// Whether Job `session` has ended, is handing on already, or has handed on.
-    pub(crate) async fn handing_on_already(&self, session: &str) -> bool {
+    pub async fn handing_on_already(&self, session: &str) -> bool {
         let ended = self.session_and_hosting(session).await.map_or(true, |(row, _)| row.state == store::SessionState::Ended);
         let held = self.store().lock().await.attachments_of(&Holder::session(session)).unwrap_or_default();
         ended
@@ -186,7 +186,7 @@ impl Fleet {
     /// `handoff_brief`: the Job sends the brief the Context rule asked it for, and the card is raised
     /// with its context, the limit and the figures. **One brief a telling**: the `handoff_asked` row is
     /// spent in the same write that finds it standing, so a second brief is refused.
-    pub(crate) async fn handoff_brief_sent(&self, caller: Option<api::Caller>, sent: HandoffBrief) -> Result<SessionRecord, Refusal> {
+    pub async fn handoff_brief_sent(&self, caller: Option<api::Caller>, sent: HandoffBrief) -> Result<SessionRecord, Refusal> {
         let id = caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| sent.session_id.map(|named| named.as_str().trim().to_string()))
@@ -228,7 +228,7 @@ impl Fleet {
     }
 
     /// The figures handoff card `row` of Job `session` offers, which its `choice` indexes past the first three.
-    pub(crate) async fn handoff_figures(&self, session: &str, row: &str) -> Vec<u64> {
+    pub async fn handoff_figures(&self, session: &str, row: &str) -> Vec<u64> {
         let rows = self.rows_of(session).await.unwrap_or_default();
         rows.into_iter()
             .find_map(|one| match one {
@@ -240,7 +240,7 @@ impl Fleet {
 
     /// His press on the handoff card `row` of Job `session`. **Only Carry on starts anything**, and the
     /// Job is told nothing whatever he pressed. The row is kept answered, so the item leaves his list.
-    pub(crate) async fn handoff_answered(self: &Arc<Self>, session: &str, row: &str, pick: HandoffPick) -> Result<SessionRecord, Refusal> {
+    pub async fn handoff_answered(self: &Arc<Self>, session: &str, row: &str, pick: HandoffPick) -> Result<SessionRecord, Refusal> {
         let found = self.rows_of(session).await?.into_iter().find_map(|one| match one {
             SessionRow::Handoff { id, at, tokens, limit, brief, remind_at, answer: None } if id == row => {
                 Some((brief.clone(), SessionRow::Handoff { id, at, tokens, limit, brief, remind_at, answer: Some(pick) }))

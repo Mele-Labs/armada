@@ -6,11 +6,11 @@ use std::path::Path;
 
 use ipc::CataloguePattern;
 
-pub(crate) fn read(file: &Path) -> Vec<CataloguePattern> {
+pub fn read(file: &Path) -> Vec<CataloguePattern> {
     std::fs::read_to_string(file).map(|text| patterns_in(&text)).unwrap_or_default()
 }
 
-pub(crate) fn patterns_in(text: &str) -> Vec<CataloguePattern> {
+pub fn patterns_in(text: &str) -> Vec<CataloguePattern> {
     let mut found = Vec::new();
     let mut rest = text;
     while let Some(at) = rest.find("<template") {

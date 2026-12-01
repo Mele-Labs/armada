@@ -24,7 +24,7 @@ use super::read::columns;
 use super::workspace::{workspace_of, Drafts, Drawn, LifecycleDef, RuleDef, StateDef, Workspace};
 
 /// What a workflow's editor lanes are read from.
-pub(crate) struct EditorInput<'a> {
+pub struct EditorInput<'a> {
     /// The workflow's id, which titles its lane. None draws no workflow lane, and only the rules of no workflow.
     pub workflow: Option<&'a str>,
     /// Each step's id and label, in order.
@@ -187,7 +187,7 @@ fn rules_drawn<'a>(rules: &'a [RuleDef], workflow: Option<&str>, drawn: &HashSet
 /// columns the moves between them give, and an edge for each rule whose ends are both drawn, each marked where a
 /// level below differs or a draft waits. **No Job stands in them**, so `job` holds only the definitions they are
 /// drawn from, and an edge waits on nothing.
-pub(crate) fn editor_lanes(input: &EditorInput<'_>) -> JobLanesView {
+pub fn editor_lanes(input: &EditorInput<'_>) -> JobLanesView {
     let (read, scope) = (input.read, input.scope);
     let workspace = workspace_of(read, input.drafts);
     let placed = lifecycles_for(&workspace, scope, read);

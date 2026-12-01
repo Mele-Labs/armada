@@ -65,7 +65,7 @@ impl SlotQueue {
 impl Fleet {
     /// Read the holders of every repository where a call is open, and publish the Jobs whose rows
     /// changed.
-    pub(crate) async fn refresh_slot_holders(&self) {
+    pub async fn refresh_slot_holders(&self) {
         let queue = Arc::clone(self.hosts().slot_queue());
         for manifest in queue.open_call_manifests() {
             self.refresh_holders_of(&queue, &manifest).await;
@@ -137,7 +137,7 @@ impl Fleet {
     /// runs, and whether its checkout holds uncommitted work, each refused with nothing changed. The
     /// release is `change_slot_pool`'s for a Job's bay, and the lease the one the line's grant takes,
     /// both under `granting`, which nothing here holds across a checkout being made.
-    pub(crate) async fn slot_freed_for(self: &Arc<Self>, free: FreeSlot) -> Result<SessionRecord, Refusal> {
+    pub async fn slot_freed_for(self: &Arc<Self>, free: FreeSlot) -> Result<SessionRecord, Refusal> {
         let id = free.session_id.as_str();
         if free.item_id != SLOT_CHOICE_ITEM {
             return Err(self.settled_already());

@@ -50,7 +50,7 @@ fn joined(mut held: Vec<Member>, added: Member) -> Vec<Member> {
 /// A row of a project as the Mac that keeps the other project takes it: **a held task comes over open**, since a Job on
 /// the other Mac holds it and linking a Job to a task on another Mac is not built, and an asked one has no Job.
 /// The links, by reference and number, are the second part.
-pub(crate) fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
+pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
     match row {
         ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, .. } => {
             let state = match state {
@@ -105,7 +105,7 @@ impl Fleet {
     /// `fleet.no_such_project`, and 422 `fleet.merge_not_a_pair`, `fleet.merge_names_differ` and
     /// `fleet.merge_kept_not_shared`. **This Mac does its own part now and sends the other's**, so the one project
     /// stands here from the press whether the other Mac answers or sleeps.
-    pub(crate) async fn projects_merged(&self, merge: MergeProjects) -> Result<ipc::Projects, Refusal> {
+    pub async fn projects_merged(&self, merge: MergeProjects) -> Result<ipc::Projects, Refusal> {
         let MergeProjects { kept, gone, from_gone } = merge;
         let own = self.store().lock().await.projects().map_err(|why| self.ledger_fault(why))?;
         let copies = self.project_copies().await?;
@@ -180,7 +180,7 @@ impl Fleet {
 
     /// The Mac `mac` answered the `Absorb` this Mac sent for its own project: the gone project's part is now this
     /// Mac's to do. **Never refuses**: a part that fails leaves the project here, and the next merge does it again.
-    pub(crate) async fn merge_finished(&self, mac: &str, act: &ProjectAct) {
+    pub async fn merge_finished(&self, mac: &str, act: &ProjectAct) {
         if let ProjectAct::Absorb { kept, gone, .. } = act {
             let absorbed: Vec<String> = gone.rows.iter().map(|one| row_id(one).to_string()).collect();
             let _ = self.give_up_run(&gone.id, kept, &absorbed, Some(mac)).await;
@@ -190,7 +190,7 @@ impl Fleet {
     /// `Absorb`, run on the Mac that holds `kept`: it takes `gone`'s members, the values it sets and every task it did
     /// not have, under their own ids. **Running it again adds nothing**: a row is kept once, a member joined once, and a
     /// value that is the same changes nothing. This Mac's own Jobs in `gone` move into `kept`.
-    pub(crate) async fn absorb_run(&self, kept: &str, gone: Project, from_gone: &[String]) -> Result<ipc::Projects, Refusal> {
+    pub async fn absorb_run(&self, kept: &str, gone: Project, from_gone: &[String]) -> Result<ipc::Projects, Refusal> {
         let held = self.project_read(kept)?;
         let mut members = held.members().to_vec();
         for member in self.members_read(&gone.members)? {
@@ -237,7 +237,7 @@ impl Fleet {
     /// tasks. `via` is that Mac where the caller knows it, and otherwise the Mac whose copy of `into` this Mac holds.
     /// Refused, 422 `fleet.merge_kept_not_held`, with nothing changed **while this Mac holds no copy of `into`**: its
     /// project would go and nothing would stand in its place here.
-    pub(crate) async fn give_up_run(&self, gone: &str, into: &str, absorbed: &[String], via: Option<&str>) -> Result<ipc::Projects, Refusal> {
+    pub async fn give_up_run(&self, gone: &str, into: &str, absorbed: &[String], via: Option<&str>) -> Result<ipc::Projects, Refusal> {
         if !self.copy_held(into, None).await {
             let said = String::from("The project to keep is not on this Mac yet, so this Mac keeps its own. Merge again once it shows here.");
             return Err(Refusal::Unacceptable(self.project_refusal(KEPT_NOT_HELD, said)));

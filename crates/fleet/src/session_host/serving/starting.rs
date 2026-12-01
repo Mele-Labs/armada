@@ -13,7 +13,7 @@ impl Fleet {
     }
 
     /// A hosted session's ledger row and its hosting, marked as `marked` says.
-    pub(crate) async fn started_hosted(
+    pub async fn started_hosted(
         &self,
         start: StartSession,
         marked: Marked,
@@ -23,7 +23,7 @@ impl Fleet {
 
     /// As [`Self::started_hosted`], and a Side Job where `side` is given: kept as one, with no
     /// workflow by choice, and a loose folder run in place with no Manifest.
-    pub(crate) async fn started_hosted_as(
+    pub async fn started_hosted_as(
         &self,
         mut start: StartSession,
         marked: Marked,
@@ -190,9 +190,9 @@ impl Fleet {
 
 /// What makes a start a Side Job's (`start_side_job`).
 #[derive(Clone, Debug, Default)]
-pub(crate) struct SideStart {
+pub struct SideStart {
     /// A loose folder: the Job runs here, with no Manifest and never a slot.
-    pub(crate) loose: Option<String>,
+    pub loose: Option<String>,
     /// The folder under its repository's root its terminals open in.
-    pub(crate) terminal_dir: Option<String>,
+    pub terminal_dir: Option<String>,
 }

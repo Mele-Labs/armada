@@ -94,7 +94,7 @@ pub(super) fn feed_read(store: &store::Store, since: &str) -> Vec<OperatorFeedEn
 
 impl Fleet {
     /// Keep one line of `project`'s Operator's feed and tell the page. A line that cannot be kept is only a line the feed lacks.
-    pub(crate) async fn feed_kept(&self, project: Option<&str>, kind: OperatorFeedKind, title: &str, session: Option<&str>, said: Option<&str>) {
+    pub async fn feed_kept(&self, project: Option<&str>, kind: OperatorFeedKind, title: &str, session: Option<&str>, said: Option<&str>) {
         let line = KeptFeed { at: self.now().as_str().to_string(), kind: word(kind).to_string(), title: title.to_string(), session_id: session.map(str::to_string), said: said.map(str::to_string), project: project.map(str::to_string) };
         let _ = self.store().lock().await.put_operator_feed(&line);
         self.operator_page_changed();

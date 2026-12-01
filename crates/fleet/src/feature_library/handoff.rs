@@ -16,7 +16,7 @@ const BRIEF: &str = "brief";
 const READ: &str = "read";
 
 /// The most pages one call hands over. A file several features own hands the rest over at the next read that reaches them.
-pub(crate) const MOST_A_CALL: usize = 3;
+pub const MOST_A_CALL: usize = 3;
 
 const HEADER: &str = "Feature pages from Armada's library, handed once per feature:";
 
@@ -26,7 +26,7 @@ fn tidy(path: &str) -> &str {
 }
 
 /// The slugs a brief names: `Feature:` lines and backticked words, in the order written, each once.
-pub(crate) fn named_in(brief: &str) -> Vec<String> {
+pub fn named_in(brief: &str) -> Vec<String> {
     let mut named = adapters::feature_commits::feature_lines_in(brief);
     for slug in adapters::feature_commits::backticked_slugs_in(brief) {
         if !named.contains(&slug) {

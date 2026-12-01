@@ -25,7 +25,7 @@ const AT_ONCE: u32 = 3;
 
 impl Fleet {
     /// A message of his was delivered to `session`: queued to be sorted. **One quick write and nothing awaited on the model.**
-    pub(crate) async fn message_arrived(&self, session: &str, row_id: &str, words: &str) {
+    pub async fn message_arrived(&self, session: &str, row_id: &str, words: &str) {
         let at = self.now().as_str().to_string();
         let message = KeptMessage {
             session_id: session.to_string(),
@@ -43,12 +43,12 @@ impl Fleet {
     }
 
     /// One pass of the notice loop: the messages waiting are read, each on its own task, and none is awaited.
-    pub(crate) async fn messages_sorting(self: &Arc<Self>) {
+    pub async fn messages_sorting(self: &Arc<Self>) {
         drop(self.messages_taken_to_sort().await);
     }
 
     /// The messages waiting, taken and each given a task. **Taken once**: a second pass finds none of them.
-    pub(crate) async fn messages_taken_to_sort(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
+    pub async fn messages_taken_to_sort(self: &Arc<Self>) -> Vec<JoinHandle<()>> {
         let at = self.now().as_str().to_string();
         let Ok(taken) = self.store().lock().await.take_unsorted(AT_ONCE, &at) else { return Vec::new() };
         taken
@@ -110,7 +110,7 @@ impl Fleet {
     }
 
     /// `question` put once to the model, through the Judge's client and the proposer's budget. Whatever goes wrong is words for the log.
-    pub(crate) async fn story_asked(&self, question: &str) -> Result<String, String> {
+    pub async fn story_asked(&self, question: &str) -> Result<String, String> {
         let proposing = self.proposing().map_err(|why| format!("{why:?}"))?;
         let named = self.machine_settings().now().get(keys::MODELS_DISPUTE);
         let model = Model::named_at(&named, None).unwrap_or_else(|_| proposing.model.clone());

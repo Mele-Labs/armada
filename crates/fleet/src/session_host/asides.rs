@@ -154,7 +154,7 @@ fn told_words(kept: &KeptAside) -> String {
 
 impl Fleet {
     /// `ask_aside`. **Everything that can refuse is read before anything is kept**, so a refusal leaves no aside.
-    pub(crate) async fn aside_asked(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
+    pub async fn aside_asked(self: Arc<Self>, ask: AskAside) -> Result<Aside, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
         let question = ask.question.trim().to_string();
         if question.is_empty() {
@@ -274,7 +274,7 @@ impl Fleet {
     }
 
     /// `list_asides`. One that reads asking and that no turn of this process holds ended with the Fleet that ran it.
-    pub(crate) async fn asides_listed(&self, session: &SessionId) -> Result<AsideList, Refusal> {
+    pub async fn asides_listed(&self, session: &SessionId) -> Result<AsideList, Refusal> {
         let id = session.as_str().trim().to_string();
         self.asided_job(&id).await?;
         let kept = self.store().lock().await.asides_of(&id).map_err(|why| self.ledger_fault(why))?;
@@ -296,7 +296,7 @@ impl Fleet {
     }
 
     /// `tell_aside`: the answer goes to the Job as the owner's message, **once**, by the route a message of his takes.
-    pub(crate) async fn aside_told(self: Arc<Self>, tell: TellAside) -> Result<Aside, Refusal> {
+    pub async fn aside_told(self: Arc<Self>, tell: TellAside) -> Result<Aside, Refusal> {
         let id = tell.session_id.as_str().trim().to_string();
         self.asided_job(&id).await?;
         let kept = self.store().lock().await.aside_of(&id, &tell.aside_id).map_err(|why| self.ledger_fault(why))?;

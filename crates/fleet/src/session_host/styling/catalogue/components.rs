@@ -18,7 +18,7 @@ const SAMPLE_AT_MOST: usize = 1_500;
 /// The characters a `<` follows where it opens a tag, and not a comparison or a type's parameters.
 const BEFORE_A_TAG: [char; 13] = ['(', '>', '}', '{', '?', ':', ',', '=', '&', '|', '[', ';', '\n'];
 
-pub(crate) fn read(root: &Path, files: &[String], sheets: &[String]) -> Vec<CatalogueComponent> {
+pub fn read(root: &Path, files: &[String], sheets: &[String]) -> Vec<CatalogueComponent> {
     let mut found = Vec::new();
     for file in files {
         let path = root.join(file);
@@ -63,7 +63,7 @@ fn own_sheet(file: &str, name: &str, sheets: &[String]) -> Option<String> {
 }
 
 /// Every class a stylesheet's selectors name, first to last, each once.
-pub(crate) fn classes_in_sheet(css: &str) -> Vec<String> {
+pub fn classes_in_sheet(css: &str) -> Vec<String> {
     let bare = strip_comments(css);
     let mut found: Vec<String> = Vec::new();
     let mut depth = 0usize;
@@ -107,14 +107,14 @@ pub(crate) fn classes_in_sheet(css: &str) -> Vec<String> {
 
 /// An element of a component's markup, with the classes its `className` or `class` names.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Element {
+pub struct Element {
     pub tag: String,
     pub classes: Vec<String>,
     pub children: Vec<Element>,
 }
 
 /// Every tag of `text` as a tree, components and fragments included, as written.
-pub(crate) fn elements_in(text: &str) -> Vec<Element> {
+pub fn elements_in(text: &str) -> Vec<Element> {
     let mut roots: Vec<Element> = Vec::new();
     let mut open: Vec<Element> = Vec::new();
     let bytes = text.as_bytes();

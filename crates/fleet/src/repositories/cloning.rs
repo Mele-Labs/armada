@@ -20,7 +20,7 @@ use crate::daemon::Fleet;
 pub const CLONE_BUDGET: Duration = Duration::from_secs(10 * 60);
 
 /// A `parent` that is not an absolute folder on this machine. A 422.
-pub(crate) const NO_SUCH_FOLDER: &str = "fleet.no_such_folder";
+pub const NO_SUCH_FOLDER: &str = "fleet.no_such_folder";
 /// A destination with something in it, or a clone already writing there. A 409.
 pub(super) const DESTINATION_OCCUPIED: &str = "fleet.destination_occupied";
 /// A URL git refused, or one naming no folder. A 422.
@@ -74,7 +74,7 @@ impl Drop for Claimed<'_> {
 impl Fleet {
     /// Spawned, so a caller that stops waiting does not strand a clone that
     /// landed and was never served.
-    pub(crate) async fn cloned_repository(
+    pub async fn cloned_repository(
         self: Arc<Self>,
         asked: CloneRepository,
     ) -> Result<RepositorySummary, Refusal> {
@@ -122,7 +122,7 @@ impl Fleet {
 
     /// `path` as a folder that exists on this Mac, or the 422 a clone and a new project refuse a
     /// `parent` with. Absolute only, and resolved.
-    pub(crate) fn existing_folder(&self, path: &str) -> Result<std::path::PathBuf, Refusal> {
+    pub fn existing_folder(&self, path: &str) -> Result<std::path::PathBuf, Refusal> {
         let folder = Path::new(path);
         match folder.is_absolute().then(|| folder.canonicalize()) {
             Some(Ok(found)) if found.is_dir() => Ok(found),

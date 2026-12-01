@@ -29,11 +29,11 @@ const NO_SUCH_SUB_PROJECT: &str = "fleet.no_such_sub_project";
 const NOT_TURNABLE: &str = "fleet.sub_project_not_turnable";
 
 /// The id of the Goal met? item: `goal_met:<sub project id>`.
-pub(crate) const GOAL_MET: &str = "goal_met:";
+pub const GOAL_MET: &str = "goal_met:";
 /// Choice 0 folds the sub project away.
-pub(crate) const AGREE: u32 = 0;
+pub const AGREE: u32 = 0;
 /// Choice 1 keeps it open.
-pub(crate) const NOT_YET: u32 = 1;
+pub const NOT_YET: u32 = 1;
 
 fn wire_of(kept: KeptSubProject) -> SubProject {
     SubProject {
@@ -68,7 +68,7 @@ fn orchestrator_brief(kept: &KeptSubProject, jobs: &[(String, String)]) -> Strin
 
 /// What Fleet reads for the Goal met? card of the sub project a Job orchestrates.
 #[derive(Clone, Debug)]
-pub(crate) struct GoalAsk {
+pub struct GoalAsk {
     kept: KeptSubProject,
     /// Every Job of it merged a pull request or ended.
     members_done: bool,
@@ -76,7 +76,7 @@ pub(crate) struct GoalAsk {
 }
 
 /// The Goal met? read for `session`, where it orchestrates an open sub project.
-pub(crate) fn goal_ask(store: &Store, session: &str) -> Result<Option<GoalAsk>, WriteError> {
+pub fn goal_ask(store: &Store, session: &str) -> Result<Option<GoalAsk>, WriteError> {
     let Some(kept) = store.sub_project_orchestrated_by(session)? else { return Ok(None) };
     let mut landed: Vec<(String, LandedPull)> = Vec::new();
     let mut members_done = !kept.jobs.is_empty();
@@ -104,7 +104,7 @@ pub(crate) fn goal_ask(store: &Store, session: &str) -> Result<Option<GoalAsk>, 
 
 /// The Goal met? item, where it stands: the orchestrator's `done` since `done`, after his last Not yet, or every Job of
 /// the sub project done before he said Not yet at all.
-pub(crate) fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
+pub fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
     let not_yet = ask.kept.not_yet_at.as_deref();
     let by_done = done.filter(|done| not_yet.is_none_or(|said| *done > said));
     let by_jobs = (ask.members_done && not_yet.is_none()).then_some(ask.kept.started_at.as_str());
@@ -361,7 +361,7 @@ impl Fleet {
 
     /// `answer_waiting` on a `goal_met` item: Agree folds the sub project away, Not yet keeps it open. **The agent is
     /// told nothing.** Settled in the store first, so a second answer finds it settled and is a 409.
-    pub(crate) async fn goal_met_chosen(&self, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
+    pub async fn goal_met_chosen(&self, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
         let agree = match choice {
             Some(AGREE) => true,
             Some(NOT_YET) => false,
@@ -392,7 +392,7 @@ impl Fleet {
 
     /// A Job ended or merged a pull request: the orchestrator of each open sub project it is in is published, so its
     /// Goal met? card reaches Bridge when the last Job is done.
-    pub(crate) async fn orchestrators_published(&self, member: &str) {
+    pub async fn orchestrators_published(&self, member: &str) {
         let orchestrators: Vec<String> = {
             let store = self.store().lock().await;
             store
@@ -411,7 +411,7 @@ impl Fleet {
     }
 
     /// Pull request `number` merged: [`Self::orchestrators_published`] for every Job that held it.
-    pub(crate) async fn orchestrators_told_of_merge(&self, served: &crate::repositories::Served, number: u64) {
+    pub async fn orchestrators_told_of_merge(&self, served: &crate::repositories::Served, number: u64) {
         let manifest = served.manifest().id().as_str().to_string();
         let holders: Vec<String> = self
             .store()

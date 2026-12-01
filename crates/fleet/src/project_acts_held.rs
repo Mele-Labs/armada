@@ -14,7 +14,7 @@ use crate::daemon::Fleet;
 
 impl Fleet {
     /// `sent`, run here where its project is shared, and this Mac's shared projects as they are after.
-    pub(crate) async fn project_act_run(&self, sent: ProjectActFromMac) -> Result<ipc::Projects, Refusal> {
+    pub async fn project_act_run(&self, sent: ProjectActFromMac) -> Result<ipc::Projects, Refusal> {
         self.act_on_project_from_other_mac(&sent.act).await?;
         let edited = match sent.at {
             Some(at) => Edited::Replayed(at),

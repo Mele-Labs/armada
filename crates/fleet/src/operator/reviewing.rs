@@ -57,7 +57,7 @@ impl Fleet {
     /// What a look left open in `served`: every number is kept, and one not kept before is offered. **Nothing is
     /// offered while the Operator is off**, as a red main is not, and the numbers are kept all the same so the
     /// switch coming on does not ask of the whole list.
-    pub(crate) async fn review_offers_raised(&self, served: &Served, open: &[u64]) {
+    pub async fn review_offers_raised(&self, served: &Served, open: &[u64]) {
         let manifest = served.manifest().id().as_str().to_string();
         let fresh = match self.store().lock().await.review_unseen(&manifest, open, &self.now()) {
             Ok(fresh) => fresh,

@@ -29,7 +29,7 @@ struct Asking {
 
 /// What a check reads of the store, taken before git is asked.
 #[derive(Clone, Debug)]
-pub(crate) struct Asked {
+pub struct Asked {
     features: Vec<Asking>,
     docs: Vec<String>,
     now: i64,
@@ -45,13 +45,13 @@ fn features_checked(store: &Store, project: &str) -> Result<Vec<store::KeptFeatu
 }
 
 /// How many features the check reads in `project`.
-pub(crate) fn checked_count(store: &Store, project: &str) -> Result<usize, WriteError> {
+pub fn checked_count(store: &Store, project: &str) -> Result<usize, WriteError> {
     Ok(features_checked(store, project)?.len())
 }
 
 /// What the check of `project` reads of the store, at `now` milliseconds, over the linked `docs`, calling a
 /// feature unused once it has been quiet `unused_days`.
-pub(crate) fn asked(store: &Store, project: &str, docs: &[String], now: i64, unused_days: i64) -> Result<Asked, WriteError> {
+pub fn asked(store: &Store, project: &str, docs: &[String], now: i64, unused_days: i64) -> Result<Asked, WriteError> {
     let mut features = Vec::new();
     for feature in features_checked(store, project)? {
         let newest = store
@@ -76,7 +76,7 @@ struct Seen {
 
 /// What git said of the features and the docs.
 #[derive(Clone, Debug)]
-pub(crate) struct Inspected {
+pub struct Inspected {
     /// One for each of [`Asked`]'s features, in its order.
     features: Vec<Seen>,
     /// The linked docs that are files of the repository and are not at `HEAD`.
@@ -109,7 +109,7 @@ fn last_commit(root: &Path, paths: &[String]) -> Option<Option<(String, i64)>> {
 
 /// Ask git about `asked` in each of `roots`. `None` where it could not say of any one of them, so nothing is marked on a
 /// doubt. **Blocking**: the caller runs it off the main thread.
-pub(crate) fn inspect(roots: &[PathBuf], asked: &Asked) -> Option<Inspected> {
+pub fn inspect(roots: &[PathBuf], asked: &Asked) -> Option<Inspected> {
     let mut trees: Vec<(&Path, BTreeSet<String>)> = Vec::new();
     for root in roots {
         trees.push((root.as_path(), head_files(root)?));
@@ -185,14 +185,14 @@ fn judged(feature: &Asking, seen: &Seen, now: i64, unused_days: i64) -> Option<(
 
 /// How many of each the last check left standing.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Counted {
-    pub(crate) retire: usize,
-    pub(crate) planned: usize,
-    pub(crate) dead_links: usize,
+pub struct Counted {
+    pub retire: usize,
+    pub planned: usize,
+    pub dead_links: usize,
 }
 
 /// Keep what `seen` says for `project` at `at`, and count what stands: a proposal the owner kept on this evidence is not one.
-pub(crate) fn keep(store: &mut Store, project: &str, at: &str, asked: &Asked, seen: &Inspected) -> Result<Counted, WriteError> {
+pub fn keep(store: &mut Store, project: &str, at: &str, asked: &Asked, seen: &Inspected) -> Result<Counted, WriteError> {
     let found: Vec<UpkeepFound> = asked.features.iter().zip(&seen.features).map(|(feature, seen)| UpkeepFound { slug: feature.slug.clone(), found: judged(feature, seen, asked.now, asked.unused_days) }).collect();
     store.keep_upkeep(project, at, &found)?;
     store.keep_docs_gone(project, at, &seen.gone)?;

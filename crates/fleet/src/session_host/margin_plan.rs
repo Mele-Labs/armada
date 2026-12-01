@@ -229,7 +229,7 @@ impl Fleet {
     }
 
     /// Each thread on the plan found again on `plan`, its newest version. A thread is only kept where it moved.
-    pub(crate) async fn plan_margins_found_again(&self, id: &str, plan: &KeptPlan) {
+    pub async fn plan_margins_found_again(&self, id: &str, plan: &KeptPlan) {
         let mut store = self.store().lock().await;
         let Ok(threads) = store.margin_threads(id, Some(PLAN_DOCUMENT)) else { return };
         let moved: Vec<KeptMarginThread> = threads.into_iter().filter_map(|thread| found_again(plan, thread)).collect();

@@ -23,7 +23,7 @@ use crate::session_host::NO_SUCH_SESSION;
 
 /// Whether the request being answered came from his phone or another of his Macs, which reach only a Job in a
 /// shared project.
-pub(crate) fn from_phone_or_other_mac() -> bool {
+pub fn from_phone_or_other_mac() -> bool {
     api::via().is_some_and(|via| [api::PHONE, api::MAC].contains(&via.as_wire()))
 }
 

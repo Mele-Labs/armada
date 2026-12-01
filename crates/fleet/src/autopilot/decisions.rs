@@ -66,7 +66,7 @@ pub fn keep_deciding(
 
 impl Fleet {
     /// One pass over every running Autopilot. Answers how many decisions it answered.
-    pub(crate) async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
+    pub async fn decision_pass(self: &Arc<Self>) -> Result<usize, Adrift> {
         let every = self.store().lock().await.autopilots().map_err(Adrift::Writing)?;
         let mut answered = 0;
         for kept in every {
@@ -163,7 +163,7 @@ impl Fleet {
         answered
     }
 
-    pub(crate) fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
+    pub fn card_of(&self, session: &str, item: &WaitingItem) -> Option<CallInFlight> {
         if item.source != WaitingSource::Permission {
             return None;
         }

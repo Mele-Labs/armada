@@ -46,7 +46,7 @@ struct Held {
 
 impl Fleet {
     /// Start a Session for an item and send it the brief.
-    pub(crate) async fn started_from(
+    pub async fn started_from(
         self: &Arc<Self>,
         lesson_id: &str,
     ) -> Result<LessonSessionStarted, Refusal> {

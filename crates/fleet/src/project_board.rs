@@ -12,13 +12,13 @@ use crate::values::board_wire;
 
 impl Fleet {
     /// `get_project_board`: the layout the project's file keeps, **none where it keeps none**.
-    pub(crate) async fn project_board_read(&self, project: String) -> Result<ProjectBoard, Refusal> {
+    pub async fn project_board_read(&self, project: String) -> Result<ProjectBoard, Refusal> {
         let held = self.project_held(&project).await?;
         Ok(ProjectBoard { layout: held.values().look.board.as_ref().map(board_wire), project })
     }
 
     /// `save_project_board`.
-    pub(crate) async fn project_board_saved(&self, project: String, save: SaveProjectBoard) -> Result<ProjectBoard, Refusal> {
+    pub async fn project_board_saved(&self, project: String, save: SaveProjectBoard) -> Result<ProjectBoard, Refusal> {
         let board = self.board_read(save.layout.as_ref())?;
         let layout = board.as_ref().map(board_wire);
         if let Some(mac) = self.copy_of_project(Some(&project)).await? {

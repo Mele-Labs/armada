@@ -11,16 +11,16 @@ use std::path::{Component, Path, PathBuf};
 use store::{feature_link_kind, KeptDocDrift, Store, WriteError};
 
 /// The most names checked of one document.
-pub(crate) const MOST_NAMES: usize = 40;
+pub const MOST_NAMES: usize = 40;
 /// The most documents checked in one run.
-pub(crate) const MOST_DOCS: usize = 200;
+pub const MOST_DOCS: usize = 200;
 /// A name shorter than this is too common to say anything.
 const SHORTEST: usize = 4;
 const METHODS: [&str; 4] = ["GET ", "POST ", "PUT ", "DELETE "];
 
 /// The names a markdown document makes in inline code, once each, in the order it makes them, at most [`MOST_NAMES`].
 /// Fenced blocks are left out.
-pub(crate) fn names_in(markdown: &str) -> Vec<String> {
+pub fn names_in(markdown: &str) -> Vec<String> {
     let mut names: Vec<String> = Vec::new();
     let mut fence: Option<(char, usize)> = None;
     for line in markdown.lines() {
@@ -122,15 +122,15 @@ fn identifier_of(span: &str) -> Option<String> {
 
 /// What a check of one document found.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Checked {
+pub struct Checked {
     /// The commit the document was last changed in.
-    pub(crate) commit: String,
+    pub commit: String,
     /// The names it gives that the code had then and has not now.
-    pub(crate) drifted: Vec<String>,
+    pub drifted: Vec<String>,
 }
 
 /// The documents linked to `project`'s features that are not addresses, newest read first, each once.
-pub(crate) fn linked_docs(store: &Store, project: &str) -> Result<Vec<String>, WriteError> {
+pub fn linked_docs(store: &Store, project: &str) -> Result<Vec<String>, WriteError> {
     let mut targets: Vec<String> = Vec::new();
     for link in store.project_links(project, feature_link_kind::DOC)? {
         if !link.target.contains("://") && !targets.contains(&link.target) {
@@ -207,7 +207,7 @@ fn checked_in(root: &Path, doc: &str) -> Option<Checked> {
 
 /// Each of `targets`, at most [`MOST_DOCS`] that are files of a repository in `roots`, with what its check found. A target
 /// that is not one is left out. **Blocking**: the caller runs it off the main thread.
-pub(crate) fn check_docs(roots: &[PathBuf], targets: &[String]) -> Vec<(String, Option<Checked>)> {
+pub fn check_docs(roots: &[PathBuf], targets: &[String]) -> Vec<(String, Option<Checked>)> {
     let mut found = Vec::new();
     let mut checked = 0;
     for target in targets {
@@ -223,7 +223,7 @@ pub(crate) fn check_docs(roots: &[PathBuf], targets: &[String]) -> Vec<(String, 
 
 /// Keep what `found` says for `project` at `at`: a document with no drifted name clears its row, and one that is no longer
 /// a file of the repository too. How many documents name something the code no longer has.
-pub(crate) fn keep_checked(store: &mut Store, project: &str, at: &str, found: Vec<(String, Option<Checked>)>) -> Result<usize, WriteError> {
+pub fn keep_checked(store: &mut Store, project: &str, at: &str, found: Vec<(String, Option<Checked>)>) -> Result<usize, WriteError> {
     let mut flagged = 0;
     for (target, one) in found {
         let (doc_commit, names) = one.map(|one| (one.commit, one.drifted)).unwrap_or_default();

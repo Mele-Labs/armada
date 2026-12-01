@@ -33,8 +33,8 @@ impl SessionRuns {
 
     /// A test's stand-in for a Fleet that died: every connection to a keeper closes, and what finds
     /// the keepers is left where it is.
-    #[cfg(test)]
-    pub(crate) fn connections_dropped(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn connections_dropped(&self) {
         for run in self.held.lock().expect("not poisoned").values() {
             if let Some(kept) = &run.kept {
                 kept.link.close();

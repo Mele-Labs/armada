@@ -23,9 +23,9 @@ use crate::session_host::waiting::SESSION_WAITING_EMPTY;
 use crate::uat_rounds::{change_said, ChangeSaid, RoundRefused};
 
 /// The id of an item asking to run an allowed command: `uat_command:<row id>`.
-pub(crate) const UAT_COMMAND: &str = "uat_command:";
+pub const UAT_COMMAND: &str = "uat_command:";
 /// The id of an item asking to send a write: `uat_write:<row id>`.
-pub(crate) const UAT_WRITE: &str = "uat_write:";
+pub const UAT_WRITE: &str = "uat_write:";
 /// Choice 0 allows, choice 1 refuses.
 const ALLOW: u32 = 0;
 const REFUSE: u32 = 1;
@@ -86,7 +86,7 @@ fn ask_item(ask: &KeptUatAsk) -> WaitingItem {
 }
 
 /// The items for the asks standing on a Job, oldest first.
-pub(crate) fn uat_ask_items(asks: &[KeptUatAsk]) -> Vec<WaitingItem> {
+pub fn uat_ask_items(asks: &[KeptUatAsk]) -> Vec<WaitingItem> {
     asks.iter().filter(|ask| ask.state == standing::ASKED).map(ask_item).collect()
 }
 
@@ -155,7 +155,7 @@ impl Fleet {
     }
 
     /// What `job` may write to its round's environment, where it is the newest live session of a round in `root`.
-    pub(crate) async fn round_writes_of(&self, root: &str, job: &str) -> Option<RoundWrites> {
+    pub async fn round_writes_of(&self, root: &str, job: &str) -> Option<RoundWrites> {
         let (round, allowed) = {
             let store = self.store().lock().await;
             let round = self.session_round(&store, job).ok().flatten().filter(|round| round.repository == root)?;
@@ -168,7 +168,7 @@ impl Fleet {
     }
 
     /// The refusal of a write he has not allowed, asking him on `job`'s Needs you.
-    pub(crate) async fn uat_write_asked(&self, job: Option<&str>, round: &str, environment: &str, write: &RoundWrite) -> Refusal {
+    pub async fn uat_write_asked(&self, job: Option<&str>, round: &str, environment: &str, write: &RoundWrite) -> Refusal {
         let asked = match job {
             Some(job) => {
                 let ask = NewUatAsk {
@@ -194,7 +194,7 @@ impl Fleet {
 
     /// Log a write `job` sent its round's environment, and answer what the session is told of it. **Best effort**: the
     /// request went whether or not the log took it.
-    pub(crate) async fn uat_write_kept(&self, job: &str, round: &str, write: &RoundWrite) -> Option<String> {
+    pub async fn uat_write_kept(&self, job: &str, round: &str, write: &RoundWrite) -> Option<String> {
         let change = KeptEnvironmentChange {
             id: 0,
             session_id: job.to_string(),
@@ -247,7 +247,7 @@ impl Fleet {
 
     /// `answer_waiting` on a `uat_command` or `uat_write` item. **Settled in the store first**: a second answer finds it
     /// settled, a 409. An allowed command runs after the answer, and the agent is told what it printed.
-    pub(crate) async fn uat_ask_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
+    pub async fn uat_ask_chosen(self: &Arc<Self>, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
         let allow = match choice {
             Some(ALLOW) => true,
             Some(REFUSE) => false,
@@ -281,7 +281,7 @@ impl Fleet {
     }
 
     /// Dismissing the item is Refuse.
-    pub(crate) async fn uat_ask_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
+    pub async fn uat_ask_skipped(self: &Arc<Self>, session: &str, item: &str) -> Result<(), Refusal> {
         self.uat_ask_chosen(session, item, Some(REFUSE)).await.map(|_| ())
     }
 

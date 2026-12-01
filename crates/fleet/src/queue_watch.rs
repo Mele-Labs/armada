@@ -25,59 +25,59 @@ use crate::repositories::Served;
 const FLOOR: Duration = Duration::from_secs(60 * 60);
 
 /// The kind of a call raised for a stuck queue, one a repository.
-pub(crate) const NOTICE: &str = "queue_stuck:";
+pub const NOTICE: &str = "queue_stuck:";
 
 /// Why and how a queue is stuck, as the one Needs you line and the merge line say it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Stuck {
-    pub(crate) since: Timestamp,
-    pub(crate) cause: QueueStuckCause,
-    pub(crate) job: Option<String>,
-    pub(crate) log_url: Option<String>,
+pub struct Stuck {
+    pub since: Timestamp,
+    pub cause: QueueStuckCause,
+    pub job: Option<String>,
+    pub log_url: Option<String>,
     /// Pull requests the queue dropped for want of a runner and no requeue is left for.
-    pub(crate) dropped: Vec<u64>,
+    pub dropped: Vec<u64>,
     /// The pull requests waiting on it, in order: the dropped ones, then the queue's.
-    pub(crate) pulls: Vec<u64>,
+    pub pulls: Vec<u64>,
     /// The line for the owner is on a Job's list.
-    pub(crate) raised: bool,
+    pub raised: bool,
 }
 
 /// What Fleet holds of one repository's queue between visits. **In memory**, as the rest of the
 /// sweep: a restart re-derives it from the forge.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct QueueWatch {
-    pub(crate) stuck: Option<Stuck>,
+pub struct QueueWatch {
+    pub stuck: Option<Stuck>,
     /// When a stuck queue last cleared. An entry enqueued before then is not read as waiting past
     /// its estimate again: the queue moved since.
     cleared_at: Option<Timestamp>,
 }
 
 /// What a visit read, for deciding whether the queue is stuck or stopped being.
-pub(crate) struct Seen<'a> {
-    pub(crate) queue: &'a [QueueEntry],
+pub struct Seen<'a> {
+    pub queue: &'a [QueueEntry],
     /// When each recently merged pull request merged, in milliseconds since the epoch.
-    pub(crate) merged_at: &'a [i64],
+    pub merged_at: &'a [i64],
     /// The numbers of the open pull requests.
-    pub(crate) open: &'a [u64],
+    pub open: &'a [u64],
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Moved {
+pub enum Moved {
     Nothing,
     Lifted,
 }
 
 /// Why the jobs of a dropped queue run failed, where every one failed for want of a runner or time.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Infrastructure {
-    pub(crate) cause: QueueStuckCause,
-    pub(crate) job: String,
-    pub(crate) log_url: Option<String>,
+pub struct Infrastructure {
+    pub cause: QueueStuckCause,
+    pub job: String,
+    pub log_url: Option<String>,
 }
 
 /// **Infrastructure only where every failed job says so**: one failed in its own code makes the
 /// drop the Job's to hear of. `None` for no failed job, which is a drop by hand.
-pub(crate) fn infrastructure_of(failures: &[InfraFailure]) -> Option<Infrastructure> {
+pub fn infrastructure_of(failures: &[InfraFailure]) -> Option<Infrastructure> {
     if failures.is_empty() || failures.iter().any(|one| one.cause == InfraCause::Other) {
         return None;
     }
@@ -95,7 +95,7 @@ pub(crate) fn infrastructure_of(failures: &[InfraFailure]) -> Option<Infrastruct
 /// The ids of the runs no entry stands behind: the pull request has none in the queue, or the entry
 /// stands at another commit than the run tests. **None from a queue as long as one read holds**,
 /// which may be cut short.
-pub(crate) fn orphans(runs: &[QueueRun], queue: &[QueueEntry]) -> Vec<u64> {
+pub fn orphans(runs: &[QueueRun], queue: &[QueueEntry]) -> Vec<u64> {
     if queue.len() >= MOST_QUEUE_ENTRIES {
         return Vec::new();
     }
@@ -123,7 +123,7 @@ fn waited_too_long(entry: &QueueEntry, now_ms: i64) -> bool {
 impl QueueWatch {
     /// What this visit says: a stuck queue clears when a pull request merged after it began or
     /// nothing waits, and a clear one is stuck when an entry waited too long.
-    pub(crate) fn evaluated(&mut self, seen: &Seen<'_>, now: &Timestamp) -> Moved {
+    pub fn evaluated(&mut self, seen: &Seen<'_>, now: &Timestamp) -> Moved {
         let Some(now_ms) = now.epoch_millis() else { return Moved::Nothing };
         let in_queue: Vec<u64> = seen.queue.iter().map(|entry| entry.number).collect();
         if let Some(stuck) = self.stuck.as_mut() {
@@ -162,7 +162,7 @@ impl QueueWatch {
 
     /// A pull request dropped for want of a runner with its requeues spent. **Stuck from the first
     /// such drop**; the next ones only add themselves to what waits.
-    pub(crate) fn declared(&mut self, found: &Infrastructure, number: u64, now: &Timestamp) {
+    pub fn declared(&mut self, found: &Infrastructure, number: u64, now: &Timestamp) {
         match self.stuck.as_mut() {
             Some(stuck) => {
                 if !stuck.dropped.contains(&number) {
@@ -187,7 +187,7 @@ impl QueueWatch {
 
 impl Stuck {
     /// As the merge line draws it.
-    pub(crate) fn wire(&self) -> ipc::QueueStuck {
+    pub fn wire(&self) -> ipc::QueueStuck {
         ipc::QueueStuck {
             since: ipc::Instant::carried(self.since.as_str()),
             cause: self.cause,
@@ -214,7 +214,7 @@ impl Stuck {
 
 /// What a drop out of the queue asks of whoever tells the owners.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum DropSaid {
+pub enum DropSaid {
     /// Tell the owners as ever: a failure in its own code, or no cause the forge named.
     Tell,
     /// Said nothing to anybody: put back in the queue, or counted as stuck.
@@ -225,7 +225,7 @@ impl Fleet {
     /// Stop the unfinished queue runs no entry stands behind. **Only after the queue was read**,
     /// and `runs` were listed before it, so an entry made since is never taken for a run's
     /// absence. Nothing is told to anybody.
-    pub(crate) async fn orphans_stopped(&self, served: &Served, runs: &[QueueRun], queue: &[QueueEntry]) {
+    pub async fn orphans_stopped(&self, served: &Served, runs: &[QueueRun], queue: &[QueueEntry]) {
         for id in orphans(runs, queue) {
             let root = served.root().to_string();
             let stopped = self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.cancel_run(root, id)).await;
@@ -246,7 +246,7 @@ impl Fleet {
 
     /// One visit's reading of the queue: whether it is stuck, and the line on a Job's list that says
     /// so. **Called only where the queue was read this visit.**
-    pub(crate) async fn queue_watched(&self, served: &Served) {
+    pub async fn queue_watched(&self, served: &Served) {
         let root = served.root().to_string();
         let now = self.now();
         let (fresh, moved) = {
@@ -316,7 +316,7 @@ impl Fleet {
 
     /// A person asked for the pull request to be queued: the put-backs Fleet kept for each of its commits
     /// are forgotten, so a later runner drop is put back again up to the setting.
-    pub(crate) async fn requeues_forgotten(&self, manifest_id: &ipc::ManifestId, number: u64) {
+    pub async fn requeues_forgotten(&self, manifest_id: &ipc::ManifestId, number: u64) {
         let Ok(served) = self.served_named(Some(manifest_id)) else { return };
         let limit = usize::try_from(self.machine_settings().now().get(keys::QUEUE_REQUEUES_PER_COMMIT)).unwrap_or(0);
         let mut store = self.store().lock().await;
@@ -328,7 +328,7 @@ impl Fleet {
     /// A pull request left the queue: **put it back, quietly, where the forge says it was a runner
     /// or the time that failed it**, at most `limits.queueRequeuesPerCommit` times a commit. A
     /// drop past that is stuck. Anything else is the owners' to hear, as ever.
-    pub(crate) async fn drop_judged(&self, served: &Served, pull: &adapter_traits::FollowedPull, head: &str) -> DropSaid {
+    pub async fn drop_judged(&self, served: &Served, pull: &adapter_traits::FollowedPull, head: &str) -> DropSaid {
         let Some(base) = served.manifest().base().map(str::to_string) else { return DropSaid::Tell };
         let (root, number) = (served.root().to_string(), pull.number);
         let Some(tested) = self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_commit_of(root, &base, number)).await else {

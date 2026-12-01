@@ -48,9 +48,9 @@ use crate::judging::{watched, JudgeBudget};
 /// A name no definition has, or one of the wrong kind. A 422.
 const UNKNOWN_TOOL: &str = "fleet.review_unknown_tool";
 /// A question with nothing in it, or too long to be one. A 422.
-pub(crate) const BLANK: &str = "fleet.review_blank";
+pub const BLANK: &str = "fleet.review_blank";
 /// The forge would not give the pull request. A 500.
-pub(crate) const UNREADABLE: &str = "fleet.review_pull_request_unreadable";
+pub const UNREADABLE: &str = "fleet.review_pull_request_unreadable";
 /// A fix asked for with no finding to fix. A 422.
 const FIX_NEEDS_A_FINDING: &str = "fleet.review_fix_needs_a_finding";
 /// A fix of a finding on the base's lines, which no suggestion can replace. A 422.
@@ -58,7 +58,7 @@ const FIX_ON_OLD_LINES: &str = "fleet.review_fix_on_old_lines";
 /// A fix of a finding in a file the pull request does not change, or on no range of lines. A 422.
 const FIX_OFF_THE_CHANGE: &str = "fleet.review_fix_off_the_change";
 /// A run on a repository that was only linked, with no clone to run in. A 422.
-pub(crate) const REPOSITORY_NOT_ADDED: &str = "fleet.repository_not_added";
+pub const REPOSITORY_NOT_ADDED: &str = "fleet.repository_not_added";
 /// A range on a fix, or from something that is not a commit, or from the head itself. A 422.
 const RANGE_INVALID: &str = "fleet.review_range_invalid";
 /// A range from a commit the forge no longer has, as after a force-push. A 409.
@@ -73,7 +73,7 @@ const READ_TURNS: NonZeroU8 = NonZeroU8::new(40).expect("forty is not zero");
 /// How much of the diff is put in the prompt. The rest is in the checkout to read.
 const DIFF_AT_MOST: usize = 200_000;
 /// A question longer than this is a document and not a question.
-pub(crate) const QUESTION_AT_MOST: usize = 2_000;
+pub const QUESTION_AT_MOST: usize = 2_000;
 /// The most findings one tool may produce. More than this is noise, not a review.
 const FINDINGS_AT_MOST: usize = 50;
 /// The most stops a tour may have. A longer one is the diff again, not a way through it. Fewer
@@ -137,7 +137,7 @@ fn shape_of(kind: ReviewRunKind, id: &str) -> Shape {
 }
 
 /// A question as it is kept: lower cased, its words single spaced.
-pub(crate) fn words_of(question: &str) -> String {
+pub fn words_of(question: &str) -> String {
     question.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase()
 }
 
@@ -185,7 +185,7 @@ fn state_of(word: &str) -> ReviewRunState {
     }
 }
 
-pub(crate) fn key_of(run: &ReviewRun) -> String {
+pub fn key_of(run: &ReviewRun) -> String {
     format!(
         "{}#{}@{}:{}:{}",
         run.manifest_id.as_str(),
@@ -197,7 +197,7 @@ pub(crate) fn key_of(run: &ReviewRun) -> String {
 }
 
 /// The store's `head` for a run: the head alone, or `<since>..<head>` for a range.
-pub(crate) fn head_column(run: &ReviewRun) -> String {
+pub fn head_column(run: &ReviewRun) -> String {
     match &run.since {
         Some(since) => format!("{since}{RANGE}{}", run.head),
         None => run.head.clone(),
@@ -205,7 +205,7 @@ pub(crate) fn head_column(run: &ReviewRun) -> String {
 }
 
 /// The range a stored `head` names: where it starts, if it is a range, and the head.
-pub(crate) fn range_of(column: &str) -> (Option<String>, String) {
+pub fn range_of(column: &str) -> (Option<String>, String) {
     match column.split_once(RANGE) {
         Some((since, head)) => (Some(since.to_string()), head.to_string()),
         None => (None, column.to_string()),
@@ -231,7 +231,7 @@ fn diff_of_range(files: Vec<PatchedFile>) -> PullRequestDiff {
 
 /// The run a stored row is. A result that will not read back is a failed run, since a row that
 /// says `done` with nothing to show would be worse than one that says why.
-pub(crate) fn run_of(row: &KeptReviewRun) -> ReviewRun {
+pub fn run_of(row: &KeptReviewRun) -> ReviewRun {
     let mut state = state_of(&row.state);
     let mut failed = row.failed.clone();
     let result = match (&row.result, state) {
@@ -262,7 +262,7 @@ pub(crate) fn run_of(row: &KeptReviewRun) -> ReviewRun {
     }
 }
 
-pub(crate) fn row_of(run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) -> KeptReviewRun {
+pub fn row_of(run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) -> KeptReviewRun {
     KeptReviewRun {
         manifest_id: run.manifest_id.as_str().to_string(),
         number: run.number,
@@ -305,7 +305,7 @@ struct Plan {
 
 impl Fleet {
     /// Every run kept or going for one pull request, newest first.
-    pub(crate) async fn review_runs_read(
+    pub async fn review_runs_read(
         &self,
         manifest_id: ManifestId,
         number: u64,
@@ -325,7 +325,7 @@ impl Fleet {
 
     /// The repository a run reads in, **refused where it was only linked** for a pull request link:
     /// it has no clone for an agent to read in, so the person adds it first.
-    pub(crate) fn served_for_review(&self, manifest_id: &ManifestId) -> Result<crate::repositories::Served, Refusal> {
+    pub fn served_for_review(&self, manifest_id: &ManifestId) -> Result<crate::repositories::Served, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         match served.repository().linked_to() {
             Some(slug) => Err(Refusal::Unacceptable(
@@ -338,7 +338,7 @@ impl Fleet {
     /// Press a run. **Answers at once**: with a kept result as it stands, with the run already
     /// going for this key, or with a new one still queued, whose work goes on a task of its own
     /// so a caller that stops waiting does not stop the run.
-    pub(crate) async fn review_run_started(
+    pub async fn review_run_started(
         self: Arc<Self>,
         manifest_id: ManifestId,
         start: StartReviewRun,
@@ -547,7 +547,7 @@ impl Fleet {
 
     /// Keep a run and tell everybody who is listening. **A store that will not take it does not
     /// stop the run**: the event still goes, and a reader that asks again finds what was kept.
-    pub(crate) async fn review_run_moved(&self, run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) {
+    pub async fn review_run_moved(&self, run: &ReviewRun, label: &str, bay: Option<&(u32, String)>) {
         let _ = self.store().lock().await.keep_review_run(&row_of(run, label, bay));
         self.publish(ipc::Event::ReviewRunChanged { run: run.clone() });
         self.check_sets_drawn_for(run).await;
@@ -555,7 +555,7 @@ impl Fleet {
 
     /// Rows the store says are going that no task of this process holds died with the process
     /// that did: they end failed, and a bay they held is given back.
-    pub(crate) async fn review_runs_swept(&self, served: &crate::repositories::Served, manifest_id: &ManifestId, number: u64) {
+    pub async fn review_runs_swept(&self, served: &crate::repositories::Served, manifest_id: &ManifestId, number: u64) {
         let rows = self
             .store()
             .lock()
@@ -677,7 +677,7 @@ impl Fleet {
     }
 
     /// A bay with the pull request's head in it. A full pool waits, and says `queued` while it does.
-    pub(crate) async fn review_bay_taken(
+    pub async fn review_bay_taken(
         &self,
         pool: &SlotPool,
         number: u64,
@@ -699,7 +699,7 @@ impl Fleet {
 
 /// One call to the model, and what the vendor billed for it in millionths of a dollar. Absent where
 /// the call ended without saying, which is not a cost of zero.
-pub(crate) async fn asked_and_costed(
+pub async fn asked_and_costed(
     reviewing: &Reviewing,
     ask: &Ask,
 ) -> (Result<String, crate::judging::CallFailed>, Option<u64>) {
@@ -728,7 +728,7 @@ pub(crate) async fn asked_and_costed(
     (answered, micros)
 }
 
-pub(crate) fn short(sha: &str) -> &str {
+pub fn short(sha: &str) -> &str {
     sha.get(..8).unwrap_or(sha)
 }
 
@@ -800,7 +800,7 @@ fn comment_rule() -> String {
     )
 }
 
-pub(crate) const PLACE: &str = "a place is {\"path\": \"<a file in the list above>\", \"side\": \"right\" or \"left\", \
+pub const PLACE: &str = "a place is {\"path\": \"<a file in the list above>\", \"side\": \"right\" or \"left\", \
                      \"start\": <first line>, \"end\": <last line, at least start>}, with right numbering the \
                      lines of the new file and left those of the old";
 
@@ -897,18 +897,18 @@ struct FixOut {
 
 /// The one JSON object in an answer: from the first `{` to the last `}`, which sees through a
 /// code fence or a sentence the model could not help adding.
-pub(crate) fn object_in(answer: &str) -> Result<&str, String> {
+pub fn object_in(answer: &str) -> Result<&str, String> {
     match (answer.find('{'), answer.rfind('}')) {
         (Some(from), Some(to)) if from < to => Ok(&answer[from..=to]),
         _ => Err("it holds no JSON object".to_string()),
     }
 }
 
-pub(crate) fn said<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, String> {
+pub fn said<T: serde::de::DeserializeOwned>(json: &str) -> Result<T, String> {
     ipc::decode::<T>("answer", json.as_bytes()).map_err(|why| why.why)
 }
 
-pub(crate) fn nothing(what: &str, text: &str) -> Result<(), String> {
+pub fn nothing(what: &str, text: &str) -> Result<(), String> {
     match text.trim().is_empty() {
         true => Err(format!("{what} is empty")),
         false => Ok(()),
@@ -918,7 +918,7 @@ pub(crate) fn nothing(what: &str, text: &str) -> Result<(), String> {
 /// A comment that runs past [`COMMENT_AT_MOST`] characters, cut at the last whole word that fits
 /// with an ellipsis after it, so a finding that is a little long is kept rather than refusing the
 /// run. One that fits is only trimmed.
-pub(crate) fn cut_to_limit(text: &str) -> String {
+pub fn cut_to_limit(text: &str) -> String {
     let text = text.trim();
     if text.chars().count() <= COMMENT_AT_MOST {
         return text.to_string();
@@ -935,7 +935,7 @@ pub(crate) fn cut_to_limit(text: &str) -> String {
 
 /// A text with more than `at_most` sentences, cut after the last one that fits, so a finding that
 /// says a sentence too much is kept rather than refusing the run. One that fits is only trimmed.
-pub(crate) fn cut_to_sentences(text: &str, at_most: usize) -> String {
+pub fn cut_to_sentences(text: &str, at_most: usize) -> String {
     let text = text.trim();
     let chars: Vec<(usize, char)> = text.char_indices().collect();
     let is_end = |c: char| matches!(c, '.' | '!' | '?');
@@ -956,7 +956,7 @@ pub(crate) fn cut_to_sentences(text: &str, at_most: usize) -> String {
 
 /// A finding's comment as the rule has it: something to say, and at most
 /// [`COMMENT_SENTENCES_AT_MOST`] sentences. Its length is [`cut_to_limit`]'s, before this.
-pub(crate) fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
+pub fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
     let comment = comment.trim();
     nothing(&format!("the comment of {what}"), comment)?;
     let sentences = sentences_in(comment);
@@ -970,7 +970,7 @@ pub(crate) fn comment_holds(comment: &str, what: &str) -> Result<(), String> {
 
 /// How many sentences a text has: each `.`, `!` or `?` followed by a space or the end ends one, a
 /// run of them once, and words after the last end are one more.
-pub(crate) fn sentences_in(text: &str) -> usize {
+pub fn sentences_in(text: &str) -> usize {
     let chars: Vec<char> = text.trim().chars().collect();
     let ends = |c: &char| matches!(c, '.' | '!' | '?');
     let closed = chars
@@ -981,7 +981,7 @@ pub(crate) fn sentences_in(text: &str) -> usize {
     closed + usize::from(chars.last().is_some_and(|last| !ends(last)))
 }
 
-pub(crate) fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -> Result<(), String> {
+pub fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -> Result<(), String> {
     if !changed.iter().any(|file| *file == place.path) {
         return Err(format!("{what} names `{}`, which the pull request does not change", place.path));
     }
@@ -995,7 +995,7 @@ pub(crate) fn place_holds(place: &ReviewPlace, changed: &[String], what: &str) -
 }
 
 /// A file the checkout holds, named relative to its root and staying inside it.
-pub(crate) fn file_in(checkout: &Path, path: &str) -> Option<PathBuf> {
+pub fn file_in(checkout: &Path, path: &str) -> Option<PathBuf> {
     let relative = Path::new(path);
     let inside = !path.trim().is_empty()
         && relative.is_relative()
@@ -1205,8 +1205,8 @@ fn read_answer(
 }
 
 /// Only what a test of this module needs to reach.
-#[cfg(test)]
-pub(crate) fn answer_read(
+#[cfg(any(test, feature = "test-support"))]
+pub fn answer_read(
     shape: &str,
     answer: &str,
     changed: &[String],
@@ -1229,8 +1229,8 @@ pub(crate) fn answer_read(
 }
 
 /// A fix's lines at the head, and its answer read against them.
-#[cfg(test)]
-pub(crate) fn fix_answer_read(answer: &str, checkout: &Path, at: &ReviewPlace) -> Result<ReviewResult, String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn fix_answer_read(answer: &str, checkout: &Path, at: &ReviewPlace) -> Result<ReviewResult, String> {
     let before = lines_at(checkout, at)?;
     read_answer(Shape::Fix, answer, &[], checkout, None, None, Some((at, &before)))
 }

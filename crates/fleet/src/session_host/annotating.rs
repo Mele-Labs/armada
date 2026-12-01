@@ -99,7 +99,7 @@ impl NoteShown {
 impl Fleet {
     /// Find the note under the served root, set its `status` to `done` and its `updatedAt` to now,
     /// and write it back through a rename. Refused unless its `sent.sessionId` is this session.
-    pub(crate) async fn annotation_done(
+    pub async fn annotation_done(
         &self,
         caller: Option<api::Caller>,
         mark: MarkAnnotationDone,
@@ -261,7 +261,7 @@ impl Fleet {
 
     /// The note `note_id` is `job`'s now, called `title`: its file names the Job in `sent`, so the Job may mark it done,
     /// and the other Jobs it was sent to give their artifact of it back. Nothing here refuses the claim it follows.
-    pub(crate) async fn note_moved_to(&self, note_id: &str, job: &str, title: &str, others: &[String]) {
+    pub async fn note_moved_to(&self, note_id: &str, job: &str, title: &str, others: &[String]) {
         let at = self.now().as_str().to_string();
         let file = self.notes_root(job).await.and_then(|root| note_file(&root, note_id));
         if let Some(path) = file {

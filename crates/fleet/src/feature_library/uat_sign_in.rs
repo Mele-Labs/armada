@@ -6,12 +6,12 @@ use ipc::{AccountSignInStanding, RequestEnvironment, SignInStanding, TestAccount
 use crate::daemon::Fleet;
 
 /// What an account answers where no session is live: every sign-in runs in a session Job's browser.
-pub(crate) const NO_SESSION: &str = "No session of this round is live, so the account is signed in when one runs Set up";
+pub const NO_SESSION: &str = "No session of this round is live, so the account is signed in when one runs Set up";
 
 impl Fleet {
     /// How `account` of `environment` stands for the session Job `session`, absent where he ran Set up from Bridge
     /// with no session live. A refusal is his to sign the account in, with its reason.
-    pub(crate) async fn account_sign_in(&self, session: Option<&str>, environment: &RequestEnvironment, account: &TestAccount) -> SignInStanding {
+    pub async fn account_sign_in(&self, session: Option<&str>, environment: &RequestEnvironment, account: &TestAccount) -> SignInStanding {
         let Some(session) = session else {
             return SignInStanding::Yours { why: NO_SESSION.to_string() };
         };

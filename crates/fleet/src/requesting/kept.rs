@@ -28,13 +28,13 @@ use crate::daemon::Fleet;
 use crate::run_memory::{cloud, places};
 
 /// The folder beside `runs/` that holds each repository's file.
-pub(crate) const FOLDER: &str = "requests";
+pub const FOLDER: &str = "requests";
 /// The repository's own file, committed, beside `.armada/flight-controls.toml`.
-pub(crate) const IN_REPOSITORY: &str = ".armada/requests.toml";
+pub const IN_REPOSITORY: &str = ".armada/requests.toml";
 /// The person's own file will not read, so it is not written over. A 409.
-pub(crate) const UNREAD: &str = "fleet.requests_unread";
+pub const UNREAD: &str = "fleet.requests_unread";
 /// The place could not be written. A 500.
-pub(crate) const UNWRITABLE: &str = "fleet.requests_unwritable";
+pub const UNWRITABLE: &str = "fleet.requests_unwritable";
 
 /// One writer of a file at a time, so two writes cannot interleave their staging file.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -50,7 +50,7 @@ enum Kept {
 }
 
 /// The file at `path`. An absent file is an empty one.
-pub(crate) async fn read_file(path: &Path) -> Result<RequestsFile, String> {
+pub async fn read_file(path: &Path) -> Result<RequestsFile, String> {
     match tokio::fs::read_to_string(path).await {
         Ok(text) => parse(&text).map_err(|why| format!("{}: {why}", path.display())),
         Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => Ok(RequestsFile::default()),
@@ -135,7 +135,7 @@ impl Fleet {
     }
 
     /// The person's own file for `root`, or why it did not read.
-    pub(crate) async fn own_requests_file(&self, root: &str) -> Result<RequestsFile, String> {
+    pub async fn own_requests_file(&self, root: &str) -> Result<RequestsFile, String> {
         match self.own_requests(root).await {
             Ok((_, read)) => read,
             Err(_) => Err(String::from("the place chosen for this repository could not be read")),
@@ -192,7 +192,7 @@ impl Fleet {
     }
 
     /// The repository a Job stands in, where Fleet serves it.
-    pub(crate) async fn job_repository(&self, job: &str) -> Option<String> {
+    pub async fn job_repository(&self, job: &str) -> Option<String> {
         let session = self.store().lock().await.session(job).ok().flatten()?;
         let manifest = match session.manifest_id.filter(|id| !id.is_empty()) {
             Some(id) => id,
@@ -273,7 +273,7 @@ impl Fleet {
 
     /// The values of the Requests environment `named`, for `job`'s watch command, every secret
     /// read from the Keychain. `Err` says why, and never holds a value.
-    pub(crate) async fn watch_values(&self, job: &str, named: &str) -> Result<Option<super::Values>, String> {
+    pub async fn watch_values(&self, job: &str, named: &str) -> Result<Option<super::Values>, String> {
         let root = self.job_repository(job).await;
         let filling = self.filling_for(root.as_deref(), Some(job)).await.map_err(|why| why.error().message.clone())?;
         let repository = filling.repository.clone();
@@ -297,7 +297,7 @@ impl Fleet {
 
     /// The environments a UAT round in `root` may name: both files, the person's own over the repository's. A file
     /// that will not read lends nothing, and a server's environment is never a round's.
-    pub(crate) async fn round_environments(&self, root: &str, job: Option<&str>) -> Result<Vec<RequestEnvironment>, Refusal> {
+    pub async fn round_environments(&self, root: &str, job: Option<&str>) -> Result<Vec<RequestEnvironment>, Refusal> {
         let own = self.own_requests(root).await?.1.unwrap_or_default();
         let theirs = self.repository_requests(root, job).await.unwrap_or_default();
         Ok(items(merged(&own.environments, &theirs.environments, |one| one.name.as_str())))
@@ -305,7 +305,7 @@ impl Fleet {
 
     /// What a send for `root` is filled from: both files, the person's own over the repository's,
     /// and `job`'s servers. A file that will not read lends nothing.
-    pub(crate) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
+    pub async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
         let mut filling = Filling::default();
         if let Some(root) = root {
             let own = self.own_requests(root).await?.1.unwrap_or_default();

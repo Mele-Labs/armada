@@ -16,19 +16,19 @@ use crate::repositories::Served;
 use crate::tracking::choice_of;
 
 /// The project a Job was started for, by id, where it was started for one.
-pub(crate) fn job_project(store: &Store, job: &str) -> Option<String> {
+pub fn job_project(store: &Store, job: &str) -> Option<String> {
     store.hosting(job).ok().flatten().and_then(|hosting| hosting.project)
 }
 
 impl Fleet {
     /// The project a Job was started for, read off the ledger.
-    pub(crate) async fn project_of_job(&self, job: &str) -> Option<String> {
+    pub async fn project_of_job(&self, job: &str) -> Option<String> {
         job_project(&*self.store().lock().await, job)
     }
 
     /// The tracker project `id` names, where it names one. **A project whose file is not held names none**, said
     /// on the log: the Job then asks its repository's, and is not stopped for a file it cannot see.
-    pub(crate) fn project_tracker(&self, id: &str) -> Option<TrackerChoice> {
+    pub fn project_tracker(&self, id: &str) -> Option<TrackerChoice> {
         let held = self.projects_held();
         let Some(project) = ScopeId::new(id).ok().and_then(|scope| held.get(&scope).cloned()) else {
             self.values_warned("a project's tracker was not read, so its repository's is asked", Some(id), "Fleet holds no readable file for it");
@@ -39,22 +39,22 @@ impl Fleet {
     }
 
     /// Whether project `id`'s file names a tracker. **Quiet where the file is not held**: a loose row has no project.
-    pub(crate) fn project_names_tracker(&self, id: &str) -> bool {
+    pub fn project_names_tracker(&self, id: &str) -> bool {
         ScopeId::new(id).ok().is_some_and(|scope| self.projects_held().get(&scope).is_some_and(|project| project.values().tracker.is_some()))
     }
 
     /// What a Job in `served` and `project` chooses: the project's tracker where it names one, else the repository's.
-    pub(crate) fn choice_in(&self, served: &Served, project: Option<&str>) -> TrackerChoice {
+    pub fn choice_in(&self, served: &Served, project: Option<&str>) -> TrackerChoice {
         project.and_then(|id| self.project_tracker(id)).unwrap_or_else(|| choice_of(served.manifest()))
     }
 
     /// The tracker a Job in `served` and `project` asks. Cloned, because every call to it runs off the async thread.
-    pub(crate) fn tracker_for_job(&self, served: &Served, project: Option<&str>) -> Arc<dyn Tracker + Send + Sync> {
+    pub fn tracker_for_job(&self, served: &Served, project: Option<&str>) -> Arc<dyn Tracker + Send + Sync> {
         self.trackers().tracker(&self.choice_in(served, project))
     }
 
     /// What writes to the tracker a Job in `served` and `project` asks, where it is one Fleet writes to.
-    pub(crate) fn backlog_for_job(&self, served: &Served, project: Option<&str>) -> Option<Arc<dyn Backlog + Send + Sync>> {
+    pub fn backlog_for_job(&self, served: &Served, project: Option<&str>) -> Option<Arc<dyn Backlog + Send + Sync>> {
         self.trackers().backlog(&self.choice_in(served, project))
     }
 }

@@ -1,15 +1,17 @@
 //! Proposals against a real directory, for `scanning::tests`' reason.
 
+internal! {
 mod amending;
 mod building;
 mod creating;
 mod writing;
+}
 
 use ipc::ManifestProposal;
 
 use super::{propose, Draft};
 use crate::scanning::{scan, Checkout};
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 /// A checkout holding these files, parents made.
 fn checkout(files: &[(&str, &str)]) -> TempDir {

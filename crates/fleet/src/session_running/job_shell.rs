@@ -193,7 +193,7 @@ impl SessionRuns {
     }
 
     /// `session`'s terminals whose shells are in flight, lowest number first, with their run ids.
-    pub(crate) fn shells_open(&self, session: &str) -> Vec<(u32, String)> {
+    pub fn shells_open(&self, session: &str) -> Vec<(u32, String)> {
         let shells = self.shells.lock().expect("not poisoned");
         let Some(own) = shells.get(session) else {
             return Vec::new();
@@ -245,7 +245,7 @@ impl SessionRuns {
 
     /// What `session`'s terminal `number` prints from now on, where its shell is in flight: a
     /// terminal watch's.
-    pub(crate) fn shell_heard(&self, session: &str, number: u32) -> Option<tokio::sync::broadcast::Receiver<SessionRunEvent>> {
+    pub fn shell_heard(&self, session: &str, number: u32) -> Option<tokio::sync::broadcast::Receiver<SessionRunEvent>> {
         let id = self.shell_open(session, number)?;
         Some(self.in_flight(&id)?.feed.subscribe())
     }
@@ -271,8 +271,8 @@ impl SessionRuns {
 
 impl Fleet {
     /// The person's plain open, as the tests make it: [`Opening::Any`], answered with the run id.
-    #[cfg(test)]
-    pub(crate) async fn open_job_shell(
+    #[cfg(any(test, feature = "test-support"))]
+    pub async fn open_job_shell(
         self: Arc<Self>,
         session_id: &str,
         cols: Option<u16>,
@@ -347,7 +347,7 @@ impl Fleet {
     /// The agent's typing, into the terminal it named, its last used, or a new one opened for it.
     /// **Never the person's terminal by default**: an agent that never used one, or whose last has
     /// ended, is given a new one.
-    pub(crate) async fn typed_in_job_shell(
+    pub async fn typed_in_job_shell(
         self: Arc<Self>,
         caller: Option<api::Caller>,
         typed: TypeInTerminal,
@@ -417,7 +417,7 @@ impl Fleet {
 
     /// The last `lines` of the terminal the agent named, its last used, or the Job's first open, as
     /// the person's pane shows them, once `until` was printed or its wait ran out.
-    pub(crate) async fn job_shell_read(
+    pub async fn job_shell_read(
         &self,
         caller: Option<api::Caller>,
         asked: ReadTerminal,
@@ -448,7 +448,7 @@ impl Fleet {
     /// A Side Job's open terminals as their screens stand, for the agent to read ahead of the
     /// person's message: each one's last [`SCREEN_LINES`] lines, kept as `read_terminal` keeps them.
     /// `None` where none is open.
-    pub(crate) async fn terminals_shown(&self, session: &str) -> Option<String> {
+    pub async fn terminals_shown(&self, session: &str) -> Option<String> {
         let mut shown = Vec::new();
         for (number, run_id) in self.session_runs().shells_open(session) {
             let Some(held) = self.session_runs().shell_held(session, number) else { continue };

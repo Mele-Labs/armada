@@ -235,7 +235,7 @@ pub(super) fn checks_onto(store: &Store, feature_id: &str, docs: &mut [FeatureRe
 }
 
 /// The model calls `project`'s librarian spent on `night`: its runs' and its presses of Check.
-pub(crate) fn night_spent(store: &Store, project: &str, night: &str) -> Result<u32, WriteError> {
+pub fn night_spent(store: &Store, project: &str, night: &str) -> Result<u32, WriteError> {
     Ok(store.librarian_model_calls(project, night)?.saturating_add(store.librarian_check_calls(project, night)?))
 }
 

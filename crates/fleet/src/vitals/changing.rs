@@ -42,7 +42,7 @@ impl Fleet {
     }
 
     /// `change_limit`.
-    pub(crate) async fn limit_changed(&self, caller: Option<api::Caller>, change: ChangeLimit) -> Result<LimitChanged, Refusal> {
+    pub async fn limit_changed(&self, caller: Option<api::Caller>, change: ChangeLimit) -> Result<LimitChanged, Refusal> {
         // `restore` is what the save writes: the value, or `None` to drop a key that held no value before the change undone.
         let (key, to, restore, undoes) = match change {
             ChangeLimit { key: None, value: None, undo: Some(id) } => {

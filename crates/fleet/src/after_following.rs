@@ -27,7 +27,7 @@ use crate::daemon::Fleet;
 
 /// What a wait reads against the Session it waits on.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Verdict {
+pub enum Verdict {
     /// Not yet. `pull` is the pull request it is on, where one has been seen.
     Waiting { pull: Option<WaitPull> },
     /// The condition holds. `said` is why, in a line the new Session's first message carries.
@@ -38,7 +38,7 @@ pub(crate) enum Verdict {
 }
 
 /// Whether the ledger says this pull request merged.
-pub(crate) fn merged(pull: &ipc::Attachment) -> bool {
+pub fn merged(pull: &ipc::Attachment) -> bool {
     crate::pull_requesting::pull_merged(&pull.detail, pull.state == AttachmentState::Spent)
 }
 
@@ -59,7 +59,7 @@ fn pull_wire(pull: &ipc::Attachment) -> Option<WaitPull> {
 }
 
 /// A wait read against the Session it waits on, as Fleet now observes it. Pure.
-pub(crate) fn judged(wait: &KeptWait, on: &SessionRecord) -> Verdict {
+pub fn judged(wait: &KeptWait, on: &SessionRecord) -> Verdict {
     let title = on.title.clone().unwrap_or_else(|| on.id.as_str().to_string());
     let pull = pull_on(wait, on);
     let seen = pull.and_then(pull_wire);
@@ -156,7 +156,7 @@ pub fn keep_the_waiting(fleet: Arc<Fleet>) -> JoinHandle<()> {
 impl Fleet {
     /// Read every Session that waits on `on` against all of its waits, and start the ones whose conditions
     /// all hold. Answers how many still wait.
-    pub(crate) async fn waits_judged(self: &Arc<Self>, on: &str) -> usize {
+    pub async fn waits_judged(self: &Arc<Self>, on: &str) -> usize {
         let waiting: Vec<String> = {
             let store = self.store().lock().await;
             let mut sessions: Vec<String> = Vec::new();
@@ -179,7 +179,7 @@ impl Fleet {
     /// Read each wait of `session` against the Session it waits on, and start it when **every one holds**
     /// and a place is free below the Job that started it. A wait that can no longer be met sends it to the
     /// person at once, as one wait did, and needs no place. Answers whether it still waits.
-    pub(crate) async fn session_waits_judged(self: &Arc<Self>, session: &str) -> bool {
+    pub async fn session_waits_judged(self: &Arc<Self>, session: &str) -> bool {
         let (mut waits, records, live) = {
             let store = self.store().lock().await;
             let waits: Vec<KeptWait> = store.waits_of(session).unwrap_or_default().into_iter().filter(|one| one.started_at.is_none()).collect();

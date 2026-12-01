@@ -23,7 +23,7 @@ const MOST_NAMED: usize = 20;
 
 /// The one line that tells a Job which votes of its page will not count, or `None` where all will. The page is
 /// never refused.
-pub(crate) fn votes_that_will_not_count(html: &str, path: &str) -> Option<String> {
+pub fn votes_that_will_not_count(html: &str, path: &str) -> Option<String> {
     let mut seen = BTreeSet::new();
     let failing: Vec<String> = votes_in(html)
         .iter()
@@ -167,7 +167,7 @@ fn voted_told(vote: &PageVote, title: &str, result: &VoteResult) -> String {
 
 impl Fleet {
     /// `cast_page_vote`: the vote read off the kept revision, checked, sent to the Job, then kept.
-    pub(crate) async fn page_vote_cast(self: Arc<Self>, cast: CastPageVote) -> Result<VoteCast, Refusal> {
+    pub async fn page_vote_cast(self: Arc<Self>, cast: CastPageVote) -> Result<VoteCast, Refusal> {
         let id = cast.session_id.as_str().trim().to_string();
         let artifact = self.artifact_held(&id, &cast.artifact).await?;
         // A takes part of an artifact is voted on as a page's vote is.
@@ -220,7 +220,7 @@ impl Fleet {
 
     /// His vote on a takes part, read off the part as it stands: checked as a page's vote is, sent to the Job, kept,
     /// and where the part still asks, its answer, which settles it `picked`. **A vote on a part put again since is refused.**
-    pub(crate) async fn part_voted(
+    pub async fn part_voted(
         self: Arc<Self>,
         id: &str,
         artifact: &JobArtifact,
@@ -312,7 +312,7 @@ impl Fleet {
 /// The casts revision `number` of a page draws, `html` being that revision: the newest cast of each vote made on it or
 /// an earlier one, where the vote is still on it in the same form and the cast's takes still hold. **A revision that
 /// rewrote other sections keeps the votes he cast**; a cast from an earlier revision says so by its `revision`.
-pub(crate) fn votes_standing(kept: &[KeptVote], artifact: &str, html: &str, number: u32) -> Vec<VoteCast> {
+pub fn votes_standing(kept: &[KeptVote], artifact: &str, html: &str, number: u32) -> Vec<VoteCast> {
     let on_page = votes_in(html);
     let earlier: Vec<KeptVote> = kept.iter().filter(|one| one.revision <= number).cloned().collect();
     votes_of(&earlier, artifact)
@@ -325,7 +325,7 @@ pub(crate) fn votes_standing(kept: &[KeptVote], artifact: &str, html: &str, numb
 
 /// The newest cast of each vote kept for a page, in the order each vote was first cast. One whose result no
 /// longer reads is left out.
-pub(crate) fn votes_of(kept: &[KeptVote], artifact: &str) -> Vec<VoteCast> {
+pub fn votes_of(kept: &[KeptVote], artifact: &str) -> Vec<VoteCast> {
     let mut votes: Vec<VoteCast> = Vec::new();
     for one in kept.iter().filter(|one| one.artifact == artifact) {
         let Ok(result) = ipc::decode::<VoteResult>("a kept vote", one.result.as_bytes()) else { continue };

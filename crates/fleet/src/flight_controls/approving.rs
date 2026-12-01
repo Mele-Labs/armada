@@ -43,7 +43,7 @@ struct Approved {
 }
 
 /// The hash an approval names: the command's exact text.
-pub(crate) fn command_hash(command: &str) -> String {
+pub fn command_hash(command: &str) -> String {
     Sha256::digest(command.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
@@ -81,7 +81,7 @@ impl Fleet {
     /// The command of the repository's tile a press names, read from the repository as committed
     /// (the Job's tree where the press names one), never the text the press sent. Refused unless
     /// this Mac approved it.
-    pub(crate) async fn repository_tile_pressed(
+    pub async fn repository_tile_pressed(
         &self,
         tile: &RepositoryTile,
         session: &SessionId,
@@ -113,7 +113,7 @@ impl Fleet {
     }
 
     /// `approve_repository_tile`: keep the hash shown if it is still the tile's command.
-    pub(crate) async fn repository_tile_approved(
+    pub async fn repository_tile_approved(
         &self,
         approving: ApproveRepositoryTile,
     ) -> Result<RepositoryFlightControls, Refusal> {

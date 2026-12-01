@@ -29,7 +29,7 @@ impl Fleet {
     /// Every served repository's red main that no Job has taken gets one fix Job, once a red commit.
     /// **No Autopilot gate**: a red is fixed, and a take that ended without a fix leaves the red to
     /// the band's buttons. Answers how many started.
-    pub(crate) async fn reds_fixed(self: &Arc<Self>) -> usize {
+    pub async fn reds_fixed(self: &Arc<Self>) -> usize {
         let mut started = 0;
         for served in self.repositories().served() {
             let Ok((served, main)) = self.red_of(served.root()).await else { continue };
@@ -49,7 +49,7 @@ impl Fleet {
     /// `by`'s name. **Nothing where the red is not free**, or the Job would not take its brief.
     /// `extra` is what the brief ends with, such as how the fix is to be got in. **`held` leaves the Job on its
     /// start card with the brief for the person**, which is how a Job the Operator starts asks.
-    pub(crate) async fn red_started(self: &Arc<Self>, served: &Served, main: &MainCi, by: &str, extra: &str, held: bool) -> Option<String> {
+    pub async fn red_started(self: &Arc<Self>, served: &Served, main: &MainCi, by: &str, extra: &str, held: bool) -> Option<String> {
         self.red_is_free(main, false).await.ok()?;
         let started = self
             .start_session(StartSession {
@@ -92,7 +92,7 @@ impl Fleet {
     }
 
     /// The red the Operator ruled on, where it is still `commit`'s and no Job holds it.
-    pub(crate) async fn red_still(&self, manifest: &str, commit: &str) -> Option<(Served, MainCi)> {
+    pub async fn red_still(&self, manifest: &str, commit: &str) -> Option<(Served, MainCi)> {
         let served = self.served_named(Some(&ManifestId::carried(manifest))).ok()?;
         let (served, main) = self.red_of(served.root()).await.ok()?;
         if main.red_commit() != commit || self.taking(&main).await.is_some() {
@@ -102,13 +102,13 @@ impl Fleet {
     }
 
     /// Whether `commit`'s red in `manifest` stands with no Job on it.
-    pub(crate) async fn red_is_standing(&self, manifest: &str, commit: &str) -> bool {
+    pub async fn red_is_standing(&self, manifest: &str, commit: &str) -> bool {
         self.red_still(manifest, commit).await.is_some()
     }
 
     /// The person pressed Start a fix: a Job on `commit`'s red at once, **with no plan step**. The Job's
     /// id, or why none was started.
-    pub(crate) async fn operator_started_fix(self: &Arc<Self>, manifest: &str, commit: &str) -> Result<String, String> {
+    pub async fn operator_started_fix(self: &Arc<Self>, manifest: &str, commit: &str) -> Result<String, String> {
         let (served, main) = self.red_still(manifest, commit).await.ok_or("main is no longer red there, or a Job is on it already")?;
         let how = "\n\nJust get the fix in and have a pull request ready. There is no plan step: do not write a plan or wait for one to be approved.";
         self.red_started(&served, &main, OPERATOR, how, false).await.ok_or_else(|| "the Job did not start".to_string())

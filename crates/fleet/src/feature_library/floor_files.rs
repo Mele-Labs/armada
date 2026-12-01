@@ -9,7 +9,7 @@ use std::path::Path;
 use ipc::FloorFile;
 
 /// The most entries a plan carries, single files and folders together. More than this does not draw.
-pub(crate) const MOST_FILES: usize = 1500;
+pub const MOST_FILES: usize = 1500;
 
 /// Endings of files that would fill a room without saying what it does: lock files, images, fonts and test snapshots.
 const SKIPPED_ENDINGS: &[&str] =
@@ -23,7 +23,7 @@ pub(super) fn skipped(path: &str) -> bool {
 
 /// Every file tracked at `HEAD` in the checkout at `root` and its size in bytes, skipped ones left out. Empty where `root`
 /// is no repository or git cannot be run. **Blocking**: the caller runs it off the main thread.
-pub(crate) fn tracked(root: &Path) -> Vec<(String, u64)> {
+pub fn tracked(root: &Path) -> Vec<(String, u64)> {
     let Ok(out) = crate::files::git_in(root).args(["ls-tree", "-r", "-l", "-z", "HEAD"]).output() else { return Vec::new() };
     if !out.status.success() {
         return Vec::new();

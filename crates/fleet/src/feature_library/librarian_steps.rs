@@ -260,7 +260,7 @@ fn capitalised(line: &str) -> String {
 
 /// The projects whose librarian is running now: each run as told so far, and whether Stop was pressed on it. In memory.
 #[derive(Default)]
-pub(crate) struct Running(Mutex<BTreeMap<String, Going>>);
+pub struct Running(Mutex<BTreeMap<String, Going>>);
 
 struct Going {
     stop: bool,
@@ -284,7 +284,7 @@ impl Running {
     }
 
     /// `project`'s run going now, as told so far.
-    pub(crate) fn now(&self, project: &str) -> Option<LibrarianRunning> {
+    pub fn now(&self, project: &str) -> Option<LibrarianRunning> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner).get(project).map(|going| going.now.clone())
     }
 }

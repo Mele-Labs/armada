@@ -77,7 +77,7 @@ impl Fleet {
     /// The person moved `id` to `place` in Waiting to start: it moves, and the Log keeps it as a
     /// correction of the Operator's order. **Refused, with nothing moved**, while the Operator is off,
     /// where `id` is not waiting, and where `place` names a Job not waiting in the same line.
-    pub(crate) async fn line_corrected(self: &Arc<Self>, id: &str, place: Place) -> Result<(), Refusal> {
+    pub async fn line_corrected(self: &Arc<Self>, id: &str, place: Place) -> Result<(), Refusal> {
         if !self.operator_on() {
             return Err(self.hosted_refusal(LINE_UNORDERED, "Waiting to start is first come, first served while the Operator is off"));
         }
@@ -109,7 +109,7 @@ impl Fleet {
 
 impl Logged {
     /// A row about `session` after its ruling, made by no call: a correction, or what became of a hold.
-    pub(crate) fn about(session: &str, manifest: &str, subject: &str, outcome: Outcome, by: Actor, at: core_model::Timestamp) -> Logged {
+    pub fn about(session: &str, manifest: &str, subject: &str, outcome: Outcome, by: Actor, at: core_model::Timestamp) -> Logged {
         let (arrival, source) = match outcome {
             Outcome::Corrected => (format!("line:{session}"), Source::Person),
             _ => (format!("hold:{session}"), Source::Fleet),

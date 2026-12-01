@@ -33,7 +33,7 @@ impl Fleet {
     /// kind, what it is and since when. **The one read of what is running**, so `work_beyond_the_turn`
     /// and what the listings and the Operator say of a Job are the same rule. Takes the attachments
     /// rather than the store, so a caller holding the store's lock reads it too.
-    pub(crate) fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
+    pub fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
         if self.hosts().of(id).state().process.is_none() {
             return Vec::new();
         }
@@ -74,7 +74,7 @@ impl Fleet {
     /// on the quiet sweep's timer, and by a test**, which would not wait for one. A turn's end makes
     /// them itself, so this is for agents that end with no turn after them. **Boxed**, as
     /// `processes_moved_onto_mod` is: the move starts a process, whose start spawns the timer.
-    pub(crate) fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    pub fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let fleet = Arc::clone(self);
         Box::pin(async move {
             for (id, runtime) in fleet.hosts().all() {
@@ -122,7 +122,7 @@ impl Fleet {
     /// The subagents the session's last process had not finished, one line each. **Called
     /// where a new process starts for a session that has run**, so nothing it names can still be
     /// working. Their ledger rows are given back: they were let go before they were used.
-    pub(crate) async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
+    pub async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
         let holder = Holder::session(id);
         let at = self.now().as_str().to_string();
         let mut store = self.store().lock().await;

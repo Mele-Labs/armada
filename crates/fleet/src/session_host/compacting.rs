@@ -11,15 +11,15 @@ use ipc::SessionTurn;
 use crate::daemon::Fleet;
 
 /// What the Job is sent. The harness reads it as its own command, not as words for the agent.
-pub(crate) const COMPACT: &str = adapters::COMPACT_COMMAND;
+pub const COMPACT: &str = adapters::COMPACT_COMMAND;
 /// When a waiting Job is worth compacting: quiet for `after`, most of the cache's hour so a sweep at
 /// most 30 seconds apart and a resume still land inside it, and holding at least `from` tokens, under
 /// which a cold start costs too little to be worth a compaction. `timeouts.compactAfterMinutes` and
 /// `tokens.compactFromKtokens` say them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Floor {
-    pub(crate) after: Duration,
-    pub(crate) from: u64,
+pub struct Floor {
+    pub after: Duration,
+    pub from: u64,
 }
 
 impl Floor {
@@ -31,25 +31,25 @@ impl Floor {
     }
 
     /// The values the settings ship with, for a test.
-    #[cfg(test)]
-    pub(crate) const SHIPPED: Floor = Floor { after: Duration::from_secs(50 * 60), from: 100_000 };
+    #[cfg(any(test, feature = "test-support"))]
+    pub const SHIPPED: Floor = Floor { after: Duration::from_secs(50 * 60), from: 100_000 };
 }
 
 /// One Job as the sweep reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Waiting {
+pub struct Waiting {
     /// It has an item on its waiting list.
-    pub(crate) on_the_owner: bool,
+    pub on_the_owner: bool,
     /// Since its last main-thread turn.
-    pub(crate) quiet: Duration,
+    pub quiet: Duration,
     /// That turn's input, cache-creation and cache-read tokens.
-    pub(crate) context: u64,
+    pub context: u64,
     /// A compaction is kept after that turn.
-    pub(crate) compacted: bool,
+    pub compacted: bool,
 }
 
 /// Whether the sweep sends the Job [`COMPACT`] now.
-pub(crate) fn compacts(on: bool, job: Waiting, floor: Floor) -> bool {
+pub fn compacts(on: bool, job: Waiting, floor: Floor) -> bool {
     on && job.on_the_owner && job.quiet >= floor.after && job.context >= floor.from && !job.compacted
 }
 
@@ -57,7 +57,7 @@ impl Fleet {
     /// Every hosted Job with no turn running that [`compacts`], sent [`COMPACT`] and kept. **Awaited
     /// in the sweep, never spawned**, so the next sweep reads the compaction this one kept. **Boxed**,
     /// because the send can start a process, which starts the sweep that calls this.
-    pub(crate) fn compacted_while_waiting(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
+    pub fn compacted_while_waiting(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + '_>> {
         Box::pin(self.compacting())
     }
 

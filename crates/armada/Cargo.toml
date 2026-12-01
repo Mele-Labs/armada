@@ -51,6 +51,8 @@ notify = { version = "8", default-features = false, features = ["macos_fsevent"]
 # fake harness, the fake VCS and the fake secrets provider inside the product.
 # Recorded as a deviation rather than followed silently.
 [dev-dependencies]
+# `fleet` as its own tests build it, so a run of these beside `fleet`'s builds one copy of it.
+fleet = { path = "../fleet", features = ["test-support"] }
 testkit = { path = "../testkit" }
 # `test-util` only, and only for `src/tests/watching.rs`: the debounce is a
 # window measured in seconds, and a test that waited one would be a test

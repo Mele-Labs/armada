@@ -15,7 +15,7 @@ use crate::daemon::Fleet;
 pub(super) const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 /// The file of the week `at` falls in, as `2026-W46.md`.
-pub(crate) fn week_file(at: &LocalReading) -> String {
+pub fn week_file(at: &LocalReading) -> String {
     format!("{}-W{:02}.md", at.week_year, at.week)
 }
 
@@ -36,7 +36,7 @@ impl Fleet {
 
     /// Append `entry` to this week's journal, under today's heading. **Never fails**: a line that
     /// will not write is warned of and the rest goes on.
-    pub(crate) async fn operator_journaled(&self, entry: &str) {
+    pub async fn operator_journaled(&self, entry: &str) {
         let entry = one_line(entry);
         if entry.is_empty() {
             return;
