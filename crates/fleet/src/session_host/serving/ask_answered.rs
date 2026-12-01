@@ -8,7 +8,7 @@ use crate::asks::NotAnswerable;
 use crate::daemon::Fleet;
 
 impl Fleet {
-    /// `answer_session_ask`. **`by_him`** is false where the Operator or Autopilot answers in his place, which is no
+    /// `answer_session_ask`. **`by_him`** is false where Autopilot answers in his place, which is no
     /// decision of his to file.
     pub async fn session_ask_answered(&self, said: AnswerSessionAsk, by_him: bool) -> Result<SessionRecord, Refusal> {
         let id = said.session_id.as_str().to_string();

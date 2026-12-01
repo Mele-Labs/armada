@@ -4,8 +4,7 @@
 
 A person can start a job from Bridge. Fleet runs it, keeps its thread, and
 puts it on the same ledger with `origin` `bridge`. It is the person at
-work, in their own configuration. A Job started on your words, by the
-[Operator](../operator.md), is the same engine with the door's `On your words` rows.
+work, in their own configuration. A Job started on your words is the same engine with the door's `On your words` rows.
 
 > **Rule.** A hosted job holds what the person's terminal holds: their
 > servers, plugins, skills and settings, with no `--strict-mcp-config` and no

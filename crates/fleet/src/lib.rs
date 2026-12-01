@@ -239,9 +239,17 @@ mod bay_history;
 /// The lines of code a pinned note's spot was drawn from, found by the words on screen.
 pub mod note_locating;
 pub mod notice_loop;
-/// The Operator: who does each piece of work that arrives. `armada-ehhu`.
 pub mod on_your_words;
-pub mod operator;
+/// One hosted session per project, kept for the first mate.
+pub mod project_session;
+/// A plan's paths meeting a plan on another of his Macs.
+pub mod plan_overlap;
+/// The notes he left on Bridge, filed as asks once they wait out.
+pub mod notes_left;
+/// A warning in Fleet's log.
+mod warning;
+/// A red main, a short disk and a new pull request, found due and not yet asked.
+pub mod due_asks;
 /// What a Job may do to the Jobs it started, decided on values.
 pub mod started_jobs;
 pub mod noticing;

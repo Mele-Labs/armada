@@ -387,7 +387,7 @@ pub(crate) async fn ungroup_sub_project<D: Features>(State(served): State<Served
     }
 }
 
-/// The Operator seeds a project. **Placed by its connection**, as `raise_card` is.
+/// The Operator seeds a project. **Placed by its connection**, as `all_done`'s is.
 pub(crate) async fn seed_features<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
     let seed: ipc::SeedFeatures = match ipc::decode_body("a project to seed", &body) {
         Ok(seed) => seed,
@@ -496,7 +496,7 @@ pub(crate) async fn hand_over_features<D: Features>(State(served): State<Served<
     }
 }
 
-/// The Operator or the owner merges, renames or moves a feature. **A door call is placed by its connection**, as `raise_card` is; a call by no door is the owner's, from Bridge.
+/// The Operator or the owner merges, renames or moves a feature. **A door call is placed by its connection**, as `all_done`'s is; a call by no door is the owner's, from Bridge.
 pub(crate) async fn change_feature<D: Features>(State(served): State<Served<D>>, body: Bytes) -> Response {
     let change: ipc::ChangeFeature = match ipc::decode_body("a change to a feature", &body) {
         Ok(change) => change,

@@ -19,7 +19,7 @@ A Job's agent may start a Job, or fork its own conversation into one, through tw
 **`agent_starts` is a value** (*Values*): Kit's, a project's or a repository's, the nearest winning.
 Fleet reads it live for the calling Job's project and the new Job's repository, so a Job that started before the word changed is not held by a later edit.
 A project that does not read or does not hold the repository falls back to none, and any fault reads as `at_once`: a fault never holds his work.
-**It also covers `start_job` in a lifecycle's rules and the Jobs the Operator starts** (*The Operator*).
+**It also covers `start_job` in a lifecycle's rules.**
 
 **`at_once` begins the Job with the brief as its first turn from the calling Job**, as another Job's word reads.
 The brief is still read for the proposal, and the caller is told when it starts, as the next section says.

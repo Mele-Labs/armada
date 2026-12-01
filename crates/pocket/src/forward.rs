@@ -61,8 +61,6 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/sessions/to_review"),
     (Method::POST, "/api/sessions/items/answer"),
     (Method::POST, "/api/sessions/waiting/done"),
-    // An Operator's card in that list, answered by the option he chose.
-    (Method::POST, "/api/operator/page/answer"),
     // The Judge on demand: a press, a note sent or dismissed, a reading opened, and the judge types a press offers.
     (Method::POST, "/api/sessions/judge"),
     (Method::POST, "/api/sessions/judge/send"),

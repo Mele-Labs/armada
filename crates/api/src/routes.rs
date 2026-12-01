@@ -458,12 +458,6 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route("/sessions/withdraw_held", post(crate::sessions::withdraw_held::<D>))
         .route("/sessions/settle_clash", post(crate::sessions::settle_clash::<D>))
         .route("/sessions/message_job", post(crate::sessions::message_job::<D>))
-        .route("/operator/cards", post(crate::sessions::raise_card::<D>))
-        .route("/operator/cards/revise", post(crate::sessions::revise_card::<D>))
-        .route("/operator/cards/settle", post(crate::sessions::settle_card::<D>))
-        .route("/operator/cards/report", post(crate::sessions::report_card::<D>))
-        .route("/operator/acts", get(crate::sessions::list_operator_acts::<D>).post(crate::sessions::set_operator_acts::<D>))
-        .route("/operator/settings", get(crate::sessions::list_operator_settings::<D>).post(crate::sessions::set_operator_settings::<D>))
         .route("/bug_reports", get(crate::sessions::list_bug_reports::<D>))
         .route("/bug_reports/:report_id/keep", post(crate::sessions::keep_bug_report::<D>))
         .route("/bug_reports/:report_id/drop", post(crate::sessions::drop_bug_report::<D>))
@@ -490,42 +484,6 @@ fn surface<D: Daemon>(served: Served<D>) -> Router {
         .route(
             "/sessions/line/move",
             post(crate::hosted_sessions::move_in_line::<D>),
-        )
-        .route(
-            "/operator/talk",
-            post(crate::hosted_sessions::talk_to_operator::<D>).get(crate::hosted_sessions::operator_talk::<D>),
-        )
-        .route(
-            "/operator/front",
-            post(crate::hosted_sessions::operator_in_front::<D>),
-        )
-        .route(
-            "/operator/page",
-            get(crate::hosted_sessions::operator_page::<D>),
-        )
-        .route(
-            "/operator/page/answer",
-            post(crate::hosted_sessions::operator_answer::<D>),
-        )
-        .route(
-            "/operator/page/order",
-            post(crate::hosted_sessions::operator_turn_order::<D>),
-        )
-        .route(
-            "/operator/page/later",
-            post(crate::hosted_sessions::operator_later::<D>),
-        )
-        .route(
-            "/operator/errors",
-            post(crate::hosted_sessions::report_bridge_error::<D>),
-        )
-        .route(
-            "/operator/orders",
-            post(crate::hosted_sessions::confirm_operator_order::<D>).get(crate::hosted_sessions::operator_orders::<D>),
-        )
-        .route(
-            "/operator/orders/remove",
-            post(crate::hosted_sessions::remove_operator_order::<D>),
         )
         .route(
             "/sessions/waiting/dismiss",

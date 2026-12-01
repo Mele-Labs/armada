@@ -160,7 +160,8 @@ impl Fleet {
         let numbers: Vec<u64> = listed.iter().map(|pull| pull.number).collect();
         let left = self.pulls_that_left(served.root(), &numbers).await;
         self.owners_deleted(served.root(), left).await;
-        self.review_offers_raised(served, &numbers).await;
+        // first-mate-handoff: each new pull request is due once as a Needs you item; the numbers are kept seen now, and nothing asks it yet.
+        let _due = self.reviews_due(served, &numbers).await;
         let mut owners = self.owners_read(served.root(), numbers).await;
         let read: Vec<OpenPulled> = listed
             .into_iter()

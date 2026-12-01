@@ -6,7 +6,7 @@
 //! waiver and a sign-off are his alone.
 //!
 //! **Fleet's half.** `fleet_feature_library::uat_round_acts` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use api::Refusal;
 use ipc::{

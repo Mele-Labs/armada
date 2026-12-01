@@ -165,23 +165,11 @@ mod session_waiting;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
-mod operator_dispatches;
 mod parked_ideas;
 /// What his other Macs share with this one, kept whole.
 mod other_macs;
 /// Acts across his Macs: what waits for one that cannot be reached, and what this Mac ran for one.
 mod mac_acts;
-/// The Operator's Log of rulings. `armada-ehhu`.
-mod operator_rulings;
-mod operator_orders;
-mod operator_switches;
-mod operator_feed;
-mod operator_turn;
-/// The person's own answers to a Job's questions, which the Operator may follow.
-mod operator_answer;
-mod operator_suggestions;
-/// The pairs of Jobs the Operator keeps in touch. `armada-ehhu`.
-mod operator_in_touch;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
@@ -379,17 +367,9 @@ pub use test_map::{StaleTest, TestsReaching};
 pub use model_downshift::KeptDownshift;
 pub use autopilot::{KeptAutopilot, KeptPick};
 pub use autopilot_decisions::KeptDecision;
-pub use operator_dispatches::KeptDispatch;
 pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
-pub use operator_rulings::KeptRuling;
-pub use operator_orders::{KeptOrder, KeptTalk};
-pub use operator_switches::KeptSwitch;
-pub use operator_feed::KeptFeed;
-pub use operator_turn::{KeptPage, KeptTurn};
-pub use operator_answer::KeptAnswer;
-pub use operator_suggestions::KeptSuggestion;
 pub use slot_line::KeptInLine;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};

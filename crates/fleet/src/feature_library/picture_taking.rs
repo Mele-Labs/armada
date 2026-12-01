@@ -8,7 +8,7 @@
 //! and a screen whose app stands at the commit of that take is not taken again.
 //!
 //! **Fleet's half.** `fleet_feature_library::picture_taking` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;

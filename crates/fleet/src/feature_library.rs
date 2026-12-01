@@ -53,7 +53,6 @@ pub use fleet_feature_library::{brief, staleness};
 pub use fleet_system_map::{floor_files, mapping, modules};
 pub use holding::{sections_owed_text, OWED};
 pub use reading::{features_of_note, slug_held};
-pub use pending::pending_facts;
 #[cfg(any(test, feature = "test-support"))]
 pub use picture_taking::route_of;
 #[cfg(any(test, feature = "test-support"))]

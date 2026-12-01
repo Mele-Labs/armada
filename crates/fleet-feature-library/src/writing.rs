@@ -1,5 +1,5 @@
-//! What a Job writes into the library, and what the Operator seeds. A section is written by the Job that did the work,
-//! with the commit its checkout stood at; the shape of the library, its areas and features, is the Operator's.
+//! What a Job writes into the library, and what a project's session seeds. A section is written by the Job that did the work,
+//! with the commit its checkout stood at; the shape of the library, its areas and features, is a project's session's and his.
 
 use std::collections::BTreeSet;
 

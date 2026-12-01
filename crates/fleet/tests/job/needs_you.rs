@@ -36,7 +36,6 @@ fn item(id: &str, source: Source, act: Option<(WaitingActKind, &str)>, choices: 
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -85,10 +84,8 @@ fn cases() -> Vec<Case> {
         case(item("start:child", Source::HeldChild, Some((Act::Message, "child")), &[], &[]), Section::Questions, Dismiss::None, false),
         case(item("preview:b@t", Source::PreviewOffer, Some((Act::Run, "scripts/preview --restart")), &[], &[]), Section::Commands, Dismiss::Skip, true),
         case(item("rule_act:r", Source::RuleAct, Some((Act::Answer, "rule_act:r")), &["Do it", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
-        case(item("suggestion:1", Source::OperatorSuggestion, Some((Act::Answer, "suggestion:1")), &["Do it", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
         case(item("browser_ask:t", Source::BrowserAsk, Some((Act::Answer, "browser_ask:t")), &["Allow", "Block"], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("gate:g", Source::Gate, Some((Act::Answer, JOB)), &["Approve", "Skip this group"], &[]), Section::Questions, Dismiss::None, false),
-        case(item("undone:1", Source::OperatorUndone, Some((Act::Answer, "undone:1")), &["Run the suite", "Push now"], &[]), Section::Questions, Dismiss::Plain, true),
         case(item("conflict:s-a:s-b", Source::JobConflict, Some((Act::Answer, "conflict:s-a:s-b")), &["Tell A to change", "Tell B", "Hold both"], &[]), Section::Questions, Dismiss::None, false),
         case(item("held:armada:12", Source::JobHeld, Some((Act::Answer, "held:armada:12")), &["Land it", "Hold it"], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("clash:s-a:s-b", Source::ClashOrder, Some((Act::Answer, "clash:s-a:s-b")), &["Tidy the log", "Quiet the log"], &[]), Section::Questions, Dismiss::None, false),
@@ -123,21 +120,19 @@ fn counted(source: Source) -> usize {
         Source::HeldChild => 18,
         Source::PreviewOffer => 19,
         Source::RuleAct => 20,
-        Source::OperatorSuggestion => 21,
-        Source::BrowserAsk => 22,
-        Source::Gate => 23,
-        Source::Handoff => 24,
-        Source::OperatorUndone => 25,
-        Source::JobConflict => 26,
-        Source::JobHeld => 27,
-        Source::ReadyToTry => 28,
-        Source::ClashOrder => 29,
-        Source::GoalMet => 30,
-        Source::LapsedAsk => 31,
-        Source::SecretCommands => 32,
-        Source::AccountSignIn => 33,
-        Source::UatCommand => 34,
-        Source::UatWrite => 35,
+        Source::BrowserAsk => 21,
+        Source::Gate => 22,
+        Source::Handoff => 23,
+        Source::JobConflict => 24,
+        Source::JobHeld => 25,
+        Source::ReadyToTry => 26,
+        Source::ClashOrder => 27,
+        Source::GoalMet => 28,
+        Source::LapsedAsk => 29,
+        Source::SecretCommands => 30,
+        Source::AccountSignIn => 31,
+        Source::UatCommand => 32,
+        Source::UatWrite => 33,
     }
 }
 
@@ -184,7 +179,7 @@ fn needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away() {
     let all = cases();
     let mut seen: Vec<usize> = all.iter().map(|one| counted(one.item.source)).collect();
     seen.sort_unstable();
-    assert_eq!(seen, (0..36).collect::<Vec<_>>(), "every source is named once");
+    assert_eq!(seen, (0..34).collect::<Vec<_>>(), "every source is named once");
 
     let items: Vec<WaitingItem> = all.iter().map(|one| one.item.clone()).collect();
     let view = view_of(&items);
@@ -247,11 +242,9 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
         (Source::HeldChild, Needs),
         (Source::PreviewOffer, Needs),
         (Source::RuleAct, Needs),
-        (Source::OperatorSuggestion, Needs),
         (Source::BrowserAsk, Needs),
         (Source::Gate, Needs),
         (Source::Handoff, Needs),
-        (Source::OperatorUndone, Needs),
         (Source::JobConflict, Needs),
         (Source::JobHeld, Needs),
         (Source::ClashOrder, Needs),

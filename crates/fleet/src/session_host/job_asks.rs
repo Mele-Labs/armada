@@ -1,7 +1,6 @@
-//! `raise_conflict` and `ask_held`: the two things a Job may send the Operator. Fleet checks every part, answers
-//! what it already keeps, and hands the rest on. **While the Operator is on it is handed the ask**; while it is off
-//! the ask stands on the sending Job's Needs you, as `job_conflict` or `job_held`, and his press on it tells the
-//! Jobs it names. Derived on every read from the kept ask, so a restart keeps it. Nothing is written to a forge.
+//! `raise_conflict` and `ask_held`: the two things a Job may ask about another Job's work. Fleet checks every part,
+//! answers what it already keeps, and puts the rest on the sending Job's Needs you, as `job_conflict` or `job_held`; his
+//! press on it tells the Jobs it names. Derived on every read from the kept ask, so a restart keeps it. Nothing is written to a forge.
 
 use std::sync::Arc;
 
@@ -111,44 +110,8 @@ fn job_ask_item(ask: &KeptJobAsk) -> Option<WaitingItem> {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
-    })
-}
-
-/// A Job on a card of Your turn: its title and its address.
-fn card_job(session: &str, title: &str) -> ipc::OperatorAskJob {
-    ipc::OperatorAskJob { session_id: ipc::SessionId::carried(session), address: address_of(session), title: title.trim().to_string() }
-}
-
-/// The conflict as Your turn's card draws it. Absent for any other ask.
-pub fn card_conflict(ask: &KeptJobAsk) -> Option<ipc::OperatorConflict> {
-    let other = ask.other_session_id.as_deref().filter(|_| ask.kind == kind::CONFLICT)?;
-    Some(ipc::OperatorConflict {
-        raised_by: card_job(&ask.session_id, &ask.job_title),
-        with: card_job(other, ask.other_title.as_deref().unwrap_or_default()),
-        files: ask.files.clone(),
-        wire: ask.wire.clone(),
-        mine: ask.mine.clone(),
-        theirs: ask.theirs.clone(),
-        breaks: ask.breaks.clone(),
-    })
-}
-
-/// The landing question as Your turn's card draws it. Absent for any other ask.
-pub fn card_held(ask: &KeptJobAsk) -> Option<ipc::OperatorHeld> {
-    (ask.kind == kind::HELD).then(|| ipc::OperatorHeld {
-        pull: ask.pull,
-        branch: ask.branch.clone(),
-        title: ask.title.clone(),
-        checks: ask.checks.as_deref().and_then(|word| match word {
-            "passed" => Some(HeldChecks::Passed),
-            "pending" => Some(HeldChecks::Pending),
-            "failed" => Some(HeldChecks::Failed),
-            _ => None,
-        }),
-        asked_by: card_job(&ask.session_id, &ask.job_title),
     })
 }
 
@@ -300,7 +263,7 @@ impl Fleet {
             title: None,
             checks: None,
             also_raised_by: Vec::new(),
-            raised: !self.operator_on(),
+            raised: true,
             at: self.now().as_str().to_string(),
             state: store::job_ask_standing::OPEN.to_string(),
             answered_at: None,
@@ -308,7 +271,7 @@ impl Fleet {
         };
         let also = format!("{} ({sender})", title_or_address(&title, &session));
         let put = self.store().lock().await.put_job_ask(&ask, &also).map_err(|why| self.ledger_fault(why))?;
-        // Files named mean the two did not agree which lands first: that is his to choose, whatever the Operator does.
+        // Files named mean the two did not agree which lands first: that is his to choose.
         if !ask.files.is_empty() {
             self.clash_raised(&ask).await.map_err(|why| self.ledger_fault(why))?;
         }
@@ -316,16 +279,11 @@ impl Fleet {
     }
 
     /// What follows a kept ask: an open one that took it changes nothing shown, and a new one is on the sender's
-    /// Needs you or handed to the Operator. Whether it was folded.
+    /// Needs you. Whether it was folded.
     async fn job_ask_put(&self, session: &str, put: JobAskPut, raised: bool) -> bool {
         match put {
-            JobAskPut::Folded => {
-                // Where it stands on Needs you or in Your turn, the page reads "also raised by" again.
-                self.events().publish(ipc::Event::OperatorPageChanged(ipc::operator_page::OperatorPageChanged {}));
-                true
-            }
+            JobAskPut::Folded => true,
             JobAskPut::Opened(_) => {
-                // Where the Operator is on, the next tick hands it the ask.
                 if raised {
                     let _ = self.published_hosted(session).await;
                 }
@@ -395,7 +353,7 @@ impl Fleet {
             title: shown,
             checks: checks.map(|checks| checks_word(checks).to_string()),
             also_raised_by: Vec::new(),
-            raised: !self.operator_on(),
+            raised: true,
             at: self.now().as_str().to_string(),
             state: store::job_ask_standing::OPEN.to_string(),
             answered_at: None,
@@ -442,7 +400,6 @@ impl Fleet {
             return Err("it was settled already".to_string());
         }
         let _ = self.published_hosted(&ask.session_id).await;
-        self.events().publish(ipc::Event::OperatorPageChanged(ipc::operator_page::OperatorPageChanged {}));
         Ok(())
     }
 
@@ -459,7 +416,7 @@ impl Fleet {
         Some(format!("{:02}:{:02}", reading.hour, reading.minute))
     }
 
-    /// Put the open ask `id` on its sender's Needs you, where it was not: the Operator raised it, or it ruled nothing.
+    /// Put the open ask `id` on its sender's Needs you, where it was not: an earlier Fleet held it back for the Operator.
     /// Whether it moved.
     pub async fn job_ask_raised(&self, id: &str) -> bool {
         let moved = {
@@ -516,7 +473,6 @@ impl Fleet {
             let _ = self.told_by_fleet(&job, &text, Notice::Operator).await;
         }
         let _ = self.published_hosted(&ask.session_id).await;
-        self.events().publish(ipc::Event::OperatorPageChanged(ipc::operator_page::OperatorPageChanged {}));
         Ok(())
     }
 }

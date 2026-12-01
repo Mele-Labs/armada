@@ -59,9 +59,7 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
-        | WaitingSource::OperatorUndone
         | WaitingSource::Gate
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder

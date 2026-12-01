@@ -134,11 +134,7 @@ mod workflow_versions;
 mod workflow_migrating;
 /// Where a workflow is kept: the words, and a project's object.
 mod workflow_scope;
-mod operator_scopes;
-mod operator_errors;
-mod operator_talk;
 mod values_merging;
-mod operator_picks;
 mod workflows_off;
 mod autopilot_boxes;
 mod review_calls;

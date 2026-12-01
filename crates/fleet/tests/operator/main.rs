@@ -1,4 +1,4 @@
-//! The Operator, Needs you, pages, documents, sketches, walks, previews and builds.
+//! A project's session, Needs you, pages, documents, sketches, walks, previews and builds.
 //!
 //! A test program of `fleet`'s, one of eight under `tests/`: it links the built library and
 //! reaches what is private there through the `test-support` feature, so the library is not
