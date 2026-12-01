@@ -386,6 +386,11 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             if healed > 0 {
                 println!("  {healed} hand off(s) the last Fleet left partway settled");
             }
+            // Each project's settings of the Operator, written once for the first mate's contract draft.
+            let kept = fleet.first_mate_settings_kept().await;
+            if kept > 0 {
+                println!("  {kept} project(s)' Operator settings written under first-mate/ for the first mate");
+            }
             // Said only where it happened: every boot after the one that converted
             // them prints nought, and a line saying so every time would be noise.
             if reconciled.recognised > 0 {
