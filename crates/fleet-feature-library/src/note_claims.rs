@@ -85,6 +85,7 @@ pub fn offer_line(note_id: &str, features: &[String], others: &[FeatureJob]) -> 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ipc::SessionId;
 
     #[test]
     fn the_line_names_the_other_jobs_and_how_to_claim() {
