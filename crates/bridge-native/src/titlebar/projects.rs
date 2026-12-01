@@ -772,6 +772,21 @@ mod tests {
         assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped), Some(0));
     }
 
+    #[gpui::test]
+    fn the_keys_themselves_switch_project_and_open_the_switcher_through_the_window(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));
+        let served = served();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &crate::mock::projects(), cx);
+        });
+        cx.simulate_keystrokes("ctrl-cmd-2");
+        assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped), Some(1), "⌃⌘2 is the second project");
+        cx.simulate_keystrokes("ctrl-cmd-p");
+        assert!(bar.read_with(cx, |bar, _| bar.popup == Some(super::super::Popup::Projects)), "⌃⌘P opens the switcher");
+    }
+
     #[test]
     fn a_project_kept_in_a_synced_folder_or_a_bucket_says_where() {
         let served = served();

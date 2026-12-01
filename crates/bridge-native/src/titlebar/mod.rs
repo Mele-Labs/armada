@@ -320,16 +320,19 @@ pub fn bind(cx: &mut App) {
                 }
                 return;
             }
-            // ⌃⌘1 to ⌃⌘9 and ⌃⌘P need the window, for the keys the switcher takes and gives back.
+            // ⌃⌘1 to ⌃⌘9 and ⌃⌘P need the window, for the keys the switcher takes and gives back. The window is
+            // still dispatching this key and refuses an update until it is done, so the switch waits for that.
             "switch_project" | "open_project_switcher" => {
                 let (Some(bar), Some(window)) = (live(cx), cx.active_window().or_else(|| cx.windows().first().copied())) else { return cx.propagate() };
                 let (id, digit) = (key.id, key.digit);
-                let _ = window.update(cx, |_, window, cx| {
-                    bar.update(cx, |bar, cx| match (id, digit) {
-                        ("switch_project", Some(n)) => bar.go_to_project(n, window, cx),
-                        ("open_project_switcher", _) => bar.find_project(window, cx),
-                        _ => {}
-                    })
+                cx.defer(move |cx| {
+                    let _ = window.update(cx, |_, window, cx| {
+                        bar.update(cx, |bar, cx| match (id, digit) {
+                            ("switch_project", Some(n)) => bar.go_to_project(n, window, cx),
+                            ("open_project_switcher", _) => bar.find_project(window, cx),
+                            _ => {}
+                        })
+                    });
                 });
                 return;
             }
