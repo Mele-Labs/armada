@@ -151,24 +151,43 @@ fn the_landed_pulls_are_those_a_session_held_and_the_forge_merged() {
     assert_eq!(store.previous_landing("s1", "armada", "2026-10-14T10:20:00.000Z").expect("reads"), None);
 }
 
+fn plan_of(store: &Store, sql: &str, params: impl rusqlite::Params) -> Vec<String> {
+    let mut explain = store.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).expect("explains");
+    explain.query_map(params, |row| row.get(3)).expect("plans").collect::<Result<_, _>>().expect("rows")
+}
+
+/// The one line of the plan that reads `table`, by its alias.
+fn reading<'a>(plan: &'a [String], table: &str) -> &'a str {
+    plan.iter().find(|line| line.contains(&format!(" {table} "))).map_or("", String::as_str)
+}
+
+// Both are read for every Job row Fleet draws, inside the store lock. Reaching the attachments by
+// holder kind alone walked every one a Job holds for each merged pull: 200 ms a call at 35,000 of them,
+// which kept the lock busy and left the phone waiting on every read.
 #[test]
 fn the_landed_pulls_are_read_off_an_index_of_merged_pulls_not_a_walk_of_the_timeline() {
     let dir = TempDir::new();
     let store = open(&dir);
-    for (name, sql, bound) in [("landed_pulls", LANDED_PULLS, 2), ("previous_landing", PREVIOUS_LANDING, 3)] {
-        let mut explain = store.conn.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).expect("explains");
-        let details: Vec<String> = if bound == 2 {
-            explain.query_map(rusqlite::params!["armada", 10], |row| row.get(3)).expect("plans").collect::<Result<_, _>>()
-        } else {
-            explain.query_map(rusqlite::params!["s1", "armada", "2026-10-14T13:00:00.000Z"], |row| row.get(3)).expect("plans").collect::<Result<_, _>>()
-        }
-        .expect("rows");
-        let on_timeline: Vec<&String> = details.iter().filter(|line| line.contains(" t ")).collect();
-        assert!(
-            on_timeline.iter().any(|line| line.starts_with("SEARCH") && line.contains("timeline_events_by_repo_kind")),
-            "{name} searches the merged-pull index; plan: {details:?}"
-        );
-        assert!(!on_timeline.iter().any(|line| line.starts_with("SCAN")), "{name} does not walk the timeline; plan: {details:?}");
-        assert!(!details.iter().any(|line| line.contains("TEMP B-TREE")), "{name} needs no sort; plan: {details:?}");
+    let landed = plan_of(&store, LANDED_PULLS, rusqlite::params!["armada", 10]);
+    assert!(
+        reading(&landed, "t").starts_with("SEARCH") && reading(&landed, "t").contains("timeline_events_by_repo_kind"),
+        "landed_pulls searches the merged-pull index; plan: {landed:?}"
+    );
+    assert!(
+        reading(&landed, "a").contains("ledger_attachments_by_target (kind=? AND target=?)"),
+        "landed_pulls finds each merged pull's holder by its number; plan: {landed:?}"
+    );
+    let previous = plan_of(&store, PREVIOUS_LANDING, rusqlite::params!["s1", "armada", "2026-10-14T13:00:00.000Z"]);
+    assert!(
+        reading(&previous, "a").contains("holder_id=?"),
+        "previous_landing starts from the pulls the Job held; plan: {previous:?}"
+    );
+    assert!(
+        reading(&previous, "t").contains("timeline_events_by_subject (subject_kind=? AND subject_id=? AND kind=?)"),
+        "previous_landing finds each held pull's merge by its number; plan: {previous:?}"
+    );
+    for (name, plan) in [("landed_pulls", &landed), ("previous_landing", &previous)] {
+        assert!(!plan.iter().any(|line| line.starts_with("SCAN")), "{name} walks no table; plan: {plan:?}");
+        assert!(!plan.iter().any(|line| line.contains("TEMP B-TREE")), "{name} needs no sort; plan: {plan:?}");
     }
 }
