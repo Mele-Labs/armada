@@ -9,17 +9,16 @@ use axum::response::Response;
 use ipc::{EditManifestProposal, WriteManifestProposal};
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Commands, Queries};
 use crate::scoped::InRepository;
 use crate::served::Served;
 
 /// One proposal per workspace, each line citing its source.
-pub(crate) async fn get_manifest_proposals<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_manifest_proposals(
+    State(served): State<Served>,
     Query(scope): Query<InRepository>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_manifest_proposals(scope.repository())
         .await
     {
@@ -29,8 +28,8 @@ pub(crate) async fn get_manifest_proposals<D: Queries>(
 }
 
 /// One edit, answered with the proposal after it.
-pub(crate) async fn edit_manifest_proposal<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn edit_manifest_proposal(
+    State(served): State<Served>,
     Query(scope): Query<InRepository>,
     body: Bytes,
 ) -> Response {
@@ -39,7 +38,7 @@ pub(crate) async fn edit_manifest_proposal<D: Commands>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .edit_manifest_proposal(edit, scope.repository())
         .await
     {
@@ -49,8 +48,8 @@ pub(crate) async fn edit_manifest_proposal<D: Commands>(
 }
 
 /// The file, from the proposal as it stands. 200: the answer is the proposal, now `written`.
-pub(crate) async fn write_manifest_proposal<D: Commands>(
-    State(served): State<Served<D>>,
+pub(crate) async fn write_manifest_proposal(
+    State(served): State<Served>,
     Query(scope): Query<InRepository>,
     body: Bytes,
 ) -> Response {
@@ -59,7 +58,7 @@ pub(crate) async fn write_manifest_proposal<D: Commands>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .commands()
         .write_manifest_proposal(write, scope.repository())
         .await
     {

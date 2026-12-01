@@ -7,7 +7,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::Sessions;
 use crate::served::Served;
 
 /// `?path=` to search from, and `?session_id=` read only where the connection places no Job.
@@ -19,8 +18,8 @@ pub(crate) struct WhichStyles {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_style_sources<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_style_sources(
+    State(served): State<Served>,
     Query(which): Query<WhichStyles>,
 ) -> Response {
     let named = which
@@ -28,7 +27,7 @@ pub(crate) async fn get_style_sources<D: Sessions>(
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
     let path = which.path.map(|path| path.trim().to_string()).filter(|path| !path.is_empty());
-    match served.daemon().get_style_sources(crate::acting::asking(), named, path).await {
+    match served.sessions().get_style_sources(crate::acting::asking(), named, path).await {
         Ok(sources) => answer(StatusCode::OK, &sources, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -48,8 +47,8 @@ pub(crate) struct WhichCatalogue {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_design_catalogue<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_design_catalogue(
+    State(served): State<Served>,
     Query(which): Query<WhichCatalogue>,
 ) -> Response {
     let given = |one: Option<String>| one.map(|one| one.trim().to_string()).filter(|one| !one.is_empty());
@@ -59,7 +58,7 @@ pub(crate) async fn get_design_catalogue<D: Sessions>(
         matching: given(which.matching),
         repository: given(which.repository),
     };
-    match served.daemon().get_design_catalogue(crate::acting::asking(), named, asked).await {
+    match served.sessions().get_design_catalogue(crate::acting::asking(), named, asked).await {
         Ok(catalogue) => answer(StatusCode::OK, &catalogue, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -71,11 +70,11 @@ pub(crate) struct WhichKept {
     hash: String,
 }
 
-pub(crate) async fn get_kept_styles<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_kept_styles(
+    State(served): State<Served>,
     Query(which): Query<WhichKept>,
 ) -> Response {
-    match served.daemon().get_kept_styles(which.hash).await {
+    match served.sessions().get_kept_styles(which.hash).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }

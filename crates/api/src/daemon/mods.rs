@@ -12,6 +12,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Mods: Send + Sync + 'static {
     /// `list_mods` — every mod, a broken one as a row with `valid` false. Never
     /// refuses for what is in the folder.

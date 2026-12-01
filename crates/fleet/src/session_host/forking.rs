@@ -297,8 +297,9 @@ impl Fleet {
             (title, hosting.and_then(|hosting| hosting.project))
         };
         // The fork is for the project of the Job it was forked from, whatever `start.project` says, so it is not
-        // lost from a list grouped by project. A move adds the repository it goes to as a whole member.
-        let project = self.started_project(&old_id, from_project, &manifest).await;
+        // lost from a list grouped by project. A move into a repository that project does not hold is for the one
+        // project that holds it, or none, since a start never changes a project's members.
+        let project = self.started_project(&old_id, from_project, &manifest).await.or_else(|| self.only_project_holding(&manifest));
         {
             let mut store = self.store().lock().await;
             store

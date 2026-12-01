@@ -223,12 +223,15 @@ Nothing is reviewed until a layer says so.
 The Machine's own word stays live: a Job reads the Machine's pull request mode and review model as they stand, since a person moves them while a Job runs.
 The wire is [Projects](../practices/protocol/projects.md), *Values*.
 
-> **Rule (13 Nov).** A Job another Job starts is for its starter's project and takes that project's values, and its repository becomes a whole member where it was not.
+> **Rule (13 Nov).** A Job another Job starts is for its starter's project and takes that project's values, where that project holds its repository.
 > Why: a Job an agent started was in no project, so how its work lands was unset and he was asked every time.
-> A starter in no project starts its Job in the one project that holds its repository, where exactly one does, and otherwise in none.
-> A starter in a copy of another Mac's project starts its Job in the copy, and a repository the copy does not list is sent to the holding Mac as a member to add; where that Mac refuses, the Job starts in no project.
-> A fork or a handoff keeps its source Job's project, and a move into another repository adds that repository as a whole member.
+> A starter in no project, or in one that does not hold the repository, starts its Job in the one project that holds its repository, where exactly one does, and otherwise in none.
+> A starter in a copy of another Mac's project starts its Job in the copy where the copy lists the repository.
+> A fork or a handoff keeps its source Job's project, and a move into a repository that project does not hold goes to the one project that holds it, or none.
 > Why: a Job that drops out of its project looks lost in a list grouped by project.
+
+> **Rule (1 Dec).** Starting a Job never changes a project's members, and every write of a project's file reads it back first and refuses one that would not read.
+> Why: on 30 Nov an agent's start joined a repository with no id to the Armada project, and its file stopped reading.
 
 ## Dispatching tasks
 

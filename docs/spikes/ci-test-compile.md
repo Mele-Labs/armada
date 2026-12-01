@@ -369,6 +369,106 @@ The load average was 3 to 5; nothing waited for quiet.
 | App binary, `cargo build` | 7.98 GB; 7.93 GB | 8.39 GB; 8.34 GB | 66; 66 |
 | Test harness, `cargo test --no-run` | 10.57 GB; 10.58 GB | 10.98 GB; 10.99 GB | 85; 85 |
 
+## The router over a trait object
+
+**Holding the daemon as a `dyn` took `fleet-router`'s cold peak from 6.1 to 1.7 GB and `armada`'s library's from 6.3 to 2.4 GB, and `api`, which now compiles every route, peaks at 3.6 GB.**
+`api::router` and its 727 handlers were generic over the daemon, so each crate that named `Fleet` compiled every route again.
+Now `Served` holds an `Arc<dyn DynDaemon>`, and each daemon trait has an object-safe twin, written by `api`'s own `#[twin]`, whose futures are boxed.
+A crate that serves `Fleet` builds only the vtable: one forwarding method for each of the 730 trait methods, which box `Fleet`'s future.
+Fleet's impls did not change.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*.
+Each sitting removed the incremental folders of `api`, `fleet-router` and `armada`, touched `api`'s `lib.rs` and ran `cargo build -p fleet-router -p armada --lib` with every dependency warm.
+The wrapper let one measured compile run at a time.
+`main` is `3a8deeec92`; the change is its first commit on it, and then with the accessors of the last paragraph, two more sittings.
+The load average was 6 to 12, from the Mac's other work; nothing waited for quiet.
+`ci-test-compile-router.log` beside this holds every line the wrapper wrote.
+
+| Peak footprint, cold, two sittings | `main` | Router over a `dyn` | With an accessor per surface |
+|---|---|---|---|
+| `api` library | 0.52 GB, 7 s; 0.54 GB, 3 s | 3.63 GB, 31 s; 3.63 GB, 31 s | 3.62 GB, 49 s; 3.64 GB, 40 s |
+| `fleet-router` | 6.02 GB, 45 s; 6.10 GB, 76 s | 1.74 GB, 13 s; 1.75 GB, 13 s | 1.73 GB, 20 s; 1.75 GB, 16 s |
+| `armada` library | 6.34 GB, 83 s; 6.22 GB, 52 s | 2.44 GB, 19 s; 2.42 GB, 26 s | 2.34 GB, 26 s; 2.33 GB, 23 s |
+| `api-twin`, the proc-macro | — | 0.06 GB, under 1 s | — |
+
+`main`'s figures agree with *Fleet's tests out of its library*, 6.13 and 6.40 GB.
+A handler named the surface it called as a bound, `D: Queries`; it now names it at the call, through `Served`'s accessor for that surface, `served.queries()`, and no accessor reaches the whole daemon.
+
+**On the runner `fleet-router` reads 1.6 GB and `armada`'s library 2.1 GB, from 3.77 and 4.20, and `api` 2.75 GB, 3.67 under `cfg(test)`.**
+The `fleet-*` crates' tests went from 0.33 to 0.48 GB to 0.47 to 0.83 GB, as each links `api` for its types and now links the compiled router with it.
+A crate of `api`'s types alone, with no router, would take that back; it was not built here.
+
+Measured on 1 Dec 2026 by two dispatches of the workflow on this change's branch at `e2a5e1ee7e`, runs 46659948252 and 46659953447, four `test` shards each on the runners and settings of *The memory budget*.
+The two runs read within 0.07 GB of each other on every unit below.
+
+| Peak on the runner, most of four shards | Before | First run | Second run | Budget |
+|---|---|---|---|---|
+| `api` under `cfg(test)`, its inline tests | — | 3.67 GB | 3.60 GB | 4.59 GB |
+| `api` library | — | 2.75 GB | 2.75 GB | 3.44 GB |
+| `armada` library | 4.20 GB | 2.11 GB | 2.06 GB | 2.64 GB |
+| `fleet-router` | 3.77 GB | 1.58 GB | 1.59 GB | 1.99 GB |
+| Tests of `fleet-autopilot`, `-feature-library`, `-lifecycles`, `-logbook`, `-retro`, `-system-map` | 0.33 to 0.48 GB | 0.77 to 0.83 GB | 0.77 to 0.83 GB | 0.97 to 1.04 GB |
+| `fleet-context` under `cfg(test)` | 0.38 GB | 0.54 GB | 0.54 GB | 0.68 GB |
+
+The `fleet-lifecycles` library under `cfg(test)` read 0.47 GB, at its old budget, and takes 0.59 GB.
+
+## What Fleet's library costs before its own code
+
+**Nothing worth counting: `fleet`'s library has no 3 GB base, and its 4.4 GB peak grows with its own code in every pass.**
+A crate root that loads all 27 of `fleet`'s dependencies peaks at 0.02 GB, and rustc holds 0.67 GB once `fleet`'s 176,000 lines are parsed, expanded and resolved, before any type is checked.
+The parts that moved out cost 0.022 to 0.025 GB for each thousand lines, about the 0.025 GB `fleet`'s lines average, so that rate carried down to zero lines ends near 0.4 GB, not 3 GB.
+3 GB is where `fleet`'s library lands at that rate with about 120,000 lines (*The feature library in a crate of its own*), not a floor under it.
+
+**The causes, ranked, as resident memory each pass added on one cold build that peaked at 4.35 GB resident and 4.42 GB footprint:**
+
+| Pass | Adds | Holds after it | How sure |
+|---|---|---|---|
+| Type checking, coherence and well-formedness checks | 1.62 GB, 23 s | 2.29 GB | Sure of the size. Most of it lands under *coherence checking*, which also runs the well-formedness checks; that it is the type check of `fleet`'s 2,983 async bodies is inferred, not measured |
+| Optimized MIR, metadata encoding and the monomorphization collector | 0.85 GB | 3.74 GB | Sure of the size; the three run side by side and were not split |
+| Parsing, macro expansion, name resolution and lowering | 0.63 GB, of which expansion 0.31 GB | 0.67 GB | Sure |
+| LLVM IR and LLVM's passes | 0.61 GB | 4.35 GB | Sure |
+| Borrow checking | 0.60 GB, 8 s | 2.89 GB | Sure |
+| Loading the dependencies | 0.02 GB alone | — | Sure of the floor; the metadata `fleet`'s code decodes from them is counted in the passes above and was not separated |
+
+A check build, which stops before MIR is optimized, peaked at 2.75 GB footprint, so code generation costs `fleet` 1.67 GB and everything before it 2.75 GB.
+Rustc frees almost nothing between passes, so each pass's memory stays to the end and the peak is their sum.
+
+**Two changes would take the library under 3 GB, and only the first is measured:**
+
+1. **Move session hosting out, as armada-b6yr.3 plans, and delete the Operator**: about 51,000 lines, which at 0.022 to 0.025 GB a thousand takes the peak to about 3.2 GB.
+   Every pass above scales with `fleet`'s own code, so this is the lever that moves all of them.
+   It costs the largest of the crate moves, 45,900 lines of session hosting with the glue that stays.
+2. **Then build `fleet` with `debug = 0` in the dev profile**: 4.13 GB against 4.42 GB on `main`, so about 0.3 GB, which would take 3.2 GB under 3. It costs line numbers in `fleet`'s frames of a dev or test backtrace.
+   CI's test shards already build with no debug info, which is part of why the runner reads `fleet` at 3.9 GB (*The memory budget*).
+
+Code generation settings do not help: `codegen-units = 16` read 4.56 GB, `codegen-units = 1` 6.69 GB, and turning incremental off 4.55 GB, all above the dev profile's 256 units at 4.42 GB.
+
+**Most of the code `fleet` generates is other crates' generics, and the one change tried there freed nothing.**
+Of 214,944 monomorphized items, 32,484 are `fleet`'s own functions. std, tokio, alloc and core make up 153,000, most of them instantiated over `fleet`'s closures and futures.
+In LLVM IR, `fleet`'s own functions are 17.4% of 9.3 M lines.
+Instances that deserialize through serde, most of them for `ipc`'s types, are 22.2%. tokio's task harness is 7.2%, and the `BlockingTask` copies of `fleet`'s 291 `spawn_blocking` sites are 6.5%.
+Sending the 289 `tokio::task::spawn_blocking` calls through one helper that boxes the closure removed 7,800 items, 7,767 of them `BlockingTask` copies, and the peak read 4.44 and 4.48 GB against 4.42 GB in the same sitting.
+LLVM's memory follows how many codegen units run at once and how large they are, as the `codegen-units = 1` row shows, more than how much IR there is in all, so a few percent fewer items does not move the peak.
+Making the serde instances shared, by having `ipc` build `decode::<T>` for the types `fleet` decodes, could take some of the 0.85 and 0.61 GB with it.
+It was not tried, and by this experiment it would take less than its 22% share of IR.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, at `3a8deeec92`.
+Each run was cargo's own `rustc` command for `fleet`'s library with every dependency warm, run straight under `/usr/bin/time -l` with a new output and incremental folder (*cold*), one at a time; the unstable flags ran under `RUSTC_BOOTSTRAP=1`.
+The load average was 5 to 15; nothing waited for quiet, and two baseline runs read 4.41 and 4.44 GB, a third 4.42 GB.
+The empty crate root was `extern crate` for each of `fleet`'s dependencies; the boxed `spawn_blocking` ran from a copy of `fleet`'s source in a scratch folder.
+`ci-test-compile-base.log` beside this holds every run, the `-Ztime-passes` lines, the item and IR counts and the macro counts.
+
+| `fleet` library, cold | Peak footprint | Peak resident | Seconds |
+|---|---|---|---|
+| As `main` builds it, three runs | 4.41, 4.44, 4.42 GB | 4.71, 4.74, 4.71 GB | 41, 39, 40 |
+| A crate root that loads only the dependencies | 0.02 GB | 0.09 GB | under 1 |
+| Check only, `--emit=metadata` | 2.75 GB | 2.97 GB | 22 |
+| `-C debuginfo=0` | 4.13 GB | 4.16 GB | 60 |
+| Incremental off | 4.55 GB | 4.84 GB | 59 |
+| `codegen-units = 16` | 4.56 GB | 4.86 GB | 65 |
+| `codegen-units = 1` | 6.69 GB | 6.76 GB | 93 |
+| `spawn_blocking` boxed, two runs | 4.44, 4.48 GB | 4.73, 4.77 GB | 42, 52 |
+
 ## What was not measured
 
 | Not measured | Why |
@@ -376,3 +476,5 @@ The load average was 3 to 5; nothing waited for quiet.
 | A shard's run from the archive | The trial's shard job wrote its start time to `GITHUB_ENV` without an `=` and failed before running a test |
 | Why `cargo nextest archive` recompiled for 196 seconds after `cargo test --no-run` had built the same set | It relinked `fleet`'s and `armada`'s test binaries under the same hashes, so something in the fingerprint differed between the two |
 | sccache on a runner | Ruled out from its source and the unit split, not run |
+| Which of `fleet`'s functions cost most to type-check and borrow-check, and how much of the 1.62 GB is dependency metadata decoded on the way | `-Ztime-passes` reads whole passes; it needs `-Zself-profile` read with measureme's `summarize`, which is not installed here |
+| Whether `ipc` building the serde instances `fleet` decodes would lower the peak | Not tried; the `spawn_blocking` experiment says less than its 22% share of IR |

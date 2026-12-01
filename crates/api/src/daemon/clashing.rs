@@ -8,6 +8,7 @@ use ipc::{AllWriteClashes, ClashFile, ClashSide, ManifestId, RepositoryAreas, Se
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Clashing: Send + Sync + 'static {
     /// `list_write_clashes` — the clashes standing in one repository, or those
     /// `holder` (a Job's or a Session's id) is in. `manifest_id` absent is the

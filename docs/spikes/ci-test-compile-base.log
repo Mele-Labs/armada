@@ -1,0 +1,190 @@
+# What Fleet's library costs before its own code. 1 Dec 2026, 18-core 48 GB Mac, rustc 1.98.1, main at 3a8deeec92.
+# Each line is one cold rustc run of fleet's library with cargo's own arguments; rss and footprint from /usr/bin/time -l, in GB.
+
+base1 wall=41s rss=4.71GB footprint=4.41GB rc=0 load={ 9.78 9.33 6.54 } at=08:14:02 extra=
+base2 wall=39s rss=4.74GB footprint=4.44GB rc=0 load={ 7.05 8.67 6.42 } at=08:14:41 extra=
+deps-loaded wall=0s rss=0.09GB footprint=0.02GB rc=0 load={ 5.54 8.22 6.31 } at=08:15:05 extra=
+deps-unused wall=0s rss=0.06GB footprint=0.02GB rc=0 load={ 5.33 8.13 6.29 } at=08:15:05 extra=
+check wall=22s rss=2.97GB footprint=2.75GB rc=0 load={ 4.83 7.83 6.23 } at=08:15:27 extra=
+check-tp wall=24s rss=2.98GB footprint=2.75GB rc=0 load={ 4.86 7.59 6.18 } at=08:15:51 extra=-Ztime-passes
+full-tp wall=58s rss=4.72GB footprint=4.42GB rc=0 load={ 7.45 7.84 6.36 } at=08:16:49 extra=-Ztime-passes
+noinc wall=59s rss=4.84GB footprint=4.55GB rc=0 load={ 10.94 8.61 6.74 } at=08:17:48 extra=
+mono wall=103s rss=4.68GB footprint=4.38GB rc=0 load={ 11.99 9.74 7.39 } at=08:19:31 extra=-Zprint-mono-items=yes
+macros wall=75s rss=4.66GB footprint=4.37GB rc=0 load={ 11.72 9.81 7.59 } at=08:20:46 extra=-Zmacro-stats=yes -Zinput-stats=yes
+expanded wall=1s rss=0.45GB footprint=0.33GB rc=0 load={ 11.72 9.81 7.59 } at=08:20:47 extra=-Zunpretty=expanded
+cgu1 wall=93s rss=6.76GB footprint=6.69GB rc=0 load={ 9.67 9.56 7.72 } at=08:22:20 extra=-Ccodegen-units=1
+cgu16 wall=65s rss=4.86GB footprint=4.56GB rc=0 load={ 10.06 9.62 7.87 } at=08:23:25 extra=-Ccodegen-units=16
+debug0 wall=60s rss=4.16GB footprint=4.13GB rc=0 load={ 13.23 10.27 8.21 } at=08:24:25 extra=-Cdebuginfo=0
+llvmir wall=169s rss=6.90GB footprint=7.05GB rc=0 load={ 14.59 12.33 9.68 } at=08:29:36 extra=
+boxed1 wall=42s rss=4.73GB footprint=4.44GB rc=0 load={ 5.21 9.16 8.79 } at=08:31:56 extra=
+base3 wall=40s rss=4.71GB footprint=4.42GB rc=0 load={ 5.09 8.58 8.59 } at=08:32:36 extra=
+boxed2 wall=52s rss=4.77GB footprint=4.48GB rc=0 load={ 8.76 8.86 8.68 } at=08:33:28 extra=
+boxed-check wall=25s rss=2.97GB footprint=2.74GB rc=0 load={ 7.08 8.47 8.54 } at=08:33:53 extra=
+boxed-mono wall=49s rss=4.80GB footprint=4.50GB rc=0 load={ 6.00 7.87 8.31 } at=08:34:55 extra=-Zprint-mono-items=yes
+
+# -Ztime-passes, the full build (full-tp)
+time:   0.000; rss:   37MB ->   38MB (   +1MB)	parse_crate
+time:   0.000; rss:   39MB ->   39MB (   +0MB)	incr_comp_prepare_session_directory
+time:   0.000; rss:   39MB ->   39MB (   +0MB)	incr_comp_garbage_collect_session_directories
+time:   0.000; rss:   43MB ->   43MB (   +0MB)	crate_injection
+time:   2.287; rss:   43MB ->  353MB ( +310MB)	expand_crate
+time:   2.287; rss:   43MB ->  353MB ( +310MB)	macro_expand_crate
+time:   0.013; rss:  353MB ->  353MB (   +0MB)	AST_validation
+time:   0.033; rss:  353MB ->  355MB (   +1MB)	finalize_imports
+time:   0.011; rss:  355MB ->  355MB (   +0MB)	compute_effective_visibilities
+time:   0.006; rss:  355MB ->  355MB (   +0MB)	lint_reexports
+time:   0.013; rss:  355MB ->  355MB (   +0MB)	finalize_macro_resolutions
+time:   0.671; rss:  355MB ->  431MB (  +76MB)	late_resolve_crate
+time:   0.010; rss:  431MB ->  431MB (   +0MB)	resolve_check_unused
+time:   0.075; rss:  431MB ->  432MB (   +0MB)	resolve_postprocess
+time:   0.819; rss:  353MB ->  432MB (  +78MB)	resolve_crate
+time:   0.061; rss:  433MB ->  434MB (   +0MB)	write_dep_info
+time:   0.011; rss:  434MB ->  434MB (   +0MB)	complete_gated_feature_checking
+time:   0.000; rss:  658MB ->  658MB (   +0MB)	looking_for_entry_point
+time:   0.000; rss:  658MB ->  658MB (   +0MB)	check_externally_implementable_items
+time:   0.000; rss:  658MB ->  658MB (   +0MB)	looking_for_derive_registrar
+time:   0.000; rss:  659MB ->  659MB (   +0MB)	unused_lib_feature_checking
+time:   0.312; rss:  658MB ->  667MB (   +9MB)	misc_checking_1
+time:  19.533; rss:  667MB -> 2089MB (+1422MB)	coherence_checking
+time:  22.534; rss:  667MB -> 2288MB (+1621MB)	type_check_crate
+time:   7.547; rss: 2288MB -> 2891MB ( +602MB)	MIR_borrow_checking
+time:   0.196; rss: 2895MB -> 2897MB (   +2MB)	module_lints
+time:   0.196; rss: 2895MB -> 2897MB (   +2MB)	lint_checking
+time:   0.217; rss: 2897MB -> 2897MB (   +0MB)	privacy_checking_modules
+time:   0.000; rss: 2897MB -> 2897MB (   +0MB)	check_lint_expectations
+time:   0.496; rss: 2891MB -> 2897MB (   +7MB)	misc_checking_3
+time:   0.004; rss: 2942MB -> 2943MB (   +0MB)	monomorphization_collector_root_collections
+time:   5.676; rss: 2943MB -> 3614MB ( +671MB)	monomorphization_collector_graph_walk
+time:   1.097; rss: 3617MB -> 3736MB ( +119MB)	partition_and_assert_distinct_symbols
+time:   7.514; rss: 2897MB -> 3672MB ( +775MB)	generate_crate_metadata
+time:   0.000; rss: 3673MB -> 3673MB (   +0MB)	find_cgu_reuse
+time:  13.608; rss: 3673MB -> 4350MB ( +677MB)	codegen_to_LLVM_IR
+time:  13.794; rss: 3672MB -> 4350MB ( +678MB)	codegen_crate
+time:   0.000; rss: 4351MB -> 4351MB (   +0MB)	assert_dep_graph
+time:   0.000; rss: 4351MB -> 4351MB (   +0MB)	incr_comp_persist_dep_graph
+time:  12.726; rss: 3860MB -> 4348MB ( +488MB)	LLVM_passes
+time:   0.496; rss: 4351MB -> 4387MB (  +35MB)	encode_query_values
+time:   0.529; rss: 4351MB -> 4358MB (   +7MB)	incr_comp_serialize_result_cache
+time:   0.529; rss: 4351MB -> 4358MB (   +7MB)	incr_comp_persist_result_cache
+time:   0.529; rss: 4351MB -> 4358MB (   +8MB)	serialize_dep_graph
+time:   0.000; rss: 2634MB -> 2634MB (   +0MB)	join_worker_thread
+time:   0.077; rss: 2634MB -> 2634MB (   +0MB)	copy_all_cgu_workproducts_to_incr_comp_cache_dir
+time:   0.077; rss: 2634MB -> 2634MB (   +0MB)	finish_ongoing_codegen
+time:   0.001; rss: 2634MB -> 2634MB (   +0MB)	serialize_work_products
+time:   0.257; rss: 2625MB -> 2693MB (  +69MB)	link_rlib
+time:   0.260; rss: 2625MB -> 2693MB (  +69MB)	link_binary
+time:   0.260; rss: 2625MB -> 2626MB (   +1MB)	link_crate
+time:   0.261; rss: 2634MB -> 2626MB (   -8MB)	link
+time:  58.806; rss:   24MB ->  115MB (  +91MB)	total
+
+# -Ztime-passes, check only (check-tp), from analysis on
+time:   0.065; rss:  658MB ->  667MB (   +9MB)	misc_checking_1
+time:  11.800; rss:  667MB -> 2089MB (+1422MB)	coherence_checking
+time:  14.210; rss:  667MB -> 2288MB (+1621MB)	type_check_crate
+time:   6.744; rss: 2288MB -> 2891MB ( +603MB)	MIR_borrow_checking
+time:   0.162; rss: 2895MB -> 2898MB (   +2MB)	module_lints
+time:   0.162; rss: 2895MB -> 2898MB (   +3MB)	lint_checking
+time:   0.180; rss: 2898MB -> 2899MB (   +1MB)	privacy_checking_modules
+time:   0.001; rss: 2899MB -> 2899MB (   +1MB)	check_lint_expectations
+time:   0.399; rss: 2891MB -> 2899MB (   +8MB)	misc_checking_3
+time:   0.331; rss: 2899MB -> 2886MB (  -13MB)	generate_crate_metadata
+time:   0.000; rss: 2886MB -> 2886MB (   +0MB)	assert_dep_graph
+time:   0.212; rss: 2886MB -> 2901MB (  +15MB)	encode_query_values
+time:   0.235; rss: 2886MB -> 2892MB (   +5MB)	incr_comp_serialize_result_cache
+time:   0.236; rss: 2886MB -> 2892MB (   +5MB)	incr_comp_persist_result_cache
+time:   0.236; rss: 2886MB -> 2892MB (   +6MB)	serialize_dep_graph
+time:   0.007; rss: 1729MB -> 1729MB (   +0MB)	serialize_work_products
+time:   0.000; rss: 1718MB -> 1718MB (   +0MB)	link_binary
+time:   0.000; rss: 1718MB -> 1718MB (   +0MB)	link_crate
+time:   0.008; rss: 1729MB -> 1718MB (  -10MB)	link
+time:  23.618; rss:   24MB ->   88MB (  +64MB)	total
+
+# -Zprint-mono-items, main
+total 214944
+
+by kind
+    86003 fn
+    75097 touches a closure
+    34729 touches an async body or block
+    19098 drop glue
+       17 static
+
+by owning crate (top 25); of which wrap a fleet closure or future
+    96202 std                     54906
+    42695 tokio                   38977
+    32484 fleet                       0
+    14842 ipc                        28
+     9230 alloc                      76
+     6650 serde_json                  0
+     5181 core                     2609
+     2502 (primitive)               119
+     2056 hashbrown                  75
+     1090 toml                        0
+      277 config                     10
+      260 core_model                  3
+      224 store                       6
+      166 toml_datetime               0
+      149 serde_core                  0
+      140 adapter_traits              2
+      121 fleet_logbook              24
+      102 serde_spanned               0
+      101 adapters                   33
+       70 serde_yaml_ng               0
+       67 checks_runner              10
+       65 fleet_context               0
+       43 sha1                        0
+       42 pin_project_lite           28
+       29 api                        13
+
+# -Zprint-mono-items, spawn_blocking boxed
+total 207152
+
+by kind
+    96087 fn
+    57906 touches a closure
+    34729 touches an async body or block
+    18413 drop glue
+       17 static
+BlockingTask items: main 26247, boxed 18480
+
+# LLVM IR lines by the crate whose code each function is (--emit=llvm-ir, v0 symbols)
+total IR lines 9,310,853 in 204,432 functions
+   1,770,320  19.0%   70,640 fns  core
+   1,618,504  17.4%   18,066 fns  fleet
+   1,492,146  16.0%   31,145 fns  alloc
+   1,383,462  14.9%   34,422 fns  tokio
+   1,263,258  13.6%   13,010 fns  ipc
+     593,295   6.4%    6,846 fns  serde
+     572,681   6.2%    6,649 fns  serde_json
+     243,369   2.6%   11,408 fns  std
+     108,094   1.2%    1,902 fns  hashbrown
+      93,593   1.0%    1,050 fns  toml
+      83,327   0.9%    8,052 fns  serde_core
+      15,329   0.2%      153 fns  config
+      11,445   0.1%       87 fns  fleet_logbook
+       9,469   0.1%      102 fns  serde_spanned
+       9,139   0.1%      115 fns  store
+
+     669,796   7.2%  symbols naming tokio task harness or core
+   2,070,344  22.2%  symbols naming serde Deserialize
+     607,362   6.5%  symbols naming BlockingTask
+
+# -Zmacro-stats, top 15
+macro-stats MACRO EXPANSION STATS: fleet
+macro-stats Macro Name                         Uses      Lines  Avg Lines      Bytes  Avg Bytes
+macro-stats -----------------------------------------------------------------------------------
+macro-stats #[derive(Deserialize)]               52     11_407      219.4    654_828   12_592.8
+macro-stats format!                           3_475     12_431        3.6    566_166      162.9
+macro-stats ::alloc::__export::format_args!   3_475      4_549        1.3    262_514       75.5
+macro-stats ::tokio::select!                     95      4_012       42.2    199_258    2_097.5
+macro-stats #[derive(Debug)]                    408      4_900       12.0    195_502      479.2
+macro-stats #[derive(PartialEq)]                316      4_059       12.8    157_138      497.3
+macro-stats #[derive(Clone)]                    375      4_559       12.2    152_120      405.7
+macro-stats internal!                            65      3_658       56.3    116_060    1_785.5
+macro-stats #[derive(Serialize)]                 51      1_963       38.5     97_932    1_920.2
+macro-stats #[derive(Eq)]                       306      3_062       10.0     85_447      279.2
+macro-stats #[derive(Default)]                  194      2_029       10.5     64_187      330.9
+macro-stats matches!                            388      1_694        4.4     53_975      139.1
+macro-stats vec!                                237        765        3.2     51_828      218.7
+macro-stats #[derive(serde::Deserialize)]         2        300      150.0     16_128    8_064.0
+macro-stats ::tokio::join!                       12        280       23.3     13_654    1_137.8

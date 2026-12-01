@@ -71,7 +71,33 @@ export function onChange(listen: (origin: string, sessionId?: string) => void): 
 const tell = (origin: string, sessionId?: string) =>
   heard.forEach((listen) => listen(origin, sessionId));
 
-export async function loadLists(origin: string): Promise<void> {
+/**
+ * One read per key at a time. A call while one runs is folded into a single read after it, which every
+ * such caller awaits: a burst of changes on a busy Mac makes two reads, not one per change piled on the Mac.
+ */
+export function oneAtATime(read: (key: string) => Promise<void>): (key: string) => Promise<void> {
+  const running = new Map<string, Promise<void>>();
+  const again = new Set<string>();
+  return (key) => {
+    const was = running.get(key);
+    if (was !== undefined) {
+      again.add(key);
+      return was;
+    }
+    const run = (async () => {
+      do {
+        again.delete(key);
+        await read(key);
+      } while (again.has(key));
+    })().finally(() => running.delete(key));
+    running.set(key, run);
+    return run;
+  };
+}
+
+export const loadLists = oneAtATime(readLists);
+
+async function readLists(origin: string): Promise<void> {
   const mac = macOf(origin);
   if (mac === undefined) return;
   const machine = mac.machine;

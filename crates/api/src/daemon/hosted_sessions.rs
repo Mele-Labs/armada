@@ -34,6 +34,7 @@ pub struct SealedPage {
     pub policy: String,
 }
 
+#[api_twin::twin]
 pub trait HostedSessions: Send + Sync + 'static {
     /// `start_session`. The row exists and holds no slot and no branch; no
     /// process starts until the first message.
