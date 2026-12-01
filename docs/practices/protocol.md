@@ -2338,3 +2338,19 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 **Why.** No build is known while the Mac restarts, so every offer read as not in the preview the moment he pressed Refresh. Pocket now says Building on those rows.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket reads an older Fleet's answer as no restart.
+
+## A parent settles its children's asks: `with_parent`, `pass_up`, a start's `workflow` and `plan`
+
+Since 1 Dec 2026. `crates/ipc/src/sessions.rs`, `crates/ipc/src/started_jobs.rs`, `crates/ipc/src/session_starts.rs`, `crates/fleet/src/started_jobs.rs`.
+**Additive only**: fields on existing types, one variant of an existing enum and one error code; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionRecord` | Fleet writes, Bridge and Pocket read | Gains `with_parent`, empty and absent by default: what a started Job asks that waits on the Job above it first, never in `waiting_for` |
+| `StartedJob` (`list_started_sessions`, `command_started_sessions`) | Fleet writes, a Job reads | Gains `with_parent`, the same items |
+| `StartedAct` (`command_started_sessions`) | A Job writes, Fleet reads | Gains `pass_up`: the item waits on the person on the Job's own row from then on; refused 422 `fleet.started_not_held` for one not held. `approve` also takes a plan item, `plan:<version>` |
+| `StartAnotherSession`, `StartAnotherSessions` (`start_another_session`) | A Job writes, Fleet reads | Gain `workflow`, the workflow the Job starts on, and `plan`, a `RecordPlan` recorded for it and approved by the caller before its first turn |
+
+**Why.** Children stopped at their plan step overnight waiting on his Approve, and asked him about their own brief; `docs/concepts/session/a-job-that-started-jobs.md`, *A child asks its parent first*.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket and Bridge draw nothing of `with_parent`: an item there is not his.
