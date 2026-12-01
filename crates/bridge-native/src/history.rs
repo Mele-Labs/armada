@@ -9,7 +9,7 @@
 use gpui::{AnyWindowHandle, App, Context, Entity, Global, SharedString, Subscription, WeakEntity, Window};
 
 use crate::keymap::Act;
-use crate::operator::{Front, OperatorScreen};
+use crate::cockpit::{CockpitScreen, Front};
 use crate::settings::overlay::SettingsOverlay;
 
 /// The most places kept behind him.
@@ -97,7 +97,7 @@ pub struct Place {
 
 /// The window's history. It observes the screen, its Jobs list and Settings, and folds each change of place in.
 pub struct Keeper {
-    screen: Entity<OperatorScreen>,
+    screen: Entity<CockpitScreen>,
     overlay: Entity<SettingsOverlay>,
     held: History<Place>,
     _subs: Vec<Subscription>,
@@ -128,7 +128,7 @@ pub fn bind(cx: &mut App) {
 }
 
 impl Keeper {
-    pub fn new(screen: Entity<OperatorScreen>, overlay: Entity<SettingsOverlay>, window: AnyWindowHandle, cx: &mut Context<Self>) -> Self {
+    pub fn new(screen: Entity<CockpitScreen>, overlay: Entity<SettingsOverlay>, window: AnyWindowHandle, cx: &mut Context<Self>) -> Self {
         let held = History::start(here(&screen, &overlay, cx));
         let list = screen.read(cx).list(cx);
         let subs = vec![
@@ -177,7 +177,7 @@ impl Keeper {
 }
 
 /// The screen of the window that keeps a history, for what it shows (`annotate::drawn_by`).
-pub fn screen(cx: &App) -> Option<Entity<OperatorScreen>> {
+pub fn screen(cx: &App) -> Option<Entity<CockpitScreen>> {
     let keeper = cx.try_global::<Live>()?.0.upgrade()?;
     Some(keeper.read(cx).screen.clone())
 }
@@ -188,7 +188,7 @@ pub fn now(cx: &App) -> Option<Place> {
     Some(keeper.read(cx).held.at.clone())
 }
 
-fn here(screen: &Entity<OperatorScreen>, overlay: &Entity<SettingsOverlay>, cx: &App) -> Place {
+fn here(screen: &Entity<CockpitScreen>, overlay: &Entity<SettingsOverlay>, cx: &App) -> Place {
     let (front, job) = screen.read(cx).at(cx);
     Place { front, job, settings: overlay.read(cx).open }
 }
@@ -210,9 +210,9 @@ mod tests {
     use crate::jobs::{JobsList, JobsScreen};
     use crate::settings::SettingsScreen;
 
-    /// The app's own stack over mock data: Jobs in front, the Operator's places in the strip, Settings over all of it.
+    /// The app's own stack over mock data: Jobs in front, the Cockpit's places in the strip, Settings over all of it.
     struct Window {
-        screen: Entity<OperatorScreen>,
+        screen: Entity<CockpitScreen>,
         overlay: Entity<SettingsOverlay>,
         list: Entity<JobsList>,
         keeper: Entity<Keeper>,
@@ -233,7 +233,7 @@ mod tests {
         let (settings, cx) = cx.add_window_view(|window, cx| {
             let list = cx.new(|cx| JobsList::mock(&records, cx));
             let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-            let screen = cx.new(|cx| OperatorScreen::mock_reviews(jobs, window, cx));
+            let screen = cx.new(|cx| CockpitScreen::mock_reviews(jobs, window, cx));
             held = Some(screen.clone());
             SettingsScreen::mock(screen.into(), window, cx)
         });
@@ -261,8 +261,8 @@ mod tests {
     fn cmd_bracket_goes_back_through_the_places_and_cmd_close_bracket_forward(cx: &mut TestAppContext) {
         let (window, cx) = open(cx);
         assert_eq!(front(&window, cx), Front::Jobs);
-        cx.simulate_keystrokes("cmd-5");
-        cx.simulate_keystrokes("cmd-3");
+        cx.simulate_keystrokes("cmd-4");
+        cx.simulate_keystrokes("cmd-2");
         cx.run_until_parked();
         assert_eq!(front(&window, cx), Front::Features);
         cx.simulate_keystrokes("cmd-[");
@@ -284,9 +284,9 @@ mod tests {
     #[gpui::test]
     fn a_visit_after_back_forgets_forward(cx: &mut TestAppContext) {
         let (window, cx) = open(cx);
-        cx.simulate_keystrokes("cmd-5");
+        cx.simulate_keystrokes("cmd-4");
         cx.simulate_keystrokes("cmd-[");
-        cx.simulate_keystrokes("cmd-3");
+        cx.simulate_keystrokes("cmd-2");
         cx.run_until_parked();
         cx.simulate_keystrokes("cmd-]");
         cx.run_until_parked();
@@ -304,7 +304,7 @@ mod tests {
         cx.run_until_parked();
         window.list.update(cx, |list, cx| list.open_job(&second, cx));
         cx.run_until_parked();
-        cx.simulate_keystrokes("cmd-5");
+        cx.simulate_keystrokes("cmd-4");
         cx.run_until_parked();
         assert_eq!(front(&window, cx), Front::Kit);
         cx.simulate_keystrokes("cmd-[");
@@ -328,7 +328,7 @@ mod tests {
         let (window, cx) = open(cx);
         let first = window.jobs[0].clone();
         window.list.update(cx, |list, cx| list.open_job(&first, cx));
-        cx.simulate_keystrokes("cmd-5");
+        cx.simulate_keystrokes("cmd-4");
         cx.run_until_parked();
         window.list.update(cx, |list, cx| list.gone(&[first.to_string()], cx));
         cx.run_until_parked();

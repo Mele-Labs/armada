@@ -1,9 +1,0 @@
-[operations.revise_card]
-ask_tool = "none"
-kind = "command"
-transport = "HTTP"
-agent_access = "Operator"
-description = "Change what an open card says: its read, its options, its body, or any of them. The title and the Jobs it is about stay. Give card (turn:<n>) and read, options and artifact as you would raise them; the first option is the pick"
-notes = """
-Since 14 Nov 2026. `POST /operator/cards/revise`, body `ReviseCard`: `card`, and `read`, `options` and `artifact` where each changes. `artifact` (since 28 Nov 2026) is read as `raise_card`'s and replaces the card's `form`; left out, the form stays as it was read. Answered with `CardRevised`: `card`. **Only the Operator's own session may call it**, as `raise_card`. 404 `fleet.card_unknown` where no open card has the id; 422 `fleet.card_refused` for an empty read, or options or an artifact Fleet would refuse on a new card, and `fleet.artifact_not_held` for an artifact the session does not hold. Publishes `operator.page_changed`.
-"""

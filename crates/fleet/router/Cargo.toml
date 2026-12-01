@@ -6,9 +6,9 @@ license.workspace = true
 publish = false
 
 # The router that ships, over a Fleet, for the test programs that send a request through it.
-# `api::router` is generic over the daemon, so the crate that names `Fleet` builds every route
-# again: about 5 GB of one compile, which `armada` pays for the same instantiation. Kept apart
-# from `fleet-support`, so that cost is one crate's and named. Never ships.
+# `api::router` holds the daemon as a `dyn`, so every route compiles in `api` and this builds
+# only `Fleet`'s forwarding to it. Kept apart from `fleet-support`, so that cost stays one
+# crate's and named. Never ships.
 
 [lib]
 doctest = false

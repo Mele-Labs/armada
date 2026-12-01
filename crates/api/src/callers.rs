@@ -22,7 +22,6 @@ use axum::response::Response;
 use ipc::{RunId, WireError, WireValue};
 
 use crate::answers::problem;
-use crate::daemon::Admitting;
 use crate::mcp::Caller;
 use crate::served::Served;
 
@@ -113,12 +112,6 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("start_sub_project", "groups his Jobs"),
     ("ungroup_sub_project", "groups his Jobs"),
     ("turn_into_orchestrator", "groups his Jobs"),
-    ("confirm_operator_order", "gives the Operator its orders"),
-    ("remove_operator_order", "gives the Operator its orders"),
-    ("operator_answer", "answers the Operator"),
-    ("operator_turn_order", "orders the Operator's Your turn"),
-    ("operator_later", "puts an item of the Operator's Your turn last"),
-    ("talk_to_operator", "talks to the Operator"),
     ("start_autopilot", "runs the Autopilot"),
     ("stop_autopilot", "runs the Autopilot"),
     ("pause_autopilot", "runs the Autopilot"),
@@ -177,8 +170,8 @@ pub(crate) fn the_persons(method: &str, path: &str) -> Option<(&'static str, &'s
 /// The layer: a call to a route in [`THE_PERSONS_OWN`] from inside a Job is refused, plainly and
 /// before the handler, and every other call passes. **A call with no peer passes**, which is a
 /// test's router; the served listener always records one.
-pub(crate) async fn refuse_a_job<D: Admitting>(
-    State(served): State<Served<D>>,
+pub(crate) async fn refuse_a_job(
+    State(served): State<Served>,
     request: Request,
     next: Next,
 ) -> Response {
@@ -193,7 +186,7 @@ pub(crate) async fn refuse_a_job<D: Admitting>(
     let (Some((operation, does)), Some(peer)) = (persons, peer) else {
         return next.run(request).await;
     };
-    if !served.daemon().job_at(Caller::at(peer)).await {
+    if !served.admitting().job_at(Caller::at(peer)).await {
         return next.run(request).await;
     }
     problem(

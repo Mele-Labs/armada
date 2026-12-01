@@ -257,11 +257,6 @@ pub fn opening_project(cx: &App) -> Option<String> {
     cx.try_global::<Opening>().and_then(|opening| opening.0.scoped_project().map(str::to_string))
 }
 
-/// [`begin`] with the window on no project, which only the Operator page's walk still opens on.
-pub fn begin_on_all(cx: &mut App) {
-    begin_with(Face { scoped: None, ..rest() }, cx);
-}
-
 fn begin_with(face: Face, cx: &mut App) {
     cx.set_global(StandIn::default());
     cx.set_global(Opening(face.clone()));
@@ -462,18 +457,6 @@ pub fn crash_scene(name: &str, job: &str) -> Option<(super::CrashOffer, super::C
         ("Armada-2026-11-14-111520.ips".to_string(), b"{}".to_vec()),
     ];
     Some((offer, super::CrashStandIn { files, answer, done: Default::default() }))
-}
-
-/// The switcher reads the project with this id, or All for none, as a pick of it would leave it. Nothing is asked of the app.
-pub fn scope_to_project(id: Option<&str>, cx: &mut App) {
-    let Some(bar) = live(cx) else { return };
-    bar.update(cx, |bar: &mut TitleBar, cx| {
-        let at = id.and_then(|id| bar.face.projects.iter().position(|one| one.id.as_ref() == id));
-        bar.answer(|face| {
-            face.scoped = at;
-            face.chosen = None;
-        }, cx);
-    });
 }
 
 /// Move the bar to a named scene. A scene changes the part of the face it is about and leaves the rest.

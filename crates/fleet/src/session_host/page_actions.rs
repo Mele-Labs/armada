@@ -261,7 +261,7 @@ impl Fleet {
     }
 
     /// A Job started at once, as his own start from the dispatch sheet: unheld, the brief its request and its first
-    /// message, and past the Operator, since the button is his press. The new Job's id.
+    /// message, since the button is his press. The new Job's id.
     async fn started_from_page(self: Arc<Self>, id: &str, action: &PageAction, title: &str, words: Option<&str>) -> Result<SessionId, Refusal> {
         let (_, hosting) = self.session_and_hosting(id).await?;
         let own = action.repository.is_empty() || action.repository == hosting.manifest_id;

@@ -1,5 +1,5 @@
 // Paths without a library. `/` home, `/pair` (`?code=…` from a pairing link, `?origin=…` to pair a Mac
-// again), `/dispatch`, `/operator`, and a Job at `/jobs/<Mac origin, encoded>/<id>`, with `/file?path=…` and
+// again), `/dispatch`, and a Job at `/jobs/<Mac origin, encoded>/<id>`, with `/file?path=…` and
 // `/sketch?id=…`, `/document?page=…` and `/artifact?id=…` under it for what the Job showed, `/artifacts` for the list of them, `/try?id=…` for a Ready to try card, and a draft Job at `/drafts/<Mac origin, encoded>/<id>`. `_` for the Mac is a push that did not say which.
 
 import { useSyncExternalStore } from "react";
@@ -96,9 +96,6 @@ export type Route =
       screen: "dispatch";
     }
   | {
-      screen: "operator";
-    }
-  | {
       screen: "job";
       origin: string | undefined;
       id: string;
@@ -190,10 +187,6 @@ export function routeOf(whole: string): Route {
   if (url.pathname === "/dispatch")
     return {
       screen: "dispatch",
-    };
-  if (url.pathname === "/operator")
-    return {
-      screen: "operator",
     };
   const draft = /^\/drafts\/([^/]+)\/([^/]+)$/.exec(url.pathname);
   if (draft !== null)

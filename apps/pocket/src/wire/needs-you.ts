@@ -48,8 +48,6 @@ export type NeedsYouGlyphKind =
   | "waiting"
   /** A Job this one's agent started, held on its start card. */
   | "linked_job"
-  /** What the Operator would do. */
-  | "operator"
   /** Something he does, then says is done. */
   | "todo"
   | "plan"

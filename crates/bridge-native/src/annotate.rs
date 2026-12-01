@@ -186,8 +186,6 @@ pub struct Layer {
     pub targets: Vec<Offered>,
     /// The features each live Job writes to, by its id, so the picker lists the Jobs on a note's features first.
     worked: HashMap<SharedString, Vec<ipc::SessionFeature>>,
-    /// The session of the Operator while one runs: the picker's first choice, and none while it does not.
-    pub operator: Option<SharedString>,
     menu: Option<Menu>,
     split_at: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where the card's and the All notes header's Send to job are drawn, so the picker opens beside them.
@@ -236,7 +234,6 @@ impl Layer {
             opened: None,
             targets,
             worked: HashMap::new(),
-            operator: None,
             menu: None,
             split_at: Rc::default(),
             card_at: Rc::default(),
@@ -669,17 +666,9 @@ impl Layer {
         cx.notify();
     }
 
-    /// The Operator's session while one runs, as Fleet says it now.
-    pub fn set_operator(&mut self, session: Option<SharedString>, cx: &mut Context<Self>) {
-        if self.operator != session {
-            self.operator = session;
-            cx.notify();
-        }
-    }
-
-    /// Nowhere to send a note: no Job is live and no Operator runs.
+    /// Nowhere to send a note: no Job is live.
     pub(crate) fn no_target(&self) -> bool {
-        self.targets.is_empty() && self.operator.is_none()
+        self.targets.is_empty()
     }
 
     /// The live Jobs the picker lists, as Fleet says them now.
@@ -770,8 +759,7 @@ impl Layer {
         for id in ids {
             self.changed(id, cx);
         }
-        let lead = if self.operator.as_ref() == Some(&session) { "Sent to " } else { "Sent to Job " };
-        self.said = Some(if new_job { Said::naming("Job started: ", title, "", false) } else { Said::naming(lead, title, "", false) });
+        self.said = Some(if new_job { Said::naming("Job started: ", title, "", false) } else { Said::naming("Sent to Job ", title, "", false) });
         cx.notify();
     }
 
@@ -861,21 +849,13 @@ impl Layer {
         if self.sending.is_some() || self.menu.is_some() {
             return;
         }
-        let entries = picker_entries(self.operator.is_some(), &self.bands_for(&ids, cx));
-        let operator = self.operator.is_some();
-        let dropdown = cx.new(|cx| {
-            let menu = Dropdown::new("Send to a Job", entries, at, corner, true, cx);
-            if operator { menu.tip(OPERATOR_ROW, OPERATOR_TIP) } else { menu }
-        });
+        let entries = picker_entries(&self.bands_for(&ids, cx));
+        let dropdown = cx.new(|cx| Dropdown::new("Send to a Job", entries, at, corner, true, cx));
         let picked = cx.subscribe_in(&dropdown, window, |this, _, picked: &Picked, window, cx| {
             let Picked::Entry { id, .. } = picked;
             let ids = this.menu.take().map(|menu| menu.ids).unwrap_or_default();
             this.refocus(window, cx);
-            let job = if *id == OPERATOR_ROW {
-                this.operator.clone().map(|session| Offered { id: session, title: OPERATOR_TITLE.into() })
-            } else {
-                id.strip_prefix("job:").and_then(|id| this.targets.iter().find(|one| one.id == id)).cloned()
-            };
+            let job = id.strip_prefix("job:").and_then(|id| this.targets.iter().find(|one| one.id == id)).cloned();
             if job.is_some() {
                 this.send(ids, job, cx);
             }
@@ -954,13 +934,8 @@ impl Layer {
     }
 }
 
-/// The picker's row for the Operator's session, and what it is called where the notes say where they went.
-const OPERATOR_ROW: &str = "operator";
-const OPERATOR_TITLE: &str = "Operator";
-const OPERATOR_TIP: &str = "Sends these notes to the Operator's thread";
-
-/// The picker's rows after its search: the Operator first while its session runs, then the live Jobs, the
-/// first nine rows taking ⌥1–9 as Classic's picker and the dispatch chips do.
+/// The picker's rows after its search: the live Jobs, the first nine rows taking ⌥1–9 as Classic's picker and the
+/// dispatch chips do.
 /// One run of the picker's Jobs, under a quiet label where it is suggested.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Band {
@@ -999,13 +974,10 @@ pub(crate) fn bands(targets: &[Offered], worked: &HashMap<SharedString, Vec<ipc:
     out
 }
 
-fn picker_entries(operator: bool, bands: &[Band]) -> Vec<Entry> {
+fn picker_entries(bands: &[Band]) -> Vec<Entry> {
     let keyed = |at: usize| (at < 9).then(|| SharedString::from(format!("⌥{}", at + 1)));
     let mut entries = vec![Entry::Search { label: "Find a Job", to_rule: false }];
-    if operator {
-        entries.push(Entry::Item { id: OPERATOR_ROW, label: OPERATOR_TITLE.into(), icon: Some("bot"), danger: false, key: keyed(0), off: None });
-    }
-    let mut at = usize::from(operator);
+    let mut at = 0;
     let mut suggested = false;
     for band in bands {
         match &band.label {
@@ -1497,17 +1469,6 @@ mod tests {
     }
 
     #[test]
-    fn the_operator_is_the_pickers_first_row_while_its_session_runs() {
-        let entries = picker_entries(true, &bands(&jobs(), &HashMap::new(), None, &[]));
-        assert!(matches!(entries[0], Entry::Search { .. }));
-        assert!(matches!(&entries[1], Entry::Item { id: "operator", icon: Some("bot"), .. }));
-        assert_eq!(
-            labels(&entries),
-            vec![("Operator".into(), Some("⌥1".into())), ("Fix the merge line".into(), Some("⌥2".into())), ("Audit the docs index".into(), Some("⌥3".into()))]
-        );
-    }
-
-    #[test]
     fn the_picker_lists_the_open_job_then_the_features_jobs_then_the_areas_then_the_rest() {
         let job = |id: &str, title: &str| Offered { id: id.to_string().into(), title: title.to_string().into() };
         let live = vec![job("a", "Audit docs"), job("b", "Fix the rail"), job("c", "Add rank votes"), job("d", "Open one"), job("e", "Tidy usage")];
@@ -1528,7 +1489,7 @@ mod tests {
             [(Some("Open Job"), vec!["Open one"]), (Some("Voting"), vec!["Fix the rail"]), (Some("Takes"), vec!["Add rank votes"]), (None, vec!["Audit docs", "Tidy usage"])],
             "each Job once, in its first band"
         );
-        let entries = picker_entries(false, &banded);
+        let entries = picker_entries(&banded);
         assert!(matches!(entries[1], Entry::Label("Open Job")) && matches!(entries[3], Entry::Label("Voting")));
         assert!(entries.iter().any(|entry| matches!(entry, Entry::Rule)), "the rest stand apart");
         assert_eq!(labels(&entries).iter().map(|(_, key)| key.clone().unwrap_or_default()).collect::<Vec<_>>(), ["⌥1", "⌥2", "⌥3", "⌥4", "⌥5"], "the keys run down the bands");
@@ -1536,16 +1497,15 @@ mod tests {
         // No suggestion: one band, no label and no rule, as before.
         let plain = bands(&live, &worked, None, &[]);
         assert_eq!(plain.len(), 1);
-        assert!(!picker_entries(false, &plain).iter().any(|entry| matches!(entry, Entry::Rule | Entry::Label(_))));
+        assert!(!picker_entries(&plain).iter().any(|entry| matches!(entry, Entry::Rule | Entry::Label(_))));
         // A band with no Job draws nothing: the open Job is not live.
         assert!(bands(&live, &worked, Some("gone"), &[]).iter().all(|band| band.label.is_none()));
     }
 
     #[test]
-    fn no_operator_row_is_offered_when_none_runs() {
-        let entries = picker_entries(false, &bands(&jobs(), &HashMap::new(), None, &[]));
+    fn the_picker_lists_the_live_jobs_keyed_from_option_1() {
+        let entries = picker_entries(&bands(&jobs(), &HashMap::new(), None, &[]));
         assert_eq!(labels(&entries), vec![("Fix the merge line".into(), Some("⌥1".into())), ("Audit the docs index".into(), Some("⌥2".into()))]);
-        assert!(!entries.iter().any(|entry| matches!(entry, Entry::Item { id: "operator", .. })));
     }
 
     #[test]

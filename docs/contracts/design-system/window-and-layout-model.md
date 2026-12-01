@@ -109,11 +109,11 @@ Board and detail are separate destinations, and job detail's own inspector is
 inside the route rather than over it — below `--layout-breakpoint` it folds to
 a sheet flush to that route's edge, never to the window's. **The dock is the
 one exception**: at `--layout-breakpoint` and wider it draws over the content
-when open, because it holds the Operator's panel, which is about whatever is
-on screen rather than one Job, and draws nothing at all when closed. The title
+when open, because it holds a panel about whatever is on screen rather than
+one Job, and draws nothing at all when closed. The title
 row's own dock button is the one way back at every width, since no edge strip is
 drawn at any; below the breakpoint it opens the dock as a sheet.
-The Electron Bridge mounts no dock, since it no longer shows the Operator (decided 10 Nov).
+The Electron Bridge mounts no dock.
 
 > **Rule.** The dock is a layer over the content and never a column in it,
 > and Bridge opens with it shut. Opening it changes nothing about the width of
@@ -135,15 +135,14 @@ The Electron Bridge mounts no dock, since it no longer shows the Operator (decid
 > default it is not open, so the canvas spans the width of the page and this
 > panel is opened when you click a node."* It reads as a layer because it takes
 > the card treatment every panel on the canvas takes; before that it carried the
-> canvas's own ground and blended into it. **Not the Operator's indigo** — `--operator`
-> marks the Operator's own chrome and nothing else (Tokens → Operator), and this panel sits
-> inside one Job.
+> canvas's own ground and blended into it. **Not the `--operator` indigo**
+> (Tokens → Operator): this panel sits inside one Job.
 
 **It takes no scrim and no modality**, unlike the sheet it folds to. A person
-reads a Job and turns to the Operator, so the screen underneath stays live and
+reads a Job and turns to the dock, so the screen underneath stays live and
 reachable, and one press on Close or `⌘J` puts it away. `--w-work-min` is what
 keeps a dock dragged wide from covering the thing being discussed.
-See Responsive behaviour, below, and [Operator](../../concepts/operator.md).
+See Responsive behaviour, below.
 
 This follows from what a detail view actually holds: the escalation
 payload, the full attempt history including every prior Judge summary

@@ -70,6 +70,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         tools_missing: None,
         running: Vec::new(),
         waiting_for: Vec::new(),
+        with_parent: Vec::new(),
         done_since: None,
         done_summary: None,
         so_far: None,
@@ -146,7 +147,6 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }

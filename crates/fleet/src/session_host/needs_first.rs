@@ -59,9 +59,7 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
-        | WaitingSource::OperatorUndone
         | WaitingSource::Gate
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
@@ -70,7 +68,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::SecretCommands
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
-        | WaitingSource::AccountSignIn => Band::Blocks,
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => Band::Blocks,
     }
 }
 

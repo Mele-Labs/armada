@@ -62,7 +62,7 @@ impl JobView {
 
     /// Ask Fleet for the Job's map once it is on screen; `job_map.changed` keeps it current after.
     pub(super) fn want_job_map(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if self.shown.as_ref() != Some(id) || id.as_ref() == super::UNSTARTED {
+        if self.shown.as_ref() != Some(id) {
             return;
         }
         if let Some(fleet) = self.fleet.clone() {

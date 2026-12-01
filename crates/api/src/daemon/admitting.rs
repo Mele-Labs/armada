@@ -19,6 +19,7 @@ use ipc::door::{Reachable, ON_YOUR_WORDS, OPERATOR, REACHABLE};
 use crate::mcp::Caller;
 
 /// The fifth surface: which caller a door call came from.
+#[api_twin::twin]
 pub trait Admitting: Send + Sync + 'static {
     /// What the Job holding this call's connection may reach.
     ///

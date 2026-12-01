@@ -82,7 +82,7 @@ impl Fleet {
 
     /// `event`, where it may be sent to another Mac whole or cut to what is shared. **Every kind is ruled on
     /// here by name**, so a new kind does not build until someone says whether it crosses. A kind that is
-    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, Operator, plan
+    /// not about one Job, or is about this Mac (its servers, repositories, settings, mods, plan
     /// and terminals), stays.
     pub async fn event_for_other_mac(&self, event: Event) -> Option<Crosses<Event>> {
         let job = match &event {
@@ -130,9 +130,6 @@ impl Fleet {
             | Event::StudioDeleted(_)
             | Event::StudioJobActed(_)
             | Event::WordsSent(_)
-            | Event::OperatorBoardChanged(_)
-            | Event::OperatorPageChanged(_)
-            | Event::OperatorDispatched(_)
             | Event::TerminalOpened(_)
             | Event::TerminalExited(_)
             | Event::TerminalShown(_)
@@ -150,6 +147,7 @@ impl Fleet {
             | Event::GraphsChanged(_)
             | Event::JobLifecyclesChanged(_)
             | Event::KeepDraftsChanged(_)
+            | Event::FleetAsksChanged
             | Event::TimelineAppended(_)
             | Event::LibrarianStep(_)
             | Event::NoteClaimed(_)
@@ -212,12 +210,10 @@ impl Fleet {
     pub async fn event_for_phone(&self, event: Event) -> Option<Event> {
         let seen = match &event {
             Event::SessionChanged(record) => self.job_for_phone(record.id.as_str()).await,
-            Event::OperatorDispatched(dispatched) => match &dispatched.session_id {
-                Some(job) => self.job_for_phone(job.as_str()).await,
-                None => self.manifest_for_phone(&dispatched.manifest_id).await,
-            },
             // Only acts waiting for another Mac, which holds nothing but what it shared.
             Event::QueuedChanged(_) => true,
+            // Names no Job: the phone reads To review again, which is cut to what it sees.
+            Event::FleetAsksChanged => true,
             _ => false,
         };
         seen.then_some(event)

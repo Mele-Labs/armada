@@ -191,12 +191,12 @@ pub fn to_features(port: u16, manifest: ManifestId, project: String, paths: Vec<
 pub enum Dispatched {
     /// A Job exists, with the notes sent into it.
     Started { id: String, title: String },
-    /// The Operator holds it, or kept it as an idea: the id `operator.dispatched` will name it by, and the words' first line.
-    Kept { id: String, title: String },
+    /// Fleet kept it as an idea for later: the words' first line.
+    Kept { title: String },
 }
 
 /// A new Job on `manifest` with the notes' words as its request, as one dispatch: the notes go in `then`, a turn of
-/// notes for the ones on a spot and a message for each on the window, so nothing is lost whoever starts the Job.
+/// notes for the ones on a spot and a message for each on the window, so nothing is lost.
 /// The Job's id and its title as Fleet named it, else the words' first line cut to 60 characters, as Classic's.
 pub fn dispatch(port: u16, manifest: ManifestId, words: String, notes: Vec<Outgoing>, ink: Ink) -> Result<Dispatched, Failed> {
     let pictures = pictured(&notes);
@@ -233,8 +233,8 @@ pub fn dispatch(port: u16, manifest: ManifestId, words: String, notes: Vec<Outgo
             let title = record.title.clone().unwrap_or(first_line);
             Ok(Dispatched::Started { id: record.id.as_str().to_string(), title })
         }
-        JobDispatched { operator, parked, .. } => match operator.or(parked) {
-            Some(id) => Ok(Dispatched::Kept { id, title: first_line }),
+        JobDispatched { parked, .. } => match parked {
+            Some(_) => Ok(Dispatched::Kept { title: first_line }),
             None => Err(Failed::from("Fleet answered the dispatch with nothing in it".to_string())),
         },
     }

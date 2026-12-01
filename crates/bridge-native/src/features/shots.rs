@@ -204,20 +204,20 @@ pub fn shoot_beside(dir: &Path) -> Result<(), String> {
 /// strip's Features reaches it.
 pub fn shoot_mounted(dir: &Path) -> Result<(), String> {
     use crate::jobs::{JobsList, JobsScreen};
-    use crate::operator::screen::{Front, OperatorScreen};
+    use crate::cockpit::{CockpitScreen, Front};
     std::fs::create_dir_all(dir).map_err(|why| format!("{}: {why}", dir.display()))?;
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(platform.text_system(), Arc::new(crate::assets::Assets), || gpui_platform::current_headless_renderer());
     cx.update(crate::init_app);
     cx.update(|cx| cx.set_reduce_motion(true));
-    let held: Rc<RefCell<Option<gpui::Entity<OperatorScreen>>>> = Rc::default();
+    let held: Rc<RefCell<Option<gpui::Entity<CockpitScreen>>>> = Rc::default();
     let keep = held.clone();
     let handle = cx
         .open_window(size(px(1400.), px(820.)), move |window, cx| {
             let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
             let list = cx.new(|cx| JobsList::mock(&records, cx));
             let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-            let screen = cx.new(|cx| OperatorScreen::mock_reviews(jobs, window, cx));
+            let screen = cx.new(|cx| CockpitScreen::mock_reviews(jobs, window, cx));
             *keep.borrow_mut() = Some(screen.clone());
             screen
         })
@@ -229,7 +229,7 @@ pub fn shoot_mounted(dir: &Path) -> Result<(), String> {
     }
     cx.update_window(handle.into(), |_, window, cx| {
         window.activate_window();
-        screen.update(cx, |screen, cx| screen.bring(Some(Front::Features), window, cx));
+        screen.update(cx, |screen, cx| screen.bring(Front::Features, window, cx));
     })
     .map_err(|why| why.to_string())?;
     for _ in 0..3 {

@@ -65,7 +65,6 @@ fn account_sign_in_item(ask: &KeptSignIn) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }

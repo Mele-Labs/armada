@@ -414,7 +414,7 @@ active item; in the collapsed rail it is the whole affordance.
 beside status colours that already mean something (teal beside running, pink
 beside failed), and colour in the column means where you are. Never
 status-coloured. The full mapping (Job Board, Alerts, Doctor, Manifest,
-Operator, Worktrees) is `packages/icons/icons/`, group
+Worktrees) is `packages/icons/icons/`, group
 `Navigation` — `eye` and `file-cog` are shared assignments, carried under
 their own primary groups with a `Navigation` usage entry.
 

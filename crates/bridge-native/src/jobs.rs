@@ -1543,8 +1543,6 @@ impl gpui::EventEmitter<Left> for JobsList {}
 
 pub struct JobsList {
     jobs: Vec<SessionRecord>,
-    /// The Operator's own session, which is never a row: the Operator's page opens it as a Job's view does.
-    operator: Option<SessionRecord>,
     lines: Vec<Line>,
     scope: Scope,
     /// How the Jobs are grouped: by state, by project, or in one list.
@@ -1570,11 +1568,8 @@ pub struct JobsList {
     resume: Option<String>,
     /// Counts each pick of a Job, the open one again too, so the view puts the keys in its box.
     picks: u64,
-    /// The Cockpit draws the Operator's page where no Job is open, so a Job can be left and has a home to leave to.
+    /// The Cockpit draws its home where no Job is open, so a Job can be left and has a home to leave to.
     cockpit: bool,
-    /// The Job the page opened without a pick, for a card it draws from the Job view: it is open but is no Job the person opened.
-    /// Held with the picks as they stood, so a pick of that very row since is a real open.
-    lent: Option<(SharedString, u64)>,
     /// The Jobs a walk's stand-in for Fleet started: their threads are empty, as Fleet answers for a Job with nothing in it.
     made: Vec<String>,
     focus: FocusHandle,
@@ -1727,11 +1722,10 @@ impl JobsList {
             this.follow_scope(cx);
             let held = fleet.read(cx).held();
             let names = Names::of(held.repositories.as_deref().unwrap_or_default(), held.projects.as_ref()).with_flows(held.workflows.as_deref());
-            // The Operator's own session is never a Job in the list: its page is the Operator's. Compared before it is
+            // A session Fleet marks as the Operator's is never a Job in the list. Compared before it is
             // cloned: Fleet moves several times a second and the list holds hundreds of Jobs.
             let unmoved = names == this.names && this.holds_already(held.jobs.iter().filter(|job| !job.operator));
             let mut jobs: Vec<SessionRecord> = if unmoved { Vec::new() } else { held.jobs.iter().filter(|job| !job.operator).cloned().collect() };
-            let operator = crate::operator::session_of(&held.jobs).cloned();
             if unmoved {
                 // A rename Fleet now serves is let go, as the hold below lets it go.
                 this.asked.retain(|id, (was, _)| held.jobs.iter().any(|job| job.id.as_str() == id && job.title == *was));
@@ -1749,13 +1743,6 @@ impl JobsList {
             } else if builds != this.builds {
                 this.builds = builds;
                 this.relist(cx);
-            }
-            if operator != this.operator {
-                this.operator = operator;
-                // Only the Operator's session opened over the Jobs screen has anything drawn from this record.
-                if this.operator.as_ref().is_some_and(|record| this.opened.as_deref() == Some(record.id.as_str())) {
-                    cx.notify();
-                }
             }
             if this.resume_open() {
                 cx.notify();
@@ -1815,8 +1802,6 @@ impl JobsList {
             resume: if remember { crate::job_view::place_kept_open() } else { None },
             picks: 0,
             cockpit: false,
-            lent: None,
-            operator: None,
             made: Vec::new(),
             focus: cx.focus_handle(),
             within: cx.focus_handle(),
@@ -2105,32 +2090,17 @@ impl JobsList {
     }
 
     pub fn record(&self, id: &str) -> Option<&SessionRecord> {
-        self.jobs.iter().find(|job| job.id.as_str() == id).or_else(|| self.operator.as_ref().filter(|job| job.id.as_str() == id))
+        self.jobs.iter().find(|job| job.id.as_str() == id)
     }
 
-    /// The Operator's session as the Operator's page read it, held so its Job view has a record to draw. A live Fleet's own
-    /// record replaces it as it changes; the walk's has none.
-    pub fn hold_operator(&mut self, record: SessionRecord) {
-        self.operator = Some(record);
-    }
-
-    /// The Operator's own session, which the list holds apart from its Jobs.
-    pub fn operator_record(&self) -> Option<&SessionRecord> {
-        self.operator.as_ref()
-    }
-
-    /// The Cockpit has the Operator's page for a home: the Job area draws it where no Job is open.
+    /// The Cockpit has a home: the Job area draws it where no Job is open.
     pub fn set_cockpit(&mut self, on: bool) {
         self.cockpit = on;
     }
 
-    /// Whether the Cockpit draws its page and no Job: none is open, or the open one is only lent to the page for a card.
+    /// Whether the Cockpit draws its home and no Job: none is open.
     pub fn at_home(&self) -> bool {
-        self.cockpit
-            && match &self.opened {
-                None => true,
-                Some(open) => self.lent.as_ref().is_some_and(|(lent, picks)| lent == open && *picks == self.picks),
-            }
+        self.cockpit && self.opened.is_none()
     }
 
     /// Whether Esc and a second press on the open row have a Job to leave.
@@ -2138,14 +2108,13 @@ impl JobsList {
         self.cockpit && self.opened.is_some() && !self.at_home()
     }
 
-    /// Leave the open Job for the Cockpit's page. Says so to whoever follows the list, which puts the keys and the page's cards right.
+    /// Leave the open Job for the Cockpit's home. Says so to whoever follows the list, which puts the keys right.
     pub fn close_job(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.closable() {
             return false;
         }
         self.opened = None;
         self.card = None;
-        self.lent = None;
         cx.emit(Left);
         cx.notify();
         true
@@ -2156,17 +2125,7 @@ impl JobsList {
         self.opened = id.clone();
         self.focused = id;
         self.card = None;
-        // The Review panel opens the Job it was lent, quietly again: that stays a loan.
-        if self.lent.as_ref().map(|(lent, _)| lent) != self.opened.as_ref() {
-            self.lent = None;
-        }
         cx.notify();
-    }
-
-    /// A Job opens quietly and is lent: in the Cockpit the page stays in front of it.
-    pub fn lend(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        self.open_quietly(Some(id.clone()), cx);
-        self.lent = Some((id, self.picks));
     }
 
     /// A test's stand-in for a Fleet read that changes one record.
@@ -2236,20 +2195,6 @@ impl JobsList {
         if let Some(id) = self.stand_new(id, title, repository, mark, cx) {
             self.open(id, cx);
         }
-    }
-
-    /// A walk's stand-in for the Operator starting the Job a dispatch became: it stands in its repository's group,
-    /// working, and does not open. Its id and its title.
-    pub fn operator_started(&mut self, words: &str, repository: &str, cx: &mut Context<Self>) -> Option<(String, String)> {
-        let title = words.lines().find(|line| !line.trim().is_empty()).map_or("", str::trim).to_string();
-        let mark = ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Running, group: ipc::JobGroup::Working };
-        let id = self.stand_new("started-by-operator".to_string(), title.clone(), repository, Some(mark), cx)?;
-        Some((id.to_string(), title))
-    }
-
-    /// The title of a Job the list holds.
-    pub fn title_of(&self, id: &str) -> Option<String> {
-        self.record(id).and_then(|job| job.title.clone())
     }
 
     /// A Job stands in the list in its repository's group, as a start's record would, and is not opened.
@@ -3878,7 +3823,7 @@ impl JobsList {
                         } else if keys.shift {
                             this.select_range(&pressed, cx);
                         } else if this.closable() && this.opened.as_ref() == Some(&pressed) {
-                            // The Cockpit: the open Job's row pressed again puts the Operator back.
+                            // The Cockpit: the open Job's row pressed again puts the home back.
                             this.clear_selection(cx);
                             this.anchor = Some(pressed.clone());
                             this.close_job(cx);
@@ -4296,10 +4241,8 @@ pub struct JobsScreen {
     /// The open Job is drawn from gpui's cache (`job_area`): what it wrote when last drawn whole, and its count of draws.
     kept: Rc<RefCell<crate::labels::KeptView>>,
     drawn: Rc<std::cell::Cell<u64>>,
-    /// The Cockpit's home: the Operator's page, drawn on the right while no Job is open.
-    home: Option<Entity<crate::operator::page::OperatorPageView>>,
-    /// The home that stands in the page's place while the Operator is off, and the redraw it asks for when that changes.
-    home_blocks: Option<(Entity<crate::home::HomeScreen>, Subscription)>,
+    /// The Cockpit's home of blocks, drawn on the right while no Job is open.
+    home: Option<Entity<crate::home::HomeScreen>>,
     _drawn_with: Subscription,
 }
 
@@ -4438,7 +4381,7 @@ impl JobsScreen {
             view,
             left,
             handle: cx.focus_handle(),
-            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, home_blocks: None, _drawn_with: drawn_with }
+            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, _drawn_with: drawn_with }
     }
 
     pub fn within(&self) -> &FocusHandle {
@@ -4455,45 +4398,23 @@ impl JobsScreen {
         crate::labels::kept(self.view.clone().cached(gpui::StyleRefinement::default().size_full()), self.kept.clone(), self.drawn.clone()).into_any_element()
     }
 
-    /// The Operator's page becomes the right side while no Job is open: this screen is the Cockpit.
-    pub(crate) fn set_home(&mut self, page: Entity<crate::operator::page::OperatorPageView>, cx: &mut Context<Self>) {
-        self.home = Some(page);
+    /// The home of blocks becomes the right side while no Job is open: this screen is the Cockpit.
+    pub(crate) fn set_home(&mut self, blocks: Entity<crate::home::HomeScreen>, cx: &mut Context<Self>) {
+        self.home = Some(blocks);
         self.list.update(cx, |list, _| list.set_cockpit(true));
         cx.notify();
     }
 
-    /// The home of blocks stands where the page does while the Operator is off.
-    pub(crate) fn set_home_blocks(&mut self, blocks: Entity<crate::home::HomeScreen>, cx: &mut Context<Self>) {
-        let sub = cx.subscribe(&blocks, |_, _, event: &crate::home::HomeEvent, cx| {
-            if matches!(event, crate::home::HomeEvent::Moved) {
-                cx.notify();
-            }
-        });
-        self.home_blocks = Some((blocks, sub));
-        cx.notify();
-    }
-
-    /// Leave the open Job for the Operator's page, with the keys on the page. False where no Job is open or there is no page to go to.
+    /// Leave the open Job for the home, with the keys on the home. False where no Job is open or there is no home to go to.
     pub(crate) fn leave_job(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.list.update(cx, |list, cx| list.close_job(cx)) {
             return false;
         }
         if let Some(home) = &self.home {
-            let keys = home.read(cx).focus.clone();
+            let keys = home.read(cx).keys().clone();
             window.focus(&keys, cx);
         }
         true
-    }
-
-    /// ⌘J: on the page the caret goes to the Operator's box; with a Job open it is that Job's chat, as ever.
-    pub(crate) fn operator_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.home.clone().filter(|_| self.list.read(cx).at_home()) {
-            Some(home) => home.update(cx, |page, cx| page.focus_box(window, cx)),
-            None => {
-                let act = Act { id: "operator", slot: 0, digit: None };
-                self.view.update(cx, |view, cx| view.side_chat_act(&act, window, cx));
-            }
-        }
     }
 
     /// Esc, where nothing in a Job's view, a menu or a text box took it, leaves the Job.
@@ -4508,8 +4429,8 @@ impl JobsScreen {
         self.leave_job(window, cx)
     }
 
-    /// The right side where no Job is open: the page, with the Job view under it unseen where a card or the Review panel needs it.
-    fn home_area(&self, page: Entity<crate::operator::page::OperatorPageView>, cx: &App) -> gpui::AnyElement {
+    /// The right side where no Job is open: the home, with the Job view under it unseen where the Review panel needs it.
+    fn home_area(&self, home: Entity<crate::home::HomeScreen>, cx: &App) -> gpui::AnyElement {
         let hosts = self.list.read(cx).opened.is_some() || self.view.read(cx).review_up();
         div()
             .size_full()
@@ -4517,10 +4438,7 @@ impl JobsScreen {
             .flex()
             .flex_col()
             .children(hosts.then(|| div().absolute().size_full().invisible().child(self.view.clone())))
-            .child(match self.home_blocks.as_ref().filter(|(blocks, _)| blocks.read(cx).is_up(cx)) {
-                Some((blocks, _)) => div().flex_1().min_h_0().child(blocks.clone()),
-                None => div().flex_1().min_h_0().child(page),
-            })
+            .child(div().flex_1().min_h_0().child(home))
             .into_any_element()
     }
 
@@ -4601,11 +4519,10 @@ impl JobsScreen {
             self.view.update(cx, |view, cx| view.to_composer(window, cx));
         } else if self.palette.read(cx).is_open() {
             cx.propagate();
-        } else if act.is("operator") && self.home.is_some() && self.list.read(cx).at_home() {
-            // ⌘J on the Cockpit with no Job open puts the caret in the Operator's box.
-            self.operator_key(window, cx);
+        } else if act.is("side_chat") && self.home.is_some() && self.list.read(cx).at_home() {
+            // ⌘J on the Cockpit with no Job open does nothing.
         } else if self.view.update(cx, |view, cx| view.side_chat_act(act, window, cx)) {
-            // ⌘J with a Job open is that Job's side chat; with none it is the Operator's, as the registry has it.
+            // ⌘J with a Job open is that Job's side chat.
         } else if self.view.update(cx, |view, cx| view.pane_act(act, window, cx)) {
             // A key that arranges the open Job's panes, from wherever on the deck the keys are.
         } else {
@@ -4871,7 +4788,7 @@ impl Render for JobsScreen {
                                 .child(match (self.list.read(cx).board(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
                                     // A feature's or a sub project's board stands where a Job opens.
                                     (Some(board), _) => board.into_any_element(),
-                                    (None, Some(page)) => self.home_area(page, cx),
+                                    (None, Some(home)) => self.home_area(home, cx),
                                     (None, None) => self.job_area(window, cx),
                                 }),
                         ),
@@ -6187,13 +6104,13 @@ mod tests {
         assert_eq!(parse_deck("active\ngroup=no-such-group").1, Group::State, "a group this build does not know opens by state");
     }
 
-    // -- the Cockpit: a Job left for the Operator's page -------------------------------------------------------
+    // -- the Cockpit: a Job left for the home -------------------------------------------------------
 
     /// Counts the Jobs the list says were left.
     struct Leaves(usize);
 
     #[gpui::test]
-    fn a_job_can_be_left_in_the_cockpit_and_a_lent_one_is_no_job_the_person_opened(cx: &mut gpui::TestAppContext) {
+    fn a_job_can_be_left_in_the_cockpit(cx: &mut gpui::TestAppContext) {
         let all = jobs();
         let (first, second) = (all[0].id.as_str().to_string(), all[1].id.as_str().to_string());
         let list = cx.new(|cx| JobsList::mock(&all, cx));
@@ -6206,11 +6123,9 @@ mod tests {
             list.set_cockpit(true);
             assert!(list.closable() && !list.at_home());
             list.open_quietly(None, cx);
-            assert!(list.at_home(), "no Job open is the page's");
-            list.lend(second.clone().into(), cx);
-            assert!(list.at_home() && !list.closable(), "a Job lent to the page for a card leaves the page in front");
+            assert!(list.at_home() && !list.closable(), "no Job open is the home's");
             list.open_job(&second, cx);
-            assert!(!list.at_home() && list.closable(), "a pick of the very row lent is a real open");
+            assert!(!list.at_home() && list.closable());
         });
         assert!(list.update(cx, |list, cx| list.close_job(cx)));
         cx.run_until_parked();
@@ -6219,14 +6134,15 @@ mod tests {
         assert!(!list.update(cx, |list, cx| list.close_job(cx)), "with none open there is nothing to leave");
     }
 
-    /// The Jobs screen as the Cockpit has it: the Operator's page at the right until a Job is opened.
+    /// The Jobs screen as the Cockpit has it: the home at the right until a Job is opened.
     fn cockpit(cx: &mut gpui::TestAppContext) -> (Entity<JobsScreen>, &mut gpui::VisualTestContext) {
         cx.update(crate::init_app);
         let (screen, cx) = cx.add_window_view(|window, cx| {
             let list = cx.new(|cx| JobsList::mock(&jobs(), cx));
-            let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+            let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+            let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
             let mut screen = JobsScreen::new(list, None, window, cx);
-            screen.set_home(page, cx);
+            screen.set_home(home, cx);
             screen
         });
         redraw(cx);
@@ -6252,9 +6168,9 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_row_pressed_opens_its_job_over_the_page_and_pressed_again_brings_the_page_back(cx: &mut gpui::TestAppContext) {
+    fn a_row_pressed_opens_its_job_over_the_home_and_pressed_again_brings_the_home_back(cx: &mut gpui::TestAppContext) {
         let (screen, cx) = cockpit(cx);
-        assert!(at_home(&screen, cx), "no Job is open: the page is at the right");
+        assert!(at_home(&screen, cx), "no Job is open: the home is at the right");
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
@@ -6263,13 +6179,13 @@ mod tests {
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
-        assert!(at_home(&screen, cx), "the same row again puts the Operator back");
+        assert!(at_home(&screen, cx), "the same row again puts the home back");
         let list = screen.read_with(cx, |screen, _| screen.list.clone());
         assert!(list.read_with(cx, |list, _| list.opened.is_none()));
     }
 
     #[gpui::test]
-    fn escape_leaves_an_open_job_for_the_page_and_the_page_has_the_keys(cx: &mut gpui::TestAppContext) {
+    fn escape_leaves_an_open_job_for_the_home_and_the_home_has_the_keys(cx: &mut gpui::TestAppContext) {
         let (screen, cx) = cockpit(cx);
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
@@ -6283,8 +6199,8 @@ mod tests {
             presses += 1;
         }
         assert_eq!(presses, 2, "Esc puts the box's keys on the list and Esc again leaves");
-        let keys = screen.read_with(cx, |screen, cx| screen.home.as_ref().expect("a home").read(cx).focus.clone());
-        assert!(cx.update(|window, _| keys.is_focused(window)), "the keys are on the page");
+        let keys = screen.read_with(cx, |screen, cx| screen.home.as_ref().expect("a home").read(cx).keys().clone());
+        assert!(cx.update(|window, _| keys.is_focused(window)), "the keys are on the home");
     }
 
     #[gpui::test]

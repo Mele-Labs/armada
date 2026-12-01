@@ -876,7 +876,7 @@ impl Fleet {
     }
 
     /// The title of the live Job that holds each branch of the repository `checkout` is in. **A Job
-    /// without a title is its id**, as the Operator names one; a branch no Job holds is not here.
+    /// without a title is its id**; a branch no Job holds is not here.
     async fn titles_of_held(&self, checkout: Option<&Path>) -> BTreeMap<String, String> {
         self.holders_of_held(checkout).await.into_iter().map(|(branch, (_, title))| (branch, title)).collect()
     }

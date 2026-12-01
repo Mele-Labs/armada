@@ -205,8 +205,13 @@ pub fn with_sketches(message: String, asking: &[crate::session_host::planning::A
 
 /// The one message for an approval with no marks.
 pub fn approved_message(plan: &KeptPlan) -> String {
+    approved_by(plan, "The owner")
+}
+
+/// The same message, naming `who` approved it: the owner, or a Job above this one.
+pub fn approved_by(plan: &KeptPlan, who: &str) -> String {
     format!(
-        "The owner approved plan v{}. Build it as recorded, and record it again if the work shows it is wrong.\n\n{}",
+        "{who} approved plan v{}. Build it as recorded, and record it again if the work shows it is wrong.\n\n{}",
         plan.version,
         the_tasks(plan)
     )

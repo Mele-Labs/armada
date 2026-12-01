@@ -1,10 +1,9 @@
 // The bar over every screen, as native's title bar draws it narrow (`crates/bridge-native/src/titlebar/mod.rs`): the mark,
 // a notch holding the place and search, then the plan's rings, the Fleet dot and the menu. On the narrow bar native's
-// project chip, Operator and dispatch move into the menu, and so they do here.
+// project chip and dispatch move into the menu, and so they do here.
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
-  Bot,
   Box,
   ChevronLeft,
   Eye,
@@ -342,12 +341,6 @@ export function Notch({ macs, at, place, onSearch, projects }: Notched) {
               onPress={press(() => go("/dispatch"))}
             >
               New Job
-            </Item>
-            <Item
-              icon={<Bot size={16} aria-hidden="true" />}
-              onPress={press(() => go("/operator"))}
-            >
-              Operator
             </Item>
             {projects === undefined ? null : (
               <Item

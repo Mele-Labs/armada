@@ -185,12 +185,6 @@ impl Dropdown {
         this
     }
 
-    /// The item `id` says `words` in its tooltip.
-    pub fn tip(mut self, id: &'static str, words: impl Into<SharedString>) -> Self {
-        self.tips.push((id, words.into()));
-        self
-    }
-
     /// Room for names that run long: a branch shows whole where it would have been cut.
     pub fn wide(mut self) -> Self {
         self.wide = true;

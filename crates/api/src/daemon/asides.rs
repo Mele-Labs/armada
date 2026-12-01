@@ -8,6 +8,7 @@ use ipc::{Aside, AsideList, AskAside, SessionId, TellAside};
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Asides: Send + Sync + 'static {
     /// `ask_aside` — one read-only turn on a thrown-away copy of the Job's conversation. **Answers at once**, with
     /// the aside `asking`; the turn runs in a task and its answer arrives on `session.aside`.

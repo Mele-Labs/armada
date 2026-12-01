@@ -7,7 +7,7 @@ publish = false
 
 # A project's feature library over the store: its features and their sections, the glossary, the
 # librarian's asks and ranking, staleness, decisions, the catalog's rules, test cases and the rules
-# of a UAT round. What reaches a hosted Session, the Operator, the forge, picture capture or a model
+# of a UAT round. What reaches a hosted Session, the forge, picture capture or a model
 # stays in fleet as glue, in `crate::feature_library`. armada-b6yr.3,
 # `docs/concepts/feature-catalog.md`.
 

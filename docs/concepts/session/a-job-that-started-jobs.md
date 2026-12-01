@@ -11,7 +11,7 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 | `command_started_jobs` | A list of entries `{session_id, act, ...}`, each done as a call of its own would be, in order. A refused entry leaves the others done, and each is answered in the order given: the Job as it now stands, or the refusal |
 | The caller | Placed by its connection, as `start_another_session` places it. **No body names it**, so a Job cannot read or command another's children. A call that places no hosted Job is refused 422 `fleet.started_unplaced` |
 | Whose | A child is a Job the caller's own `started_to` link names, and a Job below the caller is a child, a child's child, and so on. **The read and every act reach the whole tree below the caller. Every act refuses any other Job with 422 `fleet.started_not_yours`**, a sibling and the caller's own parent included. A fork is not a child |
-| Not gated | By no Operator switch. Any Job may act on the Jobs below it |
+| Not gated | By no switch. Any Job may act on the Jobs below it |
 
 | Act | What it does |
 |---|---|
@@ -21,12 +21,13 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 | `start` | Presses Start on a Job still held on its start card, as the person's press does (`begin_session`). `delivery` is read where the Job's workflow asks how the work lands. Refused as the press is: 409 `fleet.session_waiting_unheld` for a Job that is not held |
 | `stop` | Stops the Job's current turn, as Bridge's Stop does (`stop_session`). The Job stays live and its next message resumes it |
 | `set` | Sets `model`, `effort` and `workflow` of a Job, each as the person's own pick does. At least one is required, and an empty string clears one. A model that is not switched on and an effort Fleet does not know are refused; a workflow is refused as `set_session_workflow` refuses it |
-| `answer` | Answers an item in the Job's `waiting_for` that asks a question, with `choice` (an index into its options) or `text`. The item leaves the person's Needs you as if he had answered. The answer is kept as the Job's, with `by_job` naming the Job that gave it |
-| `approve` | Gives the Approve a person gives to an item raised with `approves: true`, which closes a `you_approved` gate. Kept as an answer with `by_job` |
+| `answer` | Answers a question the Job asked, put on a card or let lapse, held for the caller or in its `waiting_for`, with `choice` (an index into its options) or `text`. The item leaves the person's Needs you as if he had answered. The answer is kept as the Job's, with `by_job` naming the Job that gave it |
+| `approve` | Gives the Approve a person gives to an item raised with `approves: true`, which closes a `you_approved` gate, or to the Job's plan waiting on approval (`plan:<version>`), which closes its `plan_approved` gate. The Job is told the Job above approved it, not the person. Kept as an answer with `by_job` |
+| `pass_up` | Hands the person an item held for the caller: the same item waits in his Needs you on the Job's own row, and his answer goes to the Job. Refused 422 `fleet.started_not_held` for one he sees already |
 | `change` | A new `condition` or `base` for a Job that waits on one Job, whichever Job that is, one that is ending included, or `waits`, the whole list of Jobs it waits on, each with its own condition and base. The Job waited on is told which Job changed it |
 | `drop` | The Job no longer waits on anything. Its card stays held for the person, with its brief as the first message and no handoff from a Job it no longer waits on. Every Job it waited on is told |
 
-> **Rule.** A Job acts on every Job below it: it starts, stops, sets, answers and approves for them as the person would.
+> **Rule.** A Job acts on every Job below it: it starts, stops, sets, answers and approves for them as the person would, and what they ask reaches it first.
 > Why: the parent knows what it asked for, when that stops being wanted and what each Job below it needs to carry on, and the person decided a parent has full control of its tree (30 Nov 2026).
 
 **An answer is marked as the parent's, never as the person's.**
@@ -108,11 +109,40 @@ It is listed at End, and ending the parent neither ends it nor stops it starting
 
 Fleet tells the parent, once each, when a child leaves its start card, ends or has a pull request merged, with a message that wakes it and a `linked` row in its thread.
 
-**It also tells the parent's agent, and no one else, each question or approval a child raises**, once for each item: the item the child's agent set with `waiting_for`, its question card, a permission, a question that lapsed, or a plan waiting on approval.
-The message names the child and the item, says to answer it with `command_started_sessions` using the act `answer` or `approve` if the parent's brief or plan already settles it, and otherwise to leave it, and says not to write to the person about it.
-**The item stays the child's own.** The person sees it on that Job's row, nothing is written to the parent's thread as a `linked` row, and nothing reaches him through the parent.
-The owner, 19 Oct 2026, stopped the earlier notice because the parent's replies piled up in its thread as messages to him.
-This word asks the parent not to write to him, and what it answers is the child's.
-
 Nothing is drawn in Bridge.
 The thread of a child that was ended this way reads *ended by its starter* where Fleet told it why.
+
+## A child asks its parent first
+
+**A question or approval a started Job raises goes to the Job that started it, not to the person** (the owner, 1 Dec 2026).
+The case was the night of 30 Nov: two children stopped at their plan step waiting on his Approve while he slept, though he had approved the parent's plan that listed their work, and others asked him about their own brief.
+
+| Held for the parent | Waits on the person at once |
+|---|---|
+| A question the agent raised with `waiting_for`, with options, an `answer` act or none, or with `approves` | A command to run, a pull request to approve or a Job to open |
+| A question on the agent's card, and one that lapsed | A permission, a walk, a sketch, a document, a draft |
+| Its plan waiting on approval | Its start card, a choice of slot or of delivery, a reply that ends in a question |
+
+While the parent is live and not paused, a held item is in `with_parent` on the child's record and in `list_started_sessions`, never in `waiting_for`.
+So no Needs you row, Dock count or sound reaches the person, and the child's row does not read as waiting on him.
+The parent's agent is told of each once, and settles it with `answer` or `approve`, or hands it to him with `pass_up`.
+**Passed up, it is the same item on the child's own row**, so his answer goes straight to the child and there is one channel per ask, never a copy in the parent's list (his pick, 1 Dec 2026).
+The pass is kept, so the item stays his whoever writes to the child next.
+
+**What the child asks in reply to him is his.** An item raised after his own message to the child, with no message from Fleet or another Job between, waits on him at once (his pick, 1 Dec 2026).
+A message from Fleet or the parent after his takes the next asks back to the parent.
+Its first message is the brief the parent wrote, even when he pressed Start on its card, so it is not his.
+**A parent that ended or is paused holds nothing**: every item waits on him, as it would for a Job nobody started.
+His own answer on the child's thread still settles a held item, as any answer does.
+
+The message to the parent names the child and the item and says not to write to the person about it.
+Nothing is written to the parent's thread as a `linked` row, and nothing reaches him through the parent.
+The owner, 19 Oct 2026, stopped the earlier notice because the parent's replies piled up in its thread as messages to him.
+
+## A child started on its workflow and plan
+
+`start_another_session` takes `workflow`, the workflow the child starts on whatever `kind` says, checked as any start's is, and `plan`, a plan in `record_plan`'s shape.
+**The plan is recorded for the child and approved by the parent before its first turn**, kept as the parent's answer with `by_job`, and the child's brief ends saying the Job that started it approved it.
+**Its plan step is passed, not skipped**: the child holds the plan, so its later groups, gates and tasks stand on it, and a version it records after stands on that approval unless it passes `ask_again`, which goes to the parent first.
+A plan the child's `record_plan` would refuse, such as one naming a sketch it holds none of, refuses the start and leaves no Job.
+

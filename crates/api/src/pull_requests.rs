@@ -7,16 +7,15 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused};
-use crate::daemon::{OtherMacs, PullRequests};
 use crate::mac_acts::across;
 use crate::served::Served;
 
-pub(crate) async fn get_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .daemon()
+        .pull_requests()
         .get_pull_request(ManifestId::carried(repository), number)
         .await
     {
@@ -26,12 +25,12 @@ pub(crate) async fn get_pull_request<D: PullRequests>(
 }
 
 /// Draft to ready. 409 where it is not a draft, 422 for a number nothing names.
-pub(crate) async fn ready_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn ready_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .ready_pull_request(ManifestId::carried(repository), number)
         .await
     {
@@ -42,16 +41,16 @@ pub(crate) async fn ready_pull_request<D: PullRequests>(
 
 /// Merge it. 409 with `fleet.merge_checks_not_passed` while the checks run or
 /// have failed, and with the forge's own kind where it refused.
-pub(crate) async fn merge_pull_request_by_number<D: PullRequests + OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn merge_pull_request_by_number(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     // The Job runs on the Mac it was sent to, so the merge goes there and nothing is merged from this one.
-    if let Some((mac, session_id)) = served.daemon().mac_holding_pull(&repository, number).await {
+    if let Some((mac, session_id)) = served.other_macs().mac_holding_pull(&repository, number).await {
         return across(&served, mac, ipc::JobAct::Merge { session_id, repository, number }).await;
     }
     match served
-        .shared()
+        .pull_requests_shared()
         .merge_pull_request_by_number(ManifestId::carried(repository), number)
         .await
     {
@@ -61,12 +60,12 @@ pub(crate) async fn merge_pull_request_by_number<D: PullRequests + OtherMacs>(
 }
 
 /// Ask the forge to merge it when the checks pass. 409 once they have.
-pub(crate) async fn enable_auto_merge<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn enable_auto_merge(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .enable_auto_merge(ManifestId::carried(repository), number)
         .await
     {
@@ -76,12 +75,12 @@ pub(crate) async fn enable_auto_merge<D: PullRequests>(
 }
 
 /// Read it now and do what the pull reading would. Bridge's press, never an agent's.
-pub(crate) async fn refresh_pull_request<D: PullRequests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn refresh_pull_request(
+    State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
 ) -> Response {
     match served
-        .shared()
+        .pull_requests_shared()
         .refresh_pull_request(ManifestId::carried(repository), number)
         .await
     {

@@ -26,6 +26,8 @@ mod assets;
 mod banner;
 mod build_notes;
 mod capture;
+mod card;
+mod cockpit;
 mod chrome;
 mod clash_mark;
 mod context_ring;
@@ -43,6 +45,7 @@ mod api_client;
 mod features;
 mod first_run;
 mod fleet;
+mod fleet_asks;
 mod frames;
 mod grid;
 mod graph;
@@ -80,7 +83,6 @@ mod move_to_project;
 mod new_project;
 mod dials;
 mod notify;
-mod operator;
 mod pairing;
 mod palette;
 mod parts;
@@ -497,9 +499,9 @@ fn main() -> ExitCode {
                     window.focus(&focus, cx);
                     let notifier = cx.new(|cx| Notifier::new(&fleet, &jobs, window.window_handle(), cx));
                     let jobs_screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
-                    let operator = cx.new(|cx| operator::OperatorScreen::live(jobs_screen.clone(), &fleet, window, cx));
-                    // The sheet over the Operator's page: ⌘N and `n` open it, and its Start goes to this Fleet.
-                    let screen = cx.new(|cx| dispatch::DispatchScreen::new(jobs_screen, &[], window, cx).over(operator.clone().into()));
+                    let cockpit = cx.new(|cx| cockpit::CockpitScreen::live(jobs_screen.clone(), &fleet, window, cx));
+                    // The sheet over the Cockpit: ⌘N and `n` open it, and its Start goes to this Fleet.
+                    let screen = cx.new(|cx| dispatch::DispatchScreen::new(jobs_screen, &[], window, cx).over(cockpit.clone().into()));
                     screen.update(cx, |screen, cx| screen.live_notes(window, cx));
                     // Settings over all of it: the title bar's Settings, the macOS menu's and ⌘, open it.
                     let screen = cx.new(|cx| settings::SettingsScreen::live(screen.into(), &fleet, window, cx));
@@ -507,7 +509,7 @@ fn main() -> ExitCode {
                     let settings = screen.read(cx).overlay.clone();
                     // ⌘[ and ⌘] go back and forward through the places he has been, Settings among them.
                     let window_handle = window.window_handle();
-                    let history = cx.new(|cx| history::Keeper::new(operator, settings.clone(), window_handle, cx));
+                    let history = cx.new(|cx| history::Keeper::new(cockpit, settings.clone(), window_handle, cx));
                     let screen = cx.new(|cx| first_run::FirstRunScreen::new(screen.into(), settings, Some(&fleet), cx));
                     cx.new(|cx| {
                         if let Some(place) = place.clone() {
@@ -523,18 +525,18 @@ fn main() -> ExitCode {
                         let jobs = cx.new(|cx| JobsList::mock(&records, cx));
                         let focus = jobs.read(cx).focus_handle().clone();
                     window.focus(&focus, cx);
-                        // The Usage page's scenarios open on the page itself, inside the Operator's screen that holds it.
+                        // The Usage page's scenarios open on the page itself, inside the Cockpit's screen that holds it.
                         if usage_page::is_scenario(&scenario) {
                             titlebar::scenes::begin(cx);
                             let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
-                            let held = cx.new(|cx| operator::OperatorScreen::mock_usage(screen, window, cx));
+                            let held = cx.new(|cx| cockpit::CockpitScreen::mock_usage(screen, window, cx));
                             return cx.new(|_| Shell { screen: held.into(), _fleet: None });
                         }
                         // So do the Vitals page's.
                         if vitals::is_scenario(&scenario) {
                             titlebar::scenes::begin(cx);
                             let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
-                            let held = cx.new(|cx| operator::OperatorScreen::mock_vitals(screen, window, cx));
+                            let held = cx.new(|cx| cockpit::CockpitScreen::mock_vitals(screen, window, cx));
                             return cx.new(|_| Shell { screen: held.into(), _fleet: None });
                         }
                         let screen = cx.new(|cx| JobsScreen::new(jobs, Some(threads), window, cx)).into();

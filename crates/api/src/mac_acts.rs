@@ -17,8 +17,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::acting::MAC_HEADER;
 use crate::answers::{answer, problem, refused, undecodable};
-use crate::daemon::{ActBegun, Commands, HostedSessions, Margins, OtherMacs, PullRequests, Refusal, Sessions};
-use crate::daemon::Story;
+use crate::daemon::{ActBegun, Refusal};
 use crate::served::Served;
 
 /// The most an act's answer is read to, which is the most a message may weigh and a record beside it.
@@ -34,8 +33,8 @@ pub(crate) fn said(status: u16, body: Vec<u8>) -> Response {
 }
 
 /// `act` sent to Mac `mac`, which holds its Job, and what it answered.
-pub(crate) async fn across<D: OtherMacs>(served: &Served<D>, mac: String, act: JobAct) -> Response {
-    match served.shared().act_on_other_mac(mac, act).await {
+pub(crate) async fn across(served: &Served, mac: String, act: JobAct) -> Response {
+    match served.other_macs_shared().act_on_other_mac(mac, act).await {
         Ok(answered) => said(answered.status, answered.body),
         Err(refusal) => refused(refusal),
     }
@@ -59,7 +58,7 @@ where
 }
 
 /// The act run by the handler its own route has.
-async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs + Story + Margins>(served: Served<D>, mac: String, act: JobAct) -> Response {
+async fn run(served: Served, mac: String, act: JobAct) -> Response {
     use crate::{hosted_sessions as hosted, pull_requests, sessions};
     let run_id = served.run_id().clone();
     macro_rules! through {
@@ -111,7 +110,7 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
         // No route of the person's own takes a Job's words, so it has its own call.
         JobAct::JobMessage(message) => {
             boxed(move || async move {
-                match served.shared().message_from_mac(mac, message).await {
+                match served.other_macs_shared().message_from_mac(mac, message).await {
                     Ok(()) => StatusCode::NO_CONTENT.into_response(),
                     Err(refusal) => refused(refusal),
                 }
@@ -121,7 +120,7 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
         // A move names the Mac it goes to by who sent it, so it has its own call too.
         JobAct::Move { session_id } => {
             boxed(move || async move {
-                match served.shared().move_from_mac(mac, session_id).await {
+                match served.other_macs_shared().move_from_mac(mac, session_id).await {
                     Ok(record) => answer(StatusCode::OK, &record, &run_id),
                     Err(refusal) => refused(refusal),
                 }
@@ -131,7 +130,7 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
         // Taken at once: the Job is resumed here once its conversation is read, and the Mac it left told.
         JobAct::Arrive(job) => {
             boxed(move || async move {
-                match served.shared().arrive_from_mac(mac, job).await {
+                match served.other_macs_shared().arrive_from_mac(mac, job).await {
                     Ok(record) => answer(StatusCode::ACCEPTED, &record, &run_id),
                     Err(refusal) => refused(refusal),
                 }
@@ -140,7 +139,7 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
         }
         JobAct::MoveSettled(settled) => {
             boxed(move || async move {
-                match served.shared().move_settled_from_mac(mac, settled).await {
+                match served.other_macs_shared().move_settled_from_mac(mac, settled).await {
                     Ok(()) => StatusCode::NO_CONTENT.into_response(),
                     Err(refusal) => refused(refusal),
                 }
@@ -151,12 +150,12 @@ async fn run<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs 
 }
 
 /// `POST /sessions/move_to_mac`: the person moves a Job to another of his Macs.
-pub(crate) async fn move_job_to_mac<D: OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn move_job_to_mac(State(served): State<Served>, body: Bytes) -> Response {
     let asked: ipc::MoveJobToMac = match ipc::decode_body("a Job to move to another Mac", &body) {
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.shared().move_job_to_mac(asked).await {
+    match served.other_macs_shared().move_job_to_mac(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -171,8 +170,8 @@ pub(crate) struct ConversationPiece {
 }
 
 /// `GET /other_mac/conversation`: a piece of a moving Job's conversation, as bytes, for the Mac it moves to.
-pub(crate) async fn share_job_conversation<D: OtherMacs>(
-    State(served): State<Served<D>>,
+pub(crate) async fn share_job_conversation(
+    State(served): State<Served>,
     headers: HeaderMap,
     Query(piece): Query<ConversationPiece>,
 ) -> Response {
@@ -180,15 +179,15 @@ pub(crate) async fn share_job_conversation<D: OtherMacs>(
     let Some(mac) = named else {
         return undecodable("a read from another Mac names the Mac in x-armada-mac", served.run_id());
     };
-    match served.daemon().share_job_conversation(mac.to_string(), ipc::SessionId::carried(piece.session_id), piece.from).await {
+    match served.other_macs().share_job_conversation(mac.to_string(), ipc::SessionId::carried(piece.session_id), piece.from).await {
         Ok(bytes) => (StatusCode::OK, [(header::CONTENT_TYPE, "application/octet-stream")], bytes).into_response(),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// `POST /other_mac/act`: what the Gateway hands in from the Mac it names in `x-armada-mac`.
-pub(crate) async fn act_from_mac<D: Commands + HostedSessions + Sessions + PullRequests + OtherMacs + Story + Margins>(
-    State(served): State<Served<D>>,
+pub(crate) async fn act_from_mac(
+    State(served): State<Served>,
     headers: HeaderMap,
     body: Bytes,
 ) -> Response {
@@ -200,7 +199,7 @@ pub(crate) async fn act_from_mac<D: Commands + HostedSessions + Sessions + PullR
     let Some(mac) = named else {
         return undecodable("an act from another Mac names the Mac in x-armada-mac", served.run_id());
     };
-    let turn = match served.daemon().begin_act_from_mac(mac.to_string(), &sent).await {
+    let turn = match served.other_macs().begin_act_from_mac(mac.to_string(), &sent).await {
         Ok(ActBegun::Answered(kept)) => return said(kept.status, kept.body),
         Ok(ActBegun::Run(turn)) => turn,
         Err(refusal) => return refused(refusal),
@@ -209,7 +208,7 @@ pub(crate) async fn act_from_mac<D: Commands + HostedSessions + Sessions + PullR
     let Ok(bytes) = axum::body::to_bytes(body, MOST_AN_ANSWER_MAY_BE).await else {
         return refused(Refusal::Fault(WireError::raised(ANSWER_UNREADABLE, "the answer to the act could not be read", served.run_id().clone())));
     };
-    served.daemon().finish_act_from_mac(turn, parts.status.as_u16(), &bytes).await;
+    served.other_macs().finish_act_from_mac(turn, parts.status.as_u16(), &bytes).await;
     Response::from_parts(parts, Body::from(bytes))
 }
 
@@ -219,19 +218,19 @@ pub(crate) struct WhichMac {
     mac: Option<String>,
 }
 
-pub(crate) async fn list_queued<D: OtherMacs>(State(served): State<Served<D>>, Query(which): Query<WhichMac>) -> Response {
-    match served.daemon().list_queued(which.mac).await {
+pub(crate) async fn list_queued(State(served): State<Served>, Query(which): Query<WhichMac>) -> Response {
+    match served.other_macs().list_queued(which.mac).await {
         Ok(queued) => answer(StatusCode::OK, &queued, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn take_back_queued<D: OtherMacs>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn take_back_queued(State(served): State<Served>, body: Bytes) -> Response {
     let take: ipc::TakeBack = match ipc::decode_body("an act to take back", &body) {
         Ok(take) => take,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().take_back_queued(take).await {
+    match served.other_macs().take_back_queued(take).await {
         Ok(queued) => answer(StatusCode::OK, &queued, served.run_id()),
         Err(refusal) => refused(refusal),
     }

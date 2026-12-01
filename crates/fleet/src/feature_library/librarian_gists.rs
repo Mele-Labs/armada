@@ -7,7 +7,7 @@
 //! (`features.librarianModelShare`). The small model that sorts his messages (`models.dispute`) answers one line a number.
 //!
 //! **Fleet's half.** `fleet_feature_library::librarian_gists` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use store::WriteError;
 use crate::daemon::Fleet;

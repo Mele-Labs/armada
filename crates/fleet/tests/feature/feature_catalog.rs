@@ -1,6 +1,6 @@
-//! The Operator keeps the catalog, written before the code: **Armada's own catalog is kept once from the seed Fleet carries,
-//! by Fleet itself with the Operator on or off, and each feature is stamped with the moment it was kept.** What Jobs and he name later is told to
-//! the Operator, who brings one card for it. `docs/concepts/feature-catalog.md`.
+//! A project's session keeps the catalog, written before the code: **Armada's own catalog is kept once from the seed Fleet
+//! carries, by Fleet itself, and each feature is stamped with the moment it was kept.** Bridge and a project's own session
+//! change it, and a Job's agent does not. `docs/concepts/feature-catalog.md`.
 
 use std::collections::BTreeSet;
 
@@ -9,24 +9,25 @@ use fleet_feature_library::filing::NamingCommit;
 use api::HostedSessions;
 use ipc::{AreaSeed, AskKind, AskState, ChangeFeature, FeatureSeed, FeatureState, FileAsk, NewProject, ProjectMember, SeedFeatures, SessionId, StartSession, UpsertFeatures};
 
-use fleet_support::operator_session::switched;
+use fleet_support::project_session::{live, project_started};
 use fleet_support::peer::Placing;
 use fleet_support::session_host::{eventually, rig_placing, Rig};
 use fleet::feature_library::Seed;
 
-const OPERATOR_PORT: u16 = 50999;
+const SESSION_PORT: u16 = 50999;
 const JOB_PORT: u16 = 50001;
 const HOST_PORT: u16 = 12345;
 
 pub(super) fn rig() -> Rig {
     let peers = Placing::nothing();
-    peers.holding(1000, OPERATOR_PORT, HOST_PORT);
+    peers.holding(1000, SESSION_PORT, HOST_PORT);
     peers.holding(1001, JOB_PORT, HOST_PORT);
     rig_placing(Some(peers))
 }
 
-fn the_operator() -> Option<api::Caller> {
-    Some(api::Caller::at(format!("127.0.0.1:{OPERATOR_PORT}").parse().unwrap()))
+/// A project's own session, placed by the connection the first process the stand-in starts holds.
+fn the_session() -> Option<api::Caller> {
+    Some(api::Caller::at(format!("127.0.0.1:{SESSION_PORT}").parse().unwrap()))
 }
 
 fn a_job() -> Option<api::Caller> {
@@ -42,32 +43,17 @@ fn code(refused: Refusal) -> (u16, String) {
     (refused.status(), refused.error().code.clone())
 }
 
-/// The Operator's session, started and its process up.
+/// A project's session, started in a project of its own and its process up. Nothing in Fleet starts one now.
 pub(super) async fn started(rig: &Rig) -> String {
-    switched(rig, true).await;
-    rig.fleet.operator_session_kept().await;
-    let id = fleet_support::operator_session::live(rig).await.expect("started");
+    project_started(rig, "Home").await;
+    let id = live(rig).await.expect("started");
     eventually(|| async { rig.stand_in.starts().iter().any(|one| one.session == id) }).await;
     id
 }
 
-/// What every Operator was told that holds `containing`. A feature is told to the Operator of its own project, which is
-/// not the one a repository in no project became, so it is counted over them all.
-pub(super) fn heard(rig: &Rig, containing: &str) -> usize {
-    rig.stand_in
-        .starts()
-        .iter()
-        .filter_map(|start| rig.stand_in.process_of(&start.session))
-        .map(|process| process.sent.lock().unwrap().iter().filter(|line| line.contains(containing)).count())
-        .sum()
-}
-
 pub(super) async fn a_project(rig: &Rig) -> String {
     let members = Some(vec![ProjectMember { manifest_id: rig.manifest.clone(), folder: None }]);
-    let project = rig.fleet.add_project(NewProject { name: "Armada".to_string(), members, place: None, values: None }).await.expect("added").projects.last().expect("the project").id.clone();
-    // Its Operator runs from the next tick, where the Operator is on.
-    rig.fleet.operator_session_kept().await;
-    project
+    rig.fleet.add_project(NewProject { name: "Armada".to_string(), members, place: None, values: None }).await.expect("added").projects.last().expect("the project").id.clone()
 }
 
 /// The repository holds what the seed's marker names, so the seed describes it.
@@ -78,11 +64,11 @@ fn armadas(rig: &Rig) {
 }
 
 #[test]
-fn the_seed_holds_eighteen_areas_whose_features_each_name_their_code() {
+fn the_seed_holds_seventeen_areas_whose_features_each_name_their_code() {
     let seed = Seed::armada().expect("the seed Fleet carries reads");
-    assert_eq!(seed.areas.len(), 18, "the owner approved eighteen areas");
+    assert_eq!(seed.areas.len(), 17, "the owner approved seventeen areas");
     let areas: BTreeSet<&str> = seed.areas.iter().map(|one| one.slug.as_str()).collect();
-    assert_eq!(areas.len(), 18, "an area is named once");
+    assert_eq!(areas.len(), 17, "an area is named once");
     let mut slugs = BTreeSet::new();
     for feature in &seed.features {
         assert!(slugs.insert(feature.slug.as_str()), "`{}` is named twice", feature.slug);
@@ -97,33 +83,33 @@ fn the_seed_holds_eighteen_areas_whose_features_each_name_their_code() {
 }
 
 #[tokio::test]
-async fn only_the_operator_seeds_a_project_and_the_seed_is_kept_once() {
+async fn only_a_projects_session_seeds_a_project_and_the_seed_is_kept_once() {
     let rig = rig();
     started(&rig).await;
     armadas(&rig);
     let project = a_project(&rig).await;
     let seed = || SeedFeatures { project: project.clone() };
 
-    let refused = rig.fleet.seed_features(a_job(), seed()).await.expect_err("a Job is not the Operator");
+    let refused = rig.fleet.seed_features(a_job(), seed()).await.expect_err("a Job is not a project's session");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
-    let refused = rig.fleet.seed_features(None, seed()).await.expect_err("nobody is not the Operator");
+    let refused = rig.fleet.seed_features(None, seed()).await.expect_err("nobody is not a project's session");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
     assert!(!rig.fleet.store().lock().await.project_has_features(&project).unwrap(), "nothing was kept");
 
     let before = rig.fleet.now().as_str().to_string();
-    let kept = rig.fleet.seed_features(the_operator(), seed()).await.expect("seeded");
+    let kept = rig.fleet.seed_features(the_session(), seed()).await.expect("seeded");
     let carried = Seed::armada().expect("reads");
     assert_eq!(kept.created.len(), carried.features.len());
-    assert_eq!(kept.areas, 18);
+    assert_eq!(kept.areas, 17);
 
     let library = rig.fleet.list_features(None, Some(project.clone())).await.expect("listed");
-    assert_eq!(library.areas.len(), 18);
+    assert_eq!(library.areas.len(), 17);
     assert!(library.areas.iter().flat_map(|area| &area.features).all(|row| row.state == ipc::FeatureState::Seeded));
     for feature in rig.fleet.store().lock().await.features_in(&project).expect("read") {
         assert!(feature.added_at >= before, "`{}` is stamped when it was kept, never earlier: {}", feature.slug, feature.added_at);
     }
 
-    let again = rig.fleet.seed_features(the_operator(), seed()).await.expect_err("kept once");
+    let again = rig.fleet.seed_features(the_session(), seed()).await.expect_err("kept once");
     assert_eq!(code(again), (409, "fleet.feature_seeded".to_string()));
 }
 
@@ -132,9 +118,9 @@ async fn a_project_none_of_whose_repositories_is_armadas_is_not_seeded() {
     let rig = rig();
     started(&rig).await;
     let project = a_project(&rig).await;
-    let refused = rig.fleet.seed_features(the_operator(), SeedFeatures { project: project.clone() }).await.expect_err("not Armada's");
+    let refused = rig.fleet.seed_features(the_session(), SeedFeatures { project: project.clone() }).await.expect_err("not Armada's");
     assert_eq!(code(refused), (422, "fleet.seed_not_for_project".to_string()));
-    let unknown = rig.fleet.seed_features(the_operator(), SeedFeatures { project: "no-such".into() }).await.expect_err("no project");
+    let unknown = rig.fleet.seed_features(the_session(), SeedFeatures { project: "no-such".into() }).await.expect_err("no project");
     assert_eq!(code(unknown).1, "fleet.feature_project");
     assert!(!rig.fleet.store().lock().await.project_has_features(&project).unwrap());
 }
@@ -148,18 +134,17 @@ async fn a_path_the_repository_does_not_hold_is_left_out_and_named() {
     let carried = Seed::armada().expect("reads");
     let first = &carried.features[0];
 
-    let kept = rig.fleet.seed_features(the_operator(), SeedFeatures { project: project.clone() }).await.expect("seeded");
+    let kept = rig.fleet.seed_features(the_session(), SeedFeatures { project: project.clone() }).await.expect("seeded");
     assert!(kept.dropped.iter().any(|one| one.starts_with(&format!("{}: ", first.slug))), "the rig holds none of its code: {:?}", kept.dropped);
     let page = rig.fleet.get_feature_page(None, Some(project), first.slug.clone(), None, false).await.expect("page");
     assert!(page.paths.iter().all(|path| std::path::Path::new(&rig.root).join(path).exists()), "only what the repository holds is owned: {:?}", page.paths);
 }
 
 #[tokio::test]
-async fn fleet_seeds_a_project_with_armadas_repository_and_no_feature_with_the_operator_off_and_once() {
+async fn fleet_seeds_a_project_with_armadas_repository_and_no_feature_and_once() {
     let rig = rig();
     armadas(&rig);
     let project = a_project(&rig).await;
-    assert!(!rig.fleet.operator_on(), "the Operator is off");
 
     rig.fleet.projects_seeded().await;
     let carried = Seed::armada().expect("reads");
@@ -222,20 +207,20 @@ async fn an_ask_said_outside_a_job_is_filed_under_its_features_with_no_job_and_s
     let project = a_project(&rig).await;
     libraried(&rig, &project).await;
 
-    let refused = rig.fleet.file_ask(a_job(), filing(&project, "Vote from the phone", &[VOTING])).await.expect_err("a Job is not the Operator");
+    let refused = rig.fleet.file_ask(a_job(), filing(&project, "Vote from the phone", &[VOTING])).await.expect_err("a Job is not a project's session");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
     for (file, expected) in [
         (filing(&project, "  ", &[VOTING]), (422, "fleet.ask_words_blank")),
         (filing("no-such", "Vote from the phone", &[]), (422, "fleet.feature_project")),
         (filing(&project, "Vote from the phone", &["no-such-feature"]), (404, "fleet.feature_unknown")),
     ] {
-        let refused = rig.fleet.file_ask(the_operator(), file).await.expect_err("refused");
+        let refused = rig.fleet.file_ask(the_session(), file).await.expect_err("refused");
         assert_eq!(code(refused), (expected.0, expected.1.to_string()));
     }
     let none = rig.fleet.list_feature_asks(project.clone(), None).await.expect("listed");
     assert!(none.asks.is_empty(), "nothing was kept: {:?}", none.asks);
 
-    let ask = rig.fleet.file_ask(the_operator(), filing(&project, "Vote from the phone\nOn the page I am reading", &[VOTING, ACTIONS])).await.expect("filed");
+    let ask = rig.fleet.file_ask(the_session(), filing(&project, "Vote from the phone\nOn the page I am reading", &[VOTING, ACTIONS])).await.expect("filed");
     assert_eq!((ask.kind, ask.state), (AskKind::Idea, AskState::Backlog), "nothing builds it yet");
     assert!(ask.said_in.as_str().is_empty() && ask.building.is_none(), "no Job: {ask:?}");
     assert_eq!(ask.first_words, "Vote from the phone\nOn the page I am reading");
@@ -258,11 +243,11 @@ async fn a_note_filed_twice_is_one_ask_and_the_second_call_changes_nothing() {
     file.note = Some("mfz1-abc".to_string());
     file.kind = AskKind::Bug;
 
-    let first = rig.fleet.file_ask(the_operator(), file.clone()).await.expect("filed");
+    let first = rig.fleet.file_ask(the_session(), file.clone()).await.expect("filed");
     assert_eq!(first.first_row, "note:mfz1-abc");
     file.features = vec![ACTIONS.to_string()];
     file.words = "Different words".to_string();
-    let second = rig.fleet.file_ask(the_operator(), file).await.expect("filed again");
+    let second = rig.fleet.file_ask(the_session(), file).await.expect("filed again");
     assert_eq!(second, first, "the note's own ask, as it was");
     assert_eq!(rig.fleet.list_feature_asks(project, None).await.expect("listed").asks.len(), 1);
 }
@@ -289,13 +274,9 @@ async fn a_note_points_to_the_features_of_the_files_it_was_drawn_from_and_failin
     assert!(read(&[], Some("Rail")).await.is_empty(), "a name no file carries points nowhere");
     assert!(read(&["docs/elsewhere.md"], None).await.is_empty());
 
-    let told = rig.fleet.note_features(&manifest, &["crates/pages/voting/ranks.rs".to_string()], None).await;
-    assert!(told.contains(&format!("project {project}: {VOTING}")), "{told}");
-    let arrival = fleet::operator::Note { id: "n-1".into(), manifest_id: manifest, text: "Too tight".into(), screen: Some("takes".into()), component: None, features: told }.arrival();
-    assert!(arrival.words.contains("Left on the takes screen") && arrival.words.contains(VOTING), "{}", arrival.words);
 }
 
-// A feature a Job names that the library does not hold, and what the Operator does with it.
+// A feature a Job names that the library does not hold.
 
 pub(super) async fn a_job_in(rig: &Rig, project: &str) -> SessionId {
     let start = StartSession {
@@ -375,25 +356,6 @@ async fn an_act_that_names_a_feature_the_library_lacks_files_its_artifact_under_
 }
 
 #[tokio::test]
-async fn the_operator_is_told_of_a_pending_feature_once_with_who_named_it_and_the_features_that_cover_its_files() {
-    let rig = rig();
-    started(&rig).await;
-    let project = a_project(&rig).await;
-    libraried(&rig, &project).await;
-    let job = a_job_in(&rig, &project).await;
-    commits_filed(&rig, &job, &[trailer("rank-votes", "abc1", &["crates/pages/voting/ranks.rs"])]).await;
-
-    rig.fleet.sources_handed().await;
-    eventually(|| async { heard(&rig, "rank-votes") >= 1 }).await;
-    assert_eq!(heard(&rig, "Rank the takes"), 1, "names the Job");
-    assert_eq!(heard(&rig, "crates/pages/voting/ranks.rs"), 1, "names the file");
-    assert_eq!(heard(&rig, "voting-on-takes (1)"), 1, "and the feature whose prefix covers it");
-    assert_eq!(heard(&rig, "change_feature"), 1);
-    rig.fleet.sources_handed().await;
-    assert_eq!(heard(&rig, "rank-votes"), 1, "told once");
-}
-
-#[tokio::test]
 async fn a_pending_feature_merged_into_another_moves_what_it_holds_and_its_old_slug_files_under_the_target() {
     let rig = rig();
     started(&rig).await;
@@ -401,7 +363,7 @@ async fn a_pending_feature_merged_into_another_moves_what_it_holds_and_its_old_s
     libraried(&rig, &project).await;
     let job = a_job_in(&rig, &project).await;
     commits_filed(&rig, &job, &[trailer("rank-votes", "abc1", &["crates/pages/voting/ranks.rs"])]).await;
-    let ask = rig.fleet.file_ask(the_operator(), filing(&project, "Rank them", &[VOTING])).await.expect("filed");
+    let ask = rig.fleet.file_ask(the_session(), filing(&project, "Rank them", &[VOTING])).await.expect("filed");
     rig.fleet.change_ask(ipc::ChangeAsk { ask_id: ask.ask_id.clone(), state: None, kind: None, title: None, features: Some(vec!["rank-votes".to_string(), VOTING.to_string()]) }).await.expect("filed twice");
 
     let change = |into: Option<&str>, slug: Option<&str>, title: Option<&str>| ChangeFeature {
@@ -413,7 +375,7 @@ async fn a_pending_feature_merged_into_another_moves_what_it_holds_and_its_old_s
         area: None,
         why: None,
     };
-    let refused = rig.fleet.change_feature(a_job(), change(Some(VOTING), None, None)).await.expect_err("not the Operator");
+    let refused = rig.fleet.change_feature(a_job(), change(Some(VOTING), None, None)).await.expect_err("not a project's session");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
     for (one, expected) in [
         (change(Some(VOTING), Some("x"), None), (422, "fleet.feature_change")),
@@ -423,12 +385,12 @@ async fn a_pending_feature_merged_into_another_moves_what_it_holds_and_its_old_s
         (change(None, Some("Not A Slug"), None), (422, "fleet.feature_slug")),
         (change(None, Some(ACTIONS), None), (409, "fleet.feature_slug_taken")),
     ] {
-        let refused = rig.fleet.change_feature(the_operator(), one).await.expect_err("refused");
+        let refused = rig.fleet.change_feature(the_session(), one).await.expect_err("refused");
         assert_eq!(code(refused), (expected.0, expected.1.to_string()));
     }
     assert!(state_of(&rig, &project, "rank-votes").await.is_some(), "nothing was kept");
 
-    let done = rig.fleet.change_feature(the_operator(), change(Some(VOTING), None, None)).await.expect("merged");
+    let done = rig.fleet.change_feature(the_session(), change(Some(VOTING), None, None)).await.expect("merged");
     assert_eq!((done.feature.as_str(), done.merged_into.as_deref()), (VOTING, Some(VOTING)));
     assert!(state_of(&rig, &project, "rank-votes").await.is_none(), "it is gone");
     let page = rig.fleet.get_feature_page(None, Some(project.clone()), VOTING.to_string(), None, false).await.expect("page");
@@ -483,10 +445,10 @@ async fn a_feature_renamed_keeps_its_old_slug_as_an_alias_and_its_asks_follow_it
     started(&rig).await;
     let project = a_project(&rig).await;
     libraried(&rig, &project).await;
-    let ask = rig.fleet.file_ask(the_operator(), filing(&project, "Buttons on a page", &[ACTIONS])).await.expect("filed");
+    let ask = rig.fleet.file_ask(the_session(), filing(&project, "Buttons on a page", &[ACTIONS])).await.expect("filed");
 
     let rename = ChangeFeature { project: project.clone(), feature: ACTIONS.to_string(), into: None, slug: Some("page-buttons".to_string()), title: Some("Page buttons".to_string()), area: None, why: None };
-    let done = rig.fleet.change_feature(the_operator(), rename).await.expect("renamed");
+    let done = rig.fleet.change_feature(the_session(), rename).await.expect("renamed");
     assert_eq!((done.feature.as_str(), done.merged_into), ("page-buttons", None));
     assert!(state_of(&rig, &project, ACTIONS).await.is_none() && state_of(&rig, &project, "page-buttons").await.is_some());
     let page = rig.fleet.get_feature_page(None, Some(project.clone()), ACTIONS.to_string(), None, false).await.expect("the old slug reads");
@@ -496,7 +458,7 @@ async fn a_feature_renamed_keeps_its_old_slug_as_an_alias_and_its_asks_follow_it
     assert_eq!(asks.asks[0].features, ["page-buttons".to_string()]);
 
     let retitle = ChangeFeature { project, feature: "page-buttons".to_string(), into: None, slug: None, title: Some("Buttons".to_string()), area: None, why: None };
-    assert_eq!(rig.fleet.change_feature(the_operator(), retitle).await.expect("retitled").feature, "page-buttons");
+    assert_eq!(rig.fleet.change_feature(the_session(), retitle).await.expect("retitled").feature, "page-buttons");
 }
 
 #[tokio::test]
@@ -508,7 +470,7 @@ async fn two_seeded_features_that_are_one_merge_with_their_code_and_the_target_k
     let was = rig.fleet.store().lock().await.feature_named(&project, VOTING).expect("read").expect("held");
 
     let merge = ChangeFeature { project: project.clone(), feature: ACTIONS.to_string(), into: Some(VOTING.to_string()), slug: None, title: None, area: None, why: None };
-    rig.fleet.change_feature(the_operator(), merge).await.expect("merged");
+    rig.fleet.change_feature(the_session(), merge).await.expect("merged");
     let now = rig.fleet.store().lock().await.feature_named(&project, VOTING).expect("read").expect("held");
     assert_eq!((now.id.as_str(), now.added_at.as_str(), now.state.as_str()), (was.id.as_str(), was.added_at.as_str(), "seeded"));
     assert_eq!(now.paths, ["crates/pages/actions".to_string(), "crates/pages/voting".to_string()], "both own the target's code now");
@@ -532,59 +494,6 @@ async fn two_seeded_features_that_are_one_merge_with_their_code_and_the_target_k
     assert!(rig.fleet.store().lock().await.feature_aliases(&project).expect("read").is_empty(), "and the alias goes");
 }
 
-// An area that grows past about eight features is told to the Operator, who proposes a split on a card.
-
-/// `count` more features in the area `takes`, past the two `libraried` keeps.
-pub(super) async fn grown(rig: &Rig, project: &str, count: usize) {
-    let features = (1..=count)
-        .map(|n| FeatureSeed {
-            slug: format!("take-{n}"),
-            area: "takes".to_string(),
-            title: format!("Take {n}"),
-            summary: "One line.".to_string(),
-            state: None,
-            paths: Vec::new(),
-            entry_points: Vec::new(),
-            manifest_id: None,
-        })
-        .collect();
-    rig.fleet.upsert_features(None, UpsertFeatures { project: project.to_string(), areas: Vec::new(), features }).await.expect("kept");
-}
-
-#[tokio::test]
-async fn an_area_past_eight_features_is_told_to_the_operator_once_with_its_features_and_eight_is_not() {
-    let rig = rig();
-    started(&rig).await;
-    let project = a_project(&rig).await;
-    libraried(&rig, &project).await;
-    grown(&rig, &project, 6).await;
-    rig.fleet.sources_handed().await;
-    assert_eq!(heard(&rig, "split"), 0, "eight features are not too many");
-
-    grown(&rig, &project, 7).await;
-    rig.fleet.sources_handed().await;
-    eventually(|| async { heard(&rig, "split") >= 1 }).await;
-    assert_eq!(heard(&rig, "take-7"), 1, "names the features it holds");
-    assert_eq!(heard(&rig, "`change_area` and the act `split`"), 1, "says how to split it");
-    rig.fleet.sources_handed().await;
-    assert_eq!(heard(&rig, "take-7"), 1, "told once");
-}
-
-#[tokio::test]
-async fn a_pending_feature_is_not_counted_toward_an_areas_eight() {
-    let rig = rig();
-    started(&rig).await;
-    let project = a_project(&rig).await;
-    libraried(&rig, &project).await;
-    grown(&rig, &project, 6).await;
-    let job = a_job_in(&rig, &project).await;
-    commits_filed(&rig, &job, &[trailer("rank-votes", "abc1", &[])]).await;
-    assert_eq!(state_of(&rig, &project, "rank-votes").await.map(|one| one.0), Some(FeatureState::Pending));
-    rig.fleet.sources_handed().await;
-    eventually(|| async { heard(&rig, "rank-votes") >= 1 }).await;
-    assert_eq!(heard(&rig, "split"), 0);
-}
-
 #[tokio::test]
 async fn a_feature_moves_to_an_area_the_project_keeps_and_to_no_other() {
     let rig = rig();
@@ -595,7 +504,7 @@ async fn a_feature_moves_to_an_area_the_project_keeps_and_to_no_other() {
         .upsert_features(None, UpsertFeatures { project: project.clone(), areas: vec![AreaSeed { slug: "actions".into(), title: "Actions".into() }], features: Vec::new() })
         .await
         .expect("kept");
-    let ask = rig.fleet.file_ask(the_operator(), filing(&project, "Buttons on a page", &[ACTIONS])).await.expect("filed");
+    let ask = rig.fleet.file_ask(the_session(), filing(&project, "Buttons on a page", &[ACTIONS])).await.expect("filed");
     let move_to = |area: &str, into: Option<&str>| ChangeFeature {
         project: project.clone(),
         feature: ACTIONS.to_string(),
@@ -606,22 +515,22 @@ async fn a_feature_moves_to_an_area_the_project_keeps_and_to_no_other() {
         why: None,
     };
 
-    let refused = rig.fleet.change_feature(a_job(), move_to("actions", None)).await.expect_err("not the Operator");
+    let refused = rig.fleet.change_feature(a_job(), move_to("actions", None)).await.expect_err("not a project's session");
     assert_eq!(code(refused).1, "fleet.not_the_operator");
-    let refused = rig.fleet.change_feature(the_operator(), move_to("no-such-area", None)).await.expect_err("no such area");
+    let refused = rig.fleet.change_feature(the_session(), move_to("no-such-area", None)).await.expect_err("no such area");
     assert_eq!(code(refused), (422, "fleet.feature_area_unknown".to_string()));
-    let refused = rig.fleet.change_feature(the_operator(), move_to("actions", Some(VOTING))).await.expect_err("a merge does not move");
+    let refused = rig.fleet.change_feature(the_session(), move_to("actions", Some(VOTING))).await.expect_err("a merge does not move");
     assert_eq!(code(refused).1, "fleet.feature_change");
     assert_eq!(state_of(&rig, &project, ACTIONS).await, Some((FeatureState::Seeded, "takes".to_string())), "nothing moved on a refusal");
 
-    let done = rig.fleet.change_feature(the_operator(), move_to("actions", None)).await.expect("moved");
+    let done = rig.fleet.change_feature(the_session(), move_to("actions", None)).await.expect("moved");
     assert_eq!((done.feature.as_str(), done.merged_into), (ACTIONS, None));
     assert_eq!(state_of(&rig, &project, ACTIONS).await, Some((FeatureState::Seeded, "actions".to_string())));
     let asks = rig.fleet.list_feature_asks(project, Some(ACTIONS.to_string())).await.expect("asks");
     assert!(asks.asks.iter().any(|one| one.ask_id == ask.ask_id), "its asks stay with it");
 }
 
-// A note left on a screen, with the Operator off.
+// A note left on a screen.
 
 const RANK_BAR: &str = "kind: new_ask\nask_kind: bug\nask: none\ntitle: Rank bar is too tight";
 
@@ -637,20 +546,19 @@ fn note_drawn_from(rig: &Rig, id: &str, file: &str) -> ipc::annotations::NoteRea
     ipc::annotations::note_read(body.as_bytes()).expect("a note")
 }
 
-/// A rig whose sorter answers `RANK_BAR`, with the Operator `on` or off and a library for the project.
-async fn noted(on: bool) -> (Rig, String) {
+/// A rig whose sorter answers `RANK_BAR`, and a library for the project.
+async fn noted() -> (Rig, String) {
     let judge = std::sync::Arc::new(testkit::FakeJudge::saying(RANK_BAR));
     let rig = fleet_support::session_host::rig_fitted(move |fittings| fittings.judge = judge);
-    switched(&rig, on).await;
     let project = a_project(&rig).await;
     libraried(&rig, &project).await;
-    rig.fleet.operator_seat().note_wait_is(std::time::Duration::ZERO);
+    rig.fleet.notes_watch().note_wait_is(std::time::Duration::ZERO);
     (rig, project)
 }
 
 #[tokio::test]
-async fn with_the_operator_off_a_note_left_unsent_is_filed_under_the_features_of_its_file_and_a_second_filing_is_the_same_ask() {
-    let (rig, project) = noted(false).await;
+async fn a_note_left_unsent_is_filed_under_the_features_of_its_file_and_a_second_filing_is_the_same_ask() {
+    let (rig, project) = noted().await;
     rig.fleet.sources_handed().await;
     let read = note_drawn_from(&rig, "n-rank", "crates/pages/voting/ranks.rs");
     rig.fleet.sources_handed().await;
@@ -667,20 +575,11 @@ async fn with_the_operator_off_a_note_left_unsent_is_filed_under_the_features_of
     assert_eq!(rig.fleet.list_feature_asks(project, None).await.expect("listed").asks.len(), 1, "the note's own ask, once");
 }
 
+/// He confirms, merges, renames and splits from Bridge, which reaches Fleet by no door.
 #[tokio::test]
-async fn with_the_operator_on_fleet_files_no_note_itself() {
-    let (rig, project) = noted(true).await;
-    rig.fleet.sources_handed().await;
-    note_drawn_from(&rig, "n-rank", "crates/pages/voting/ranks.rs");
-    rig.fleet.sources_handed().await;
-    assert!(rig.fleet.list_feature_asks(project, None).await.expect("listed").asks.is_empty());
-}
-
-/// With the Operator off he confirms, merges, renames and splits from Bridge, which reaches Fleet by no door.
-#[tokio::test]
-async fn bridge_and_the_operator_keep_the_catalog_and_a_jobs_agent_does_not() {
+async fn bridge_and_a_projects_session_keep_the_catalog_and_a_jobs_agent_does_not() {
     let rig = rig();
-    // The project first, so the Operator that starts is its own and the Job's process is the second the stand-in starts.
+    // Its session starts first, so the Job's process is the second the stand-in starts.
     let project = a_project(&rig).await;
     started(&rig).await;
     libraried(&rig, &project).await;
@@ -705,28 +604,8 @@ async fn bridge_and_the_operator_keep_the_catalog_and_a_jobs_agent_does_not() {
     rig.fleet.change_feature(None, retitle("From Bridge")).await.expect("Bridge retitles");
     assert_eq!((areas().await, titled().await.as_str()), (before + 1, "From Bridge"));
 
-    rig.fleet.upsert_features(the_operator(), new_area("from-operator")).await.expect("the Operator keeps an area");
-    rig.fleet.change_feature(the_operator(), retitle("From the Operator")).await.expect("the Operator retitles");
-    assert_eq!((areas().await, titled().await.as_str()), (before + 2, "From the Operator"));
+    rig.fleet.upsert_features(the_session(), new_area("from-session")).await.expect("its session keeps an area");
+    rig.fleet.change_feature(the_session(), retitle("From its session")).await.expect("its session retitles");
+    assert_eq!((areas().await, titled().await.as_str()), (before + 2, "From its session"));
 }
 
-#[tokio::test]
-async fn a_feature_left_pending_while_the_operator_was_off_is_not_told_when_it_comes_on_and_one_named_after_is() {
-    let rig = rig();
-    let project = a_project(&rig).await;
-    libraried(&rig, &project).await;
-    let job = a_job_in(&rig, &project).await;
-    commits_filed(&rig, &job, &[trailer("rank-votes", "abc1", &[])]).await;
-
-    let operator = started(&rig).await;
-    let told = |containing: &str| {
-        let process = rig.stand_in.process_of(&operator).expect("the Operator's process");
-        let count = process.sent.lock().unwrap().iter().filter(|line| line.contains(containing)).count();
-        count
-    };
-    rig.fleet.sources_handed().await;
-    commits_filed(&rig, &job, &[trailer("vote-tally", "abc2", &[])]).await;
-    rig.fleet.sources_handed().await;
-    eventually(|| async { told("vote-tally") >= 1 }).await;
-    assert_eq!(told("rank-votes"), 0, "what piled up while it was off is not handed to it");
-}

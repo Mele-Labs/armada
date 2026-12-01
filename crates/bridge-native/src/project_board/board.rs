@@ -215,9 +215,6 @@ impl Board {
             // The Reviews block draws what the Reviews screen holds, so it draws again when that does.
             subs.push(cx.observe(reviews, |_, _, cx| cx.notify()));
         }
-        if let Some(page) = crate::operator::live(cx) {
-            subs.push(cx.observe(&page, |_, _, cx| cx.notify()));
-        }
         let system = match &source {
             Source::Live(fleet) => cx.new(|cx| SystemBlock::live(fleet, cx)),
             Source::Mock => cx.new(SystemBlock::mock),
@@ -226,7 +223,7 @@ impl Board {
         subs.push(cx.subscribe(&system, |this, _, event: &SystemEvent, cx| match event {
             SystemEvent::Feature(slug) => cx.emit(BoardEvent::Feature(slug.clone())),
             SystemEvent::Job(id) => this.press(Press::Job(id.clone()), cx),
-            SystemEvent::Held { id, words } => crate::toasts::dispatch_held(id, words, cx),
+            SystemEvent::Held { words } => crate::toasts::kept_for_later(words, cx),
         }));
         Board {
             source,
@@ -972,8 +969,7 @@ impl Board {
                 Source::Mock => Fill::items(mock::needs()),
                 Source::Live(fleet) => {
                     let held = fleet.read(cx).held();
-                    let cards = crate::operator::live(cx).map(|page| page.read(cx).turn().to_vec()).unwrap_or_default();
-                    Fill::items(model::needs(project, &held.jobs, &cards, now))
+                    Fill::items(model::needs(project, &held.jobs, now))
                 }
             },
             BlockKind::Run => self.run_fill(project),
@@ -1116,11 +1112,6 @@ impl Board {
                     (sink.0)(&titlebar::Asked::OpenJob(id), cx);
                 }
                 crate::palette::show_jobs(cx);
-            }
-            Press::Operator => {
-                if let Some(sink) = cx.try_global::<titlebar::AskedSink>().cloned() {
-                    (sink.0)(&titlebar::Asked::Place("operator"), cx);
-                }
             }
             Press::Pull { repository, number } => {
                 if let Some((owner, name)) = repository.split_once('/') {

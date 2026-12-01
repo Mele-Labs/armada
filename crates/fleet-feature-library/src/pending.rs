@@ -1,5 +1,5 @@
-//! A feature a Job named that the catalog does not hold. **It is filed under a pending feature**, which the Operator brings to
-//! the owner on a card: confirm it, merge it into an existing one, or rename it. `docs/concepts/feature-catalog.md`,
+//! A feature a Job named that the catalog does not hold. **It is filed under a pending feature**, which the owner confirms,
+//! merges into an existing one, or renames. `docs/concepts/feature-catalog.md`,
 //! *A feature a Job names that does not exist*.
 //!
 //! A pending feature exists only in a library that has been seeded or kept: in a project with none, a named slug files
@@ -50,7 +50,7 @@ impl Library {
     }
 }
 
-/// What the Operator is told of a pending feature: who named it, the files filed under it, and the features whose prefixes cover those files.
+/// What there is to say of a pending feature: who named it, the files filed under it, and the features whose prefixes cover those files.
 pub struct PendingFacts {
     /// Each Job that named it, with its title and how: `trailer` or `artifact`.
     pub jobs: Vec<(String, String, String)>,

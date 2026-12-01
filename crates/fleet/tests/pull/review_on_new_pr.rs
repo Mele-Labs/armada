@@ -1,15 +1,14 @@
-//! A pull request Fleet has not seen, in a repository whose project names review tools: one item in Your turn, `Run
-//! <tools> on #N?`, whose Run starts a review run for each tool and whose Not now is for good. `docs/practices/protocol/projects.md`,
-//! *Review on a new pull request*.
+//! A pull request Fleet has not seen, in a repository whose project names review tools: **due once, naming the tools the
+//! repository defines**, and a press starts a review run for each. It is asked as Fleet's own row of To review
+//! (`fleet::fleet_asks`). `docs/practices/protocol/projects.md`, *Review on a new pull request*.
 
 use std::path::Path;
 use std::time::Duration;
 
 use adapter_traits::{FromOutside, OpenPull, PullRequestFacts, PullRequestStanding};
-use api::PullRequestPanel;
-use ipc::operator_page::{OperatorAnswer, OperatorAnswerPress, OperatorTurnItem};
+use api::{PullRequestPanel, Sessions};
+use ipc::{AnswerFleetAsk, FleetAskKind, NeedsYouAct};
 
-use fleet_support::operator_sources::on;
 use crate::pull_request_panel::a_page;
 use crate::review_runs::HEAD;
 use fleet_support::session_host::{rig_quiet_after, Rig};
@@ -30,7 +29,7 @@ fn opened(number: u64, draft_by: &str) -> OpenPull {
     }
 }
 
-/// A rig whose project names `names` and whose repository defines `defined`, the Operator on.
+/// A rig whose project names `names` and whose repository defines `defined`.
 async fn rig_naming(names: &str, defined: &[&str]) -> Rig {
     let home = TempDir::new();
     let kept = home.path().to_path_buf();
@@ -47,7 +46,6 @@ async fn rig_naming(names: &str, defined: &[&str]) -> Rig {
         std::fs::write(at, format!("version: 2\nproject_id: mine\nname: Mine\nmembers:\n  - repository: {}\n{values}", rig.manifest.as_str())).expect("a project");
         rig.fleet.projects_reload().await;
     }
-    on(&rig).await;
     rig
 }
 
@@ -57,36 +55,36 @@ async fn look(rig: &Rig, numbers: &[u64]) {
     assert!(rig.fleet.notice_pulls(&served).await, "the listing answered");
 }
 
-async fn items(rig: &Rig) -> Vec<OperatorTurnItem> {
-    rig.fleet.operator_page_wire().await.expect("read").turn.into_iter().filter(|one| one.item.id.starts_with("review:")).collect()
+/// What is due of the open pull requests `numbers`, as `(number, tools)`, each number kept seen.
+async fn due(rig: &Rig, numbers: &[u64]) -> Vec<(u64, Vec<String>)> {
+    let served = rig.fleet.repositories().served().remove(0);
+    rig.fleet.reviews_due(&served, numbers).await.into_iter().map(|one| (one.number, one.tools)).collect()
 }
 
-fn press(item: &OperatorTurnItem, option: &str) -> OperatorAnswerPress {
-    OperatorAnswerPress { id: item.id.clone(), answer: OperatorAnswer::Yes, then: None, option: Some(option.to_string()), project: None }
-}
-
-#[tokio::test]
-async fn a_pull_request_not_seen_before_is_offered_once_with_run_and_not_now() {
-    let rig = rig_naming("security, style", &["security", "style"]).await;
-    look(&rig, &[7]).await;
-    assert!(items(&rig).await.is_empty(), "what was open at the first look is not new");
-
-    look(&rig, &[7, 8]).await;
-    look(&rig, &[7, 8]).await;
-
-    let offered = items(&rig).await;
-    let [one] = offered.as_slice() else { panic!("one item: {offered:#?}") };
-    assert_eq!(one.item.text, "Run security, style on #8?");
-    assert_eq!(one.item.options.iter().map(|option| option.label.as_str()).collect::<Vec<_>>(), ["Run", "Not now"]);
+fn tools(names: &[&str]) -> Vec<String> {
+    names.iter().map(|name| name.to_string()).collect()
 }
 
 #[tokio::test]
-async fn run_starts_one_review_run_for_each_tool() {
+async fn a_pull_request_not_seen_before_is_due_once_naming_its_tools() {
     let rig = rig_naming("security, style", &["security", "style"]).await;
+    assert!(due(&rig, &[7]).await.is_empty(), "what was open at the first look is not new");
+
+    assert_eq!(due(&rig, &[7, 8]).await, [(8, tools(&["security", "style"]))]);
+    assert!(due(&rig, &[7, 8]).await.is_empty(), "due once");
+}
+
+#[tokio::test]
+async fn a_look_keeps_every_number_seen() {
+    let rig = rig_naming("security", &["security"]).await;
     look(&rig, &[7]).await;
     look(&rig, &[7, 8]).await;
-    let one = items(&rig).await.remove(0);
-    // What the forge says of pull request 8, so a run can start on it.
+
+    assert!(due(&rig, &[7, 8]).await.is_empty(), "the look kept 8 seen");
+}
+
+/// What the forge says of pull request 8, so a run can start on it.
+fn pull_eight_answers(rig: &Rig) {
     rig.fleet.fake_vcs().now_pull_request(Some(PullRequestFacts {
         merge_state: adapter_traits::MergeState::Unknown,
         standing: PullRequestStanding::Open,
@@ -100,64 +98,59 @@ async fn run_starts_one_review_run_for_each_tool() {
     }));
     rig.fleet.fake_vcs().now_pull_request_page(Some(a_page()));
     rig.fleet.fake_vcs().reading_pull_requests_at(HEAD);
+}
 
-    rig.fleet.operator_answered(press(&one, "Run")).await.expect("answered");
+#[tokio::test]
+async fn a_press_starts_one_review_run_for_each_tool() {
+    let rig = rig_naming("security, style", &["security", "style"]).await;
+    pull_eight_answers(&rig);
+
+    rig.fleet.review_run_pressed(rig.manifest.as_str(), 8).await.expect("pressed");
 
     let runs = rig.fleet.get_review_runs(rig.manifest.clone(), 8).await.expect("read").runs;
     let mut names: Vec<_> = runs.iter().map(|run| run.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["security", "style"]);
-    assert!(items(&rig).await.is_empty(), "the item is settled");
 }
 
 #[tokio::test]
-async fn not_now_starts_nothing_and_the_pull_request_is_never_offered_again() {
-    let rig = rig_naming("security", &["security"]).await;
-    look(&rig, &[7]).await;
-    look(&rig, &[7, 8]).await;
-    let one = items(&rig).await.remove(0);
-
-    rig.fleet.operator_answered(press(&one, "Not now")).await.expect("answered");
-    look(&rig, &[7, 8]).await;
-    look(&rig, &[8]).await;
-    look(&rig, &[7, 8]).await;
-
-    assert!(items(&rig).await.is_empty(), "dismissed for good");
-    assert!(rig.fleet.get_review_runs(rig.manifest.clone(), 8).await.expect("read").runs.is_empty());
-}
-
-#[tokio::test]
-async fn no_setting_offers_nothing() {
+async fn no_setting_makes_nothing_due() {
     let rig = rig_naming("", &["security"]).await;
-    look(&rig, &[7]).await;
-    look(&rig, &[7, 8]).await;
+    due(&rig, &[7]).await;
 
-    assert!(items(&rig).await.is_empty());
+    assert!(due(&rig, &[7, 8]).await.is_empty());
 }
 
 #[tokio::test]
-async fn only_tools_the_repository_defines_are_offered() {
+async fn only_tools_the_repository_defines_are_due() {
     let rig = rig_naming("security, ghost", &["security"]).await;
-    look(&rig, &[7]).await;
-    look(&rig, &[7, 8]).await;
-
-    let offered = items(&rig).await;
-    assert_eq!(offered.iter().map(|one| one.item.text.as_str()).collect::<Vec<_>>(), ["Run security on #8?"]);
+    due(&rig, &[7]).await;
+    assert_eq!(due(&rig, &[7, 8]).await, [(8, tools(&["security"]))]);
 
     let none = rig_naming("ghost", &["security"]).await;
-    look(&none, &[7]).await;
-    look(&none, &[7, 8]).await;
-    assert!(items(&none).await.is_empty(), "a tool nobody defined is not offered");
+    due(&none, &[7]).await;
+    assert!(due(&none, &[7, 8]).await.is_empty(), "a tool nobody defined is not due");
 }
 
 #[tokio::test]
-async fn an_item_for_a_pull_request_that_closed_is_withdrawn() {
-    let rig = rig_naming("security", &["security"]).await;
+async fn a_new_pull_request_is_a_row_of_to_review_whose_run_review_starts_the_runs_and_puts_it_away() {
+    let rig = rig_naming("security, style", &["security", "style"]).await;
     look(&rig, &[7]).await;
     look(&rig, &[7, 8]).await;
-    assert_eq!(items(&rig).await.len(), 1);
+    look(&rig, &[7, 8]).await;
 
-    look(&rig, &[7]).await;
+    let listed = rig.fleet.list_to_review(None).await.expect("listed").fleet;
+    assert_eq!(listed.len(), 1, "asked once, and not of what was open at the first look");
+    let ask = &listed[0];
+    assert_eq!((ask.kind, ask.row.text.as_str(), ask.project.as_deref()), (FleetAskKind::NewPullRequest, "New pull request #8", Some("mine")));
+    assert_eq!(ask.why, "Run review starts security, style on it.");
+    let NeedsYouAct::Answer { options, other: false } = &ask.row.act else { panic!("a row with choices: {:?}", ask.row.act) };
+    assert_eq!(options.iter().map(|one| one.label.as_str()).collect::<Vec<_>>(), ["Run review", "Not now"]);
 
-    assert!(items(&rig).await.is_empty());
+    pull_eight_answers(&rig);
+    rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await.expect("pressed");
+    assert_eq!(rig.fleet.get_review_runs(rig.manifest.clone(), 8).await.expect("read").runs.len(), 2, "a run for each tool");
+    assert!(rig.fleet.list_to_review(None).await.expect("listed").fleet.is_empty(), "his pick puts it away");
+    let again = rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await;
+    assert!(again.is_err(), "a second pick finds nothing standing");
 }

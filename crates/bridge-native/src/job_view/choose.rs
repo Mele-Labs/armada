@@ -17,7 +17,7 @@ use super::dock::{row_options, Thing};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{press, Weight};
+use crate::card::press::{press, Weight};
 use crate::titlebar::parts::kbd;
 
 /// The options open over the thread: the question's row, the option ← and → have lit, and what was last laid out,

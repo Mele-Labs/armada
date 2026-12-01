@@ -1,13 +1,13 @@
 //! Areas he makes, renames, splits and merges, and the rules his reasons become, written before the code: **an area act
 //! moves its features with it, a merge of two features keeps what both held, and his words are kept as a rule that the
-//! librarian and the Operator are handed whole.** `docs/concepts/feature-catalog.md`, *Areas* and *His rules*.
+//! librarian is handed whole.** `docs/concepts/feature-catalog.md`, *Areas* and *His rules*.
 
 use api::{Features, Refusal};
 use ipc::{AreaChange, AskLibrarian, CatalogReject, CatalogRuleAct, ChangeArea, ChangeFeature, DropCatalogRule, RejectInCatalog};
 use store::{feature_link_kind, KeptFeatureLink};
 use testkit::FakeJudge;
 
-use crate::feature_catalog::{a_project, grown, heard, libraried, rig, started, ACTIONS, VOTING};
+use crate::feature_catalog::{a_project, libraried, rig, ACTIONS, VOTING};
 use fleet_support::session_host::Rig;
 
 fn a_job() -> Option<api::Caller> {
@@ -205,15 +205,3 @@ async fn a_project_with_no_rules_asks_the_librarian_as_before() {
     assert!(!judge.asked()[0].contains("rules for this catalog"));
 }
 
-#[tokio::test]
-async fn the_operators_split_tell_carries_the_projects_rules() {
-    let rig = rig();
-    started(&rig).await;
-    let project = a_project(&rig).await;
-    libraried(&rig, &project).await;
-    rig.fleet.reject_in_catalog(None, reject(&project, CatalogReject::NotTogether, &[VOTING, ACTIONS], &[], Some("Votes and page actions stay apart."))).await.expect("kept");
-    grown(&rig, &project, 7).await;
-    rig.fleet.sources_handed().await;
-    fleet_support::session_host::eventually(|| async { heard(&rig, "split") >= 1 }).await;
-    assert_eq!(heard(&rig, "Votes and page actions stay apart."), 1, "the rule rides in the tell");
-}

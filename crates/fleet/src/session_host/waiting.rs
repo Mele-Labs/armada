@@ -94,7 +94,7 @@ pub const ASK_FOR_CHANGES: &str = "Ask for changes";
 pub enum Answerer<'a> {
     /// The person, through a client's route.
     Him,
-    /// The Operator or Autopilot, answering in his place.
+    /// Autopilot, answering in his place.
     InHisPlace,
     /// A Job above the one asked, through `command_started_sessions`. Kept as that Job's answer, not his.
     Job(&'a str),
@@ -188,7 +188,7 @@ pub struct WaitingReads {
     uat_asks: Vec<store::KeptUatAsk>,
     /// The test accounts it asked him to sign in once, until he answers.
     sign_in_asks: Vec<store::KeptSignIn>,
-    /// The asks it made the Operator that stand on its Needs you, or in Your turn.
+    /// The asks it made about another Job that stand on its Needs you.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
     pub clashes: Vec<store::KeptClash>,
@@ -234,6 +234,9 @@ pub struct Waited {
     /// The sketches drawn in the turn still running, read off the one look at the turn the items took: not raised
     /// until it ends, and answered on their cards meanwhile.
     pub held: Vec<WaitingItem>,
+    /// Every message sent to the agent, oldest first: when, and whether the person wrote it himself rather than
+    /// Fleet, another Job or a side chat. What a Job with a parent asks in reply to his own words is his.
+    pub incoming: Vec<(String, bool)>,
 }
 
 pub fn waiting_reads(
@@ -323,7 +326,6 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -411,7 +413,6 @@ pub fn merged(
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }));
@@ -446,7 +447,6 @@ pub fn merged(
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
         })
@@ -498,7 +498,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
                 };
@@ -542,6 +541,17 @@ impl Fleet {
             _ => None,
         });
         let told = told.max().map(|at| at.as_str().to_string());
+        let mut incoming: Vec<(String, bool)> = rows
+            .iter()
+            .filter_map(|row| match row {
+                SessionRow::Message { from: SessionVoice::You, at, text, notice, aside, .. } => {
+                    Some((at.as_str().to_string(), notice.is_none() && aside.is_none() && !text.starts_with("Fleet:")))
+                }
+                SessionRow::Message { from: SessionVoice::Session { .. }, at, .. } => Some((at.as_str().to_string(), false)),
+                _ => None,
+            })
+            .collect();
+        incoming.sort();
         let died_saying = rows.iter().rev().find_map(|row| match row {
             SessionRow::Message { from: SessionVoice::Session { id, .. }, text, .. } if id == "fleet" => {
                 text.strip_prefix(super::stopping::PROCESS_ENDED).map(|said| said.trim_start_matches([':', ' ']).to_string()).filter(|said| !said.is_empty())
@@ -618,7 +628,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
                 });
@@ -718,7 +727,6 @@ impl Fleet {
                     holders: Vec::new(),
                     creating_since: None,
                     create_refused: None,
-                    operator_read: None,
                     artifact: None,
                     goal_met: None,
                 });
@@ -770,11 +778,11 @@ impl Fleet {
                 items.extend(crate::feature_library::uat_asks::uat_ask_items(&uat_asks));
                 // A test account he signs in once, until he says he did or skips it.
                 items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
-                // What it asked the Operator, once it is on his Needs you or in Your turn.
-                // A conflict naming files is asked as the clash's order instead, so it is one item. The Operator still has it.
+                // What it asked about another Job, once it is on his Needs you.
+                // A conflict naming files is asked as the clash's order instead, so it is one item. The store still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
                 items.extend(super::job_asks::job_ask_items(&shown));
-                // Which of two Jobs lands first, raised to him whether the Operator is on or off.
+                // Which of two Jobs lands first, raised to him.
                 items.extend(super::clash_order::clash_items(&clashes, &session.id));
                 // Whether the goal of the sub project it orchestrates is met, once it said done or its Jobs are.
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
@@ -811,7 +819,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
                     })
@@ -845,7 +852,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
                     })
@@ -873,7 +879,6 @@ impl Fleet {
                         holders: Vec::new(),
                         creating_since: None,
                         create_refused: None,
-                        operator_read: None,
                         artifact: None,
                         goal_met: None,
                     })
@@ -919,7 +924,7 @@ impl Fleet {
         // **A paused Job raises nothing**: its items come back after Resume, if they are still owed.
         let items = if paused { Vec::new() } else { items };
         let items = super::needs_first::placed(items, &order, &|one| super::needs_first::needs_build_of(one, attachments));
-        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held }
+        Waited { items, closed: Vec::new(), standing, resting, spoke: his_word, told, died_saying, start_held, paused, plan_held: holds.map(|holds| holds.held_by).unwrap_or_default(), lapsed: lapsed_open, held, incoming }
     }
 
     /// `waiting_for`: replace the agent's list. An item keeps the `since` its id first had.
@@ -1204,7 +1209,7 @@ impl Fleet {
         self.store().lock().await.clear_turn_end(id).unwrap_or(false)
     }
 
-    /// An answer the Operator or Autopilot gives in his place: it never stands as his approval.
+    /// An answer Autopilot gives in his place: it never stands as his approval.
     pub async fn settle_waiting(self: Arc<Self>, said: AnswerWaiting) -> Result<SessionRecord, Refusal> {
         // Boxed: the answer's future is near a megabyte in a debug build, too much for a test thread's stack inline.
         Box::pin(self.settle_answer(said, Answerer::InHisPlace)).await
@@ -1491,14 +1496,12 @@ impl Fleet {
             // Read from the rows: the message is what clears it, so there is nothing to drop.
             WaitingSource::LapsedAsk => {
                 let answer = [both.as_deref(), line].into_iter().flatten().collect::<Vec<_>>().join("\n");
-                let body = super::lapsed_asks::answer_line(&item.text, &answer);
+                let mut body = super::lapsed_asks::answer_line(&item.text, &answer);
+                if let Answerer::Job(job) = by {
+                    let title = self.started_title(job).await;
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                }
                 self.send_known(terminal.then_some(session), message(body)).await
-            }
-            // Fleet put his question back to him: his answer is the agent's to hear, and the item goes once it is sent.
-            WaitingSource::OperatorUndone => {
-                let body = reply(&item.text, both.as_deref(), line);
-                Arc::clone(&self).send_known(terminal.then_some(session), message(body)).await?;
-                self.drop_answered(&id, &item.id, None).await
             }
             // Derived from the turn and `done_since`, never kept: the person's words are a message to
             // the Session, which is what makes either stop standing, so there is nothing to drop.
@@ -1538,6 +1541,8 @@ impl Fleet {
                 SESSION_WAITING_EMPTY,
                 "a Ready to try card is answered from its own card",
             )),
+            // No Job's list holds one: it is answered with `answer_fleet_ask`.
+            WaitingSource::FleetAsk => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an ask of Fleet's own is answered in To review")),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
                 Some(choice) => self.browser_ask_settled(&id, &item.id, Some(choice)).await,
@@ -1556,8 +1561,6 @@ impl Fleet {
             WaitingSource::JobConflict | WaitingSource::JobHeld => framed(|| self.job_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
             WaitingSource::ClashOrder => framed(|| self.clash_order_chosen(&id, &item.id, said.choice)).await,
-            // A suggestion the Operator kept before its session is no longer offered a press.
-            WaitingSource::OperatorSuggestion => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "the Operator no longer keeps suggestions to press")),
             WaitingSource::TaskDone => framed(|| self.task_done_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so the agent is told nothing: Agree folds the sub project away, Not yet keeps it open.
             WaitingSource::GoalMet => self.goal_met_chosen(&id, &item.id, said.choice).await,

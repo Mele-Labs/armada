@@ -1,5 +1,4 @@
-//! A snoozed Job is paused and stays quiet until its time: Pocket pushes nothing for it and the
-//! Operator raises nothing. When it wakes, Fleet resumes it if the snooze was what paused it.
+//! A snoozed Job is paused and stays quiet until its time: Pocket pushes nothing for it. When it wakes, Fleet resumes it if the snooze was what paused it.
 //! `docs/concepts/session/snoozing-a-job.md`.
 //!
 //! The snooze is a row, so a Fleet that restarts meanwhile still wakes and resumes it. The row keeps

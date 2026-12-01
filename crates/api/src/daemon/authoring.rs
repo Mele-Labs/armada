@@ -19,6 +19,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Authoring: Send + Sync + 'static {
     /// `save_workflow` — check one workflow definition against the repository's
     /// Checks and this machine's models, and write it in the scope named.

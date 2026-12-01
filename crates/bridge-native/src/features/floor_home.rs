@@ -15,7 +15,7 @@ use super::{curate, mock, wire, FeaturesScreen, Load, Source};
 use crate::jobs::JobsList;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
-use crate::operator::view::chip;
+use crate::card::press::chip;
 use crate::settings::wire::Refused;
 use crate::titlebar::parts::{sans, tip};
 

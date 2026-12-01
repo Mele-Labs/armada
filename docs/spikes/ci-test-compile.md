@@ -369,6 +369,49 @@ The load average was 3 to 5; nothing waited for quiet.
 | App binary, `cargo build` | 7.98 GB; 7.93 GB | 8.39 GB; 8.34 GB | 66; 66 |
 | Test harness, `cargo test --no-run` | 10.57 GB; 10.58 GB | 10.98 GB; 10.99 GB | 85; 85 |
 
+## The router over a trait object
+
+**Holding the daemon as a `dyn` took `fleet-router`'s cold peak from 6.1 to 1.7 GB and `armada`'s library's from 6.3 to 2.4 GB, and `api`, which now compiles every route, peaks at 3.6 GB.**
+`api::router` and its 727 handlers were generic over the daemon, so each crate that named `Fleet` compiled every route again.
+Now `Served` holds an `Arc<dyn DynDaemon>`, and each daemon trait has an object-safe twin, written by `api`'s own `#[twin]`, whose futures are boxed.
+A crate that serves `Fleet` builds only the vtable: one forwarding method for each of the 730 trait methods, which box `Fleet`'s future.
+Fleet's impls did not change.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*.
+Each sitting removed the incremental folders of `api`, `fleet-router` and `armada`, touched `api`'s `lib.rs` and ran `cargo build -p fleet-router -p armada --lib` with every dependency warm.
+The wrapper let one measured compile run at a time.
+`main` is `3a8deeec92`; the change is its first commit on it, and then with the accessors of the last paragraph, two more sittings.
+The load average was 6 to 12, from the Mac's other work; nothing waited for quiet.
+`ci-test-compile-router.log` beside this holds every line the wrapper wrote.
+
+| Peak footprint, cold, two sittings | `main` | Router over a `dyn` | With an accessor per surface |
+|---|---|---|---|
+| `api` library | 0.52 GB, 7 s; 0.54 GB, 3 s | 3.63 GB, 31 s; 3.63 GB, 31 s | 3.62 GB, 49 s; 3.64 GB, 40 s |
+| `fleet-router` | 6.02 GB, 45 s; 6.10 GB, 76 s | 1.74 GB, 13 s; 1.75 GB, 13 s | 1.73 GB, 20 s; 1.75 GB, 16 s |
+| `armada` library | 6.34 GB, 83 s; 6.22 GB, 52 s | 2.44 GB, 19 s; 2.42 GB, 26 s | 2.34 GB, 26 s; 2.33 GB, 23 s |
+| `api-twin`, the proc-macro | — | 0.06 GB, under 1 s | — |
+
+`main`'s figures agree with *Fleet's tests out of its library*, 6.13 and 6.40 GB.
+A handler named the surface it called as a bound, `D: Queries`; it now names it at the call, through `Served`'s accessor for that surface, `served.queries()`, and no accessor reaches the whole daemon.
+
+**On the runner `fleet-router` reads 1.6 GB and `armada`'s library 2.1 GB, from 3.77 and 4.20, and `api` 2.75 GB, 3.67 under `cfg(test)`.**
+The `fleet-*` crates' tests went from 0.33 to 0.48 GB to 0.47 to 0.83 GB, as each links `api` for its types and now links the compiled router with it.
+A crate of `api`'s types alone, with no router, would take that back; it was not built here.
+
+Measured on 1 Dec 2026 by two dispatches of the workflow on this change's branch at `e2a5e1ee7e`, runs 46659948252 and 46659953447, four `test` shards each on the runners and settings of *The memory budget*.
+The two runs read within 0.07 GB of each other on every unit below.
+
+| Peak on the runner, most of four shards | Before | First run | Second run | Budget |
+|---|---|---|---|---|
+| `api` under `cfg(test)`, its inline tests | — | 3.67 GB | 3.60 GB | 4.59 GB |
+| `api` library | — | 2.75 GB | 2.75 GB | 3.44 GB |
+| `armada` library | 4.20 GB | 2.11 GB | 2.06 GB | 2.64 GB |
+| `fleet-router` | 3.77 GB | 1.58 GB | 1.59 GB | 1.99 GB |
+| Tests of `fleet-autopilot`, `-feature-library`, `-lifecycles`, `-logbook`, `-retro`, `-system-map` | 0.33 to 0.48 GB | 0.77 to 0.83 GB | 0.77 to 0.83 GB | 0.97 to 1.04 GB |
+| `fleet-context` under `cfg(test)` | 0.38 GB | 0.54 GB | 0.54 GB | 0.68 GB |
+
+The `fleet-lifecycles` library under `cfg(test)` read 0.47 GB, at its old budget, and takes 0.59 GB.
+
 ## What Fleet's library costs before its own code
 
 **Nothing worth counting: `fleet`'s library has no 3 GB base, and its 4.4 GB peak grows with its own code in every pass.**
