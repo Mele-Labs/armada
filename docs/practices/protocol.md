@@ -1639,7 +1639,7 @@ Naming these rather than deciding them, per this document's brief:
 
 ## Organize the Logbook, and an entry's topic: `organize_logbook`, `apply_organize_logbook`, `topic` on `LogbookEntry`
 
-Since 30 Oct 2026. `crates/ipc/operations/organize_logbook.toml`, `crates/ipc/operations/apply_organize_logbook.toml`, `crates/fleet/src/logbook/organizing.rs`, `crates/fleet/src/logbook/sorting.rs`.
+Since 30 Oct 2026. `crates/ipc/operations/organize_logbook.toml`, `crates/ipc/operations/apply_organize_logbook.toml`, `crates/fleet-logbook/src/organizing.rs`, `crates/fleet-logbook/src/sorting.rs`.
 **Additive only**: two operations and routes, one optional field and new types. `tidy_logbook` stays.
 The protocol ID moves with `crates/ipc/src`, the operation files, the route table and `classic-final:packages/protocol/src`.
 Bridge's half is written by hand in `classic-final:packages/protocol/src/logbook.ts`.

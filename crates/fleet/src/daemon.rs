@@ -44,7 +44,15 @@ impl<T: Vcs + Delivery + std::any::Any + Send + Sync> VersionControl for T {}
 
 /// The daemon core: **the only writer of Job state.**
 pub struct Fleet {
-    store: crate::store_lock::StoreLock,
+    /// The store, the clock and the run id, as a subsystem crate is handed them. `fleet_context`.
+    context: fleet_context::Context,
+    /// Projects' system maps, read with the same context. `fleet_system_map`.
+    system_maps: fleet_system_map::SystemMaps,
+    /// The retros over the store. `fleet_retro`; the glue is `crate::retro`.
+    retro: fleet_retro::RetroBook,
+    /// The Logbook over the store, and its passes' running state. Never written down. `fleet_logbook`;
+    /// the glue is `crate::logbook`.
+    logbook: fleet_logbook::Logbooks,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,
@@ -170,8 +178,6 @@ pub struct Fleet {
     /// a row the store says is going that is not here died with the process that held it
     /// (`crate::review_runs`).
     review_going: Mutex<std::collections::BTreeSet<String>>,
-    /// The Sessions waiting to be distilled into the Logbook. Never written down — `crate::logbook`.
-    logbook: crate::logbook::Distils,
     /// Whom each slot far behind its base was told to merge it. Never written down — `crate::behind_bay`.
     behind_told: crate::behind_bay::BehindTold,
     /// Which taught words were searched for an address in which repository. Never written down — `crate::teaching`.

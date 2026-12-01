@@ -42,7 +42,23 @@ impl Fleet {
         &self.operator
     }
     pub fn store(&self) -> &crate::store_lock::StoreLock {
-        &self.store
+        self.context.store()
+    }
+    /// The store, the clock and the run id, to hand a subsystem crate.
+    pub fn context(&self) -> &fleet_context::Context {
+        &self.context
+    }
+    /// Projects' system maps, for the glue in `crate::system_map`.
+    pub fn system_maps(&self) -> &fleet_system_map::SystemMaps {
+        &self.system_maps
+    }
+    /// The retros over the store, and a person's answers to their items. `fleet_retro`.
+    pub fn retro_book(&self) -> &fleet_retro::RetroBook {
+        &self.retro
+    }
+    /// The Logbook over the store, for the glue in `crate::logbook`. `fleet_logbook`.
+    pub fn logbooks(&self) -> &fleet_logbook::Logbooks {
+        &self.logbook
     }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
@@ -232,9 +248,6 @@ impl Fleet {
     }
     pub fn project_files(&self) -> &crate::project_files::Held {
         &self.project_files
-    }
-    pub fn logbook_distils(&self) -> &crate::logbook::Distils {
-        &self.logbook
     }
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going

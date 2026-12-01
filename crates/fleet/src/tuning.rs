@@ -128,7 +128,7 @@ impl crate::daemon::Fittings {
             proposer_model: self.proposer_model.clone(),
             retro_model: self.retro_model.clone(),
             standing_rules_bytes: verification::STANDING_RULES,
-            prompts: crate::prompts::Prompts::shipped(),
+            prompts: crate::prompts::shipped(),
         }
     }
 }

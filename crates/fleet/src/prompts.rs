@@ -11,10 +11,12 @@
 //! never read again for another, so a request or a record that happens to
 //! spell `{record}` reaches the model as written.
 
-use std::collections::BTreeMap;
-use std::sync::{Arc, LazyLock};
+use std::sync::LazyLock;
 
-use config::settings::{self as keys, Key, Resolved, Supplied, Words};
+use config::settings::{self as keys, Supplied, Words};
+
+/// The table itself, and its filling, live below Fleet so a subsystem crate builds from the same words.
+pub use fleet_context::prompts::{fill, Prompts};
 
 
 internal! {
@@ -82,61 +84,19 @@ pub fn supplied(supplied: Supplied) -> Supplied {
         .fold(supplied, |supplied, (key, text)| supplied.words(key, text))
 }
 
-static SHIPPED: LazyLock<Prompts> = LazyLock::new(|| {
-    Prompts(Arc::new(
-        shipped_texts()
-            .into_iter()
-            .map(|(key, text)| (key.name(), text))
-            .collect(),
-    ))
-});
+static SHIPPED: LazyLock<Prompts> = LazyLock::new(|| Prompts::of(shipped_texts()));
 
-/// The words of every overridable prompt at one instant. Cheap to clone, so a
-/// prompt being built holds the words it started with.
-#[derive(Clone, Debug)]
-pub struct Prompts(Arc<BTreeMap<&'static str, String>>);
-
-impl Prompts {
-    /// Every prompt as Armada ships it.
-    pub fn shipped() -> Prompts {
-        SHIPPED.clone()
-    }
-
-    /// These prompts with every one the file holds put over them. The table
-    /// has already refused a saved prompt that drops a placeholder.
-    pub fn overlaid_by(&self, settings: &Resolved) -> Prompts {
-        let mut words = (*self.0).clone();
-        for key in keys::prompt_keys() {
-            if let Some(chosen) = settings.chosen(key) {
-                words.insert(key.name(), chosen);
-            }
-        }
-        Prompts(Arc::new(words))
-    }
-
-    /// The words of `key` in force.
-    pub fn get(&self, key: Words) -> &str {
-        self.0.get(key.name()).map_or("", String::as_str)
-    }
-
-    /// The words of `key` with its placeholders filled. See [`fill`].
-    pub fn fill(&self, key: Words, values: &[(&str, &str)]) -> String {
-        fill(self.get(key), values)
-    }
-
-    /// The Judge's pieces as these prompts word them, for `verification` to
-    /// lay its briefs in. That crate knows no settings; Fleet owns the override.
-    pub fn wording(&self) -> verification::Wording {
-        judge::judge()
-            .into_iter()
-            .fold(verification::Wording::shipped(), |wording, (key, piece)| {
-                wording.with(piece, self.get(key))
-            })
-    }
+/// Every prompt as Armada ships it.
+pub fn shipped() -> Prompts {
+    SHIPPED.clone()
 }
 
-/// `template` with each `{name}` in `values` replaced by its value, in one
-/// pass. `verification::fill`, the one implementation of it.
-pub fn fill(template: &str, values: &[(&str, &str)]) -> String {
-    verification::fill(template, values)
+/// The Judge's pieces as `prompts` word them, for `verification` to lay its
+/// briefs in. That crate knows no settings; Fleet owns the override.
+pub fn wording(prompts: &Prompts) -> verification::Wording {
+    judge::judge()
+        .into_iter()
+        .fold(verification::Wording::shipped(), |wording, (key, piece)| {
+            wording.with(piece, prompts.get(key))
+        })
 }

@@ -1,0 +1,20 @@
+start 00:51:32 load={ 2.14 3.61 4.77 }
+main-warm fleet lib crates/fleet/src/lib.rs wall=39s rss=5125931008 footprint=4836610800 rc=0 at=00:52:44
+main fleet lib crates/fleet/src/lib.rs wall=38s rss=5175148544 footprint=4885844744 rc=0 at=00:53:23
+main fleet lib crates/fleet/src/lib.rs wall=43s rss=5139054592 footprint=4849734384 rc=0 at=00:54:07
+branch-warm fleet_context lib crates/fleet-context/src/lib.rs wall=0s rss=268468224 footprint=107611192 rc=0 at=00:54:07
+branch-warm fleet_retro lib crates/fleet-retro/src/lib.rs wall=1s rss=299745280 footprint=130319416 rc=0 at=00:54:08
+branch-warm fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=3s rss=415809536 footprint=249234560 rc=0 at=00:54:10
+branch-warm fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=2s rss=353026048 footprint=179586128 rc=0 at=00:54:10
+branch-warm fleet lib crates/fleet/src/lib.rs wall=66s rss=4943020032 footprint=4651324000 rc=0 at=00:55:16
+branch fleet_context lib crates/fleet-context/src/lib.rs wall=0s rss=272056320 footprint=114230328 rc=0 at=00:55:51
+branch fleet_retro lib crates/fleet-retro/src/lib.rs wall=1s rss=302858240 footprint=136725560 rc=0 at=00:55:52
+branch fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=1s rss=425082880 footprint=261702784 rc=0 at=00:55:53
+branch fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=1s rss=360087552 footprint=190334056 rc=0 at=00:55:54
+branch fleet_context lib crates/fleet-context/src/lib.rs wall=1s rss=267321344 footprint=106841120 rc=0 at=00:55:55
+branch fleet_retro lib crates/fleet-retro/src/lib.rs wall=0s rss=302743552 footprint=133334072 rc=0 at=00:55:55
+branch fleet_system_map lib crates/fleet-system-map/src/lib.rs wall=1s rss=424722432 footprint=258147480 rc=0 at=00:55:56
+branch fleet_logbook lib crates/fleet-logbook/src/lib.rs wall=1s rss=361627648 footprint=188007528 rc=0 at=00:55:56
+branch fleet lib crates/fleet/src/lib.rs wall=40s rss=4949393408 footprint=4657697376 rc=0 at=00:56:36
+branch fleet lib crates/fleet/src/lib.rs wall=39s rss=4943773696 footprint=4652077664 rc=0 at=00:57:15
+done 00:57:15 load={ 7.44 6.44 5.70 }

@@ -316,8 +316,16 @@ impl Fleet {
         let shipped_tuning = fittings.shipped_tuning();
         let tuning = shipped_tuning.overlaid_by(&settings_now);
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
+        let context = fleet_context::Context::new(
+            Arc::new(crate::store_lock::StoreLock::noting(fittings.store, Arc::clone(&fittings.clock), run.clone())),
+            Arc::clone(&fittings.clock),
+            ipc::RunId::carried(run.as_str()),
+        );
         Fleet {
-            store: crate::store_lock::StoreLock::new(fittings.store),
+            system_maps: fleet_system_map::SystemMaps::new(context.clone()),
+            retro: fleet_retro::RetroBook::new(context.clone()),
+            logbook: fleet_logbook::Logbooks::new(context.clone()),
+            context,
             harness: fittings.harness,
             vcs: fittings.vcs,
             work: fittings.work,
@@ -401,7 +409,6 @@ impl Fleet {
             gate_runs: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
-            logbook: crate::logbook::Distils::default(),
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
