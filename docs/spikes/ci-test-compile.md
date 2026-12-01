@@ -369,6 +369,31 @@ The load average was 3 to 5; nothing waited for quiet.
 | App binary, `cargo build` | 7.98 GB; 7.93 GB | 8.39 GB; 8.34 GB | 66; 66 |
 | Test harness, `cargo test --no-run` | 10.57 GB; 10.58 GB | 10.98 GB; 10.99 GB | 85; 85 |
 
+## The router over a trait object
+
+**Holding the daemon as a `dyn` took `fleet-router`'s cold peak from 6.1 to 1.7 GB and `armada`'s library's from 6.3 to 2.4 GB, and `api`, which now compiles every route, peaks at 3.6 GB.**
+`api::router` and its 727 handlers were generic over the daemon, so each crate that named `Fleet` compiled every route again.
+Now `Served` holds an `Arc<dyn DynDaemon>`, and each daemon trait has an object-safe twin, written by `api`'s own `#[twin]`, whose futures are boxed.
+A crate that serves `Fleet` builds only the vtable: one forwarding method for each of the 730 trait methods, which box `Fleet`'s future.
+Fleet's impls did not change.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*.
+Each sitting removed the incremental folders of `api`, `fleet-router` and `armada`, touched `api`'s `lib.rs` and ran `cargo build -p fleet-router -p armada --lib` with every dependency warm.
+The wrapper let one measured compile run at a time.
+`main` is `3a8deeec92`; the change is its first commit on it.
+The load average was 6 to 12, from the Mac's other work; nothing waited for quiet.
+`ci-test-compile-router.log` beside this holds every line the wrapper wrote.
+
+| Peak footprint, cold, two sittings | `main` | Router over a `dyn` |
+|---|---|---|
+| `api` library | 0.52 GB, 7 s; 0.54 GB, 3 s | 3.63 GB, 31 s; 3.63 GB, 31 s |
+| `fleet-router` | 6.02 GB, 45 s; 6.10 GB, 76 s | 1.74 GB, 13 s; 1.75 GB, 13 s |
+| `armada` library | 6.34 GB, 83 s; 6.22 GB, 52 s | 2.44 GB, 19 s; 2.42 GB, 26 s |
+| `api-twin`, the proc-macro | — | 0.06 GB, under 1 s |
+
+`main`'s figures agree with *Fleet's tests out of its library*, 6.13 and 6.40 GB.
+What a handler gives up is the bound that named the one surface it called, which made a read that called a command fail to compile.
+
 ## What was not measured
 
 | Not measured | Why |

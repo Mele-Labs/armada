@@ -1,0 +1,20 @@
+main-1 start 08:06:14 load={ 12.58 7.10 4.01 }
+main-1 api crates/api/src/lib.rs wall=7s rss=713949184 footprint=523814256 rc=0 at=08:06:22
+main-1 armada crates/armada/src/lib.rs wall=83s rss=6073090048 footprint=6342678336 rc=0 at=08:07:57
+main-1 fleet_router crates/fleet/router/src/lib.rs wall=45s rss=6361268224 footprint=6015833632 rc=0 at=08:08:43
+main-1 done rc=0 08:08:43
+main-2 start 08:08:43 load={ 10.39 8.88 5.25 }
+main-2 api crates/api/src/lib.rs wall=3s rss=726237184 footprint=536102256 rc=0 at=08:08:46
+main-2 armada crates/armada/src/lib.rs wall=52s rss=6605799424 footprint=6222190304 rc=0 at=08:09:43
+main-2 fleet_router crates/fleet/router/src/lib.rs wall=76s rss=6446415872 footprint=6101030504 rc=0 at=08:11:00
+main-2 done rc=0 08:11:00
+branch-1 start 08:21:02 load={ 11.46 9.84 7.64 }
+branch-1 api crates/api/src/lib.rs wall=31s rss=3866705920 footprint=3634958008 rc=0 at=08:21:34
+branch-1 fleet_router crates/fleet/router/src/lib.rs wall=13s rss=2059649024 footprint=1741359528 rc=0 at=08:21:52
+branch-1 armada crates/armada/src/lib.rs wall=19s rss=2804236288 footprint=2440514464 rc=0 at=08:22:12
+branch-1 done rc=0 08:22:12
+branch-2 start 08:22:12 load={ 10.25 9.68 7.74 }
+branch-2 api crates/api/src/lib.rs wall=31s rss=3863085056 footprint=3631140560 rc=0 at=08:22:43
+branch-2 fleet_router crates/fleet/router/src/lib.rs wall=13s rss=2067218432 footprint=1748912552 rc=0 at=08:23:03
+branch-2 armada crates/armada/src/lib.rs wall=26s rss=2780282880 footprint=2416511880 rc=0 at=08:23:30
+branch-2 done rc=0 08:23:30
