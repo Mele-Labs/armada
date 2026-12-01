@@ -33,7 +33,7 @@ impl Fleet {
     /// The ids of the Jobs `parent` started, oldest first.
     pub(super) async fn started_ids(&self, parent: &str) -> Result<Vec<String>, Refusal> {
         let store = self.store().lock().await;
-        let session = store
+        store
             .session(parent)
             .map_err(|why| self.ledger_fault(why))?
             .ok_or_else(|| self.hosted_refusal(ipc::STARTED_UNPLACED, "this Job is not one Fleet knows"))?;
@@ -41,7 +41,8 @@ impl Fleet {
         if super::replacing::handed_to(&store, parent).is_some() {
             return Ok(Vec::new());
         }
-        Ok(started_jobs::children_in(&self.ledger_row(&store, &session)?.attachments))
+        let held = super::replacing::held_healed(&store, parent).map_err(|why| self.ledger_fault(why))?;
+        Ok(children_held(&held))
     }
 
     /// Every Job below `parent`, children and their descendants, with the facts a ruling reads of each,
@@ -319,4 +320,19 @@ impl Fleet {
         let found = self.store().lock().await.session(id).ok().flatten();
         found.and_then(|one| one.title).filter(|one| !one.is_empty()).unwrap_or_else(|| id.to_string())
     }
+}
+
+/// The Jobs `held`, a starter's links, name as started, as [`started_jobs::children_in`] reads them off its row:
+/// oldest first, once each, and none given back. Read from the links, since building the whole row for each Job
+/// in a tree held the store lock for seconds on a map.
+fn children_held(held: &[store::KeptAttachment]) -> Vec<String> {
+    let mut named: Vec<&store::KeptAttachment> = held.iter().filter(|one| one.kind == started_jobs::STARTED_TO).collect();
+    named.sort_by(|a, b| a.since.cmp(&b.since));
+    let mut ids: Vec<String> = Vec::new();
+    for one in named {
+        if one.state != store::AttachmentState::GivenBack && !ids.contains(&one.target) {
+            ids.push(one.target.clone());
+        }
+    }
+    ids
 }
