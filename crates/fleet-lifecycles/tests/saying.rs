@@ -4,7 +4,7 @@
 use core_model::rule::{Act, Among, Target, TrackerWrite, Words};
 use core_model::{InstanceRef, Lifecycle, LifecycleId, StateId};
 
-use fleet::lifecycles::saying::{failed, filled, said, thing, titled};
+use fleet_lifecycles::saying::{failed, filled, said, thing, titled};
 
 fn words(text: &str) -> Words {
     Words::new(text).expect("words")

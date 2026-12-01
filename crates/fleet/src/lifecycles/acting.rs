@@ -25,27 +25,13 @@ use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;
 use ipc::{ManifestId, Notice, ProposeDraft, SessionId, StartAnotherSession, StartWatch, WatchStarts};
 use store::{rule_act_standing as standing, KeptRuleAct};
-use tokio::sync::Notify;
 
 use super::copying::copy_of;
 use super::keeping::{DEPLOY, PULL_REQUEST};
 use super::saying::{failed, filled, thing, titled};
 use crate::daemon::Fleet;
 
-/// Wakes the worker that does what rules planned. A wake that comes while it works is kept, so the
-/// act planned in that moment is found on its next pass.
-#[derive(Default)]
-pub struct Owed(Notify);
-
-impl Owed {
-    pub fn wake(&self) {
-        self.0.notify_one();
-    }
-
-    pub async fn woken(&self) {
-        self.0.notified().await;
-    }
-}
+pub use fleet_lifecycles::acting::Owed;
 
 /// The act a row stands for, read out of the rule the Job froze, with what to do should it fail
 /// and the name of the rule. The Job's lifecycles are the tracker's words for a state.

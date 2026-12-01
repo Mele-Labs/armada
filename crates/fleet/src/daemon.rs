@@ -53,6 +53,8 @@ pub struct Fleet {
     /// The Logbook over the store, and its passes' running state. Never written down. `fleet_logbook`;
     /// the glue is `crate::logbook`.
     logbook: fleet_logbook::Logbooks,
+    /// What the Jobs hold, over the store. `fleet_lifecycles`; the glue is `crate::lifecycles`.
+    lifecycles: fleet_lifecycles::LifecycleBook,
     harness: Arc<dyn AgentHarness + Send + Sync>,
     vcs: Arc<dyn VersionControl>,
     work: Arc<dyn WorkProduct + Send + Sync>,

@@ -60,6 +60,10 @@ impl Fleet {
     pub fn logbooks(&self) -> &fleet_logbook::Logbooks {
         &self.logbook
     }
+    /// What the Jobs hold, as the store keeps it. `fleet_lifecycles`.
+    pub fn lifecycle_book(&self) -> &fleet_lifecycles::LifecycleBook {
+        &self.lifecycles
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }

@@ -301,7 +301,8 @@ async fn the_workflow_view_is_told_the_moment_a_rule_act_is_answered_done_or_fou
     assert!(lifecycle_events(&mut watching).await >= 1, "an act found not carried tells it");
 }
 
-/// Every file under `src` outside the tests, with its text, as the path below `src` and what it holds.
+/// Every file under `src` outside the tests, with its text, as the path below `src` and what it holds,
+/// and the same for `fleet_lifecycles`, under `fleet-lifecycles/`.
 fn sources() -> Vec<(String, String)> {
     fn walk(dir: &Path, below: &str, out: &mut Vec<(String, String)>) {
         for entry in std::fs::read_dir(dir).expect("a folder") {
@@ -317,6 +318,7 @@ fn sources() -> Vec<(String, String)> {
     }
     let mut out = Vec::new();
     walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), "", &mut out);
+    walk(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../fleet-lifecycles/src"), "fleet-lifecycles/", &mut out);
     out
 }
 
@@ -332,7 +334,7 @@ fn only_a_rule_or_his_press_reaches_the_trackers_writes() {
         named
     };
     assert_eq!(calling(".writer("), ["lifecycles/writing.rs"], "the one place Fleet asks for the writer of a tracker");
-    assert_eq!(calling(".request_reviewers("), ["lifecycles/writing.rs"], "the one place Fleet asks a forge to request reviewers");
+    assert_eq!(calling(".request_reviewers("), ["fleet-lifecycles/writing.rs"], "the one place Fleet asks a forge to request reviewers");
     assert_eq!(calling("rule_tracker_written("), ["lifecycles/acting.rs", "lifecycles/writing.rs"], "done by the worker that does a rule's acts, and by nothing else");
     assert_eq!(calling("rule_forge_written("), ["lifecycles/acting.rs", "lifecycles/writing.rs"]);
     assert_eq!(calling("issues_closed_on_his_press("), ["lifecycles/writing.rs", "session_host/page_actions.rs"], "his press of a page's close button, and nothing else");
