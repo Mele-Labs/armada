@@ -305,7 +305,7 @@ A piece names the part it is in as `within`, and a piece of another part keeps t
 A project that holds several repositories names the repository in `manifest_id`, and a part id that two repositories share is told apart as `id@manifest`.
 
 Detection is table-driven and reads, never runs.
-The tables are `crates/fleet/src/system_map/known.toml`, so a vendor's name is data and not code.
+The tables are `crates/fleet-system-map/src/known.toml`, so a vendor's name is data and not code.
 Fleet finds the modules and their dependencies with the floor plan's reader, the workspaces and compose services, and the servers a Kit manifest declares.
 An entry point is a module on an app or frontend dependency, an HTTP server nobody runs from here, the binary named for the project, a browser extension's `manifest.json` or a script that takes arguments.
 A service is a module on a server dependency with a `main`, a module that implements an HTTP API, or a deployed service by its files.

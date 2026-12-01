@@ -4,8 +4,9 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use crate::feature_library::mapping::owns;
-use crate::feature_library::{layout_with_files, Module, ModuleLayout};
+use crate::mapping::owns;
+use crate::modules::{Layout as ModuleLayout, Module};
+use crate::layout_with_files;
 
 /// The most source files read, and the largest one.
 const MOST_SOURCES: usize = 2500;
@@ -24,11 +25,11 @@ pub(super) struct Source {
 
 /// A server a Kit manifest declares.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct KitServer {
-    pub(super) name: String,
-    pub(super) serve: String,
-    pub(super) dir: Option<String>,
-    pub(super) links: Vec<String>,
+pub struct KitServer {
+    pub name: String,
+    pub serve: String,
+    pub dir: Option<String>,
+    pub links: Vec<String>,
 }
 
 /// A service a compose file declares.
@@ -80,7 +81,7 @@ fn walked(root: &Path) -> Vec<(String, u64)> {
             let Ok(kind) = entry.file_type() else { continue };
             let below = rel.join(&name);
             if kind.is_dir() {
-                if !name.starts_with('.') && depth < 8 && !crate::feature_library::SKIPPED_FOLDERS.contains(&name.as_str()) {
+                if !name.starts_with('.') && depth < 8 && !crate::modules::SKIPPED.contains(&name.as_str()) {
                     queue.push((below, depth + 1));
                 }
             } else if kind.is_file() && found.len() < MOST_WALKED {
@@ -185,12 +186,12 @@ impl Repo {
     /// The tracked files at or under `prefix`, a folder with or without its `/`.
     pub(super) fn under<'a>(&'a self, prefix: &'a str) -> impl Iterator<Item = &'a str> {
         let prefix = prefix.trim_end_matches('/');
-        self.layout.files.iter().map(|(file, _)| file.as_str()).filter(move |file| prefix.is_empty() || crate::feature_library::mapping::owns(prefix, file))
+        self.layout.files.iter().map(|(file, _)| file.as_str()).filter(move |file| prefix.is_empty() || crate::mapping::owns(prefix, file))
     }
 
     pub(super) fn size_under(&self, prefix: &str) -> u64 {
         let prefix = prefix.trim_end_matches('/');
-        self.layout.files.iter().filter(|(file, _)| prefix.is_empty() || crate::feature_library::mapping::owns(prefix, file)).map(|(_, bytes)| *bytes).sum()
+        self.layout.files.iter().filter(|(file, _)| prefix.is_empty() || crate::mapping::owns(prefix, file)).map(|(_, bytes)| *bytes).sum()
     }
 }
 

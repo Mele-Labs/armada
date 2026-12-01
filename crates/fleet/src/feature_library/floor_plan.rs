@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use ipc::{FloorDoor, FloorPlan, FloorRoom};
 use store::KeptFeature;
 
-use super::floor_files::{self, capped, Placed, MOST_FILES};
+use super::floor_files::{capped, Placed, MOST_FILES};
 use super::mapping::FeatureMap;
 use super::modules::{self, Layout, Module};
 use super::reading::Loaded;
@@ -43,10 +43,7 @@ fn lit_rooms(layout: &Layout, map: &FeatureMap, feature: &KeptFeature, manifest:
     lit
 }
 
-/// The layout of the repository at `root` with its tracked files' sizes. **Blocking**: the caller runs it off the main thread.
-pub fn read(root: &Path) -> Layout {
-    Layout { files: floor_files::tracked(root), ..modules::read(root) }
-}
+pub use fleet_system_map::layout_with_files as read;
 
 /// The plan for `feature` over the layouts of its project's repositories, each with its manifest's id, with `changing` the
 /// files live Jobs wrote by manifest and at most `most` file entries. A feature that names a repository is planned in that

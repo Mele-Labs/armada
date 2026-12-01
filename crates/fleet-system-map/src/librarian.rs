@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use api::Refusal;
-use ipc::{AdditionAnswer, AnswerSystemAddition, Instant, SystemMap, SystemPartKind, WireError};
+use ipc::{AdditionAnswer, AnswerSystemAddition, Instant, SystemPartKind, WireError};
 use store::{addition_state, KeptAddition, KeptFeature};
 
 use super::detect::{humanize, slug};
@@ -15,12 +15,11 @@ use super::levels::Addition;
 use super::model::Mapped;
 use super::repo::{extension_of, inside};
 use super::tables::known;
-use crate::daemon::Fleet;
-use crate::feature_library::mapping::owns;
+use crate::SystemMaps;
+use crate::mapping::owns;
 
 const UNKNOWN: &str = "fleet.system_addition_unknown";
 const NOTE: &str = "fleet.system_addition_note";
-const RUNNING: &str = "fleet.system_librarian_running";
 /// A folder of source this big, that no part covers, is worth a part.
 const WORTH_A_PART: usize = 8;
 /// Folders that hold other folders' worth of code: a part is one level below them.
@@ -89,17 +88,17 @@ fn addition_kept(maps: &[Arc<Mapped>], added: &Addition) -> bool {
     maps.iter().find(|map| map.manifest == added.manifest).is_none_or(|map| map.folders.is_empty() || added.paths.iter().any(|path| inside(&map.folders, path.trim_matches('/'))))
 }
 
-impl Fleet {
+impl SystemMaps {
     /// What the levels are built from beyond the files: the catalog's features, the files Jobs filed under them, the parts
     /// the librarian added that he has not removed, and when it last mapped. **Kept to the folders the maps were read by.**
     #[allow(clippy::type_complexity)]
-    pub(super) async fn system_ground(&self, project: &str, maps: &[Arc<Mapped>]) -> Result<(Vec<KeptFeature>, Vec<(String, String)>, Vec<Addition>, Option<Instant>), Refusal> {
-        let store = self.store().lock().await;
-        let filed = store.feature_filed_paths(project).map_err(|why| self.ledger_fault(why))?;
-        let features = store.features_in(project).map_err(|why| self.ledger_fault(why))?.into_iter().filter(|feature| feature_kept(maps, feature, &filed)).collect();
+    pub async fn ground(&self, project: &str, maps: &[Arc<Mapped>]) -> Result<(Vec<KeptFeature>, Vec<(String, String)>, Vec<Addition>, Option<Instant>), Refusal> {
+        let store = self.ctx.store().lock().await;
+        let filed = store.feature_filed_paths(project).map_err(|why| self.ctx.unwritten(why))?;
+        let features = store.features_in(project).map_err(|why| self.ctx.unwritten(why))?.into_iter().filter(|feature| feature_kept(maps, feature, &filed)).collect();
         let additions = store
             .system_additions(project)
-            .map_err(|why| self.ledger_fault(why))?
+            .map_err(|why| self.ctx.unwritten(why))?
             .into_iter()
             .filter(|one| one.state != addition_state::REMOVED)
             .map(|one| Addition {
@@ -114,62 +113,56 @@ impl Fleet {
             })
             .filter(|added| addition_kept(maps, added))
             .collect();
-        let at = store.system_librarian_at(project).map_err(|why| self.ledger_fault(why))?.map(Instant::carried);
+        let at = store.system_librarian_at(project).map_err(|why| self.ctx.unwritten(why))?.map(Instant::carried);
         Ok((features, filed, additions, at))
     }
 
-    /// `map_system_with_librarian`.
-    pub async fn system_librarian_pressed(&self, project: String) -> Result<SystemMap, Refusal> {
-        if self.librarian_running().now(&project).is_some() {
-            return Err(Refusal::IllegalMove(WireError::raised(RUNNING, "the project's librarian is running; its map is added to when it ends", self.run_id())));
-        }
-        let maps = self.system_mapped(&project).await?;
-        let now = self.now().as_str().to_string();
-        {
-            let mut store = self.store().lock().await;
-            let held = store.system_additions(&project).map_err(|why| self.ledger_fault(why))?;
-            for map in &maps {
-                for (id, name, kind, why, path) in uncovered(map) {
-                    let add = KeptAddition {
-                        project: project.clone(),
-                        id,
-                        name,
-                        kind: word_of(kind).to_string(),
-                        summary: format!("{} in {}", humanize(word_of(kind)), path.trim_end_matches('/')),
-                        why,
-                        paths: vec![path],
-                        manifest: map.manifest.clone(),
-                        state: addition_state::PROPOSED.to_string(),
-                        note: String::new(),
-                        added_at: now.clone(),
-                    };
-                    store.propose_system_addition(&add).map_err(|why| self.ledger_fault(why))?;
-                }
+    /// The librarian's pass over `maps`, the project's repositories mapped: each folder of source no part covers proposed
+    /// as a part, each part he asked reworked redone from his note, and when it ran kept.
+    pub async fn librarian_pass(&self, project: &str, maps: &[Arc<Mapped>]) -> Result<(), Refusal> {
+        let now = self.ctx.now().as_str().to_string();
+        let mut store = self.ctx.store().lock().await;
+        let held = store.system_additions(project).map_err(|why| self.ctx.unwritten(why))?;
+        for map in maps {
+            for (id, name, kind, why, path) in uncovered(map) {
+                let add = KeptAddition {
+                    project: project.to_string(),
+                    id,
+                    name,
+                    kind: word_of(kind).to_string(),
+                    summary: format!("{} in {}", humanize(word_of(kind)), path.trim_end_matches('/')),
+                    why,
+                    paths: vec![path],
+                    manifest: map.manifest.clone(),
+                    state: addition_state::PROPOSED.to_string(),
+                    note: String::new(),
+                    added_at: now.clone(),
+                };
+                store.propose_system_addition(&add).map_err(|why| self.ctx.unwritten(why))?;
             }
-            for redo in held.iter().filter(|one| one.state == addition_state::REWORK) {
-                let why = format!("{} Redone from his note: {}", redo.why.split(" Redone from his note").next().unwrap_or(&redo.why), redo.note);
-                store.redo_system_addition(&project, &redo.id, &redo.summary, &why, &redo.paths).map_err(|why| self.ledger_fault(why))?;
-            }
-            store.keep_system_librarian_at(&project, &now).map_err(|why| self.ledger_fault(why))?;
         }
-        self.system_map_read(project, None, None, None).await
+        for redo in held.iter().filter(|one| one.state == addition_state::REWORK) {
+            let why = format!("{} Redone from his note: {}", redo.why.split(" Redone from his note").next().unwrap_or(&redo.why), redo.note);
+            store.redo_system_addition(project, &redo.id, &redo.summary, &why, &redo.paths).map_err(|why| self.ctx.unwritten(why))?;
+        }
+        store.keep_system_librarian_at(project, &now).map_err(|why| self.ctx.unwritten(why))?;
+        Ok(())
     }
 
-    /// `answer_system_addition`.
-    pub async fn system_addition_answered(&self, project: String, answer: AnswerSystemAddition) -> Result<SystemMap, Refusal> {
-        self.project_held(&project).await?;
+    /// His answer to a part the librarian added, kept.
+    pub async fn addition_answered(&self, project: &str, answer: &AnswerSystemAddition) -> Result<(), Refusal> {
         let (state, note) = match &answer.answer {
             AdditionAnswer::Keep => (addition_state::KEPT, String::new()),
             AdditionAnswer::Remove => (addition_state::REMOVED, String::new()),
             AdditionAnswer::Rework { note } if note.trim().is_empty() => {
-                return Err(Refusal::Unacceptable(WireError::raised(NOTE, "a rework carries his note, the words the librarian redoes the part from", self.run_id())));
+                return Err(Refusal::Unacceptable(WireError::raised(NOTE, "a rework carries his note, the words the librarian redoes the part from", self.ctx.run_id())));
             }
             AdditionAnswer::Rework { note } => (addition_state::REWORK, note.trim().to_string()),
         };
-        let answered = self.store().lock().await.answer_system_addition(&project, &answer.addition, state, &note).map_err(|why| self.ledger_fault(why))?;
+        let answered = self.ctx.store().lock().await.answer_system_addition(project, &answer.addition, state, &note).map_err(|why| self.ctx.unwritten(why))?;
         if !answered {
-            return Err(Refusal::NotFound(WireError::raised(UNKNOWN, format!("the project holds no addition `{}`", answer.addition), self.run_id())));
+            return Err(Refusal::NotFound(WireError::raised(UNKNOWN, format!("the project holds no addition `{}`", answer.addition), self.ctx.run_id())));
         }
-        self.system_map_read(project, None, None, None).await
+        Ok(())
     }
 }

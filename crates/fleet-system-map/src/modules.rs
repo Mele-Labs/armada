@@ -6,24 +6,22 @@
 //! of its top folders is a module. **The walk is bounded** by folders, by depth and by modules, and skips what other people
 //! wrote or a build wrote.
 
-// Public, as `feature_library` re-exports it; `modules` itself is not, outside the crate.
+// Public, as Fleet's `feature_library` re-exports it.
 pub mod json_scan;
-internal! {
 mod manifests;
-}
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::path::Path;
 
-use super::mapping::owns;
+use crate::mapping::owns;
 
 /// Folders that hold what other people wrote or what a build wrote.
 pub const SKIPPED: &[&str] = &["target", "node_modules", "dist", "build", "out", "vendor", "venv", "__pycache__", "bin", "obj", "Pods", "coverage"];
 
 /// The most folders looked at, so a very large tree costs a bounded read.
-pub(super) const MOST_FOLDERS: usize = 3000;
+pub const MOST_FOLDERS: usize = 3000;
 /// How deep under the root a folder is looked at.
-pub(super) const DEEPEST: usize = 8;
+pub const DEEPEST: usize = 8;
 /// The most modules kept; the walk stops there, shallowest first.
 const MOST_MODULES: usize = 400;
 /// The largest manifest read, in bytes.

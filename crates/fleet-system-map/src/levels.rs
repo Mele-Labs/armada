@@ -6,14 +6,14 @@ use ipc::{LitFeature, PartOrigin, PathStop, SystemFeature, SystemLink, SystemMap
 use store::KeptFeature;
 
 use super::model::{holds, Mapped, Node};
-use crate::feature_library::mapping::owns;
+use crate::mapping::owns;
 
 /// The most files one stop of a path lists.
 const MOST_FILES: usize = 40;
 
 /// A part the librarian added, as the map draws it until he keeps it, and after.
 #[derive(Clone, Debug)]
-pub(super) struct Addition {
+pub struct Addition {
     pub(super) id: String,
     pub(super) name: String,
     pub(super) kind: SystemPartKind,
@@ -41,13 +41,13 @@ impl Addition {
 }
 
 /// What the levels are built from.
-pub(super) struct Ground<'a> {
-    pub(super) project: &'a str,
-    pub(super) maps: &'a [Arc<Mapped>],
-    pub(super) features: &'a [KeptFeature],
-    pub(super) filed: &'a (dyn Fn(&str, &str) -> bool + Sync),
-    pub(super) additions: &'a [Addition],
-    pub(super) librarian_at: Option<ipc::Instant>,
+pub struct Ground<'a> {
+    pub project: &'a str,
+    pub maps: &'a [Arc<Mapped>],
+    pub features: &'a [KeptFeature],
+    pub filed: &'a (dyn Fn(&str, &str) -> bool + Sync),
+    pub additions: &'a [Addition],
+    pub librarian_at: Option<ipc::Instant>,
 }
 
 /// A part found by its id: a detected one, or one the librarian added.
@@ -120,7 +120,7 @@ impl Ground<'_> {
         feature.paths.iter().any(|own| paths.iter().any(|path| holds(path, own.trim_matches('/')) || owns(own, path.trim_end_matches('/')) || path.trim_matches('/') == "."))
     }
 
-    pub(super) fn features_over(&self, held: &[(usize, String, Vec<String>)]) -> Vec<SystemFeature> {
+    pub fn features_over(&self, held: &[(usize, String, Vec<String>)]) -> Vec<SystemFeature> {
         self.features
             .iter()
             .filter_map(|feature| {
@@ -131,7 +131,7 @@ impl Ground<'_> {
     }
 
     /// Every feature of the project, each with the level-one parts its files fall in.
-    pub(super) fn all_features(&self) -> Vec<SystemFeature> {
+    pub fn all_features(&self) -> Vec<SystemFeature> {
         let mut held: Vec<(usize, String, Vec<String>)> = Vec::new();
         for (repo, map) in self.maps.iter().enumerate() {
             held.extend(map.parts.iter().enumerate().map(|(part, one)| (repo, self.part_id(repo, part), one.wire.paths.clone())));
@@ -151,7 +151,7 @@ impl Ground<'_> {
     }
 
     /// Whether any part that draws a screen holds `path` of the repository `repo`.
-    pub(super) fn draws_screen_at(&self, repo: usize, path: &str) -> bool {
+    pub fn draws_screen_at(&self, repo: usize, path: &str) -> bool {
         self.maps[repo].parts.iter().any(|part| part.screen && part.wire.paths.iter().any(|prefix| holds(prefix, path)))
     }
 
@@ -335,7 +335,7 @@ impl Ground<'_> {
     }
 
     /// What a part, a piece or a librarian's addition is called, where its code is and whether it draws a screen.
-    pub(super) fn describe(&self, id: &str) -> Option<Described> {
+    pub fn describe(&self, id: &str) -> Option<Described> {
         if let Some((repo, piece)) = self.find_piece(id) {
             let (map, item) = (&self.maps[repo], &self.maps[repo].pieces[piece]);
             return Some(Described { repo, manifest: map.manifest.clone(), name: item.name.clone(), screen: map.parts[item.part].screen, part: Some(item.part), paths: item.paths.clone() });
@@ -354,11 +354,11 @@ impl Ground<'_> {
 }
 
 /// What [`Ground::describe`] answers.
-pub(super) struct Described {
-    pub(super) repo: usize,
-    pub(super) manifest: String,
-    pub(super) name: String,
-    pub(super) screen: bool,
-    pub(super) part: Option<usize>,
-    pub(super) paths: Vec<String>,
+pub struct Described {
+    pub repo: usize,
+    pub manifest: String,
+    pub name: String,
+    pub screen: bool,
+    pub part: Option<usize>,
+    pub paths: Vec<String>,
 }

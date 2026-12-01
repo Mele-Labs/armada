@@ -20,18 +20,15 @@ pub(crate) mod deciding;
 mod filing;
 pub(crate) mod doc_drift;
 mod doc_checking;
-mod floor_files;
 mod floor_plan;
 mod handoff;
 mod health;
 mod holding;
 pub(crate) mod librarian;
 pub(crate) mod librarian_steps;
-pub(crate) mod mapping;
 mod measuring;
 pub(crate) mod note_claims;
 pub(crate) mod meaning;
-mod modules;
 mod of_job;
 mod pending;
 mod pictures;
@@ -60,6 +57,8 @@ pub(crate) mod since_paragraph;
 mod whos_on_what;
 }
 
+// Pure reads the system map shares, in a crate of their own since armada-b6yr.3.
+pub use fleet_system_map::{floor_files, mapping, modules};
 pub use holding::{sections_owed_text, OWED};
 pub use reading::{features_of_note, slug_held};
 pub use pending::pending_facts;

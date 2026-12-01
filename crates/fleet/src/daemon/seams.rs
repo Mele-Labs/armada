@@ -48,6 +48,10 @@ impl Fleet {
     pub fn context(&self) -> &fleet_context::Context {
         &self.context
     }
+    /// Projects' system maps, for the glue in `crate::system_map`.
+    pub fn system_maps(&self) -> &fleet_system_map::SystemMaps {
+        &self.system_maps
+    }
     pub fn harness(&self) -> &Arc<dyn adapter_traits::AgentHarness + Send + Sync> {
         &self.harness
     }
