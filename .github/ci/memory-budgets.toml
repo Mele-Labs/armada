@@ -5,46 +5,47 @@
 # Each budget is the unit's peak on the runner plus 25%. docs/practices/ci.md,
 # *Memory on the runner*, and the figures in docs/spikes/ci-test-compile.md.
 
-# Each line's comment is the unit's highest peak over the runs that set it: run
-# 46598667350 on 1 Dec 2026, four `test` shards and one `native`.
+# Each line's comment is the unit's highest peak in each of the two runs that set it,
+# 46598667350 and 46601162363 on 1 Dec 2026, four `test` shards and one `native` each.
+# The budget is the higher of the two plus 25%.
 
 # Peak resident memory on the 16 GB `ubuntu-latest` runner of `test` and `test_compile`.
 # `fleet-router lib` and `armada lib` build api's router over Fleet and stay the largest
 # until that router stops being generic over the daemon.
 [linux]
-"armada lib" = 4.82  # 3.85
-"fleet lib" = 4.80  # 3.84
-"fleet lib test" = 3.87  # 3.09
-"fleet test feature" = 2.35  # 1.88
-"fleet test fleet" = 2.84  # 2.27
-"fleet test job" = 2.82  # 2.25
-"fleet test operator" = 2.83  # 2.26
-"fleet test project" = 3.13  # 2.50
-"fleet test pull" = 2.34  # 1.87
-"fleet test session" = 2.42  # 1.93
-"fleet test workflow" = 2.79  # 2.23
-"fleet-autopilot lib" = 0.45  # 0.36
-"fleet-autopilot lib test" = 0.45  # 0.36
-"fleet-autopilot test deciding" = 0.39  # 0.31
-"fleet-autopilot test sorting" = 0.40  # 0.32
-"fleet-context lib" = 0.44  # 0.35
-"fleet-context lib test" = 0.45  # 0.36
-"fleet-feature-library lib" = 0.62  # 0.49
-"fleet-feature-library lib test" = 0.57  # 0.45
-"fleet-lifecycles lib" = 0.44  # 0.35
-"fleet-lifecycles lib test" = 0.43  # 0.34
-"fleet-lifecycles test reading" = 0.40  # 0.32
-"fleet-lifecycles test saying" = 0.39  # 0.31
-"fleet-logbook lib" = 0.52  # 0.41
-"fleet-logbook lib test" = 0.54  # 0.43
-"fleet-retro lib" = 0.47  # 0.37
-"fleet-retro lib test" = 0.49  # 0.39
-"fleet-router lib" = 4.47  # 3.57
-"fleet-support lib" = 1.09  # 0.87
-"fleet-system-map lib" = 0.54  # 0.43
-"fleet-system-map lib test" = 0.49  # 0.39
+"armada lib" = 5.25  # 3.85, 4.20
+"fleet lib" = 4.88  # 3.84, 3.90
+"fleet lib test" = 4.18  # 3.09, 3.34
+"fleet test feature" = 2.54  # 1.88, 2.03
+"fleet test fleet" = 3.05  # 2.27, 2.44
+"fleet test job" = 3.02  # 2.25, 2.41
+"fleet test operator" = 3.04  # 2.26, 2.43
+"fleet test project" = 3.37  # 2.50, 2.69
+"fleet test pull" = 2.50  # 1.87, 2.00
+"fleet test session" = 2.60  # 1.93, 2.08
+"fleet test workflow" = 3.00  # 2.23, 2.40
+"fleet-autopilot lib" = 0.48  # 0.36, 0.38
+"fleet-autopilot lib test" = 0.49  # 0.36, 0.39
+"fleet-autopilot test deciding" = 0.42  # 0.31, 0.33
+"fleet-autopilot test sorting" = 0.44  # 0.32, 0.35
+"fleet-context lib" = 0.48  # 0.35, 0.38
+"fleet-context lib test" = 0.48  # 0.36, 0.38
+"fleet-feature-library lib" = 0.67  # 0.49, 0.53
+"fleet-feature-library lib test" = 0.60  # 0.45, 0.48
+"fleet-lifecycles lib" = 0.47  # 0.35, 0.37
+"fleet-lifecycles lib test" = 0.47  # 0.34, 0.37
+"fleet-lifecycles test reading" = 0.43  # 0.32, 0.34
+"fleet-lifecycles test saying" = 0.42  # 0.31, 0.33
+"fleet-logbook lib" = 0.55  # 0.41, 0.44
+"fleet-logbook lib test" = 0.58  # 0.43, 0.46
+"fleet-retro lib" = 0.50  # 0.37, 0.40
+"fleet-retro lib test" = 0.52  # 0.39, 0.41
+"fleet-router lib" = 4.72  # 3.57, 3.77
+"fleet-support lib" = 1.17  # 0.87, 0.93
+"fleet-system-map lib" = 0.59  # 0.43, 0.47
+"fleet-system-map lib test" = 0.53  # 0.39, 0.42
 
 # Peak footprint on the `macos-15` runner of `native`, which compiles the native Bridge
 # once, as its test harness; the app's own binary is not compiled in CI.
 [macos]
-"bridge-native bin test" = 10.20  # 8.16
+"bridge-native bin test" = 10.77  # 8.16, 8.61
