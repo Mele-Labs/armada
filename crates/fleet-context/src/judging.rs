@@ -10,9 +10,7 @@
 //! stays here: the budget, the standing rules a brief carries, and every way a
 //! call can fail.
 
-internal! {
 mod running;
-}
 
 pub use running::{said, watched};
 

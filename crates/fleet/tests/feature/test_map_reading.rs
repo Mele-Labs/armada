@@ -12,7 +12,6 @@ use ipc::{SaveSettings, SettingValue};
 use testkit::{FakeJudge, FakeWorkProduct};
 
 use fleet::daemon::Fleet;
-use fleet::prompts::Prompts;
 use fleet::test_map_reading::{named_in, question, readings, FILES_A_MOVE, QUESTION, TESTS_LISTED, TEXT_BYTES};
 use fleet::test_support::tmp::TempDir;
 
@@ -326,7 +325,7 @@ fn an_answer_is_read_one_path_a_line_from_the_list_only() {
 
 #[test]
 fn the_text_the_model_is_shown_says_when_it_was_cut() {
-    let prompts = Prompts::shipped();
+    let prompts = fleet::prompts::shipped();
     let cut = question(&prompts, "a.rb", &Text { text: "x".into(), cut: true }, &["spec/a_spec.rb".into()]);
     let whole = question(&prompts, "a.rb", &Text { text: "x".into(), cut: false }, &["spec/a_spec.rb".into()]);
     assert!(cut.contains("the file was cut") && !whole.contains("the file was cut"));

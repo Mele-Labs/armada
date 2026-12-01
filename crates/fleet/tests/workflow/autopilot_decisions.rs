@@ -264,12 +264,12 @@ fn the_question_carries_the_decision_its_ways_and_how_this_repository_was_answer
         reviewed: true,
         corrected: Some("Use 9090".into()),
     };
-    let asked = question(&fleet::prompts::Prompts::shipped(), " Fix what is open ", &deciding, &[earlier]);
+    let asked = question(&fleet::prompts::shipped(), " Fix what is open ", &deciding, &[earlier]);
     for fact in ["Fix what is open", "Which clock?", "1. Frozen", "2. Fake", "Which port?", "chose: 8080", "corrected: Use 9090"] {
         assert!(asked.contains(fact), "{fact}\n{asked}");
     }
     assert!(!asked.contains('{'), "every placeholder was filled\n{asked}");
-    let alone = question(&fleet::prompts::Prompts::shipped(), "x", &deciding, &[]);
+    let alone = question(&fleet::prompts::shipped(), "x", &deciding, &[]);
     assert!(alone.contains("none yet"));
 }
 

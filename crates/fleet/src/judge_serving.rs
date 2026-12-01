@@ -221,7 +221,7 @@ impl Fleet {
             Some(served) => crate::judging::standing(served.manifest(), served.root(), cap),
             None => verification::Standing::unstated(),
         };
-        let standing = standing.told(&self.prompts().wording());
+        let standing = standing.told(&crate::prompts::wording(&self.prompts()));
         let asked = brief(&Shown { request: &request, later: &later, artifact: &content, looks_for, prompt: &reading.prompt, standing: &standing });
 
         // The model the Job froze for a review, else `models.review`.
