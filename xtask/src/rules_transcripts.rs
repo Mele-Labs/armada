@@ -66,11 +66,18 @@ pub fn no_bare_transcript_read_in_a_test(root: &Path) -> Report {
 
 /// The line a file's test module starts at, where it has one.
 ///
-/// A file under `src/tests/` is one throughout. Anywhere else it is the
-/// `#[cfg(test)] mod tests {` block, taken to the end of the file — the `mod
-/// tests;` form names a file this already covers by path.
+/// A file under `src/tests/`, under a crate's `tests/` programs, or in the
+/// fixtures `fleet`'s programs share (`crates/fleet/support/`) is one
+/// throughout. Anywhere else it is the `#[cfg(test)] mod tests {` block, taken
+/// to the end of the file — the `mod tests;` form names a file this already
+/// covers by path.
 fn where_the_tests_start(path: &str, text: &str) -> Option<usize> {
-    if path.contains("/src/tests/") || path.ends_with("/src/tests.rs") {
+    let program = path.starts_with("crates/") && path.split('/').nth(2) == Some("tests");
+    if path.contains("/src/tests/")
+        || path.ends_with("/src/tests.rs")
+        || program
+        || path.starts_with("crates/fleet/support/")
+    {
         return Some(0);
     }
     let lines: Vec<&str> = text.lines().collect();

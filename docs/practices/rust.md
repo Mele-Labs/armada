@@ -238,6 +238,29 @@ anything where the input and expected output both fit in the test function.
 `core-model`'s state transitions and escalation logic are the obvious tenants
 once M1 fills the crate in.
 
+**A test that drives a whole Fleet is a test program of its own**, under
+`crates/fleet/tests/<subject>/`, and not a module of `fleet`'s library. A test
+module inside the library is compiled with it: `cargo test` built all of
+`fleet` a second time under `cfg(test)` beside its 140,000 lines of tests, and
+that one compile peaked at 14.8 GB on a Mac (`../spikes/ci-test-compile.md`,
+*Fleet's tests out of its library*). A program links the library already built
+and compiles only its own tests. The owner approved this on 30 Nov 2026
+(armada-b6yr); a test of one function, with no Fleet, still lives beside its
+code.
+
+- **Eight programs, by subject**: `session`, `pull`, `workflow`, `project`,
+  `job`, `operator`, `feature` and `fleet`, each a `main.rs` that says what it
+  covers. A new test is a file in the folder of its subject; `build.rs` lists it.
+- **What they reach that is private** is opened by the `test-support` feature:
+  `internal!` in `lib.rs` declares each module `pub` under it and as written
+  without it, and `#[cfg(test)]` helpers are `cfg(any(test, feature =
+  "test-support"))`. `fleet` turns the feature on for itself as a
+  dev-dependency, so no build that ships names a private module.
+- **A fixture more than one program uses** lives in `fleet-support`
+  (`crates/fleet/support/`), built once for all eight. A method a test adds to
+  a fixture of another crate is a trait of its file, since Rust allows an
+  inherent `impl` only in the type's own crate.
+
 **Integration tests** live in `crates/acceptance/tests/` — the directory
 `xtask` rule one (`acceptance_test_exists`) and the `acceptance` Check watch. What that test
 is and why it is written before the code it tests is
@@ -408,6 +431,7 @@ From 19 Oct to 3 Nov 2026 the Test Check spent 44 hours compiling, and half of t
 A slot that moved between `-p fleet` and `-p api -p fleet` built each selection's copy the first time it met it.
 
 So `fleet`'s `[dev-dependencies]` declare the features `api`, `armada` and `pocket` turn on, for crates its code never names.
+The other way round, `armada` and `acceptance` turn on `fleet`'s `test-support` in theirs, as `fleet`'s own test programs do.
 Cargo's own answer, `resolver.feature-unification`, is ignored without a nightly flag (cargo 1.98.1).
 A crate selected without `fleet` still builds its own lighter copy: `-p store` compiles 23 third-party crates where `-p fleet` compiles 246.
 
