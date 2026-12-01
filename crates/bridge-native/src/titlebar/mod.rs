@@ -1,5 +1,5 @@
 //! The title bar and what stands under it: the project switcher and its Settings, search, the
-//! Operator, the plan rings with the step-down offer, the Fleet dot with its panel and build
+//! plan rings with the step-down offer, the Fleet dot with its panel and build
 //! switcher, the Keep and Revert bar and the Fleet notice (`TitleBar.tsx`, `FleetBuild.tsx`,
 //! `FleetNotice.tsx`, `trying-bar.tsx`).
 //!
@@ -50,7 +50,7 @@ pub use face::{refreshing, restarting, stage_word, Refreshing};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
 pub use link_layer::StandIn;
-/// The Operator's page adds its place to the strip and reads the week's ring.
+/// A place on the strip.
 pub use face::Place;
 pub use face::RunsPlaceKind;
 
@@ -68,7 +68,6 @@ pub enum Asked {
     /// The command palette: ⌘K and the search trigger. The Jobs screen's sink opens its palette.
     Palette,
     Dispatch,
-    Operator,
     Settings,
     Account,
     Doctor,
@@ -296,13 +295,12 @@ struct Live(WeakEntity<TitleBar>);
 
 impl Global for Live {}
 
-/// The bar's keys that work from anywhere: ⌘K, ⌘J, ⌘, , ⇧⌘R and ⌘1 to ⌘9 (`actions.toml`, scope `anywhere`). A
+/// The bar's keys that work from anywhere: ⌘K, ⌘, , ⇧⌘R and ⌘1 to ⌘9 (`actions.toml`, scope `anywhere`). A
 /// screen's own handler runs first; what it does not take reaches here.
 pub fn bind(cx: &mut App) {
     cx.on_action(|key: &Act, cx: &mut App| {
         let asked = match key.id {
             "command_palette" => Asked::Palette,
-            "side_chat" => Asked::Operator,
             "open_kit" => Asked::Place("kit"),
             "open_vitals" => Asked::Place("vitals"),
             "open_settings" => Asked::Settings,
@@ -578,8 +576,8 @@ impl TitleBar {
         cx.notify();
     }
 
-    /// Whether the window is narrower than the row can lay out: the start, the centre and the
-    /// Operator button go behind the menu.
+    /// Whether the window is narrower than the row can lay out: the start and the centre go behind
+    /// the menu.
     fn narrow(&self, window: &Window) -> bool {
         self.width.unwrap_or(window.viewport_size().width) < px(NARROW_BELOW)
     }
@@ -812,7 +810,6 @@ impl TitleBar {
             (MenuKind::Account, "search") => self.leave_with(Asked::Palette, window, cx),
             (MenuKind::Account, "dispatch") => self.leave_with(Asked::Dispatch, window, cx),
             (MenuKind::Account, "new-project") => self.leave_with(Asked::NewProject, window, cx),
-            (MenuKind::Account, "operator") => self.leave_with(Asked::Operator, window, cx),
             (MenuKind::Build, "main") => self.change_build(BuildSource::Main, None, window, cx),
             (MenuKind::Build, "preview") => self.change_build(BuildSource::Preview, None, window, cx),
             (MenuKind::Account, "account") => self.leave_with(Asked::Account, window, cx),
@@ -1210,7 +1207,6 @@ impl TitleBar {
             let key = |id: &str| act(id).map(|row| row.shortcut).unwrap_or_default();
             entries.push(Entry::Row(Row::new("search", "Search").icon("search").key(key("command_palette"))));
             entries.push(Entry::Row(Row::new("dispatch", "Dispatch").icon("plus").key(key("new_job")).off_when(!self.face.fleet.connection.is_live(), "Fleet is not connected")));
-            entries.push(Entry::Row(Row::new("operator", "Operator").icon("bot").key(key("side_chat"))));
         }
         entries
     }
@@ -1300,7 +1296,7 @@ impl TitleBar {
 
     /// The strip of places, one line: each a glyph and its name, the one the window is in brighter and on
     /// a faint fill. **Only the places the native app has a screen for are in `face.places`**: the Cockpit,
-    /// Reviews, Kit and Features, as the window's screen sets them (`operator/screen.rs`).
+    /// Reviews, Kit and Features, as the window's screen sets them (`cockpit.rs`).
     fn places_strip(&self, gap: Pixels, radius: Pixels, look: &Look, cx: &Context<Self>) -> impl IntoElement {
         let ring = Self::focus_ring(look);
         let round = radius - gap;
@@ -1541,39 +1537,8 @@ impl TitleBar {
         ))
     }
 
-    /// The end region: the Job slot, the rings, the toasts' bell, the Operator, the Fleet dot and the Menu.
-    fn end(&self, narrow: bool, look: &Look, cx: &Context<Self>) -> impl IntoElement {
-        let ring = Self::focus_ring(look);
-        let operator = {
-            let key = act("side_chat").map(|row| row.shortcut).unwrap_or_default();
-            labelled(
-                no_drag(div()
-                    .id("operator")
-                    .flex_none()
-                    .h(look.length(token::H_CONTROL_LG))
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .px(look.length(token::SPACE_3))
-                    .rounded(look.length(token::RADIUS_LG))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_DEFAULT))
-                    .bg(look.color(token::BG_RAISED))
-                    .text_size(look.length(token::TEXT_XS))
-                    .font_family(sans(look))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .cursor_pointer()
-                    .focusable()
-                    .tab_stop(true)
-                    .focus_visible(move |style| style.border_color(ring))
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                    .child(glyph("bot", look.length(token::SPACE_4), look.color(token::OPERATOR)))
-                    .tooltip(tip(format!("Open Operator — {key}")))
-                    .on_click(cx.listener(|_, _, _, cx| cx.emit(Asked::Operator)))),
-                Role::Button,
-                "Operator",
-            )
-        };
+    /// The end region: the Job slot, the rings, the toasts' bell, the Fleet dot and the Menu.
+    fn end(&self, look: &Look, cx: &Context<Self>) -> impl IntoElement {
         let menu_at = Rc::clone(&self.at.menu);
         let signed_out = !self.face.signed_in;
         let menu = labelled(
@@ -1612,7 +1577,6 @@ impl TitleBar {
             .children(self.job.clone())
             .children(self.meter(look, cx))
             .children(cx.try_global::<crate::toasts::BellSlot>().map(|bell| bell.0.clone()))
-            .when(!narrow, |end| end.child(operator))
             .child(self.dot(look, cx))
             .child(menu)
     }
@@ -1689,7 +1653,7 @@ impl Render for TitleBar {
             // they are how the window is moved about (`TitleBar.css` 765).
             .when(!narrow, |row| row.child(self.start(look, window, cx)))
             .when(!narrow || has_places, |row| row.child(self.centre(look, cx)))
-            .child(self.end(narrow, look, cx));
+            .child(self.end(look, cx));
         div()
             .flex_none()
             .when_some(self.width, |bar, width| bar.w(width))

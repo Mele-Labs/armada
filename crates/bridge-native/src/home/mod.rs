@@ -3,6 +3,7 @@
 //! (`ipc::HomeLayout`, whose kinds are the slugs of [`HomeBlockKind`]), are not here.
 
 mod blocks;
+mod kept;
 mod layout;
 mod needs;
 mod placeholder;
@@ -17,5 +18,5 @@ pub use placeholder::PlaceholderBlock;
 pub use screen::{HomeEvent, HomeScreen};
 
 /// The floor plan as a block: `Floor` made with `Floor::plan`, which draws the map or the code map alone, as many columns as its
-/// box holds. The Operator's Switch on is not part of it.
+/// box holds.
 pub use crate::features::floor_home::Floor as FloorPlan;

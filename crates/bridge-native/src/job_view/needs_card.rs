@@ -1,4 +1,4 @@
-//! A question the Job asks, drawn in Needs you on the Operator's own card (`operator/card.rs`) while he answers with
+//! A question the Job asks, drawn in Needs you on the decision card (`card/mod.rs`) while he answers with
 //! buttons (take A, owner, 18 Nov). One question stands in front and the others wait behind it; the stepper at the
 //! card's head brings the one before or after. A press on an option, or its number, answers at once as the band's
 //! buttons did (`answer_row`). Discuss stands where Answer in words stood: the panel folds and the caret goes in the

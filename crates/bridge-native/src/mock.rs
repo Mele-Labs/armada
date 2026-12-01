@@ -1872,8 +1872,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
         WaitingSource::WordsAddress | WaitingSource::FleetCall | WaitingSource::WatchNotOurs | WaitingSource::BrowserAsk => (Section::Questions, Dismiss::Plain),
-        WaitingSource::RuleAct | WaitingSource::OperatorSuggestion | WaitingSource::SecretCommands | WaitingSource::AccountSignIn | WaitingSource::UatCommand | WaitingSource::UatWrite => (Section::Questions, Dismiss::Skip),
-        WaitingSource::OperatorUndone => (by_act(), Dismiss::Plain),
+        WaitingSource::RuleAct | WaitingSource::SecretCommands | WaitingSource::AccountSignIn | WaitingSource::UatCommand | WaitingSource::UatWrite => (Section::Questions, Dismiss::Skip),
         WaitingSource::Handoff | WaitingSource::JobHeld => (Section::Questions, Dismiss::Plain),
         _ => (Section::Questions, Dismiss::None),
     }
@@ -1889,7 +1888,6 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         _ => {}
     }
     let asks = matches!(act, NeedsYouAct::Answer { options, .. } if !options.is_empty());

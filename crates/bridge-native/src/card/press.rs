@@ -37,8 +37,6 @@ pub(crate) fn kind_chip(kind: Kind, look: &Look) -> Div {
 pub(crate) enum Weight {
     Pick,
     JobPick,
-    /// A press that undoes a failure: filled in the failed hue.
-    Danger,
     Plain,
     Bare,
 }
@@ -48,17 +46,13 @@ pub(crate) fn press(id: impl Into<SharedString>, label: SharedString, icon: Opti
     let (ground, hover, ink, edge) = match weight {
         Weight::Pick => (look.color(token::OPERATOR), look.color(token::OPERATOR), look.color(token::FG_INVERSE), look.color(token::OPERATOR)),
         Weight::JobPick => (look.color(token::ACCENT), look.color(token::ACCENT_HOVER), look.color(token::TEXT_ON_ACCENT), look.color(token::ACCENT)),
-        Weight::Danger => {
-            let danger = look.color(token::STATUS_COMPLETED_FAILED);
-            (danger, danger.opacity(0.85), look.color(token::FG_INVERSE), danger)
-        }
         Weight::Plain => (look.color(token::BG_RAISED), look.color(token::BG_HOVER), look.color(token::FG_DEFAULT), look.color(token::BORDER_STRONG)),
         Weight::Bare => (gpui::transparent_black(), look.color(token::BG_HOVER), look.color(token::FG_MUTED), gpui::transparent_black()),
     };
     let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
     let cap = key.map(|key| {
         let cap = kbd(key, look);
-        if matches!(weight, Weight::Pick | Weight::JobPick | Weight::Danger) { cap.bg(ink.opacity(0.16)).border_color(ink.opacity(0.5)).text_color(ink) } else { cap }
+        if matches!(weight, Weight::Pick | Weight::JobPick) { cap.bg(ink.opacity(0.16)).border_color(ink.opacity(0.5)).text_color(ink) } else { cap }
     });
     div()
         .id(id)
@@ -74,7 +68,7 @@ pub(crate) fn press(id: impl Into<SharedString>, label: SharedString, icon: Opti
         .bg(ground)
         .text_color(ink)
         .text_size(look.length(token::TEXT_SM))
-        .font_weight(FontWeight(look.number(if matches!(weight, Weight::Pick | Weight::JobPick | Weight::Danger) { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
+        .font_weight(FontWeight(look.number(if matches!(weight, Weight::Pick | Weight::JobPick) { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
         .cursor_pointer()
         .hover(move |style| style.bg(hover))
         .focusable()

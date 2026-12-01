@@ -29,7 +29,7 @@ const TELL_WAITING: &str = "Tell the Job: there is no answer to send yet.";
 const TOLD_TIP: &str = "Told: the Job has this question and answer as your message.";
 const BUTTON_TIP: &str = "Side chat: ask about this Job without it seeing.";
 
-/// The key that opens the side chat as the registry spells the Operator's, which a Job on the deck gives up to it.
+/// The key that opens the side chat, as the registry spells it.
 pub(super) fn open_key() -> Option<gpui::Keystroke> {
     let row = crate::generated::actions::act("side_chat")?;
     let chord = crate::keymap::parse_chord(row.shortcut)?;
@@ -875,7 +875,7 @@ impl JobView {
         true
     }
 
-    /// ⌘J, which the registry gives the Operator everywhere: with a Job open on the deck it opens the Job's side chat.
+    /// ⌘J: with a Job open on the deck it opens the Job's side chat.
     pub fn side_chat_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !act.is("side_chat") || self.shown.is_none() {
             return false;
@@ -1020,7 +1020,7 @@ mod tests {
         assert!(chat.read_with(cx, |chat, _| matches!(chat.read, Read::Refused(_))), "an idle Fleet has no port, so the read is refused, not panicked");
     }
 
-    fn operator() -> crate::keymap::Act {
+    fn side_chat_key() -> crate::keymap::Act {
         crate::keymap::Act { id: "side_chat", slot: 0, digit: None }
     }
 
@@ -1131,7 +1131,7 @@ mod tests {
         let (view, cx) = job(cx, "mock-02");
         let split = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| (view.side_split_open(), view.view_tab_ids("mock-02")));
         assert_eq!(split(&view, cx), (false, Vec::<String>::new()));
-        let took = view.update_in(cx, |view, window, cx| view.side_chat_act(&operator(), window, cx));
+        let took = view.update_in(cx, |view, window, cx| view.side_chat_act(&side_chat_key(), window, cx));
         cx.run_until_parked();
         assert!(took, "⌘J with a Job open is the side chat's");
         assert_eq!(split(&view, cx), (true, vec!["aside:mock-02".to_string()]));
@@ -1141,7 +1141,7 @@ mod tests {
         assert_eq!(split(&view, cx), (false, vec!["aside:mock-02".to_string()]), "the tab stays among the Job's own");
         assert_eq!(view.read_with(cx, |view, _| view.view_tab_pane("mock-02", "aside:mock-02")), Some(ViewPane::Thread));
         assert!(!view.update_in(cx, |view, window, cx| view.side_chat_key(&w, window, cx)), "with no split ⌘W is left alone");
-        view.update_in(cx, |view, window, cx| view.side_chat_act(&operator(), window, cx));
+        view.update_in(cx, |view, window, cx| view.side_chat_act(&side_chat_key(), window, cx));
         cx.run_until_parked();
         assert!(split(&view, cx).0, "⌘J opens it again");
         let chat = view.read_with(cx, |view, _| view.side_chats.get("mock-02").cloned()).expect("the Job's side chat");

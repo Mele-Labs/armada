@@ -178,8 +178,6 @@ pub struct Held {
     /// The acts an agent asked of a Job's browser (`browser.request`), and the page asks the owner answered in Needs you
     /// (`browser.ask_answered`), since the last take, oldest first. Told once: Fleet replays neither.
     browser: BrowserNews,
-    /// What the Operator did with dispatches, folded since the last take, oldest first.
-    dispatched: Vec<ipc::operator_board::OperatorDispatched>,
     /// The Jobs `session.removed` took away since the last take. Told once, so a screen drops what it held for each.
     removed: Vec<String>,
     /// The review runs `review_run.changed` carried since the last take, oldest first. Told once.
@@ -217,8 +215,6 @@ pub struct Held {
     job_map_reads: BTreeMap<String, u64>,
     /// The Jobs whose `job_map.changed` was folded since the last take, oldest first.
     job_maps_moved: Vec<String>,
-    /// Moves on each `operator.page_changed` and each gap in the stream: the Operator's page reads again.
-    pub operator_page_moved: u64,
     /// Moves on each `kit.changed` and each gap in the stream: Kit reads its link again.
     pub kit_moved: u64,
     /// The workflow changes a proposed workflow's card was read for, by change id. Absent until read,
@@ -271,7 +267,6 @@ impl Held {
             arrived: Vec::new(),
             shells: Vec::new(),
             browser: BrowserNews::default(),
-            dispatched: Vec::new(),
             removed: Vec::new(),
             review_runs: Vec::new(),
             review_runs_lost: false,
@@ -290,7 +285,6 @@ impl Held {
             job_maps_asked: BTreeSet::new(),
             job_map_reads: BTreeMap::new(),
             job_maps_moved: Vec::new(),
-            operator_page_moved: 0,
             kit_moved: 0,
             workflow_changes: BTreeMap::new(),
         }
@@ -333,7 +327,6 @@ impl Held {
 
     fn all_stale(&mut self) {
         self.threads.values_mut().for_each(|held| held.stale = true);
-        self.operator_page_moved += 1;
         self.kit_moved += 1;
         self.review_runs_lost = true;
         self.review_lists_lost = true;
@@ -395,8 +388,8 @@ impl Held {
 
     /// Whether the person snoozed this Job: it works on, and raises no banner, sound or Dock count until its
     /// `snoozed_until` clears. **Fleet's calls do not leave a snoozed Job out** (`standing_calls.rs` reads
-    /// only a pause), so what puts a call on the OS leaves it out here. Fleet itself already holds back the
-    /// Operator's cards and Pocket's pushes for it.
+    /// only a pause), so what puts a call on the OS leaves it out here. Fleet itself already holds back
+    /// Pocket's pushes for it.
     pub fn snoozed(&self, session_id: &str) -> bool {
         self.jobs.iter().any(|job| job.id.as_str() == session_id && job.snoozed_until.is_some())
     }
@@ -497,7 +490,7 @@ impl Held {
         std::mem::take(&mut self.browser)
     }
 
-    /// What the Operator did with dispatches, folded since the last take, oldest first.
+    /// The rows `session.removed` let go, folded since the last take.
     pub fn take_removed(&mut self) -> Vec<String> {
         std::mem::take(&mut self.removed)
     }
@@ -514,10 +507,6 @@ impl Held {
         self.job_maps.remove(id);
         self.job_maps_asked.remove(id);
         self.removed.push(id.to_string());
-    }
-
-    pub fn take_dispatched(&mut self) -> Vec<ipc::operator_board::OperatorDispatched> {
-        std::mem::take(&mut self.dispatched)
     }
 
     /// The readings and limit changes since the last take, and whether a gap may have lost one.
@@ -678,9 +667,7 @@ impl Held {
                     *kinds.entry(delivered.event.kind()).or_default() += 1;
                     // A row arrives whole and replaces the one held, never patches it.
                     match delivered.event {
-                        Event::OperatorPageChanged(_) => self.operator_page_moved += 1,
                         Event::KitChanged(_) => self.kit_moved += 1,
-                        Event::OperatorDispatched(done) => self.dispatched.push(done),
                         Event::ReviewRunChanged { run } => self.review_runs.push(run),
                         Event::ReviewListsChanged(changed) => self.review_lists_changed(changed),
                         Event::SessionChanged(record) => {
@@ -838,11 +825,6 @@ impl EventEmitter<VitalsMoved> for FleetConnection {}
 pub struct Arrived(pub Vec<CallArrival>);
 
 impl EventEmitter<Arrived> for FleetConnection {}
-
-/// What the Operator did with dispatches in one folded batch, for a toast to say.
-pub struct Dispatched(pub Vec<ipc::operator_board::OperatorDispatched>);
-
-impl EventEmitter<Dispatched> for FleetConnection {}
 
 /// The review runs that moved in one folded batch (`review_run.changed`), and whether a gap in the
 /// stream may have lost one, so Reviews reads its runs again.
@@ -1642,7 +1624,6 @@ impl FleetConnection {
                     let arrived = this.held.take_arrived(crate::pairing::macs(cx));
                     let shells = this.held.take_shells();
                     let browser = this.held.take_browser();
-                    let dispatched = this.held.take_dispatched();
                     let removed = this.held.take_removed();
                     let (review_runs, review_runs_lost) = this.held.take_review_runs();
                     let (review_lists, review_lists_lost) = this.held.take_review_lists();
@@ -1665,9 +1646,6 @@ impl FleetConnection {
                     }
                     if !browser.requests.is_empty() || !browser.answered.is_empty() {
                         cx.emit(browser);
-                    }
-                    if !dispatched.is_empty() {
-                        cx.emit(Dispatched(dispatched));
                     }
                     if !subagents.is_empty() {
                         cx.emit(SubagentsMoved(subagents));
@@ -1739,11 +1717,6 @@ impl FleetConnection {
     /// Fleet's calls, as a read of them would hold them.
     pub fn hold_calls(&mut self, calls: StandingCalls) {
         self.held.calls = Some(calls);
-    }
-
-    /// His projects, as a read of them would hold them.
-    pub fn hold_projects(&mut self, projects: ipc::Projects) {
-        self.held.projects = Some(projects);
     }
 
     /// The preview offers, as a read of them would hold them.
@@ -2253,23 +2226,6 @@ mod tests {
         assert_eq!(news.answered[0].choice, None, "null is a dismissal");
         let again = held.take_browser();
         assert!(again.requests.is_empty() && again.answered.is_empty(), "news is told once");
-    }
-
-    #[test]
-    fn what_the_operator_did_with_a_dispatch_is_handed_over_once_in_the_order_it_came() {
-        let done = |id: &str, way: &str| {
-            let wire = format!(
-                r#"{{"message":"event","cursor":1,"event":{{"kind":"operator.dispatched","dispatch_id":"{id}","manifest_id":"armada","way":"{way}","session_id":"s1","title":"Fix it"}}}}"#
-            );
-            Signal::Stream(crate::frames::decode(&wire).expect("an event"))
-        };
-        let mut held = Held::new();
-        held.fold(vec![done("d1", "started"), done("d2", "handed"), done("d3", "parked")]);
-        let news = held.take_dispatched();
-        let told: Vec<(&str, ipc::operator_board::DispatchWay)> = news.iter().map(|one| (one.dispatch_id.as_str(), one.way)).collect();
-        assert_eq!(told, [("d1", ipc::operator_board::DispatchWay::Started), ("d2", ipc::operator_board::DispatchWay::Handed), ("d3", ipc::operator_board::DispatchWay::Parked)]);
-        assert_eq!(news[0].title.as_deref(), Some("Fix it"));
-        assert!(held.take_dispatched().is_empty(), "news is told once");
     }
 
     #[test]

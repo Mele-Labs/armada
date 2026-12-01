@@ -250,12 +250,10 @@ fn a_system_block_is_a_title_and_one_line_saying_when_it_arrives(cx: &mut TestAp
 // -- the Floor plan as a block ----------------------------------------------------------------------------
 
 #[gpui::test]
-fn the_plan_block_is_the_map_alone_with_no_header_no_state_chip_and_no_switch(cx: &mut TestAppContext) {
+fn the_plan_block_is_the_map_alone_with_no_header(cx: &mut TestAppContext) {
     let (_list, cx) = floor_in(900., 600., features_mock::floor_library(), cx);
     assert!(find(cx, Role::Region, "Feature map").is_some(), "the map is drawn");
     assert!(find(cx, Role::Heading, "Floor").is_none(), "with no Floor header");
-    assert!(find(cx, Role::Status, "Operator off").is_none(), "no word that the Operator is off");
-    assert!(find(cx, Role::Button, "Switch the Operator on").is_none(), "and no Switch on: that stays with the Cockpit");
     assert!(find(cx, Role::Region, "Floor").is_none(), "the grid names the block, not the plan");
     assert!(find(cx, Role::Button, "Armada").is_some() && find(cx, Role::Button, "Pocket").is_some(), "the project chips stay, as they choose which plan");
     assert!(find(cx, Role::Button, "Native Bridge foundation, Working").is_some(), "a Job on a feature is its chip");
@@ -267,7 +265,6 @@ fn the_plan_block_without_features_draws_the_code_map_and_no_header(cx: &mut Tes
     let (_list, cx) = floor_in(900., 600., library, cx);
     assert!(find(cx, Role::Region, "Code map").is_some());
     assert!(find(cx, Role::Region, "Feature map").is_none());
-    assert!(find(cx, Role::Button, "Switch the Operator on").is_none());
 }
 
 #[gpui::test]
