@@ -207,3 +207,19 @@ pub(super) fn frame(look: &Look, id: impl Into<gpui::ElementId>, icon: &'static 
         .hover(move |style| style.bg(ground).text_color(hover))
         .child(gpui::svg().path(icon_path(icon)).size(look.length(token::SPACE_4)).text_color(ink))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plus_offers_plan_and_workflow_and_not_spine_done_or_open() {
+        let offered: Vec<&str> = KINDS.iter().map(|(id, _, _)| *id).collect();
+        for gone in ["spine", "done", "open"] {
+            assert!(!offered.contains(&gone), "{gone} is not offered: the Plan tab took it in");
+        }
+        for kept in ["plan", "workflow", "now", "deferred"] {
+            assert!(offered.contains(&kept), "{kept} is still offered");
+        }
+    }
+}

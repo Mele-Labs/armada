@@ -1791,6 +1791,19 @@ mod tests {
         }
 
         #[test]
+        fn a_kept_layout_naming_spine_done_and_open_opens_one_plan_tab_and_keeps_workflow() {
+            let mut stored = classic_arrangement();
+            let tabs = stored["root"]["b"]["a"]["tabs"].as_array_mut().expect("the column's tabs");
+            tabs.push(json!({ "id": "t12", "kind": "spine" }));
+            tabs.push(json!({ "id": "t13", "kind": "workflow" }));
+            let kept = revive(&stored).expect("the layout revives");
+            assert_eq!(kinds_of(&kept), vec![vec!["thread"], vec!["open", "done", "custom", "terminal", "spine", "workflow"], vec![]]);
+            let opened = rename_kinds(&kept, &RETIRED_JOB_KINDS);
+            assert_eq!(kinds_of(&opened), vec![vec!["thread"], vec!["plan", "custom", "terminal", "workflow"], vec![]], "the three open as the one Plan tab, in the first one's place, and Workflow stays");
+            assert_eq!(pane_at(&opened, 1).active.as_deref(), Some("t6"), "the tab that was in front is Plan now");
+        }
+
+        #[test]
         fn what_is_not_an_arrangement_is_not_used() {
             let nonsense = json!({
                 "root": { "type": "pane", "id": "p1", "tabs": [{ "id": "t1", "kind": "nonsense" }] },

@@ -233,3 +233,65 @@ impl JobView {
         Some(labelled(line, Role::Button, name).into_any_element())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job_view::parts_fold::{drawn, drawn_like, redraw, rooted_job};
+    use gpui::{px, size};
+
+    fn plan_of(job: &str) -> SessionPlan {
+        crate::mock::jobs("plan-track").expect("the fixture decodes").into_iter().find(|one| one.id.as_str() == job).and_then(|one| one.plan).expect("the Job holds a plan")
+    }
+
+    #[test]
+    fn a_plan_put_away_or_with_no_step_has_no_mini_track() {
+        let mut plan = plan_of("plan-tr-2");
+        assert!(Mini::of(&plan).is_some(), "an approved plan has one");
+        plan.set_aside_at = Some(ipc::Instant::carried("2026-11-30T10:30:00.000Z"));
+        assert_eq!(Mini::of(&plan), None, "a plan put away has none");
+        let mut empty = plan_of("plan-tr-2");
+        empty.groups.clear();
+        assert_eq!(Mini::of(&empty), None, "a plan with no step has none");
+    }
+
+    #[test]
+    fn the_mini_track_has_a_mark_for_each_row_of_the_track_and_is_at_the_step_under_way() {
+        let plan = plan_of("plan-tr-2");
+        let mini = Mini::of(&plan).expect("a mini track");
+        assert_eq!(mini.marks.len(), rows_of(&plan, true).len(), "one mark for each row the Plan tab's track draws");
+        assert!(matches!(mini.marks[mini.at].shape, Shape::Step(Stand::Now, _)), "it is at the step with a task working: {:?}", mini.marks[mini.at]);
+        assert!(mini.marks.iter().any(|mark| mark.shape == Shape::Stop(StopKind::Preview, StopStand::Next)), "and a stop next for him is a mark of its own");
+    }
+
+    #[test]
+    fn a_long_track_folds_around_the_step_under_way_so_a_row_stays_one_line() {
+        assert_eq!(shown(SHOWN, 3), (0, SHOWN), "a track that fits draws every mark");
+        assert_eq!(shown(10, 0), (0, SHOWN - 2), "at the start the fold is at the end");
+        assert_eq!(shown(10, 5), (3, 8), "in the middle there is a fold each side");
+        assert_eq!(shown(10, 9), (5, 10), "at the end the fold is at the start");
+    }
+
+    #[gpui::test]
+    fn the_line_over_the_message_box_names_the_step_under_way_and_his_next_stop_and_a_press_opens_plan(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-2", size(px(1440.), px(900.)), |_| {});
+        assert_eq!(drawn_like(cx, gpui::Role::Button, "Plan: "), ["Plan: Fleet keeps a paused Job's slot, next for you: Preview"], "the step under way, then the next stop that waits on him");
+        assert!(!drawn(cx, gpui::Role::Region, "Plan"), "the Plan tab is not open yet");
+        let at = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, "Plan: Fleet keeps a paused Job's slot, next for you: Preview").map(|one| one.bounds.center())).expect("the line is drawn");
+        cx.simulate_click(at, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, gpui::Role::Region, "Plan") && drawn(cx, gpui::Role::List, "Plan"), "a press opens the Plan tab with the track");
+    }
+
+    #[gpui::test]
+    fn the_line_says_where_a_landed_plan_stands(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-4", size(px(1440.), px(900.)), |_| {});
+        assert_eq!(drawn_like(cx, gpui::Role::Button, "Plan: "), ["Plan: Landed on main"], "a merged pull request ends the track, and the line says so");
+    }
+
+    #[gpui::test]
+    fn a_plan_waiting_on_him_has_no_line_over_the_box(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        assert!(drawn_like(cx, gpui::Role::Button, "Plan: ").is_empty(), "a plan he has not approved is the thread's card, not a line");
+    }
+}

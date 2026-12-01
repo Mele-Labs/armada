@@ -468,4 +468,35 @@ mod tests {
         }
         assert!(!running_child(of("mock-12")), "out of reach");
     }
+
+    const IDLE_JOB: &str = "plan-tab-2";
+
+    /// Whether Now has any row to draw for the Job.
+    fn now_has_rows(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> bool {
+        view.update_in(cx, |view, _, cx| {
+            let look = cx.global::<Look>();
+            view.now_parts(&IDLE_JOB.into(), look, cx).is_some()
+        })
+    }
+
+    /// The Spine's Now listed what waited on him too. That is not Now's: with nothing running it draws nothing, an owed item or no.
+    #[gpui::test]
+    fn now_draws_nothing_for_a_job_with_nothing_running_whatever_waits_on_him(cx: &mut gpui::TestAppContext) {
+        let item = r#"{"id":"restart","text":"Restart Fleet","since":"2026-11-30T10:00:00Z","source":"agent","steps":["Quit Bridge","Run `scripts/restart`"]}"#;
+        let (view, cx) = crate::job_view::parts_fold::rooted_job(cx, "plan-tab", IDLE_JOB, gpui::size(gpui::px(1440.), gpui::px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == IDLE_JOB).expect("the fixture has it");
+            job.waiting_for = vec![ipc::decode::<ipc::WaitingItem>("item", item.as_bytes()).expect("an item decodes")];
+        });
+        assert!(!now_has_rows(&view, cx), "an owed item, a skipped step and a step to come draw nothing in Now");
+    }
+
+    /// The control for the test above: the same Job with something that runs for it draws a row, so the nothing is Now's own.
+    #[gpui::test]
+    fn now_draws_a_row_for_the_same_job_once_it_waits_for_a_slot(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::job_view::parts_fold::rooted_job(cx, "plan-tab", IDLE_JOB, gpui::size(gpui::px(1440.), gpui::px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == IDLE_JOB).expect("the fixture has it");
+            job.slot_wait = Some(ipc::SlotWait { since: ipc::Instant::carried("2026-11-30T10:00:00.000Z"), ahead: 1, holders: Vec::new(), creating_since: None, create_refused: None });
+        });
+        assert!(now_has_rows(&view, cx), "a Job waiting for a slot has its row");
+    }
 }

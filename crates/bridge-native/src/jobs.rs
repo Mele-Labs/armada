@@ -6194,6 +6194,46 @@ mod tests {
         screen.read_with(cx, |screen, cx| screen.list.read(cx).at_home())
     }
 
+    /// The Jobs screen on one of the mock scenarios, as `cockpit` has it on the many Jobs.
+    fn cockpit_of(cx: &mut gpui::TestAppContext, scenario: &str) -> &mut gpui::VisualTestContext {
+        cx.update(crate::init_app);
+        let all = crate::mock::jobs(scenario).expect("the fixture decodes");
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let list = cx.new(|cx| JobsList::mock(&all, cx));
+            list.update(cx, |list, cx| [Stand::Held, Stand::Idle].iter().for_each(|stand| list.set_group_fold(&stand.key(), false, cx)));
+            let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+            let mut screen = JobsScreen::new(list, None, window, cx);
+            screen.set_home(page, cx);
+            screen
+        });
+        redraw(cx);
+        cx
+    }
+
+    /// The names of what the window drew with this role inside the row of this title.
+    fn in_row(cx: &mut gpui::VisualTestContext, title: &str, role: Role) -> Vec<String> {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(row) = book.find(id, Role::Row, title).map(|one| one.bounds) else { return vec![format!("no row {title}")] };
+            book.drawn(id).iter().filter(|one| one.role == role && row.contains(&one.bounds.center())).map(|one| one.name.to_string()).collect()
+        })
+    }
+
+    #[gpui::test]
+    fn a_row_with_a_plan_draws_its_mini_track_of_steps_and_stops_and_a_row_without_one_draws_none(cx: &mut gpui::TestAppContext) {
+        let cx = cockpit_of(cx, "plan-small");
+        let long = in_row(cx, "Pause a Job, long plan", Role::Group);
+        assert!(long.iter().any(|name| name == "Plan"), "the row draws the plan's track: {long:?}");
+        let marks = in_row(cx, "Pause a Job, long plan", Role::Image);
+        assert!(marks.iter().any(|name| name == "Draw the Plan tab: working"), "the step under way is a ring that says so: {marks:?}");
+        assert!(marks.iter().any(|name| name.contains('\n')), "a long plan folds the marks it has no room for: {marks:?}");
+        let short = in_row(cx, "Pause a Job, with a To do", Role::Image);
+        assert!(short.iter().any(|name| name == "Fleet keeps a paused Job's slot: working") && short.iter().any(|name| name.starts_with("Preview for ")), "a short plan draws its steps and its stops: {short:?}");
+        let none = in_row(cx, "Ship the Paused list", Role::Group);
+        assert!(!none.iter().any(|name| name == "Plan") && !none.iter().any(|name| name.starts_with("no row")), "a Job with no plan keeps its workflow's bars: {none:?}");
+    }
+
     #[gpui::test]
     fn a_row_pressed_opens_its_job_over_the_page_and_pressed_again_brings_the_page_back(cx: &mut gpui::TestAppContext) {
         let (screen, cx) = cockpit(cx);
