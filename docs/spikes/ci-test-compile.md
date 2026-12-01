@@ -8,6 +8,7 @@ What did pay, on 6 Nov: type-checking Armada's own crates on four threads with n
 The four threads were dropped on 28 Nov: with them the compile ran the 16 GB runner out of memory and the runner died (*Memory*).
 What did not, on 6 Nov: splitting `fleet`, measured as a prototype that took 13 s off a shard's 265 s compile (*Splitting fleet*).
 On a developer Mac on 30 Nov, a cold `fleet` test harness compile peaked at 13.3 to 19 GB whatever the profile or thread count, and at 6.3 GB after a one-line edit (*Memory on a developer Mac*).
+On 1 Dec, moving retro, the Logbook and the system map into crates of their own took `fleet`'s library from 4.87 to 4.66 GB, and each new crate compiles under 0.3 GB (*Fleet's subsystems in crates of their own*).
 
 Measured on 5 Nov 2026 on a 4-core, 16 GB `ubuntu-latest` runner, run 42111453908, from a branch that was never merged.
 The job was named `test` so rust-cache restored `main`'s own entry, `ci1-test-test-Linux-x64-0fb4cc59-4b1d9d8e`, as a queue shard does.
@@ -252,6 +253,30 @@ The library peaks at 4.8 to 4.9 GB with or without the feature, so opening its m
 The test programs' footprints sit below their resident memory, unlike the harness's: they map `fleet`'s metadata from disk, which resident memory counts and the footprint does not.
 
 Every test name on `main` is on the branch, once: 5,074 each, counted as `cargo nextest list -p fleet` counts them, from each test binary's `--list --format terse`.
+
+## Fleet's subsystems in crates of their own
+
+**Moving retro, the Logbook and the system map out of `fleet` took its library's cold peak from 4.87 to 4.66 GB, and each new crate compiles cold under 0.3 GB.**
+The three are about 8,700 lines of `fleet`'s 336,000; 1,800 lines of them stay in `fleet` as glue, where they reach session hosting, the repositories served or tracking.
+What moved is cheap to compile on its own: the largest new crate peaks at 0.26 GB.
+`fleet`'s library falls only as the code that leaves it, so its 3 GB target in armada-b6yr.3 waits on the larger subsystems: lifecycles, autopilot, the Operator, the feature library and, last, session hosting.
+
+Measured on 1 Dec 2026 on the 18-core, 48 GB Mac of *Fleet over trait objects*, rustc 1.98.1, by the method of *Memory on a developer Mac*: one `cargo build -p <crate> --lib` at a time, cold (the crate's incremental folder removed, its `lib.rs` touched) with every dependency warm.
+`main` is `74882be43d`, armada-b6yr.2 merged; the change is armada-b6yr.3's first part on it.
+The load average was 2 to 7; nothing waited for quiet.
+`ci-test-compile-crates.log` beside this holds every line the wrapper wrote; each new crate was built twice, alone and then under `fleet`'s features, and both are in it.
+
+| Peak footprint, cold | `main` | Subsystems out |
+|---|---|---|
+| `fleet` library | 4.89 GB, 38 s; 4.85 GB, 43 s | 4.66 GB, 40 s; 4.65 GB, 39 s |
+| `fleet-context`: the store lock, the clock, the model-call runner, the prompts table | — | 0.11 GB, under 1 s |
+| `fleet-retro` | — | 0.14 GB, 1 s |
+| `fleet-system-map`, with the module and file readers the feature library shares | — | 0.26 GB, 1 s |
+| `fleet-logbook` | — | 0.19 GB, 1 s |
+
+**The shape the other parts reuse.**
+A subsystem's crate holds a struct with a `fleet_context::Context` (the store, the clock, the run id), and every method that reaches only those and its own state.
+What else it needs of Fleet, such as the prompts in force or a model to ask, Fleet hands it per call; what reaches a subsystem still in `fleet` stays in `fleet` as a thin `impl Fleet` that calls the struct.
 
 ## What was not measured
 
