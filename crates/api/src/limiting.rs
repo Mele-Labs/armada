@@ -65,3 +65,11 @@ pub(crate) async fn change_limit<D: Settings>(State(served): State<Served<D>>, b
         Err(refusal) => refused(refusal),
     }
 }
+
+/// Drop build output now, as Fleet's own sweep does, and answer what it freed.
+pub(crate) async fn clean_disk<D: Settings>(State(served): State<Served<D>>) -> Response {
+    match served.daemon().clean_disk().await {
+        Ok(cleaned) => answer(StatusCode::OK, &cleaned, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}

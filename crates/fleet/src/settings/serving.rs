@@ -196,6 +196,11 @@ where
         self.limit_changed(caller, change).await
     }
 
+    /// **Not `budgeted`**, `save_limits`' reason: it reads and removes files and touches no Job.
+    async fn clean_disk(&self) -> Result<ipc::DiskCleanup, Refusal> {
+        self.disk_cleaned().await
+    }
+
     async fn get_preferences(&self) -> Result<Preferences, Refusal> {
         Ok(self.preferences_in_force())
     }
