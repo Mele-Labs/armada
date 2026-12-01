@@ -99,6 +99,16 @@ pub(crate) enum Answerer {
     InHisPlace,
 }
 
+/// `make`'s future, built in this function's frame and boxed. In a debug build each await in an async fn holds a stack
+/// slot the size of the future it awaits, even one boxed in place, so the press arms of `settle_answer_picking` (15 to
+/// 22 KB each) overflowed a 2 MiB test thread; awaited through this, an arm's slot is a pointer.
+fn framed<'a, T, F>(make: impl FnOnce() -> F) -> std::pin::Pin<Box<dyn std::future::Future<Output = T> + Send + 'a>>
+where
+    F: std::future::Future<Output = T> + Send + 'a,
+{
+    Box::pin(make())
+}
+
 /// The pictures a list of options is offered as, the way the store keeps them: the JSON of an array as long as
 /// the options, each entry null or one picture. Empty where no option has one.
 fn pictures_kept(options: &[WaitingOption]) -> String {
@@ -1530,23 +1540,23 @@ where
             // Fleet's, so the agent is told nothing: Do it carries the act out, Skip records it skipped.
             WaitingSource::RuleAct => self.rule_act_chosen(&id, &item.id, said.choice).await,
             // Fleet's: his press allows or refuses the commands, and the agent is told which.
-            WaitingSource::SecretCommands => self.secret_commands_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::SecretCommands => framed(|| self.secret_commands_chosen(&id, &item.id, said.choice)).await,
             // Fleet's: his press runs the command or lets the write through, or refuses it, and the agent is told.
-            WaitingSource::UatCommand | WaitingSource::UatWrite => self.uat_ask_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::UatCommand | WaitingSource::UatWrite => framed(|| self.uat_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's: his press says he signed the account in, or skips it, and the agent is told which.
-            WaitingSource::AccountSignIn => self.account_sign_in_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::AccountSignIn => framed(|| self.account_sign_in_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
-            WaitingSource::JobConflict | WaitingSource::JobHeld => self.job_ask_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::JobConflict | WaitingSource::JobHeld => framed(|| self.job_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
-            WaitingSource::ClashOrder => self.clash_order_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::ClashOrder => framed(|| self.clash_order_chosen(&id, &item.id, said.choice)).await,
             // A suggestion the Operator kept before its session is no longer offered a press.
             WaitingSource::OperatorSuggestion => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "the Operator no longer keeps suggestions to press")),
-            WaitingSource::TaskDone => self.task_done_chosen(&id, &item.id, said.choice).await,
+            WaitingSource::TaskDone => framed(|| self.task_done_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so the agent is told nothing: Agree folds the sub project away, Not yet keeps it open.
             WaitingSource::GoalMet => self.goal_met_chosen(&id, &item.id, said.choice).await,
             // The close tells the agent; words alone are a message to it, as for a done.
             WaitingSource::Gate => match said.choice {
-                Some(choice) => self.gate_chosen(&id, &item.id, choice).await,
+                Some(choice) => framed(|| self.gate_chosen(&id, &item.id, choice)).await,
                 None => self.send_known(terminal.then_some(session), message(both.clone().unwrap_or_default())).await,
             },
             // Fleet raised it, so Ignore tells the agent nothing; Fix it, or his words, are a message.
@@ -1571,7 +1581,7 @@ where
                 }
                 self.drop_answered(&id, &item.id, None).await
             }
-            WaitingSource::Delivery => self.delivery_chosen(&id, said.choice).await,
+            WaitingSource::Delivery => framed(|| self.delivery_chosen(&id, said.choice)).await,
             WaitingSource::WordsAddress => self.words_address_chosen(&id, &item, picked.as_deref(), words).await,
             // Fleet's card: his press is the whole answer, and the Job is told nothing.
             WaitingSource::Handoff => {
