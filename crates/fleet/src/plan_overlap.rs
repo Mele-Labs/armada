@@ -6,20 +6,12 @@
 
 use std::collections::BTreeSet;
 
-use ipc::{PlanOverlap, SessionId, SessionRecord, SessionState};
+use ipc::{PlanOverlap, SessionId, SessionState};
+use serde::Deserialize;
 use store::{FromMac, Store};
 
 /// How long a Mac may be asleep, in seconds, before its rows are left out.
 pub const ASLEEP_PAST: i64 = 2 * 60 * 60;
-
-/// A live Job another Mac shares: the Mac, and the Job's plan's paths.
-struct ElsewhereJob {
-    mac: String,
-    session_id: String,
-    title: String,
-    manifest_id: String,
-    paths: Vec<String>,
-}
 
 /// Each of `ours` that meets one of `theirs`, the more exact of the two named.
 pub fn shared_paths(ours: &[String], theirs: &[String]) -> Vec<String> {
@@ -62,47 +54,76 @@ fn fixed(path: &str) -> (&str, bool) {
     }
 }
 
-/// The live Jobs his other Macs share, read from what this Mac keeps of them at `now`, in seconds. A row this build cannot
-/// read, a Mac no longer paired or asleep past [`ASLEEP_PAST`], and an ended Job are left out.
-fn elsewhere(store: &Store, now: i64) -> Vec<ElsewhereJob> {
+/// A live Job another Mac shares, as a plan is weighed against it: its plan's paths.
+pub struct SharedPlan {
+    mac: String,
+    session_id: String,
+    title: String,
+    manifest_id: String,
+    paths: Vec<String>,
+}
+
+/// What a plan is weighed on in a row another Mac shares. The rest, its attachments above all, is skipped
+/// unread: a list read every row whole for each planned Job it drew, megabytes under the store lock.
+#[derive(Deserialize)]
+struct PlanRow {
+    id: String,
+    #[serde(default)]
+    title: Option<String>,
+    state: SessionState,
+    #[serde(default)]
+    manifest_id: Option<String>,
+    #[serde(default)]
+    plan: Option<PlanPaths>,
+}
+
+#[derive(Deserialize)]
+struct PlanPaths {
+    #[serde(default)]
+    groups: Vec<GroupPaths>,
+}
+
+#[derive(Deserialize)]
+struct GroupPaths {
+    #[serde(default)]
+    paths: Vec<String>,
+}
+
+/// The live, planned Jobs his other Macs share, at `now` in seconds. A row this build cannot read, a Mac no longer
+/// paired or asleep past [`ASLEEP_PAST`], and an ended Job are left out.
+pub fn shared_plans(store: &Store, now: i64) -> Vec<SharedPlan> {
     let held = store.held_from_macs(FromMac::Sessions).unwrap_or_default();
     if held.is_empty() {
         return Vec::new();
     }
     let macs = store.paired_macs().unwrap_or_default();
-    let mut found = Vec::new();
-    for one in held {
-        let Some(mac) = macs.iter().find(|mac| mac.id == one.mac) else { continue };
-        if mac.asleep_since.is_some_and(|since| now - since > ASLEEP_PAST) {
-            continue;
-        }
-        let Ok(record) = ipc::decode::<SessionRecord>("a Job row from another Mac", one.body.as_bytes()) else { continue };
-        if record.state == SessionState::Ended {
-            continue;
-        }
-        let paths: BTreeSet<String> = record.plan.iter().flat_map(|plan| plan.groups.iter().flat_map(|group| group.paths.iter().cloned())).collect();
-        found.push(ElsewhereJob {
-            mac: mac.id.clone(),
-            session_id: record.id.as_str().to_string(),
-            title: record.title.clone().unwrap_or_else(|| record.id.as_str().to_string()),
-            manifest_id: record.manifest_id.as_ref().map(|id| id.as_str().to_string()).unwrap_or_default(),
-            paths: paths.into_iter().collect(),
-        });
-    }
-    found
+    held.into_iter()
+        .filter_map(|one| {
+            let mac = macs.iter().find(|mac| mac.id == one.mac)?;
+            if mac.asleep_since.is_some_and(|since| now - since > ASLEEP_PAST) {
+                return None;
+            }
+            let row = ipc::decode::<PlanRow>("a Job row's plan from another Mac", one.body.as_bytes()).ok()?;
+            let paths: BTreeSet<String> = row.plan?.groups.into_iter().flat_map(|group| group.paths).collect();
+            (row.state != SessionState::Ended && !paths.is_empty()).then(|| SharedPlan {
+                mac: one.mac,
+                title: row.title.unwrap_or_else(|| row.id.clone()),
+                session_id: row.id,
+                manifest_id: row.manifest_id.unwrap_or_default(),
+                paths: paths.into_iter().collect(),
+            })
+        })
+        .collect()
 }
 
-/// The Jobs on his other Macs, in `manifest`, whose plans meet `paths`, a plan's own, at `now` in seconds.
-pub fn plan_overlap(store: &Store, manifest: &str, paths: &[String], now: i64) -> Vec<PlanOverlap> {
-    if paths.is_empty() {
-        return Vec::new();
-    }
-    elsewhere(store, now)
-        .into_iter()
+/// The Jobs on his other Macs, in `manifest`, whose plans in `shared` meet `paths`, a plan's own.
+pub fn plan_overlap(shared: &[SharedPlan], manifest: &str, paths: &[String]) -> Vec<PlanOverlap> {
+    shared
+        .iter()
         .filter(|one| one.manifest_id == manifest)
         .filter_map(|one| {
             let met = shared_paths(paths, &one.paths);
-            (!met.is_empty()).then(|| PlanOverlap { mac: one.mac, session_id: SessionId::carried(&one.session_id), title: one.title, paths: met })
+            (!met.is_empty()).then(|| PlanOverlap { mac: one.mac.clone(), session_id: SessionId::carried(&one.session_id), title: one.title.clone(), paths: met })
         })
         .collect()
 }
