@@ -112,6 +112,8 @@ pub enum Notice {
     ReviewChecks,
     /// The person allowed or refused the commands a Requests environment's secrets run.
     SecretCommands,
+    /// The person signed a test account in, or skipped it, when Fleet could not.
+    AccountSignIn,
 }
 
 impl Notice {
@@ -196,6 +198,7 @@ impl Notice {
             Notice::RedStreak => "red_streak",
             Notice::ReviewChecks => "review_checks",
             Notice::SecretCommands => "secret_commands",
+            Notice::AccountSignIn => "account_sign_in",
         }
     }
 }

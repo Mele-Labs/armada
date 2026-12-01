@@ -263,6 +263,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
+| [One running task stopped from its row: `stop_running`, and `id` and `pid` on `RunningWork`](protocol/stopping-one-running-task.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -905,7 +906,7 @@ A send naming one of an environment whose commands are not allowed as they read 
 His `Allow` is kept in `secret_command_allows` against the commands' text, so a changed command asks again; `Refuse` takes the ask back. The agent is told either with `Notice::SecretCommands`.
 What a command prints is hidden in everything answered, as a Keychain secret's value is.
 
-**An environment holds what a UAT round reaches through it**: `[[environment.site]]` `{ name, url, version? }`, the version check `{ url, pick? }` or `{ command }`; `[[environment.account]]` `{ name, username, password, site? }`, `password` naming a secret variable of the same environment; `[environment.log]` `{ command }` or `{ file }`; `[[environment.allowed]]` `{ name, command }`; and `production = true`.
+**An environment holds what a UAT round reaches through it**: `[[environment.site]]` `{ name, url, version? }`, the version check `{ url, pick? }` or `{ command }`; `[[environment.account]]` `{ name, username, password, site?, code?, sign_in? }`, `password` and `code` naming secret variables of the same environment and `sign_in` `{ form }` or `{ api, cookie, page? }` ([Signing in a test account](protocol/the-job-browser.md#signing-in-a-test-account)); `[environment.log]` `{ command }` or `{ file }`; `[[environment.allowed]]` `{ name, command }`; and `production = true`.
 Each is absent where it holds nothing, so a file from before reads unchanged.
 A save refuses a blank or doubled name, an address that is not `http` or `https`, and an account whose password names no secret.
 `requesting::round_environment` refuses a production environment as a round's.
@@ -2308,6 +2309,20 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 `LimitChange.by` is a `LimitChangedBy`, tagged `by`: `owner`, `job` with `session_id` and `title`, or `agent`.
 `VitalsGate.short` is a `VitalsShort`, tagged `short`: `memory` with `level` and `at`, or `load` with `load`, `limit` and `window_minutes`.
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
+## The Vitals page's Cleanup: `clean_disk`
+
+Since 30 Nov 2026. `crates/ipc/src/health.rs`, `crates/fleet/src/sweeping.rs`, `crates/ipc/operations/clean_disk.toml`.
+**Additive only**: one operation, one route and one type; nothing existing changes shape.
+The protocol ID moves with `crates/ipc/src`, the operation file and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `clean_disk` (`POST /disk/cleanup`, no body) | Bridge writes, Fleet answers | `DiskCleanup` `{ freed_bytes, free_after_bytes?, dead_files, folders_removed, at }`: the first served repository's volume gained `freed_bytes` (free after less free before, nought where it fell) and has `free_after_bytes` free now, absent where the volume would not answer; `dead_files` object files and `folders_removed` whole build folders went; `at` is RFC 3339 |
+
+**It answers when it has finished**, which can be seconds: it reads the binaries of every build folder, then runs the sweep's pass under pressure whatever the free space, to the reclaim floor plus twenty gibibytes (`docs/concepts/fleet.md`, *reclaims build output*).
+`agent_access` is `Bridge only`. Where Fleet is older the route answers 404.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 
 ## A restart says it is under way: `PreviewOffers.restarting`

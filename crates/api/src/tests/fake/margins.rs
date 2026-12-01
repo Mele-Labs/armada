@@ -20,7 +20,7 @@ fn the_thread(thread: String, said: String) -> MarginThread {
     MarginThread {
         id: thread,
         document: "quiet-hours.html".into(),
-        anchor: MarginAnchor { quote: "Notices wait until eight".into(), block: None, section: Some("When notices wait".into()) },
+        anchor: MarginAnchor { quote: "Notices wait until eight".into(), block: None, section: Some("When notices wait".into()), plan: None },
         messages: vec![MarginMessage { by: MarginVoice::Agent, text: said, at: Instant::carried("2026-11-21T09:00:00.000Z"), held: false }],
         state: MarginState::Answered,
         gone: false,

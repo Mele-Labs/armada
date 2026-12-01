@@ -3,7 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::walk_builds::{head_of, pruned_for_test, tree_at_for_test, Ask, Place, WalkBuilds};
+use crate::walk_builds::{head_of, limits, pruned, pruned_for_test, tree_at_for_test, Ask, Place, WalkBuilds};
 
 fn git(at: &Path, args: &[&str]) -> String {
     let done = std::process::Command::new("git")
@@ -119,11 +119,35 @@ fn the_newest_three_builds_of_a_repository_stay_and_the_one_just_made_is_never_p
         std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
     }
     // `a` is the oldest, and is the one just made.
-    pruned_for_test(scratch.path(), "a");
+    pruned_for_test(scratch.path(), "a", &[]);
 
     let mut kept: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
     kept.sort();
     assert_eq!(kept, ["a", "d", "e"]);
+}
+
+/// `limits.walkBuildsKept` and `timeouts.walkBuildMinutes` as settings.json holds them: five builds stay
+/// where three did, and a build is given two hours.
+#[test]
+fn the_builds_kept_and_the_budget_of_a_build_are_what_the_settings_say() {
+    let home = crate::tests::tmp::TempDir::new();
+    let file = super::settings_json::settings_file_in(&home);
+    std::fs::write(&file, r#"{"limits.walkBuildsKept": 5, "timeouts.walkBuildMinutes": 120}"#).unwrap();
+    let settings = crate::settings::MachineSettings::at(file, super::settings_json::supplied(), config::settings::Env::none());
+    let (kept, budget) = limits(&settings.now());
+    assert_eq!((kept, budget), (5, std::time::Duration::from_secs(120 * 60)));
+
+    let scratch = crate::tests::tmp::TempDir::new();
+    for (n, name) in ["a", "b", "c", "d", "e", "f", "g"].into_iter().enumerate() {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).expect("a build");
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(100 - n as u64);
+        std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
+    }
+    pruned(scratch.path(), "a", kept, &std::collections::HashSet::new());
+    let mut left: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    left.sort();
+    assert_eq!(left, ["a", "d", "e", "f", "g"], "the one just made and the newest four");
 }
 
 #[test]
@@ -165,4 +189,22 @@ fn the_pictures_a_walk_left_are_in_name_order_each_with_its_line_and_a_picture_w
 
     let read: Vec<(String, String)> = shots.into_iter().map(|shot| (shot.say, PathBuf::from(shot.picture).file_name().unwrap().to_string_lossy().into_owned())).collect();
     assert_eq!(read, [("One".into(), "sidebar-01.png".into()), ("Two".into(), "sidebar-02.png".into()), (String::new(), "sidebar-03.png".into())]);
+}
+
+/// On 30 Nov 2026 three other Jobs' walks built after his and deleted his walk's build before he opened it, twice.
+#[test]
+fn a_build_an_open_walk_points_at_is_kept_whatever_its_age() {
+    let scratch = crate::tests::tmp::TempDir::new();
+    for (n, name) in ["a", "b", "c", "d", "e"].into_iter().enumerate() {
+        let dir = scratch.path().join(name);
+        std::fs::create_dir_all(&dir).expect("a build");
+        let at = std::time::SystemTime::now() - std::time::Duration::from_secs(100 - n as u64);
+        std::fs::File::open(&dir).expect("opens").set_modified(at).expect("aged");
+    }
+    // `e` is the newest and just made; `b` is old, and his open walk points at it.
+    pruned_for_test(scratch.path(), "e", &["b"]);
+
+    let mut kept: Vec<String> = std::fs::read_dir(scratch.path()).unwrap().map(|one| one.unwrap().file_name().to_string_lossy().into_owned()).collect();
+    kept.sort();
+    assert_eq!(kept, ["b", "c", "d", "e"]);
 }

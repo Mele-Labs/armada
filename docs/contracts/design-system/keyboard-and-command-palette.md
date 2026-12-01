@@ -599,10 +599,12 @@ Choosing one goes to the Projects tab on that task's project, or All tasks for a
 3. Navigation.
 4. Commands, where a Commands mod brings any.
 5. Run in the checkout, where the page showing declares Checks or Commands.
-6. Repositories, where there is more than one to pick.
-7. Jobs, by any word of the title or by id.
-8. Pull requests, Issues and Tasks, found by title or number. Tasks are listed only while something is typed.
-9. Settings.
+6. Projects, listed only while something is typed: his own, the copies of another Mac's with *from* and that Mac's name, then repositories in no project.
+   Pressing one scopes the window as the title bar's project picker does.
+7. Repositories, where there is more than one to pick.
+8. Jobs, by any word of the title or by id.
+9. Pull requests, Issues and Tasks, found by title or number. Tasks are listed only while something is typed.
+10. Settings.
 
 A section with no row is not drawn.
 Only work in hand is listed: a Job that is not over.

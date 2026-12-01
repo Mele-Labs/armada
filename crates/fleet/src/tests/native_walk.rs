@@ -817,3 +817,18 @@ async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_n
     assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, moved.as_str()));
     assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
 }
+
+/// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.
+#[tokio::test]
+async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
+    let (rig, id) = walking().await;
+    let commit = build_of(&rig, &id, URL).await.expect("a build").commit;
+
+    let (commits, jobs) = rig.fleet.walk_builds_held().await;
+    assert!(commits.contains(&commit), "{commits:?}");
+    assert!(jobs.contains(&crate::walk_builds::key_of(id.as_str())), "{jobs:?}");
+
+    rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+    let (commits, _) = rig.fleet.walk_builds_held().await;
+    assert!(!commits.contains(&commit), "an ended walk holds nothing: {commits:?}");
+}

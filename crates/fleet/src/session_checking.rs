@@ -38,21 +38,28 @@ const LOOKED_EVERY: std::time::Duration = std::time::Duration::from_millis(25);
 /// A call that cannot be a run's start or end.
 const UNNAMED: &str = "fleet.session_check_unnamed";
 
-/// Reds in a row of one Check that tell the Job. 80 streaks reached five from 7 to 21 Nov 2026, at a
-/// median compile of 90 s a run.
-const RED_STREAK: usize = 5;
 /// Failing tests a red streak's word names before it counts the rest.
 const NAMED_TESTS: usize = 3;
 
-/// Whether a Check's runs, newest first, show the run that makes five reds in a row: the newest
-/// five red and the one before them not, so the sixth red and later say nothing.
-fn fifth_red(states: &[&str]) -> bool {
+/// Whether a Check's runs, newest first, show the run that makes `streak` reds in a row: the newest
+/// `streak` red and the one before them not, so the next red and later say nothing. `limits.redStreak`
+/// says how many tell the Job.
+fn nth_red(states: &[&str], streak: usize) -> bool {
     let red = |state: &&str| *state == SessionCheckState::Failed.as_wire() || *state == SessionCheckState::TimedOut.as_wire();
-    states.len() >= RED_STREAK && states[..RED_STREAK].iter().all(red) && !states.get(RED_STREAK).is_some_and(red)
+    states.len() >= streak && states[..streak].iter().all(red) && !states.get(streak).is_some_and(red)
+}
+
+/// The number of runs as the word a Job reads, up to twenty, which is as many as `limits.redStreak` allows.
+fn runs_in_words(runs: usize) -> String {
+    const WORDS: [&str; 21] = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen",
+        "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    ];
+    WORDS.get(runs).map_or_else(|| runs.to_string(), |word| (*word).to_string())
 }
 
 /// The word a red streak tells, naming the tests that kept failing, else where the log blames.
-pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>) -> String {
+pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>, streak: usize) -> String {
     let mut named: Vec<String> = tests.iter().take(NAMED_TESTS).map(|test| format!("`{test}`")).collect();
     match tests.len() - named.len() {
         0 => {}
@@ -65,8 +72,9 @@ pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>) ->
         Some((last, before)) => format!(", failing {} and {last}", before.join(", ")),
     };
     format!(
-        "`{name}` ended red five runs in a row{failing}. Each run is a full compile. \
-         Read the failure and change the code before you run it again."
+        "`{name}` ended red {runs} runs in a row{failing}. Each run is a full compile. \
+         Read the failure and change the code before you run it again.",
+        runs = runs_in_words(streak)
     )
 }
 
@@ -235,19 +243,20 @@ where
         })
     }
 
-    /// The Job is told once when this run makes five reds in a row of one Check, so its agent reads
+    /// The Job is told once when this run makes `limits.redStreak` reds in a row of one Check, so its agent reads
     /// the failure rather than paying another full compile to see it again. Fleet only tells: the
     /// next run starts as any does. A read the store cannot answer tells nothing.
     async fn red_streak_told(self: &Arc<Self>, kept: &store::KeptSessionCheck, run: i64, log: &str, at: Option<&str>) {
-        let Ok(runs) = self.store().lock().await.session_checks_up_to(&kept.session_id, &kept.name, run, RED_STREAK as u32 + 1)
+        let streak = usize::try_from(self.machine_settings().now().get(config::settings::RED_STREAK)).unwrap_or(0);
+        let Ok(runs) = self.store().lock().await.session_checks_up_to(&kept.session_id, &kept.name, run, streak as u32 + 1)
         else {
             return;
         };
         let states: Vec<&str> = runs.iter().map(|run| run.state.as_str()).collect();
-        if !fifth_red(&states) {
+        if !nth_red(&states, streak) {
             return;
         }
-        let text = red_streak_said(&kept.name, &checks_runner::failing_tests_in(log), at);
+        let text = red_streak_said(&kept.name, &checks_runner::failing_tests_in(log), at, streak);
         let _ = self.told_by_fleet(&kept.session_id, &text, ipc::Notice::RedStreak).await;
     }
 

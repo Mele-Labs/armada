@@ -13,18 +13,20 @@
 //! older one. The compilers carry the Job's `ARMADA_SESSION`, so a loaded machine holds them in the
 //! turns `crate::build_turns` takes.
 //!
-//! **Each build's binary is copied out to `bins/<commit>`**, the last [`KEPT`] of a repository, so a
+//! **Each build's binary is copied out to `bins/<commit>`**, the last `limits.walkBuildsKept` of a repository, so a
 //! walk that is running is never written over by the next build.
 //!
 //! **The row carries where it stands** (`ipc::WalkBuild`). Building and Failed ask him nothing,
 //! and a Failed one is told to the Job, never to him.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
+use config::settings as keys;
 use config::Walks;
 use ipc::{SessionRow, WalkBuild, WalkBuildState};
 
@@ -34,14 +36,13 @@ use crate::daemon::Fleet;
 /// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub(crate) const DIR: &str = "walk-builds";
 
-/// How many builds of a repository are kept, and how many Jobs' trees.
+/// How many builds of a repository are kept, and how many Jobs' trees, as `limits.walkBuildsKept` ships
+/// it. A test reads it here; Fleet reads the setting.
+#[cfg(test)]
 const KEPT: usize = 3;
 
 /// What a repository with no `walks:` is told: one sentence, naming the field.
 pub(crate) const NO_WALKS: &str = "a native walk needs `walks:` in this repository's armada.yml, and it declares none";
-
-/// What a build may take, held turns included: a cold build on a loaded machine is long.
-const BUDGET: Duration = Duration::from_secs(90 * 60);
 
 /// Where one repository's walk builds are kept.
 fn root_of(home: &str, key: &str) -> PathBuf {
@@ -191,11 +192,11 @@ pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
 }
 
 /// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
-/// [`KEPT`] used last: one tree shared by every Job compiled the whole difference between two Jobs'
+/// `kept` used last: one tree shared by every Job compiled the whole difference between two Jobs'
 /// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
 /// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
 /// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
-fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize, held: &HashSet<String>) -> Result<PathBuf, String> {
     let trees = root.join("trees");
     let tree = trees.join(key_of(job));
     if tree.join(".git").exists() {
@@ -208,10 +209,10 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBu
     let _ = std::fs::remove_dir_all(&tree);
     // The tree every Job shared, before each had its own.
     let _ = std::fs::remove_dir_all(root.join("tree"));
-    pruned(&trees, &key_of(job));
-    let held = tree.display().to_string();
+    pruned(&trees, &key_of(job), kept, held);
+    let made = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
-    git(&place.slot, &["worktree", "add", "--detach", "--force", &held, commit])?;
+    git(&place.slot, &["worktree", "add", "--detach", "--force", &made, commit])?;
     let Some(folder) = place.walks.seed() else { return Ok(tree) };
     let seed = place.preview.join(folder);
     let into = tree.join(folder);
@@ -228,25 +229,35 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBu
 /// [`tree_at`] for a test of it.
 #[cfg(test)]
 pub(crate) fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
-    tree_at(root, place, job, commit)
+    tree_at(root, place, job, commit, KEPT, &HashSet::new())
 }
 
 /// [`pruned`] for a test of it.
 #[cfg(test)]
-pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
-    pruned(bins, just);
+pub(crate) fn pruned_for_test(bins: &Path, just: &str, held: &[&str]) {
+    pruned(bins, just, KEPT, &held.iter().map(|one| one.to_string()).collect());
 }
 
-/// Keep the newest [`KEPT`] builds or trees of a repository, and `just` whatever its age.
-fn pruned(bins: &Path, just: &str) {
+/// How many builds and trees are kept, and how long one build may take, as the settings say them:
+/// `limits.walkBuildsKept` and `timeouts.walkBuildMinutes`.
+pub(crate) fn limits(settings: &config::settings::Resolved) -> (usize, Duration) {
+    let kept = usize::try_from(settings.get(keys::WALK_BUILDS_KEPT)).unwrap_or(1);
+    let budget = Duration::from_secs(60 * u64::try_from(settings.get(keys::WALK_BUILD_MINUTES)).unwrap_or(0));
+    (kept, budget)
+}
+
+/// Keep the newest `kept` builds or trees of a repository, and `just` and every one `held` names whatever its age.
+/// **`held` is what an open walk still points at**: on 30 Nov 2026 three other Jobs' walks built after his and his
+/// walk's build was deleted before he opened it, twice.
+pub(crate) fn pruned(bins: &Path, just: &str, kept: usize, held: &HashSet<String>) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
         .filter_map(Result::ok)
-        .filter(|one| one.file_name() != just)
+        .filter(|one| one.file_name() != just && !held.contains(one.file_name().to_string_lossy().as_ref()))
         .filter_map(|one| Some((one.metadata().ok()?.modified().ok()?, one.path())))
         .collect();
     made.sort_by(|a, b| b.0.cmp(&a.0));
-    for (_, path) in made.into_iter().skip(KEPT - 1) {
+    for (_, path) in made.into_iter().skip(kept.saturating_sub(1)) {
         let _ = std::fs::remove_dir_all(path);
     }
 }
@@ -529,10 +540,12 @@ where
             return Ok(binary);
         }
         let root = root_of(&home, &ask.place.key);
+        let (kept, budget) = limits(&self.machine_settings().now());
+        let (commits, jobs) = self.walk_builds_held().await;
         let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();
-            move || tree_at(&root, &place, &job, &commit)
+            move || tree_at(&root, &place, &job, &commit, kept, &jobs)
         })
         .await
         .map_err(|why| why.to_string())??;
@@ -548,7 +561,7 @@ where
             program,
             words.collect(),
             &tree,
-            BUDGET,
+            budget,
             checks_runner::Writing::Nowhere,
             &env,
             std::future::pending::<checks_runner::Stop>(),
@@ -567,8 +580,35 @@ where
         let partial = held.join(format!("{}.partial", kept_name(walks)));
         std::fs::copy(&made, &partial).map_err(|why| format!("the build left no program at {}: {why}", made.display()))?;
         std::fs::rename(&partial, &binary).map_err(|why| format!("{} could not be kept: {why}", binary.display()))?;
-        pruned(&bins, &ask.commit);
+        pruned(&bins, &ask.commit, kept, &commits);
         Ok(binary)
+    }
+
+    /// What an open walk of a live Job still points at, so pruning leaves it: the commits of their builds, and the
+    /// Jobs' trees by [`key_of`].
+    pub(crate) async fn walk_builds_held(&self) -> (HashSet<String>, HashSet<String>) {
+        let live: Vec<String> = {
+            let store = self.store().lock().await;
+            store
+                .find_sessions(&store::SessionSearch { state: Some(store::SessionState::Live), ..Default::default() })
+                .unwrap_or_default()
+                .into_iter()
+                .map(|session| session.id.to_string())
+                .collect()
+        };
+        let (mut commits, mut jobs) = (HashSet::new(), HashSet::new());
+        for session in live {
+            let Ok(rows) = self.rows_of(&session).await else { continue };
+            for row in rows {
+                if let SessionRow::Window { ended_at: None, build: Some(build), .. } = row {
+                    if !build.commit.is_empty() {
+                        commits.insert(build.commit);
+                        jobs.insert(key_of(&session));
+                    }
+                }
+            }
+        }
+        (commits, jobs)
     }
 }
 

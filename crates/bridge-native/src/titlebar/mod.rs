@@ -45,7 +45,7 @@ use gpui::{
 };
 use ipc::{BuildSource, ClearBlocked, ModelDownshift};
 
-pub use face::{copies_of, place_of, projects_of, repositories_of, Connection, Face, LiveLink, Member, Project, ProjectCopy, Remedy, Repository, RestartWhy, Restarting};
+pub use face::{copies_of, from_said, place_of, projects_of, repositories_of, Connection, Face, LiveLink, Member, Project, ProjectCopy, Remedy, Repository, RestartWhy, Restarting};
 pub use face::{refreshing, restarting, stage_word, Refreshing};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
@@ -836,6 +836,22 @@ impl TitleBar {
         self.give_keys_back(window, cx);
         cx.emit(asked);
         cx.notify();
+    }
+
+    /// Scope the window to the project at `project`, or the repository at `repository`, as a row of the picker does:
+    /// the bar holds the pick and hands it on for the Jobs list to follow.
+    pub fn scope_to(&mut self, project: Option<usize>, repository: Option<usize>, cx: &mut Context<Self>) {
+        self.answer(
+            |face| {
+                face.scoped = project;
+                face.chosen = repository;
+            },
+            cx,
+        );
+        match (project, repository) {
+            (Some(at), _) => cx.emit(Asked::Project(at)),
+            (None, at) => cx.emit(Asked::Repository(at)),
+        }
     }
 
     fn choose_repository(&mut self, at: Option<usize>, window: &mut Window, cx: &mut Context<Self>) {

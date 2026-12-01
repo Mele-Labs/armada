@@ -12,8 +12,9 @@ use rusqlite::{params_from_iter, Row, ToSql};
 use crate::error::{fault, DatabaseFault};
 use crate::open::Store;
 
-/// The most runs one request keeps. Chosen, not measured: a day's testing of one endpoint, with a
-/// Job's loop on top, and few enough that a request's rows stay a few megabytes at their caps.
+/// The most runs one request keeps unless Fleet says otherwise. Chosen, not measured: a day's testing of
+/// one endpoint, with a Job's loop on top, and few enough that a request's rows stay a few megabytes at
+/// their caps. `retention.requestRuns` says it.
 pub const RUNS_KEPT: usize = 200;
 
 /// A run to keep.
@@ -113,7 +114,7 @@ fn written(headers: &[(String, String)]) -> String {
 }
 
 impl Store {
-    /// Keep `run`, and drop this request's oldest runs past [`RUNS_KEPT`]. Answers its id.
+    /// Keep `run`, and drop this request's oldest runs past [`Retention::request_runs`](crate::Retention::request_runs). Answers its id.
     pub fn keep_request_run(&mut self, run: &NewRun) -> Result<i64, DatabaseFault> {
         let doing = "keeping a run of a saved request";
         let tx = self.conn.transaction().map_err(fault(doing))?;
@@ -150,7 +151,7 @@ impl Store {
             "DELETE FROM request_runs WHERE repository = ?1 AND collection_id = ?2 AND request_id = ?3 \
              AND id NOT IN (SELECT id FROM request_runs WHERE repository = ?1 AND collection_id = ?2 \
              AND request_id = ?3 ORDER BY id DESC LIMIT ?4)",
-            rusqlite::params![run.repository, run.collection_id, run.request_id, RUNS_KEPT as i64],
+            rusqlite::params![run.repository, run.collection_id, run.request_id, i64::try_from(self.retention.request_runs).unwrap_or(i64::MAX)],
         )
         .map_err(fault(doing))?;
         tx.commit().map_err(fault(doing))?;

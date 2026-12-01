@@ -601,6 +601,10 @@ where
         self.started_listed(caller).await
     }
 
+    async fn get_job_map(&self, session_id: ipc::SessionId) -> Result<ipc::JobMap, Refusal> {
+        self.job_map_read(&session_id).await
+    }
+
     async fn command_started_sessions(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -1403,6 +1407,26 @@ where
         self.browser_request_answered(answer).await
     }
 
+    async fn sign_in_account(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> Result<ipc::AccountSignInAnswer, Refusal> {
+        self.sign_in_asked(caller, asked).await
+    }
+
+    async fn take_browser_secret(&self, asked: ipc::TakeBrowserSecret) -> Result<ipc::BrowserSecret, Refusal> {
+        self.browser_secret_taken(asked)
+    }
+
+    async fn get_sign_ins(
+        &self,
+        caller: Option<api::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> Result<ipc::AccountSignIns, Refusal> {
+        self.account_sign_ins(caller, asked).await
+    }
+
     async fn raise_browser_ask(&self, ask: ipc::RaiseBrowserAsk) -> Result<ipc::BrowserAskNoted, Refusal> {
         self.browser_ask_raised(ask).await
     }
@@ -1569,6 +1593,10 @@ where
         stop: ipc::StopProcess,
     ) -> Result<ipc::ProcessStopped, Refusal> {
         self.process_stopped(caller, stop).await
+    }
+
+    async fn stop_running(self: Arc<Self>, stop: ipc::StopRunning) -> Result<ipc::RunningStopped, Refusal> {
+        self.running_stopped(stop).await
     }
 
     async fn get_session_usage(

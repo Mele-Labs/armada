@@ -17,6 +17,7 @@ import type {
   SessionThread as WireThread,
   StartSessionRun,
   StartWaitingNow,
+  StopRunning,
   TuneSession,
 } from "./wire";
 
@@ -195,6 +196,8 @@ export type Acts = {
   dismissWaiting: (body: DismissWaiting) => Promise<void>;
   begin: (body: BeginSession) => Promise<void>;
   stop: (body: JobOnly) => Promise<void>;
+  /** Stops one subagent or background command of the Job, by its id; the turn goes on. */
+  stopRunning: (body: StopRunning) => Promise<void>;
   pause: (body: JobOnly) => Promise<void>;
   resume: (body: JobOnly) => Promise<void>;
   close: (body: JobOnly) => Promise<void>;
@@ -227,6 +230,7 @@ export function actsOn(machine: Machine, reread: () => void): Acts {
     dismissWaiting: send("/api/sessions/waiting/dismiss"),
     begin: send("/api/sessions/begin"),
     stop: send("/api/sessions/stop"),
+    stopRunning: send("/api/sessions/stop_running"),
     pause: send("/api/sessions/pause"),
     resume: send("/api/sessions/resume"),
     close: send("/api/sessions/close"),
