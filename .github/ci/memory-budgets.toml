@@ -1,0 +1,12 @@
+# The most memory, in MB, one compile unit may take in CI before `ci` fails naming it.
+# A unit is `<package> <kind>`, as `rustc-peak.sh` names it: `lib`, `lib test` (the
+# library under cfg(test)), `bin`, `bin test`, or `test <program>` for a program under
+# the package's tests folder. A unit with no line here is measured and never fails.
+# Each budget is the unit's peak on the runner plus 25%. docs/practices/ci.md,
+# *Memory on the runner*, and the figures in docs/spikes/ci-test-compile.md.
+
+# Peak resident memory on the 16 GB `ubuntu-latest` runner of `test` and `test_compile`.
+[linux]
+
+# Peak footprint on the `macos-15` runner of `native`.
+[macos]
