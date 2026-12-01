@@ -245,7 +245,7 @@ impl Fleet {
 
     /// [`Self::after_checked`], for a wait that stands: **the Session it waits on may have ended**, and a
     /// person changing it is how it gets out of a wait that cannot now be met.
-    async fn after_known(&self, waiting: &str, after: &StartAfter) -> Result<store::KeptSession, Refusal> {
+    pub(super) async fn after_known(&self, waiting: &str, after: &StartAfter) -> Result<store::KeptSession, Refusal> {
         // A Job handed on is the Job that took its place (armada-mi2r).
         let on_now = self.job_now(after.session.as_str()).await;
         let on = on_now.as_str();
@@ -382,6 +382,7 @@ impl Fleet {
             // The waiting Session's record carries the wait, so the watcher reads it against the new Session.
             let _ = self.published_hosted(&now.session_id).await;
         }
+        self.live_waits_followed(old, new).await;
         let _ = self.published_hosted(new).await;
     }
 

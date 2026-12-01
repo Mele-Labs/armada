@@ -1,0 +1,17 @@
+[operations.wait_on_job]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Wait on another live Job: your Job pauses when this turn ends, gives its slot back, and Fleet resumes it when the condition holds. Give on, the Job's address (s- and eight characters) or its id, and condition: {kind: ends}, {kind: pr_pushed}, {kind: pr_lands}, {kind: group_done, group}, or {kind: task_done, task}, a part of that Job's plan. A wait set again replaces yours. Refused where it would close a loop of waits, or while a walk of yours is open"
+notes = """
+`POST /sessions/wait_on`, body `WaitOnJob`: `on`, the Job waited on as an address or an id, `condition` as `change_waiting`'s (`ends` where absent), and `session_id`, read on Bridge's call alone. Answered with the waiting Job's `SessionRecord`, its `live_wait` set. `docs/concepts/session/pausing-a-job.md`, *A wait on another Job*.
+
+**Whose Job waits.** An agent's call is placed by its connection and sets a wait on its own Job: 422 `fleet.wait_unplaced` where it places none. Bridge's call (no connection) names the Job in `session_id`, and the wait is the person's (`by` `you`).
+
+**The Job pauses when its turn ends**, as `pause_session` pauses it, and a Job between turns is paused at once. The pause is kept as the wait's. A walk of the Job open when the turn ends holds the pause until a turn ends after the walk does (`standing` `held_for_walk`). **Fleet reads the condition as a start-after wait's** (`crate::after_following`) against what it observes of the Job waited on, at once and whenever that Job changes. When it holds, the wait is dropped and, where the Job's pause is still the wait's, the Job is resumed as `resume_session` resumes it and told why. A Job the person paused before or during the wait stays paused. Where the Job waited on ends with the condition unmet, the wait is dropped, the Job is left as it stands and its thread says so.
+
+Refused with nothing changed: 422 `fleet.wait_on_itself`; 422 `fleet.wait_session_unknown` for a Job Fleet does not host; 422 `fleet.wait_part_unknown` for a plan part the Job waited on does not hold; 409 `fleet.wait_over` where the condition holds already or the Job waited on has ended; 409 `fleet.wait_loop` where the Job waited on already waits, through any chain of live or start-after waits, on the waiting Job; 409 `fleet.wait_walked` while a walk of the waiting Job is open; 409 `fleet.session_not_pausable` for an ended Job or one in a terminal.
+
+Publishes `session.changed` for the waiting Job. `agent_access` is `Yes`: a Job sets a wait on itself.
+"""

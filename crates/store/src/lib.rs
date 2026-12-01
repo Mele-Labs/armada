@@ -41,6 +41,7 @@ mod session_limit;
 mod session_priority;
 mod kept_looks;
 mod session_snooze;
+mod live_waits;
 mod session_open_turn;
 mod session_loadout;
 mod fleet_builds;
@@ -279,6 +280,7 @@ pub use logbook::{
 };
 pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
+pub use live_waits::KeptLiveWait;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};
