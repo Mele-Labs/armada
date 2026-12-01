@@ -94,7 +94,7 @@ pub(super) fn caller() -> Option<api::Caller> {
 }
 
 pub(super) fn begins(rig: &Rig, title: &str, message: &str) -> StartAnotherSession {
-    StartAnotherSession { manifest_id: Some(rig.manifest.clone()), title: title.into(), message: message.into(), group: None, after: None, kind: None }
+    StartAnotherSession { manifest_id: Some(rig.manifest.clone()), title: title.into(), message: message.into(), group: None, after: None, kind: None, yields: false }
 }
 
 /// A transcript line the agent CLI wrote: `kind` is `user` or `assistant`.
@@ -294,6 +294,21 @@ async fn the_callers_thread_and_ledger_name_the_session_it_started() {
     let record = rig.record(&agent).await;
     assert_eq!(kind(&record, "started_to").expect("the caller names it").target, held.session_id.as_str());
     assert_eq!(kind(&record, "started_to").unwrap().state, ipc::AttachmentState::Spent, "a fact that stays");
+}
+
+/// Approved 30 Nov 2026: a Job started to land last says so on its `started_by` row, where the claims pass reads it.
+#[tokio::test]
+async fn a_job_started_to_yield_carries_it_on_its_started_by_row_and_one_that_does_not_carries_none() {
+    let rig = rig(None);
+    let agent = rig.an_agent().await;
+    let yields = StartAnotherSession { yields: true, ..begins(&rig, "Sweep the names", FIRST) };
+    let sweep = Arc::clone(&rig.fleet).start_another_session(caller(), yields).await.expect("held");
+    let plain = Arc::clone(&rig.fleet).start_another_session(caller(), begins(&rig, "Check the reader", FIRST)).await.expect("held");
+
+    let detail = |record: &SessionRecord| kind(record, "started_by").expect("it names its starter").detail.get("yields").cloned();
+    assert_eq!(detail(&rig.record(&sweep.session_id).await).as_deref(), Some("true"));
+    assert_eq!(detail(&rig.record(&plain.session_id).await), None);
+    assert!(kind(&rig.record(&agent).await, "started_to").is_some_and(|to| !to.detail.contains_key("yields")), "the starter does not yield");
 }
 
 #[tokio::test]

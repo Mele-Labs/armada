@@ -46,6 +46,11 @@ pub struct StartAnotherSession {
     /// `workflow` is where the repository holds no such workflow.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    /// **It lands last by design**, as a broad sweep that rebases on fresh main does. Where it and another Job
+    /// write the same files, Fleet keeps their clash settled with the other first, as `settle_clash` would, and
+    /// tells neither of them. `docs/concepts/fleet.md`, *Claims a Job holds*.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
 }
 
 /// `start_another_session`'s body: one Job's fields at the top, or several Jobs in `jobs`, never both.
@@ -64,6 +69,8 @@ pub struct StartAnotherSessions {
     pub after: Option<crate::session_waits::StartAfter>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub yields: bool,
     /// **Each started as a call of its own would start it**, in order: the same linking under the
     /// caller and the same refusals. One refused leaves the others started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

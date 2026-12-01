@@ -206,7 +206,7 @@ async fn a_job_that_started_the_writer_is_told_nothing_and_the_writers_are_told_
     let child = home.job("Operator thread and composer").await;
     let third = work.job("Librarian on the dashboard").await;
     crate::tests::document_answers::plan_recorded(&home.rig, &parent).await;
-    home.rig.fleet.started_linked(parent.as_str(), child.as_str(), home.rig.manifest.as_str(), None).await.expect("linked");
+    home.rig.fleet.started_linked(parent.as_str(), child.as_str(), home.rig.manifest.as_str(), None, false).await.expect("linked");
     home.writes(&child, "crates/store");
     work.writes(&third, "crates/store");
 
@@ -345,5 +345,34 @@ async fn two_jobs_that_settle_a_shared_file_are_not_told_of_it_again_and_both_ro
         let clashes = home.record(job).await.clashes;
         let [clash] = clashes.as_slice() else { panic!("one clash on {}: {clashes:?}", job.as_str()) };
         assert_eq!((clash.files.as_slice(), clash.first.as_ref(), clash.why.as_str()), (["src/log.rs".to_string()].as_slice(), Some(&other), "Its change is the smaller one."));
+    }
+}
+
+/// Approved 30 Nov 2026: a Job started to land last, as a broad sweep that rebases on fresh main is, needs no exchange.
+/// Where it and another Job write the same file, Fleet keeps the clash with the other first, as the sweep's
+/// `settle_clash` with `first: them` would, and tells neither. A pair where neither yields is told as
+/// `two_jobs_writing_one_file_are_both_told_and_both_carry_on` says.
+#[tokio::test]
+async fn a_pair_where_one_job_yields_is_never_told_and_its_clash_keeps_the_other_first() {
+    let (shared, remote) = (FakeStore::new(), FakeBeadsRemote::new());
+    let home = mac("home", &shared, &remote).await;
+    let parent = home.job("Run the rename").await;
+    let sweep = home.job("Rename sessions to jobs").await;
+    let other = home.job("Quiet the log").await;
+    home.rig.fleet.started_linked(parent.as_str(), sweep.as_str(), home.rig.manifest.as_str(), None, true).await.expect("linked");
+    home.writes(&sweep, "src/log.rs");
+    home.writes(&other, "src/log.rs");
+
+    home.pass(1).await;
+    home.pass(300).await;
+    home.pass(300).await;
+
+    assert!(home.told(&sweep).await.is_empty(), "the Job that yields is told nothing: {:?}", home.told(&sweep).await);
+    assert!(home.told(&other).await.is_empty(), "nor the other: {:?}", home.told(&other).await);
+    for job in [&sweep, &other] {
+        let clashes = home.record(job).await.clashes;
+        let [clash] = clashes.as_slice() else { panic!("one clash on {}: {clashes:?}", job.as_str()) };
+        assert_eq!((clash.standing, clash.files.as_slice(), clash.first.as_ref()), (ipc::ClashStanding::Agreed, ["src/log.rs".to_string()].as_slice(), Some(&other)));
+        assert_eq!(clash.jobs[0].session_id, sweep, "kept as the sweep's own settle_clash would keep it");
     }
 }

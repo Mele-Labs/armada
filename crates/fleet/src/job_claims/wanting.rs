@@ -12,7 +12,7 @@ use crate::clashing::Who;
 use crate::daemon::Fleet;
 use crate::flaky_tests::{TestWait, TEST, TEST_WAIT};
 use crate::pull_requesting::PR;
-use crate::started_jobs::{STARTED_BY, STARTED_TO};
+use crate::started_jobs::{STARTED_BY, STARTED_TO, YIELDS};
 use crate::session_issues::{CLAIMED_AS, ISSUE};
 
 /// One live Job as a pass reads it.
@@ -41,6 +41,8 @@ pub(crate) struct JobRead {
     pub kin: BTreeSet<String>,
     /// It started another Job, so its plan's paths are that Job's work and it claims only what it writes.
     pub started_others: bool,
+    /// It was started to land last, so a clash it is one of two in is settled with the other first, unsaid.
+    pub yields: bool,
 }
 
 impl JobRead {
@@ -97,6 +99,7 @@ where
                     match row.kind.as_str() {
                         STARTED_BY => {
                             job.kin.insert(row.target.clone());
+                            job.yields |= row.detail.get(YIELDS).is_some_and(|one| one == "true");
                         }
                         STARTED_TO => {
                             job.kin.insert(row.target.clone());

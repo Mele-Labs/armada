@@ -30,7 +30,7 @@ const STORY_KIND_UNKNOWN: &str = "fleet.story_kind_unknown";
 
 /// On the new Session, naming the one whose agent started it; and on that one, naming the new.
 pub(crate) const STARTED_BY: &str = "started_by";
-use crate::started_jobs::STARTED_TO;
+use crate::started_jobs::{STARTED_TO, YIELDS};
 
 /// A Job this one's agent started that still waits on its start card.
 #[derive(Clone)]
@@ -202,7 +202,7 @@ where
         if held_by_word && after.is_none() {
             self.held_with(&new, &brief).await?;
         }
-        let mut held = self.held_for_person(&me, made, words, false, group.as_deref()).await?;
+        let mut held = self.held_for_person(&me, made, words, false, group.as_deref(), start.yields).await?;
         // A brief held for the person, or for a wait, is not sent as a message, so the hand is read here.
         if held_by_word || after.is_some() {
             self.handing_begun(&me, &new, &brief);
@@ -317,7 +317,7 @@ where
             state.proposal.stand_in = Some(words.title.clone());
         }
         self.held_with(made.id.as_str(), &words.message).await?;
-        self.held_for_person(&me, made, words, true, None).await
+        self.held_for_person(&me, made, words, true, None, false).await
     }
 
     /// Link the two ledgers, write the callout in the caller's thread and publish both. **A fork's
@@ -329,6 +329,7 @@ where
         words: Words,
         fork: bool,
         group: Option<&str>,
+        yields: bool,
     ) -> Result<SessionHeld, Refusal> {
         let new = made.id.as_str().to_string();
         let manifest = made
@@ -337,7 +338,7 @@ where
             .map(|id| id.as_str().to_string())
             .unwrap_or_default();
         if !fork {
-            self.started_linked(caller, &new, &manifest, group).await?;
+            self.started_linked(caller, &new, &manifest, group, yields).await?;
         }
         self.row_put(
             caller,
@@ -358,7 +359,7 @@ where
 
     /// `started_by` on `new` and `started_to` on `caller`, which Bridge nests `new` under. **Written
     /// alone** where the caller's thread already names the new Session, as a dispute's row does.
-    pub(crate) async fn started_linked(&self, caller: &str, new: &str, manifest: &str, group: Option<&str>) -> Result<(), Refusal> {
+    pub(crate) async fn started_linked(&self, caller: &str, new: &str, manifest: &str, group: Option<&str>, yields: bool) -> Result<(), Refusal> {
         let now = self.now().as_str().to_string();
         // The group a linked Session was handed rides on both link rows, so each ledger serves it.
         let linked: BTreeMap<String, String> =
@@ -366,7 +367,12 @@ where
         let mut store = self.store().lock().await;
         // `spent`, as a fork's links are: the link is a fact that stays.
         for (holder, kind, target) in [(new, STARTED_BY, caller), (caller, STARTED_TO, new)] {
-            let link = attachment(holder, kind, manifest, target, AttachmentState::Spent, linked.clone(), &now);
+            // That it yields is the started Job's own fact, read off its `started_by` row by the claims pass.
+            let mut linked = linked.clone();
+            if yields && kind == STARTED_BY {
+                linked.insert(YIELDS.to_string(), true.to_string());
+            }
+            let link = attachment(holder, kind, manifest, target, AttachmentState::Spent, linked, &now);
             store.attach(&link, false).map_err(|why| self.ledger_fault(why))?;
         }
         let title = store.session(new).ok().flatten().and_then(|one| one.title).unwrap_or_else(|| new.to_string());

@@ -14,6 +14,7 @@ use super::words::{files_shared, item_closed, wait_over, waiting};
 use super::{exchanged, Answered, Asked, JobHeld, Wait, WaitedOn, Wanted, PASS_EVERY};
 use crate::daemon::Fleet;
 use crate::red_claim::repository_key_of;
+use store::job_clash_standing as standing;
 
 /// What a pass leaves to say: the words to each Job, sent as one notice, and each Job whose record
 /// moved.
@@ -209,6 +210,7 @@ where
         });
         let mut said = Said::default();
         let mut ended: Vec<WaitEnded> = Vec::new();
+        let yielding: BTreeSet<String> = jobs.iter().filter(|job| job.yields).map(|job| job.id.clone()).collect();
         for job in jobs {
             let person_held = job.person_held(&assignees);
             let (asked, wanted, before) = self.job_claims().with(|kept| {
@@ -261,7 +263,7 @@ where
                     true => waits.take().unwrap_or_default(),
                     false => Vec::new(),
                 };
-                let words = self.claims_unrepeated(&to, waits, shared).await;
+                let words = self.claims_unrepeated(&to, &job.title, waits, shared, &yielding).await;
                 if !words.is_empty() {
                     said.told.entry(to).or_default().extend(words);
                 }
@@ -289,10 +291,11 @@ where
         }
     }
 
-    /// The words to `session` that it was not told before, as the store keeps it, so a restart, which
+    /// The words to `session`, titled `title`, that it was not told before, as the store keeps it, so a restart, which
     /// forgets `held`, does not repeat them, and no file it settled with the other Job. A store that cannot say
-    /// tells again rather than stays quiet.
-    async fn claims_unrepeated(&self, session: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>) -> Vec<String> {
+    /// tells again rather than stays quiet. **A pair where either Job is `yielding` is told nothing**: its clash is kept
+    /// with the other Job first, as `settle_clash` would keep it.
+    async fn claims_unrepeated(&self, session: &str, title: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>, yielding: &BTreeSet<String>) -> Vec<String> {
         if waits.is_empty() && shared.is_empty() {
             return Vec::new();
         }
@@ -313,13 +316,28 @@ where
             }
             words.push(word.text);
         }
+        let mut kept = Vec::new();
         for (files, by) in shared {
             let holder = holder_key(&by.holder);
             // A file the pair settled which lands first is theirs already: nothing to agree.
             let settled = store.job_clash(session, &by.holder.id).ok().flatten();
-            let new: Vec<&Wanted> = files
-                .iter()
-                .filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)))
+            let unsettled = files.iter().filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)));
+            // A Job started to land last needs no exchange: the other goes first. One he ruled, or that waits on him,
+            // is told as any pair's is.
+            let yielder = [session, by.holder.id.as_str()].into_iter().find(|one| yielding.contains(*one));
+            if let Some(yielder) = yielder.filter(|_| settled.as_ref().is_none_or(|clash| clash.standing == standing::AGREED)) {
+                let unsettled: Vec<String> = unsettled.map(|file| file.named.clone()).collect();
+                if !unsettled.is_empty() {
+                    let (mine, theirs) = ((session, title), (by.holder.id.as_str(), by.title.as_str()));
+                    let (yielder, other) = if yielder == session { (mine, theirs) } else { (theirs, mine) };
+                    let clash = self.clash_yielded(settled.as_ref(), yielder, other, &unsettled);
+                    if store.put_job_clash(&clash).is_ok() {
+                        kept.push(clash);
+                    }
+                }
+                continue;
+            }
+            let new: Vec<&Wanted> = unsettled
                 .filter(|file| !store.claims_told_before(session, &about_file(file), &holder).unwrap_or(false))
                 .collect();
             if new.is_empty() {
@@ -329,6 +347,10 @@ where
                 let _ = store.keep_claims_told(session, &about_file(file), &holder, &now);
             }
             words.push(files_shared(&new, &by));
+        }
+        drop(store);
+        for clash in &kept {
+            self.clash_published(clash).await;
         }
         words
     }

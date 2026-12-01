@@ -97,7 +97,7 @@ where
             }
         };
         // Linked with no `Started` row: the `disputed` row already names the review in the job's thread.
-        match self.started_linked(job, &review, ARMADAS_OWN, None).await {
+        match self.started_linked(job, &review, ARMADAS_OWN, None, false).await {
             Ok(()) => {
                 let _ = self.published_hosted(job).await;
                 let _ = self.published_hosted(&review).await;
