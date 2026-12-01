@@ -42,6 +42,7 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/waiting/dismiss"),
     (Method::POST, "/api/sessions/change_waiting"),
     (Method::POST, "/api/sessions/start_waiting"),
+    (Method::POST, "/api/sessions/change_places"),
     // A Job's artifacts, drawn and answered on the phone. The page is sealed `text/html`, and `forward` hands its type back.
     (Method::GET, "/api/sessions/artifacts"),
     (Method::GET, "/api/sessions/artifacts/page"),

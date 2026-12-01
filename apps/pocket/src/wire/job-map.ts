@@ -136,3 +136,17 @@ export type JobMap = {
   nodes: JobMapNode[];
   edges: JobMapEdge[];
 };
+
+/**
+ * `change_places`: how many Jobs run at once below a Job, set for that Job alone. Answered with
+ * [`PlacesChanged`].
+ *
+ * **From the Job's own agent, placed by its connection, or from the person.** An agent's call names no
+ * Job, and `session_id` there must be absent or its own; the person's names the Job.
+ */
+export type ChangePlaces = {
+  /** The Job whose places change. The person's call names it; an agent's leaves it out. */
+  session_id?: SessionId;
+  /** How many Jobs below it may run at once, from 1 to 8. */
+  places: number;
+};

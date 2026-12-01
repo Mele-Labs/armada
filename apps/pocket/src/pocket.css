@@ -2791,6 +2791,61 @@ button.pk-send__title {
   text-transform: uppercase;
 }
 
+/* A band's head: its name, then what follows it on the line, as Now's number and the two squares that set it. */
+.pk-map__band-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+  font-size: var(--text-2xs);
+  line-height: var(--leading-2xs);
+}
+.pk-map__places {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  color: var(--fg-default);
+  font-weight: var(--weight-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* The square draws at --h-badge; its hit area reaches --h-control-lg, as a thumb needs. */
+.pk-map__step-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: var(--h-badge);
+  height: var(--h-badge);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-sunken);
+  color: var(--fg-default);
+  font: inherit;
+  cursor: pointer;
+}
+.pk-map__step-button::after {
+  content: "";
+  position: absolute;
+  inset: calc((var(--h-badge) - var(--h-control-lg)) / 2);
+}
+.pk-map__step-button:hover {
+  background: var(--bg-hover);
+}
+.pk-map__step-button[aria-disabled="true"] {
+  color: var(--fg-subtle);
+  cursor: default;
+}
+.pk-map__step-button[aria-disabled="true"]:hover {
+  background: var(--bg-sunken);
+}
+.pk-map__step-button:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+
 /* Now and Next: boxes in a grid, two to a row once the card is wide enough. */
 .pk-map__grid {
   display: grid;
