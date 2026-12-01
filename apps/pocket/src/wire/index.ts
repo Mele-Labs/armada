@@ -31,6 +31,7 @@ export type * from "./preview";
 export type * from "./prototype-pictures";
 export type * from "./pull-requests";
 export type * from "./pull-reviews";
+export type * from "./quiz";
 export type * from "./requests";
 export type * from "./review-runs";
 export type * from "./ring-band";
