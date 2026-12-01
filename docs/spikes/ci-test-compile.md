@@ -394,6 +394,24 @@ The load average was 6 to 12, from the Mac's other work; nothing waited for quie
 `main`'s figures agree with *Fleet's tests out of its library*, 6.13 and 6.40 GB.
 A handler named the surface it called as a bound, `D: Queries`; it now names it at the call, through `Served`'s accessor for that surface, `served.queries()`, and no accessor reaches the whole daemon.
 
+**On the runner `fleet-router` reads 1.6 GB and `armada`'s library 2.1 GB, from 3.77 and 4.20, and `api` 2.75 GB, 3.67 under `cfg(test)`.**
+The `fleet-*` crates' tests went from 0.33 to 0.48 GB to 0.47 to 0.83 GB, as each links `api` for its types and now links the compiled router with it.
+A crate of `api`'s types alone, with no router, would take that back; it was not built here.
+
+Measured on 1 Dec 2026 by two dispatches of the workflow on this change's branch at `e2a5e1ee7e`, runs 46659948252 and 46659953447, four `test` shards each on the runners and settings of *The memory budget*.
+The two runs read within 0.07 GB of each other on every unit below.
+
+| Peak on the runner, most of four shards | Before | First run | Second run | Budget |
+|---|---|---|---|---|
+| `api` under `cfg(test)`, its inline tests | — | 3.67 GB | 3.60 GB | 4.59 GB |
+| `api` library | — | 2.75 GB | 2.75 GB | 3.44 GB |
+| `armada` library | 4.20 GB | 2.11 GB | 2.06 GB | 2.64 GB |
+| `fleet-router` | 3.77 GB | 1.58 GB | 1.59 GB | 1.99 GB |
+| Tests of `fleet-autopilot`, `-feature-library`, `-lifecycles`, `-logbook`, `-retro`, `-system-map` | 0.33 to 0.48 GB | 0.77 to 0.83 GB | 0.77 to 0.83 GB | 0.97 to 1.04 GB |
+| `fleet-context` under `cfg(test)` | 0.38 GB | 0.54 GB | 0.54 GB | 0.68 GB |
+
+The `fleet-lifecycles` library under `cfg(test)` read 0.47 GB, at its old budget, and takes 0.59 GB.
+
 ## What was not measured
 
 | Not measured | Why |
