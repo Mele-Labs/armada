@@ -17,7 +17,7 @@ use store::{KeptPlace, KeptRun};
 use super::cloud;
 
 /// The folder inside Kit's, or a synced folder, that holds the files.
-pub(crate) const FOLDER: &str = "runs";
+pub const FOLDER: &str = "runs";
 const VERSION: u32 = 1;
 
 #[derive(Serialize, Deserialize)]
@@ -42,7 +42,7 @@ struct Entry {
 }
 
 /// What names a repository on disk: its remote's `owner--name`, else its path made safe.
-pub(crate) fn key_of(root: &str) -> String {
+pub fn key_of(root: &str) -> String {
     match adapters::remote_of(Path::new(root)) {
         Some(address) => address.slug().replace('/', "--"),
         None => {
@@ -53,7 +53,7 @@ pub(crate) fn key_of(root: &str) -> String {
 }
 
 /// The folder inside Kit's that holds a person's own `armada.yml` for each repository.
-pub(crate) const MANIFESTS: &str = "manifests";
+pub const MANIFESTS: &str = "manifests";
 
 /// Where Kit keeps a person's own `armada.yml` for the repository at `root`:
 /// `manifests/<owner--name>.yml` under Kit's folder on this Mac. `docs/concepts/manifest.md`,
@@ -63,7 +63,7 @@ pub fn kit_manifest(kit: &Path, root: &str) -> PathBuf {
 }
 
 /// Where a repository's pieces of the person's own are kept.
-pub(crate) enum Where {
+pub enum Where {
     /// Under this folder: Kit's own, or the synced folder.
     Folder(PathBuf),
     /// In this bucket, under its prefix; the text is the address as it was chosen.
@@ -74,7 +74,7 @@ pub(crate) enum Where {
 
 /// The place a repository's pieces are kept, and where in it: the one its runs are, `this_mac` where
 /// none was chosen or where the choice would share a person's own.
-pub(crate) fn where_kept(kit: &Path, held: Option<&KeptPlace>) -> (RunPlace, Where) {
+pub fn where_kept(kit: &Path, held: Option<&KeptPlace>) -> (RunPlace, Where) {
     let this_mac = || Where::Folder(kit.to_path_buf());
     let Some(KeptPlace { place, synced_folder, cloud }) = held else {
         return (RunPlace::ThisMac, this_mac());
@@ -101,14 +101,14 @@ pub(crate) fn where_kept(kit: &Path, held: Option<&KeptPlace>) -> (RunPlace, Whe
 /// A place a person chose, checked: the folder `synced` writes under and the form `cloud` takes.
 /// **Shared by every place a person chooses**, a repository's runs and a project's file alike, so
 /// the two cannot come to disagree about what a valid choice is.
-pub(crate) struct Chosen {
-    pub(crate) folder: Option<String>,
-    pub(crate) cloud: Option<cloud::Target>,
+pub struct Chosen {
+    pub folder: Option<String>,
+    pub cloud: Option<cloud::Target>,
 }
 
 /// `place` as asked, or the sentence that says what is wrong with it. `Repository` is accepted
 /// here and means `this_mac`, as [`where_kept`] reads it; a caller that refuses it says so first.
-pub(crate) fn place_chosen(place: RunPlace, synced_folder: Option<&str>, asked: Option<&ipc::RunCloud>) -> Result<Chosen, String> {
+pub fn place_chosen(place: RunPlace, synced_folder: Option<&str>, asked: Option<&ipc::RunCloud>) -> Result<Chosen, String> {
     match place {
         RunPlace::Cloud => {
             let Some(asked) = asked else {
@@ -127,25 +127,25 @@ pub(crate) fn place_chosen(place: RunPlace, synced_folder: Option<&str>, asked: 
 
 /// The object a person's own `armada.yml` for a repository is, under a bucket's prefix: the same
 /// layout as `manifests/<key>.yml` under a folder.
-pub(crate) fn manifest_object(root: &str) -> String {
+pub fn manifest_object(root: &str) -> String {
     format!("{MANIFESTS}/{}.yml", key_of(root))
 }
 
 /// The folder inside Kit's, a synced folder, or a bucket's prefix that holds a file for each project.
-pub(crate) const PROJECTS: &str = "projects";
+pub const PROJECTS: &str = "projects";
 
 /// A project's file under `base`: `projects/<id>.yml`.
-pub(crate) fn project_file(base: &Path, id: &str) -> PathBuf {
+pub fn project_file(base: &Path, id: &str) -> PathBuf {
     base.join(PROJECTS).join(format!("{id}.yml"))
 }
 
 /// A project's object under a bucket's prefix: the same layout as the file.
-pub(crate) fn project_object(id: &str) -> String {
+pub fn project_object(id: &str) -> String {
     format!("{PROJECTS}/{id}.yml")
 }
 
 /// A repository's file in `folder` under `base`: `runs`, or another kept in the same layout.
-pub(crate) fn file_for(base: &Path, folder: &str, root: &str) -> PathBuf {
+pub fn file_for(base: &Path, folder: &str, root: &str) -> PathBuf {
     base.join(folder).join(format!("{}.toml", key_of(root)))
 }
 
@@ -183,7 +183,7 @@ pub(super) fn decode(text: &str, named: &str) -> Result<Vec<KeptRun>, String> {
 }
 
 /// `runs` as a document in this layout.
-pub(crate) fn encode(root: &str, runs: &[KeptRun]) -> Result<String, String> {
+pub fn encode(root: &str, runs: &[KeptRun]) -> Result<String, String> {
     let file = File {
         version: VERSION,
         repository: root.to_string(),
@@ -214,7 +214,7 @@ pub(super) fn write(path: &Path, root: &str, runs: &[KeptRun]) -> Result<(), Str
 }
 
 /// The object a repository's file in `folder` is, under a bucket's prefix: the same layout as a file.
-pub(crate) fn object_for(folder: &str, root: &str) -> String {
+pub fn object_for(folder: &str, root: &str) -> String {
     format!("{folder}/{}.toml", key_of(root))
 }
 
@@ -243,7 +243,7 @@ mod tests {
 
     #[test]
     fn a_repositorys_flight_controls_share_the_key_under_a_folder_of_their_own() {
-        let dir = crate::tests::tmp::TempDir::new();
+        let dir = crate::test_support::tmp::TempDir::new();
         assert_eq!(
             file_for(dir.path(), "flight-controls", "/work/shop"),
             dir.path().join("flight-controls").join("path-work-shop.toml")
@@ -254,7 +254,7 @@ mod tests {
 
     #[test]
     fn a_file_reads_back_what_was_written_and_a_missing_one_is_empty() {
-        let dir = crate::tests::tmp::TempDir::new();
+        let dir = crate::test_support::tmp::TempDir::new();
         let file = file_for(dir.path(), FOLDER, "/work/shop");
         assert_eq!(read(&file), Ok(Vec::new()));
 
@@ -267,7 +267,7 @@ mod tests {
 
     #[test]
     fn a_file_that_will_not_read_is_an_error_and_not_an_empty_list() {
-        let dir = crate::tests::tmp::TempDir::new();
+        let dir = crate::test_support::tmp::TempDir::new();
         let file = file_for(dir.path(), FOLDER, "/work/shop");
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("made");
         std::fs::write(&file, "version = 9\nrepository = \"x\"\n").expect("written");

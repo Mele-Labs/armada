@@ -16,6 +16,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Rehearsing: Send + Sync + 'static {
 
 

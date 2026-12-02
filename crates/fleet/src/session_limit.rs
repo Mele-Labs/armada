@@ -7,7 +7,6 @@
 
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Timestamp;
 
 use crate::daemon::Fleet;
@@ -22,25 +21,16 @@ const MARGIN: Duration = Duration::from_secs(60);
 /// process that will not start is left to the person after this.
 const GIVE_UP: Duration = Duration::from_secs(30 * 60);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The session took a turn, or was spoken to, so the wake is not owed. Whether it was held.
-    pub(crate) async fn limit_cleared(&self, id: &str) -> bool {
+    pub async fn limit_cleared(&self, id: &str) -> bool {
         self.store().lock().await.clear_session_limit(id).unwrap_or(false)
     }
 
     /// Wake each session whose limit has reset, with `Continue`. **A tick of the notice loop calls
     /// it.** A session that ended is let go; one that could not be told yet is tried again on the
     /// next tick, until it is long overdue.
-    pub(crate) async fn limits_lifted(self: &std::sync::Arc<Self>) {
+    pub async fn limits_lifted(self: &std::sync::Arc<Self>) {
         // A store that will not answer is asked again on the next tick.
         let Ok(held) = self.store().lock().await.sessions_limited() else {
             return;

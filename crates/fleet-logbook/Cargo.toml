@@ -1,0 +1,35 @@
+[package]
+name = "fleet-logbook"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Fleet's Logbook over the store: distilling a Session's record into entries, the plain rules that
+# curate them, the tidy, sort and organize passes, the files it is mirrored to, and a person's acts
+# on an entry. What reaches repositories served, projects, a hosted Session or the mods stays in
+# fleet as glue. armada-b6yr.3, `docs/concepts/logbook.md`.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
+store = { path = "../store" }
+config = { path = "../config" }
+ipc = { path = "../ipc" }
+# A person's act is answered with `api::Refusal`, as Fleet does.
+api = { path = "../api" }
+fleet-context = { path = "../fleet-context" }
+# A record is cited and cut as a retro's is, and distilled only where it holds news.
+fleet-retro = { path = "../fleet-retro" }
+serde = { version = "1", features = ["derive"] }
+# The files the Logbook is mirrored to are TOML.
+toml = "1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt"] }

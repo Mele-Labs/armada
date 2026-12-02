@@ -286,7 +286,6 @@ function TakesPart({
   chosen,
   onChoose,
   onSaid,
-  bare,
 }: {
   part: Extract<
     ArtifactPart,
@@ -300,8 +299,6 @@ function TakesPart({
   chosen: string | undefined;
   onChoose: (take: string) => void;
   onSaid: (said: string) => void;
-  /** The pick is the whole answer: no note on a take, and no words with it. */
-  bare: boolean;
 }) {
   const [words, setWords] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -389,20 +386,18 @@ function TakesPart({
                     {mine ? <Check size={14} aria-hidden="true" /> : null}
                     {mine ? "Picked" : "Pick"}
                   </Button>
-                  {bare ? null : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-expanded={noting === take.id}
-                      onClick={() => setNoting(noting === take.id ? undefined : take.id)}
-                    >
-                      <MessageSquare size={14} aria-hidden="true" />
-                      Note
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-expanded={noting === take.id}
+                    onClick={() => setNoting(noting === take.id ? undefined : take.id)}
+                  >
+                    <MessageSquare size={14} aria-hidden="true" />
+                    Note
+                  </Button>
                 </div>
               )}
-              {open && !bare && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
+              {open && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
                 <Textarea
                   aria-label={`Note on ${take.title}`}
                   rows={2}
@@ -433,15 +428,13 @@ function TakesPart({
         )
       ) : (
         <>
-          {bare ? null : (
-            <Textarea
-              aria-label="Words with your pick"
-              rows={2}
-              keep={`${keep}:words`}
-              value={words}
-              onChange={(event) => setWords(event.currentTarget.value)}
-            />
-          )}
+          <Textarea
+            aria-label="Words with your pick"
+            rows={2}
+            keep={`${keep}:words`}
+            value={words}
+            onChange={(event) => setWords(event.currentTarget.value)}
+          />
           <CardFooter role="group" aria-label="Answers">
             <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
               Send pick
@@ -563,7 +556,6 @@ function PartBlock({
   onOpen,
   chosen,
   onChoose,
-  bare,
   lone,
   reread,
 }: {
@@ -576,7 +568,6 @@ function PartBlock({
   onOpen: (opened: Opened) => void;
   chosen: string | undefined;
   onChoose: (take: string) => void;
-  bare: boolean;
   /** The artifact's only part: its head already says what it is and that it asks, so no caption repeats it. */
   lone: boolean;
   reread: () => void;
@@ -646,7 +637,6 @@ function PartBlock({
           chosen={chosen}
           onChoose={onChoose}
           onSaid={setSays}
-          bare={bare}
         />
       ) : null}
       {part.kind === "buttons" ? (
@@ -701,19 +691,16 @@ export function ArtifactParts({
   artifact,
   keep,
   reread,
-  onPick,
 }: {
   machine: Machine;
   id: string;
   artifact: JobArtifact;
   keep: string;
   reread: () => void;
-  /** Where a pick of takes answers something other than the part, which says so in its sentence, or null where it went. */
-  onPick?: (take: string) => Promise<string | null>;
 }) {
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const own = useMemo(
+  const acts: Acts = useMemo(
     () => partActs(machine, id, artifact, reread),
     [
       machine,
@@ -721,16 +708,6 @@ export function ArtifactParts({
       artifact,
     ],
   );
-  const acts: Acts =
-    onPick === undefined
-      ? own
-      : {
-          ...own,
-          answer: (part, how, given) =>
-            how === "picked" && given?.take !== undefined
-              ? onPick(given.take)
-              : own.answer(part, how, given),
-        };
   return (
     <WithKeptStyles machine={machine}>
       {partsOf(artifact).map((part) => (
@@ -750,7 +727,6 @@ export function ArtifactParts({
               [part.id]: take,
             }))
           }
-          bare={onPick !== undefined}
           lone={partsOf(artifact).length === 1}
           reread={reread}
         />

@@ -15,7 +15,7 @@ fn sha256_hex(text: &str) -> String {
 
 /// The key a claim is under: a hash of its name, and for a pull request of `owner/name#number`, as
 /// the contract says a pull request's key is. The same on every Mac.
-pub(crate) fn key_of(wanted: &Wanted, slug: &str) -> Option<ClaimKey> {
+pub fn key_of(wanted: &Wanted, slug: &str) -> Option<ClaimKey> {
     let named = match wanted.kind {
         ClaimKind::PullRequest => format!("{slug}#{}", wanted.named),
         _ => wanted.named.clone(),
@@ -25,7 +25,7 @@ pub(crate) fn key_of(wanted: &Wanted, slug: &str) -> Option<ClaimKey> {
 
 /// What one Job asks of the store in a pass.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Asked {
+pub struct Asked {
     pub release: Vec<Wanted>,
     pub claim: Vec<Wanted>,
     pub renew: bool,
@@ -35,7 +35,7 @@ pub(crate) struct Asked {
 
 /// What the store answered one Job.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Answered {
+pub struct Answered {
     pub released: Vec<Wanted>,
     pub won: Vec<Wanted>,
     pub held: Vec<(Wanted, Claimant)>,
@@ -51,7 +51,7 @@ pub(crate) struct Answered {
 
 /// Ask `asked` of the store for `claimant` in the repository `slug`. `live_here` is every live Job
 /// on this Mac: **a claim this Mac's own ended Job left is taken over**, never waited on.
-pub(crate) fn exchanged(store: &dyn Store, slug: &str, repository: &RepositoryKey, claimant: &Claimant, asked: Asked, live_here: &BTreeSet<String>) -> Answered {
+pub fn exchanged(store: &dyn Store, slug: &str, repository: &RepositoryKey, claimant: &Claimant, asked: Asked, live_here: &BTreeSet<String>) -> Answered {
     let mut answered = Answered::default();
     let ours = |held: &Claimant| held.holder.kind == claimant.holder.kind && held.holder.id == claimant.holder.id && held.holder.machine == claimant.holder.machine;
     let left_here = |held: &Claimant| held.holder.machine == claimant.holder.machine && !live_here.contains(&held.holder.id);

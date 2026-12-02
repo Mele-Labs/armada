@@ -3,7 +3,6 @@
 //! The store keeps one id. Ending the Job leaves it there and the reader ignores it, so nothing has
 //! to clear the mark on the many ways a Job ends.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{PrioritiseSession, SessionRecord, WireError};
 
@@ -13,19 +12,10 @@ use crate::session_host::NO_SUCH_SESSION;
 /// An ended Job, which has no builds left to run.
 const SESSION_NOT_PRIORITISABLE: &str = "fleet.session_not_prioritisable";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `prioritise_session`: move the mark to this Job, or clear it where this Job holds it, and
     /// publish each row whose mark moved. **Refused, nothing changes**, for an ended Job.
-    pub(crate) async fn session_prioritised(&self, asked: PrioritiseSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_prioritised(&self, asked: PrioritiseSession) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         let before = {
             let mut store = self.store().lock().await;
@@ -54,7 +44,7 @@ where
 
     /// The live prioritised Job's id. **None** when none is, when it has ended, or when the store
     /// will not answer.
-    pub(crate) async fn prioritised_session_id(&self) -> Option<String> {
+    pub async fn prioritised_session_id(&self) -> Option<String> {
         let store = self.store().lock().await;
         let id = store.prioritised_session().ok().flatten()?;
         let live = store.session(&id).ok().flatten().is_some_and(|one| one.state != store::SessionState::Ended);

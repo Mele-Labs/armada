@@ -7,7 +7,7 @@ use ipc::{WaitingAct, WaitingActKind};
 
 /// A Mac Fleet knows, by its id and its name.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct KnownMac {
+pub struct KnownMac {
     pub id: String,
     pub name: String,
 }
@@ -16,7 +16,7 @@ pub(crate) struct KnownMac {
 /// gave its id or its name. A name Fleet does not know stands while no Mac is paired, since Fleet then has
 /// nothing to check it against. Refused with the sentence the agent reads where `on` is on an act that is not a
 /// `run`, or names neither this Mac nor a paired one.
-pub(crate) fn on_settled(id: &str, act: &mut WaitingAct, this: Option<&KnownMac>, paired: &[KnownMac]) -> Result<(), String> {
+pub fn on_settled(id: &str, act: &mut WaitingAct, this: Option<&KnownMac>, paired: &[KnownMac]) -> Result<(), String> {
     let Some(asked) = act.on.as_deref().map(str::trim).filter(|on| !on.is_empty()).map(str::to_string) else {
         act.on = None;
         return Ok(());

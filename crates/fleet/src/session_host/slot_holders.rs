@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotHeld, Vcs, WorkProduct};
+use adapter_traits::SlotHeld;
 use api::Refusal;
 use ipc::{FreeSlot, Instant, ManifestId, SessionRecord, SessionTurn, SlotHolder, SlotHolderJob, SlotKeeps, WireError};
 
@@ -62,19 +62,10 @@ impl SlotQueue {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read the holders of every repository where a call is open, and publish the Jobs whose rows
     /// changed.
-    pub(crate) async fn refresh_slot_holders(&self) {
+    pub async fn refresh_slot_holders(&self) {
         let queue = Arc::clone(self.hosts().slot_queue());
         for manifest in queue.open_call_manifests() {
             self.refresh_holders_of(&queue, &manifest).await;
@@ -146,7 +137,7 @@ where
     /// runs, and whether its checkout holds uncommitted work, each refused with nothing changed. The
     /// release is `change_slot_pool`'s for a Job's bay, and the lease the one the line's grant takes,
     /// both under `granting`, which nothing here holds across a checkout being made.
-    pub(crate) async fn slot_freed_for(self: &Arc<Self>, free: FreeSlot) -> Result<SessionRecord, Refusal> {
+    pub async fn slot_freed_for(self: &Arc<Self>, free: FreeSlot) -> Result<SessionRecord, Refusal> {
         let id = free.session_id.as_str();
         if free.item_id != SLOT_CHOICE_ITEM {
             return Err(self.settled_already());

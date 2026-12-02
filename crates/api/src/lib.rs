@@ -96,6 +96,8 @@ mod projects;
 mod system_map;
 /// A project's feature library over the wire.
 mod features;
+/// UAT rounds of a feature's or a sub project's test cases.
+mod uat_rounds;
 mod pull_request_panel;
 mod pull_requests;
 mod queries;

@@ -4,14 +4,13 @@
 //! **An artifact goes to the ask he last spoke on before it was first kept.** Fleet records no message an artifact answers,
 //! so the time is the one fact there is; what came before any of his asks stands in `shown_otherwise`.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, SessionVoice, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown};
 
 use crate::daemon::Fleet;
 
 /// What the story is built from, an ask at a time.
-pub(crate) struct Entry {
+pub struct Entry {
     pub ask: Ask,
     pub built: Vec<StoryBuilt>,
     pub handed: Vec<StoryHanded>,
@@ -97,7 +96,7 @@ fn replies_of(session: &SessionId, entries: &[Entry], rows: &[SessionRow]) -> Ve
 
 /// The story of `session`: the asks it holds, grouped, with each artifact under the ask he last spoke on and the Job's
 /// replies under the ask they came after. Pure.
-pub(crate) fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: &[JobArtifact], rows: &[SessionRow]) -> JobStory {
+pub fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: &[JobArtifact], rows: &[SessionRow]) -> JobStory {
     entries.sort_by(|a, b| (!open(a.ask.state), a.ask.opened_at.as_str(), &a.ask.ask_id).cmp(&(!open(b.ask.state), b.ask.opened_at.as_str(), &b.ask.ask_id)));
     // When he spoke on each ask in this Job: its first words and each revision or answer written here.
     let spoke: Vec<Vec<&str>> = entries
@@ -134,18 +133,9 @@ pub(crate) fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: 
     JobStory { session_id: session.clone(), asks, shown_otherwise: otherwise, lead, features: Vec::new() }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_job_story`.
-    pub(crate) async fn job_story_read(&self, session: &SessionId) -> Result<JobStory, Refusal> {
+    pub async fn job_story_read(&self, session: &SessionId) -> Result<JobStory, Refusal> {
         let asks = self.job_asks_listed(session).await?.asks;
         let artifacts = self.job_artifacts(session.as_str()).await?;
         let rows = self.rows_of(session.as_str()).await?;
@@ -153,7 +143,7 @@ where
         let features;
         {
             let store = self.store().lock().await;
-            features = self.features_of_job_in(&store, session.as_str(), &asks).map_err(|why| self.ledger_fault(why))?;
+            features = self.feature_library().features_of_job_in(&store, session.as_str(), &asks, &self.projects_held()).map_err(|why| self.ledger_fault(why))?;
             for ask in asks {
                 let built = store
                     .merges_of_ask(&ask.ask_id)

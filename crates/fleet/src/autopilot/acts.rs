@@ -6,7 +6,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Autopilots, Refusal};
 use ipc::{
     Autopilot, AutopilotList, AutopilotProposal, AutopilotQuoted, AutopilotSettings, ManifestId,
@@ -20,32 +19,15 @@ use super::wire::decision_word;
 use super::starting::Issue;
 use crate::daemon::Fleet;
 
-const NO_AUTOPILOT: &str = "fleet.no_autopilot";
-const RUNNING: &str = "fleet.autopilot_running";
-const NOT_RUNNING: &str = "fleet.autopilot_not_running";
-const NOT_PAUSED: &str = "fleet.autopilot_not_paused";
-const CAPPED: &str = "fleet.autopilot_capped";
-pub(super) const STOPPED: &str = "fleet.autopilot_stopped";
-pub(super) const UNSETTABLE: &str = "fleet.autopilot_unsettable";
-const NOT_READ: &str = "fleet.autopilot_not_read";
-const NOT_SET_ASIDE: &str = "fleet.pick_not_set_aside";
+use fleet_autopilot::acts::{lifted_by, CAPPED, NOT_PAUSED, NOT_READ, NOT_RUNNING, NOT_SET_ASIDE, UNSETTABLE};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     pub(super) fn refused_as(&self, code: &str, said: impl Into<String>) -> WireError {
-        WireError::raised(code, said.into(), self.run_id())
+        self.autopilot_book().refused_as(code, said)
     }
 
     pub(super) fn faulted(&self, why: impl std::fmt::Debug) -> Refusal {
-        Refusal::Fault(self.refused_as("fleet.autopilot_unreadable", format!("{why:?}")))
+        self.autopilot_book().faulted(why)
     }
 
     pub(super) async fn kept_autopilot(
@@ -53,15 +35,7 @@ where
         manifest_id: &ManifestId,
     ) -> Result<KeptAutopilot, Refusal> {
         self.served_named(Some(manifest_id))?;
-        let kept = self
-            .store()
-            .lock()
-            .await
-            .autopilot(manifest_id.as_str())
-            .map_err(|why| self.faulted(why))?;
-        kept.ok_or_else(|| {
-            Refusal::IllegalMove(self.refused_as(NO_AUTOPILOT, "this repository has no Autopilot"))
-        })
+        self.autopilot_book().kept(manifest_id).await
     }
 
     pub(super) async fn answered(&self, kept: KeptAutopilot) -> Result<Autopilot, Refusal> {
@@ -78,29 +52,13 @@ where
     }
 
     pub(super) fn not_now(&self, refused: NotNow) -> Refusal {
-        let (code, said) = match refused.from {
-            State::Running => (RUNNING, "Autopilot is running"),
-            State::Paused => (NOT_RUNNING, "Autopilot is paused"),
-            State::Stopped => (STOPPED, "Autopilot is stopped"),
-        };
-        Refusal::IllegalMove(self.refused_as(code, said))
+        self.autopilot_book().not_now(refused)
     }
 
     async fn moved_to(&self, kept: &KeptAutopilot, to: State) -> Result<(), Refusal> {
         // What the last pass said no longer describes an Autopilot a person just moved.
         self.tracking().autopilot.faulted(&kept.manifest_id, None);
-        let ended = (to == State::Stopped).then(|| self.now());
-        self.store()
-            .lock()
-            .await
-            .move_autopilot(
-                &kept.run_id,
-                to.as_stored(),
-                ended.as_ref().map(|at| at.as_str()),
-                None,
-            )
-            .map(|_| ())
-            .map_err(|why| self.faulted(why))
+        self.autopilot_book().moved_to(kept, to).await
     }
 
     /// Withdraw every started pick whose Session has never run: the Session is closed, as the
@@ -143,34 +101,11 @@ where
         kept: &KeptAutopilot,
         pick_id: &str,
     ) -> Result<store::KeptPick, Refusal> {
-        let picks = self
-            .store()
-            .lock()
-            .await
-            .autopilot_picks(&kept.run_id)
-            .map_err(|why| self.faulted(why))?;
-        picks
-            .into_iter()
-            .find(|one| one.pick_id == pick_id && one.state == PickState::SetAside.as_stored())
-            .ok_or_else(|| {
-                Refusal::IllegalMove(self.refused_as(
-                    NOT_SET_ASIDE,
-                    "no pick of this Autopilot is set aside under that id",
-                ))
-            })
+        self.autopilot_book().set_aside_pick(kept, pick_id).await
     }
 }
 
-impl<H, V, W> Autopilots for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Autopilots for Fleet {
     async fn propose_autopilot(
         &self,
         manifest_id: ManifestId,
@@ -451,14 +386,5 @@ where
             ));
         }
         self.answered(kept).await
-    }
-}
-
-/// What a person does to lift `cap`, said after it.
-fn lifted_by(cap: super::bounds::Cap) -> &'static str {
-    match cap {
-        super::bounds::Cap::Until => "Move it later, then resume",
-        super::bounds::Cap::Spend | super::bounds::Cap::Sessions => "Raise it, then resume",
-        super::bounds::Cap::Weekly => "Raise it or wait for the week to reset, then resume",
     }
 }

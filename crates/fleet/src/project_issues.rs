@@ -4,7 +4,7 @@
 //! A project that names no tracker has no issues of its own, so it is refused rather than answered from a repository's:
 //! that list is `list_issues`'s, one repository at a time.
 
-use adapter_traits::{AgentHarness, Delivery, NotTracked, TrackerChoice, Vcs, WorkProduct};
+use adapter_traits::{NotTracked, TrackerChoice};
 use api::Refusal;
 use ipc::{Instant, ManifestId, ProjectIssueList};
 
@@ -13,20 +13,11 @@ use crate::daemon::Fleet;
 use crate::tracking::{not_tracked, tracked, Held, Holders, HELD_FOR, UNREADABLE};
 
 /// The project names no tracker of its own. A 422.
-pub(crate) const NO_TRACKER: &str = "fleet.project_no_tracker";
+pub const NO_TRACKER: &str = "fleet.project_no_tracker";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `list_project_issues`.
-    pub(crate) async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
+    pub async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
         let (held, stale, members) = self.project_open_issues(&id, refresh).await?;
         let mut holders = Holders::new();
         for served in &members {
@@ -46,7 +37,7 @@ where
     /// The open issues of the tracker project `id` names, as held or read, why an older list was answered where one was,
     /// and the member repositories Fleet serves. **The one read the project's issues and its rows' states both use**, so
     /// each is held five minutes once.
-    pub(crate) async fn project_open_issues(&self, id: &str, refresh: bool) -> Result<(Held, Option<String>, Vec<crate::repositories::Served>), Refusal> {
+    pub async fn project_open_issues(&self, id: &str, refresh: bool) -> Result<(Held, Option<String>, Vec<crate::repositories::Served>), Refusal> {
         let project = self.project_held(id).await?;
         let Some(named) = project.values().tracker.as_ref() else {
             let said = format!("Project {id} names no tracker of its own, so it has no issues of its own: its repositories' are listed one at a time");

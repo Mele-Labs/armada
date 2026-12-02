@@ -94,7 +94,7 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
@@ -106,7 +106,7 @@ impl Stage {
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
                 let keys = list.read(cx).focus_handle().clone();
                 let screen = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_reviews(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_reviews(screen, window, cx));
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
@@ -118,52 +118,32 @@ impl Stage {
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_cockpit(jobs, window, cx));
-                let focus = Focus { keys: held.read(cx).page.read(cx).focus.clone(), within: held.read(cx).within.clone() };
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_cockpit(jobs, window, cx));
+                let keys = held.read(cx).home_keys(cx).ok_or("the Cockpit drew no home")?;
+                let focus = Focus { keys, within: held.read(cx).within.clone() };
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: held.into(), focus })
             }
             Screen::App => {
                 super::strip_marks::leave(cx);
-                if walk.scenario == "project-filter" {
-                    crate::titlebar::scenes::begin_on_all(cx);
-                } else {
-                    crate::titlebar::scenes::begin(cx);
-                }
+                crate::titlebar::scenes::begin(cx);
                 let records = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
+                // These walks open with the list on the bar's project, as a live window does.
+                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project") {
+                    let project = crate::titlebar::scenes::opening_project(cx);
+                    list.update(cx, |list, cx| list.keep_to_project(project, cx));
+                }
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held: gpui::AnyView = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(jobs.clone(), window, cx)).into();
+                let held: gpui::AnyView = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(jobs.clone(), window, cx)).into();
                 let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx).over(held));
                 let focus = Focus { keys, within: screen.read(cx).within.clone() };
                 // Settings over the whole, as main.rs stacks it, so ⌘, opens it and a note can be made on it.
                 let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen.into(), window, cx));
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
-            }
-            Screen::Operator => {
-                super::strip_marks::leave(cx);
-                // The page's own walk opens on All, as its first step says; the others open on the project the mock bar rests on.
-                if walk.name == "operator-page" {
-                    crate::titlebar::scenes::begin_on_all(cx);
-                } else {
-                    crate::titlebar::scenes::begin(cx);
-                }
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                // The page's own walk opens the Operator's session as a Job, so the Jobs screen holds its thread.
-                let threads = if walk.name == "operator-page" {
-                    Some(crate::operator::scenes::page_threads()?)
-                } else {
-                    None
-                };
-                let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                let screen = cx.new(|cx| crate::operator::OperatorScreen::mock(jobs, window, cx));
-                let focus = Focus { keys: screen.read(cx).page.read(cx).focus.clone(), within: screen.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
             }
             Screen::Settings => {
                 super::strip_marks::leave(cx);
@@ -173,7 +153,7 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen, window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
                 let over = cx.new(|cx| crate::settings::SettingsScreen::mock(held.into(), window, cx));
                 if walk.name == crate::settings::walk::NO_FUNNEL {
                     over.update(cx, |over, cx| over.without_funnel(cx));
@@ -245,7 +225,7 @@ impl Stage {
                 let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
                 let screen = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
                 // Inside the app's frame, as the Jobs screen always is, so Fleet's states raise its toasts.
-                let held = cx.new(|cx| crate::operator::OperatorScreen::mock_behind(screen.clone(), window, cx));
+                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen.clone(), window, cx));
                 // The stuck queue's Repair Job opens the dispatch sheet, so that walk has the sheet's screen over the Jobs.
                 if walk.name == "queue-stuck" {
                     let sheet = cx.new(|cx| crate::dispatch::DispatchScreen::new(screen, &jobs, window, cx).over(held.into()));
@@ -747,29 +727,15 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             Ok(())
         }
         Verb::Answer(name) if name.starts_with("toasts-") => super::toasts::scene(&name["toasts-".len()..], cx).map_err(Missed),
-        // The review sheet's Features vote with the Operator's read beside it, as the Operator page opens it.
-        Verb::Answer("review-operator-read") => {
-            let (reading, pick) = crate::mock_parts::FEATURES_OPERATOR_READ;
-            let item = ipc::ItemRef { session_id: ipc::SessionId::carried(crate::mock_parts::FEATURES_JOB.to_string()), item: format!("parts:{}", crate::mock_parts::FEATURES_ID) };
-            crate::job_view::open_over(window, cx, item, Some((reading.into(), Some(pick.into()))));
-            Ok(())
-        }
         // A picture pasted into the sheet's open box, or a settled artifact opened in the sheet.
         Verb::Answer(name) if name.starts_with("sheet-") => crate::job_view::walk_scene(name, window, cx).map_err(Missed),
         // The review sheet opened from the Jobs list, on the Features vote: every Job's asks, grouped by Job.
         Verb::Answer("review-all") => {
             let item = ipc::ItemRef { session_id: ipc::SessionId::carried(crate::mock_parts::FEATURES_JOB.to_string()), item: "agent-place".to_string() };
-            crate::job_view::open_over(window, cx, item, None);
+            crate::job_view::open_over(window, cx, item);
             Ok(())
         }
         Verb::Answer(name) => {
-            if let Some(page) = crate::operator::live(cx) {
-                // A name the page does not know is the dispatch screen's, where the whole app is in the walk.
-                match page.update(cx, |page, cx| page.scene(name, cx)) {
-                    Err(why) if why.starts_with("no Operator scene named") && crate::dispatch::screen::live(cx).is_some() => {}
-                    done => return done.map_err(Missed),
-                }
-            }
             let screen = crate::dispatch::screen::live(cx).ok_or_else(|| Missed("no dispatch screen is drawn yet".into()))?;
             screen.update(cx, |screen, cx| screen.scene(name, window, cx)).map_err(Missed)
         }

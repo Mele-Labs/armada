@@ -4,7 +4,6 @@
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionRecord, ViewSession, WireError};
 
@@ -15,7 +14,7 @@ use crate::daemon::Fleet;
 /// Memory only, so a Fleet restart forgets it and keeps `viewed_at`. A client that dies without its
 /// `off` leaves its Job on screen until that restart, which is accepted for now.
 #[derive(Default)]
-pub(crate) struct OnScreen(Mutex<HashMap<String, u32>>);
+pub struct OnScreen(Mutex<HashMap<String, u32>>);
 
 impl OnScreen {
     fn moved(&self, session: &str, on: bool) {
@@ -35,24 +34,15 @@ impl OnScreen {
     }
 
     /// Some place has the Job on screen now.
-    pub(crate) fn now(&self, session: &str) -> bool {
+    pub fn now(&self, session: &str) -> bool {
         self.0.lock().expect("held across no panic").contains_key(session)
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `view_session`: Fleet's clock kept as the instant he was last in the Job, the count of places
     /// showing it moved, and the row published. Any Job Fleet knows; 404 for one it does not.
-    pub(crate) async fn session_viewed(&self, asked: ViewSession) -> Result<SessionRecord, Refusal> {
+    pub async fn session_viewed(&self, asked: ViewSession) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str();
         {
             let mut store = self.store().lock().await;
@@ -68,7 +58,7 @@ where
     /// He acted in the Job through a client: Fleet's clock kept as a visit, published with whatever
     /// the act publishes next. A Job Fleet does not know keeps nothing, and a store that will not
     /// write leaves the act to go on: a visit is never worth refusing his message for.
-    pub(crate) async fn visit_kept(&self, id: &str) {
+    pub async fn visit_kept(&self, id: &str) {
         let mut store = self.store().lock().await;
         if matches!(store.session(id), Ok(Some(_))) {
             let _ = store.keep_session_viewed(id, self.now().as_str());

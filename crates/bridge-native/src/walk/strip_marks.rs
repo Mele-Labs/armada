@@ -118,7 +118,7 @@ pub static STEPS: [Step; 42] = [
     marks("A Job that took the red main shows on the card in place of the button", "strip-red-taken", "region", "main"),
     marks("A merge queue stuck on a job with no runner: an amber band on main's card, since when, and the pull requests in their order", "strip-queue-stuck", "status", "Merge queue stuck"),
     marks("Until Fleet answers, the line is placeholder chips", "strip-loading", "region", "Merge queue"),
-    marks("On All the strip stacks one row for each repository and shows one; a main turning red brings its row in", "strip-all", "button", "Main is red in sample-api"),
+    marks("A project of several repositories stacks one row for each in the strip and shows one; a main turning red brings its row in", "strip-all", "button", "Main is red in sample-api"),
     step("Q puts the keys on the strip", Verb::Key("q"), "region", "Merge queue"),
     step("↑ moves to the row before it", Verb::Key("up"), "img", "Main is green in sample-web"),
     marks("A Job's context ring, the stand-in for the Job head: the window filled clockwise, a tick at the autocompact threshold", "ring-normal", "button", "Context 63%"),

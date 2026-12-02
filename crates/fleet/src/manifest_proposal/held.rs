@@ -4,7 +4,6 @@
 use std::collections::BTreeMap;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     EditManifestProposal, Instant, ManifestProposal, ManifestProposals, WireError,
@@ -31,7 +30,7 @@ const PROPOSAL_UNWRITABLE: &str = "fleet.proposal_unwritable";
 
 /// Every proposal this Fleet holds, by workspace.
 #[derive(Default)]
-pub(crate) struct Held(Mutex<BTreeMap<String, Draft>>);
+pub struct Held(Mutex<BTreeMap<String, Draft>>);
 
 impl Held {
     fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Draft>> {
@@ -39,18 +38,9 @@ impl Held {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_manifest_proposals`. A workspace already held is not rebuilt over.
-    pub(crate) fn manifest_proposals(
+    pub fn manifest_proposals(
         &self,
         repository: &crate::repositories::Repository,
     ) -> ManifestProposals {
@@ -72,7 +62,7 @@ where
     }
 
     /// `edit_manifest_proposal`.
-    pub(crate) fn edit_manifest_proposal(
+    pub fn edit_manifest_proposal(
         &self,
         asked: EditManifestProposal,
         repository: &crate::repositories::Repository,
@@ -90,7 +80,7 @@ where
     }
 
     /// `write_manifest_proposal` — the file, from the proposal as it stands.
-    pub(crate) fn write_manifest_proposal(
+    pub fn write_manifest_proposal(
         &self,
         asked: WriteManifestProposal,
         repository: &crate::repositories::Repository,

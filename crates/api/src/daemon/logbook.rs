@@ -13,6 +13,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Logbook: Send + Sync + 'static {
     /// `get_logbook` — the entries of `repository` where one is named, with the habits and this
     /// Mac's, narrowed by `section` and `state`. [`Refusal::NotFound`] where Fleet does not serve

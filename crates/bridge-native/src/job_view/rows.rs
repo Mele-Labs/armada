@@ -276,7 +276,7 @@ impl JobView {
     pub(super) fn render_entry(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let nothing = || div().h(gpui::px(0.)).into_any_element();
         let Some(id) = self.shown.clone() else { return nothing() };
-        // The compact card of builds to try stands after the items: its element is where the shots are read.
+        // The first card holds the builds to try while one is the first ask: its element is where the shots are read.
         let ready_here = self.pages.get(&id).and_then(|page| page.ready_at().map(|at| page.entry(at))) == Some(ix);
         // A picture his message carried is read the first time its row is drawn.
         let wanted = match (self.pages.get(&id), self.thread(&id, cx)) {
@@ -297,7 +297,7 @@ impl JobView {
                         .collect();
                     (!read.is_empty()).then_some((read, Some(true)))
                 }
-                // And the shots of the builds on the compact card at the thread's end, read from the Job's own tree as a `Read` call's are.
+                // And the shots of the builds on the first card, read from the Job's own tree as a `Read` call's are.
                 None if ready_here => {
                     let shots = super::ready_compact::shots(&held.items);
                     (!shots.is_empty()).then_some((shots, Some(true)))
@@ -313,19 +313,6 @@ impl JobView {
             Some((files, Some(false))) => self.want_pictures(&id, &files, window, cx),
             Some((files, Some(true))) => self.want_read_pictures(&id, &files, window, cx),
             None => {}
-        }
-        // A card the Operator raised in the talk is drawn by its page, whole and inset under the talk's line.
-        if let Some(card) = self.raised_of(ix) {
-            let look = cx.look().clone();
-            let Some(card) = self.raised_card(&card, window, cx) else { return nothing() };
-            return div()
-                .w_full()
-                .flex()
-                .justify_center()
-                .px(look.length(token::SPACE_4) + super::bleed(&look))
-                .pb(self.row_gap(&look))
-                .child(div().w_full().min_w_0().max_w(self.column(&look)).child(div().pl(look.length(token::SPACE_6)).child(card)))
-                .into_any_element();
         }
         let (Some(page), Some(held)) = (self.pages.get(&id), self.thread(&id, cx)) else { return nothing() };
         let look = cx.look();
@@ -819,18 +806,8 @@ impl JobView {
             Extra::Pending(i) => {
                 let one = page.pending.get(*i)?;
                 let delivery = if one.failed { Delivery::NotSent(one.key) } else { Delivery::Sending };
-                let words = self.you(page.items + at, page, &format!("pending:{}", one.key), &one.text, &[], &[], &one.tags, None, Some(delivery), false, false, None, None, look, now, cx);
-                // His words to the Operator about another card than his last stand under an About row.
-                let last = match i.checked_sub(1).and_then(|before| page.pending.get(before)) {
-                    Some(before) => before.about.as_ref().map(|(card, _)| card.clone()),
-                    None => self.about_before(items, items.len()),
-                };
-                match one.about.as_ref().filter(|(card, _)| self.beside_in() && last.as_ref() != Some(card)) {
-                    Some((_, title)) => div().flex().flex_col().child(self.about_row(&format!("pending:{}", one.key), title, cx)).child(words).into_any_element(),
-                    None => words,
-                }
+                self.you(page.items + at, page, &format!("pending:{}", one.key), &one.text, &[], &[], &one.tags, None, Some(delivery), false, false, None, None, look, now, cx)
             }
-            Extra::Raised(_) => return None,
             Extra::Working => {
                 // Drawn with no Job shown too, as the line always was: it then says Thinking with no time.
                 let id = self.shown.clone().unwrap_or_default();
@@ -847,13 +824,8 @@ impl JobView {
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
                 // past the line it grows into a card, that work listed under the line.
-                // Stop's control with room around it, as the thread's other cards have. The Operator's talk holds no Stop
-                // (it stands in its box's bar) and is short, so its line keeps the one-line height.
-                let height = if self.beside_in() {
-                    look.length(token::LEADING_SM) + look.length(token::SPACE_1) * 2.
-                } else {
-                    look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) * 2.
-                };
+                // Stop's control with room around it, as the thread's other cards have.
+                let height = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) * 2.;
                 let behind = self.background_section(&id, true, look, cx);
                 let radius = if behind.is_some() { look.length(token::RADIUS_LG) } else { height / 2. };
                 let line = div()
@@ -863,14 +835,13 @@ impl JobView {
                     .gap(look.length(token::SPACE_2))
                     .h(height)
                     .pl(look.length(token::SPACE_4))
-                    .pr(look.length(if self.beside_in() { token::SPACE_4 } else { token::SPACE_2 }))
+                    .pr(look.length(token::SPACE_2))
                     .text_size(look.length(token::TEXT_XS))
                     .line_height(look.length(token::LEADING_SM))
                     .text_color(look.color(token::FG_MUTED))
                     .child(div().min_w_0().when(behind.is_some(), |words| words.flex_1()).truncate().child(words))
                     .children(time)
-                    // The Operator's Stop stands in its box's bar.
-                    .when(!self.beside_in(), |line| line.child(self.stop_button(look, cx)));
+                    .child(self.stop_button(look, cx));
                 let pill = labelled(
                     div()
                         .id("working")
@@ -886,12 +857,11 @@ impl JobView {
                     Role::Status,
                     "Working",
                 );
-                div().flex().when(!self.beside_in(), |line| line.py(look.length(token::SPACE_2))).child(pill).into_any_element()
+                div().flex().py(look.length(token::SPACE_2)).child(pill).into_any_element()
             }
             Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
-            Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),
             Extra::WaitsFor => return self.waits_for_card(&self.shown.clone()?, look, cx),
             Extra::ClaimWaits => return self.claim_waits_card(&self.shown.clone()?, look, cx),
             Extra::Moving => return self.moving_card(&self.shown.clone()?, look, cx),
@@ -1213,7 +1183,7 @@ impl JobView {
 
 }
 
-/// His words' bubble, as the thread draws it: the Operator's talk draws his words in the same one.
+/// His words' bubble, as the thread draws it.
 pub(crate) fn bubble(look: &Look) -> gpui::Div {
     div()
         // Held to the column, so a long line or list item wraps inside it rather than widening the bubble past the thread's edge.
@@ -1267,20 +1237,6 @@ impl JobView {
             .child(self.message_bar(id, text, at, judge_press, page, look, now, window, cx))
             .children(judge_notes)
             .into_any_element()
-    }
-
-    /// Over the first of the Operator's words after anything he said: its round mark and its name in its hue, so a reply on All
-    /// is never read as another Operator's. None in a Job's thread, and over the words that follow its own.
-    fn reply_head(&self, ix: usize, id: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let who = self.beside_in().then(|| self.beside.as_ref()?.who.clone()).flatten()?;
-        let items = self.shown.as_ref().and_then(|job| self.thread(job, cx)).map_or(&[][..], |held| held.items.as_slice());
-        let before = items[..ix.min(items.len())].iter().rev().find_map(|item| match item {
-            // Fleet's notices to the Operator are not drawn in its talk.
-            ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, notice: Some(_), .. } } => None,
-            ThreadItem::Row { row: SessionRow::Message { from, .. } } => Some(matches!(from, SessionVoice::Agent)),
-            _ => None,
-        });
-        (before != Some(true)).then(|| labelled(div().id(SharedString::from(format!("reply-head:{id}"))).flex().child(who.signed(&format!("reply:{id}"), look)), Role::Group, format!("Reply from {}", who.name)).into_any_element())
     }
 
     /// The person's act: an approval or an answer, drawn as his own bubble on the right (his pick, 13 Nov): a
@@ -1370,34 +1326,14 @@ impl JobView {
     /// The messages, from the person, the agent and another Job (A2).
     pub(super) fn message(&self, ix: usize, row: &SessionRow, page: &Page, look: &Look, now: DateTime<Local>, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
         Some(match row {
-            // Fleet's notices to the Operator are not his words, and its talk leaves them out.
-            SessionRow::Message { from: SessionVoice::You, notice: Some(_), .. } if self.beside_in() => return None,
             SessionRow::Message { id, at, from: SessionVoice::You, text, files, sketches, tags, queued, edited_at, aside, .. } => {
                 if let Some(act) = act_of(text) {
                     return Some(self.did(id, act, at, look, now, cx));
                 }
                 let text = page.edits.get(id).unwrap_or(text);
-                // His words to the Operator carry the card they are about in a tag: an About row stands over them where the
-                // talk turns to another card, and the words are drawn without it.
-                let tagged = self.beside_in().then(|| crate::operator::talk::tag_of(text)).flatten();
-                let Some((card, title, words)) = tagged else {
-                    return Some(self.you(ix, page, id, text, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx));
-                };
-                let items = self.shown.as_ref().and_then(|job| self.thread(job, cx)).map_or(&[][..], |held| held.items.as_slice());
-                let turned = self.about_before(items, ix).as_deref() != Some(card);
-                let words = self.you(ix, page, id, words, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx);
-                if !turned {
-                    return Some(words);
-                }
-                div().flex().flex_col().child(self.about_row(id, title, cx)).child(words).into_any_element()
+                self.you(ix, page, id, text, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx)
             }
-            SessionRow::Message { id, at, from: SessionVoice::Agent, text, .. } => {
-                let words = self.agent(id, text, at, page, look, now, window, cx);
-                match self.reply_head(ix, id, look, cx) {
-                    Some(head) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(head).child(words).into_any_element(),
-                    None => words,
-                }
-            }
+            SessionRow::Message { id, at, from: SessionVoice::Agent, text, .. } => self.agent(id, text, at, page, look, now, window, cx),
             SessionRow::Message { id, at, from: SessionVoice::Session { id: sender, title, .. }, text, notice, .. } => {
                 // At a narrow width the id gives way faster than the title, so the title stays. Squeezed to
                 // fewer than a few characters it leaves the band, and comes back once the band has that much

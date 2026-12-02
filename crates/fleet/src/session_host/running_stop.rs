@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{ManifestId, RunningKind, RunningStopped, StopRunning};
 use store::{AttachmentState, Holder};
@@ -17,19 +16,10 @@ const RUNNING_UNKNOWN: &str = "fleet.running_unknown";
 const RUNNING_UNHEARD: &str = "fleet.running_unheard";
 const RUNNING_READ_FAILED: &str = "fleet.running_read_failed";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `stop_running`: the command's process and what it started ended where Fleet finds them, else
     /// the agent asked to stop the task. Refused for an id the record's `running` does not hold.
-    pub(crate) async fn running_stopped(self: Arc<Self>, stop: StopRunning) -> Result<RunningStopped, Refusal> {
+    pub async fn running_stopped(self: Arc<Self>, stop: StopRunning) -> Result<RunningStopped, Refusal> {
         let id = stop.session_id.as_str().trim().to_string();
         let (session, hosting) = self.session_and_hosting(&id).await?;
         if session.state == store::SessionState::Ended {
@@ -65,7 +55,7 @@ where
     /// The Job's processes that run background task `task`: the one the harness started for it
     /// first, then what it started. **Found by the task's output file**, which the command's shell
     /// writes to; none where no process of the Job does. Blocking: it runs `ps` and `lsof`.
-    pub(crate) fn task_processes(&self, id: &str, held: &[String], task: &str) -> Vec<Process> {
+    pub fn task_processes(&self, id: &str, held: &[String], task: &str) -> Vec<Process> {
         let ours = self.processes_of(id, held);
         let pids: Vec<u32> = ours.iter().map(|one| one.pid).collect();
         let writing = adapters::writing_task_output(&pids, task);

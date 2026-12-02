@@ -150,8 +150,7 @@ function serve(mac: () => FixtureMac, posted: Posted[]) {
  * `pnpm fixture`: the app on a fixture Gateway with two Macs. The Mac serving the app is `studio`; the
  * one on the next port, with CORS as the real Gateway answers it, is `laptop`. `src/fixture/seed.ts`
  * pairs the phone with both on first load. `POCKET_FIXTURE_UNPAIRED=laptop` makes that Mac answer 401, as a
- * Mac that forgot the phone does. `POCKET_FIXTURE_ASLEEP=laptop` makes it answer nothing, and a send to it through
- * `studio` waits there.
+ * Mac that forgot the phone does. `POCKET_FIXTURE_ASLEEP=laptop` makes it answer nothing.
  *
  * The store's path plays too: `/pair/store` on `studio`, a fixture store under `/fixture-store/v1/` (a code, two pending answers,
  * then signed in) and three Macs it lists: `studio`, already paired; `mini` on the port after `laptop`, which vouches; and `desk`
@@ -214,11 +213,6 @@ function fixtureGateway(): Plugin {
       usage: macs["laptop"]!.usage,
       models: macs["laptop"]!.models,
     };
-  const sleeping = process.env["POCKET_FIXTURE_ASLEEP"];
-  if (sleeping !== undefined)
-    macs["studio"]!.asleep = [
-      sleeping,
-    ];
   macs["studio"]!.media = {
     [media.listed.id]: media.files,
   };

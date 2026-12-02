@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{MarginRoundKind, MarginState, MarginThreads, PlanField, PlanSpot, SessionRow, PLAN_DOCUMENT};
 use store::{KeptMarginPlanSpot, KeptMarginThread, KeptPlan, KeptPlanChange};
@@ -214,16 +213,7 @@ pub(super) fn edited(plan: &KeptPlan, spot: &KeptMarginPlanSpot, struck: &str, a
     Ok((next, written))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's newest plan, as margin threads name it in place of a page.
     pub(super) async fn margin_plan(&self, id: &str) -> Result<MarginPage, Refusal> {
         let plan = self.store().lock().await.session_plan(id).map_err(|why| self.ledger_fault(why))?;
@@ -239,7 +229,7 @@ where
     }
 
     /// Each thread on the plan found again on `plan`, its newest version. A thread is only kept where it moved.
-    pub(crate) async fn plan_margins_found_again(&self, id: &str, plan: &KeptPlan) {
+    pub async fn plan_margins_found_again(&self, id: &str, plan: &KeptPlan) {
         let mut store = self.store().lock().await;
         let Ok(threads) = store.margin_threads(id, Some(PLAN_DOCUMENT)) else { return };
         let moved: Vec<KeptMarginThread> = threads.into_iter().filter_map(|thread| found_again(plan, thread)).collect();

@@ -1,0 +1,12 @@
+[operations.sign_off_uat_round]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "The person signs a UAT round off once every case passed or is waived. The round is frozen from then. Give `round`"
+notes = """
+`POST /features/uat_rounds/sign_off`, body `SignOffUatRound`: `round`. Answered with the `UatRound`, `signed_off_at` set.
+
+**His alone**, refused as `waive_round_case` is. **A signed-off round is frozen**: every act that would change it after answers 409 `fleet.uat_round_signed_off`.
+
+422 `fleet.uat_not_ready` while a case not trimmed has neither passed nor been waived, naming each; 404 `fleet.uat_round_unknown`.
+"""

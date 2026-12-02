@@ -11,7 +11,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::{
     EndedFinding, GatheringFinding, ScoutCheckout, ScoutEnded, ScoutOutcome, Scouted, StudioEdgeId,
@@ -37,17 +36,8 @@ const CHECKOUT_UNREADABLE: &str = "fleet.scout_checkout_unreadable";
 /// Why a Finding left Gathering across a restart, in its own words.
 const LOST: &str = "Fleet stopped while the scout was reading, so nothing read it to its end";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn scout_asked(
+impl Fleet {
+    pub async fn scout_asked(
         self: Arc<Self>,
         studio_id: ipc::StudioId,
         ask: AskScout,
@@ -93,7 +83,7 @@ where
         self.studio_now(&studio_id, within).await
     }
 
-    pub(crate) async fn scout_started(
+    pub async fn scout_started(
         self: Arc<Self>,
         studio_id: ipc::StudioId,
         start: StartScout,
@@ -133,7 +123,7 @@ where
         self.studio_now(&studio_id, within).await
     }
 
-    pub(crate) async fn scout_stopped(
+    pub async fn scout_stopped(
         &self,
         studio_id: ipc::StudioId,
         stop: StopScout,
@@ -164,7 +154,7 @@ where
     /// Every Finding a restart left Gathering, ended as failed and keeping
     /// what it read. **Read once, at start**: no scout outlives the Fleet that
     /// was reading it.
-    pub(crate) async fn scouts_left_gathering(&self) {
+    pub async fn scouts_left_gathering(&self) {
         // **Nothing to log under**: a Studio has no Job's log, and a store that
         // will not read now answers the next read of the Studio the same way.
         let Ok(left) = self.store().lock().await.gathering_findings() else {
@@ -184,7 +174,7 @@ where
     /// `told` is the whole of its one turn — section 5b asked about the code,
     /// section 5c reading a source in. `read_in` names the Link whose read-in
     /// this is, and is what makes its end mint nodes off it. `#1293`.
-    pub(crate) async fn scouting(
+    pub async fn scouting(
         self: Arc<Self>,
         studio: StudioId,
         gathering: GatheringFinding,
@@ -270,7 +260,7 @@ where
         Ok(())
     }
 
-    pub(crate) async fn kept(
+    pub async fn kept(
         &self,
         studio: &StudioId,
         scouted: &impl Scouted,
@@ -282,7 +272,7 @@ where
     }
 
     /// The Studio whole on the stream, as every other write to one is.
-    pub(crate) async fn studio_published(&self, studio: &StudioId) {
+    pub async fn studio_published(&self, studio: &StudioId) {
         let read = self.store().lock().await.studio(studio);
         if let Ok(graph) = read {
             self.events()
@@ -290,7 +280,7 @@ where
         }
     }
 
-    pub(crate) async fn studio_now(
+    pub async fn studio_now(
         &self,
         studio_id: &ipc::StudioId,
         within: Option<ManifestId>,
@@ -303,7 +293,7 @@ where
     /// The checkout of the repository the Studio belongs to, refused where a
     /// door session's repository does not own the Studio or Fleet does not
     /// serve the repository.
-    pub(crate) async fn checkout_of(
+    pub async fn checkout_of(
         &self,
         studio: &StudioId,
         within: Option<&ManifestId>,
@@ -317,7 +307,7 @@ where
         Ok(served.root().to_string())
     }
 
-    pub(crate) async fn checkout_read(&self, root: &str) -> Result<ScoutCheckout, Refusal> {
+    pub async fn checkout_read(&self, root: &str) -> Result<ScoutCheckout, Refusal> {
         let owned = root.to_string();
         let read = tokio::task::spawn_blocking(move || adapters::checkout_as_it_stands(&owned))
             .await
@@ -376,7 +366,7 @@ where
         }
     }
 
-    pub(crate) fn no_such_node(&self, node_id: &StudioNodeId) -> Refusal {
+    pub fn no_such_node(&self, node_id: &StudioNodeId) -> Refusal {
         Refusal::Unacceptable(WireError::raised(
             NO_SUCH_NODE,
             format!("no node on this Studio is `{}`", node_id.as_str()),
@@ -385,7 +375,7 @@ where
     }
 }
 
-pub(crate) fn failed(why: &str) -> ScoutEnded {
+pub fn failed(why: &str) -> ScoutEnded {
     ScoutEnded {
         outcome: ScoutOutcome::Failed {
             why: why.to_string(),

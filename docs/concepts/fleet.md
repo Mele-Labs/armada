@@ -295,8 +295,12 @@ The notice reads `<Job> also writes <files>. Message it at <address> to agree wh
 | What happens | What Fleet keeps |
 |---|---|
 | The two agree by message, and one calls `settle_clash` with `with`, `files`, `first` (`me`, `them` or `both_go_on`) and `why` | The pair's clash, `agreed`. Neither Job is told of those files again, a folder covering the files under it. The other Job is sent nothing |
-| They cannot agree, and one calls `raise_conflict` naming files | The pair's clash, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`, raised whether the Operator is on or off, since nothing may wait on the Operator alone. The conflict goes to the Operator as before, and its `job_conflict` item is not listed: one ask, one item |
+| They cannot agree, and one calls `raise_conflict` naming files | The pair's clash, `waiting`, and a `clash_order` item on that Job's Needs you asking `Which lands first, "<A>" or "<B>"?`. Its `job_conflict` item is not listed: one ask, one item |
 | He chooses one | The clash, `ruled`, with the one he chose first. Both Jobs are told his choice as a claims notice |
+| Either Job was started with `yields: true`, to land last by design | The pair's clash, `agreed`, the other Job first, kept as the yielding Job's `settle_clash` with `first: them` would keep it. Neither Job is told |
+
+**A Job started to land last settles its own clashes.** Approved by the owner, 30 Nov 2026: a broad sweep that rebases on fresh main has nothing to agree, so `start_another_job` with `yields: true` marks it on its `started_by` row, and the claims pass keeps the order itself instead of telling the two.
+A clash he ruled, or one waiting on him, stands, and the pair is told as before.
 
 **One clash a pair**, in Fleet's store (`job_clashes`): a later settling or raise between the same two replaces it, its files joined.
 Both Jobs' records carry it in `clashes`, and a feature's board draws a row for each clash among its Jobs: `Two Jobs write <files>`, then `They agreed: "<A>" waits until "<B>" lands.`, `They agreed: both go on.`, `You chose: ...` or `Waiting on you`, with the why in its tooltip.
@@ -805,6 +809,7 @@ A note, a mark or a tip Fleet does not know is a 404, `fleet.build_note_unknown`
 
 **Each note is also a Ready to try card in the thread of the Job that offered it**, so he answers the work where the Job talks to him.
 The card is a `ready_to_try` item of `get_job_thread`, id `try:<branch>@<tip>`, drawn at the offer.
+Bridge draws a card as one line at the offer once it is settled; while it is open or put off the thread draws no card of its own for it, so the first card holds it while it is the Job's first ask, and Needs you and its review sheet hold it always.
 It carries the note, `in_build`, and what the offer gave the card beside the note.
 `approved` is the sketch or page he approved that the branch builds, named by the offer as an artifact id or title, at a revision (the newest where none is named), with its title, form and when he approved it.
 An artifact the Job does not hold is refused, `fleet.artifact_not_held`, and so is a revision it does not have, `fleet.preview_approved_revision_unknown`.

@@ -110,7 +110,6 @@ import { StartedRow } from "./StartedRow";
 import { MovedRow } from "./MovedRow";
 import { WaiterRow } from "./WaiterRow";
 import { LinkedRow } from "./LinkedRow";
-import { OperatorRow } from "./OperatorRow";
 import { DisputedRow, DisputedMark } from "./DisputedRow";
 import { ProsePick } from "../../primitives/Prose/PickLine";
 import { MessageBar } from "./MessageBar";
@@ -184,6 +183,7 @@ export type SessionNotice =
   | "red_streak"
   | "review_checks"
   | "secret_commands"
+  | "uat_asks"
   | "account_sign_in";
 export type NoticeChoice = "job" | "repo" | "hour";
 
@@ -580,13 +580,6 @@ type SessionThreadKinds =
         title: string;
       };
       event: "needs" | "done" | "merged" | "started";
-    }
-  /** The Operator started this Job, sent it words or answered for the person: a quiet row in those exact words. */
-  | {
-      id: string;
-      at: string;
-      kind: "operator";
-      text: string;
     }
   /** The Session was moved to another repository, or is the one that was: a quiet row naming where, a press that opens the other. */
   | {
@@ -2165,7 +2158,6 @@ function Row({
   if (row.kind === "divider") return <li className="armada-session-divider" role="separator" />;
   if (row.kind === "waiter") return <WaiterRow row={row} onOpen={onOpenSession} />;
   if (row.kind === "linked") return <LinkedRow row={row} onOpen={onOpenSession} />;
-  if (row.kind === "operator") return <OperatorRow row={row} />;
   if (row.kind === "disputed") return <DisputedRow row={row} onOpen={onOpenSession} />;
   if (row.kind === "change") {
     return (

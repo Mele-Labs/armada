@@ -2,12 +2,11 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-**A record of what was.** `read_thought` and `ThoughtReading` are removed, and the Operator rules nothing; `tell_session` stands.
-Helm is gone and the Operator took its place; [The Operator takes Helm's place](the-operator-takes-helms-place.md) has the seam as it is now.
+**A record of what was.** `read_thought` and `ThoughtReading` are removed; `tell_session` stands.
+Helm is gone, and the Operator that took its place is deleted too.
 
 **Since 13 Oct 2026 the `sent` row is a `SessionRow::Sent` in the Helm Job's thread, and `record_thought_sent` answers a `SessionRecord`.** The `observe_helm` message `sent` and `HelmSent` rows below are retired; see *Helm is a Job*.
 
-`docs/concepts/operator.md`, *Routing a thought*.
 **Additive only**: two operations, one event kind and one message on the Helm socket, all of Bridge's (`agent_access` `No`, `Bridge only` for the event).
 No type that exists changes.
 Bridge's half is `classic-final:packages/protocol/src/thought.ts`, with `helm.ts` and `helm-thread.ts`, since deleted, written by hand.

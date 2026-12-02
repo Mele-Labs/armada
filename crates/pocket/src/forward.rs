@@ -42,6 +42,7 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/waiting/dismiss"),
     (Method::POST, "/api/sessions/change_waiting"),
     (Method::POST, "/api/sessions/start_waiting"),
+    (Method::POST, "/api/sessions/change_places"),
     // A Job's artifacts, drawn and answered on the phone. The page is sealed `text/html`, and `forward` hands its type back.
     (Method::GET, "/api/sessions/artifacts"),
     (Method::GET, "/api/sessions/artifacts/page"),
@@ -60,8 +61,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/sessions/to_review"),
     (Method::POST, "/api/sessions/items/answer"),
     (Method::POST, "/api/sessions/waiting/done"),
-    // An Operator's card in that list, answered by the option he chose.
-    (Method::POST, "/api/operator/page/answer"),
+    // A pick on one of Fleet's own asks in To review, which no Job holds.
+    (Method::POST, "/api/sessions/fleet_asks/answer"),
     // The Judge on demand: a press, a note sent or dismissed, a reading opened, and the judge types a press offers.
     (Method::POST, "/api/sessions/judge"),
     (Method::POST, "/api/sessions/judge/send"),

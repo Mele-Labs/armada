@@ -12,7 +12,7 @@ notes = """
 
 **What a press does**, `did` tagged by `kind`:
 - `message`: the Job is sent, as his message, `He pressed "<label>" on <item> in "<title>".`, the row's text on the next line, and his words after. `{ kind: "sent" }`.
-- `start`: a Job starts at once, as his own start from the dispatch sheet: unheld, past the Operator, its request and first message the action's `brief`, then `From "<title>", <item>: <row text>`, then his words, each a paragraph. In the Job's repository it takes the Job's project. The page's Job is then sent `He started Job <first 8 of its id> from "<label>" on <item>.` `{ kind: "started", job }`.
+- `start`: a Job starts at once, as his own start from the dispatch sheet: unheld, its request and first message the action's `brief`, then `From "<title>", <item>: <row text>`, then his words, each a paragraph. In the Job's repository it takes the Job's project. The page's Job is then sent `He started Job <first 8 of its id> from "<label>" on <item>.` `{ kind: "started", job }`.
 - `answer`: the ask is answered with the option, and his words as the answer's words, exactly as `answer_waiting` answers his pick. `{ kind: "answered", item }`, the ask's id.
 - `close`: his press, and nothing else, closes each listed issue in the repository's tracker (`TrackerWrites::write` with `IssueWrite::Close`, the word for closed resolved as a saved rule's close resolves it). The page's Job is then sent `He pressed "<label>" in "<title>". Closed <issues>.`, then `<issue> was not closed: <why>.` for each the tracker refused. `{ kind: "closed", issues }`, those closed.
 

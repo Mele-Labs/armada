@@ -20,8 +20,6 @@ pub mod fleet;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
-pub mod operator;
-pub mod operator_settings;
 pub mod project_filter;
 pub mod stage;
 pub mod stand_in;
@@ -237,22 +235,19 @@ pub enum Screen {
     /// strip, the dispatch sheet and the notes layer over the Jobs screen, and the Job head's
     /// stand-in, drawn only while a scene shows the ring.
     All,
-    /// The Operator's page in front of the Jobs screen, on the mock Fleet in `operator/scenes.rs`.
-    Operator,
-    /// The Jobs screen in front, inside the Operator's screen as the app holds it, so its toasts draw over it.
+    /// The Jobs screen in front, inside the Cockpit's screen as the app holds it, so its toasts draw over it.
     JobsInApp,
     /// The whole stack the app opens on Fleet: the dispatch screen and its notes layer over the
-    /// Operator's screen, with the Jobs screen and its threads in front.
+    /// Cockpit's screen, with the Jobs screen and its threads in front.
     App,
     /// The app with Settings over it, on the mock Fleet in `settings/mock.rs`.
     Settings,
-    /// The Jobs screen in front inside the Operator's screen, with Reviews and Kit in the strip, on `reviews/mock.rs` and `kit/mock.rs`.
+    /// The Jobs screen in front inside the Cockpit's screen, with Reviews and Kit in the strip, on `reviews/mock.rs` and `kit/mock.rs`.
     Reviews,
-    /// The Cockpit as the app opens it: the Jobs list with the Operator's page at its right until a Job is opened.
+    /// The Cockpit as the app opens it: the Jobs list with the home of blocks at its right until a Job is opened.
     Cockpit,
 }
 
-/// The Operator's precedent walk: the follows line on the first card, Ruled's first row, and its Undo.
 
 const fn scene(say: &'static str, name: &'static str, role: &'static str, target: &'static str) -> Step {
     Step { id: None, say, verb: Verb::Scene(name), target: Target { role, name: target } }
@@ -362,7 +357,7 @@ const fn part(say: &'static str, screen: Screen, scenario: &'static str, role: &
 /// The states hard to reach by using the app, each part on its own mock, a step or two each.
 static EDGE_PARTS: &[&[Step]] = &[
     &[
-        part("Fleet's troubles stand in a panel over the screen", Screen::Operator, "jobs-many", "button", "Toasts"),
+        part("Fleet's troubles stand in a panel over the screen", Screen::JobsInApp, "jobs-many", "button", "Toasts"),
         scene("Fleet not running: the screen dims and the panel stands in its middle until Fleet is back", "fleet-down", "dialog", "Fleet stopped"),
         scene("A Fleet that does not match this app: the panel carries Restart Fleet", "fleet-mismatch", "button", "Restart Fleet"),
         scene("A restart that did not come back in 30 seconds: the panel says so under the units", "restart-no-answer", "status", "Fleet did not come back inside 30 seconds: no new runtime file in 30s"),
@@ -494,7 +489,7 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-edge-cases",
         title: "Native states hard to reach by using the app",
-        screen: Screen::Operator,
+        screen: Screen::JobsInApp,
         scenario: "jobs-many",
         steps: &EDGE,
     },
@@ -2307,14 +2302,14 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-project-filter",
-        title: "The project switcher narrows the Jobs list, and ⌘T starts its Job in the project",
+        title: "The project switcher narrows the Jobs list, marks a project that needs you, and ⌃⌘1 goes back",
         screen: Screen::App,
         scenario: "project-filter",
         steps: &project_filter::STEPS,
     },
     Walk {
         name: "native-move-job-to-project",
-        title: "Select two Jobs, move them into Storefront, then take one out",
+        title: "On Armada, select two Jobs, move them into Storefront, then take one out there",
         screen: Screen::App,
         scenario: "project-filter",
         steps: &move_to_project::STEPS,
@@ -2469,13 +2464,6 @@ pub static WALKS: &[Walk] = &[
         steps: &dispatch::START_FLOW,
     },
     Walk {
-        name: "start-flow-operator",
-        title: "Dispatch: the Operator rules on a start, and a toast says what it did",
-        screen: Screen::App,
-        scenario: "jobs-many",
-        steps: &dispatch::OPERATOR_FLOW,
-    },
-    Walk {
         name: "notes",
         title: "Notes on ⌥⌘A",
         screen: Screen::Dispatch,
@@ -2484,54 +2472,17 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "cockpit",
-        title: "The Cockpit: Jobs and the Operator in one screen",
+        title: "The Cockpit: Jobs and the home in one screen",
         screen: Screen::Cockpit,
         scenario: "jobs-many",
         steps: cockpit::STEPS,
     },
     Walk {
         name: "cockpit-home",
-        title: "The Cockpit with the Operator off: the home of blocks in the page's place, and Switch on above it",
+        title: "The Cockpit's home of blocks, under a slim strip with Add block and Edit",
         screen: Screen::Cockpit,
         scenario: "jobs-many",
         steps: cockpit::HOME_STEPS,
-    },
-    Walk {
-        name: "operator-page",
-        title: "Operator page",
-        screen: Screen::Operator,
-        scenario: "jobs-many",
-        steps: &operator::STEPS,
-    },
-    Walk {
-        name: "native-mac-pairing",
-        title: "Another Mac asks to pair: its card on the Operator's page",
-        screen: Screen::Operator,
-        scenario: "jobs-many",
-        steps: &[
-            step("The Jobs screen in front, the Operator's page behind it", Verb::Press, "tab", "Jobs"),
-            answer("Work asks to pair with this Mac. A press on its banner brings the Operator's page forward with Work's card in front", "pairing", "article", "Confirm Work pairing"),
-            step("It is blocked, as a question is: it says the code Work shows, and when it asked. The keys are on Confirm", Verb::Look, "button", "Confirm"),
-            answer("Decline forgets the ask here and on Work", "pairing-refused", "button", "Decline"),
-            step("The Gateway refused it, and its sentence stands on the card. Confirm and Decline press again", Verb::Open("button", "Decline"), "alert", "Work's ask ran out. Ask again from Work's Settings."),
-            step("Confirm pairs the two Macs, and the card leaves the page", Verb::Gone, "button", "Confirm"),
-        ],
-    },
-    Walk {
-        name: "operator-forms",
-        title: "Operator cards with a body: a picture, takes, a table, and none",
-        screen: Screen::Operator,
-        scenario: "jobs-many",
-        steps: &[
-            answer("Four cards come in front, one for each body a card carries. The first is a picture: the drawing in a well under the title, the Operator's read under it, then the options", "forms", "img", "Picture"),
-            step("Its options are rows as on any card, My pick on the first", Verb::Look, "button", "Ship it, Lands today"),
-            step("1 settles it. The next card's takes are its options: a tile each with its picture and the key that picks it, and My pick on the Operator's pick", Verb::Key("1"), "button", "Pick Header, My pick"),
-            step("A hover lifts a tile's frame", Verb::Hover, "button", "Pick Tab bar"),
-            step("2 picks Tab bar and settles the card with the option of that name. The next card holds a table: its columns in a header band, a hairline over each row, each cell in its column", Verb::Key("2"), "table", "Table"),
-            step("A cell cut short has its whole text in its tooltip", Verb::Look, "row", "slot-7"),
-            step("1 settles it. A card with no body draws as it always has: My read, then its options", Verb::Key("1"), "article", "Keep the Pocket Job on Opus?"),
-            step("The keys: on takes, 1 to 3 pick a take, the arrows move between tiles, and Return or Space picks the one with the keys. On any other card 1 to 4 settle its option", Verb::Look, "button", "Keep Opus, Its plan is half done"),
-        ],
     },
     Walk {
         name: "toasts",
@@ -2542,21 +2493,14 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-toasts",
-        title: "Toasts, the Operator's and Fleet's",
-        screen: Screen::Operator,
+        title: "Toasts: a raised one, the history, and Fleet's",
+        screen: Screen::App,
         scenario: "jobs-many",
         steps: &[
-            step("The Jobs screen in front, the Operator's page behind it", Verb::Press, "tab", "Jobs"),
-            answer("At 14:10 three items join the queue: each raises a toast in the corner, the newest by the corner", "raised", "alert", "Toast: File your note as an issue"),
-            step("A red main is urgent: its edge is red and it holds its place. With no window of the app in front it would also post a banner, with the blocked sound", Verb::Look, "alert", "Toast: storefront's main is red at 9f2c1e0"),
-            step("A decision's edge is amber, a go-ahead's the accent; the pick is filled, then Later and Open the Operator", Verb::Look, "alert", "Toast: Slot pool controls"),
+            answer("A start Fleet kept for later raises a toast in the corner", "toasts-kept", "alert", "Toast: Kept for later: Fix the flaky login test"),
             step("The bell in the title bar has a dot: a toast not seen yet", Verb::Look, "button", "Toasts"),
-            step("⌥⌘J puts the keys on the newest toast: A is its pick, L Later, Esc closes", Verb::Key("alt-cmd-j"), "alert", "Toast: File your note as an issue"),
-            step("L puts it Later, last in the queue for today; the keys go to the next", Verb::Key("l"), "alert", "Toast: Slot pool controls"),
-            step("A says its pick, Open it, as the page's Yes would", Verb::Key("a"), "alert", "Toast: storefront's main is red at 9f2c1e0"),
-            step("× closes it; the item still waits in the queue", Verb::Gone, "button", "Close toast: storefront's main is red at 9f2c1e0"),
             step("⌥⌘N opens the history: every toast this sitting and how it went. The bell's dot is gone", Verb::Key("alt-cmd-n"), "dialog", "Toasts"),
-            step("A row opens the Operator's page on its item", Verb::Look, "listitem", "Slot pool controls, Settled"),
+            step("A row says the toast and whether it still stands", Verb::Look, "listitem", "Kept for later: Fix the flaky login test, Open"),
             step("Esc shuts it", Verb::Key("escape"), "button", "Toasts"),
             scene("Fleet up and not answering: an amber dot, and a toast with the degraded edge says what is shown is not live", "fleet-unreachable", "alert", "Toast: Fleet unreachable"),
             scene("Fleet gone: no toast; the Fleet panel stands over the screen until Fleet is back", "fleet-down", "dialog", "Fleet stopped"),
@@ -2848,7 +2792,7 @@ pub static WALKS: &[Walk] = &[
             step("The state is a glyph with a tooltip", Verb::Hover, "img", "Waiting on you"),
             step("The other live Jobs follow, the latest turn first", Verb::Look, "heading", "Jobs"),
             step("Go to lists the places", Verb::Look, "heading", "Go to"),
-            step("Each row ends in its kind", Verb::Look, "option", "Operator"),
+            step("Each row ends in its kind", Verb::Look, "option", "Jobs"),
             step("Typing narrows the list", Verb::Type("freshness"), "searchbox", "Search actions, jobs and settings"),
             step("Only the Job that matches, the typed letters lit", Verb::Look, "option", "Fix the merge line freshness chip"),
             step("Under it, the words can start a Job", Verb::Look, "option", "Start a Job with \u{201c}freshness\u{201d}"),
@@ -2966,7 +2910,6 @@ pub static WALKS: &[Walk] = &[
             step("Needs you opens what waits on you", Verb::Open("button", "Needs you"), "button", "Review"),
             step("Review opens the sheet over the Job", Verb::Open("button", "Review"), "dialog", "Review"),
             step("A press on the vote chooses it", Verb::Press, "listitem", "Where should Features open?"),
-            step("The Operator's read stands under the question", Verb::Answer("review-operator-read"), "radio", "Chosen: In the top bar"),
             step("Ask for changes opens the box in the bar", Verb::Open("button", "Ask for changes"), "textbox", "Ask for changes"),
             step("The note is typed", Verb::Type("Put it in the sidebar under Jobs, at the same size."), "textbox", "Ask for changes"),
             step("Esc shuts the box and keeps the words", Verb::Key("escape"), "button", "Ask for changes"),
@@ -3394,32 +3337,25 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-ready-to-try",
-        title: "Ready to try: one compact card pinned at the end of the thread for a Job's builds, and the build he opens drawn whole under its rows",
+        title: "Ready to try: the thread draws no card for a build waiting on him, Needs you holds it, and an answer leaves one line in the thread",
         screen: Screen::Jobs,
-        scenario: "ready-to-try",
+        scenario: "ready-second",
         steps: &[
-            press_on("A Job that built three things asks him to try them first: its first card holds a row for each build", "row", "Edit the merge line", "group", "Ready to try"),
-            step("Each row is a state dot, what the build is about on one line, and where it stands on the right", Verb::Look, "button", "Search finds a Job by its branch, Not in your preview yet"),
-            step("A build that is not in the running preview yet puts Refresh preview on the card's head: the title bar's own act", Verb::Look, "button", "Refresh preview"),
-            step("The one he answered stands far up as a line at its own time, and the builds still to try stand nowhere in the history", Verb::WheelTo("region", "Thread", -300), "listitem", "Ready to try: Chip takes the stale colour, Looks good"),
-            step("Back at the end the card stands as it did", Verb::WheelTo("region", "Thread", 600), "button", "Search finds a Job by its branch, Not in your preview yet"),
-            press_on("A press on a row opens that build whole under the rows at the end of the thread, and never scrolls up into the history", "button", "Search finds a Job by its branch, Not in your preview yet", "article", "Ready to try: Search finds a Job by its branch"),
-            step("This build is not in the preview, so its Built picture offers Refresh preview beside the chip", Verb::Look, "button", "Refresh preview"),
-            step("A build with only the shot gives it the whole row", Verb::Look, "button", "queue-search.png"),
-            press_on("A press on another row opens it: what he approved beside what was built", "button", "Sketch boxes drawn as cards, Ready", "button", "You approved: Sketch, Merge line flow"),
-            step("His words and where to look stand under the pictures, with the steps", Verb::Look, "list", "Steps"),
-            press_on("A press on the built picture opens it large", "button", "sketch-cards.png", "dialog", "sketch-cards.png"),
-            step("Esc shuts it", Verb::Key("escape"), "button", "sketch-cards.png"),
-            press_on("Needs rework opens a box for what should change, with the keys in it", "button", "Needs rework", "textbox", "What should change?"),
-            step("His words are kept as he types them", Verb::Typed("Make the strip a little narrower"), "textbox", "What should change?"),
-            press_on("Needs rework with words in the box sends them with the mark, and the next open build opens", "button", "Needs rework", "article", "Ready to try: Search finds a Job by its branch"),
-            press_on("A build the preview does not hold takes no answer yet; a press on another row opens that one", "button", "The reviewer's brief names its files, Ready", "article", "Ready to try: The reviewer's brief names its files"),
-            step("A build with no picture draws no pictures row", Verb::Absent("button", "queue-search.png"), "article", "Ready to try: The reviewer's brief names its files"),
-            press_on("Remind me offers an hour, three hours, tomorrow morning and next week, each with its time", "button", "Remind me", "menuitem", "Tomorrow morning"),
-            step("Esc shuts it and the keys stay on the build", Verb::Key("escape"), "button", "Remind me"),
-            press_on("Looks good says it does: the next open build opens", "button", "Looks good", "article", "Ready to try: Search finds a Job by its branch"),
-            step("The card stands for the Job's builds, so Needs you draws no row for them", Verb::Absent("button", "Needs you"), "article", "Ready to try: Search finds a Job by its branch"),
-            press_on("Builds he answered, the Job withdrew or replaced stand as one line each, and one put off is a row of the card", "row", "Finished calls", "listitem", "Ready to try: Rail layout for the Jobs list, Replaced by a newer build"),
+            press_on("A Job asks him a question first, and has three builds waiting to try", "row", "Edit the merge line", "button", "Needs you"),
+            step("The thread draws no card for the builds. The question is its one card", Verb::Absent("group", "Ready to try"), "button", "Needs you"),
+            step("Needs you holds the builds as one item for the Job", Verb::Open("button", "Needs you"), "button", "Open Ready to try"),
+            step("A press steps to the builds in the review sheet, on the newest", Verb::Open("button", "Open Ready to try"), "dialog", "Review"),
+            step("The preview does not hold that build yet, and the sheet says so", Verb::Look, "status", "Not in your preview yet"),
+            step("Refresh preview stands under it, the title bar's own act", Verb::Look, "button", "Refresh preview"),
+            step("A press on another build in the list opens it", Verb::Open("listitem", "Sketch boxes drawn as cards"), "button", "Looks good"),
+            step("Show me how stands beside Ask for changes, and goes through the build's steps", Verb::Look, "button", "Show me how"),
+            step("Skip stands next to it and lands the build without trying it in the preview", Verb::Look, "button", "Skip"),
+            step("Remind me stands at the far end, beside Dismiss", Verb::Look, "button", "Remind me"),
+            step("Remind me offers an hour, three hours, tomorrow morning and next week, each with its time", Verb::Open("button", "Remind me"), "menuitem", "Tomorrow morning"),
+            step("Esc shuts the menu and the sheet stays on the build", Verb::Key("escape"), "button", "Looks good"),
+            step("Looks good answers it", Verb::Open("button", "Looks good"), "dialog", "Review"),
+            step("Esc shuts the sheet", Verb::Key("escape"), "button", "Needs you"),
+            step("The build he answered stands in the thread as one line at its own time", Verb::WheelTo("region", "Thread", -300), "listitem", "Ready to try: Sketch boxes drawn as cards, Looks good"),
         ],
     },
     Walk {
@@ -3761,13 +3697,6 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "jobs-many",
         steps: crate::settings::walk::STEPS,
-    },
-    Walk {
-        name: operator_settings::NAME,
-        title: "Settings › Operator: every project's, then one project's own",
-        screen: Screen::Settings,
-        scenario: "jobs-many",
-        steps: operator_settings::STEPS,
     },
     Walk {
         name: crate::settings::walk::NO_FUNNEL,
@@ -4290,6 +4219,7 @@ pub static WALKS: &[Walk] = &[
             press_on("The tab draws the same map in one column", "menuitem", "Child Jobs", "group", "Child Jobs"),
             press_on("One stuck, one paused with Resume, one held on its start card, one merged, one that ended with nothing to land", "row", "Draw the child rows, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Resume Backoff tuning"),
             press_on("A cap of three: three running and one queued behind a Job that has not landed", "row", "Fix the child row count, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Redirect rules, queued"),
+            press_on("More at once raises the number from three to four; a Job queued on an unmet wait stays queued", "button", "More at once", "button", "More at once"),
             press_on("Only done Jobs: the card is the Done rows alone", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Tax table, merged"),
             step("A Job that another Job started carries a second line under its own card: Started by, with who asks and its own dot ringed", Verb::Look, "button", "Started by Move the review sheet into its own pane, folded"),
             press_on("A press opens the Jobs its starter started, with this Job's box marked and its dot ringed", "button", "Started by Move the review sheet into its own pane, folded", "status", "This Job"),

@@ -16,7 +16,7 @@ Bridge's half is `classic-final:packages/protocol/src/projects.ts`, written by h
 | `Project.members` | Fleet writes, Bridge reads | `[{ manifest_id, folder? }]`, the repositories the file lists in its order, each whole or, with `folder`, any folder of it, which needs no `armada.yml` of its own. Empty where `unread` |
 | `Project.place` | Fleet writes, Bridge reads | `{ place, synced_folder?, cloud? }` as `RunMemoryPlace` carries a repository's: `this_mac` (where none was chosen), `synced` with its folder, or `cloud` with `{"store":{}}` or `{"bucket":"s3://b/p"}`. **Never `repository`** |
 | `Project.unread` | Fleet writes, Bridge reads | Present where the project's file could not be read: the sentence that says why. `name` is then the last the store saw and `members` is empty |
-| `Project.values` | Fleet writes, Bridge reads | `ValuesSet`, **only the keys the project sets**, absent where it sets none: `{ pr_mode?, auto_merge?, review_model?, look? { layout?, theme?, density? }, reviews? { plans?, pull_requests?, walks? }, agent_starts?, delivery? }`. `pr_mode` is `ready` or `draft`, `auto_merge` is `never`, `checks-pass` or `always`, `density` is `compact`, `default` or `roomy`, and each kind of `reviews` is `off`, `review` or `review_and_approve`, a walk's only `off` or `review`, a kind left out falling through to Kit's and then `off` (a block naming no kind is dropped from the file; clearing one kind is an edit whose block lacks it), and `agent_starts` is `at_once` or `ask_me`: whether a Job that a Job or the Operator starts begins at once or waits on its start card, and `delivery` is `auto_land`, `open_pr`, `keep_local` or `ask`: how a Job in the project lands its work, unset being the delivery question, whose first answer Fleet then keeps here, and `workflows_off` is the ids of the workflows the project switches off for its Jobs (see *Workflows switched off* under Values). It is the `values:` block of the project's file. Absent where `unread` |
+| `Project.values` | Fleet writes, Bridge reads | `ValuesSet`, **only the keys the project sets**, absent where it sets none: `{ pr_mode?, auto_merge?, review_model?, look? { layout?, theme?, density? }, reviews? { plans?, pull_requests?, walks? }, agent_starts?, delivery? }`. `pr_mode` is `ready` or `draft`, `auto_merge` is `never`, `checks-pass` or `always`, `density` is `compact`, `default` or `roomy`, and each kind of `reviews` is `off`, `review` or `review_and_approve`, a walk's only `off` or `review`, a kind left out falling through to Kit's and then `off` (a block naming no kind is dropped from the file; clearing one kind is an edit whose block lacks it), and `agent_starts` is `at_once` or `ask_me`: whether a Job that a Job starts begins at once or waits on its start card, and `delivery` is `auto_land`, `open_pr`, `keep_local` or `ask`: how a Job in the project lands its work, unset being the delivery question, whose first answer Fleet then keeps here, and `workflows_off` is the ids of the workflows the project switches off for its Jobs (see *Workflows switched off* under Values). It is the `values:` block of the project's file. Absent where `unread` |
 | `Project.shared_with_macs` | Fleet writes, Bridge reads | `true` where its Jobs may be seen and acted on from his other Macs; **absent while false**, and every project starts false. It is `shared_with_macs: true` in the project's file, written only while on. Absent where `unread`. [Project](../../concepts/project.md), *Sharing with his other Macs* |
 | `Project.mac` | Fleet writes, Bridge reads | The id of the paired Mac that holds the project, where it is a copy of one of that Mac's shared projects; **absent for this Mac's own**. A copy's edits, of a task or of the project itself, are sent to that Mac, and what only that Mac may change, its place, its store and a Job link, is 409 `fleet.other_mac_project_held`. [His other Macs, Fleet's half](his-other-macs-fleets-half.md) |
 | `Projects.left_out` | Fleet writes, Bridge reads | `[{ place, path, why }]`, every project file that would not read, `place` `this_mac`, `synced` or `cloud`, `path` the file or the object a bucket holds it as. A file a project of his names is here too, and that project says `unread` |
@@ -113,12 +113,12 @@ A kind always has a word, so where nothing below sets one the pair reads `off` a
 | Machine | `settings.json`, only what is saved: `features.draftPullRequests`, `models.review`, `bridge.theme`, `bridge.layout`, `spacing.density` |
 | Kit | `values.yml` in Kit's folder, `version: 1` and a `values:` block. Read each time it is asked. **An absent file sets nothing**, and one that will not read sets nothing and is said on the log |
 | repository | The Manifest's `pr_mode:` and `auto_merge:`, **only where it writes them**: a repository that says nothing does not beat Kit. They stay in `armada.yml` and sit just under the project |
-| Project | The `values:` block of the project's file. **A project's auto merge replaces the repository's**, and so does its tracker; nothing is folded between them |
+| Project | The `values:` block of the project's file, which includes `jobs_at_once`, how many Jobs run at once under one Job (1 to 8; Kit's `values.yml` sets it for every project, and the machine setting `limits.startedJobsAtOnce` under both). **A project's auto merge replaces the repository's**, and so does its tracker; nothing is folded between them |
 | Job | What the Job itself was started with. Nothing sets one yet |
 
 **Autonomy has no second home.** The pieces it already has are read: those scoped to every repository are `kit`, those scoped to the named project are `project`, and those scoped to the repository are `repository`, a repository's laid over its project's as the pieces always were.
 **Autonomy's `from` follows that order, not the one every other value follows**: where a repository and its project both scope a piece for one act kind, the repository's wins and `from` reads `repository`, though for `pr_mode`, `auto_merge` and the rest a project is over its repository.
-It is the existing order, and the one the Operator's rules take.
+It is the existing order.
 A project is only asked about by `get_values` with a `project`.
 With no repository there is no autonomy to read, so `autonomy` is left out.
 
@@ -148,7 +148,7 @@ Where it reads them:
 | Review model | `review_model` where Kit, the repository, the project or the Job set it, else `models.review`, which is live |
 | Agent starts | `agent_starts` as the Job froze it, served as `hosted.values.agent_starts`. A Job that started before the key existed has none. Fleet decides a start by reading the word live for the calling Job's project and the new Job's repository |
 | Delivery | `delivery` is frozen with the rest and served as `hosted.values.delivery`, **but the question reads it live** for the Job's project and repository: a word moved since the Job started is the one that answers. Fleet writes the project's file with the first answer where no layer sets it, which is an `edit_project` that changes `delivery` and nothing else. Refused 422 `fleet.project_values_refused` for any other word, in a project's values and in Kit's |
-| Reviews | `reviews` as the Job froze it, **never live**: the Operator reads a Job's plan, pull request or walk as its start said. A Job that froze none is Off |
+| Reviews | `reviews` as the Job froze it, **never live**: a Job's plan, pull request or walk is reviewed as its start said. A Job that froze none is Off |
 
 **The Machine's word and the default are not frozen into a read.** They are settings a person moves while a Job runs, and `models.review` and `features.draftPullRequests` were live.
 A Job that could not freeze its values (the repository is not served) reads the layers where it reads a value, and no start is refused for it.
@@ -231,6 +231,7 @@ settles one row of it from the Projects tab: done, or open again. The item leave
 404 `fleet.no_such_project_row` is a row he has none of.
 422 `fleet.project_blank` is a blank project name or task title.
 422 `fleet.project_malformed` is members that do not make a project: a folder that is not a path inside its repository, a member listed twice, a whole repository beside a folder of it, or an id that is a member's too.
+Every write of a project's file reads the text back by the rules a load reads it by, and refuses one that would not read with the same code, such as a member with no repository, so nothing is written.
 `add_project` and `edit_project`.
 422 `fleet.project_place_refused` is a place that cannot be used: `repository`, a synced folder that is not there, a cloud place with no address, a bucket that cannot be reached.
 `add_project` and `edit_project`.
@@ -268,9 +269,8 @@ The lifeboat is untouched.
 
 A project's `values.review_on_new_pr` is a list of review tool ids, and it is the project's alone: a Kit file that names it is refused with `fleet.project_values_refused`.
 No list means nothing happens.
-When Fleet sees an open pull request in a project's repository that it has not seen before, from any author and draft or not, it adds an item to the Operator's Your turn list: `Run <tools> on #N?` with Run and Not now.
-The item id is `review:<manifest>:<number>`.
-Run starts one review run per tool through `start_review_run`, and Not now dismisses the pull request for good.
+When Fleet sees an open pull request in a project's repository that it has not seen before, from any author and draft or not, it asks `New pull request #N` with Run review and Not now, under the id `review:<manifest>:<number>`, as a row of To review's `fleet`: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
+Run review starts one review run per tool through `start_review_run`, and Not now puts the row away for good.
 A tool is offered only when the repository defines it as a review tool, and the item is withdrawn when the pull request closes.
 The first look at a repository records what is open and offers none of it, so turning the setting on does not offer the backlog.
 Fleet keeps the numbers it has seen in the store table `review_offered`, so a restart offers nothing twice.
@@ -305,7 +305,7 @@ A piece names the part it is in as `within`, and a piece of another part keeps t
 A project that holds several repositories names the repository in `manifest_id`, and a part id that two repositories share is told apart as `id@manifest`.
 
 Detection is table-driven and reads, never runs.
-The tables are `crates/fleet/src/system_map/known.toml`, so a vendor's name is data and not code.
+The tables are `crates/fleet-system-map/src/known.toml`, so a vendor's name is data and not code.
 Fleet finds the modules and their dependencies with the floor plan's reader, the workspaces and compose services, and the servers a Kit manifest declares.
 An entry point is a module on an app or frontend dependency, an HTTP server nobody runs from here, the binary named for the project, a browser extension's `manifest.json` or a script that takes arguments.
 A service is a module on a server dependency with a `main`, a module that implements an HTTP API, or a deployed service by its files.

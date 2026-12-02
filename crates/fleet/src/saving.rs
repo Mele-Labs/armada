@@ -5,7 +5,7 @@
 //! Nothing is pushed. A sweep never comes here: it gives back only what is
 //! provably safe, and a tree with uncommitted files is not.
 
-use adapter_traits::{AgentHarness, Delivery, SlotParkRefused, SlotParked, Vcs, WorkProduct};
+use adapter_traits::{SlotParkRefused, SlotParked};
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SlotPoolChanged, SlotReleased, WireError};
 
@@ -15,22 +15,13 @@ use crate::leasing::{
 };
 use crate::repositories::Served;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `change_slot_pool`'s `release`: commit what an agent session holds
     /// uncommitted in a slot to its branch and give the slot back, the same
     /// park a Clear makes. **Only for the holder the person was
     /// shown**, so a slot re-leased since is refused. The session's process is
     /// never touched.
-    pub(crate) fn session_released(
+    pub fn session_released(
         &self,
         served: &Served,
         asked: &ChangeSlotPool,
@@ -54,7 +45,7 @@ where
     }
 
     /// A refused park of a session's slot, as the 409 it is.
-    pub(crate) fn slot_park_refusal(&self, why: SlotParkRefused) -> Refusal {
+    pub fn slot_park_refusal(&self, why: SlotParkRefused) -> Refusal {
         let raised = |code: &str, said: String| WireError::raised(code, said, self.run_id());
         let said = why.said();
         match why {
@@ -68,7 +59,7 @@ where
 }
 
 /// What a release answers once the pool has parked the slot.
-pub(crate) fn released_answer(served: &Served, slot: u32, parked: SlotParked) -> SlotPoolChanged {
+pub fn released_answer(served: &Served, slot: u32, parked: SlotParked) -> SlotPoolChanged {
     let saved = parked.commit.map(|commit| ipc::ReclaimedSaved {
         commit,
         files: parked.files,

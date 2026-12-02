@@ -4,14 +4,13 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{AnswerExtras, AnswerHow, AnsweredAsk};
 use store::{AttachmentState, Holder, KeptAttachment};
 
 use crate::daemon::Fleet;
 
 /// The ledger kind of a kept answer.
-pub(crate) const ANSWER: &str = "answer";
+pub const ANSWER: &str = "answer";
 
 const ITEM: &str = "item";
 const QUESTION: &str = "question";
@@ -22,9 +21,10 @@ const ARTIFACT: &str = "artifact";
 const PART: &str = "part";
 const NOTES: &str = "notes";
 const EXTRAS: &str = "extras";
+const BY_JOB: &str = "by_job";
 
 /// What the person did, before Fleet stamps when.
-pub(crate) struct Answered<'a> {
+pub struct Answered<'a> {
     pub item: &'a str,
     pub question: &'a str,
     pub how: AnswerHow,
@@ -34,37 +34,30 @@ pub(crate) struct Answered<'a> {
     pub part: Option<&'a str>,
     pub notes: &'a BTreeMap<String, String>,
     pub extras: &'a AnswerExtras,
+    /// The Job that answered for him, where one did.
+    pub by_job: Option<&'a str>,
 }
 
 impl<'a> Answered<'a> {
     /// An answer with nothing but its item, question and how; the rest is set with struct update.
-    pub(crate) fn to(item: &'a str, question: &'a str, how: AnswerHow) -> Answered<'a> {
+    pub fn to(item: &'a str, question: &'a str, how: AnswerHow) -> Answered<'a> {
         static NONE: BTreeMap<String, String> = BTreeMap::new();
         static NO_EXTRAS: AnswerExtras = AnswerExtras { attachments: Vec::new(), mentions: Vec::new() };
-        Answered { item, question, how, words: None, pick: None, artifact: None, part: None, notes: &NONE, extras: &NO_EXTRAS }
+        Answered { item, question, how, words: None, pick: None, artifact: None, part: None, notes: &NONE, extras: &NO_EXTRAS, by_job: None }
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keeps his answer on the Job's ledger. **Best effort**: the Job was already told and the item is gone, so a
     /// ledger that will not take the row costs the card its answer and nothing else.
-    pub(crate) async fn answer_kept(&self, id: &str, said: Answered<'_>) {
+    pub async fn answer_kept(&self, id: &str, said: Answered<'_>) {
         let at = self.now().as_str().to_string();
         let mut detail = BTreeMap::from([
             (ITEM.to_string(), said.item.to_string()),
             (QUESTION.to_string(), said.question.to_string()),
             (HOW.to_string(), said.how.as_str().to_string()),
         ]);
-        let some = [(WORDS, said.words), (PICK, said.pick), (ARTIFACT, said.artifact), (PART, said.part)];
+        let some = [(WORDS, said.words), (PICK, said.pick), (ARTIFACT, said.artifact), (PART, said.part), (BY_JOB, said.by_job)];
         for (key, value) in some {
             if let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) {
                 detail.insert(key.to_string(), value.to_string());
@@ -96,7 +89,7 @@ where
 }
 
 /// The answers among a Job's ledger rows, oldest first.
-pub(crate) fn answers_of(held: &[KeptAttachment]) -> Vec<AnsweredAsk> {
+pub fn answers_of(held: &[KeptAttachment]) -> Vec<AnsweredAsk> {
     let mut answers: Vec<AnsweredAsk> = held.iter().filter(|one| one.kind == ANSWER).filter_map(answer_of).collect();
     answers.sort_by(|a, b| a.at.as_str().cmp(b.at.as_str()));
     answers
@@ -114,6 +107,7 @@ fn answer_of(row: &KeptAttachment) -> Option<AnsweredAsk> {
         part: said(PART),
         notes: row.detail.get(NOTES).and_then(|notes| ipc::decode("his notes", notes.as_bytes()).ok()).unwrap_or_default(),
         extras: row.detail.get(EXTRAS).and_then(|extras| ipc::decode("his attachments and tags", extras.as_bytes()).ok()).unwrap_or_default(),
+        by_job: said(BY_JOB).map(|job| ipc::SessionId::carried(&job)),
         at: ipc::Instant::carried(&row.since),
     })
 }

@@ -13,21 +13,11 @@
 //! same way. Nothing is touched: a conversion is nobody's write, and touching
 //! every Studio would reorder the list on first start.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 use crate::studios::recognised;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every Link whose address an adapter recognises, written back as the
     /// kind it names. Answers how many moved.
     ///
@@ -35,7 +25,7 @@ where
     /// happens to a board, a page or a session. **Nothing to log under**, as
     /// `scouts_left_gathering` has it: a Studio has no Job's log, and a store
     /// that will not read now answers the next read the same way.
-    pub(crate) async fn links_recognised(&self) -> usize {
+    pub async fn links_recognised(&self) -> usize {
         let mut store = self.store().lock().await;
         let Ok(links) = store.every_link() else {
             return 0;

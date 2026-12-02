@@ -9,7 +9,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use core_model::Timestamp;
 use store::{AttachmentState, Holder, KeptAttachment};
@@ -21,16 +20,7 @@ use crate::daemon::Fleet;
 /// transcript's last line, a background task since it started, as it writes nowhere Fleet reads.
 /// `timeouts.workHungMinutes` says it, and its comment carries the argument for the hour it ships at.
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job has a subagent or a background task working, which ending its process takes
     /// down. The turn is over, so this is work the agent left running. With no process there is
     /// nothing to take down, whatever its rows still say.
@@ -41,9 +31,9 @@ where
 
     /// Each subagent and background task of the Job still working, off `held`, its attachments: what
     /// kind, what it is and since when. **The one read of what is running**, so `work_beyond_the_turn`
-    /// and what the listings and the Operator say of a Job are the same rule. Takes the attachments
+    /// and what the listings say of a Job are the same rule. Takes the attachments
     /// rather than the store, so a caller holding the store's lock reads it too.
-    pub(crate) fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
+    pub fn running_of(&self, id: &str, held: &[KeptAttachment]) -> Vec<ipc::RunningWork> {
         if self.hosts().of(id).state().process.is_none() {
             return Vec::new();
         }
@@ -84,7 +74,7 @@ where
     /// on the quiet sweep's timer, and by a test**, which would not wait for one. A turn's end makes
     /// them itself, so this is for agents that end with no turn after them. **Boxed**, as
     /// `processes_moved_onto_mod` is: the move starts a process, whose start spawns the timer.
-    pub(crate) fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    pub fn held_moves_made(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let fleet = Arc::clone(self);
         Box::pin(async move {
             for (id, runtime) in fleet.hosts().all() {
@@ -132,7 +122,7 @@ where
     /// The subagents the session's last process had not finished, one line each. **Called
     /// where a new process starts for a session that has run**, so nothing it names can still be
     /// working. Their ledger rows are given back: they were let go before they were used.
-    pub(crate) async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
+    pub async fn cut_off_subagents(&self, id: &str) -> Vec<String> {
         let holder = Holder::session(id);
         let at = self.now().as_str().to_string();
         let mut store = self.store().lock().await;

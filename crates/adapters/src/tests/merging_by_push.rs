@@ -4,7 +4,7 @@
 use std::path::Path;
 
 use adapter_traits::{
-    CommitTime, Delivery, Landable, Merged, NotMerged, SlotLeased, SlotPool, Vcs, Worktree,
+    CommitTime, Delivery, Landable, Merged, NotMerged, SlotLeased, SlotPool, Worktree,
     WorktreeSpec,
 };
 

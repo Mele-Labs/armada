@@ -986,6 +986,9 @@ impl SettingsOverlay {
         if shown.is_some_and(|one| one.body == Body::Models) {
             return self.render_models(look, window, cx);
         }
+        if shown.is_some_and(|one| one.body == Body::Lifecycles) {
+            return self.render_lifecycles(look, window, cx);
+        }
         if shown.is_some_and(|one| one.body == Body::Workflows) {
             return self.render_workflows(look, window, cx);
         }
@@ -1013,9 +1016,6 @@ impl SettingsOverlay {
         if let Some(entry) = shown.filter(|one| one.body == Body::Store) {
             return self.render_store(entry, look, window, cx);
         }
-        if let Some(entry) = shown.filter(|one| one.body == Body::Operator) {
-            return self.render_operator(entry, look, window, cx);
-        }
         if let Some(entry) = shown.filter(|one| one.body == Body::Account) {
             return self.render_account(entry, look, window, cx);
         }
@@ -1041,7 +1041,7 @@ impl SettingsOverlay {
             }
             Some(Body::Layout) => cards.extend(self.render_layout(look, window, cx)),
             Some(Body::Ways) => cards.extend(self.render_ways(look, window, cx)),
-            Some(Body::Models | Body::Workflows | Body::Tuning | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Operator | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
+            Some(Body::Models | Body::Lifecycles | Body::Workflows | Body::Tuning | Body::Schema(_) | Body::Features | Body::Values(_) | Body::Store | Body::Time | Body::Motion | Body::Shared | Body::Account | Body::Judges) => {}
             Some(body @ Body::Mods(_)) => cards.extend(super::mods::page_of(body).and_then(|page| self.render_mods(page, look, window, cx))),
             None => {}
         }
@@ -1082,6 +1082,9 @@ impl SettingsOverlay {
             self.read_models(cx);
             self.model_keys(cx);
         }
+        if self.shown(cx).is_some_and(|one| one.body == Body::Lifecycles) {
+            self.read_lifecycles(window, cx);
+        }
         if self.shown(cx).is_some_and(|one| one.body == Body::Workflows) {
             self.workflow_keys(cx);
             self.detail_keys(window, cx);
@@ -1092,12 +1095,6 @@ impl SettingsOverlay {
             self.store_keys(cx);
         } else {
             self.store.reopen();
-        }
-        if self.shown(cx).is_some_and(|one| one.body == Body::Operator) {
-            self.operator_keys(cx);
-            self.read_operator(window, cx);
-        } else {
-            self.operator.reopen();
         }
         if self.shown(cx).is_some_and(|one| one.body == Body::Account) {
             self.read_account(window, cx);

@@ -474,7 +474,7 @@ it merged or was abandoned. Use it, and land from the branch.
 | Writes | The table to stdout and `.armada/preview/PREVIEW.txt`, untracked |
 
 **The worktree is `.armada/preview/`, kept and reused** the way a worktree slot is: made on first use, moved and cleaned between runs
-with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/src/tests/mods.inc` kept, so
+with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/tests/*/mods.inc` kept, so
 builds stay warm.
 The merge commits are built first, without the worktree, and the worktree then lands on the last of them in one step.
 Git rewrites only the files whose content differs from the last preview, so a file an in-flight branch changes keeps its mtime when nothing in it moved.
@@ -726,7 +726,7 @@ that matched nothing exits 1.
 
 **`armada check <name> --changed` runs the tests the paths on stdin touch**:
 `git diff --name-only main | armada check test --changed`. A changed test file
-(`src/tests/x.rs`, a `tests/x.rs`) or a changed source file with an inline
+(`src/tests/x.rs`, a `tests/x.rs`, a test program's `tests/<program>/x.rs`) or a changed source file with an inline
 `mod tests` runs that module, in its crate only, and the line under the command
 names which (`touched tests::x in -p fleet`). The tests Fleet's test map says
 reach the changed paths run in the same build, and the lines under the command

@@ -9,27 +9,25 @@ use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::{Duration, Instant as Clock};
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::Refusal;
 use ipc::{
-    Retro, RetroItem, RetroRecord, RetroSession, RetroStage, RetroState, SessionRow,
+    Retro, RetroItem, RetroRecord, RetroStage, RetroState, SessionRow,
     SessionTurn, SessionVoice, WireError,
 };
 use store::{KeptSession, KeptSessionRetro, RetroLine};
 
-use super::live::Live;
-use super::record::cites;
-use super::serving::{item_named, session_lesson_id};
+use fleet_retro::live::Live;
+use fleet_retro::record::cites;
+use fleet_retro::serving::{item_named, session_lesson_id};
+use fleet_retro::session_question::question;
+use fleet_retro::session_record::{assembled, has_news, SessionSources};
+use fleet_retro::session_writing::{note_asked, session_of};
 use super::session_files::transcripts_of;
-use super::session_question::question;
-use super::session_record::{assembled, has_news, SessionSources};
 use crate::daemon::Fleet;
-use crate::session_host::address_of;
 
 /// A second press, while the first is still writing.
 const BEING_WRITTEN: &str = "fleet.session_retro_being_written";
-/// A Session with nothing since its last retro, or nothing yet.
-const NOTHING_NEW: &str = "fleet.session_retro_nothing_new";
 /// No Session by that id: the session host's own code, since one code is one failure.
 use crate::session_host::NO_SUCH_SESSION;
 /// The retro call failed or its answer would not read.
@@ -39,27 +37,10 @@ const RETRO_FAILED: &str = "fleet.session_retro_failed";
 /// turn that has not ended by then is left, and the retro is written without.
 const NOTE_WAIT: Duration = Duration::from_secs(90);
 
-/// What the agent is asked. **One fixed message**, so no model writes to it.
-fn note_asked(since: Option<&str>) -> String {
-    format!(
-        "What got in your way since {}? One line per thing, or 'nothing'.",
-        since.unwrap_or("this job began")
-    )
-}
-
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep that a Session's process came back. **A restart that will not
     /// keep fails nothing**: the process is already back.
-    pub(crate) async fn kept_restart(&self, session: &str, kind: &str, said: Option<&str>) {
+    pub async fn kept_restart(&self, session: &str, kind: &str, said: Option<&str>) {
         let at = self.now();
         let _ = self
             .store()
@@ -71,7 +52,7 @@ where
     /// Write a Session's retro now, covering what happened since its last.
     /// **Answers when it is written.** Refused while one is being written for
     /// the Session, and where there is nothing new to write about.
-    pub(crate) async fn write_session_retro(
+    pub async fn write_session_retro(
         self: &Arc<Self>,
         session_id: &str,
     ) -> Result<Retro, Refusal> {
@@ -93,7 +74,7 @@ where
         if !has_news(&gathered.thread, since.as_deref(), &until) {
             return match last {
                 Some(kept) => self.session_retro_view(&session, Some(kept)).await,
-                None => Err(self.nothing_new(session_id)),
+                None => Err(self.retro_book().nothing_new(session_id)),
             };
         }
         let asking = self.askable(session_id).await;
@@ -122,7 +103,7 @@ where
 
     /// The newest retro of a Session as the wire has it, `pending` where it
     /// has none.
-    pub(crate) async fn read_session_retro(
+    pub async fn read_session_retro(
         &self,
         session_id: &str,
         retro: Option<i64>,
@@ -150,14 +131,6 @@ where
             ),
         };
         self.session_retro_view(&session, kept).await
-    }
-
-    fn nothing_new(&self, id: &str) -> Refusal {
-        Refusal::Unacceptable(WireError::raised(
-            NOTHING_NEW,
-            format!("job {id} has nothing since its last retro to write about"),
-            self.run_id(),
-        ))
     }
 
     async fn session_and_last_retro(
@@ -213,7 +186,7 @@ where
             .await
             .map_err(|why| failed(&format!("the call failed: {why}")))?;
         let known = cites(&gathered.record);
-        let items: Vec<RetroLine> = super::writing::read(&said, &known)
+        let items: Vec<RetroLine> = fleet_retro::writing::read(&said, &known)
             .map_err(|why| failed(&format!("the answer would not read: {why}")))?;
         let at = self.now();
         let model = ask.model().as_str().to_string();
@@ -242,7 +215,7 @@ where
     }
 
     /// The record of a Session between two moments, with what it is read from.
-    pub(crate) async fn session_sources(
+    pub async fn session_sources(
         &self,
         session: &KeptSession,
         since: Option<&str>,
@@ -276,7 +249,7 @@ where
         } else {
             files.drawn.clone()
         };
-        let timing = self.timing_of(&session.id).await?;
+        let timing = self.retro_book().timing_of(&session.id).await?;
         let record = assembled(&SessionSources {
             since,
             until,
@@ -427,22 +400,9 @@ where
     }
 }
 
-/// The Session a retro or an item names.
-pub(crate) fn session_of(session: &KeptSession) -> RetroSession {
-    RetroSession {
-        id: session.id.clone(),
-        title: session.title.clone(),
-    }
-}
-
-/// How a Session's address reads: its handle.
-pub(crate) fn handle_of(session: &str) -> String {
-    address_of(session)
-}
-
-pub(crate) struct Gathered {
-    pub(crate) record: RetroRecord,
-    pub(crate) thread: Vec<SessionRow>,
+pub struct Gathered {
+    pub record: RetroRecord,
+    pub thread: Vec<SessionRow>,
 }
 
 struct FreeOnDrop(Arc<crate::session_host::Runtime>);

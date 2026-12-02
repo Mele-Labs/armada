@@ -9,7 +9,7 @@ use adapters::ActionsWorkflows;
 use ipc::{CiCommand, EvidenceStrength, RepositoryScan, ScannedWorkspace};
 
 use super::{compose, manifested, scan, Checkout};
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 /// A checkout holding these files, parents made.
 fn checkout(files: &[(&str, &str)]) -> TempDir {

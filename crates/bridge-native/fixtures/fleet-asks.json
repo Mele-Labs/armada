@@ -1,0 +1,89 @@
+{
+  "groups": [],
+  "fleet": [
+    {
+      "kind": "red_main",
+      "row": {
+        "id": "red:armada:3a8deeec92",
+        "source": "fleet_ask",
+        "text": "Main is red",
+        "since": "2026-12-01T08:10:00Z",
+        "glyph": {
+          "kind": "question",
+          "said": "Fleet asks"
+        },
+        "act": {
+          "kind": "answer",
+          "options": [
+            {
+              "label": "Start a fix"
+            }
+          ],
+          "other": false
+        },
+        "dismiss": "none"
+      },
+      "why": "CI went red on 3a8deeec92 and no Job is on it.",
+      "manifest": "armada",
+      "project": "armada"
+    },
+    {
+      "kind": "short_disk",
+      "row": {
+        "id": "disk:armada",
+        "source": "fleet_ask",
+        "text": "The disk is short",
+        "since": "2026-12-01T08:40:00Z",
+        "glyph": {
+          "kind": "question",
+          "said": "Fleet asks"
+        },
+        "act": {
+          "kind": "answer",
+          "options": [
+            {
+              "label": "Drop them"
+            },
+            {
+              "label": "Leave them"
+            }
+          ],
+          "other": false
+        },
+        "dismiss": "none"
+      },
+      "why": "Disk has 12 GB free, under the 20 GB hold. No new Jobs start.",
+      "manifest": "armada",
+      "project": "armada"
+    },
+    {
+      "kind": "new_pull_request",
+      "row": {
+        "id": "review:sample-web:42",
+        "source": "fleet_ask",
+        "text": "New pull request #42",
+        "since": "2026-12-01T09:05:00Z",
+        "glyph": {
+          "kind": "question",
+          "said": "Fleet asks"
+        },
+        "act": {
+          "kind": "answer",
+          "options": [
+            {
+              "label": "Run review"
+            },
+            {
+              "label": "Not now"
+            }
+          ],
+          "other": false
+        },
+        "dismiss": "none"
+      },
+      "why": "Opened by a teammate on sample-web.",
+      "manifest": "sample-web",
+      "project": "storefront"
+    }
+  ]
+}

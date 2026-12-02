@@ -13,30 +13,29 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{SessionRow, WalkBuildState};
 
 use crate::daemon::Fleet;
 
 /// Under Fleet's support folder: `<job>/<walk>`, one folder a kept look.
-pub(crate) const DIR: &str = "approved-looks";
+pub const DIR: &str = "approved-looks";
 
 /// What playing a walk headless may take, picture by picture.
-pub(crate) const PLAY_BUDGET: Duration = Duration::from_secs(150);
+pub const PLAY_BUDGET: Duration = Duration::from_secs(150);
 
 /// Where one Job's kept looks are.
-pub(crate) fn root_of(home: &str, session: &str) -> PathBuf {
+pub fn root_of(home: &str, session: &str) -> PathBuf {
     crate::runtime::support_dir(home).join(DIR).join(session)
 }
 
 /// How a played walk ended: its exit code, and the last of what it printed on stderr.
-pub(crate) struct Played {
-    pub(crate) code: Option<i32>,
-    pub(crate) stderr: String,
+pub struct Played {
+    pub code: Option<i32>,
+    pub stderr: String,
 }
 
 /// Play a walk as `words` say, in the folder the binary is kept in.
-pub(crate) async fn played(binary: &Path, words: &[String]) -> Result<Played, String> {
+pub async fn played(binary: &Path, words: &[String]) -> Result<Played, String> {
     let run = tokio::process::Command::new(&words[0])
         .args(&words[1..])
         .current_dir(binary.parent().unwrap_or(Path::new("/")))
@@ -60,7 +59,7 @@ pub(crate) async fn played(binary: &Path, words: &[String]) -> Result<Played, St
 const TAIL: usize = 20;
 
 /// The last [`TAIL`] lines of what a failed build printed: cargo prints on stderr.
-pub(crate) fn tail_of(stderr: &str, stdout: &str) -> String {
+pub fn tail_of(stderr: &str, stdout: &str) -> String {
     let text = if stderr.trim().is_empty() { stdout } else { stderr };
     let lines: Vec<&str> = text.lines().collect();
     lines[lines.len().saturating_sub(TAIL)..].join("\n")
@@ -86,20 +85,11 @@ struct Taking {
     walks: config::Walks,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// His press on `text`, **read before the walk's row is ended**: where it is a native walk whose build
     /// is Ready, the pictures of the walk he approved are taken from that build. A press that names a take
     /// keeps that take's walk. Returns at once: the pictures are taken in a task of their own.
-    pub(crate) async fn look_kept(self: &Arc<Self>, session: &str, text: &str) {
+    pub async fn look_kept(self: &Arc<Self>, session: &str, text: &str) {
         use crate::session_host::walking::{take_pressed, walk_pressed};
         let Some((_, address)) = walk_pressed(text) else { return };
         let Some(page) = crate::native_walks::walk_name(address) else { return };

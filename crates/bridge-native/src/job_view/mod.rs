@@ -79,7 +79,6 @@ mod plan_track;
 mod pop;
 mod quick;
 mod ready_card;
-mod on_page;
 mod todo_strip;
 mod one_ask;
 mod ready_compact;
@@ -114,7 +113,7 @@ mod ledger;
 mod mods_made;
 mod mod_panel;
 #[cfg(test)]
-mod operator_harness;
+mod test_stage;
 mod report;
 pub(crate) mod sketch_pad;
 mod sketch_card;
@@ -135,7 +134,6 @@ pub(crate) mod pulls;
 mod issues;
 mod system;
 mod bays;
-mod beside;
 mod column_bands;
 pub(crate) mod column_strip;
 mod children_tab;
@@ -171,14 +169,7 @@ pub use listening::scene as listen_scene;
 pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
 pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
-pub use review::{open_over, walk_scene, OperatorRead};
-pub use on_page::{ready_key_on_page, ready_on_page};
-pub use beside::{DrawRaised, Leave, OperatorPane, Say, UNSTARTED};
-pub use on_page::{operator_answered, operator_focus, operator_has_keys, operator_list, operator_tag, operator_thread_on_page, operator_to_last_reply, operator_untag, operator_words};
-#[cfg(test)]
-pub use on_page::{operator_drawn_for, operator_who, operator_tagged, operator_unechoed, posted_to_mock, sent_to_job};
-#[cfg(test)]
-pub use on_page::ready_sent_on_page;
+pub use review::{open_over, walk_scene};
 pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};
 pub use teach::notice_name;
 mod runs;
@@ -282,8 +273,6 @@ pub(crate) enum Extra {
     SlotWait,
     /// A card of what Listen said, by its id, and whether it could not be spoken: the card is taller then.
     Spoken(u64, bool),
-    /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
-    Ready,
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
@@ -291,8 +280,6 @@ pub(crate) enum Extra {
     /// The Job's first open ask in Fleet's order, by its card's key (`first_key`): the one ask that stands as a card, under a bar of the steps
     /// it leads (`first_card`).
     First(String),
-    /// A card the Operator raised in the talk, by id, drawn whole by its page (`beside`).
-    Raised(String),
 }
 
 /// The person's words, drawn in the thread the moment they are sent and until Fleet's own row for
@@ -310,8 +297,6 @@ pub(crate) struct Pending {
     body: Option<String>,
     /// Fleet did not take it: it stays in the thread marked Not sent, with a Retry.
     failed: bool,
-    /// The card his words to the Operator are about, by id and title, for the About row over them.
-    about: Option<(String, SharedString)>,
 }
 
 /// Whether Fleet's row `row` reads `words` now, so the edit drawn over it can go.
@@ -446,12 +431,9 @@ fn extras_of(head: &ThreadHead, items: &[ThreadItem], pending: &[Pending], worki
     extras
 }
 
-/// How many of the person's own messages read exactly `text`. Fleet echoes his words to the Operator under the card's tag.
+/// How many of the person's own messages read exactly `text`.
 fn echoed(items: &[ThreadItem], text: &str) -> usize {
-    items
-        .iter()
-        .filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if crate::operator::talk::tag_of(said).map_or(said.as_str(), |(.., words)| words).trim() == text))
-        .count()
+    items.iter().filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if said.trim() == text)).count()
 }
 
 /// The Job kept open at the last run, for the list to open once Fleet lists it.
@@ -607,8 +589,6 @@ pub struct JobView {
     detail_zoom: Option<reader_sheet::DetailZoom>,
     /// Where the keys were when a press asked to read an artifact, before anything it does moved them: the panel gives them back.
     review_from: Option<FocusHandle>,
-    /// What the Operator read of an item the panel was opened for, by the item's key: drawn above its notes, never an answer.
-    operator_reads: HashMap<String, review::OperatorRead>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
     sketch_notes: HashMap<String, Vec<sketch_notes::Held>>,
     /// The last subagent threads read, newest last.
@@ -637,8 +617,6 @@ pub struct JobView {
     drawn: Rc<std::cell::Cell<u64>>,
     /// The thread's rows as views of their own, so a pulse draws its row and not the thread (`row_views`).
     rows: row_views::Rows,
-    /// The Operator's session, drawn beside the Job on screen on the Operator's page.
-    beside: Option<beside::Beside>,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -678,20 +656,7 @@ impl JobView {
             composer.catalog.scripts = catalogue.talk;
         }
         // Told it changed, the view draws its rows whole next; a frame that only moves a pulse takes them from the cache.
-        subscriptions.push(cx.observe_self(|this, cx| {
-            this.rows.changed();
-            this.beside_changed(cx);
-        }));
-        // A key where the Operator's thread or box holds the keys is answered with its parts in place.
-        let keyed = cx.weak_entity();
-        subscriptions.push(cx.intercept_keystrokes(move |_, window, cx| {
-            if keyed.update(cx, |this, cx| this.beside_keys(window, cx)).unwrap_or(false) {
-                let keyed = keyed.clone();
-                cx.defer(move |cx| {
-                    keyed.update(cx, |this, _| this.beside_leave()).ok();
-                });
-            }
-        }));
+        subscriptions.push(cx.observe_self(|this, _| this.rows.changed()));
         // Each draws this view again: it is drawn from a cache (`JobsScreen::render`).
         subscriptions.push(cx.observe_in(&list, window, |this, _, window, cx| {
             this.followed(window, cx);
@@ -713,6 +678,7 @@ impl JobView {
         if let Some(fleet) = &fleet {
             subscriptions.push(cx.observe_in(fleet, window, |this, _, window, cx| {
                 this.synced(cx);
+                this.places_settled(cx);
                 this.review_sync(window, cx);
                 this.questions_replied(window, cx);
                 cx.notify();
@@ -814,7 +780,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
-            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() } },
+            job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),
@@ -854,7 +820,6 @@ impl JobView {
             sketch_reading: None,
             detail_zoom: None,
             review_from: None,
-            operator_reads: HashMap::new(),
             sketch_notes: HashMap::new(),
             subagents_read: Vec::new(),
             subagents_opened: HashMap::new(),
@@ -870,7 +835,6 @@ impl JobView {
             linked: Default::default(),
             drawn: Rc::default(),
             rows: Default::default(),
-            beside: None,
             _subscriptions: subscriptions,
         }
     }
@@ -960,11 +924,9 @@ impl JobView {
         })
     }
 
-    /// The Job's message box is not drawn once it has ended or gone quiet (`session.dead`). The Operator's on its page always
-    /// is: words sent with no session running start one.
+    /// The Job's message box is not drawn once it has ended or gone quiet (`session.dead`).
     fn closed(&self, id: &str, cx: &App) -> bool {
-        !self.is_beside(id)
-            && self.record(id, cx).is_none_or(|job| {
+        self.record(id, cx).is_none_or(|job| {
             job.state == SessionState::Ended || job.mark.is_some_and(|mark| matches!(mark.state, JobState::Ended | JobState::Quiet))
         })
     }
@@ -976,7 +938,6 @@ impl JobView {
 
     /// The list opened another Job, or the same Job's record moved.
     fn followed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.beside_leave();
         self.linked.get_mut().values_mut().for_each(rows::Linked::stale);
         self.listen_sync(cx);
         let (opened, picks) = {
@@ -1087,7 +1048,6 @@ impl JobView {
 
     /// Fleet or the list moved: draw the pages again where they changed.
     fn synced(&mut self, cx: &mut Context<Self>) {
-        self.beside_leave();
         self.linked.get_mut().values_mut().for_each(rows::Linked::stale);
         self.listen_sync(cx);
         let ids: Vec<SharedString> = self.pages.keys().cloned().collect();
@@ -1185,20 +1145,14 @@ impl JobView {
             .filter(|item| self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(item)))
             .chain(self.record(id, cx).into_iter().flat_map(|record| record.answers.iter().map(ask_line::answer_key)))
             .collect();
-        // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
-        let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
-        cards.splice(reading..reading, self.judging_words(id, cx));
+        // Words the Judge is reading stand at the thread's end as the card their reading will be. The builds still to try draw no card of their own: the Needs you card holds them.
+        cards.extend(self.judging_words(id, cx));
         // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
         if !working && !self.behind(id, cx).is_empty() {
             extras.push(Extra::Background);
         }
         let stands = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Pending(_) | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
         extras.splice(stands..stands, cards);
-        // The cards the Operator raised in the talk stand after his words and before what it is doing now.
-        if let Some(beside) = self.beside.as_ref().filter(|beside| beside.id == *id) {
-            let working = extras.iter().position(|extra| matches!(extra, Extra::Live | Extra::Refreshing | Extra::Working | Extra::Background)).unwrap_or(extras.len());
-            extras.splice(working..working, beside.raised.iter().cloned().map(Extra::Raised));
-        }
         // The pin is keyed by the sketch's ledger id, which a revision drawn against an earlier title keeps while its title changes.
         let pinned = held.head.sketch.as_ref().map(|one| one.sketch.as_str());
         extras.retain(|extra| !(matches!(extra, Extra::Sketch(_)) && pinned.is_some_and(|ledger| self.is_part(id, ledger))));
@@ -1213,9 +1167,8 @@ impl JobView {
         if self.record(id, cx).is_some_and(|job| !job.claim_waits.is_empty()) {
             extras.push(Extra::ClaimWaits);
         }
-        // What he sent that waits for the Job's Mac is the newest thing he did, so it stands after the Job's own cards. The
-        // Operator never runs on another Mac.
-        if !self.is_beside(id) && !self.sends_waiting(id, cx).is_empty() {
+        // What he sent that waits for the Job's Mac is the newest thing he did, so it stands after the Job's own cards.
+        if !self.sends_waiting(id, cx).is_empty() {
             extras.push(Extra::WaitsFor);
         }
         // A wait for a slot asks him nothing, and stands with the Job's other waits.
@@ -1228,10 +1181,6 @@ impl JobView {
         }
         // What was said is the newest thing in the thread, so it stands last and the thread follows it.
         extras.extend(self.listen.read(cx).cards_of(id).map(|card| Extra::Spoken(card.id, card.failed())));
-        // The Operator's asks and its waits are the page's own cards, so its talk does not draw them again.
-        if self.is_beside(id) {
-            extras.retain(|extra| !matches!(extra, Extra::First(_) | Extra::Answer(_) | Extra::Waiting | Extra::End | Extra::ClaimWaits | Extra::SlotWait | Extra::Moving | Extra::Ready));
-        }
         // Where a build changed, its item measures again: it draws a line when settled and nothing while it is listed on the card.
         let ready = ready_compact::signature(&held.items);
         let page = self.pages.get_mut(id).expect("the page was just read");
@@ -1454,7 +1403,6 @@ impl JobView {
 impl Render for JobView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.set(self.drawn.get() + 1);
-        self.beside_leave();
         self.rows.begin(&self.shown);
         let Some(id) = self.shown.clone() else {
             return div().size_full().into_any_element();
@@ -1585,7 +1533,7 @@ impl Render for JobView {
         popups.extend(self.pop.as_ref().map(|pop| pop.menu.clone().into_any_element()));
         popups.extend(self.render_confirm(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_editor(window, cx).map(IntoElement::into_any_element));
-        popups.extend(self.render_teach(false, cx).map(IntoElement::into_any_element));
+        popups.extend(self.render_teach(cx).map(IntoElement::into_any_element));
         popups.extend(self.render_review(&id, window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_report(window, cx).map(IntoElement::into_any_element));
         popups.extend(self.render_judge_sheet(&id, window, cx));
@@ -1633,7 +1581,7 @@ mod tests {
     fn what_stands_over_the_thread_is_drawn_after_its_items_in_electrons_order() {
         let head = format!(r#"{{{TRAIL},"plan":{{"id":"plan:v2","version":2,"state":"waiting"}}}}"#);
         let (head, items) = thread(&you("a", "hi"), &head);
-        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false, about: None }];
+        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false }];
         let extras = extras_of(&head, &items, &pending, true, false, false);
         assert_eq!(extras, [Extra::Plan(PlanCardState::Waiting), Extra::Pending(0), Extra::Working]);
     }
@@ -1646,7 +1594,7 @@ mod tests {
         let extras = extras_of(&head, &items, &[], true, false, false);
         assert_eq!(extras, [Extra::Plan(PlanCardState::Waiting), Extra::Live]);
         // His unsent words are newer than the run, so they stand after it.
-        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false, about: None }];
+        let pending = [Pending { key: 1, text: "x".into(), seen: 0, tags: Vec::new(), body: None, failed: false }];
         assert_eq!(extras_of(&head, &items, &pending, true, false, false), [Extra::Plan(PlanCardState::Waiting), Extra::Live, Extra::Pending(0)]);
         // A run that is over, a plan put aside and a thread ending on his words keep the run where it was.
         assert_eq!(extras_of(&head, &items, &[], false, false, false), [Extra::Plan(PlanCardState::Waiting)]);
@@ -1689,7 +1637,7 @@ mod tests {
     }
 }
 
-/// The thread's age of a time, which the Operator's page flips to as the thread does.
+/// The thread's age of a time.
 pub(crate) use rows::age;
 pub(crate) use page_tab::page_in_front;
 pub(crate) use bar::plain_of;

@@ -16,6 +16,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait PullRequestPanel: Send + Sync + 'static {
     /// `get_pull_request_detail` — the conversation, checks, files and commits
     /// as the forge shows them. [`Refusal::Fault`] where it would not answer.

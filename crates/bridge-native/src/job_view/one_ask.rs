@@ -16,7 +16,7 @@ use super::sketch_card::Kind as Press;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{chip, pressed};
+use crate::card::press::{chip, pressed};
 use crate::ways;
 
 /// One ask in the card's queue, and the started Job it came from, by id and title. None for the Job's own.

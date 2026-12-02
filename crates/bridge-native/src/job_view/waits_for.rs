@@ -84,7 +84,7 @@ impl JobView {
                     .items_center()
                     .gap(look.length(if narrow { token::SPACE_1 } else { token::SPACE_2 }))
                     .min_h(look.length(token::H_ROW))
-                    .child(div().flex_none().min_w(kind_w).flex().child(crate::operator::view::chip(said.kind.clone(), chip_hue, chip_ground, look)))
+                    .child(div().flex_none().min_w(kind_w).flex().child(crate::card::press::chip(said.kind.clone(), chip_hue, chip_ground, look)))
                     .children(inline)
                     .children(spacer)
                     .children(time)

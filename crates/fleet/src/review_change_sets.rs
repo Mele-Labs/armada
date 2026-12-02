@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotPool, Vcs, WorkProduct};
+use adapter_traits::SlotPool;
 use api::Refusal;
 use ipc::{
     ChangeSet, ChangeSetKind, HunkRef, ManifestId, PracticeCheck, PracticeItem, PracticeSource, ReviewResult,
@@ -27,7 +27,7 @@ const OVERVIEW_TOOLS: [&str; 3] = ["risks", "bugs", "api-breaking-changes"];
 
 /// What a change-set run stands on, found before the run is queued.
 #[derive(Clone)]
-pub(crate) enum SetsAsked {
+pub enum SetsAsked {
     Sets,
     /// The kept sets, and the review tools' prompts it is told.
     Overview { sets: Vec<ChangeSet>, tools: String },
@@ -37,16 +37,16 @@ pub(crate) enum SetsAsked {
 
 /// One catalogue entry, read back.
 #[derive(Clone)]
-pub(crate) struct Catalogued {
+pub struct Catalogued {
     items: Vec<PracticeItem>,
     sources: Vec<PracticeSource>,
     read_at: String,
 }
 
 /// What a run is told, and what its answer is held to.
-pub(crate) struct Told {
-    pub(crate) asking: String,
-    pub(crate) contract: String,
+pub struct Told {
+    pub asking: String,
+    pub contract: String,
     against: Against,
 }
 
@@ -58,7 +58,7 @@ enum Against {
 }
 
 /// The name a change-set run is kept under, and its label. A practice check is named by its set.
-pub(crate) fn named(kind: ReviewRunKind, name: &str) -> (String, String) {
+pub fn named(kind: ReviewRunKind, name: &str) -> (String, String) {
     match kind {
         ReviewRunKind::Overview => ("overview".to_string(), "Overview".to_string()),
         ReviewRunKind::Practices => (name.trim().to_string(), format!("Practices of {}", name.trim())),
@@ -66,20 +66,11 @@ pub(crate) fn named(kind: ReviewRunKind, name: &str) -> (String, String) {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What a change-set run stands on: for an overview or a practice check, the sets kept at
     /// `head_column`, and for a practice check its set and the catalogue's entry. Refused before
     /// anything is spent.
-    pub(crate) async fn sets_asked(
+    pub async fn sets_asked(
         &self,
         root: &str,
         manifest_id: &ManifestId,
@@ -137,7 +128,7 @@ where
     }
 
     /// What the run is told, in its bay. A kept entry whose docs moved at the base is read again.
-    pub(crate) async fn sets_told(&self, asked: &SetsAsked, pool: &SlotPool, slot: u32, patch: &str) -> Told {
+    pub async fn sets_told(&self, asked: &SetsAsked, pool: &SlotPool, slot: u32, patch: &str) -> Told {
         match asked {
             SetsAsked::Sets => sets_told(hunks_of(patch)),
             SetsAsked::Overview { sets, tools } => overview_told(sets, tools),
@@ -155,7 +146,7 @@ where
 
     /// The answer, held to what the run was told. A read that found practices is kept in the
     /// catalogue, with each doc's blob at the base, while the bay still holds the checkout.
-    pub(crate) async fn sets_answered(
+    pub async fn sets_answered(
         &self,
         told: &Told,
         answer: &str,
@@ -208,7 +199,7 @@ where
 }
 
 /// The word a kind is kept under in the catalogue, as the wire spells it.
-pub(crate) fn kind_word(kind: ChangeSetKind) -> &'static str {
+pub fn kind_word(kind: ChangeSetKind) -> &'static str {
     match kind {
         ChangeSetKind::Migration => "migration",
         ChangeSetKind::Data => "data",
@@ -340,19 +331,19 @@ fn practices_result(
     }
 }
 
-#[cfg(test)]
-pub(crate) fn change_sets_read(answer: &str, hunks: &[HunkRef]) -> Result<ReviewResult, String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn change_sets_read(answer: &str, hunks: &[HunkRef]) -> Result<ReviewResult, String> {
     Ok(ReviewResult::ChangeSets { sets: sets_of(object_in(answer)?, hunks)? })
 }
 
-#[cfg(test)]
-pub(crate) fn overview_read(answer: &str, sets: &[String], changed: &[String]) -> Result<ReviewResult, String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn overview_read(answer: &str, sets: &[String], changed: &[String]) -> Result<ReviewResult, String> {
     Ok(ReviewResult::Overview { findings: overview_of(object_in(answer)?, sets, changed)? })
 }
 
 /// A first read when `items` is 0, and otherwise a check against that many kept practices.
-#[cfg(test)]
-pub(crate) fn practices_read(answer: &str, items: usize, checkout: &Path) -> Result<ReviewResult, String> {
+#[cfg(any(test, feature = "test-support"))]
+pub fn practices_read(answer: &str, items: usize, checkout: &Path) -> Result<ReviewResult, String> {
     let set = ChangeSet {
         id: "set-1".into(),
         title: "T".into(),

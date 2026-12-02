@@ -262,6 +262,9 @@ pub(super) struct Focuses {
     pub list: FocusHandle,
     pub approve: FocusHandle,
     pub changes: FocusHandle,
+    pub how: FocusHandle,
+    pub skip: FocusHandle,
+    pub remind: FocusHandle,
     pub dismiss: FocusHandle,
     pub close: FocusHandle,
     pub cancel: FocusHandle,
@@ -275,6 +278,9 @@ impl Focuses {
             list: cx.focus_handle(),
             approve: cx.focus_handle(),
             changes: cx.focus_handle(),
+            how: cx.focus_handle(),
+            skip: cx.focus_handle(),
+            remind: cx.focus_handle(),
             dismiss: cx.focus_handle(),
             close: cx.focus_handle(),
             cancel: cx.focus_handle(),
@@ -287,27 +293,18 @@ impl Focuses {
 /// Where each item's row was drawn, for a menu opened from the keys.
 pub(super) type Rows = Rc<RefCell<HashMap<String, Bounds<Pixels>>>>;
 
-/// What the Operator read of an item, for the panel to show above its notes: the reading, and the pick it would make.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OperatorRead {
-    pub reading: SharedString,
-    pub pick: Option<SharedString>,
-}
-
 /// Opens the review panel on an item, as `open_over` asks. Set by the Job view, which draws the panel.
 #[derive(Clone)]
-struct OpenOver(Rc<dyn Fn(ItemRef, Option<OperatorRead>, &mut Window, &mut gpui::App)>);
+struct OpenOver(Rc<dyn Fn(ItemRef, &mut Window, &mut gpui::App)>);
 
 impl gpui::Global for OpenOver {}
 
 /// **Open the review panel over the screen with `item` chosen**, as OpenMod opens a mod's panel over Settings. It records where
-/// the keys were, so one Esc gives them back to the card he pressed, and keeps `operator_read`, where the Operator page has one
-/// for this item, to draw above its notes as a small block headed Operator. The Jobs screen passes None. It does nothing where
-/// no Job view stands, or the item is not one the panel holds.
-pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef, operator_read: Option<(SharedString, Option<SharedString>)>) {
+/// the keys were, so one Esc gives them back to the card he pressed. It does nothing where no Job view stands, or the item is
+/// not one the panel holds.
+pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef) {
     let Some(open) = cx.try_global::<OpenOver>().cloned() else { return };
-    let read = operator_read.map(|(reading, pick)| OperatorRead { reading, pick: pick.filter(|pick| !pick.trim().is_empty()) });
-    (open.0)(item, read, window, cx);
+    (open.0)(item, window, cx);
 }
 
 /// A walk's scene of the review sheet, as a person cannot drive it from the keys alone: `sheet-paste-picture` pastes a
@@ -331,10 +328,9 @@ pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result
 }
 
 pub(super) fn offer_open_over(cx: &mut Context<JobView>) {
-    super::on_page::offer(cx);
     let view = cx.entity().downgrade();
-    cx.set_global(OpenOver(Rc::new(move |item, read, window, cx| {
-        let _ = view.update(cx, |this, cx| this.open_review_for(item, read, window, cx));
+    cx.set_global(OpenOver(Rc::new(move |item, window, cx| {
+        let _ = view.update(cx, |this, cx| this.open_review_for(item, window, cx));
     })));
 }
 
@@ -659,25 +655,15 @@ impl JobView {
     /// Every Job's items for the sheet, grouped, the Job `first` heading them.
     fn review_groups(&self, first: &str, opened: Option<&str>, scope: &Scope, cx: &gpui::App) -> Vec<Group> {
         let list = self.list.read(cx);
-        // The Operator is no Job, but the pages it keeps for him are read here as a Job's are.
-        let operator = list.operator_record().map(|record| record.id.as_str());
         let groups = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| match scope {
                 Scope::Job(job) => record.id.as_str() == job,
                 Scope::All => true,
             })
             .map(|record| {
                 let job = record.id.as_str();
-                if operator == Some(job) {
-                    let mut items = self.review_items(job, cx);
-                    items.retain(|item| page_of_item(&item.id).is_some());
-                    let places = self.fleet_places(job, &items, &record.waiting_for);
-                    in_fleet_order(&mut items, &places);
-                    return Group { job: job.to_string(), title: "Operator".into(), state: None, items };
-                }
                 let items = self.job_asks(job, opened.filter(|_| job == first), cx);
                 Group { job: job.to_string(), title: record.title.clone().unwrap_or_else(|| "New Job".into()), state: record.mark.map(|mark| mark.state), items }
             })
@@ -770,7 +756,6 @@ impl JobView {
         let wanted: Vec<String> = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| record.waiting_for.iter().any(|one| reviewable(one.source)))
             .map(|record| record.id.as_str().to_string())
             .filter(|id| self.thread(id, cx).is_none())
@@ -844,8 +829,8 @@ impl JobView {
         self.review_choose(&key_of(&id, item), window, cx);
     }
 
-    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen with its read kept beside it.
-    fn open_review_for(&mut self, item: ItemRef, read: Option<OperatorRead>, window: &mut Window, cx: &mut Context<Self>) {
+    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen.
+    fn open_review_for(&mut self, item: ItemRef, window: &mut Window, cx: &mut Context<Self>) {
         let job = SharedString::from(item.session_id.as_str().to_string());
         // Where the keys were is kept before the Job changes, so Esc gives them back to the card the press came from.
         self.review_from = window.focused(cx);
@@ -855,13 +840,8 @@ impl JobView {
             self.list.update(cx, |list, cx| list.open_quietly(Some(job.clone()), cx));
             self.followed(window, cx);
         }
-        let key = key_of(&job, &item.item);
-        self.operator_reads.clear();
         // From a screen that is no Job's the list is every Job's, grouped by Job.
         self.open_review_with(Scope::All, None, Some(&item.item), window, cx);
-        if let Some(read) = read.filter(|_| self.review().is_some_and(|review| review.item(&key).is_some())) {
-            self.operator_reads.insert(key, read);
-        }
         cx.notify();
     }
 
@@ -973,7 +953,6 @@ impl JobView {
         }
         self.pop = None;
         self.detail_zoom = None;
-        self.operator_reads.clear();
         match back {
             Some(handle) => window.focus(&handle, cx),
             None => window.focus(&self.focus, cx),
@@ -1415,6 +1394,37 @@ impl JobView {
         }
     }
 
+    /// The chosen build the sheet puts to him, with its card, as the answers of a build act on it.
+    fn review_chosen_build(&self, cx: &gpui::App) -> Option<(Item, ipc::ThreadReadyToTry)> {
+        let item = self.review_open_ask(cx).filter(|item| item.kind == Kind::Build)?;
+        let card = self.build_card(&item, cx)?;
+        Some((item, card))
+    }
+
+    /// Skip, and 4: the card's own press, which lands the build without trying it, then the next ask comes up.
+    fn review_skip(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((item, card)) = self.review_chosen_build(cx).filter(|(_, card)| card.in_build) else { return };
+        self.as_job(&item.job, |this| {
+            let run = this.ready_run(SHEET, &card, super::ready_card::Parts::of(&card));
+            run(this, super::band_card::Act::Skip, window, cx);
+        });
+    }
+
+    /// Show me how, and 3: the card's own press, which runs the first step's act.
+    fn review_show_how(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((item, card)) = self.review_chosen_build(cx).filter(|(_, card)| card.in_build) else { return };
+        self.as_job(&item.job, |this| {
+            let run = this.ready_run(SHEET, &card, super::ready_card::Parts::of(&card));
+            run(this, super::band_card::Act::Open, window, cx);
+        });
+    }
+
+    /// Remind me: the card's own menu of times under the button, and the choice puts the build off.
+    fn review_remind(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((item, card)) = self.review_chosen_build(cx).filter(|(_, card)| card.in_build) else { return };
+        self.as_job(&item.job, |this| this.open_remind(SHEET, &card, window, cx));
+    }
+
     /// The questions of the sheet that still ask, in list order.
     fn review_questions(&self, cx: &gpui::App) -> Vec<Item> {
         let Some(review) = self.review() else { return Vec::new() };
@@ -1806,6 +1816,9 @@ impl JobView {
                 if self.review_offers_second(&item, ask, cx) {
                     stops.push(focus.changes.clone());
                 }
+                if ask == Ask::Build {
+                    stops.extend([focus.how.clone(), focus.skip.clone(), focus.remind.clone()]);
+                }
                 stops.push(focus.dismiss.clone());
                 let press = self.sheet_plan(&item, cx).and_then(|(key, _)| self.pages.get(item.job.as_str())?.keys.spot_of(&format!("judge-press:{key}")));
                 stops.extend(press.map(|spot| spot.focus));
@@ -1864,6 +1877,17 @@ impl JobView {
                     cx.stop_propagation();
                 }
             }
+            // A build's answers take the card's own digits: 1 Looks good, 2 Ask for changes, 3 Show me how, 4 Skip.
+            Ask::Build => {
+                match key {
+                    "1" if self.review_primary_label(&item, Ask::Build, cx).1 => self.review_primary(window, cx),
+                    "2" => self.review_open_changes(window, cx),
+                    "3" => self.review_show_how(window, cx),
+                    "4" => self.review_skip(window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }
             _ => {}
         }
     }
@@ -1890,6 +1914,11 @@ impl JobView {
         if self.review_offers_second(&item, ask, cx) {
             entries.push(Entry::Act { id: "changes", label: ask.second().into(), icon: Some("pencil"), danger: false });
         }
+        if ask == Ask::Build && self.build_card(&item, cx).is_some_and(|card| card.in_build) {
+            entries.push(Entry::Act { id: "how", label: "Show me how".into(), icon: Some("play"), danger: false });
+            entries.push(Entry::Act { id: "skip", label: "Skip".into(), icon: Some("skip-forward"), danger: false });
+            entries.push(Entry::Act { id: "remind", label: "Remind me".into(), icon: Some("clock"), danger: false });
+        }
         entries.push(Entry::Act { id: "dismiss", label: "Dismiss".into(), icon: Some("x"), danger: false });
         let back = Some(self.review_focus.list.clone());
         self.open_pop_back(
@@ -1901,6 +1930,9 @@ impl JobView {
             move |this, id, window, cx| match id {
                 "approve" => this.review_primary(window, cx),
                 "changes" => this.review_open_changes(window, cx),
+                "how" => this.review_show_how(window, cx),
+                "skip" => this.review_skip(window, cx),
+                "remind" => this.review_remind(window, cx),
                 "edit" => this.review_open_edit(window, cx),
                 "dismiss" => this.review_dismiss(window, cx),
                 _ => {}
@@ -2196,6 +2228,25 @@ impl JobView {
         press: fn(&mut JobView, &mut Window, &mut Context<JobView>),
         cx: &Context<Self>,
     ) -> AnyElement {
+        self.review_button_saying(look, id, said, None, tone, chip, key, focus, on, press, cx)
+    }
+
+    /// As [`Self::review_button`], its tooltip a sentence where it has one, the key after it.
+    #[allow(clippy::too_many_arguments)]
+    fn review_button_saying(
+        &self,
+        look: &Look,
+        id: &'static str,
+        said: SharedString,
+        sentence: Option<&'static str>,
+        tone: Tone,
+        chip: Option<&'static str>,
+        key: Option<&'static str>,
+        focus: &FocusHandle,
+        on: bool,
+        press: fn(&mut JobView, &mut Window, &mut Context<JobView>),
+        cx: &Context<Self>,
+    ) -> AnyElement {
         let primary = tone == Tone::Primary;
         let chip = chip.map(|chip| {
             let plate = kbd(look, chip);
@@ -2209,7 +2260,15 @@ impl JobView {
             .track_focus(focus)
             .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
             .children(chip)
-            .when_some(key, |b, key| b.tooltip(tip(format!("{said}, {key}"))))
+            .when_some(
+                match (sentence, key) {
+                    (Some(sentence), Some(key)) => Some(format!("{sentence}, {key}")),
+                    (Some(sentence), None) => Some(sentence.to_string()),
+                    (None, Some(key)) => Some(format!("{said}, {key}")),
+                    (None, None) => None,
+                },
+                |b, said| b.tooltip(tip(said)),
+            )
             .when(!on, |b| b.opacity(0.5))
             .when(on, |b| {
                 b.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| press(this, window, cx))).on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
@@ -2266,7 +2325,7 @@ impl JobView {
                 div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child("asks you"),
             )
         });
-        // Whose ask it is leads the head, with Close at its end; the question, its background and the Operator's read follow.
+        // Whose ask it is leads the head, with Close at its end; the question and its background follow.
         let head = labelled(
             div()
                 .id(SharedString::from(format!("review-head:{key}")))
@@ -2302,8 +2361,7 @@ impl JobView {
                                 .child(SharedString::from(item.name.clone())),
                         )
                         .children(background),
-                )
-                .children(self.operator_reads.get(&key).map(|read| self.review_operator(read, look))),
+                ),
             Role::Heading,
             item.name.clone(),
         );
@@ -2444,11 +2502,25 @@ impl JobView {
         } else {
             let (label, ready) = self.review_primary_label(item, ask, cx);
             let second = self.review_offers_second(item, ask, cx);
+            // A build to try has the card's other answers in the same places: Show me how and Skip after Ask for changes, Remind me at the far end.
+            let build = (ask == Ask::Build).then(|| self.build_card(item, cx)).flatten();
+            let tried = build.as_ref().is_some_and(|card| card.in_build);
             bar.child(
                 row.child(self.review_button(look, "review-approve", label.into(), Tone::Primary, Some("\u{2318}\u{21b5}"), None, &focus.approve, ready, Self::review_primary, cx))
                     .when(self.review_offers_edit(item, cx), |row| row.child(self.review_button(look, "review-edit-open", "Edit".into(), Tone::Secondary, None, Some("E"), &focus.edit, true, Self::review_open_edit, cx)))
                     .when(second, |row| row.child(self.review_button(look, "review-changes", ask.second().into(), Tone::Secondary, None, Some("C"), &focus.changes, true, Self::review_open_changes, cx)))
+                    .when_some(build.as_ref(), |row, card| {
+                        let shows = super::ready_card::Parts::of(card).first_go().is_some();
+                        row.child(self.review_button_saying(look, "review-how", "Show me how".into(), Some("Go through the steps"), Tone::Secondary, None, Some("3"), &focus.how, tried && shows, Self::review_show_how, cx))
+                            .child(self.review_button_saying(look, "review-skip", "Skip".into(), Some("Land it without trying it in your preview"), Tone::Secondary, None, Some("4"), &focus.skip, tried, Self::review_skip, cx))
+                    })
                     .child(div().flex_1())
+                    .when_some(build.as_ref(), |row, card| {
+                        // Its menu opens under the button, so the button's edges are kept as the card's are.
+                        let drawn = self.pages.get(item.job.as_str()).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
+                        let button = self.review_button_saying(look, "review-remind", "Remind me".into(), Some("Bring this build back later"), Tone::Ghost, None, None, &focus.remind, tried, Self::review_remind, cx);
+                        row.child(div().relative().flex_none().child(button).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full())))
+                    })
                     .child(self.review_button(look, "review-dismiss", "Dismiss".into(), Tone::Ghost, None, Some("D"), &focus.dismiss, true, Self::review_dismiss, cx))
                     .children(self.review_judge(item, look, cx)),
             )
@@ -2488,7 +2560,7 @@ impl JobView {
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {
-                Some(card) => self.review_build(&card, look),
+                Some(card) => self.review_build(&item.job, &card, look, cx),
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
@@ -2524,44 +2596,6 @@ impl JobView {
                 _ => self.review_skeleton(look),
             },
         }
-    }
-
-    /// What the Operator read of the ask, for reading only, under the background line: its words, and the pick it would make, in
-    /// the Operator's tint with a hairline all round.
-    fn review_operator(&self, read: &OperatorRead, look: &Look) -> AnyElement {
-        labelled(
-            div()
-                .id("review-operator")
-                .mt(look.length(token::SPACE_3))
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_1))
-                .px(look.length(token::SPACE_3))
-                .py(look.length(token::SPACE_2))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::OPERATOR).opacity(0.45))
-                .bg(look.color(token::OPERATOR).opacity(0.08))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .text_color(look.color(token::FG_MUTED))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_1))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .text_color(look.color(token::OPERATOR))
-                        .child(glyph(look, "sparkles", Size::Small, look.color(token::OPERATOR)))
-                        .child("Operator"),
-                )
-                .child(div().text_color(look.color(token::FG_DEFAULT)).child(read.reading.clone()))
-                .children(read.pick.clone().map(|pick| div().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(format!("Would pick: {pick}"))))),
-            Role::Group,
-            "Operator",
-        )
-        .into_any_element()
     }
 
     /// A question's options as rows to choose among, each with what choosing it means, and its number for the key.
@@ -2652,8 +2686,9 @@ impl JobView {
         Some(labelled(div().id(SharedString::from(format!("review-held:{}", item.key()))).flex_none().tooltip(tip(said.clone())).child(glyph(look, "check", Size::Small, look.color(token::STEP_WAITING))), Role::Image, said).into_any_element())
     }
 
-    /// A build to try: where to look and the steps that try it, then what it holds.
-    fn review_build(&self, card: &ipc::ThreadReadyToTry, look: &Look) -> AnyElement {
+    /// A build to try: while the running preview does not hold it, the words that say so and the Refresh keys, then where to look and
+    /// the steps that try it, and what it holds. The thread draws no card for a build still to answer, so this is where it is tried.
+    fn review_build(&self, job: &str, card: &ipc::ThreadReadyToTry, look: &Look, cx: &Context<Self>) -> AnyElement {
         let heading = |said: &'static str| {
             div()
                 .text_size(look.length(token::TEXT_XS))
@@ -2728,6 +2763,37 @@ impl JobView {
                 .bg(look.color(token::SURFACE_CARD))
                 .children(children)
         };
+        // Not in the preview yet: the words that say so, and Refresh both Macs and This Mac only under them, as the title bar's own keys.
+        let preview = self.preview_of(card, cx);
+        let asking = self.pages.get(job).is_some_and(|page| super::ready_card::Standing::of(card, page.cards.answers.get(&card.id)).asks());
+        let state = asking.then(|| preview.word()).flatten().map(|word| {
+            let ink = look.color(token::STATUS_AWAITING_REVIEW);
+            let keys = super::ready_card::RefreshKeys { ready: preview.refreshes(), why: preview.tip() };
+            let said = labelled(
+                div()
+                    .id(SharedString::from(format!("review-state:{}", card.id)))
+                    .px(look.length(token::SPACE_4))
+                    .py(look.length(token::SPACE_3))
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(ink)
+                    .tooltip(tip(preview.tip()))
+                    .child(word),
+                Role::Status,
+                word,
+            );
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(ink.opacity(0.45))
+                .bg(look.color(token::SURFACE_CARD))
+                .child(said)
+                .child(self.refresh_strip(&format!("sheet:{}", card.id), keys, look, cx))
+        });
         let mut how: Vec<AnyElement> = vec![heading("How to try it").into_any_element()];
         how.extend(look_at.map(IntoElement::into_any_element));
         how.extend(steps);
@@ -2738,6 +2804,7 @@ impl JobView {
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_4))
+                .children(state)
                 .child(block(how))
                 .child(block(vec![heading("What it holds").into_any_element(), holds.into_any_element()])),
             Role::Group,
@@ -3102,7 +3169,7 @@ mod tests {
     fn every_job_sheet<'a>(cx: &'a mut gpui::TestAppContext) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "review-asks", "mock-01", gpui::size(px(1440.), px(900.)), |_| {});
         let item = ItemRef { session_id: SessionId::carried("mock-04".to_string()), item: "draft:dra-401".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-04"));
         (view, cx)
@@ -3137,7 +3204,7 @@ mod tests {
     fn plan_sheet<'a>(cx: &'a mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<ipc::SessionRecord>)) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "jobs-screens", "mock-01", gpui::size(px(1440.), px(900.)), tune);
         let item = ItemRef { session_id: SessionId::carried("mock-01".to_string()), item: "plan:2".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Plan), "the sheet opens on the plan");
         (view, cx)

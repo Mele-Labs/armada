@@ -5,7 +5,7 @@ use ipc::{Instant, PolicyKey, ProposalEdit};
 use super::{checkout, draft};
 use crate::manifest_proposal::amending::NotAmended;
 use crate::manifest_proposal::writing::NotWritten;
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 const AT: &str = "2026-09-13T09:00:00.000Z";
 

@@ -8,23 +8,13 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{SessionList, SetSessionProject, WireError};
 
 use super::serving::{NO_SUCH_SESSION, SESSION_COMMAND_REFUSED};
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `set_session_project`. Refused with nothing written: 422 for no Job and for a Job with no repository,
     /// 404 `fleet.no_such_session` for a Job Fleet does not host, and the refusals of a project: 404
     /// `fleet.no_such_project`, 422 `fleet.project_unreadable`. **A copy of another Mac's project takes the Jobs
@@ -33,7 +23,7 @@ where
     /// shared project and is not any more** also has `projects.changed` published once, whatever the move: the
     /// other Mac reads its Jobs again on that and drops the row. `session.changed` for it is cut by the share
     /// filter, and nothing is sent naming the Job, so a private Job's id never crosses.
-    pub(crate) async fn sessions_project_set(&self, asked: SetSessionProject) -> Result<SessionList, Refusal> {
+    pub async fn sessions_project_set(&self, asked: SetSessionProject) -> Result<SessionList, Refusal> {
         if asked.session_ids.is_empty() {
             return Err(self.hosted_refusal(SESSION_COMMAND_REFUSED, "no job was named to move into a project"));
         }
@@ -103,7 +93,7 @@ where
     /// checked and nothing else of a Job changes**: its frozen values and the tasks it holds stay, as in
     /// [`Fleet::sessions_project_set`]. Each is published as `session.changed`, and the projects once where one
     /// of them was in a shared project and is not now.
-    pub(crate) async fn jobs_repointed(&self, gone: &str, kept: &str) -> Result<(), Refusal> {
+    pub async fn jobs_repointed(&self, gone: &str, kept: &str) -> Result<(), Refusal> {
         let ids: Vec<String> = {
             let store = self.store().lock().await;
             let hostings = store.hostings().map_err(|why| self.ledger_fault(why))?;

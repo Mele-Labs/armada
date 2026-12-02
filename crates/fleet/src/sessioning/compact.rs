@@ -7,7 +7,7 @@ use ipc::{CompactHow, CompactOff, CompactOffer, SessionRecord, SessionState};
 /// The command a Job lists for it.
 const COMPACT: &str = "compact";
 
-pub(crate) fn compact_of(record: &SessionRecord) -> CompactOffer {
+pub fn compact_of(record: &SessionRecord) -> CompactOffer {
     if record.state == SessionState::Ended {
         return off(CompactOff::Ended);
     }

@@ -8,7 +8,7 @@ use ipc::WireError;
 use serde::Deserialize;
 
 use crate::answers::{answer, problem, refused};
-use crate::daemon::{Sessions, ShownFile};
+use crate::daemon::ShownFile;
 use crate::served::Served;
 
 const SHOWN_TOO_LARGE: &str = "fleet.shown_file_too_large";
@@ -22,12 +22,12 @@ pub(crate) struct WhichShown {
 
 /// 200 with `ShownText`, a picture's bytes under its type, or `ShownVideo` for a video; 404 for a path
 /// the session did not show; 413 for text or a picture over what the phone is sent of its kind.
-pub(crate) async fn get_shown_file<D: Sessions>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_shown_file(
+    State(served): State<Served>,
     Query(which): Query<WhichShown>,
 ) -> Response {
     let read = served
-        .daemon()
+        .sessions()
         .get_shown_file(ipc::SessionId::carried(which.session_id), which.path.clone())
         .await;
     match read {

@@ -3,7 +3,7 @@
 //!
 //! What is read is Fleet's own: `list_features`. `model.rs` works out the lines the list draws from it and
 //! nothing there touches the screen. The screen is an entity with a `within` handle, a place of its own in the
-//! title bar's strip (`operator/screen.rs`).
+//! title bar's strip (`cockpit.rs`).
 
 pub mod artifact_link;
 pub mod ask_box;

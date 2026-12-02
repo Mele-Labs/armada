@@ -2,8 +2,7 @@
 
 import type { ArtifactPart } from "./artifact-parts";
 import type { NeedsYouRow } from "./needs-you";
-import type { OperatorTag } from "./operator-settings";
-import type { OperatorRead, SessionFeature, SessionId } from "./sessions";
+import type { SessionFeature, SessionId } from "./sessions";
 
 /**
  * Every item waiting on him, grouped: each sub project with one, oldest started first, then each feature in its
@@ -13,6 +12,55 @@ export type ToReview = {
   /** The project asked, by id. Absent where every project's Jobs are listed, and the Jobs in no project with them. */
   project?: string;
   groups: ToReviewGroup[];
+  /**
+   * What Fleet asks itself, of a repository and in no Job's list, oldest first. In no group, since no Job holds
+   * it. Since 1 Dec 2026.
+   */
+  fleet?: FleetAsk[];
+};
+
+/** One thing Fleet asks him itself, belonging to no Job. Answered with `answer_fleet_ask`, the row's id and a choice. */
+export type FleetAsk = {
+  kind: FleetAskKind;
+  /**
+   * Its id, text, since and options, drawn as a Job's question row is. `source` is `fleet_ask`, `act` an `answer`
+   * with the choices and no words, and `dismiss` `none`: a choice puts it away.
+   */
+  row: NeedsYouRow;
+  /** What Fleet read, one or two sentences. */
+  why?: string;
+  /** The repository it is about, by Manifest id. */
+  manifest: string;
+  /** The project asked, else the first that holds the repository. Absent where none does. */
+  project?: string;
+};
+
+/** What Fleet asks. */
+export type FleetAskKind =
+  /** Main is red and no Job is on it: `Start a fix`. */
+  | "red_main"
+  /** The disk is under the hold, so no new Job starts: `Drop them` where a pass has folders to drop, and `Leave them`. */
+  | "short_disk"
+  /** A pull request new to Fleet, and the review tools its project names: `Run review` and `Not now`. */
+  | "new_pull_request"
+  /**
+   * A repository Fleet serves that no project of his holds, asked once ever: `Add to <project>` for each of his own,
+   * `New project` and `Keep it alone`. Since 1 Dec 2026.
+   */
+  | "repository_in_no_project";
+
+/** `answer_fleet_ask`: his pick on one of Fleet's asks. */
+export type AnswerFleetAsk = {
+  /** The row's id. */
+  id: string;
+  /** An index into the row's options. */
+  choice: number;
+};
+
+/** What a pick did. */
+export type FleetAskAnswered = {
+  /** The Job a pick started: `Start a fix`'s. */
+  started?: SessionId;
 };
 
 /** One heading and its items, each in the order its Job set with `order_waiting`, then oldest first. */
@@ -61,8 +109,6 @@ export type ToReviewItem = {
   job: ToReviewJob;
   /** The project the Job is filed in, by id. Absent for a Job in none. */
   project?: string;
-  /** That project's Operator: its name and accent. Absent where the Job is in no project. Since 28 Nov 2026. */
-  operator?: OperatorTag;
   /** The sub project the Job is one of. Absent for a Job in none. */
   sub_project?: ToReviewSubProject;
   /** The features the Job writes to now, as `SessionRecord.features` names them. */
@@ -70,20 +116,10 @@ export type ToReviewItem = {
   /** The operation that answers it here, with no Job to open. */
   answer: ToReviewAnswer;
   /**
-   * What the Operator read and the option it would pick, as the item's `WaitingItem.operator_read`. Absent otherwise,
-   * and never set on an Operator's card, whose facts are `read`.
-   */
-  operator_read?: OperatorRead;
-  /**
    * The one part of an artifact drawn as the item's body: a drawing, takes, a table, a page or buttons. Absent
    * where the item names no artifact, or its artifact holds only words or a prototype. Since 28 Nov 2026.
    */
   form?: ItemForm;
-  /**
-   * An Operator's card's own read: the facts he needs to decide, drawn under its form. Absent on a Job's item, whose
-   * Operator's view is `operator_read`. Since 28 Nov 2026.
-   */
-  read?: string;
 };
 
 /**
@@ -171,14 +207,6 @@ export type ToReviewAnswer =
    */
   | {
       op: "press";
-    }
-  /**
-   * An Operator's card: `operator_answer` with this id, `turn:<n>`, `answer` `yes` and the option he chose.
-   * Since 28 Nov 2026.
-   */
-  | {
-      op: "operator_answer";
-      id: string;
     };
 
 /** A Ready to try card, as `answer_ready_to_try` takes it. */

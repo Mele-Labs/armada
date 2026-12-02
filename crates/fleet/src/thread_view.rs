@@ -14,8 +14,10 @@ use ipc::{
     SessionVoice, ThreadHead, ThreadItem, ThreadMargin, ThreadPlan, ThreadReadyToTry, ThreadTrail, TimelineEvent,
 };
 
+internal! {
 mod cards;
 mod head;
+}
 
 use cards::{file_card_of, form_of, graph_card_of, with_graph_repeats, reads, sketch_card_of, with_changes, with_documents, with_margins, with_ready, with_sketch_state};
 use head::{ask_of, head_of, pinned_of, waiting_plan_of};
@@ -28,17 +30,17 @@ const UNDRAWN: [&str; 6] = ["TaskCreate", "TaskUpdate", "TaskList", "TaskGet", "
 
 /// The scenes of the revisions Fleet kept, by the path a ledger row names each by. The fold reads none
 /// itself: [`revision_paths`] says which it needs.
-pub(crate) type Revisions = HashMap<String, RawScene>;
+pub type Revisions = HashMap<String, RawScene>;
 
 /// The thread of a Job: its head and all of its items, oldest first. Its tests read it with no cards.
-#[cfg(test)]
-pub(crate) fn folded(thread: &SessionThread, timeline: &[TimelineEvent], revisions: &Revisions) -> (ThreadHead, Vec<ThreadItem>) {
+#[cfg(any(test, feature = "test-support"))]
+pub fn folded(thread: &SessionThread, timeline: &[TimelineEvent], revisions: &Revisions) -> (ThreadHead, Vec<ThreadItem>) {
     folded_with(thread, timeline, revisions, &[], &[])
 }
 
 /// [`folded`], with the Job's Ready to try cards placed among its items, and its rounds of margin talk each in the place
 /// of the message it sent.
-pub(crate) fn folded_with(
+pub fn folded_with(
     thread: &SessionThread,
     timeline: &[TimelineEvent],
     revisions: &Revisions,
@@ -57,7 +59,7 @@ pub(crate) fn folded_with(
 
 /// A subagent's rows folded as a thread is, with no ledger, timeline or pin to draw a card from: only
 /// the rows that are drawn, and the folds of calls and Fleet turns. Bridge's `threadRowsFrom` over its rows.
-pub(crate) fn subagent_items(rows: &[SessionRow]) -> Vec<ThreadItem> {
+pub fn subagent_items(rows: &[SessionRow]) -> Vec<ThreadItem> {
     let entries = rows
         .iter()
         .filter(|row| drawn(row) && !undrawn(row))
@@ -70,7 +72,7 @@ pub(crate) fn subagent_items(rows: &[SessionRow]) -> Vec<ThreadItem> {
 /// it.** The head is empty, no ask is open so the last Fleet turn closes as it would, and no sketch is pinned, so
 /// a sketch card stays where its row is. An approved plan's card stays if its `plan` row is inside the cut. The
 /// trail is empty but for `started`, which a trail cannot go without and which is a fact of the Job, not a state.
-pub(crate) fn folded_cut(thread: &SessionThread, timeline: &[TimelineEvent], revisions: &Revisions) -> (ThreadHead, Vec<ThreadItem>) {
+pub fn folded_cut(thread: &SessionThread, timeline: &[TimelineEvent], revisions: &Revisions) -> (ThreadHead, Vec<ThreadItem>) {
     let head = ThreadHead {
         asked: None,
         open_call: None,
@@ -84,7 +86,7 @@ pub(crate) fn folded_cut(thread: &SessionThread, timeline: &[TimelineEvent], rev
 }
 
 /// Every revision path the sketches of a record name, which [`folded`] draws once each is in [`Revisions`].
-pub(crate) fn revision_paths(record: &SessionRecord) -> Vec<String> {
+pub fn revision_paths(record: &SessionRecord) -> Vec<String> {
     record
         .attachments
         .iter()
@@ -96,7 +98,7 @@ pub(crate) fn revision_paths(record: &SessionRecord) -> Vec<String> {
 
 /// Whole items: the newest `limit` before the item that holds `before`, and the id to read the older
 /// ones by. `None` is a `before` no item holds.
-pub(crate) fn window(
+pub fn window(
     items: &[ThreadItem],
     before: Option<&str>,
     limit: Option<u32>,
@@ -115,7 +117,7 @@ pub(crate) fn window(
 /// is placed by time among the rows, so one written after the cut row stands after it and is not on the old
 /// thread, as Electron's `upTo` keeps nothing past the cut. **Where no item holds the row**, because it is
 /// one no screen draws, the items stand as they are.
-pub(crate) fn cut_after(items: &mut Vec<ThreadItem>, upto: &str) {
+pub fn cut_after(items: &mut Vec<ThreadItem>, upto: &str) {
     if let Some(at) = items.iter().position(|item| holds(item, upto)) {
         items.truncate(at + 1);
     }
@@ -135,7 +137,7 @@ fn holds(item: &ThreadItem, id: &str) -> bool {
 
 /// What a client holding `before` must do to hold `after`: the first item of `before` that differs and
 /// the items from the matching place of `after` to its end. `None` where nothing differs.
-pub(crate) fn tail_of(before: &[ThreadItem], after: &[ThreadItem]) -> Option<(Option<String>, Vec<ThreadItem>)> {
+pub fn tail_of(before: &[ThreadItem], after: &[ThreadItem]) -> Option<(Option<String>, Vec<ThreadItem>)> {
     let same = before.iter().zip(after).take_while(|(held, now)| held == now).count();
     if same == before.len() && same == after.len() {
         return None;

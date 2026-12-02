@@ -111,3 +111,23 @@ pub trait RequestSecrets {
         Err(SecretError::Unkept(String::from("this Fleet runs no command for a secret")))
     }
 }
+
+/// What a command a UAT environment names printed, and how it ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Printed {
+    /// Its exit code. `None` where a signal ended it.
+    pub code: Option<i32>,
+    pub out: String,
+    pub err: String,
+}
+
+/// The person's login shell, for the commands a UAT environment names: a version check, a log source and an allowed
+/// command. **Starts a process**, so a caller holds it on a blocking thread. Whether a command may run is Fleet's to
+/// decide before it calls.
+pub trait EnvironmentShell {
+    /// Run `line` in the login shell from `dir`, standard input closed, stopped after `within`.
+    fn run(&self, line: &str, dir: &str, within: core::time::Duration) -> Result<Printed, String>;
+
+    /// Whether `line`'s first word is a command the login shell finds, or a file from `dir`. **Never runs `line`.**
+    fn resolves(&self, line: &str, dir: &str) -> Result<bool, String>;
+}

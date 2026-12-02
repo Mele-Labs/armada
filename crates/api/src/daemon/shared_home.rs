@@ -12,6 +12,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait SharedHome: Send + Sync + 'static {
     /// `get_shared_home` — every row of every kind this machine syncs for one profile, against the
     /// copy here of its home. **Reaches nothing**: no copy here is an answer with no home.

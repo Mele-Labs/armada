@@ -7,7 +7,7 @@ use std::path::Path;
 use sha2::{Digest, Sha256};
 
 /// Where a repository keeps its house patterns, from its root.
-pub(crate) const PATTERNS_FILE: &str = ".armada/catalogue/patterns.html";
+pub const PATTERNS_FILE: &str = ".armada/catalogue/patterns.html";
 
 /// Folders no listing enters, beside every hidden one.
 const SKIPPED: [&str; 14] = [
@@ -26,13 +26,13 @@ const VISITS_AT_MOST: usize = 20_000;
 
 /// The files a catalogue reads, from the checkout's root, each list sorted.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Inputs {
+pub struct Inputs {
     pub sheets: Vec<String>,
     pub components: Vec<String>,
     pub patterns: Option<String>,
 }
 
-pub(crate) fn listed(root: &Path) -> Inputs {
+pub fn listed(root: &Path) -> Inputs {
     let paths = git_listed(root).unwrap_or_else(|| walked(root));
     let mut inputs = Inputs::default();
     for path in paths {
@@ -107,7 +107,7 @@ fn walked(root: &Path) -> Vec<String> {
 }
 
 /// What changes when an input does: each path with its size and modified time, digested.
-pub(crate) fn fingerprint(root: &Path, inputs: &Inputs) -> String {
+pub fn fingerprint(root: &Path, inputs: &Inputs) -> String {
     let mut digest = Sha256::new();
     for path in inputs.sheets.iter().chain(inputs.components.iter()).chain(inputs.patterns.iter()) {
         digest.update(path.as_bytes());
