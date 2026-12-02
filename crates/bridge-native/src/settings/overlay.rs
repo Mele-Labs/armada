@@ -983,6 +983,9 @@ impl SettingsOverlay {
         if let Body::Layout = shown.body {
             return self.layout_stops(cx);
         }
+        if let Body::Hidden = shown.body {
+            return self.hidden_stops();
+        }
         if let Body::Time = shown.body {
             return self.time_stops(cx);
         }

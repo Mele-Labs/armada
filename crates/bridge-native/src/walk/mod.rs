@@ -3939,6 +3939,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::LAYOUT_TIME_STEPS,
     },
     Walk {
+        name: crate::settings::walk::HIDDEN,
+        title: "Hide from a right press, and bring it back",
+        screen: Screen::Settings,
+        scenario: "job-lanes",
+        steps: crate::settings::walk::HIDDEN_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::RULES,
         title: "Rules as a sentence",
         screen: Screen::Settings,
