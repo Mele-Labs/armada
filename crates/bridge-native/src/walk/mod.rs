@@ -1137,13 +1137,12 @@ pub static WALKS: &[Walk] = &[
             in_page("It pressed Rebase it with click() and with ⌘↵", "status", "pressed Rebase it", None, false),
             step("A second goes by", Verb::Later(1000), "region", "Page"),
             // A toast waits while he reads the page alone (`toasts::reading`), so the page is left before looking for one.
-            step("Its tab's \u{d7} puts the page away", Verb::Open("button", "Close Stale branch design"), "row", "Thread: Quiet the write-clash notices"),
-            press_on("Back on the Job's thread", "row", "Thread: Quiet the write-clash notices", "button", "Needs you"),
+            step("Esc puts the page away", Verb::Key("escape"), "button", "Needs you"),
             step("and no Job started: nothing the page did reached Fleet", Verb::Absent("button", "Stale branch design started Retry webhooks on a 503"), "button", "Needs you"),
             press_on("Open again, its script runs again", "button", "Needs you", "region", "Page"),
             in_page("His own press on Rebase it does", "button", "Rebase it", None, true),
             in_page("Fleet's answer reaches the kit: the row says the Job it started", "status", "started Job", None, false),
-            step("and once the page is put away, a toast says it too", Verb::Open("button", "Close Stale branch design"), "button", "Stale branch design started Retry webhooks on a 503"),
+            step("and once the page is put away, a toast says it too", Verb::Key("escape"), "button", "Stale branch design started Retry webhooks on a 503"),
         ],
     },
     Walk {
