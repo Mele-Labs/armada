@@ -99,6 +99,8 @@ struct Moved {
     id: String,
     /// The Sessions it waits on, where it is itself a waiting one.
     waits_on: Vec<String>,
+    /// The Job it waits on while it runs, where it has a live wait.
+    live_on: Option<String>,
     /// It was started by a Job: a place may have freed below that Job.
     started_by: bool,
     /// It started Jobs: its places may have changed.
@@ -115,6 +117,7 @@ pub fn keep_the_waiting(fleet: Arc<Fleet>) -> JoinHandle<()> {
             let _ = tell.send(Moved {
                 id: record.id.as_str().to_string(),
                 waits_on: record.all_waits().map(|wait| wait.on.id.as_str().to_string()).collect(),
+                live_on: record.live_wait.as_ref().map(|wait| wait.on.id.as_str().to_string()),
                 started_by: kind(crate::started_jobs::STARTED_BY),
                 started: kind(crate::started_jobs::STARTED_TO),
             });
@@ -130,7 +133,14 @@ pub fn keep_the_waiting(fleet: Arc<Fleet>) -> JoinHandle<()> {
                 fleet.waits_judged(&wait.on_session).await;
             }
         }
+        watched.extend(fleet.live_waits_read_at_start().await);
         while let Some(moved) = heard.recv().await {
+            // A live wait is read at once where it is set or changed: it may hold already.
+            if let Some(on) = &moved.live_on {
+                if watched.insert(on.clone()) {
+                    fleet.waits_judged(on).await;
+                }
+            }
             if !moved.waits_on.is_empty() {
                 fleet.waiter_told_of_wait(&moved.id).await;
                 for on in &moved.waits_on {
@@ -167,7 +177,7 @@ impl Fleet {
             }
             sessions
         };
-        let mut remaining = 0;
+        let mut remaining = self.live_waits_judged(on).await;
         for session in waiting {
             if self.session_waits_judged(&session).await {
                 remaining += 1;

@@ -11,8 +11,10 @@ import type { JobLanesView } from "./job-lanes";
 import type { JobMark } from "./job-mark";
 import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
+import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
 import type { PullRequestDraft } from "./pull-requests";
+import type { QuizView } from "./quiz";
 import type { RingBand } from "./ring-band";
 import type { SessionActivity } from "./session-activity";
 import type { SessionBuild } from "./session-build";
@@ -298,6 +300,12 @@ export type WaitingSource =
    * agent nothing.
    */
   | "fleet_call"
+  /**
+   * Fleet: a round of a quiz the Job sent with `quiz` is not answered. Derived on every read from the store,
+   * never kept: id `quiz:<round>`, text `Quiz: <title>, round <n>`, and `quiz` the round as the person answers
+   * it. Settled by `answer_quiz_round`; answering it with `answer_waiting` is refused.
+   */
+  | "quiz"
   /**
    * Fleet: the Job finished, by `all_done` or by its pull request merging, with written project tasks
    * it was started with, and whether they are done is not said. Derived on every read from the
@@ -590,6 +598,8 @@ export type WaitingItem = {
   order?: number;
   /** Why it stands where it does, one plain sentence: the Job's own, else Fleet's. Empty where `order` is 0. */
   why?: string;
+  /** On a `quiz` item only: the round to draw. Absent otherwise. */
+  quiz?: QuizView;
 };
 
 /**
@@ -991,6 +1001,11 @@ export type SessionRecord = {
    * these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
    */
   also_waits?: SessionWait[];
+  /**
+   * A live Job's wait on another Job: it pauses when its turn ends and is resumed when the condition holds.
+   * Absent on a Job with no such wait. Since 1 Dec 2026.
+   */
+  live_wait?: LiveWait;
   /**
    * A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
    * the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that

@@ -62,6 +62,8 @@ enum Ruling {
 const ACTS: &[&str] = &[
     "/sessions/ask/answer",
     "/sessions/waiting/answer",
+    "/sessions/quiz/answer",
+    "/sessions/quiz/discuss",
     "/sessions/plan/approve",
     "/sessions/plan/changes",
     "/sessions/sketch/answer",

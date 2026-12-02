@@ -17,6 +17,7 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod fleet;
+pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
@@ -474,6 +475,23 @@ pub static WALKS: &[Walk] = &[
             step("Its options stand in the sheet's body", Verb::Look, "radio", "Wait for main to move"),
             step("A press on one in the middle chooses it, and Next is still in view", Verb::Open("radio", "Wait for main to move"), "button", "Next"),
             step("The last option", Verb::Look, "radio", "Hand it to the merge queue"),
+        ],
+    },
+    Walk {
+        name: "quiz-card",
+        title: "A quiz round on the question card: boxes, a note, Discuss, and the round's end",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it; its quiz round is what waits on you, with the first question in front", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option of a several-pick question ticks its box", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("More like this lights, with a check, and does not answer the question", Verb::Open("button", "More like this"), "button", "More like this, on"),
+            step("A second box ticked: the picked boxes are filled, the others empty", Verb::Open("checkbox", "Message a Job"), "checkbox", "Message a Job"),
+            step("Next goes to the second question", Verb::Open("button", "Next"), "button", "Discuss"),
+            step("Discuss opens the talk under the question, and the options fold under it, dimmed", Verb::Open("button", "Discuss"), "group", "Talk"),
+            step("A pick closes the talk and goes on to the last question", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
+            step("On the last question the primary button reads Send round", Verb::Open("radio", "Only he does"), "button", "Send round"),
+            step("Send round shows the round's end: keep going, or wrap up, the agent's pick first", Verb::Open("button", "Send round"), "radio", "Keep going"),
         ],
     },
     Walk {
@@ -2436,6 +2454,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "project-filter",
         steps: &move_to_project::STEPS,
+    },
+    Walk {
+        name: "job-waits",
+        title: "A Job waits on another Job: the clock on its row, the line in the Job with Clear, and the picker that sets it",
+        screen: Screen::Jobs,
+        scenario: "job-waits",
+        steps: &job_waits::STEPS,
     },
     Walk {
         name: "jobs-ended-glyph",

@@ -140,6 +140,18 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn send_quiz_round(self: Arc<Self>, _caller: Option<crate::Caller>, _send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, _said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, _said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn reopen_waiting(
         self: Arc<Self>,
         _reopen: ipc::ReopenWaiting,
@@ -329,6 +341,14 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn snooze_session(self: std::sync::Arc<Self>, _asked: ipc::SnoozeSession) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
+    async fn wait_on_job(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
+    async fn clear_wait(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
         Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
     }
 

@@ -77,6 +77,43 @@ pub fn fleet_asks() -> Vec<ipc::FleetAsk> {
     ipc::decode::<ipc::ToReview>("ToReview", include_bytes!("../fixtures/fleet-asks.json")).unwrap_or_else(|why| panic!("the fleet asks fixture does not decode: {why}")).fleet
 }
 
+/// The Jobs that wait on Jobs, as Fleet sends them: the first still at work and due to pause when its turn ends, the second
+/// paused by its wait, the fifth paused by him with a wait that stays.
+fn waiting_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    let wait = |on: &str, title: &str, condition: &str, standing: &str, said: &str| -> Result<ipc::LiveWait, String> {
+        let raw = format!(r#"{{"on":{{"id":"{on}","title":"{title}"}},"condition":{condition},"by":"you","standing":"{standing}","said":"{said}"}}"#);
+        ipc::decode("LiveWait", raw.as_bytes()).map_err(|why| why.to_string())
+    };
+    let paused = ipc::SessionPaused { at: ipc::Instant::carried("2026-11-08T20:00:00Z"), resuming: false };
+    for one in sessions.iter_mut() {
+        match one.id.as_str() {
+            "mock-01" => one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"pr_lands"}"#, "due", "Pauses when this turn ends, until Audit the docs index merges")?),
+            "mock-02" => {
+                one.live_wait = Some(wait("mock-01", "Fix the merge line freshness chip", r#"{"kind":"group_done","group":"g1"}"#, "paused", "Paused until Fix the merge line freshness chip finishes Chip reads the stale state")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+                if let Some(mark) = one.mark.as_mut() {
+                    *mark = ipc::JobMark { state: ipc::JobState::Paused, lamp: ipc::JobLamp::Idle, group: ipc::JobGroup::Held };
+                }
+            }
+            "mock-05" => {
+                one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"ends"}"#, "paused_by_you", "Paused by you. Waits until Audit the docs index ends")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+            }
+            // Two more Jobs Fleet hosts, with no wait, for the walk's ⌘-click selection that waits together.
+            "mock-03" | "mock-06" if one.hosted.is_none() => {
+                let raw = r#"{"turn":{"state":"idle"},"mode":"auto","running":false}"#;
+                one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())?);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The Jobs of a named scenario, as `GET /sessions` would answer them.
 pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if let Ok(mut held) = SCENARIO.lock() {
@@ -121,7 +158,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, with one handing off and one that took an earlier Job's place, that one ended behind it.
         "jobs-handoff" => include_bytes!("../fixtures/jobs-handoff.json"),
         // The same Jobs, with a question of four long options waiting on the first.
-        "needs-long" => include_bytes!("../fixtures/jobs-many.json"),
+        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Try amber forked from the first at its message naming the tone rule.
         "history" => include_bytes!("../fixtures/jobs-history.json"),
         // The same Jobs, with Checkout page loads twice moved from sample-web to sample-api.
@@ -214,7 +251,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // one that was answered with a figure to be asked again at.
         "handoff-card" => include_bytes!("../fixtures/jobs-handoff-card.json"),
         // The box's Jobs, with the first holding a plan, two pull requests and a Job it started with one of its own.
-        "job-panes" => include_bytes!("../fixtures/jobs-panes.json"),
+        "job-panes" | "job-waits" => include_bytes!("../fixtures/jobs-panes.json"),
         // The same Jobs, the first holding something of every kind the Ledger groups.
         "job-panes-more" => include_bytes!("../fixtures/jobs-panes-more.json"),
         // The box's Jobs, the first holding five pull requests: Armada Classic's panel pages, one a judge read.
@@ -280,6 +317,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.workflow_copy = None;
         }
     }
+    if scenario == "job-waits" {
+        waiting_jobs(&mut sessions)?;
+    }
     if scenario == "project-filter" {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
@@ -324,6 +364,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         let asked = ipc::decode::<WaitingItem>("long item", NEEDS_LONG_ASK.as_bytes()).map_err(|why| why.to_string())?;
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-01") {
             one.waiting_for.insert(0, asked);
+        }
+    }
+    // A round of a quiz waits on the second Job as one item, as Fleet derives it: three questions, one several-pick and one with a talk.
+    if scenario == "needs-quiz" {
+        let round = ipc::decode::<WaitingItem>("quiz item", NEEDS_QUIZ_ROUND.as_bytes()).map_err(|why| why.to_string())?;
+        // The second Job has nothing else waiting, so the round's card is what the panel opens on.
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
+            one.waiting_for.insert(0, round);
         }
     }
     if scenario == "option-pictures" {
@@ -509,6 +557,7 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 create_refused: None,
                 artifact: None,
                 goal_met: None,
+                quiz: None,
             });
         }
     }
@@ -803,7 +852,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
-        "needs-long" => include_bytes!("../fixtures/job-threads.json"),
+        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and Quiet the write-clash notices holding the page it asks him to read.
         "job-tabs" | "job-web-walk" | "page-actions" | "page-scripts" => include_bytes!("../fixtures/tabs-threads.json"),
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
@@ -821,7 +870,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -2512,6 +2561,23 @@ const NEEDS_LONG_ASK: &str = r#"{"id":"agent-retry","text":"How should a refused
 {"label":"Wait for main to move","description":"Nothing retries until main has a new commit. The branch is merged with it first, the Checks run again on the merge, and only a green run pushes. A refusal that names the branch protection stops at once."},
 {"label":"Ask each time","description":"Every refusal comes here as its own question with the forge's words, the branch and how far behind main it is. Nothing is pushed until you answer, and an answer applies to that one push only."},
 {"label":"Hand it to the merge queue","description":"The pull request is queued as it stands and the queue's own retries take over. The Job ends its part once the queue has it, and a queue failure opens a new Job for the fix with the failing Check named."}]}"#;
+
+/// The needs-quiz scenario's round: the second of a quiz about the first mate, with two topics left.
+const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{
+"round":"first-mate-2","quiz":"First mate","number":2,"page":".armada/documents/quiz-first-mate.html","left":["Where errands run","What a switch asks"],"wrap_pick":false,
+"questions":[
+{"id":"verbs","question":"Which verbs should the first mate have?","header":"Verbs","multi":true,"talk":[],"options":[
+{"label":"Start a Job","cost":"One press from the Operator, and it runs at once."},
+{"label":"Message a Job","cost":"Any Job can be reached, so a wrong target costs a note."},
+{"label":"Land a pull request","cost":"Never without his go, so it is a proposal."}]},
+{"id":"wait","question":"How long does Fleet wait on an errand?","header":"Waiting","multi":false,"talk":[
+{"by":"you","text":"Does a long errand block the others?"},
+{"by":"agent","text":"No. Each errand waits on its own, and Fleet holds the queue."}],"options":[
+{"label":"Until it ends","cost":"Nothing is cut short, and a stuck errand waits for ever."},
+{"label":"Ten minutes, then ask","cost":"A slow errand comes back to him once."}]},
+{"id":"switch","question":"Who flips a switch?","header":"Switches","multi":false,"talk":[],"options":[
+{"label":"Only he does","cost":"Nothing changes behind his back."},
+{"label":"The first mate, with a card","cost":"One more card for him each time."}]}]}}"#;
 
 /// A kept style set as `GET /sessions/kept_styles` answers it. A mock scene's mock nodes name no hash, so the one set
 /// answers every hash asked.

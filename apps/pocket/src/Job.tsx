@@ -14,6 +14,7 @@ import {
   FlaskConical,
   GitFork,
   Link as Linked,
+  ListChecks,
   ListTodo,
   MessageCircleQuestion,
   Play,
@@ -68,6 +69,7 @@ import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
+import { QuizForm } from "./QuizForm";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { JobFamilyLine, JobMapLine } from "./JobMap";
@@ -98,6 +100,7 @@ import {
   linksOf,
   onMacOf,
   pressesOf,
+  quizzesOf,
   rowsOf,
   runsOf,
   sessionOfThread,
@@ -176,6 +179,7 @@ const KIND_GLYPH: Record<AskKind, LucideIcon> = {
   plan: ListTodo,
   drawing: Shapes,
   draft: FileText,
+  quiz: ListChecks,
 };
 
 /**
@@ -850,6 +854,39 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
                 session_id: id,
                 item_id: item.id,
                 ...given,
+              }),
+            )
+          }
+        />
+      ),
+    });
+  for (const { item, view } of quizzesOf(session))
+    foot.push({
+      item,
+      kind: "quiz",
+      card: (titled) => (
+        <QuizForm
+          key={view.round}
+          view={view}
+          keep={keep(`quiz:${view.round}`)}
+          headed={titled}
+          answer={(answers, end) =>
+            run(() =>
+              acts.answerQuizRound({
+                session_id: id,
+                round: view.round,
+                answers,
+                end,
+              }),
+            )
+          }
+          discuss={(question, text) =>
+            run(() =>
+              acts.discussQuizQuestion({
+                session_id: id,
+                round: view.round,
+                question,
+                text,
               }),
             )
           }
