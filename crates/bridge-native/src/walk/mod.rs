@@ -3350,7 +3350,7 @@ pub static WALKS: &[Walk] = &[
             step("The Job's own asks come first: the build to try is next, and the started Job's ask comes last, marked with its title", Verb::Look, "button", "Then: Which phone width do the rounds fit?"),
             step("Approve answers the draft, and the build to try steps up", Verb::PressWithin("article", "Draft: Approve the pull request description?", "Approve"), "article", "Build to try: Ready to try: quiz rounds"),
             step("The preview does not hold the build yet: Refresh both Macs and This Mac only bring it in", Verb::Look, "button", "Refresh both Macs"),
-            step("Show me how, Skip and Remind me wait until the preview holds it", Verb::Look, "button", "Remind me"),
+            step("Skip and Remind me answer it now; only Show me how waits until the preview holds it", Verb::Look, "button", "Remind me"),
             step("A press on Next brings the started Job's question to the front, marked with that Job's title, its options numbered", Verb::Open("button", "Next: Which phone width do the rounds fit?"), "article", "Question: Which phone width do the rounds fit?"),
             step("The number 2 answers it, and the build to try stands in front again", Verb::Key("2"), "article", "Build to try: Ready to try: quiz rounds"),
             step("Esc folds the card to its band, which still names the ask", Verb::Key("escape"), "button", "Needs you"),

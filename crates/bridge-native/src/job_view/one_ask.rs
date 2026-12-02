@@ -300,7 +300,7 @@ impl JobView {
     }
 
     /// A build to try: what it is, where it stands against the preview, then the Refresh keys while the preview does not hold it,
-    /// and Show me how, Skip and Remind me, which wait until it does, as the card's foot does.
+    /// Show me how, which waits until it does, and Skip and Remind me, which answer it either way.
     fn build_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         use super::ready_card::{Parts, RefreshKeys};
         let card = self.build_card(item, cx)?;
@@ -339,11 +339,10 @@ impl JobView {
         };
         let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
         let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
-        let skip = answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", tried);
-        let skip = if tried { pressed(skip, cx, run(super::band_card::Act::Skip)) } else { skip };
-        let remind = answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", tried);
+        // Skip and Remind me answer the build whether or not the preview holds it yet.
+        let skip = pressed(answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", true), cx, run(super::band_card::Act::Skip));
         let held = card.clone();
-        let remind = if tried { pressed(remind, cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx)) } else { remind };
+        let remind = pressed(answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", true), cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx));
         // Its menu opens under the button, so the button's edges are kept as the card's are.
         let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
         let remind = div().relative().flex_none().child(labelled(remind, Role::Button, "Remind me")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
