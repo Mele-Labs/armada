@@ -197,6 +197,8 @@ pub struct NewProjectSheet {
     pub models: Vec<String>,
     /// The layout mods he can pick, as (their `layout.json`, name).
     pub layouts: Vec<(String, String)>,
+    /// The tracker mods he can pick, by the word a project's `tracker.provider` names them with.
+    pub trackers: Vec<String>,
     pub share: bool,
     /// The line of the repositories list the keys are on.
     pub active: usize,
@@ -314,6 +316,7 @@ impl NewProjectSheet {
             picked: HashMap::new(),
             models: Vec::new(),
             layouts: Vec::new(),
+            trackers: Vec::new(),
             share: false,
             active: 0,
             refused: None,
@@ -478,6 +481,7 @@ impl NewProjectSheet {
         let areas = self.wire.areas(cx);
         let values = self.wire.values(cx);
         let models = self.wire.models(cx);
+        self.trackers = self.wire.tracker_mods(cx);
         let layouts: Vec<_> = self.wire.layout_mods(cx).into_iter().map(|name| (self.wire.layout_text(&name, cx), name)).collect();
         self.reads = vec![
             cx.spawn(async move |this, cx| {
@@ -981,7 +985,7 @@ impl NewProjectSheet {
         let entries = match menu {
             Menu::Setting(key) => {
                 let now = self.shown(key).map(|(word, _)| word).unwrap_or_default();
-                key.options(&self.models, &self.layouts)
+                key.options(&self.models, &self.layouts, &self.trackers)
                     .into_iter()
                     .map(|(word, label)| Entry::Choice { id: crate::titlebar::id_of(format!("word:{word}")), label: label.into(), on: word == now })
                     .collect()
@@ -1034,7 +1038,7 @@ impl NewProjectSheet {
     }
 
     pub fn open_setting(&mut self, key: Key, window: &mut Window, cx: &mut Context<Self>) {
-        if self.inherited.is_none() || key.options(&self.models, &self.layouts).is_empty() {
+        if self.inherited.is_none() || key.options(&self.models, &self.layouts, &self.trackers).is_empty() {
             return;
         }
         self.open_menu(Menu::Setting(key), key.label(), gpui::Role::Button, window, cx);
