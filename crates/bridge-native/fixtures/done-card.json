@@ -1,0 +1,206 @@
+{
+ "sessions": [
+  {
+   "id": "mock-41",
+   "mark": {
+    "state": "replied",
+    "lamp": "idle",
+    "group": "done"
+   },
+   "harness": "claude-code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Weekly percent inside each usage ring",
+   "last_turn_at": "2026-12-01T18:30:00Z",
+   "state": "live",
+   "started_at": "2026-12-01T13:35:00Z",
+   "last_seen_at": "2026-12-01T18:30:00Z",
+   "usage": {},
+   "attachments": [
+    {
+     "kind": "pr",
+     "target": "4230",
+     "state": "standing",
+     "detail": {
+      "title": "Show the weekly percent inside the usage rings"
+     },
+     "since": "2026-12-01T16:00:00Z",
+     "changed_at": "2026-12-01T16:00:00Z"
+    }
+   ],
+   "standing": "idle",
+   "waiting_for": [
+    {
+     "id": "done:2026-12-01T18:30:00Z",
+     "text": "Was the goal met?",
+     "since": "2026-12-01T18:30:00Z",
+     "source": "done",
+     "options": [
+      {
+       "label": "Yes"
+      },
+      {
+       "label": "No"
+      }
+     ],
+     "done": {
+      "goal": "Show the weekly percent inside the usage rings",
+      "open": [
+       {
+        "kind": "pull_request",
+        "text": "PR #4230",
+        "state": "merging"
+       },
+       {
+        "kind": "later",
+        "text": "99% label clips"
+       }
+      ],
+      "retro": "pending"
+     }
+    }
+   ],
+   "done_since": "2026-12-01T18:30:00Z",
+   "done_summary": "The weekly percent sits inside each usage ring, in Bridge and on Pocket."
+  },
+  {
+   "id": "mock-42",
+   "mark": {
+    "state": "replied",
+    "lamp": "idle",
+    "group": "done"
+   },
+   "harness": "claude-code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Snooze a Job until a pull request lands",
+   "last_turn_at": "2026-12-01T17:40:00Z",
+   "state": "live",
+   "started_at": "2026-12-01T13:35:00Z",
+   "last_seen_at": "2026-12-01T17:40:00Z",
+   "usage": {},
+   "attachments": [
+    {
+     "kind": "pr",
+     "target": "4218",
+     "state": "standing",
+     "detail": {
+      "title": "Snooze a Job until a pull request lands"
+     },
+     "since": "2026-12-01T16:00:00Z",
+     "changed_at": "2026-12-01T16:00:00Z"
+    }
+   ],
+   "standing": "idle",
+   "waiting_for": [
+    {
+     "id": "done:2026-12-01T17:40:00Z",
+     "text": "Was the goal met?",
+     "since": "2026-12-01T17:40:00Z",
+     "source": "done",
+     "options": [
+      {
+       "label": "Yes"
+      },
+      {
+       "label": "No"
+      }
+     ],
+     "done": {
+      "goal": "Snooze a Job until a pull request lands",
+      "open": [
+       {
+        "kind": "pull_request",
+        "text": "PR #4218",
+        "state": "merging"
+       },
+       {
+        "kind": "later",
+        "text": "Snooze until a deploy"
+       },
+       {
+        "kind": "watch",
+        "text": "Watch ci on main",
+        "state": "running"
+       }
+      ],
+      "retro": "written"
+     }
+    }
+   ],
+   "done_since": "2026-12-01T17:40:00Z",
+   "done_summary": "A Job snoozes until the pull request it names lands, and its row says which one. Unsnooze is in the row's menu."
+  },
+  {
+   "id": "mock-43",
+   "mark": {
+    "state": "replied",
+    "lamp": "idle",
+    "group": "done"
+   },
+   "harness": "claude-code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Rename the Bays tab",
+   "last_turn_at": "2026-12-01T16:10:00Z",
+   "state": "live",
+   "started_at": "2026-12-01T13:35:00Z",
+   "last_seen_at": "2026-12-01T16:10:00Z",
+   "usage": {},
+   "attachments": [],
+   "standing": "idle",
+   "waiting_for": [
+    {
+     "id": "done:2026-12-01T16:10:00Z",
+     "text": "Was the goal met?",
+     "since": "2026-12-01T16:10:00Z",
+     "source": "done",
+     "options": [
+      {
+       "label": "Yes"
+      },
+      {
+       "label": "No"
+      }
+     ],
+     "done": {
+      "goal": "Rename the Bays tab",
+      "open": [
+       {
+        "kind": "gate",
+        "text": "Reads right at narrow width",
+        "state": "waits on your approval"
+       }
+      ],
+      "retro": "failed"
+     }
+    }
+   ],
+   "done_since": "2026-12-01T16:10:00Z",
+   "done_summary": "The tab reads Bays in every window."
+  },
+  {
+   "id": "mock-44",
+   "mark": {
+    "state": "replied",
+    "lamp": "idle",
+    "group": "done"
+   },
+   "harness": "claude-code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Say which slot a stranded write came from",
+   "last_turn_at": "2026-12-01T15:05:00Z",
+   "state": "live",
+   "started_at": "2026-12-01T13:35:00Z",
+   "last_seen_at": "2026-12-01T15:05:00Z",
+   "usage": {},
+   "attachments": [],
+   "standing": "idle"
+  }
+ ]
+}

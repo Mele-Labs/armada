@@ -1,26 +1,33 @@
 //! Fleet's side of a retro's items: `api::Retros`, served from `fleet_retro`'s
 //! [`RetroBook`](fleet_retro::RetroBook), and what reaches past the store.
-//! `docs/concepts/retro.md`, *Agree and disagree* and *Start Session*.
+//! `docs/concepts/retro.md`, *Agree and disagree*.
 //!
 //! **What stays here reaches another subsystem**: starting a Session on an
-//! item and sending it the brief, and whether this Fleet serves Armada's own
-//! repository. The item's reads and writes are the book's.
+//! item and sending it the brief, filing an issue in the repository's tracker,
+//! keeping a line in the Logbook, settling a Later item, and whether this Fleet
+//! serves Armada's own repository. The item's reads and writes are the book's.
 
 use std::sync::Arc;
 
-use api::{HostedSessions, Refusal, Retros};
-use core_model::{LandsIn, LessonState};
+use api::{HostedSessions, Logbook, Refusal, Retros};
+use core_model::{LandsIn, LessonReader, LessonState};
 use ipc::{
-    Lesson, LessonSessionStarted, Lessons, ManifestId, Retro, RetroRecord, SendSessionMessage, SessionId, StartSession, WireError,
+    LaterHow, Lesson, LessonSessionStarted, Lessons, LogbookKind, LogbookSection, ManifestId, Retro, RetroRecord, SendSessionMessage,
+    SessionId, SettleLater, StartSession, TeachLogbookEntry, TeachSource, WireError,
 };
 
 use fleet_retro::serving::parsed_session;
-use fleet_retro::starting::{brief_of, source_of, Item};
+use fleet_retro::session_missed::later_named;
+use fleet_retro::starting::{brief_of, issue_of, source_of, Held, Item};
 use fleet_retro::{ARMADAS_OWN, LESSON_NAMES_NO_PLACE};
 use crate::daemon::Fleet;
 
-/// A `kit` item: Kit is no repository, so there is nothing to work on. A 422.
-const NOTHING_TO_WORK_ON: &str = "fleet.lesson_session_nothing_to_work_on";
+/// The repository an issue would be filed in has no tracker Fleet can file in. A 422.
+const NOT_FILABLE: &str = "fleet.lesson_not_filable";
+/// The tracker refused the issue, and the item is open again.
+const NOT_FILED: &str = "fleet.lesson_not_filed";
+/// An item the owner reads is no line to keep. A 422.
+const NOTHING_TO_KEEP: &str = "fleet.lesson_nothing_to_keep";
 /// A fix that lands in Armada, and the repository Armada is built in is not
 /// one this Fleet serves. A 422.
 const ARMADA_NOT_SERVED: &str = "fleet.lesson_armada_not_served";
@@ -62,7 +69,21 @@ impl Retros for Fleet {
 
     /// Disagree with an item. `fleet_retro::agreeing` has it.
     async fn disagree_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
-        self.retro_book().disagreed_with(&lesson_id).await
+        let lesson = self.retro_book().disagreed_with(&lesson_id).await?;
+        if lesson.state.domain() == LessonState::Discarded {
+            self.later_answered(&lesson, LaterHow::Dropped, None, None).await;
+        }
+        Ok(lesson)
+    }
+
+    /// File an issue for an item. [`Fleet::filed_from`] has it.
+    async fn file_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        self.filed_from(&lesson_id).await
+    }
+
+    /// Keep an item's line. [`Fleet::kept_from`] has it.
+    async fn keep_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        self.kept_from(&lesson_id).await
     }
 
     /// Read the open items together. `fleet_retro::reviewing` has it.
@@ -102,28 +123,8 @@ impl Fleet {
         if held.state != LessonState::Open {
             return book.standing_session(held).await;
         }
-        let Some(place) = held.line.lands_in else {
-            return Err(Refusal::Unacceptable(WireError::raised(
-                LESSON_NAMES_NO_PLACE,
-                format!("{lesson_id} names no place its fix lands, so there is no repository to start a Job in"),
-                self.run_id(),
-            )));
-        };
         // Settled before anything is claimed, so a refusal leaves the item open.
-        let manifest = match place {
-            LandsIn::Kit => {
-                return Err(Refusal::Unacceptable(WireError::raised(
-                    NOTHING_TO_WORK_ON,
-                    format!(
-                        "{lesson_id} is a change to Kit, which is no repository, so there is \
-                         nothing to work on. Agree with it instead"
-                    ),
-                    self.run_id(),
-                )));
-            }
-            LandsIn::Armada => self.armada_served(lesson_id)?,
-            LandsIn::Manifest => book.item_repository(lesson_id, &item).await?,
-        };
+        let manifest = self.lesson_repository(lesson_id, &item, &held).await?;
         if !book.claim_lesson_item(&item).await? {
             // Somebody pressed first. Their answer stands.
             let held = book.held_item(lesson_id, &item).await?;
@@ -158,6 +159,7 @@ impl Fleet {
         // cleanly (it has a row and may be opened), so the item is not reopened.
         book.keep_lesson_item_session(&item, &started).await?;
         let held = book.held_item(lesson_id, &item).await?;
+        self.later_answered(&held.lesson, LaterHow::Dropped, None, Some(format!("Job {started} was started for it."))).await;
         let brief = brief_of(&held.line, &source_of(&held.lesson));
         let sent = Arc::clone(self)
             .send_session_message(SendSessionMessage {
@@ -175,6 +177,119 @@ impl Fleet {
             book.keep_lesson_item_send_failed(&item, why).await?;
         }
         Ok(LessonSessionStarted { brief, session_id: started, lesson: held.lesson, send_failed })
+    }
+
+    /// File an issue for an item. **The first press wins**, as it does for a Job started on one.
+    pub async fn filed_from(&self, lesson_id: &str) -> Result<Lesson, Refusal> {
+        let book = self.retro_book();
+        let (session, retro, ordinal) =
+            parsed_session(lesson_id).ok_or_else(|| book.no_such_lesson(lesson_id))?;
+        let item = Item::Session(session.clone(), retro, ordinal);
+        let held = book.held_item(lesson_id, &item).await?;
+        if held.state != LessonState::Open {
+            let filed = held.lesson.issue_filed.is_some();
+            return book.standing_answer(held, filed);
+        }
+        let manifest = self.lesson_repository(lesson_id, &item, &held).await?;
+        let served = self.served_named(Some(&manifest))?;
+        // A fix in Armada is filed where Armada's are, whatever project the Job is in.
+        let project = match held.line.lands_in {
+            Some(LandsIn::Armada) => None,
+            _ => self.project_of_job(&session).await,
+        };
+        let Some(backlog) = self.backlog_for_job(&served, project.as_deref()) else {
+            return Err(Refusal::Unacceptable(WireError::raised(
+                NOT_FILABLE,
+                format!("{} has no tracker Fleet can file an issue in", manifest.as_str()),
+                self.run_id(),
+            )));
+        };
+        if !book.claim_lesson_item(&item).await? {
+            let held = book.held_item(lesson_id, &item).await?;
+            let filed = held.lesson.issue_filed.is_some();
+            return book.standing_answer(held, filed);
+        }
+        let (title, body) = issue_of(&held.line, &source_of(&held.lesson));
+        let root = served.root().to_string();
+        let filed = crate::plan_mirroring::writing(&backlog, move |door| door.file(&root, &title, &body)).await;
+        let issue = match filed {
+            Ok(issue) => issue,
+            Err(why) => {
+                book.reopen_lesson_item(&item).await;
+                return Err(Refusal::Fault(WireError::raised(
+                    NOT_FILED,
+                    format!("no issue was filed for {lesson_id}: {}", why.said),
+                    self.run_id(),
+                )));
+            }
+        };
+        book.keep_lesson_item_issue(&item, &issue).await?;
+        let lesson = book.held_item(lesson_id, &item).await?.lesson;
+        self.later_answered(&lesson, LaterHow::Filed, Some(issue), None).await;
+        Ok(lesson)
+    }
+
+    /// Keep an item's line: in the Logbook of the repository its Job worked in where later Jobs read it, and
+    /// as `accepted` alone where the first mate does, since there is none yet to be told.
+    pub async fn kept_from(&self, lesson_id: &str) -> Result<Lesson, Refusal> {
+        let book = self.retro_book();
+        let (session, retro, ordinal) =
+            parsed_session(lesson_id).ok_or_else(|| book.no_such_lesson(lesson_id))?;
+        let item = Item::Session(session.clone(), retro, ordinal);
+        let held = book.held_item(lesson_id, &item).await?;
+        if held.state != LessonState::Open {
+            let kept = held.state == LessonState::Accepted;
+            return book.standing_answer(held, kept);
+        }
+        let entry = match held.line.reader {
+            Some(LessonReader::FutureJobs) => {
+                let manifest = book.item_repository(lesson_id, &item).await?;
+                let repository = self.served_named(Some(&manifest))?.root().to_string();
+                let teach = TeachLogbookEntry {
+                    section: LogbookSection::Repo,
+                    repository: Some(repository),
+                    project: None,
+                    kind: LogbookKind::Gotcha,
+                    text: held.line.fix.clone().unwrap_or_else(|| held.line.said.clone()),
+                    paths: Vec::new(),
+                    source: held.line.evidence.first().map(|cite| TeachSource { session_id: session, cite: cite.clone() }),
+                };
+                Some(self.teach_logbook_entry(teach).await?.id)
+            }
+            Some(LessonReader::FirstMate) => None,
+            Some(LessonReader::Owner) | None => {
+                return Err(Refusal::Unacceptable(WireError::raised(
+                    NOTHING_TO_KEEP,
+                    format!("{lesson_id} is yours to resolve or file, so there is no line to keep"),
+                    self.run_id(),
+                )));
+            }
+        };
+        book.accept_lesson_item(&item, entry.as_deref()).await?;
+        Ok(book.held_item(lesson_id, &item).await?.lesson)
+    }
+
+    /// The repository an item's fix is worked and filed in. **Kit is no repository**, so a fix in it is worked
+    /// where the retro's own Job was.
+    async fn lesson_repository(&self, lesson_id: &str, item: &Item, held: &Held) -> Result<ManifestId, Refusal> {
+        match held.line.lands_in {
+            Some(LandsIn::Armada) => self.armada_served(lesson_id),
+            Some(LandsIn::Kit | LandsIn::Manifest) => self.retro_book().item_repository(lesson_id, item).await,
+            None => Err(Refusal::Unacceptable(WireError::raised(
+                LESSON_NAMES_NO_PLACE,
+                format!("{lesson_id} names no place its fix lands, so there is no repository to work in"),
+                self.run_id(),
+            ))),
+        }
+    }
+
+    /// Settle the Later item `lesson` is, where it is one. **One settled already, or an ended Job's, stays as it is.**
+    async fn later_answered(&self, lesson: &Lesson, how: LaterHow, issue: Option<String>, reason: Option<String>) {
+        let (Some(id), Some((session, _, _))) = (later_named(&lesson.evidence), parsed_session(&lesson.id)) else {
+            return;
+        };
+        let settle = SettleLater { id, how, issue, reason, session_id: Some(SessionId::carried(session)), misread: false };
+        let _ = self.later_settled(None, settle).await;
     }
 
     /// The record a Session's numbered retro was written from, as it reads now.
@@ -199,8 +314,8 @@ impl Fleet {
                 ARMADA_NOT_SERVED,
                 format!(
                     "{lesson_id} is a fix in Armada, and this Fleet does not serve Armada's own \
-                     repository (`{ARMADAS_OWN}`), so there is nowhere to start a Job for it. \
-                     Serving it, then agreeing again, starts one"
+                     repository (`{ARMADAS_OWN}`), so there is nowhere to work on it. \
+                     Serving it, then pressing again, does"
                 ),
                 self.run_id(),
             ))

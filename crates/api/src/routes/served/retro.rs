@@ -34,6 +34,16 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/lessons/:lesson_id/disagree",
     },
+    Route {
+        operation: "file_lesson",
+        method: "POST",
+        path: "/lessons/:lesson_id/file",
+    },
+    Route {
+        operation: "keep_lesson",
+        method: "POST",
+        path: "/lessons/:lesson_id/keep",
+    },
     // The Logbook: what Armada learned, and a person's acts on an entry.
     Route {
         operation: "get_logbook",

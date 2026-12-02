@@ -4,8 +4,11 @@
 
 use std::collections::BTreeSet;
 
+use core_model::LessonReader;
 use ipc::RetroWritten;
 use store::RetroLine;
+
+use crate::serving::parsed_session;
 
 /// Where a fix lands, in the words both calls are given: what ships as
 /// `prompts.retroWhereFixesLand`.
@@ -73,9 +76,12 @@ fn dashed(text: &str) -> bool {
 /// one with a dash in any of them, and one that names no place its fix lands.
 /// **The place is never defaulted**: a guess would list it under a place the
 /// model did not choose.
+///
+/// An item that repeats one of `resolved`, the ids the model was handed, names it and comes first.
 pub fn read(
     said: &str,
     known: &BTreeSet<String>,
+    resolved: &BTreeSet<String>,
 ) -> Result<Vec<RetroLine>, String> {
     let from = said.find('{').ok_or("there is no JSON object in it")?;
     let to = said
@@ -84,7 +90,7 @@ pub fn read(
         .ok_or("there is no JSON object in it")?;
     let written: RetroWritten =
         ipc::decode("a retro", said[from..=to].as_bytes()).map_err(|why| why.to_string())?;
-    Ok(written
+    let mut lines: Vec<RetroLine> = written
         .items
         .into_iter()
         .filter_map(|item| {
@@ -109,7 +115,55 @@ pub fn read(
                 fix: Some(fix),
                 evidence,
                 lands_in: Some(lands_in.domain()),
+                reader: Some(item.reader.map_or(LessonReader::Owner, |reader| reader.domain())),
+                repeats: item
+                    .repeats
+                    .filter(|id| resolved.contains(id))
+                    .and_then(|id| parsed_session(&id))
+                    .map(|(_, retro, ordinal)| (retro, ordinal)),
             })
         })
-        .collect())
+        .collect();
+    lines.sort_by_key(|line| line.repeats.is_none());
+    Ok(lines)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn item(title: &str, more: &str) -> String {
+        format!(
+            "{{\"who\":\"fleet\",\"lands_in\":\"armada\",{more}\"title\":\"{title}\",\"what\":\"It ran twice.\",\"fix\":\"Run it once.\",\"evidence\":[\"ask:1\"]}}"
+        )
+    }
+
+    fn lines(items: &[String]) -> Vec<RetroLine> {
+        let known = ["ask:1".to_string()].into();
+        let resolved = ["01EARLIER-r7-2".to_string()].into();
+        read(&format!("{{\"items\":[{}]}}", items.join(",")), &known, &resolved).expect("it reads")
+    }
+
+    #[test]
+    fn an_item_names_its_reader_and_one_that_names_none_is_the_owners() {
+        let read = lines(&[
+            item("A gotcha", "\"reader\":\"future_jobs\","),
+            item("A habit", "\"reader\":\"first_mate\","),
+            item("A fault", ""),
+            item("A guess", "\"reader\":\"everyone\","),
+        ]);
+        let readers: Vec<_> = read.iter().map(|line| line.reader).collect();
+        assert_eq!(readers, [Some(LessonReader::FutureJobs), Some(LessonReader::FirstMate), Some(LessonReader::Owner)], "a reader that is none of the three is no item");
+    }
+
+    #[test]
+    fn an_item_that_repeats_a_resolved_one_comes_first_and_an_id_off_no_list_is_left_off() {
+        let read = lines(&[
+            item("A new one", ""),
+            item("A made up one", "\"repeats\":\"01OTHER-r1-0\","),
+            item("A stale base", "\"repeats\":\"01EARLIER-r7-2\","),
+        ]);
+        let read: Vec<_> = read.iter().map(|line| (line.title.as_deref().unwrap_or(""), line.repeats)).collect();
+        assert_eq!(read, [("A stale base", Some((7, 2))), ("A new one", None), ("A made up one", None)]);
+    }
 }

@@ -823,7 +823,9 @@ pub enum WaitingSource {
     /// sentence that asks. A reply that only reports is `SessionStanding::Replied` and no item.
     Replied,
     /// Fleet: `done_since` stands. Derived on every read, never kept: id `done:<done_since>`, text
-    /// `Done`. The agent's `all_done` states it; nothing the person sees depends on that call alone.
+    /// `Done`, two options, `Yes` (choice 0) and `No` (choice 1), and `done` carrying the goal, what is still open
+    /// and the claim's retro. `Yes` ends the Job, once no pull request of it is open where one is. `No`, or words
+    /// alone, sends the words to the Job as his message. The agent's `all_done` states it.
     Done,
     /// Fleet: the plan the agent recorded is not approved yet. Derived on every read: id
     /// `plan:<version>`. It is settled by `approve_plan` or `send_plan_changes`.
@@ -908,7 +910,7 @@ pub enum WaitingSource {
     /// own id, and exactly two options, `Approve` (choice 0) and `Skip this group` (choice 1), each with
     /// a description of what it does. Listed while a hold stands, nothing in the Job
     /// runs, and the first open gate is one the person can close: an approval of any kind, or Checks no
-    /// run has begun. A merge is never his: the agent is refused `all_done` instead. `Approve` on a `plan_approved`
+    /// run has begun. A merge is never his. Only a hold kept before the done card asked him lists one. `Approve` on a `plan_approved`
     /// gate approves the plan; on any other it closes the gate by his word. `Skip this group` closes it
     /// as skipped. Neither sends the agent a word of its own, since the close tells it. Words alone go
     /// to the agent as a message. Gone when the gate closes or the hold clears. Dismissing it is refused.
@@ -1126,6 +1128,9 @@ pub struct WaitingItem {
     /// On a `goal_met` item only: the sub project's goal and what landed. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_met: Option<crate::GoalMet>,
+    /// On a `done` item only: the goal, what is still open and where the claim's retro stands. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done: Option<crate::DoneClaim>,
     /// Its place among the Job's open asks, 1 first: the Job's own order from `order_waiting`, else Fleet's
     /// fallback. 0 on a list that is not a Job's open asks, such as the closed ones. `docs/concepts/session/waiting-on-the-person.md`.
     #[serde(default, skip_serializing_if = "is_unplaced")]

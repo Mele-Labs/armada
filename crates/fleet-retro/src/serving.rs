@@ -1,8 +1,8 @@
 //! `list_lessons`, and how an item of a Session's retro is named and listed.
 
 use api::Refusal;
-use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, RetroChange, RetroItem};
-use store::RetroLine;
+use ipc::{LandsIn, Lesson, LessonState, Lessons, ManifestId, ReopenedLesson, RetroChange, RetroItem};
+use store::KeptSessionLesson;
 
 use crate::RetroBook;
 
@@ -21,9 +21,12 @@ pub fn parsed_session(id: &str) -> Option<(String, i64, u32)> {
     (!session.is_empty()).then_some((session.to_string(), retro, ordinal.parse().ok()?))
 }
 
-pub fn item_named(id: String, line: RetroLine) -> RetroItem {
+/// An item of a retro with where it stands.
+pub fn item_of(lesson: KeptSessionLesson) -> RetroItem {
+    let line = lesson.line;
+    let change = line.change.as_ref().map(RetroChange::from);
     RetroItem {
-        id,
+        id: session_lesson_id(&lesson.session_id, lesson.retro_id, lesson.ordinal as usize),
         who: line.whose.into(),
         title: line.title,
         what: line.what,
@@ -31,25 +34,36 @@ pub fn item_named(id: String, line: RetroLine) -> RetroItem {
         statement: line.said,
         evidence: line.evidence,
         lands_in: line.lands_in.map(LandsIn::from),
-        state: None,
-        session_proposed: None,
-        change: line.change.as_ref().map(RetroChange::from),
-        applied: None,
+        state: Some(lesson.state.into()),
+        session_proposed: lesson.session_proposed,
+        applied: lesson.applied.then(|| change.clone()).flatten(),
+        change,
+        reader: line.reader.map(Into::into),
+        reopened: lesson.reopened.map(|was| ReopenedLesson {
+            lesson_id: session_lesson_id(&was.session_id, was.retro_id, was.ordinal as usize),
+            session_proposed: was.session_proposed,
+            issue_filed: was.issue_filed,
+            logbook_entry: was.logbook_entry,
+        }),
+        issue_filed: lesson.issue_filed,
+        logbook_entry: lesson.logbook_entry,
     }
 }
 
 /// One row of the Lessons listing for a Session's item. Its `handle` is the
 /// Session's address.
 pub fn session_lesson_of(
-    lesson: store::KeptSessionLesson,
+    lesson: KeptSessionLesson,
     session: ipc::RetroSession,
 ) -> Lesson {
-    let id = session_lesson_id(&lesson.session_id, lesson.retro_id, lesson.ordinal as usize);
-    let line = item_named(id, lesson.line);
+    let handle = crate::session_writing::handle_of(&lesson.session_id);
+    let at = (&lesson.at).into();
+    let state = LessonState::from(lesson.state);
+    let line = item_of(lesson);
     Lesson {
         id: line.id,
-        handle: crate::session_writing::handle_of(&lesson.session_id),
-        at: (&lesson.at).into(),
+        handle,
+        at,
         who: line.who,
         title: line.title,
         what: line.what,
@@ -57,11 +71,15 @@ pub fn session_lesson_of(
         statement: line.statement,
         evidence: line.evidence,
         lands_in: line.lands_in,
-        state: LessonState::from(lesson.state),
-        session_proposed: lesson.session_proposed,
+        state,
+        session_proposed: line.session_proposed,
         session,
-        applied: lesson.applied.then(|| line.change.clone()).flatten(),
+        applied: line.applied,
         change: line.change,
+        reader: line.reader,
+        reopened: line.reopened,
+        issue_filed: line.issue_filed,
+        logbook_entry: line.logbook_entry,
     }
 }
 

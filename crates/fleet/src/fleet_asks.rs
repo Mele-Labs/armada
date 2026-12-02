@@ -77,6 +77,7 @@ fn row_of(ask: &NewFleetAsk) -> ipc::NeedsYouRow {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
         order: 0,
         why: ask.why.clone(),

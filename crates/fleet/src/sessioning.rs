@@ -103,6 +103,8 @@ pub struct LedgerReads {
     /// For a live Job whose starter is live and not paused, the items it passed up to the person: present, what it
     /// asks goes to that Job first (`started_jobs::parent_first`).
     parent_first: Option<Vec<String>>,
+    /// The claim of a Job whose done stands, which its `done` item carries.
+    done_claim: Option<ipc::DoneClaim>,
 }
 
 /// A report that names nothing it can be kept against. A 422.
