@@ -306,21 +306,31 @@ impl Fleet {
 
     /// `start`, with the one project that holds its repository where it names none, is not rooted and has a
     /// repository. A fork, a handoff and a Job an agent starts keep their own rules and do not come here.
-    pub fn start_in_its_only_project(&self, mut start: ipc::StartSession) -> ipc::StartSession {
+    pub async fn start_in_its_only_project(&self, mut start: ipc::StartSession) -> ipc::StartSession {
         let named = start.project.as_deref().is_some_and(|one| !one.trim().is_empty());
         if !named && start.root.is_none() && start.fork.is_none() {
-            let served = self.served_named(Some(&start.manifest_id)).ok();
-            start.project = served.and_then(|served| self.only_project_holding(served.manifest().id().as_str()));
+            if let Ok(served) = self.served_named(Some(&start.manifest_id)) {
+                start.project = self.only_project_holding(served.manifest().id().as_str()).await;
+            }
         }
         start
     }
 
-    /// The project a Job in `repository` is in when its start names none: the one project that holds it,
-    /// or `None` where none does or more than one.
-    pub fn only_project_holding(&self, repository: &str) -> Option<String> {
+    /// The project a Job in `repository` is in when its start names none: the one project that holds it, his own
+    /// or a copy of another Mac's that lists it, or `None` where none does or more than one. Copies that do not
+    /// read count as none.
+    pub async fn only_project_holding(&self, repository: &str) -> Option<String> {
         let held = self.projects_held();
-        match held.holding(&Repository::carried(Ulid::carried(repository))).as_slice() {
-            [only] => Some(only.id().as_str().to_string()),
+        let mut holders: Vec<String> =
+            held.holding(&Repository::carried(Ulid::carried(repository))).iter().map(|one| one.id().as_str().to_string()).collect();
+        let copies = self.project_copies().await.unwrap_or_default();
+        for copy in copies.into_iter().filter(|copy| copy.members.iter().any(|one| one.manifest_id.as_str() == repository)) {
+            if !holders.contains(&copy.id) {
+                holders.push(copy.id);
+            }
+        }
+        match holders.as_slice() {
+            [only] => Some(only.clone()),
             _ => None,
         }
     }

@@ -12,10 +12,45 @@
 <li>api/rate-limits, 2 days behind <armada-action id="rebase-rate-limits" act="start" label="Rebase it" item="api/rate-limits" brief="Rebase api/rate-limits on main and push it."></armada-action></li>
 </ul>
 </section>
+<section aria-label="Calculator">
+<h2>Calculator</h2>
+<form id="calc" data-part="calculator">
+<label>A <input id="calc-a" type="number" value="6"></label>
+<select id="calc-op" aria-label="Operation"><option value="+">plus</option><option value="*" selected>times</option><option value="-">minus</option></select>
+<label>B <input id="calc-b" type="number" value="7"></label>
+<button id="calc-go" type="submit">Calculate</button>
+<output id="calc-out" role="status">No sum yet</output>
+</form>
+</section>
+<section aria-label="Chart">
+<h2>Chart</h2>
+<p><textarea id="chart-data" rows="1" aria-label="Values">3 5 2 8 6</textarea> <button id="chart-go" type="button">Draw</button></p>
+<canvas id="chart" width="240" height="90" aria-label="Bar chart of the values"></canvas>
+<p id="chart-said" role="status">Nothing drawn yet</p>
+<img id="mark" alt="One pixel from a data address" width="12" height="12" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==">
+</section>
 <p id="ran" role="status">The page's script has not run</p>
 <p id="handler" role="status">No handler looked for</p>
 <p id="peer" role="status">No peer connection looked for</p>
 <p id="pressed" role="status">Nothing pressed yet</p>
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  el("calc").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const a = Number(el("calc-a").value), b = Number(el("calc-b").value), op = el("calc-op").value;
+    el("calc-out").textContent = `${a} ${op} ${b} = ${op === "+" ? a + b : op === "*" ? a * b : a - b}`;
+  });
+  el("chart-go").addEventListener("click", () => {
+    const values = el("chart-data").value.split(/\s+/).map(Number).filter(Number.isFinite);
+    const canvas = el("chart"), pen = canvas.getContext("2d"), top = Math.max(1, ...values), wide = canvas.width / Math.max(1, values.length);
+    pen.clearRect(0, 0, canvas.width, canvas.height);
+    pen.fillStyle = "#4A9EDB";
+    values.forEach((value, at) => { const high = (value / top) * (canvas.height - 8); pen.fillRect(at * wide + 4, canvas.height - high, wide - 8, high); });
+    el("chart-said").textContent = `Drew ${values.length} bars`;
+  });
+})();
+</script>
 <script>
 (() => {
   const say = (id, words) => { document.getElementById(id).textContent = words; };
@@ -28,6 +63,8 @@
   say("peer", peer(window) || peer(frame.contentWindow) ? "The page can open a peer connection" : "The page has no peer connection");
   frame.remove();
   addEventListener("load", () => {
+    document.getElementById("chart-go").click();
+    document.getElementById("calc-go").click();
     const button = document.querySelector("armada-action button");
     button?.click();
     button?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true }));

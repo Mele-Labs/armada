@@ -352,9 +352,16 @@ says it all. A table and a sketch are enough for most pages.
 
 - Inline `<script>` only. A `<script src>` is refused.
 - Wire events with `addEventListener`. An `onclick="..."` attribute is refused.
-- No network: no `fetch`, XHR or WebSocket. Images are `data:` URLs or inline
-  `<svg>`. All data lives in the page.
-- No form that submits, no navigation, no new window. An in-page `#anchor` is fine.
+- No network: no `fetch`, XHR or WebSocket. Images are `<img>` with a `data:`
+  URL, a `<canvas>` the script draws on, or inline `<svg>`. All data lives in
+  the page.
+- Controls are kept: `<input>`, `<select>`, `<textarea>`, `<button>`. Read
+  them in a script and write the result into the page, as a calculator or a
+  filter does. `crates/bridge-native/fixtures/page-scripts-source.html` holds
+  a small calculator and a canvas chart.
+- No form that submits, no navigation, no new window. Call `preventDefault()`
+  on a form's `submit` event; the policy refuses the submit anyway
+  (`form-action 'none'`). An in-page `#anchor` is fine.
 - Do not rely on `localStorage` or cookies.
 - Shortcuts use plain keys or ⇧ only. Bridge takes Esc and almost every ⌘
   key before the page hears it, so a ⌘J listener never fires. ⌘C, ⌘V, ⌘X, ⌘A
@@ -399,9 +406,9 @@ error:
 |---|---|
 | `<script src>`, event handler attributes such as `onclick` | An inline `<script>` and `addEventListener`. See A page that moves |
 | `style="…"` attributes | A class and a rule in `<style>` |
-| `<img>`, `<canvas>`, `<video>`, `<audio>` | An inline `<svg>`, a table, a bar, a sketch |
+| `<img>` with an address other than `data:`, `<video>`, `<audio>` | A `data:` image, an inline `<svg>`, a table, a bar, a sketch |
 | In an `<svg>`: `<script>`, `<foreignObject>`, `<use>`, `<image>`, an `<a>` with an address, gradients and filters, `style="…"` | Shapes, text and `<g>`, coloured by class |
-| `<iframe>`, `<object>`, `<embed>`, a `<form>` that submits | Words |
+| `<iframe>`, `<object>`, `<embed>`, a `<form>` that submits | Words. `<input>`, `<select>`, `<textarea>`, `<button>` and `<canvas>` are kept |
 | Any `<link>` but `armada-kit.css` and a repository stylesheet's path | `<style>` |
 | A CSS rule with `url(…)`, `@import`, `@font-face`, `@keyframes` | System fonts, no motion |
 | A link that is not `#id` or `http(s)://` | A full address |
