@@ -2460,7 +2460,7 @@ impl JobView {
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {
-                Some(card) => self.review_build(&card, look),
+                Some(card) => self.review_build(&item.job, &card, look, cx),
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
@@ -2586,8 +2586,9 @@ impl JobView {
         Some(labelled(div().id(SharedString::from(format!("review-held:{}", item.key()))).flex_none().tooltip(tip(said.clone())).child(glyph(look, "check", Size::Small, look.color(token::STEP_WAITING))), Role::Image, said).into_any_element())
     }
 
-    /// A build to try: where to look and the steps that try it, then what it holds.
-    fn review_build(&self, card: &ipc::ThreadReadyToTry, look: &Look) -> AnyElement {
+    /// A build to try: while the running preview does not hold it, the words that say so and the Refresh keys, then where to look and
+    /// the steps that try it, and what it holds. The thread draws no card for a build still to answer, so this is where it is tried.
+    fn review_build(&self, job: &str, card: &ipc::ThreadReadyToTry, look: &Look, cx: &Context<Self>) -> AnyElement {
         let heading = |said: &'static str| {
             div()
                 .text_size(look.length(token::TEXT_XS))
@@ -2662,6 +2663,37 @@ impl JobView {
                 .bg(look.color(token::SURFACE_CARD))
                 .children(children)
         };
+        // Not in the preview yet: the words that say so, and Refresh both Macs and This Mac only under them, as the title bar's own keys.
+        let preview = self.preview_of(card, cx);
+        let asking = self.pages.get(job).is_some_and(|page| super::ready_card::Standing::of(card, page.cards.answers.get(&card.id)).asks());
+        let state = asking.then(|| preview.word()).flatten().map(|word| {
+            let ink = look.color(token::STATUS_AWAITING_REVIEW);
+            let keys = super::ready_card::RefreshKeys { ready: preview.refreshes(), why: preview.tip() };
+            let said = labelled(
+                div()
+                    .id(SharedString::from(format!("review-state:{}", card.id)))
+                    .px(look.length(token::SPACE_4))
+                    .py(look.length(token::SPACE_3))
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(ink)
+                    .tooltip(tip(preview.tip()))
+                    .child(word),
+                Role::Status,
+                word,
+            );
+            div()
+                .w_full()
+                .flex()
+                .flex_col()
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(ink.opacity(0.45))
+                .bg(look.color(token::SURFACE_CARD))
+                .child(said)
+                .child(self.refresh_strip(&format!("sheet:{}", card.id), keys, look, cx))
+        });
         let mut how: Vec<AnyElement> = vec![heading("How to try it").into_any_element()];
         how.extend(look_at.map(IntoElement::into_any_element));
         how.extend(steps);
@@ -2672,6 +2704,7 @@ impl JobView {
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_4))
+                .children(state)
                 .child(block(how))
                 .child(block(vec![heading("What it holds").into_any_element(), holds.into_any_element()])),
             Role::Group,

@@ -684,7 +684,7 @@ impl JobView {
                         this.close_review(window, cx);
                     }
                     if let Some(job) = this.shown.clone() {
-                        this.go_to_ready(&job, card, window, cx);
+                        this.open_ready_review(&job, card, window, cx);
                     }
                 }
             });

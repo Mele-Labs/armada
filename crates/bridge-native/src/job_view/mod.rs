@@ -253,8 +253,6 @@ pub(crate) enum Extra {
     SlotWait,
     /// A card of what Listen said, by its id, and whether it could not be spoken: the card is taller then.
     Spoken(u64, bool),
-    /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
-    Ready,
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
@@ -1137,13 +1135,8 @@ impl JobView {
             .filter(|item| self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(item)))
             .chain(self.record(id, cx).into_iter().flat_map(|record| record.answers.iter().map(ask_line::answer_key)))
             .collect();
-        // The builds still to try are one compact card at the thread's end, so pressing one never takes him up into the history.
-        if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
-            cards.push(Extra::Ready);
-        }
-        // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
-        let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
-        cards.splice(reading..reading, self.judging_words(id, cx));
+        // Words the Judge is reading stand at the thread's end as the card their reading will be. The builds still to try draw no card of their own: the first card holds them while one is the first ask, and the Needs you band and its sheet hold them always.
+        cards.extend(self.judging_words(id, cx));
         // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
         if !working && !self.behind(id, cx).is_empty() {
             extras.push(Extra::Background);

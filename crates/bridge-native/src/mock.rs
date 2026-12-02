@@ -199,7 +199,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Two Jobs for Listen: one that ends, one that asks.
         "ways-listen" => include_bytes!("../fixtures/listen-jobs.json"),
         // Five Jobs each running one kind of call after a finished one, and one whose run is over.
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
         // The tool-rows Jobs; two of them have a thread with the agent disputing a Fleet notice.
         "disputed-row" => include_bytes!("../fixtures/jobs-tools.json"),
         // One Job watching checkout-api after a deploy, its thread holding the live graphs.
@@ -362,12 +362,19 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
     }
     // A Job holding builds to try waits on him with one item, as Fleet raises it: `Ready to try`, named by the Job's id.
-    if matches!(scenario, "ready-to-try" | "walk-builds") {
+    if matches!(scenario, "ready-to-try" | "ready-second" | "walk-builds") {
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-edit") {
             let card = "try:tool-edit";
             let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-11-15T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"tool-edit"}}}}"#);
             one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
             one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+        }
+    }
+    // The question that stands before the builds on its list: its card is the first the thread draws.
+    if scenario == "ready-second" {
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-edit") {
+            let wire = r#"{"id":"pick","text":"Which colour does the stale chip take?","since":"2026-11-15T13:00:00Z","source":"agent","act":{"kind":"answer","target":"pick"},"options":[{"label":"Amber"},{"label":"Grey"}]}"#;
+            one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("question item", wire.as_bytes()).map_err(|why| why.to_string())?);
         }
     }
     // The first Job owes him one walk, of a page on this machine, with the steps its Job passed to `show_window`.
@@ -830,7 +837,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "live-graphs" => include_bytes!("../fixtures/live-graphs-threads.json"),
         // The tool-rows threads, with Edit the merge line putting a sketch to him: every kind of node, arrows with words, his ink and steps.
         // Edit the merge line putting two sketches to him: Freshness chip pinned, Merge line flow with its card in the thread.
-        "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "ready-to-try" | "walk-builds" => include_bytes!("../fixtures/sketch-card-threads.json"),
+        "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "ready-to-try" | "ready-second" | "walk-builds" => include_bytes!("../fixtures/sketch-card-threads.json"),
         // The same two sketches, Freshness chip's mock drawn as a small form: a note may name the box, or an element inside the mock.
         "sketch-reader" => include_bytes!("../fixtures/sketch-reader-threads.json"),
         "sketch-share" => include_bytes!("../fixtures/sketch-share-threads.json"),
@@ -920,8 +927,19 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     // One Job holding four builds to try, one answered and three open: with what he approved beside what was built, with the shot
     // alone and with no picture. Another holds the ones settled, one line each, beside one put off.
-    if matches!(scenario, "ready-to-try" | "walk-builds") {
+    if matches!(scenario, "ready-to-try" | "ready-second" | "walk-builds") {
         ready_cards(&mut all)?;
+    }
+    // The same Job, with a question it put to him before it asked him to try its builds, and the newest of them outside the running
+    // preview: the question is its first card, so the thread draws nothing for the builds and Needs you holds them.
+    if scenario == "ready-second" {
+        if let Some(thread) = all.get_mut("tool-edit") {
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::ReadyToTry(card) = item {
+                    card.in_build &= card.branch != "native/reviewer-brief";
+                }
+            }
+        }
     }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
     // and one whose build failed, so the Job was told and he was not.
@@ -974,7 +992,7 @@ fn after_the_builds() -> Result<Vec<ipc::ThreadItem>, String> {
         "One more thing I noticed while reading: the strip says START on a box that has no step number. I left it.",
         "The chip colour you answered earlier is in the preview already, and the rest of the branch builds clean.",
         "If a build needs rework, say what should change in the box on its card and I will pick it up from there.",
-        "I am idle until you answer. The card at the foot of this thread lists each build still to try.",
+        "I am idle until you answer. Needs you lists each build still to try.",
     ];
     said.iter()
         .enumerate()

@@ -57,7 +57,7 @@ pub(super) struct OnCard {
     pub notes: Option<AnyElement>,
 }
 
-/// The thread's list place of what a reading read, where the thread draws it: the item, or for a build the pinned card.
+/// The thread's list place of what a reading read, where the thread draws it: the item, or for a build the first card while one is the first ask.
 fn card_place(items: &[ThreadItem], extras: &[Extra], artifact: &JudgeArtifact) -> Option<usize> {
     let item = items.iter().position(|item| match (artifact.kind, item) {
         (JudgeKind::Sketch, ThreadItem::Sketch(card)) => card.sketch.strip_prefix("sketch:") == Some(artifact.id.as_str()),
@@ -67,7 +67,7 @@ fn card_place(items: &[ThreadItem], extras: &[Extra], artifact: &JudgeArtifact) 
         (JudgeKind::Branch, ThreadItem::ReadyToTry(card)) => card.branch == artifact.id,
         _ => false,
     });
-    // An open build is drawn in the pinned card at the thread's end, not where it was offered.
+    // An open build is drawn in the first card, not where it was offered.
     let pinned = (artifact.kind == JudgeKind::Branch).then(|| extras.iter().position(super::ready_compact::holds_builds).map(|at| items.len() + at)).flatten();
     pinned.or(item)
 }

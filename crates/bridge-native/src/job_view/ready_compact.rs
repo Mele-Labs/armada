@@ -1,21 +1,20 @@
-//! The one compact card a Job holds in its thread for the builds to try.
+//! The builds to try, listed as the body of the first card.
 //!
-//! **A Job's builds to try are one thing, not one card each** (the owner's take B, 16 Nov 2026). While any build is open or put
-//! off the thread draws one compact card pinned at its end, after the items, as the card of what waits for the Job's Mac is: the
-//! green band, and a row for each build still to answer, with a state dot, what it is about on one line and a word on the right.
-//! The thread items of those builds draw nothing; a build he answered, or the Job withdrew or replaced, stays one line at its own
-//! time, and once no build is left to answer every one reads where it happened. A press on a row, or Enter, opens that build whole
-//! under the rows, in place, and the thread follows its tail to the end, never up into the history. The review overlay will host
-//! the same detail (`ready_detail`).
+//! **A Job's builds to try are one thing, not one card each** (the owner's take B, 16 Nov 2026), and the thread holds no card of
+//! their own for them (the owner, 1 Dec 2026): the Needs you card steps through them, and the band and its review sheet hold
+//! them. While a build is the first ask the first card's body is the Refresh keys and a row for each build still to answer,
+//! with a state dot, what it is about on one line and a word on the right. The thread items of those builds draw nothing; a
+//! build he answered, or the Job withdrew or replaced, stays one line at its own time. A press on a row, or Enter, opens that
+//! build whole under the rows, in place. The review sheet hosts the same detail (`ready_detail`).
 
 use std::collections::HashMap;
 
 use chrono::{DateTime, Local};
-use gpui::{div, prelude::*, pulsating_between, Animation, AnimationExt, AnyElement, Context, FontWeight, KeyDownEvent, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, Role, SharedString, Window};
 use ipc::{Instant, ReadyState, ThreadItem, ThreadReadyToTry};
 
 use super::acts::Answer;
-use super::band_card::{frame, Act};
+use super::band_card::Act;
 use super::ready_card::{clock, pending, Parts, Preview, RefreshKeys, Standing, NOT_IN_PREVIEW};
 use super::rows::{glyph, tip, Size};
 use super::{JobView, Page};
@@ -76,11 +75,6 @@ pub(super) fn first_change(was: &[(usize, String, ReadyState)], now: &[(usize, S
     was.iter().filter(|one| apart(one, now)).chain(now.iter().filter(|one| apart(one, was))).map(|(at, ..)| *at).min()
 }
 
-/// Whether a build stands open or put off, as Fleet's states alone say: the compact card is drawn then.
-pub(super) fn asks(items: &[ThreadItem]) -> bool {
-    items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))
-}
-
 /// The first picture of each build still listed on the card, read from the Job's own tree as a `Read` call's are.
 pub(super) fn shots(items: &[ThreadItem]) -> Vec<ipc::SentFile> {
     items
@@ -115,58 +109,35 @@ fn dot_of(standing: Standing) -> &'static str {
     }
 }
 
-/// Whether `extra` is the card the builds to try stand in: their own compact card, or the first card while a build is the first ask.
+/// Whether `extra` is the card the builds to try stand in: the first card while a build is the first ask.
 pub(super) fn holds_builds(extra: &super::Extra) -> bool {
-    match extra {
-        super::Extra::Ready => true,
-        super::Extra::First(key) => key.starts_with(super::first_card::FIRST_BUILD),
-        _ => false,
-    }
+    matches!(extra, super::Extra::First(key) if key.starts_with(super::first_card::FIRST_BUILD))
 }
 
 impl Page {
-    /// The element the compact card is drawn at, after the thread's items, while a build is open or put off.
+    /// The element the first card holding the builds is drawn at, after the thread's items, while a build is its first ask.
     pub(super) fn ready_at(&self) -> Option<usize> {
         self.extras.iter().position(holds_builds).map(|at| self.items + at)
     }
 }
 
 impl JobView {
-    /// Whether the thread pins the Ready to try card now: the one test `extras_of` pushes `Extra::Ready` on. Where it does, the
-    /// Needs you band leaves Fleet's Ready to try row out, since the card is already on the thread (17 Nov).
-    pub(super) fn ready_pinned_for(&self, id: &str, cx: &gpui::App) -> bool {
-        self.thread(id, cx).is_some_and(|held| asks(&held.items))
-    }
-
-    /// The Job's one compact card: the green band and a row for each build still to answer. The build he opened unfolds whole under
-    /// its own row. Not `framed`, it is the first card's body: the Refresh keys and the rows, with no frame or band of its own.
-    pub(super) fn ready_compact(&self, all: &[Build], ix: usize, page: &Page, look: &Look, now: DateTime<Local>, framed: bool, cx: &Context<Self>) -> AnyElement {
+    /// The builds to try as the first card's body: the Refresh keys and a row for each build still to answer. The build he opened
+    /// unfolds whole under its own row. It has no frame or band of its own.
+    pub(super) fn ready_compact(&self, all: &[Build], ix: usize, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let listed: Vec<&Build> = all.iter().filter(|build| build.standing.asks()).collect();
-        let standing = if listed.iter().any(|build| build.standing == Standing::Open) { Standing::Open } else { Standing::Later };
-        let newest = listed.iter().max_by_key(|build| build.at).map(|build| build.card);
         let job = self.shown.clone().unwrap_or_default();
         let ids: Vec<String> = listed.iter().map(|build| build.card.id.clone()).collect();
         let previews: Vec<Preview> = listed.iter().map(|build| self.preview_of(build.card, cx)).collect();
-        let open = || listed.iter().zip(&previews).filter(|(build, _)| build.standing == Standing::Open).map(|(_, preview)| preview);
-        let waits = standing == Standing::Open && !open().any(|preview| *preview == Preview::In);
-        // While no open build is in the preview, the head says the nearest: one Refresh would bring in, else one still checked, else one off the list.
+        // The Refresh keys stand while any listed build is outside the preview, and take a press only once one is ready for it. The nearest
+        // is one a Refresh would bring in, else one still checked, else one off the list.
         let near = |preview: &&Preview| match preview {
             Preview::NotIn => 0,
             Preview::Checking => 1,
             _ => 2,
         };
-        let nearest = open().min_by_key(near);
-        let word: SharedString = match nearest.and_then(Preview::word) {
-            Some(word) if waits => word.into(),
-            _ => standing.word().into(),
-        };
-        let pending_tip = nearest.filter(|_| waits).map(Preview::tip);
-        // The Refresh keys stand while any listed build is outside the preview, and take a press only once one is ready for it.
         let refresh = previews.iter().filter(|preview| **preview != Preview::In).min_by_key(near).map(|preview| RefreshKeys { ready: preview.refreshes(), why: preview.tip() });
-        let head = match framed {
-            true => newest.map(|card| self.ready_head("thread", standing, word, &card.at, None, pending_tip, refresh, now, look, cx)),
-            false => refresh.map(|keys| self.refresh_strip("thread", keys, look, cx)),
-        };
+        let head = refresh.map(|keys| self.refresh_strip("thread", keys, look, cx));
         let picked = page.cards.ready_pick.as_deref();
         let wide = f32::from(self.pane.unwrap_or(gpui::px(720.)) - look.length(token::SPACE_4) * 2.);
         let rows: Vec<AnyElement> = listed
@@ -259,32 +230,7 @@ impl JobView {
                 div().flex().flex_col().child(labelled(row, Role::Button, said)).children(detail).into_any_element()
             })
             .collect();
-        if !framed {
-            return labelled(div().id("ready-compact").flex().flex_col().children(head).child(div().flex().flex_col().py(look.length(token::SPACE_1)).children(rows)), Role::Group, "Ready to try")
-                .into_any_element();
-        }
-        let ink = look.color(standing.ink());
-        // While the preview rebuilds, from a Refresh preview pressed anywhere, the whole card breathes in the running hue.
-        let refreshing = self.preview_refreshing(cx).is_some();
-        let wash = look.color(token::STATUS_RUNNING);
-        let group = labelled(
-            frame(look, false)
-                .id("ready-compact")
-                .relative()
-                .border_color(if refreshing { wash.opacity(0.6) } else { ink.opacity(0.45) })
-                .children(head)
-                .child(div().flex().flex_col().py(look.length(token::SPACE_1)).children(rows))
-                .when(refreshing, |card| {
-                    card.child(div().absolute().inset_0().with_animation(
-                        "ready-refreshing",
-                        Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(pulsating_between(0.03, 0.1)),
-                        move |breath, at| breath.bg(wash.opacity(at)),
-                    ))
-                }),
-            Role::Group,
-            "Ready to try",
-        );
-        div().id("ready-column").flex().flex_col().child(group).into_any_element()
+        labelled(div().id("ready-compact").flex().flex_col().children(head).child(div().flex().flex_col().py(look.length(token::SPACE_1)).children(rows)), Role::Group, "Ready to try").into_any_element()
     }
 
     /// A press on a build's row: it unfolds under that row and the thread follows its tail to the card at its end; a press
@@ -301,7 +247,7 @@ impl JobView {
         cx.notify();
     }
 
-    /// Whether a build of the Job stands open under the compact card's rows.
+    /// Whether a build of the Job stands open under the first card's rows.
     fn ready_opened(&self, job: &str) -> bool {
         self.pages.get(job).is_some_and(|page| page.cards.ready_pick.is_some())
     }
@@ -372,15 +318,6 @@ mod tests {
     }
 
     #[test]
-    fn the_compact_card_is_drawn_while_a_build_is_open_or_put_off() {
-        let held = mixed();
-        assert!(asks(&held));
-        assert!(asks(&[held[0].clone(), held[2].clone(), held[4].clone()]), "a build put off keeps the card");
-        assert!(!asks(&[held[0].clone(), held[4].clone()]), "settled builds list nothing");
-        assert!(!asks(&[]));
-    }
-
-    #[test]
     fn the_next_open_build_follows_in_the_lists_order_and_wraps() {
         let held = mixed();
         let all = builds(&held, &HashMap::new());
@@ -397,7 +334,6 @@ mod tests {
         let pressed = HashMap::from([("try:b".to_string(), Answer::Approved)]);
         let all = builds(&held, &pressed);
         assert_eq!(ids(&all), ["Second open", "Put off", "Withdrawn one", "First open", "Old answer"]);
-        assert!(asks(&held), "Fleet's states alone still say a build is open");
     }
 
     #[test]
@@ -582,38 +518,31 @@ mod tests {
         assert!(drawn(cx, Role::ListItem, "Ready to try: Chip takes the stale colour, Looks good"), "the answered build stays one line");
     }
 
-    #[gpui::test]
-    fn a_ready_row_alone_draws_no_band_while_the_card_stands_on_the_thread(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        view.read_with(cx, |view, cx| {
-            assert!(view.ready_pinned_for("tool-edit", cx), "the thread pins the card");
-            let held = view.needs_of("tool-edit", cx).is_some_and(|needs| needs.sections.iter().flat_map(|section| &section.rows).any(|row| row.source == ipc::WaitingSource::ReadyToTry));
-            assert!(held, "Fleet still gives the row, so the Jobs list still reads the Job as needing him");
-            assert!(view.groups("tool-edit", cx).is_empty(), "the row is left out of the band's sections");
-        });
-        assert!(drawn(cx, Role::Group, "Ready to try"), "the card is on the thread");
-        assert!(!drawn(cx, Role::Button, "Needs you"), "nothing else waits, so no band");
-        assert!(drawn_like(cx, Role::Region, "To review").is_empty());
+    fn is_ready_row(thing: &Thing) -> bool {
+        matches!(thing, Thing::Row(row) if row.source == ipc::WaitingSource::ReadyToTry)
     }
 
     #[gpui::test]
-    fn a_question_keeps_the_band_which_leaves_the_ready_row_out(cx: &mut gpui::TestAppContext) {
+    fn a_ready_row_alone_is_a_row_of_the_band(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
+        view.read_with(cx, |view, cx| {
+            let groups = view.groups("tool-edit", cx);
+            assert!(groups.iter().flat_map(|group| &group.things).any(is_ready_row), "the row stands in the band's sections");
+        });
+    }
+
+    #[gpui::test]
+    fn a_question_first_leaves_the_build_to_the_band_and_the_thread_draws_no_card_for_it(cx: &mut gpui::TestAppContext) {
         let wire = r#"{"id":"pick","text":"Which colour","since":"2026-11-16T10:00:00Z","source":"agent","act":{"kind":"answer","target":"pick"},"options":[{"label":"Blue"},{"label":"Green"}]}"#;
         let question = ipc::decode::<ipc::WaitingItem>("item", wire.as_bytes()).expect("an item decodes");
         let (view, cx) = on_screen_waiting(cx, "tool-edit", 1400., 6000., false, vec![question], false);
         view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
         view.read_with(cx, |view, cx| {
-            let (things, review) = view.things("tool-edit", cx);
-            assert!(review.is_empty(), "no page waits for review");
-            // The sheet holds the question, so it is listed as one line that opens the sheet on it.
-            assert!(matches!(things.as_slice(), [Thing::Sheet(item)] if item.id == "pick"), "only the question is listed");
-            assert!(!view.band_reviews("tool-edit", cx), "the card alone is no reason for the review sheet");
+            let (things, _) = view.things("tool-edit", cx);
+            assert!(things.iter().any(is_ready_row), "the band lists the build beside the question: {}", things.len());
         });
         assert!(drawn(cx, Role::Button, "Needs you"), "the question keeps the band");
-        assert!(drawn(cx, Role::Region, "Questions"));
-        assert!(drawn_like(cx, Role::Region, "To review").is_empty(), "no To review section with the card on the thread");
-        assert!(drawn(cx, Role::Group, "Ready to try"), "the card is still on the thread");
     }
 
     /// Whether the thread shows its end: the last element's foot is in view.
@@ -731,7 +660,7 @@ mod tests {
         let first = view.read_with(cx, |view, cx| view.first_ask("tool-edit", cx)).expect("a build is open");
         assert_eq!(first.kind, super::super::review::Kind::Build, "the Job's first ask is a build");
         let extras = view.read_with(cx, |view, _| view.pages.get("tool-edit").expect("a page").extras.clone());
-        assert!(!extras.contains(&crate::job_view::Extra::Ready), "no card of the builds' own stands beside the first: {extras:?}");
+        assert!(extras.iter().filter(|extra| holds_builds(extra)).count() == 1, "the builds stand once, in the first card: {extras:?}");
         assert!(view.read_with(cx, |view, _| view.pages.get("tool-edit").expect("a page").ready_at().is_some()), "the first card is where the builds are");
         let mut groups = drawn_like(cx, Role::Group, "Ready to try");
         groups.dedup();
@@ -840,7 +769,7 @@ mod tests {
         one(&view, cx);
         view.read_with(cx, |view, cx| {
             let held = view.thread("tool-edit", cx).expect("a thread");
-            assert!(asks(&held.items), "the build not in the preview is still listed");
+            assert!(held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later))), "the build not in the preview is still listed");
             assert!(held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.about == SHOT)));
         });
     }
@@ -899,9 +828,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn with_no_card_pinned_needs_you_holds_one_item_for_the_job_with_a_plain_dismiss_and_no_answer(cx: &mut gpui::TestAppContext) {
+    fn with_every_build_answered_needs_you_holds_one_item_for_the_job_with_a_plain_dismiss_and_no_answer(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen_waiting(cx, "tool-edit", 1400., 6000., false, Vec::new(), true);
-        view.read_with(cx, |view, cx| assert!(!view.ready_pinned_for("tool-edit", cx), "every build is answered, so the thread pins no card"));
         view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
         assert!(drawn(cx, Role::Button, "Needs you"), "the row is the Job's only way to the builds");
