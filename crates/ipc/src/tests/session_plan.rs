@@ -2,7 +2,7 @@
 //! reason in a message that says what to call again. `docs/concepts/session.md`, *The plan*.
 
 use crate::session_plan::MOST_GROUPS;
-use crate::{IssueReference, PlanGate, PlanGroupInput, PlanMark, PlanTaskInput, RecordPlan};
+use crate::{IssueReference, PlanGate, PlanGroupInput, PlanMark, PlanQuestionInput, PlanTaskInput, RecordPlan};
 
 fn group(id: Option<&str>, agent: &str, paths: &[&str], tasks: &[&str]) -> PlanGroupInput {
     PlanGroupInput {
@@ -19,6 +19,8 @@ fn group(id: Option<&str>, agent: &str, paths: &[&str], tasks: &[&str]) -> PlanG
         own_job: false,
         gate: Default::default(),
         tasks: tasks.iter().map(|one| PlanTaskInput { id: None, title: one.to_string() }).collect(),
+        questions: Vec::new(),
+        decisions: Vec::new(),
     }
 }
 
@@ -318,4 +320,26 @@ fn a_plan_on_the_wire_carries_the_headline_look_preview_and_rounds_only_when_the
     }
     let back: crate::SessionPlanGroup = crate::decode("a plan group", wire.as_bytes()).unwrap();
     assert_eq!((back.look.as_deref(), back.preview, back.rounds), (Some("The track"), true, 2));
+}
+
+#[test]
+fn a_question_with_a_blank_proved_when_is_refused_and_a_good_one_is_kept_trimmed() {
+    let ask = |id: Option<&str>, text: &str, proved_when: &str| PlanQuestionInput {
+        id: id.map(String::from),
+        text: text.to_string(),
+        proved_when: proved_when.to_string(),
+    };
+    let mut one = group(None, "rust-engineer", &[], &["Keep answers"]);
+    one.questions = vec![ask(Some("q1"), "  Does an answer survive a rewording?  ", " The id is kept ")];
+    one.decisions = vec!["  Ids are Fleet's  ".to_string()];
+    let checked = plan(vec![one.clone()]).checked().expect("a plan");
+    assert_eq!(checked.groups[0].questions, [ask(Some("q1"), "Does an answer survive a rewording?", "The id is kept")]);
+    assert_eq!(checked.groups[0].decisions, ["Ids are Fleet's"]);
+
+    one.questions = vec![ask(None, "Does it?", "   ")];
+    one.decisions = vec![String::new()];
+    let why = plan(vec![one]).checked().expect_err("refused");
+    for part in ["`groups[0].questions[0].proved_when` is blank", "`groups[0].decisions[0]` is blank"] {
+        assert!(why.contains(part), "{part}: {why}");
+    }
 }

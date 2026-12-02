@@ -37,7 +37,7 @@ pub const MOST_LOOK_CHARS: usize = 160;
 /// Questions and decisions one group holds, and the characters in each line of them.
 pub const MOST_QUESTIONS_IN_A_GROUP: usize = 12;
 pub const MOST_DECISIONS_IN_A_GROUP: usize = 12;
-pub const MOST_QUESTION_CHARS: usize = 200;
+pub const MOST_PLAN_QUESTION_CHARS: usize = 200;
 /// Characters in a group's `lands_in` label, such as `PR 1`.
 pub const MOST_LANDS_IN_CHARS: usize = 24;
 /// The pull request a group lands in where it names none.
@@ -340,7 +340,7 @@ impl RecordPlan {
                 return None;
             }
             if seen.iter().any(|one| one == id) {
-                problems.push(format!("{at} repeats the id `{id}`, which another group or task holds"));
+                problems.push(format!("{at} repeats the id `{id}`, which another group, task or question holds"));
                 return None;
             }
             seen.push(id.to_string());
@@ -419,6 +419,8 @@ impl RecordPlan {
                 problems.push(format!("{place} `lands_in` is longer than {MOST_LANDS_IN_CHARS} characters"));
             }
             let sketches = sketch_titles(&place, &group.sketches, &mut problems);
+            let questions = crate::plan_questions::questions(&place, &group.questions, &mut taken, &mut problems);
+            let decisions = crate::plan_questions::decisions(&place, &group.decisions, &mut problems);
             groups.push(PlanGroupInput {
                 id,
                 title,
@@ -433,6 +435,8 @@ impl RecordPlan {
                 gate: group.gate,
                 tasks,
                 sketches,
+                questions,
+                decisions,
             });
         }
         if total > MOST_TASKS {

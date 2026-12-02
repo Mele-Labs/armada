@@ -391,6 +391,7 @@ mod session_activity;
 /// What a Session has built: its phase, pieces and road, read off what Fleet observed.
 mod session_build;
 mod session_plan;
+mod plan_questions;
 /// How a Job's work is to be delivered, and the one thing that is asked about it.
 mod session_delivery;
 /// What crossed the stream since a cursor, counted rather than carried.
@@ -972,7 +973,7 @@ pub use session_delivery::{DeliveryChoice, DeliveryPicked, DeliveryPickedFrom, S
 pub use session_plan::{
     ApprovePlan, CheckedPlan, FileTouch, GateChecks, GateClose, GateHeld, PlanChangeLine, PlanChanges, PlanGate, PlanGroupInput, PlanMark,
     PlanHold, PlanHoldWhy, PlanLandsIn, PlanLandsInPr, PlanLandsInState, PlanMoved, PlanOverlap, PlanRemoved, PlanRenamed, PlanSketch, PlanSketchInput, PlanTaskInput,
-    PlanAnswer, PlanQuestion, PlanQuestionInput, PlanVerdict, MOST_DECISIONS_IN_A_GROUP, MOST_QUESTIONS_IN_A_GROUP, MOST_QUESTION_CHARS,
+    PlanAnswer, PlanQuestion, PlanQuestionInput, PlanVerdict, MOST_DECISIONS_IN_A_GROUP, MOST_QUESTIONS_IN_A_GROUP, MOST_PLAN_QUESTION_CHARS,
     PlanTaskState, RecordPlan, SendPlanChanges, SessionPlan, SessionPlanGroup, SessionPlanTask,
     TaskStale, TouchAct, TouchBy, FIRST_PULL_REQUEST, MOST_LANDS_IN_CHARS, MOST_MARKS, TASK_LIST_IS_THE_PLAN,
 };
