@@ -38,7 +38,8 @@ Its `timeout-minutes` is 90: on 25 Nov 2026 the crate compiled in 21 to 39 minut
 
 **The native Bridge compiles once.** The tests that play a walk or a shot check start the app as a process of its own, since gpui's Mac platform must be made on the main thread and a test thread is not.
 They were integration tests in the crate's tests folder and started `CARGO_BIN_EXE_bridge-native`, so cargo built the crate twice, once as the app and once as the unit tests' harness, both at once on the runner's three cores.
-They are now in `crates/bridge-native/src/as_app/` and start the test binary itself with `BRIDGE_NATIVE_AS_APP` set; a hook in `crates/bridge-native/src/as_app.rs` runs the app's `main` before libtest's own main reads the command line.
+They are now in `crates/bridge-native/src/as_app/` and start the test binary itself with `BRIDGE_NATIVE_AS_APP` set; a hook in `crates/bridge-native/src/as_app.rs` runs the app's `run` before libtest's own main reads the command line.
+The app is the crate's library, and `src/main.rs` only calls `run`, so `native` tests with `--lib` and never builds the library a second time for `main.rs`.
 Measured on 25 to 27 Nov 2026, over 43 successful queue runs: the step took 22 to 50 minutes, the crate's compile 41 of the 46 on PR 4091's run, and its 2,750 tests 4. The third-party cache hit every time.
 Decided by the owner, 27 Nov 2026, over debug info off, a larger Mac runner and caching the crate's own build.
 Nearly every pull request that runs `native` changes the crate itself, 41 of 43 in that window, so running it less often would have saved nothing.
@@ -252,7 +253,7 @@ They cover `fleet`'s library, the library under `cfg(test)`, each test program u
 A unit with no budget is printed and never fails.
 On Linux a budget reads peak resident memory.
 On the `macos-15` runner of `native` it reads the peak footprint, which counts the pages the compressor holds, so it does not swing as resident memory does under pressure.
-The native Bridge's app binary has no budget: CI compiles the crate once, as its test harness (*The native Bridge compiles once*), and the harness holds the app's code as well.
+The native Bridge's app has no budget: CI compiles its library once, as its test harness (*The native Bridge compiles once*), and the harness holds the app's code as well.
 To move a budget, set it from a runner's figure plus 25%, never a Mac's, and say why in the pull request.
 The wrapper is set after `rust-setup`, so rust-cache's key never hashes it.
 

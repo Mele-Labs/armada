@@ -10,7 +10,9 @@ import type { Machine } from "./machines";
 import type {
   AnswerFleetAsk,
   AnswerItems,
+  AnswerQuizRound,
   AnswerWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   DoneWaiting,
   FleetAsk,
@@ -333,6 +335,22 @@ export function answersOn(machine: Machine) {
       if (refused?.kind === "refused") throw new Refused(409, refused.message);
     },
     answerWaiting: send("/api/sessions/waiting/answer") as (body: AnswerWaiting) => Promise<void>,
+    /** A quiz round answered: its item, `quiz:<round>`, leaves the list at once. */
+    answerQuizRound: async (body: AnswerQuizRound) => {
+      await call(machine, "/api/sessions/quiz/answer", {
+        method: "POST",
+        body,
+      });
+      settle(machine.origin, body.session_id, `quiz:${body.round}`);
+      after();
+    },
+    /** His words on one question: the item stays, and its talk is read again by whoever draws it. */
+    discussQuizQuestion: async (body: DiscussQuizQuestion) => {
+      await call(machine, "/api/sessions/quiz/discuss", {
+        method: "POST",
+        body,
+      });
+    },
     doneWaiting: send("/api/sessions/waiting/done") as (body: DoneWaiting) => Promise<void>,
     dismissWaiting: send("/api/sessions/waiting/dismiss") as (
       body: DismissWaiting,

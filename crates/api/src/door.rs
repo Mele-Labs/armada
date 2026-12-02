@@ -183,6 +183,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "archive_artifact",
     "restore_artifact",
     "add_part",
+    "quiz",
     "show_prototype",
     "show_sketch",
     "show_graph",
@@ -212,6 +213,9 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "settle_clash",
     // A message to another Job, which a Job in a repository with no `armada.yml` may send too.
     "message_job",
+    // A wait on another Job, set and cleared by the Job on itself.
+    "wait_on_job",
+    "clear_wait",
     // The feature library a Job reads before it searches and writes into before it ends.
     "get_features_of_path",
     "get_feature_brief",

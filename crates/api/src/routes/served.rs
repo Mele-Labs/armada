@@ -832,6 +832,21 @@ const ROUTES: &[Route] = &[
         path: "/sessions/draft/document",
     },
     Route {
+        operation: "quiz",
+        method: "POST",
+        path: "/sessions/quiz",
+    },
+    Route {
+        operation: "answer_quiz_round",
+        method: "POST",
+        path: "/sessions/quiz/answer",
+    },
+    Route {
+        operation: "discuss_quiz_question",
+        method: "POST",
+        path: "/sessions/quiz/discuss",
+    },
+    Route {
         operation: "reopen_waiting",
         method: "POST",
         path: "/sessions/waiting/reopen",

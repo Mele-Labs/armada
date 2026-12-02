@@ -295,6 +295,18 @@ impl HostedSessions for Fleet {
         self.draft_made_a_document(convert).await
     }
 
+    async fn send_quiz_round(self: Arc<Self>, caller: Option<api::Caller>, send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        self.quiz_round_sent(caller, send).await
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_answered(said).await
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
+        self.quiz_question_discussed(said).await
+    }
+
     async fn reopen_waiting(
         self: Arc<Self>,
         reopen: ipc::ReopenWaiting,
@@ -472,6 +484,14 @@ impl HostedSessions for Fleet {
 
     async fn snooze_session(self: Arc<Self>, asked: ipc::SnoozeSession) -> Result<SessionRecord, Refusal> {
         self.session_snoozed(asked).await
+    }
+
+    async fn wait_on_job(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        self.job_wait_set(caller, asked).await
+    }
+
+    async fn clear_wait(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
+        self.job_wait_cleared(caller, asked).await
     }
 
     async fn prioritise_session(&self, asked: ipc::PrioritiseSession) -> Result<SessionRecord, Refusal> {

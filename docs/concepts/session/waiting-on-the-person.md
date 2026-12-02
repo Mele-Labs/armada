@@ -192,6 +192,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `uat_command` | questions | skip: the command does not run, and the session is told |
 | `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
 | `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
+| `quiz` | questions | plain; the quiz ends with nothing answered, and the agent is told not to ask it again unless he asks |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -334,6 +335,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `uat_command` | Needs you |
 | `uat_write` | Needs you |
 | `fleet_ask` | Needs you |
+| `quiz` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 
@@ -413,6 +415,10 @@ The asks it leaves out follow in Fleet's order, and an id that is not an open as
 Where the Job has a preview to refresh and also a prototype or a walk, the build to try comes first, with the why *The prototype needs this build*, or *The walk needs this build*.
 The owner's own example, 25 Nov 2026: the prototype could not be tried until the build was refreshed.
 The words are in one place, `crates/fleet/src/session_host/needs_first.rs`.
+
+**The asks of the Jobs a Job started follow its own** (the owner, 1 Dec 2026).
+`get_needs_you` carries them as `started`, each with the Job that asks it in `from`, placed after the Job's own and with the why *A Job this one started waits on you*.
+They are not in the Job's own `waiting_for`; [A Job that started Jobs](a-job-that-started-jobs.md), *A child's asks in its starter's queue*.
 
 ## To review, across Jobs
 
