@@ -201,8 +201,9 @@ export const phoneMap = (now: number): JobMap => ({
 });
 
 /**
- * What `/api/sessions/job_map` serves for the Job `c1`, which another Job started: the Job it started in turn, so its
- * view draws its own card and then the card of the Job that started it.
+ * What `/api/sessions/job_map` serves for the Job `c1`, which another Job started and which started Jobs of its own:
+ * one working, one stuck, one paused, one held on its start card, two queued and two done, so its view draws one card,
+ * the tree, with these inside its box.
  */
 export const childMap = (now: number): JobMap => ({
   session_id: "c1",
@@ -223,6 +224,73 @@ export const childMap = (now: number): JobMap => ({
         text: "Measuring the Draft screen",
         since: ago(now, 2),
       },
+    },
+    {
+      id: "c6",
+      session_id: "c6",
+      parent: "c1",
+      title: "Cut the sheet's shadows",
+      band: "now",
+      state: "stuck",
+      activity: {
+        text: "Waiting on the test run",
+        since: ago(now, 14),
+      },
+    },
+    {
+      id: "c7",
+      session_id: "c7",
+      parent: "c1",
+      title: "Check the keyboard on a phone",
+      band: "now",
+      state: "paused",
+    },
+    {
+      id: "c8",
+      session_id: "c8",
+      parent: "c1",
+      title: "Draft screen copy",
+      band: "next",
+      state: "held",
+      order: 1,
+    },
+    {
+      id: "c9",
+      session_id: "c9",
+      parent: "c1",
+      title: "Send button states",
+      band: "next",
+      state: "queued",
+      order: 2,
+    },
+    {
+      id: "c10",
+      session_id: "c10",
+      parent: "c1",
+      title: "Discard confirmation",
+      band: "next",
+      state: "queued",
+      order: 3,
+    },
+    {
+      id: "c11",
+      session_id: "c11",
+      parent: "c1",
+      title: "Wire the Draft types",
+      band: "done",
+      state: "merged",
+      pull: {
+        number: 4175,
+        state: "merged",
+      },
+    },
+    {
+      id: "c12",
+      session_id: "c12",
+      parent: "c1",
+      title: "Spike the keyboard",
+      band: "done",
+      state: "ended",
     },
   ],
   edges: [],

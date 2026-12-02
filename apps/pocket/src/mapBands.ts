@@ -48,6 +48,84 @@ export function bandsOf(map: JobMap): Bands {
   };
 }
 
+/**
+ * The parent's bands for the family card, with the Job the card is drawn in first in its own band, where its box
+ * spans the grid. Undefined where the map holds no such Job. A Job drawn inside another's box is not it: its
+ * own Jobs stand in its box, from its own map.
+ */
+export function familyBandsOf(map: JobMap, self: string): Bands | undefined {
+  const bands = bandsOf(map);
+  const first = <T>(list: T[], is: (one: T) => boolean): T[] => {
+    const at = list.findIndex(is);
+    return at < 1
+      ? list
+      : [
+          list[at]!,
+          ...list.slice(0, at),
+          ...list.slice(at + 1),
+        ];
+  };
+  const here = (node: JobMapNode) => isThis(node, self);
+  if (!map.nodes.some(here)) return undefined;
+  return {
+    now: first(bands.now, (one) => here(one.node)),
+    next: first(bands.next, here),
+    later: bands.later,
+    done: first(bands.done, here),
+  };
+}
+
+/** The most done Jobs of its own the box keeps a row for; past them they are one `Done` row. */
+export const MAX_OWN_DONE = 3;
+
+export type OwnRow =
+  | {
+      kind: "job";
+      node: JobMapNode;
+      line?: Line;
+    }
+  | {
+      kind: "done";
+    };
+
+/**
+ * The compact rows under `JOBS IT STARTED` in this Job's box: the Jobs it started, Now then Next in order, then its
+ * done Jobs, which fold into one `Done` row past `MAX_OWN_DONE`. A Job one of its Jobs started stands in that
+ * Job's own map, and a plan group no Job has been handed is no Job it started.
+ */
+export function ownRowsOf(own: JobMap, now: number): OwnRow[] {
+  const bands = bandsOf(own);
+  const mine = (node: JobMapNode) =>
+    node.session_id !== undefined && node.parent === own.session_id;
+  const row = (node: JobMapNode): OwnRow => {
+    const line = ownLineOf(node, now);
+    return {
+      kind: "job",
+      node,
+      ...(line === undefined
+        ? {}
+        : {
+            line,
+          }),
+    };
+  };
+  const done = bands.done.filter(mine);
+  return [
+    ...bands.now
+      .map((one) => one.node)
+      .filter(mine)
+      .map(row),
+    ...bands.next.filter(mine).map(row),
+    ...(done.length > MAX_OWN_DONE
+      ? [
+          {
+            kind: "done" as const,
+          },
+        ]
+      : done.map(row)),
+  ];
+}
+
 /** The nodes in the order the folded line draws their dots: band by band, a Job's own Jobs after it. */
 export function dotted(map: JobMap): JobMapNode[] {
   const bands = bandsOf(map);
@@ -177,6 +255,19 @@ function foldedDots(map: JobMap, self?: string): Pick<Folded, "dots" | "done" | 
   };
 }
 
+/** The head's optional parts, in the order they give way: the question, then `Started by`. */
+export const HEAD_PARTS = 2;
+
+/**
+ * How many of the head's optional parts to drop after a measure: one more where a name is cut short, and no
+ * more than there are parts. A part drops whole, never cut through its glyph.
+ */
+export const droppedAfter = (
+  dropped: number,
+  clipped: boolean,
+  parts: number = HEAD_PARTS,
+): number => (clipped && dropped < parts ? dropped + 1 : dropped);
+
 export type Line = {
   tone: "working" | "stuck" | "paused" | "held";
   text: string;
@@ -215,6 +306,24 @@ export function lineOf(node: JobMapNode, now: number): Line | undefined {
     default:
       return undefined;
   }
+}
+
+/**
+ * The one line of a compact row: what `lineOf` says, the question of a Job that asks, and for a Job that ended
+ * with nothing to land, that. A done Job with a pull request says nothing here: its number stands beside it.
+ */
+export function ownLineOf(node: JobMapNode, now: number): Line | undefined {
+  if (node.state === "asking" && node.ask !== undefined)
+    return {
+      tone: "working",
+      text: node.ask.text,
+    };
+  if (node.state === "ended" && node.pull === undefined)
+    return {
+      tone: "paused",
+      text: "Ended, nothing to land",
+    };
+  return lineOf(node, now);
 }
 
 /** The Job an edge waits on: its title, and its state where it is a node of the map rather than the map's own Job. */

@@ -3,15 +3,18 @@ import {
   bandsOf,
   conditionSaid,
   dotted,
+  droppedAfter,
   elapsedSaid,
+  familyBandsOf,
   foldedOf,
   isThis,
   lineOf,
+  ownRowsOf,
   stepOf,
   waitedOf,
   waitsOf,
 } from "./mapBands";
-import { bigMap, phoneMap } from "./fixture/jobMap";
+import { bigMap, childMap, phoneMap } from "./fixture/jobMap";
 
 const NOW = Date.parse("2026-11-30T12:00:00Z");
 const map = phoneMap(NOW);
@@ -342,5 +345,153 @@ describe("steps and time", () => {
     expect(elapsedSaid(since(0.2), NOW)).toBe("<1m");
     expect(elapsedSaid(since(4), NOW)).toBe("4m");
     expect(elapsedSaid(since(125), NOW)).toBe("2h");
+  });
+});
+
+describe("the family card's bands", () => {
+  it("puts this Job first in its band and leaves the rest in the order they were", () => {
+    const bands = familyBandsOf(map, "c2")!;
+    expect(bands.now.map((one) => one.node.id)).toEqual([
+      "c2",
+      "c1",
+      "c4",
+      "c5",
+    ]);
+    expect(familyBandsOf(map, "q2")!.next.map((one) => one.id)).toEqual([
+      "q2",
+      "h1",
+      "q1",
+    ]);
+    expect(familyBandsOf(map, "e1")!.done.map((one) => one.id)).toEqual([
+      "e1",
+      "d1",
+    ]);
+  });
+
+  it("leaves the bands as they are where this Job already comes first", () => {
+    expect(familyBandsOf(map, "c1")!.now.map((one) => one.node.id)).toEqual(
+      bandsOf(map).now.map((one) => one.node.id),
+    );
+  });
+
+  it("has none where the map holds no box for the Job", () => {
+    expect(familyBandsOf(map, "elsewhere")).toBeUndefined();
+  });
+});
+
+describe("the rows inside this Job's box", () => {
+  const own = childMap(NOW);
+  const said = (rows: ReturnType<typeof ownRowsOf>) =>
+    rows.map((row) => (row.kind === "done" ? "Done" : `${row.node.id}:${row.line?.text ?? ""}`));
+
+  it("lists the Jobs it started, Now then Next in order then done, each with its one line", () => {
+    expect(said(ownRowsOf(own, NOW))).toEqual([
+      "c3:Measuring the Draft screen · 2m",
+      "c6:Waiting on the test run · 14m",
+      "c7:Paused by you",
+      "c8:On its start card",
+      "c9:",
+      "c10:",
+      "c11:",
+      "c12:Ended, nothing to land",
+    ]);
+  });
+
+  it("keeps a row for each of three done Jobs and folds more into one Done row", () => {
+    const done = (id: string) => ({
+      id,
+      session_id: id,
+      parent: "c1",
+      title: id,
+      band: "done" as const,
+      state: "merged" as const,
+    });
+    const three = {
+      ...own,
+      nodes: [
+        ...own.nodes.filter((one) => one.band !== "done"),
+        done("d1"),
+        done("d2"),
+        done("d3"),
+      ],
+    };
+    expect(said(ownRowsOf(three, NOW)).slice(-3)).toEqual([
+      "d1:",
+      "d2:",
+      "d3:",
+    ]);
+    const four = {
+      ...three,
+      nodes: [
+        ...three.nodes,
+        done("d4"),
+      ],
+    };
+    expect(said(ownRowsOf(four, NOW)).slice(-2)).toEqual([
+      "c10:",
+      "Done",
+    ]);
+  });
+
+  it("draws no row for a Job one of its Jobs started, nor a plan group", () => {
+    const rows = ownRowsOf(
+      {
+        ...own,
+        nodes: [
+          ...own.nodes,
+          {
+            id: "gc",
+            session_id: "gc",
+            parent: "c3",
+            title: "Grandchild",
+            band: "next",
+            state: "queued",
+          },
+          {
+            id: "plan:c1:g1",
+            group: "g1",
+            parent: "c1",
+            title: "Docs",
+            band: "later",
+            state: "planned",
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(said(rows).some((one) => one.startsWith("gc") || one.startsWith("plan"))).toBe(false);
+  });
+
+  it("says the question of a Job that asks", () => {
+    const [row] = ownRowsOf(
+      {
+        ...own,
+        nodes: [
+          {
+            ...own.nodes[0]!,
+            state: "asking",
+            ask: {
+              id: "q",
+              text: "Which sheet first?",
+            },
+          },
+        ],
+      },
+      NOW,
+    );
+    expect(row?.kind === "job" && row.line?.text).toBe("Which sheet first?");
+  });
+});
+
+describe("the head's optional parts", () => {
+  it("drops one more where a name is cut short, and no more than there are parts", () => {
+    expect(droppedAfter(0, true)).toBe(1);
+    expect(droppedAfter(1, true)).toBe(2);
+    expect(droppedAfter(2, true)).toBe(2);
+    expect(droppedAfter(1, true, 1)).toBe(1);
+  });
+
+  it("drops none where the names fit", () => {
+    expect(droppedAfter(0, false)).toBe(0);
   });
 });
