@@ -1708,6 +1708,10 @@ pub struct SessionRecord {
     /// these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_waits: Vec<crate::session_waits::SessionWait>,
+    /// A live Job's wait on another Job: it pauses when its turn ends and is resumed when the condition holds.
+    /// Absent on a Job with no such wait. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_wait: Option<crate::live_waits::LiveWait>,
     /// A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
     /// the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
     /// never queued. Since 30 Nov 2026.

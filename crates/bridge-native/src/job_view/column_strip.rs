@@ -150,6 +150,56 @@ impl JobView {
         std::iter::once(head.into_any_element()).chain(waits).chain(stalled).chain(self.moved_past_box(id, strip, look, cx)).collect()
     }
 
+    /// What the Job waits on, as one line under the step line: the clock, Fleet's sentence for the wait as it gave it, and Clear. A wait is
+    /// a Job's own, never a step of its workflow, so it is no part of the [`Strip`]. `hides` puts the band's x at the line's end, for a
+    /// Job with no step line to carry it.
+    pub(super) fn live_wait_line(&self, id: &SharedString, hides: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let job = self.record(id, cx)?;
+        let mark = crate::live_wait::mark(job.live_wait.as_ref()?);
+        let off = crate::pairing::refusal_to(job, crate::live_wait::CLEAR_ROUTE, cx);
+        let said = mark.said.clone();
+        let clear = {
+            let (job, off) = (id.clone(), off.clone());
+            let chip = div()
+                .id(SharedString::from(format!("strip-wait-clear:{id}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .h(look.length(token::LEADING_XS))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_SM))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(if off.is_some() { token::FG_SUBTLE } else { token::FG_MUTED }))
+                .whitespace_nowrap()
+                .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+                .focus_visible(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+                .tooltip(tip(off.clone().unwrap_or_else(|| "Drop the wait".to_string())))
+                .child("Clear");
+            labelled(pressed(chip, cx, move |this, _, cx| if off.is_none() { this.list.update(cx, |list, cx| list.clear_wait(&job, cx)) }), Role::Button, "Clear the wait")
+        };
+        Some(
+            labelled(
+                div()
+                    .id(SharedString::from(format!("strip-wait:{id}")))
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(div().id(SharedString::from(format!("strip-wait-mark:{id}"))).flex_none().tooltip(tip(said.clone())).child(glyph(look, "clock", Size::Small, look.color(mark.hue()))))
+                    .child(div().flex_1().min_w_0().whitespace_normal().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(said.clone()))
+                    .child(clear)
+                    .when(hides, |line| line.child(self.band_hide(id, Band::Column, look, cx))),
+                Role::Group,
+                said,
+            )
+            .into_any_element(),
+        )
+    }
+
     /// A feature the Job is on: its area's square and its title, which opens the feature's page.
     fn feature_chip(&self, id: &SharedString, feature: &StripFeature, look: &Look, cx: &Context<Self>) -> AnyElement {
         let slug = feature.slug.clone();
