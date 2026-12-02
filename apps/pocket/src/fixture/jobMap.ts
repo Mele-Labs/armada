@@ -2,7 +2,7 @@
 // one stuck, one paused and one working; one held on its start card and two queued behind others, one of them
 // on a Job that waits on the person; two plan groups no Job has been handed; one merged and one ended.
 
-import type { JobMap } from "../wire";
+import type { JobMap, JobMapNode } from "../wire";
 
 const ago = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
@@ -201,8 +201,9 @@ export const phoneMap = (now: number): JobMap => ({
 });
 
 /**
- * What `/api/sessions/job_map` serves for the Job `c1`, which another Job started: the Job it started in turn, so its
- * view draws its own card and then the card of the Job that started it.
+ * What `/api/sessions/job_map` serves for the Job `c1`, which another Job started and which started Jobs of its own:
+ * one working, one stuck, one paused, one held on its start card, two queued and two done, so its view draws one card,
+ * the tree, with these inside its box.
  */
 export const childMap = (now: number): JobMap => ({
   session_id: "c1",
@@ -224,6 +225,158 @@ export const childMap = (now: number): JobMap => ({
         since: ago(now, 2),
       },
     },
+    {
+      id: "c6",
+      session_id: "c6",
+      parent: "c1",
+      title: "Cut the sheet's shadows",
+      band: "now",
+      state: "stuck",
+      activity: {
+        text: "Waiting on the test run",
+        since: ago(now, 14),
+      },
+    },
+    {
+      id: "c7",
+      session_id: "c7",
+      parent: "c1",
+      title: "Check the keyboard on a phone",
+      band: "now",
+      state: "paused",
+    },
+    {
+      id: "c8",
+      session_id: "c8",
+      parent: "c1",
+      title: "Draft screen copy",
+      band: "next",
+      state: "held",
+      order: 1,
+    },
+    {
+      id: "c9",
+      session_id: "c9",
+      parent: "c1",
+      title: "Send button states",
+      band: "next",
+      state: "queued",
+      order: 2,
+    },
+    {
+      id: "c10",
+      session_id: "c10",
+      parent: "c1",
+      title: "Discard confirmation",
+      band: "next",
+      state: "queued",
+      order: 3,
+    },
+    {
+      id: "c11",
+      session_id: "c11",
+      parent: "c1",
+      title: "Wire the Draft types",
+      band: "done",
+      state: "merged",
+      pull: {
+        number: 4175,
+        state: "merged",
+      },
+    },
+    {
+      id: "c12",
+      session_id: "c12",
+      parent: "c1",
+      title: "Spike the keyboard",
+      band: "done",
+      state: "ended",
+    },
   ],
   edges: [],
 });
+
+/**
+ * What `/api/sessions/job_map` serves for the Job `big`, which started sixty: 52 done, three running, one asking,
+ * two queued behind them (one of them `s1`, the Job a phone opens) and two plan groups no Job has been handed.
+ */
+export const bigMap = (now: number): JobMap => {
+  const node = (
+    id: string,
+    band: "now" | "next" | "later" | "done",
+    state: JobMapNode["state"],
+    extra: Partial<JobMapNode> = {},
+  ): JobMapNode => ({
+    id,
+    session_id: id,
+    parent: "big",
+    title: `Job ${id}`,
+    band,
+    state,
+    ...extra,
+  });
+  return {
+    session_id: "big",
+    places: 4,
+    nodes: [
+      node("b-run1", "now", "working", {
+        title: "Move the slot pool",
+        track: {
+          steps: STEPS,
+          current: 1,
+        },
+        activity: {
+          text: "Writing the pool tests",
+          since: ago(now, 3),
+        },
+      }),
+      node("b-run2", "now", "working", {
+        title: "Move the lease table",
+      }),
+      node("b-run3", "now", "working", {
+        title: "Move the walk engine's queue",
+      }),
+      node("b-ask", "now", "asking", {
+        title: "Move the store",
+        ask: {
+          id: "b-ask-1",
+          text: "Which table does the store move to first?",
+        },
+      }),
+      node("b-q1", "next", "queued", {
+        title: "Move the logs",
+        order: 1,
+      }),
+      node("s1", "next", "queued", {
+        title: "Move the walk engine",
+        order: 2,
+      }),
+      {
+        id: "plan:big:g1",
+        group: "g1",
+        parent: "big",
+        title: "Docs pass",
+        band: "later",
+        state: "planned",
+      },
+      {
+        id: "plan:big:g2",
+        group: "g2",
+        parent: "big",
+        title: "Release notes",
+        band: "later",
+        state: "planned",
+      },
+      ...Array.from(
+        {
+          length: 52,
+        },
+        (_, at) =>
+          node(`b-d${String(at + 1)}`, "done", "merged", {
+            title: `Move table ${String(at + 1)}`,
+          }),
+      ),
+    ],
+    edges: [],
+  };
+};
