@@ -6,6 +6,9 @@
 //! condition on what an agent said, on a tracker field no state reads, or on anything else a
 //! reader cannot see, so a rule that wants one is refused when it is read.
 
+use alloc::string::String;
+use alloc::vec::Vec;
+
 use crate::lifecycle::{LifecycleId, StateId};
 use crate::workflow::StepId;
 
@@ -81,6 +84,8 @@ pub struct JobFacts {
     pub step: Option<StepId>,
     /// Whether it has opened a pull request.
     pub pull_request_opened: bool,
+    /// The paths its pull request changes, from the repository root. `None` is not read.
+    pub changed_files: Option<Vec<String>>,
 }
 
 /// A fact about the Job itself.
@@ -92,6 +97,8 @@ pub enum JobCondition {
     AtStep(StepId),
     /// It has opened a pull request.
     PullRequestOpened,
+    /// Its pull request changes a file these lines pick, as a `.gitignore` reads them.
+    ChangesFiles(Vec<Words>),
 }
 
 /// One thing a rule asks, and **all of a rule's conditions must hold** for it to do anything.

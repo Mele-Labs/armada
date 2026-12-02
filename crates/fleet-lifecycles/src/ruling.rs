@@ -16,6 +16,7 @@ pub fn facts_from(look: &KeptSeen, workflow: Option<&str>) -> JobFacts {
         workflow: workflow.and_then(|slug| Words::new(slug).ok()),
         step: look.step.as_deref().map(StepId::new),
         pull_request_opened: look.pull_request_opened,
+        changed_files: None,
     }
 }
 

@@ -34,10 +34,9 @@ fn a_list_left_empty_does_not_narrow() {
 }
 
 #[test]
-fn globs_match_the_way_a_path_reads() {
+fn paths_read_as_a_gitignore_reads_them() {
     let matches = |glob: &str, path: &str| narrowing(&[], &[glob], &[]).admits(None, &[path], &[]);
     assert!(matches("src/billing/**", "src/billing/a/b.rs"));
-    assert!(matches("src/billing/**", "src/billing/"));
     assert!(!matches("src/billing/**", "src/billingx/a.rs"));
     assert!(matches("**/*.rs", "a.rs"), "`**/` matches no directory");
     assert!(matches("**/*.rs", "a/b/c.rs"));
@@ -46,7 +45,9 @@ fn globs_match_the_way_a_path_reads() {
     assert!(!matches("crates/*/Cargo.toml", "crates/ipc/src/Cargo.toml"));
     assert!(matches("Cargo.lock", "Cargo.lock"));
     assert!(!matches("Cargo.lock", "xCargo.lock"));
-    assert!(!matches("*.md", "docs/a.md"));
+    assert!(matches("*.md", "docs/a.md"), "a line with no slash matches at any depth");
+    assert!(matches("db/migrations/", "db/migrations/0042.sql"), "a directory picks what is under it");
+    assert!(!narrowing(&[], &["db/migrations/", "!db/migrations/README.md"], &[]).admits(None, &["db/migrations/README.md"], &[]));
 }
 
 #[test]

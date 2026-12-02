@@ -67,6 +67,9 @@ impl Rule {
         if parts.does.iter().any(reviewers) {
             return Err(MalformedRule::NobodyToAsk);
         }
+        if parts.does.iter().any(|act| matches!(act, Act::RunJudges { judges } if judges.is_empty())) {
+            return Err(MalformedRule::NoJudges);
+        }
         let RuleParts { id, name, scope, when, conditions, does, autonomy, on_failure } = parts;
         Ok(Rule { id, name, scope, when, conditions, does, autonomy, on_failure })
     }
@@ -179,6 +182,8 @@ pub enum MalformedRule {
     NoInstanceToSpeakOf,
     /// A request for reviewers names nobody.
     NobodyToAsk,
+    /// A run of judges names none.
+    NoJudges,
 }
 
 impl fmt::Display for MalformedRule {
@@ -189,6 +194,7 @@ impl fmt::Display for MalformedRule {
                 "speaks of the instance that entered a state, or those linked to it, and its `when` is not an instance entering one",
             ),
             MalformedRule::NobodyToAsk => f.write_str("requests reviewers and names none"),
+            MalformedRule::NoJudges => f.write_str("runs judges and names none"),
         }
     }
 }

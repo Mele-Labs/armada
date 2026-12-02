@@ -167,6 +167,9 @@ fn condition(condition: &Condition) -> ipc::RuleCondition {
         Condition::Job(JobCondition::Workflow(slug)) => ipc::RuleCondition::Workflow { workflow: slug.as_str().to_string() },
         Condition::Job(JobCondition::AtStep(step)) => ipc::RuleCondition::AtStep { step: step.as_str().to_string() },
         Condition::Job(JobCondition::PullRequestOpened) => ipc::RuleCondition::PullRequestOpened,
+        Condition::Job(JobCondition::ChangesFiles(lines)) => {
+            ipc::RuleCondition::ChangesFiles { files: lines.iter().map(|one| one.as_str().to_string()).collect() }
+        }
     }
 }
 
@@ -214,6 +217,7 @@ fn act(act: &Act) -> ipc::RuleAct {
                 })
                 .collect(),
         },
+        Act::RunJudges { judges } => ipc::RuleAct::RunJudges { judges: judges.iter().map(|one| one.as_str().to_string()).collect() },
     }
 }
 

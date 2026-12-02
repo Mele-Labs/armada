@@ -218,7 +218,7 @@ do:
 | Key | Holds | Matches when |
 |---|---|---|
 | `workflow` | Workflow ids | The Job follows one of them |
-| `files` | Globs, `*` within a directory, `**` across | The pull request changes a file one matches |
+| `files` | Lines in `.gitignore` form, over paths from the repository root | The pull request changes a file the lines pick |
 | `feature` | Feature-library slugs | A changed file belongs to one of them |
 
 **Rule.** An empty narrowing means always; within a list any entry matches; across the lists that are written, all must.

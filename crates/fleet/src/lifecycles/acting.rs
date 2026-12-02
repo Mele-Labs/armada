@@ -177,6 +177,7 @@ impl Fleet {
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
             Act::RunReviewTools { tools } => self.rule_review_tools_run(row, tools).await,
+            Act::RunJudges { .. } => Err(String::from("Run judges is not wired yet")),
         }
     }
 

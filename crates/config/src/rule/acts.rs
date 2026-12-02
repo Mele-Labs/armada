@@ -24,8 +24,9 @@ pub(crate) const KINDS: &[&str] = &[
     "run_command",
     "run_agent",
     "run_review_tools",
+    "run_judges",
 ];
-const KIND_WANTED: &str = "one of `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`";
+const KIND_WANTED: &str = "one of `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent`, `run_review_tools` or `run_judges`";
 
 const TRACKER: &[&str] = &["assign", "move", "close", "on"];
 const TRACKER_WRITES: &[&str] = &["assign", "move", "close"];
@@ -42,6 +43,7 @@ const COMMAND: &[&str] = &["command"];
 const AGENT: &[&str] = &["skill", "drone"];
 const REVIEW_TOOLS: &[&str] = &["tools"];
 const REVIEW_TOOL: &[&str] = &["id", "only"];
+const JUDGES: &[&str] = &["judges"];
 const NARROWING: &[&str] = &["workflow", "files", "feature"];
 const AGENT_WANTED: &str = "one of `skill` or `drone`";
 
@@ -112,6 +114,14 @@ pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<
             let tools = table.required("tools", out).and_then(|value| review_tools(&table.at("tools"), value, out));
             table.close(REVIEW_TOOLS, out);
             Some(Act::RunReviewTools { tools: tools? })
+        }
+        ActKind::RunJudges => {
+            let judges = table.required("judges", out).and_then(|value| {
+                let at = table.at("judges");
+                yaml::list(&at, value, out).and_then(|names| super::each(names, |at, name| words(at, name, out)))
+            });
+            table.close(JUDGES, out);
+            Some(Act::RunJudges { judges: judges? })
         }
     }
 }
