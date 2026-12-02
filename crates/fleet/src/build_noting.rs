@@ -110,6 +110,7 @@ pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismisse
         id,
         goal_met: None,
         done: None,
+        quiz: None,
     })
 }
 

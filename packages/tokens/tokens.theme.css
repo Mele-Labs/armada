@@ -157,6 +157,7 @@
   --color-ask-diagram: var(--ask-diagram);
   --color-ask-graph: var(--ask-graph);
   --color-ask-takes: var(--ask-takes);
+  --color-ask-quiz: var(--ask-quiz);
   --color-ask-document: var(--ask-document);
   --color-ask-browser: var(--ask-browser);
   --color-ask-terminal: var(--ask-terminal);

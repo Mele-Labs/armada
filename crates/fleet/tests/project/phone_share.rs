@@ -278,6 +278,8 @@ async fn a_ready_to_try_answer_from_the_phone_reaches_the_card_of_a_job_it_sees_
 const ACTS: &[(&str, &str)] = &[
     ("ask/answer", r#"{"session_id":"{id}","call":"c1","answer":"refuse"}"#),
     ("waiting/answer", r#"{"session_id":"{id}","item_id":"i1"}"#),
+    ("quiz/answer", r#"{"session_id":"{id}","round":"r1","answers":[],"end":{"kind":"keep_going"}}"#),
+    ("quiz/discuss", r#"{"session_id":"{id}","round":"r1","question":"q1","text":"Why"}"#),
     ("plan/approve", r#"{"session_id":"{id}","version":1}"#),
     ("plan/changes", r#"{"session_id":"{id}","version":1,"marks":[]}"#),
     ("sketch/answer", r#"{"session_id":"{id}","sketch":"s1","drawn":"d1","how":"approved"}"#),

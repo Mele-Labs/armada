@@ -93,7 +93,7 @@ pub fn plan_block(prefs: &Preferences) -> String {
         TakeIn::Listen => Some("Open with a short version he can hear: two or three plain sentences in your reply before any detail."),
     };
     let buttons = (prefs.answer_with == AnswerWith::Buttons).then_some(
-        "Settle this with him as a quiz: one decision a question through AskUserQuestion, two to four options, your pick first, a cost on each, until the shape is agreed.",
+        "Settle this with him as a quiz through the quiz act: rounds of one to four questions, one decision a question, two to four options, your pick first, a cost on each. End your turn after each round and go on from his answers until the shape is agreed.",
     );
     take_in.into_iter().chain(buttons).collect::<Vec<_>>().join(" ")
 }

@@ -104,6 +104,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild

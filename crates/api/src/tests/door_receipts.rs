@@ -47,6 +47,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     }
 }
 

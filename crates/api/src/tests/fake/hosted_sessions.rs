@@ -140,6 +140,18 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn send_quiz_round(self: Arc<Self>, _caller: Option<crate::Caller>, _send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, _said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, _said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn reopen_waiting(
         self: Arc<Self>,
         _reopen: ipc::ReopenWaiting,

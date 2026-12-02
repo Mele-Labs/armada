@@ -36,6 +36,7 @@ fn item(id: &str, source: Source) -> WaitingItem {
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     }
 }
 

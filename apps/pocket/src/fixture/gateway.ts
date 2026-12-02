@@ -5,11 +5,13 @@
 import type {
   AnswerItems,
   AnswerPart,
+  AnswerQuizRound,
   AnswerReadyToTry,
   AnswerWaiting,
   JobArtifact,
   ChangePlaces,
   ChangeWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   SessionRecord,
   SessionRow,
@@ -705,6 +707,39 @@ function act(mac: FixtureMac, path: string, sent: Record<string, unknown>): Answ
     case "/api/sessions/waiting/done":
       drop(record, String(sent["item_id"] ?? ""));
       return answered();
+    case "/api/sessions/quiz/answer":
+    case "/api/sessions/quiz/discuss": {
+      const given = sent as unknown as AnswerQuizRound & DiscussQuizQuestion;
+      const item = (record.waiting_for ?? []).find((one) => one.id === `quiz:${given.round}`);
+      if (item?.quiz === undefined)
+        return json(
+          {
+            code: "fleet.quiz_unknown",
+            message: "the Job has no such round",
+          },
+          404,
+        );
+      if (path.endsWith("/answer")) {
+        drop(record, item.id);
+        job.turn = {
+          state: "working",
+        };
+        return answered();
+      }
+      // The agent's reply comes back into the question's talk, as Fleet puts it there.
+      const talked = item.quiz.questions.find((one) => one.id === given.question);
+      talked?.talk.push(
+        {
+          by: "you",
+          text: given.text,
+        },
+        {
+          by: "agent",
+          text: "Noted. It changes the cost of the second option, not the first.",
+        },
+      );
+      return answered();
+    }
     case "/api/sessions/waiting/answer":
     case "/api/sessions/waiting/dismiss": {
       const given = sent as AnswerWaiting & DismissWaiting;

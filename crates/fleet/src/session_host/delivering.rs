@@ -44,6 +44,7 @@ pub fn delivery_item(since: Instant) -> WaitingItem {
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     }
 }
 

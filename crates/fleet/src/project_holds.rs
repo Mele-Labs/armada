@@ -61,6 +61,7 @@ pub fn task_done_item(asked: &KeptAsked) -> WaitingItem {
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     }
 }
 

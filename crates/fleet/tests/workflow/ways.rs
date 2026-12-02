@@ -93,7 +93,7 @@ fn the_plan_block_follows_how_he_takes_work_in_and_adds_the_buttons_line() {
     assert_eq!(
         ways::plan_block(&prefs(TakeIn::Look, AnswerWith::Buttons)),
         "Lead with pictures: sketch the shape with show_sketch before you ask. \
-         Settle this with him as a quiz: one decision a question through AskUserQuestion, two to four options, your pick first, a cost on each, until the shape is agreed."
+         Settle this with him as a quiz through the quiz act: rounds of one to four questions, one decision a question, two to four options, your pick first, a cost on each. End your turn after each round and go on from his answers until the shape is agreed."
     );
     let thread_only = Preferences { answer_with: AnswerWith::Buttons, read_results: ReadResults::ThreadOnly, ..Preferences::default() };
     assert!(!ways::plan_block(&thread_only).contains("Put a page first"), "he said no separate pages");

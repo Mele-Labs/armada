@@ -113,6 +113,7 @@ fn job_ask_item(ask: &KeptJobAsk) -> Option<WaitingItem> {
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     })
 }
 

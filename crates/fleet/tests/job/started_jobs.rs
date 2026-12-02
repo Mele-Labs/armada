@@ -1239,6 +1239,7 @@ fn what_a_job_asks_waits_on_the_job_above_unless_he_wrote_the_words_it_answers_o
         artifact: None,
         goal_met: None,
         done: None,
+        quiz: None,
     };
     let brief = ("2026-12-01T10:00:00.000Z".to_string(), false);
     let his = ("2026-12-01T11:00:00.000Z".to_string(), true);

@@ -121,6 +121,8 @@ mod artifact_seen;
 mod margin_threads;
 /// A Job's page moved to its own id, with everything kept by the old one.
 mod page_moves;
+/// The rounds of the quizzes a Job runs through Fleet.
+mod quizzes;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
 /// The order a Job set on its open asks, and why each stands there.
@@ -334,6 +336,7 @@ pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
+pub use quizzes::KeptQuizRound;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;

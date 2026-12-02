@@ -36,12 +36,13 @@ impl Built {
     /// The word on the Preview card's chip, the glyph before it and the hue it wears. A build the running preview does not
     /// hold reads Building while Fleet rebuilds it.
     pub(super) fn chip(&self, building: bool) -> (&'static str, &'static str, crate::look::Token) {
+        use crate::titlebar::offers::status_word;
         match self {
-            Built::In => ("circle-check", "In preview", token::STATUS_COMPLETED_SUCCESS),
-            Built::NotIn if building => ("loader-circle", "Building", token::STATUS_RUNNING),
-            Built::NotIn => ("refresh-cw", "Not in", token::STATUS_AWAITING_REVIEW),
-            Built::Checking => ("loader-circle", "Checking", token::STATUS_RUNNING),
-            Built::Off(_) => ("circle-x", "Off the list", token::STATUS_COMPLETED_FAILED),
+            Built::In => ("circle-check", status_word(PreviewState::Ready, true, building), token::STATUS_COMPLETED_SUCCESS),
+            Built::NotIn if building => ("loader-circle", status_word(PreviewState::Ready, false, true), token::STATUS_RUNNING),
+            Built::NotIn => ("refresh-cw", status_word(PreviewState::Ready, false, false), token::STATUS_AWAITING_REVIEW),
+            Built::Checking => ("loader-circle", status_word(PreviewState::Checking, false, building), token::STATUS_RUNNING),
+            Built::Off(_) => ("circle-x", status_word(PreviewState::Failed, false, building), token::STATUS_COMPLETED_FAILED),
         }
     }
 
