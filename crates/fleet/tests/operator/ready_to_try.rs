@@ -6,9 +6,12 @@ use std::sync::Arc;
 
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewStep, ReadyAnswer,
-    ReadyState, SessionId, ShowSketch, SketchHow, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState, WithdrawPreview,
+    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewStep,
+    ReadyAnswer, ReadyState, SessionId, ShowSketch, SketchHow, StopSessionRun, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState,
+    WithdrawPreview,
 };
+
+use fleet_support::session_host::eventually;
 
 use crate::build_notices::{a_rig, Rig};
 use crate::preview_offering::{a_job_offering, a_previewable_repository, base, branch_with, built_on_main_holding, checked, code, holding, step};
@@ -649,6 +652,19 @@ async fn tried(rig: &Rig, session: &str, tip: &str) -> Vec<TryStepState> {
     panic!("the steps never settled");
 }
 
+async fn terminals(rig: &Rig, session: &str) -> Vec<ipc::ListedTerminal> {
+    rig.fleet.list_terminals(None, ListTerminals { session_id: Some(SessionId::carried(session)) }).await.expect("listed").terminals
+}
+
+/// Once a press has opened the Job's terminal, its shell stopped and gone: a runtime that shuts down waits on a shell still open.
+async fn ends_its_terminal(rig: &Rig, session: &str) {
+    eventually(|| async { !terminals(rig, session).await.is_empty() }).await;
+    for one in terminals(rig, session).await {
+        let _ = rig.fleet.stop_session_run(StopSessionRun { run_id: one.run_id.clone() }).await;
+        eventually(|| async { !rig.fleet.observe_session_run(one.run_id.clone()).await.is_ok_and(|seen| seen.live.is_ok()) }).await;
+    }
+}
+
 fn standing(states: &[TryStepState]) -> Vec<TryStep> {
     states.iter().map(|one| one.state).collect()
 }
@@ -688,8 +704,11 @@ async fn try_it_refuses_a_card_nobody_offered_one_he_answered_and_one_whose_step
     assert_eq!(code(try_it(&rig, &session, "0000000").await), "fleet.ready_to_try_unknown");
     try_it(&rig, &session, &tip).await.expect("begun");
     assert_eq!(code(try_it(&rig, &session, &tip).await), "fleet.ready_to_try_running", "a second press while the first runs");
+    // Once its step is running the press opens its terminal whatever is answered next, so there is one to end.
+    eventually(|| async { card(&rig, &session, &tip).await.step_states[0].state == TryStep::Running }).await;
     answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
     assert_eq!(code(try_it(&rig, &session, &tip).await), "fleet.ready_to_try_settled", "an answered card");
+    ends_its_terminal(&rig, &session).await;
 }
 
 #[tokio::test]
@@ -718,6 +737,7 @@ async fn one_press_runs_the_steps_in_order_stops_at_the_one_that_fails_and_the_n
 
     assert_eq!(standing(&second), [TryStep::Done, TryStep::Waiting, TryStep::Done, TryStep::Done]);
     assert_eq!(fs::read_to_string(&log).unwrap(), "one\nthree\n", "the step that was done is not run again");
+    ends_its_terminal(&rig, &session).await;
 }
 
 #[tokio::test]
