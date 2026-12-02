@@ -55,6 +55,14 @@ impl Retros for FakeDaemon {
         Err(self.refusing_lesson(&lesson_id))
     }
 
+    async fn file_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        Err(self.refusing_lesson(&lesson_id))
+    }
+
+    async fn keep_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {
+        Err(self.refusing_lesson(&lesson_id))
+    }
+
     /// The fake holds no open items, so a review of them is empty.
     async fn review_lessons(
         &self,

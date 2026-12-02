@@ -1,0 +1,12 @@
+[operations.keep_lesson]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Keep one retro item's line: in the Logbook where later Jobs read it, or for the first mate"
+notes = """
+`POST /lessons/:lesson_id/keep`, no body. Answers with the `Lesson` as it now stands: `accepted`. `docs/concepts/retro.md`, *Agree and disagree*.
+
+**A `future_jobs` item** is taught to the Logbook by the road `teach_logbook_entry` takes: the item's `fix` as a gotcha of the repository its Job worked in, with the item's first cite as its evidence. `logbook_entry` is the entry. What teaching refuses, this refuses, and the item stays open. **A `first_mate` item** is accepted and goes nowhere yet, since there is no first mate to tell. An `owner` item is a 422 `fleet.lesson_nothing_to_keep`.
+
+An item already kept answers 200 as it stands; one answered another way is a 409 `fleet.lesson_not_open`. Drop is `disagree_lesson`.
+"""

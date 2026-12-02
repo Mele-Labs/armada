@@ -1195,6 +1195,8 @@ fn surface(served: Served) -> Router {
             "/lessons/:lesson_id/disagree",
             post(crate::retros::disagree_lesson),
         )
+        .route("/lessons/:lesson_id/file", post(crate::retros::file_lesson))
+        .route("/lessons/:lesson_id/keep", post(crate::retros::keep_lesson))
         .route("/manifest/run_sheet", get(get_checkout_run_sheet))
         .route("/manifest/runs", get(list_checkout_runs))
         .route(
