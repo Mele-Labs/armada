@@ -1466,7 +1466,7 @@ impl Fleet {
             WaitingSource::Agent => {
                 let mut body = reply(&item.text, both.as_deref(), line);
                 if let Answerer::Job(job) = by {
-                    let title = self.started_title(job).await;
+                    let title = framed(|| self.started_title(job)).await;
                     body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
                 }
                 body.push('\n');
@@ -1486,8 +1486,8 @@ impl Fleet {
                     let dropped = self.drop_approved(&id, &approval).await;
                     // His own Approve is kept as it was. A Job's is kept as an answer too, with its mark.
                     if dropped.is_ok() && by_job.is_some() {
-                        keep_answer(Arc::clone(&fleet), id.clone()).await;
-                        return fleet.published_hosted(&id).await;
+                        framed(|| keep_answer(Arc::clone(&fleet), id.clone())).await;
+                        return framed(|| fleet.published_hosted(&id)).await;
                     }
                     return dropped;
                 }
