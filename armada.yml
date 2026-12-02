@@ -483,18 +483,20 @@ when_base_moves: [code_graph]
 # another repository declares its own app the same way.
 # docs/concepts/manifest.md, *Walks*.
 #
-# **`env` carries the one variable, because a `run` gets no shell.** The build is
-# incremental, as a restart's is and the shipped app is not. **`seed`** is the
-# preview checkout's own `target`, cloned into the first tree so that build
-# compiles the Job's crates and not the world's.
+# **The build is the native Bridge's `hot` profile**, not `--release`: its own
+# code unoptimised, its dependencies optimised (crates/bridge-native/Cargo.toml).
+# A warm rebuild took 23 to 29 s and 7.5 GB, where `--release` took 17 s to
+# 6 min and 9.1 GB (1 Dec 2026). **`seed`** is the preview checkout's own
+# `target`, cloned into the first tree so that build compiles the Job's crates
+# and not the world's; `scripts/restart` keeps its `hot` dependencies warm.
 #
 # **`--hold 0` on both pictured commands**: none, since every walk that plays
 # drew the same pictures twice and six replayed with no hold matched their held
 # pictures (28 Nov 2026). It is the same on approval and on replay, which is what
 # a comparison needs.
 walks:
-  build: env CARGO_PROFILE_RELEASE_INCREMENTAL=true cargo build --release --manifest-path crates/bridge-native/Cargo.toml --target-dir crates/bridge-native/target
-  binary: crates/bridge-native/target/release/bridge-native
+  build: cargo build --profile hot --manifest-path crates/bridge-native/Cargo.toml --target-dir crates/bridge-native/target
+  binary: crates/bridge-native/target/hot/bridge-native
   list: ${binary} --list-walks
   open: ${binary} --walk ${walk} --job ${job} --url ${url} --fleet-port ${fleet_port}
   take: --take ${name}=${walk}

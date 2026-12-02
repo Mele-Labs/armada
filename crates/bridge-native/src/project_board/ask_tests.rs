@@ -134,13 +134,13 @@ fn an_answer_has_no_buttons_and_a_refusal_says_why_and_keeps_the_words(cx: &mut 
     ask(&screen, "What runs this project?", cx);
     assert!(drawn(cx, Role::Status, "Run starts the app on port 5173"));
     assert!(!drawn(cx, Role::Button, "Undo") && !drawn(cx, Role::Image, "Done"), "an answer did nothing to take back");
-    let spent = Refused { key: None, said: "limit reached".into(), code: Some("fleet.librarian_asks_spent".into()) };
+    let spent = Refused { refusal: None, key: None, said: "limit reached".into(), code: Some("fleet.librarian_asks_spent".into()) };
     librarian(&screen, cx, |mock| mock.next = Some(Err(spent)));
     ask(&screen, "Add a Docs block", cx);
     assert!(drawn(cx, Role::Image, "Not done") && drawn(cx, Role::Status, "Tonight's asks are spent"));
     assert!(!drawn(cx, Role::Status, "Run starts the app on port 5173"), "the card is of the last ask");
     assert_eq!(typed(&screen, cx), "Add a Docs block", "a refused ask keeps his words");
-    let other = Refused { key: None, said: "The project is not served".into(), code: Some("fleet.unknown_project".into()) };
+    let other = Refused { refusal: None, key: None, said: "The project is not served".into(), code: Some("fleet.unknown_project".into()) };
     librarian(&screen, cx, |mock| mock.next = Some(Err(other)));
     cx.simulate_keystrokes("enter");
     redraw(cx);

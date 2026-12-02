@@ -77,6 +77,43 @@ pub fn fleet_asks() -> Vec<ipc::FleetAsk> {
     ipc::decode::<ipc::ToReview>("ToReview", include_bytes!("../fixtures/fleet-asks.json")).unwrap_or_else(|why| panic!("the fleet asks fixture does not decode: {why}")).fleet
 }
 
+/// The Jobs that wait on Jobs, as Fleet sends them: the first still at work and due to pause when its turn ends, the second
+/// paused by its wait, the fifth paused by him with a wait that stays.
+fn waiting_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    let wait = |on: &str, title: &str, condition: &str, standing: &str, said: &str| -> Result<ipc::LiveWait, String> {
+        let raw = format!(r#"{{"on":{{"id":"{on}","title":"{title}"}},"condition":{condition},"by":"you","standing":"{standing}","said":"{said}"}}"#);
+        ipc::decode("LiveWait", raw.as_bytes()).map_err(|why| why.to_string())
+    };
+    let paused = ipc::SessionPaused { at: ipc::Instant::carried("2026-11-08T20:00:00Z"), resuming: false };
+    for one in sessions.iter_mut() {
+        match one.id.as_str() {
+            "mock-01" => one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"pr_lands"}"#, "due", "Pauses when this turn ends, until Audit the docs index merges")?),
+            "mock-02" => {
+                one.live_wait = Some(wait("mock-01", "Fix the merge line freshness chip", r#"{"kind":"group_done","group":"g1"}"#, "paused", "Paused until Fix the merge line freshness chip finishes Chip reads the stale state")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+                if let Some(mark) = one.mark.as_mut() {
+                    *mark = ipc::JobMark { state: ipc::JobState::Paused, lamp: ipc::JobLamp::Idle, group: ipc::JobGroup::Held };
+                }
+            }
+            "mock-05" => {
+                one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"ends"}"#, "paused_by_you", "Paused by you. Waits until Audit the docs index ends")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+            }
+            // Two more Jobs Fleet hosts, with no wait, for the walk's ⌘-click selection that waits together.
+            "mock-03" | "mock-06" if one.hosted.is_none() => {
+                let raw = r#"{"turn":{"state":"idle"},"mode":"auto","running":false}"#;
+                one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())?);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The Jobs of a named scenario, as `GET /sessions` would answer them.
 pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if let Ok(mut held) = SCENARIO.lock() {
@@ -208,11 +245,13 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
         "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
+        "planning-margin" | "planning-today" => include_bytes!("../fixtures/jobs-planning.json"),
         // Two Jobs past their context limit: one asking whether it carries on in a new Job with a long brief,
         // one that was answered with a figure to be asked again at.
         "handoff-card" => include_bytes!("../fixtures/jobs-handoff-card.json"),
         // The box's Jobs, with the first holding a plan, two pull requests and a Job it started with one of its own.
-        "job-panes" => include_bytes!("../fixtures/jobs-panes.json"),
+        "job-panes" | "job-waits" => include_bytes!("../fixtures/jobs-panes.json"),
         // The same Jobs, the first holding something of every kind the Ledger groups.
         "job-panes-more" => include_bytes!("../fixtures/jobs-panes-more.json"),
         // The box's Jobs, the first holding five pull requests: Armada Classic's panel pages, one a judge read.
@@ -277,6 +316,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.workflow_step = None;
             one.workflow_copy = None;
         }
+    }
+    if scenario == "job-waits" {
+        waiting_jobs(&mut sessions)?;
     }
     if scenario == "project-filter" {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
@@ -359,6 +401,15 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-04") {
             let item = ipc::decode::<ipc::WaitingItem>("walk item", br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#).map_err(|why| why.to_string())?;
             one.waiting_for.push(item);
+        }
+    }
+    // The page planned in its margin asks him to approve it, as Fleet lists a page put to him: `document:<page>`.
+    if scenario == "planning-margin" {
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "plan-job") {
+            let item = br#"{"id":"document:quiet","text":"Approve Quiet hours for notices","since":"2026-11-20T05:30:00Z","source":"document"}"#;
+            one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("page item", item).map_err(|why| why.to_string())?);
+            // A page put to him holds the Job on him, ahead of its turn: Fleet marks it Waiting, and it needs him.
+            one.mark = Some(ipc::JobMark { state: ipc::JobState::Waiting, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
         }
     }
     // A Job holding builds to try waits on him with one item, as Fleet raises it: `Ready to try`, named by the Job's id.
@@ -810,7 +861,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -849,6 +900,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "drafts" => include_bytes!("../fixtures/drafts-threads.json"),
         // One Job holding a long draft that replaced an earlier one, and a page, both put to him: what the reader reads.
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
+        "planning-margin" => include_bytes!("../fixtures/planning-margin-threads.json"),
+        "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
         "reader-sketches" => include_bytes!("../fixtures/reader-sketches-threads.json"),
         "handoff-card" => include_bytes!("../fixtures/handoff-card-threads.json"),
@@ -1188,6 +1241,10 @@ const PAGE_AT: &str = "2026-11-14T09:00:00Z";
 /// `get_artifact_page` on the mock: the design page as Fleet serves it, its record holding the presses and the newest cast
 /// of each vote made on it, or Fleet's refusal of a revision it never kept.
 pub fn sealed_page(page: &str, revision: u32, presses: &[ipc::PagePress], votes: &[ipc::VoteCast]) -> Result<String, String> {
+    // The quiet hours page a planning Job talks over with him in its margin.
+    if page == "quiet" && revision == 2 {
+        return Ok(include_str!("../fixtures/planning-quiet.html").to_string());
+    }
     if page == "marks" && revision == 1 {
         let list = |value: Result<String, ipc::Unencodable>| value.unwrap_or_else(|_| "[]".into());
         let record = format!(r#"{{"artifact":"marks","revision":1,"presses":{},"votes":{}}}"#, list(ipc::encode(&presses)), list(ipc::encode(&votes))).replace('<', "\\u003c");
@@ -1213,7 +1270,7 @@ pub fn sealed_page(page: &str, revision: u32, presses: &[ipc::PagePress], votes:
 
 /// The newest revision the Job wrote of a page the mock serves.
 fn page_newest(page: &str) -> u32 {
-    if page == "design" {
+    if page == "design" || page == "quiet" {
         2
     } else {
         1
@@ -2083,6 +2140,18 @@ pub fn judge_types(project: Option<&str>) -> Vec<ipc::JudgeType> {
 
 #[cfg(test)]
 mod tests {
+    /// The walk's page holds a calculator and a canvas chart, and the policy it runs under still reaches nothing.
+    #[test]
+    fn the_scripted_page_holds_controls_and_a_canvas_under_walls_that_reach_nothing() {
+        let page = super::SCRIPTED_PAGE;
+        for tag in ["<input id=\"calc-a\"", "<select id=\"calc-op\"", "<textarea id=\"chart-data\"", "<button id=\"chart-go\"", "<canvas id=\"chart\"", "src=\"data:image/png;base64,"] {
+            assert!(page.contains(tag), "{tag} is on the page");
+        }
+        for wall in ["default-src 'none'", "img-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"] {
+            assert!(page.contains(wall), "{wall} stands");
+        }
+    }
+
     #[test]
     fn each_question_of_an_open_card_waits_as_fleet_names_it() {
         let jobs = super::jobs("job-view").expect("decodes");

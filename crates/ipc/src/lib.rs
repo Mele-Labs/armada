@@ -299,6 +299,8 @@ mod started_jobs;
 /// The map of the Jobs a Job started, and the event that says to read it again.
 mod job_map;
 mod session_waits;
+/// A live Job that pauses until another Job's condition holds.
+mod live_waits;
 mod session_summary;
 mod run_memory;
 mod logbook;
@@ -896,6 +898,7 @@ pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,
     STARTED_UNPLACED,
 };
+pub use live_waits::{ClearWait, LiveWait, LiveWaitStanding, WaitOnJob};
 pub use session_waits::{
     ChangeWaiting, ReadSessionWait, SessionWait, StartAfter, StartBase, StartCondition,
     StartWaitingNow, WaitBy, WaitPull, WaitReading, WaiterEvent, WaiterSide,

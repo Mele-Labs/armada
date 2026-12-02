@@ -476,7 +476,7 @@ impl JobView {
                     }
                 }
                 this.want_needs(&back, cx);
-                cx.defer(move |cx| crate::toasts::tell(why, cx));
+                this.tell_failed("The item was not settled", why, cx);
                 cx.notify();
             },
             window,

@@ -131,6 +131,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/snooze",
     },
     Route {
+        operation: "wait_on_job",
+        method: "POST",
+        path: "/sessions/wait_on",
+    },
+    Route {
+        operation: "clear_wait",
+        method: "POST",
+        path: "/sessions/clear_wait",
+    },
+    Route {
         operation: "prioritise_session",
         method: "POST",
         path: "/sessions/prioritise",

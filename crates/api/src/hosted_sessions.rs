@@ -669,6 +669,34 @@ pub(crate) async fn snooze_session(
     }
 }
 
+pub(crate) async fn wait_on_job(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let asked: ipc::WaitOnJob = match ipc::decode_body("a wait on a job", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().wait_on_job(crate::acting::asking(), asked).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn clear_wait(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let asked: ipc::ClearWait = match ipc::decode_body("a wait to clear", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().clear_wait(crate::acting::asking(), asked).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn prioritise_session(
     State(served): State<Served>,
     body: Bytes,

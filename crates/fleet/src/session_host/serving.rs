@@ -159,7 +159,7 @@ impl HostedSessions for Fleet {
         if let Some(from) = start.fork.take() {
             return self.start_forked(start, from).await;
         }
-        let start = self.start_in_its_only_project(start);
+        let start = self.start_in_its_only_project(start).await;
         self.started_hosted(start, Marked::Plain).await
     }
 
@@ -472,6 +472,14 @@ impl HostedSessions for Fleet {
 
     async fn snooze_session(self: Arc<Self>, asked: ipc::SnoozeSession) -> Result<SessionRecord, Refusal> {
         self.session_snoozed(asked).await
+    }
+
+    async fn wait_on_job(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        self.job_wait_set(caller, asked).await
+    }
+
+    async fn clear_wait(self: Arc<Self>, caller: Option<api::Caller>, asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
+        self.job_wait_cleared(caller, asked).await
     }
 
     async fn prioritise_session(&self, asked: ipc::PrioritiseSession) -> Result<SessionRecord, Refusal> {

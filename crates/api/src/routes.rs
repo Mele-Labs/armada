@@ -684,6 +684,14 @@ fn surface(served: Served) -> Router {
             post(crate::hosted_sessions::snooze_session),
         )
         .route(
+            "/sessions/wait_on",
+            post(crate::hosted_sessions::wait_on_job),
+        )
+        .route(
+            "/sessions/clear_wait",
+            post(crate::hosted_sessions::clear_wait),
+        )
+        .route(
             "/sessions/prioritise",
             post(crate::hosted_sessions::prioritise_session),
         )

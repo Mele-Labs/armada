@@ -233,3 +233,48 @@ async fn a_starter_in_a_copy_starts_its_job_in_the_copy_where_it_lists_the_repos
     assert_eq!(project_of(&rig, &held.session_id).await, None);
     assert!(link.calls().is_empty(), "{:?}", link.calls());
 }
+
+/// A start from Bridge that names no project, as an annotation's: no agent starts it.
+fn naming_no_project(rig: &Rig) -> StartSession {
+    StartSession {
+        project: None,
+        manifest_id: rig.manifest.clone(),
+        title: Some("From a note".into()),
+        model: None,
+        effort: None,
+        mode: None,
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: None,
+    }
+}
+
+#[tokio::test]
+async fn a_start_naming_no_project_is_in_the_one_copy_of_another_macs_project_that_lists_its_repository() {
+    use fleet_support::other_mac_projects::{Link, WORK};
+    let rig = rig(None);
+    rig.fleet.switching_phone_with(Link::new() as Arc<dyn fleet::phone::PhoneSwitch>);
+    rig.fleet.copies_replaced(WORK, vec![notes_listing(&rig, &[])]).await.expect("held");
+
+    let started = rig.fleet.start_session(naming_no_project(&rig)).await.expect("started");
+
+    assert_eq!(project_of(&rig, &started.id).await.as_deref(), Some("p-notes"));
+}
+
+#[tokio::test]
+async fn a_start_naming_no_project_is_in_none_where_a_project_of_his_and_a_copy_both_hold_its_repository() {
+    use fleet_support::other_mac_projects::{Link, WORK};
+    let rig = rig(None);
+    rig.fleet.switching_phone_with(Link::new() as Arc<dyn fleet::phone::PhoneSwitch>);
+    rig.fleet.copies_replaced(WORK, vec![notes_listing(&rig, &[])]).await.expect("held");
+    a_project(&rig).await;
+
+    let started = rig.fleet.start_session(naming_no_project(&rig)).await.expect("started");
+
+    assert_eq!(project_of(&rig, &started.id).await, None);
+}

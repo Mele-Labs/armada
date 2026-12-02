@@ -707,7 +707,7 @@ impl JobView {
 
     fn watch_refused(&mut self, job: &SharedString, watch: &str, why: SharedString, cx: &mut Context<Self>) {
         self.watch_act(job, watch, None, cx);
-        cx.defer(move |cx| crate::toasts::tell(why, cx));
+        self.tell_failed("The watch was not changed", why, cx);
     }
 }
 
