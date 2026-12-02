@@ -50,6 +50,15 @@ impl Pool {
         if cloned.is_empty() {
             return None;
         }
+        // A warm-up unmarks the checkout before it builds, so one that ran during the clone shows
+        // here, and its half-new folders are not stamped against the older commit.
+        if warm::ready(&self.root).as_deref() != Some(commit.as_str()) {
+            for target in &cloned {
+                self.trashed(target);
+            }
+            emptied(self.root.join(TRASH));
+            return None;
+        }
         // Cargo decides by mtime alone, so the slot's files are stamped against the clone's. A slot
         // that cannot be stamped builds cold. A build folder kept from before was built from other
         // sources, so where one is left nothing may be stamped old.
