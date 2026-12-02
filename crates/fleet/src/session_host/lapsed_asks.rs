@@ -124,6 +124,27 @@ pub fn repeats_lapsed(text: &str, labels: &[&str], questions: &[AskedQuestion]) 
     })
 }
 
+/// The id of the agent's open item that `questions`, an AskUserQuestion's, repeat: [`repeats_lapsed`] read the
+/// other way round. On 2 Dec 2026 a Job asked a kept item again in other words, with the same options, and he got
+/// two cards for one question.
+pub fn repeated_item<'a>(questions: &[AskedQuestion], kept: &'a [store::KeptWaiting], dismissed: &[String]) -> Option<&'a str> {
+    kept.iter()
+        .filter(|item| !dismissed.contains(&item.item_id))
+        .find(|item| {
+            let labels: Vec<&str> = item.options.iter().map(String::as_str).collect();
+            repeats_lapsed(&item.text, &labels, questions)
+        })
+        .map(|item| item.item_id.as_str())
+}
+
+/// What the agent reads when its question is refused for repeating an item on its list.
+pub fn repeated_item_refusal(id: &str) -> String {
+    format!(
+        "Refused: this question repeats item \"{id}\" on your waiting_for list, which Fleet kept. It is \
+         already asked, and the answer comes to you as a message. Wait for it and do not ask again."
+    )
+}
+
 /// What the agent reads when its list is refused for repeating a question that lapsed.
 pub fn lapsed_item_refusal(id: &str) -> String {
     format!(
