@@ -58,6 +58,13 @@ glyph = "columns-2"
 hue = "--ask-takes"
 line = "put the options to them with `add_part` of kind `takes`, one scene each, your pick first"
 
+[tools.quiz]
+name = "Quiz"
+says = "questions in rounds; you pick"
+glyph = "list-checks"
+hue = "--ask-quiz"
+line = "ask them in rounds with `quiz`: one to four questions a round, two to four options each, your pick first and a cost on each, then end your turn"
+
 [tools.document]
 name = "Document"
 says = "a page you read and approve"
