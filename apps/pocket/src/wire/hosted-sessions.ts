@@ -422,6 +422,35 @@ export type WalkBuild = {
   at: Instant;
   /** Why it failed, for the Job: the build's last lines, or the walk the build does not play. */
   why?: string;
+  /**
+   * A picture of each step, taken by playing the walk headless once the build is Ready, so his
+   * card shows the walk before he opens it. **Paths on this Mac, never the pictures**: nothing
+   * here reaches the Job. Empty while it builds, and where his own build already held the commit.
+   */
+  shots?: WalkShot[];
+  /**
+   * His last notes on the walk, **kept across its builds**, so his card says whether what he sees
+   * holds his changes. Absent until he sends notes from it.
+   */
+  noted?: WalkNoted;
+};
+
+/** His notes on a walk, and what the Job has done with them since. */
+export type WalkNoted = {
+  /** When they reached the Job. */
+  at: Instant;
+  /** The commit the walk he wrote them on was built from. A Ready build of another commit holds the Job's changes. */
+  on: string;
+  /** The Job's turn since his notes has not ended: **it is still making changes**, and nothing asks him yet. */
+  changing: boolean;
+};
+
+/** One step of a native walk as his card shows it: the step's line and its picture. */
+export type WalkShot = {
+  /** What the step says, as the walk's bar shows it. Empty where the build wrote no lines. */
+  say: string;
+  /** The PNG, an absolute path on this Mac, kept as long as the build it was taken from. */
+  picture: string;
 };
 
 /** Where a walk's build stands. */

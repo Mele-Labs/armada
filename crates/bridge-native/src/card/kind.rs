@@ -14,6 +14,7 @@ pub struct Kind {
 }
 
 const REVIEW: (Token, Token) = (token::STATUS_AWAITING_REVIEW, token::STATUS_AWAITING_REVIEW_BG);
+const WALK: (Token, Token) = (token::ACCENT_HOVER, token::ACCENT_MUTED);
 
 const fn kind(word: &'static str, glyph: &'static str, (hue, ground): (Token, Token)) -> Kind {
     Kind { word, glyph, hue, ground }
@@ -21,6 +22,9 @@ const fn kind(word: &'static str, glyph: &'static str, (hue, ground): (Token, To
 
 /// A Job's own question as Needs you draws it on the card.
 pub const QUESTION: Kind = kind("Question", "message-circle-question-mark", REVIEW);
+
+/// A native walk: the chip of its viewer card in a Job's thread and of its row in Needs you.
+pub const WALK_KIND: Kind = kind("Walk", "eye", WALK);
 
 /// The Approve a Job raises when it thinks its step is done, on a step that ends on his Approve: the card Needs you draws for it.
 pub const STEP_DONE: Kind = kind("Step done", "circle-check", REVIEW);

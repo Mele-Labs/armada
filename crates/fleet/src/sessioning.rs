@@ -571,7 +571,7 @@ impl Sessions for Fleet {
         }
         // A walk built from a commit the Job has moved past is built again, with no one asking.
         if turn_over {
-            Box::pin(self.walk_builds_moved(&session.id)).await;
+            Box::pin(self.walk_builds_moved(&session.id, true)).await;
         }
         if let Some((tool, address)) = reminder {
             let row = ipc::SessionRow::BrowserReminder { id: self.row_id(&session.id), at: self.instant(), tool, address };
@@ -820,7 +820,12 @@ impl Sessions for Fleet {
         .await;
         // Asked once the row is out, so a build that ends at once finds the walk wanting it.
         if let Some(ask) = ask {
+            let short = ask.commit.get(..7).unwrap_or(&ask.commit).to_string();
+            let walk = ask.url.clone();
             self.walk_builds().asked(ask);
+            // Told on the notice loop's next look, so the agent does not tell him it is open: it reaches him marked Building, and opens once built.
+            let told = format!("{walk} is building from {short}. It reaches him now, marked Building, and opens once the build is done. Do not tell him it is open yet; Fleet tells you if the build fails.");
+            self.walk_builds().owed(&id, told, ipc::Notice::WalkBuilding);
         }
         // Read again past the row: a window it replaces stops waiting by it.
         let record = {
@@ -988,7 +993,14 @@ impl Sessions for Fleet {
         if !known {
             return Err(self.ledger_unnamed("a job Fleet knows"));
         }
-        self.walk_ended(&id, closed.url.trim()).await;
+        let url = closed.url.trim();
+        // **A native walk he closes is only out of sight**: its app goes, and the walk stays open
+        // for his next Open, until his Approve, Ship it or notes end it.
+        if url.starts_with(crate::native_walks::PREFIX) {
+            self.native_walks().stopped_for_walk(&id, url);
+        } else {
+            self.walk_ended(&id, url).await;
+        }
         let store = self.store().lock().await;
         let session = store
             .session(&id)
