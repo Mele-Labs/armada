@@ -4265,6 +4265,7 @@ pub static WALKS: &[Walk] = &[
             step("4. Tell the Job. An answered aside carries Tell the Job and Copy", Verb::Look, "button", "Tell the Job"),
             step("Tell the Job sends the question and answer to the Job as his message: Told shows beside it", Verb::Open("button", "Tell the Job"), "status", "Told"),
             step("5. Ask about selected text. \u{2318}W shuts the side chat and the thread stands whole", Verb::Key("cmd-w"), "region", "Thread"),
+            step("Up the thread past the message he told the Job", Verb::WheelTo("region", "Thread", -120), "group", "Words m-035"),
             step("The thread's words are in view", Verb::Lead("region", "Thread"), "group", "Words m-035"),
             step("Selected words bring up the bar, with Ask", Verb::Select("group", "Words m-035"), "toolbar", "Selection"),
             step("Ask opens the side chat with the words quoted over the box", Verb::Open("button", "Ask"), "textbox", "What does this mean?"),
