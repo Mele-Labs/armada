@@ -12,6 +12,8 @@
 | A Job started for unrelated work | Started apart: not a child, its asks stay on its own row | The starting Job must say so when it starts it |
 | The step bar of kinds ("Pick one › Pick one") | Goes with the card; no patch to it meanwhile | It stays on main until the card lands |
 
+**A walk is the exception** (ruled the same day, relayed by Better Walks): Approve and Ship it stay on the walk's card, pinned in the thread, because "i don't like disconnected UX. The fact of reviewing something in one place and needing to act on it somewhere else grinds my gears." The Needs you card does not repeat a walk's Approve or Ship it; at most its line there points at the walk's card.
+
 It replaces the rows of `2026-11-25-asks-answered-in-the-thread-or-the-sheet.md` on where an ask is answered and which asks get a card in the thread. The review sheet stays one press away from the card. The rest of `2026-11-19-one-ask-one-item-one-place.md` stands: one ask is one item titled with its question, an answered item leaves at once, explaining drawings never stand beside takes, and there is no Approve all.
 
 ## Where it landed
