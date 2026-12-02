@@ -1015,6 +1015,9 @@ impl JobView {
     pub(super) fn parts_footer(&self, ix: usize, id: &str, parts: &[ArtifactPart], asking: bool, acts: Option<AnyElement>, judged: bool, bare: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let judge = if judged { self.judge_on_parts(ix, id, page, look, cx) } else { None };
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
+        // In the Needs you card a lone vote's pick row ends in Dismiss and the Judge, so the footer draws neither.
+        let in_pick_row = bare && asking && !several_picks(parts) && parts.iter().any(is_pick);
+        let judge_press = judge_press.filter(|_| !in_pick_row);
         let run: Do = {
             let id = id.to_string();
             Rc::new(move |this, act, window, cx| match act {
@@ -1026,8 +1029,6 @@ impl JobView {
         let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
         let line = settles_line(parts).filter(|_| asking);
         let picks = (asking && several_picks(parts)).then(|| self.send_picks_button(id, look, cx));
-        // In the Needs you card a lone vote's pick row ends in Dismiss, so the footer draws none.
-        let in_pick_row = bare && asking && !several_picks(parts) && parts.iter().any(is_pick);
         let away = if in_pick_row {
             None
         } else if asking {
@@ -1036,7 +1037,9 @@ impl JobView {
             Some(ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx))
         };
         let boxed = if bare { div().flex().flex_col().gap(look.length(token::SPACE_2)) } else { foot_box(look) };
-        let footer = boxed.children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).child(
+        // A row with nothing in it is not drawn, so it leaves no gap under the pick row.
+        let empty = line.is_none() && picks.is_none() && acts.is_none() && judge_press.is_none() && away.is_none();
+        let footer = boxed.children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).when(!empty, |footer| footer.child(
             div()
                 .flex()
                 .items_center()
@@ -1056,7 +1059,7 @@ impl JobView {
                 .children(acts.map(|acts| div().flex_none().child(acts)))
                 .children(judge_press.map(|press| div().flex_none().child(press)))
                 .children(away.map(|away| div().flex_none().child(away))),
-        );
+        ));
         footer.into_any_element()
     }
 
@@ -1714,7 +1717,15 @@ impl JobView {
             let foot = Foot { ix, key: c.id.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
             div().flex_none().child(ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
         });
-        super::acts::gated(div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(send).children(away), self.off_shown_to(ANSWER_PART, cx)).into_any_element()
+        // The Judge ends the row in the card, in a box of the row's height, so its mark sits on the row's line.
+        let judge = c.asked.and_then(|_| self.judge_on_parts(c.ix, c.id, c.page, look, cx)).map(|judge| {
+            div().flex_none().flex().items_center().justify_center().size(look.length(token::H_CONTROL)).child(judge.press)
+        });
+        super::acts::gated(
+            div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(send).children(away).children(judge),
+            self.off_shown_to(ANSWER_PART, cx),
+        )
+        .into_any_element()
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------

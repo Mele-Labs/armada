@@ -3352,7 +3352,7 @@ pub static WALKS: &[Walk] = &[
             step("Cancel shuts the box, and the words stay for the next time", Verb::PressWithin("article", "Plan: Approve the plan for the quiz tool?", "Cancel"), "button", "Ask for changes"),
             step("Approve answers the plan, and the takes step up", Verb::PressWithin("article", "Plan: Approve the plan for the quiz tool?", "Approve"), "article", "Takes: Which round layout reads better?"),
             step("A press on a take, or its number, picks it", Verb::PressWithin("article", "Takes: Which round layout reads better?", "Pick One question at a time (Job's pick)"), "radio", "Chosen: One question at a time (Job's pick)"),
-            step("Under the takes, a short note field, then Send pick, then Dismiss", Verb::Look, "button", "Dismiss"),
+            step("Under the takes, one row: a short note field, Send pick, Dismiss and the Judge", Verb::Look, "button", "Dismiss"),
             step("Send pick answers the takes, and the draft steps up, its words cut after the first lines", Verb::PressWithin("article", "Takes: Which round layout reads better?", "Send pick"), "article", "Draft: Approve the pull request description?"),
             step("Show all opens the whole draft in the card", Verb::PressWithin("article", "Draft: Approve the pull request description?", "Show all"), "button", "Show less"),
             step("A second press folds it again", Verb::PressWithin("article", "Draft: Approve the pull request description?", "Show less"), "button", "Show all"),
