@@ -1,0 +1,73 @@
+# load_before  3.93 10.00 18.52 
+# start 1795870295.254 tree=b5904186d30b432633db605513580403f831a877 base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795870295.965
+# ended 1795870354.945
+# exit 1
+# load_after  4.22 9.06 17.59 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:tests|tests::operator_always_chat|tests::operator_cards|tests::operator_talk)(::|$)/) -p fleet
+  touched tests tests::operator_always_chat tests::operator_cards tests::operator_talk in -p fleet
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+test was ended by signal 15
+       59.67 real         0.17 user         0.11 sys
+           100417536  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26529  page reclaims
+                 380  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  19  messages received
+                   1  signals received
+                 426  voluntary context switches
+                 853  involuntary context switches
+          1127304707  instructions retired
+           354058875  cycles elapsed
+            13288096  peak memory footprint

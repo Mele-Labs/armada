@@ -18,9 +18,6 @@ use crate::fleet::{Arrived, FleetConnection};
 use crate::jobs::JobsList;
 use crate::log::Note;
 
-/// How long arrivals are collected before one banner goes out, counted from the first.
-pub const QUIET: Duration = Duration::from_millis(2000);
-
 /// One banner.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Told {
@@ -54,11 +51,6 @@ pub fn told_of(batch: &[CallArrival]) -> Option<Told> {
 /// a review asked of him.
 pub fn is_call_key(tag: &str) -> bool {
     tag.starts_with("mac:") || is_review_key(tag)
-}
-
-/// An Operator card's banner, tagged with its id, `turn:<n>`.
-pub fn is_card_key(tag: &str) -> bool {
-    tag.starts_with("turn:")
 }
 
 /// A review asked of him, `review:<owner/name>#<number>`: `CallArrivalKind::ReviewRequested`.
@@ -165,7 +157,7 @@ impl Notifier {
             return;
         }
         self.wait = Some(cx.spawn(async move |this, cx| {
-            cx.background_executor().timer(QUIET).await;
+            cx.background_executor().timer(crate::dials::banner_batch()).await;
             let _ = this.update(cx, |this, cx| this.tell(cx));
         }));
     }
@@ -193,7 +185,7 @@ impl Notifier {
     }
 
     /// A press on a banner: the app comes forward and the Job opens. A Mac waiting to pair names no Job: its
-    /// banner opens the Operator's page with that Mac's card in front. A review asked of him opens the pull request in
+    /// banner opens Settings on Account, where the Mac's row has Confirm. A review asked of him opens the pull request in
     /// Reviews, and a ready review opens it on Review comments.
     fn pressed(&mut self, session_id: &str, cx: &mut Context<Self>) {
         cx.activate(true);
@@ -203,23 +195,20 @@ impl Notifier {
             let asked = crate::toasts::ready_asked(session_id, cx);
             Note::info("a banner was pressed").field("ready", session_id).field("opened", asked.is_some()).emit();
             if let Some(asked) = asked {
-                crate::operator::screen::open_findings(asked, cx);
+                crate::cockpit::open_findings(asked, cx);
             }
             return;
         }
         if is_review_key(session_id) {
             let asked = self.fleet.read(cx).held().review_asked(session_id).cloned();
             Note::info("a banner was pressed").field("call", session_id).field("opened", asked.is_some()).emit();
-            crate::operator::screen::open_asked(asked, cx);
-            return;
-        }
-        if is_card_key(session_id) {
-            crate::operator::screen::open_card(session_id, cx);
-            Note::info("a banner was pressed").field("card", session_id).emit();
+            crate::cockpit::open_asked(asked, cx);
             return;
         }
         if is_call_key(session_id) {
-            crate::operator::screen::open_call(session_id.to_string(), cx);
+            if let Some(sink) = cx.try_global::<crate::titlebar::AskedSink>().cloned() {
+                (sink.0)(&crate::titlebar::Asked::Account, cx);
+            }
             Note::info("a banner was pressed").field("call", session_id).emit();
             return;
         }
@@ -231,7 +220,7 @@ impl Notifier {
         let ask = self.jobs.upgrade().and_then(|jobs| jobs.read(cx).record(session_id).and_then(|record| ask_to_open(&record.waiting_for, told.as_deref())));
         if let (true, Some(item)) = (opened, ask) {
             let item = ipc::ItemRef { session_id: ipc::SessionId::carried(session_id.to_string()), item };
-            let _ = self.window.update(cx, |_, window, cx| crate::job_view::open_over(window, cx, item, None));
+            let _ = self.window.update(cx, |_, window, cx| crate::job_view::open_over(window, cx, item));
         }
     }
 }
@@ -263,13 +252,6 @@ mod tests {
 
     fn arrival(job: &str, title: &str, text: &str, tone: CallTone) -> CallArrival {
         CallArrival { session_id: SessionId::carried(job), title: title.into(), text: text.into(), tone, kind: CallArrivalKind::Needs, key: None, item: None }
-    }
-
-    #[test]
-    fn an_operator_cards_banner_tag_is_a_card_and_not_a_job_or_a_call() {
-        assert!(is_card_key("turn:79"));
-        assert!(!is_call_key("turn:79"));
-        assert!(!is_card_key("mock-01") && !is_card_key("mac:studio"));
     }
 
     #[test]

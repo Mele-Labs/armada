@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Logbook, Refusal};
 use ipc::{
     AddressFound, Does, FleetFile, FleetRule, LifecyclePiece, LifecycleRule, LogbookSection, ModKind, SaveLifecyclePiece, SaveTeaching,
@@ -99,7 +98,7 @@ fn with_address(mut file: WordsFile, key: &str, template: &str, found: AddressFo
 /// Give the Words mod `name` an address for `key`, a Manifest id or `*`. **Without `replace` an
 /// address the mod already has for `key` stays**, so what a person wrote is never undone by what
 /// was found. Whether the mod now holds `template` for `key`.
-pub(crate) fn address_given(
+pub fn address_given(
     mods_dir: &Path,
     name: &str,
     key: &str,
@@ -128,7 +127,7 @@ pub(crate) fn address_given(
 }
 
 /// The Words file of the mod `name`, where it is a valid Words mod. Switched off or not.
-pub(crate) fn words_file(mods_dir: &Path, name: &str) -> Option<WordsFile> {
+pub fn words_file(mods_dir: &Path, name: &str) -> Option<WordsFile> {
     match mods::examine(mods_dir, name).files?.payload {
         mods::Payload::Words(text) => words::read(&text).ok(),
         _ => None,
@@ -199,16 +198,7 @@ fn write(mods_dir: &Path, switches: &BTreeMap<String, bool>, plan: &Plan) -> Res
     Ok(named)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn teaching_refused(&self, code: &'static str, why: impl Into<String>) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why.into(), self.run_id()))
     }
@@ -273,7 +263,7 @@ where
 
     /// `save_teaching`. The Logbook entry is made first, so a mod from a Job records it; a part that
     /// is refused is refused before either is written.
-    pub(crate) async fn teaching_saved(self: Arc<Self>, save: SaveTeaching) -> Result<SavedTeaching, Refusal> {
+    pub async fn teaching_saved(self: Arc<Self>, save: SaveTeaching) -> Result<SavedTeaching, Refusal> {
         let proposal = &save.proposal;
         if proposal.note.is_none()
             && proposal.words.is_none()

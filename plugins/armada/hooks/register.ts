@@ -482,19 +482,20 @@ async function postAsk($: Door, port: number, body: unknown, bound: number): Pro
 const REACH_MS = 3000
 
 /**
- * Whether Fleet lets this Job write to `to`, and who carries `message`. **Fleet places the Job by its
- * connection** and decides; nothing here names the sender. A Fleet out of reach or slow answers
- * nothing, and the message goes.
+ * Whether Fleet lets this Job write to `to`, and who carries `message`. **Fleet places a hosted Job by its
+ * connection** and decides; the Job's id is read only for one in a terminal, which no connection places. A
+ * Fleet out of reach or slow answers nothing, and the message goes.
  */
 async function messageReach($: Door, to: string, message: string | undefined): Promise<Reach | undefined> {
   const port = await portOf($).catch(() => undefined)
   if (port === undefined || to === '') return undefined
+  const session_id = await $.session.id().catch(() => undefined)
   const sent = await Promise.race([
     $.http
       .fetch(`http://127.0.0.1:${port}/sessions/message_reach`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify(message === undefined ? { to } : { to, message }),
+        body: JSON.stringify({ to, message, session_id }),
       })
       .catch(() => undefined),
     $.clock.sleep(REACH_MS).then(() => undefined),
@@ -506,8 +507,10 @@ async function messageReach($: Door, to: string, message: string | undefined): P
 async function quietJobs($: Door): Promise<QuietJobs['jobs']> {
   const port = await portOf($).catch(() => undefined)
   if (port === undefined) return []
+  const id = await $.session.id().catch(() => '')
+  const query = id === '' ? '' : `?session_id=${encodeURIComponent(id)}`
   const sent = await Promise.race([
-    $.http.fetch(`http://127.0.0.1:${port}/sessions/quiet_jobs`, { method: 'GET' }).catch(() => undefined),
+    $.http.fetch(`http://127.0.0.1:${port}/sessions/quiet_jobs${query}`, { method: 'GET' }).catch(() => undefined),
     $.clock.sleep(REACH_MS).then(() => undefined),
   ])
   return sent?.ok === true ? ((JSON.parse(sent.text) as QuietJobs).jobs ?? []) : []

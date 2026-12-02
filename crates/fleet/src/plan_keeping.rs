@@ -14,7 +14,7 @@ use crate::session_host::linking::GROUP;
 /// The agent's task list, heard. Whether a task of the plan moved, so the row is worth publishing.
 /// A Session with no plan moves no task here: its list is kept beside, as the build's pieces, and
 /// Progress shows it until a plan is recorded.
-pub(crate) fn tasks_heard(store: &mut Store, id: &str, list: &[ReportedTask], now: &str) -> Result<bool, WriteError> {
+pub fn tasks_heard(store: &mut Store, id: &str, list: &[ReportedTask], now: &str) -> Result<bool, WriteError> {
     let Some(mut plan) = store.session_plan(id)? else { return Ok(false) };
     let moved = listed(&mut plan, list, now);
     if moved {
@@ -27,7 +27,7 @@ pub(crate) fn tasks_heard(store: &mut Store, id: &str, list: &[ReportedTask], no
 /// plan its subagent named as worked, else the groups whose paths hold it. `by` is the subagent's type
 /// and call, absent for the Session's own. Whether the row would show it: a touch that is new, or a plan
 /// that moved.
-pub(crate) fn touch_kept(
+pub fn touch_kept(
     store: &mut Store,
     id: &str,
     by: Option<(String, String)>,
@@ -55,7 +55,7 @@ pub(crate) fn touch_kept(
 
 /// A `subagent` row's detail with the plan group its brief named made the plan's group id, or taken
 /// off where the Session has no plan or no group of it is named so.
-pub(crate) fn group_resolved(store: &Store, id: &str, mut detail: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, WriteError> {
+pub fn group_resolved(store: &Store, id: &str, mut detail: BTreeMap<String, String>) -> Result<BTreeMap<String, String>, WriteError> {
     let Some(named) = detail.remove(GROUP) else { return Ok(detail) };
     if let Some(group) = store.session_plan(id)?.and_then(|plan| group_named(&plan, &named)) {
         detail.insert(GROUP.to_string(), group);
@@ -74,7 +74,7 @@ fn group_of_subagent(store: &Store, id: &str, call: &str) -> Result<Option<Strin
 
 /// A commit heard, its short hash and first line: a task it names is completed on it. Whether the plan
 /// moved. A Session with no plan, or a mod too old to send the line, moves nothing.
-pub(crate) fn commit_heard(store: &mut Store, id: &str, commit: &str, subject: &str, now: &str) -> Result<bool, WriteError> {
+pub fn commit_heard(store: &mut Store, id: &str, commit: &str, subject: &str, now: &str) -> Result<bool, WriteError> {
     if subject.trim().is_empty() {
         return Ok(false);
     }
@@ -86,10 +86,21 @@ pub(crate) fn commit_heard(store: &mut Store, id: &str, commit: &str, subject: &
     Ok(moved)
 }
 
+/// An accepted offer for the preview, counted against the first group of the plan, in order, whose gate is
+/// open, if that group is a preview group. Whether a round was counted. A Session with no plan counts none.
+pub fn round_offered(store: &mut Store, id: &str) -> Result<bool, WriteError> {
+    let Some(plan) = store.session_plan(id)? else { return Ok(false) };
+    let Some(group) = plan.groups.iter().find(|group| group.gate.is_some() && group.closed.is_none()) else { return Ok(false) };
+    if !group.preview {
+        return Ok(false);
+    }
+    store.add_session_plan_round(id, &group.id)
+}
+
 /// The pull requests a plan may land in, oldest first: the Session's own `pr` rows, each with the task in
 /// progress when its first version was kept, then those of every Job a group was handed to, each with that
 /// group. A row given back is none. Read beside the Session's ledger, under the lock the caller holds.
-pub(crate) fn pulls_read(store: &Store, id: &str, held: &[KeptAttachment]) -> Result<Vec<PlanPull>, WriteError> {
+pub fn pulls_read(store: &Store, id: &str, held: &[KeptAttachment]) -> Result<Vec<PlanPull>, WriteError> {
     let own = pull_rows(held);
     let versions = if own.is_empty() { Vec::new() } else { store.attachment_versions(&Holder::session(id))? };
     let mut read: Vec<PlanPull> = own
@@ -136,7 +147,7 @@ fn pull_of(row: &KeptAttachment, from_task: Option<String>, handed: Option<Strin
 }
 
 /// The touches as the record carries them, oldest first.
-pub(crate) fn touches_wire(kept: Vec<KeptTouch>) -> Vec<FileTouch> {
+pub fn touches_wire(kept: Vec<KeptTouch>) -> Vec<FileTouch> {
     kept.into_iter()
         .map(|one| FileTouch {
             by: one.by.map(|(agent, id)| TouchBy { agent, id }),

@@ -18,7 +18,6 @@ use serde::Deserialize;
 
 
 use crate::answers::{answer, refused};
-use crate::daemon::Queries;
 use crate::scoped::{Fresh, InManifest, InRepository};
 use crate::served::Served;
 
@@ -31,11 +30,11 @@ use crate::served::Served;
 /// Fleet still running on the Manifest it booted with is not a missing
 /// resource; it is a Fleet with nothing to report, and a client draws nothing
 /// either way.
-pub(crate) async fn get_manifest_reading<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_manifest_reading(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_manifest_reading(scope.manifest()).await {
+    match served.queries().get_manifest_reading(scope.manifest()).await {
         Ok(reading) => answer(StatusCode::OK, &reading, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -49,11 +48,11 @@ pub(crate) async fn get_manifest_reading<D: Queries>(
 ///
 /// **It runs nothing**, which is what lets a surface make this call on opening.
 /// The dry-run beside it is a real test suite and is behind its own button.
-pub(crate) async fn get_manifest_drift<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_manifest_drift(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().get_manifest_drift(scope.manifest()).await {
+    match served.queries().get_manifest_drift(scope.manifest()).await {
         Ok(drift) => answer(StatusCode::OK, &drift, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -62,12 +61,12 @@ pub(crate) async fn get_manifest_drift<D: Queries>(
 /// What Scan found in the checkout. **Never a 404 for a repository with
 /// nothing in it**: that is one workspace, not followed, and a checkout that
 /// would not list says why in the answer.
-pub(crate) async fn get_repository_scan<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_repository_scan(
+    State(served): State<Served>,
     Query(scope): Query<InRepository>,
 ) -> Response {
     match served
-        .daemon()
+        .queries()
         .get_repository_scan(scope.repository())
         .await
     {
@@ -94,19 +93,22 @@ pub(crate) struct Search {
     /// An absolute folder Fleet does not serve yet, searched instead of a checkout.
     #[serde(default)]
     root: Option<String>,
+    /// A Job, whose own worktree is searched instead of a checkout.
+    #[serde(default)]
+    session_id: Option<String>,
 }
 
 /// Paths or folders under a checkout or folder narrowed against typed text, for
 /// Bridge's `@` mention popup and the New project sheet. It refuses only a
 /// `root` that is no folder here or that comes with a `manifest_id` — see
 /// `Queries::search_files`.
-pub(crate) async fn search_files<D: Queries>(
-    State(served): State<Served<D>>,
-    Query(Search { q, manifest_id, folders, root }): Query<Search>,
+pub(crate) async fn search_files(
+    State(served): State<Served>,
+    Query(Search { q, manifest_id, folders, root, session_id }): Query<Search>,
 ) -> Response {
     match served
-        .daemon()
-        .search_files(q, manifest_id.map(ipc::ManifestId::carried), folders, root)
+        .queries()
+        .search_files(q, manifest_id.map(ipc::ManifestId::carried), folders, root, session_id.map(ipc::SessionId::carried))
         .await
     {
         Ok(found) => answer(StatusCode::OK, &found, served.run_id()),
@@ -116,22 +118,22 @@ pub(crate) async fn search_files<D: Queries>(
 
 /// The workflows a proposal may name. **The set Fleet will accept**, which is
 /// why it is served rather than left to a caller to know.
-pub(crate) async fn list_workflows<D: Queries>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_workflows().await {
+pub(crate) async fn list_workflows(State(served): State<Served>) -> Response {
+    match served.queries().list_workflows().await {
         Ok(workflows) => answer(StatusCode::OK, &workflows, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn list_manifests<D: Queries>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_manifests().await {
+pub(crate) async fn list_manifests(State(served): State<Served>) -> Response {
+    match served.queries().list_manifests().await {
         Ok(manifests) => answer(StatusCode::OK, &manifests, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn list_models<D: Queries>(State(served): State<Served<D>>, Query(fresh): Query<Fresh>) -> Response {
-    match served.daemon().list_models(fresh.asked()).await {
+pub(crate) async fn list_models(State(served): State<Served>, Query(fresh): Query<Fresh>) -> Response {
+    match served.queries().list_models(fresh.asked()).await {
         Ok(models) => answer(StatusCode::OK, &models, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -144,11 +146,11 @@ pub(crate) async fn list_models<D: Queries>(State(served): State<Served<D>>, Que
 ///
 /// A piloted Job's worktree is not in the answer. Fleet drops it — `#367` — so
 /// there is nothing here to filter and nothing a client could show by mistake.
-pub(crate) async fn list_worktrees<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_worktrees(
+    State(served): State<Served>,
     Query(scope): Query<InManifest>,
 ) -> Response {
-    match served.daemon().list_worktrees(scope.manifest()).await {
+    match served.queries().list_worktrees(scope.manifest()).await {
         Ok(held) => answer(StatusCode::OK, &held, served.run_id()),
         Err(refusal) => refused(refusal),
     }

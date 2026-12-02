@@ -15,7 +15,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use core_model::ScopeId;
 use ipc::{
@@ -34,32 +33,23 @@ use crate::workflow_versions::text_hash;
 
 /// Where a rail goes when the step it stood on, `stood`, is not in `new`: the first step after it, in the `old` order, that
 /// `new` still has, and where none is, the last of `new`. `None` where `stood` is not in `old` or `new` has no steps.
-pub(crate) fn landing(old: &[String], new: &[String], stood: &str) -> Option<usize> {
+pub fn landing(old: &[String], new: &[String], stood: &str) -> Option<usize> {
     let at = old.iter().position(|one| one == stood)?;
     let after = old[at + 1..].iter().find_map(|one| new.iter().position(|step| step == one));
     after.or_else(|| new.len().checked_sub(1))
 }
 
 /// A Job a publish pinned: what it was running.
-pub(crate) struct Pin {
+pub struct Pin {
     pub session: String,
     pub manifest: String,
     pub text: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The repositories a place reaches: the repository's own for `repository` (`named`), every served one for `kit`, and
     /// those the project holds for `project`.
-    pub(crate) fn place_reach(&self, workflow: &str, source: &str, project: Option<&str>, named: &Served) -> Result<Vec<Served>, Refusal> {
+    pub fn place_reach(&self, workflow: &str, source: &str, project: Option<&str>, named: &Served) -> Result<Vec<Served>, Refusal> {
         match source {
             "repository" => Ok(vec![named.clone()]),
             "kit" => Ok(self.repositories().served()),
@@ -107,7 +97,7 @@ where
 
     /// Keep a pinned copy for each live Job that follows `workflow` in `reach` and holds none, of the text its repository
     /// runs now. **Call before the save**, which changes what the repository runs.
-    pub(crate) async fn pins_kept(&self, workflow: &str, reach: &[Served]) -> Result<Vec<Pin>, Refusal> {
+    pub async fn pins_kept(&self, workflow: &str, reach: &[Served]) -> Result<Vec<Pin>, Refusal> {
         let mut pins = Vec::new();
         for (session, hosting) in self.jobs_following(workflow, reach).await? {
             let Some(served) = reach.iter().find(|one| one.manifest().id().as_str() == hosting.manifest_id) else { continue };
@@ -124,7 +114,7 @@ where
     }
 
     /// Give back the pins a publish made, where the publish did not write.
-    pub(crate) async fn pins_dropped(&self, pins: &[Pin]) {
+    pub async fn pins_dropped(&self, pins: &[Pin]) {
         let mut store = self.store().lock().await;
         for pin in pins {
             if let Err(why) = store.drop_job_workflow_copy(&pin.session) {
@@ -135,7 +125,7 @@ where
 
     /// After the save: unpin each Job whose repository runs the text it was pinned to, and answer the Jobs left pinned.
     /// Repositories other than `served` are read again first, since a save re-reads only its own.
-    pub(crate) async fn pins_settled(&self, workflow: &str, pins: Vec<Pin>, served: &Served) -> Result<Vec<SessionId>, Refusal> {
+    pub async fn pins_settled(&self, workflow: &str, pins: Vec<Pin>, served: &Served) -> Result<Vec<SessionId>, Refusal> {
         let mut read: Vec<&str> = vec![served.manifest().id().as_str()];
         for pin in &pins {
             if !read.contains(&pin.manifest.as_str()) {
@@ -159,7 +149,7 @@ where
 
     /// `get_affected_jobs`: every live Job that follows `workflow` in a repository the place reaches, against the text a
     /// publish there takes: the draft's where one is kept, else what is published.
-    pub(crate) async fn affected_read(&self, workflow: &WorkflowId, source: &str, project: Option<&str>, named: &Served) -> Result<AffectedJobs, Refusal> {
+    pub async fn affected_read(&self, workflow: &WorkflowId, source: &str, project: Option<&str>, named: &Served) -> Result<AffectedJobs, Refusal> {
         let id = workflow.as_str();
         let reach = self.place_reach(id, source, project, named)?;
         let key = DraftKey {
@@ -217,7 +207,7 @@ where
     }
 
     /// `migrate_jobs`: move each Job asked for, one result for each in order. **A refusal is a Job's own**: the others move.
-    pub(crate) async fn jobs_migrated(self: &Arc<Self>, migrate: MigrateJobs, named: &Served) -> Result<MigratedJobs, Refusal> {
+    pub async fn jobs_migrated(self: &Arc<Self>, migrate: MigrateJobs, named: &Served) -> Result<MigratedJobs, Refusal> {
         let id = migrate.workflow_id.as_str();
         let reach = self.place_reach(id, &migrate.source, migrate.project.as_deref(), named)?;
         let mut results = Vec::new();
@@ -284,7 +274,7 @@ where
         let record = self.published_hosted(&sid).await?;
         let step = record.workflow_step.and_then(|at| new.get(at as usize));
         let name = self.workflow_name(&hosting.manifest_id, workflow);
-        self.copy_noted(&session, TimelineKind::SessionWorkflow, format!("workflow: moved to the newest {name}"), ChangedBy::You);
+        self.copy_noted(&session, TimelineKind::SessionWorkflow, format!("workflow: moved to the newest {name}"), &ChangedBy::You);
         if hosting.ran {
             let line = match step {
                 Some(step) => format!("Fleet: the person moved this Job to the newest {name} workflow; it is on the \"{}\" step.", step.label),

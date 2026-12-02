@@ -68,6 +68,15 @@ pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
 }
 
+/// What Fleet asks him itself, as `GET /sessions/to_review` answers it in `fleet`: a red main, a short disk and a new pull
+/// request, oldest first. Only the scenario that walks them holds any.
+pub fn fleet_asks() -> Vec<ipc::FleetAsk> {
+    if !scenario_is("fleet-asks") {
+        return Vec::new();
+    }
+    ipc::decode::<ipc::ToReview>("ToReview", include_bytes!("../fixtures/fleet-asks.json")).unwrap_or_else(|why| panic!("the fleet asks fixture does not decode: {why}")).fleet
+}
+
 /// The Jobs of a named scenario, as `GET /sessions` would answer them.
 pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if let Ok(mut held) = SCENARIO.lock() {
@@ -85,6 +94,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
         "jobs-many" | "queue-stuck" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
+        "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
         "asks-answered" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs with the agents' account signed out, so the toast's Sign in stands over them (`toasts::view`).
@@ -101,6 +112,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-find" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the second in Armada, with Fleet's line about how its work lands in its thread.
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
+        "pr-checks" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, with a Side Job just started: Fleet's title for it, nothing in its thread.
         "side-job" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs, with a question whose options carry stills waiting on the first.
@@ -176,6 +189,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "needs-plan" => include_bytes!("../fixtures/needs-plan.json"),
         // A plan with a sketch for the whole plan and one for a group, waiting on him beside a question; and the same plan once approved.
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches.json"),
+        // The plan track: one plan waiting, the same plan live, tests running, landed, and a second version marked against the first.
+        "plan-track" => include_bytes!("../fixtures/plan-track.json"),
         // One Job asking two questions, answered in buttons: the first has three options, one the Job's pick.
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons.json"),
         // One Job with four things waiting on him, taken in as pictures: a question asked in three pictures, a sketch, a walk of
@@ -284,6 +299,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-06").filter(|_| scenario == "jobs-projects") {
             one.title = None;
+        }
+    }
+    // The composer walk's Jobs of Armada are in its project, so `@` offers the project's features.
+    if scenario == "job-view-composer" {
+        for one in sessions.iter_mut().filter(|one| one.manifest_id.as_ref().is_some_and(|id| id.as_str() == "armada")) {
+            if let Some(hosted) = one.hosted.as_mut() {
+                hosted.project = Some("armada".to_string());
+            }
         }
     }
     // The first stuck pull request's Job holds the row Fleet raises for a stuck merge queue, on the repository the stuck scene draws.
@@ -473,7 +496,6 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 holders: Vec::new(),
                 creating_since: None,
                 create_refused: None,
-                operator_read: None,
                 artifact: None,
                 goal_met: None,
             });
@@ -798,6 +820,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
+        "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
@@ -833,6 +856,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
         "thread-find" => include_bytes!("../fixtures/find-threads.json"),
         "delivery-line" => include_bytes!("../fixtures/delivery-line-threads.json"),
+        "pr-checks" => include_bytes!("../fixtures/pr-checks-threads.json"),
         "jobs-switching" => return switching_threads(),
         // The Audit Job's thread ending on a proposed workflow's draft.
         "workflow-card" => include_bytes!("../fixtures/workflow-card-threads.json"),
@@ -1397,6 +1421,26 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches)
 }
 
+/// A Job's branch as `GET /sessions/branch_patch?session_id=` answers it, by the Job's id.
+pub fn branch_patch(job: &str) -> Option<ipc::SessionBranchPatch> {
+    #[derive(Deserialize)]
+    struct One {
+        job: String,
+        #[serde(flatten)]
+        patch: ipc::SessionBranchPatch,
+    }
+    #[derive(Deserialize)]
+    struct Branches {
+        branches: Vec<One>,
+    }
+    if !panes_named() {
+        return None;
+    }
+    let branches = ipc::decode::<Branches>("branch patches", include_bytes!("../fixtures/panes-patches.json"))
+        .unwrap_or_else(|why| panic!("the branch patches fixture does not decode: {why}"));
+    branches.branches.into_iter().find(|one| one.job == job).map(|one| one.patch)
+}
+
 /// One commit's files as `GET /pull_request_commit_patches/:repository/:number/:commit` answers them, by
 /// `manifest#number@commit`.
 pub fn commit_patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
@@ -1838,8 +1882,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
         WaitingSource::WordsAddress | WaitingSource::FleetCall | WaitingSource::WatchNotOurs | WaitingSource::BrowserAsk => (Section::Questions, Dismiss::Plain),
-        WaitingSource::RuleAct | WaitingSource::OperatorSuggestion => (Section::Questions, Dismiss::Skip),
-        WaitingSource::OperatorUndone => (by_act(), Dismiss::Plain),
+        WaitingSource::RuleAct | WaitingSource::SecretCommands | WaitingSource::AccountSignIn | WaitingSource::UatCommand | WaitingSource::UatWrite => (Section::Questions, Dismiss::Skip),
         WaitingSource::Handoff | WaitingSource::JobHeld => (Section::Questions, Dismiss::Plain),
         _ => (Section::Questions, Dismiss::None),
     }
@@ -1855,7 +1898,6 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         _ => {}
     }
     let asks = matches!(act, NeedsYouAct::Answer { options, .. } if !options.is_empty());

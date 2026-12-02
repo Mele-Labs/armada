@@ -26,6 +26,7 @@ pub enum ShownFile {
     TooLarge { bytes: u64 },
 }
 
+#[api_twin::twin]
 pub trait Sessions: Send + Sync + 'static {
     /// `report_session` — record one fact about a session, creating its row if
     /// this is the first Fleet has heard of it. Answers with the row as it
@@ -200,6 +201,30 @@ pub trait Sessions: Send + Sync + 'static {
         &self,
         answer: ipc::AnswerBrowserRequest,
     ) -> impl Future<Output = Result<ipc::BrowserRequestAnswered, Refusal>> + Send;
+
+    /// `sign_in` — sign a Requests environment's test account in, in its own browser profile, which
+    /// the Job's browser acts run in after. Fleet reads and types its secrets; the agent never reads
+    /// one. [`Refusal::NotFound`] for an environment or account the project does not hold,
+    /// [`Refusal::Unacceptable`] for a production environment.
+    fn sign_in_account(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::AccountSignIn,
+    ) -> impl Future<Output = Result<ipc::AccountSignInAnswer, Refusal>> + Send;
+
+    /// `take_browser_secret` — Bridge takes the value a ticket holds, once. [`Refusal::NotFound`]
+    /// for a ticket unknown, taken or stale.
+    fn take_browser_secret(
+        &self,
+        asked: ipc::TakeBrowserSecret,
+    ) -> impl Future<Output = Result<ipc::BrowserSecret, Refusal>> + Send;
+
+    /// `get_sign_ins` — the Job's test-account sign-ins, oldest first, for Review.
+    fn get_sign_ins(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::GetAccountSignIns,
+    ) -> impl Future<Output = Result<ipc::AccountSignIns, Refusal>> + Send;
 
     /// `raise_browser_ask` — Bridge says a page asks the owner something. Fleet holds it in memory and
     /// lists it in the Job's Needs you; the agent is told nothing. The same `ask_id` replaces it.
@@ -531,6 +556,10 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
     ) -> impl Future<Output = Result<ipc::StartedSessions, Refusal>> + Send;
 
+    /// `get_job_map` — the Jobs below one Job as one card draws them: running, queued, planned and done, with the waits between
+    /// them. [`Refusal::NotFound`] (`fleet.no_such_session`).
+    fn get_job_map(&self, session_id: ipc::SessionId) -> impl Future<Output = Result<ipc::JobMap, Refusal>> + Send;
+
     /// `command_started_sessions` — withdraw, end, pause, resume, change or drop the wait of Jobs the
     /// caller started, each as a call of its own would, in order. **A refused command leaves the others
     /// done**, so each answer is its own; the outer [`Refusal::Unacceptable`] is a call that places no
@@ -551,6 +580,16 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         change: ipc::ChangeWaiting,
     ) -> impl Future<Output = Result<ipc::SessionWait, Refusal>> + Send;
+
+    /// `change_places` — how many Jobs run at once below a Job. **A Job's agent sets its own; the person
+    /// (no `caller`) names the Job and sets any.** [`Refusal::Unacceptable`] for a call that places no Job
+    /// and names none, another Job's number, or a number out of 1 to 8; [`Refusal::NotFound`] for a Job
+    /// Fleet does not host.
+    fn change_places(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> impl Future<Output = Result<ipc::PlacesChanged, Refusal>> + Send;
 
     /// `fork_this_session` — a hosted Session's agent forks its own conversation, whole or at a message,
     /// with a first message held for the person. [`Refusal::Unacceptable`] as `start_another_session`'s,
@@ -589,6 +628,11 @@ pub trait Sessions: Send + Sync + 'static {
     /// `list_to_review` — everything waiting on the person across `project`'s live Jobs, or every project's, each item a
     /// row of its Job's Needs you with the operation that answers it.
     fn list_to_review(&self, project: Option<String>) -> impl Future<Output = Result<ipc::ToReview, Refusal>> + Send;
+
+    /// `answer_fleet_ask` — his pick on one of To review's `fleet` rows, carried out by Fleet. [`Refusal::IllegalMove`]
+    /// for a row that does not stand or a pick that could not be carried out, [`Refusal::Unacceptable`] for a choice it
+    /// does not offer.
+    fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> impl Future<Output = Result<ipc::FleetAskAnswered, Refusal>> + Send;
 
     /// `all_done` — the agent says it has nothing left to work on. `caller` places a hosted session as
     /// `waiting_for`'s does. Answers with the row. [`Refusal::Unacceptable`] for a call that places no session.
@@ -654,52 +698,6 @@ pub trait Sessions: Send + Sync + 'static {
         conflict: ipc::RaiseConflict,
     ) -> impl Future<Output = Result<ipc::ConflictRaised, Refusal>> + Send;
 
-    /// `raise_card` — the Operator's own session puts one decision in front of the person. `caller` places the
-    /// session as `all_done`'s does. [`Refusal::Unacceptable`] for a caller that is not the Operator's session,
-    /// a card with fewer than two or more than four options, an option with no label or no cost, or a title or read
-    /// that is empty.
-    fn raise_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        card: ipc::RaiseCard,
-    ) -> impl Future<Output = Result<ipc::CardRaised, Refusal>> + Send;
-
-    /// `revise_card` — the Operator changes what an open card says. Refused as `raise_card` is, and
-    /// [`Refusal::NotFound`] where no open card has the id.
-    fn revise_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        revise: ipc::ReviseCard,
-    ) -> impl Future<Output = Result<ipc::CardRevised, Refusal>> + Send;
-
-    /// `settle_card` — the Operator settles an open card, and says how. Refused as `raise_card` is, and
-    /// [`Refusal::NotFound`] where no open card has the id.
-    fn settle_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        settle: ipc::SettleCard,
-    ) -> impl Future<Output = Result<ipc::OperatorCardSettled, Refusal>> + Send;
-
-    /// `report_card` — the Operator reports a step on a card he picked, or that it failed, which puts it back
-    /// in front. Refused as `raise_card` is, and [`Refusal::NotFound`] where no open card has the id.
-    fn report_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        report: ipc::ReportCard,
-    ) -> impl Future<Output = Result<ipc::CardRevised, Refusal>> + Send;
-
-    /// `list_operator_acts` — what the Operator may do unasked in each project.
-    fn list_operator_acts(&self) -> impl Future<Output = Result<ipc::OperatorActsList, Refusal>> + Send;
-
-    /// `set_operator_acts` — one project's value, or unset. [`Refusal::NotFound`] for a project he has none of.
-    fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> impl Future<Output = Result<ipc::OperatorActsList, Refusal>> + Send;
-
-    /// `list_operator_settings` — each project's Operator, and the output styles he may pick.
-    fn list_operator_settings(&self) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
-
-    /// `set_operator_settings` — what one project's Operator is. [`Refusal::NotFound`] for a project he has none of.
-    fn set_operator_settings(self: std::sync::Arc<Self>, set: ipc::SetOperatorSettings) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
-
     /// `ask_held` — the agent asks whether a pull request or a branch should land. `caller` places a hosted
     /// session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,
     /// neither or both of `pull` and `branch`, or one the Job's repository does not have.
@@ -717,6 +715,16 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         withdrawn: ipc::WithdrawHeld,
     ) -> impl Future<Output = Result<ipc::HeldWithdrawn, Refusal>> + Send;
+
+    /// `message_job` — the agent writes to another live Job, carried by Fleet whatever runs. `caller` places a
+    /// session as `all_done`'s does, a terminal one included. [`Refusal::Unacceptable`] for a call that places none,
+    /// an empty `message`, the sender's own address, or a Job that has ended, that no address names, or that Fleet
+    /// hosts nothing of.
+    fn message_job(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        sent: ipc::MessageJob,
+    ) -> impl Future<Output = Result<ipc::JobMessaged, Refusal>> + Send;
 
     /// `settle_clash` — the agent records the order it and another Job agreed for files both write. `caller` places a
     /// hosted session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,
@@ -783,6 +791,17 @@ pub trait Sessions: Send + Sync + 'static {
         resolve: ipc::ResolvePullRequestNote,
     ) -> impl Future<Output = Result<ipc::PullRequestNote, Refusal>> + Send;
 
+    /// `mark_check_finding` — the agent says what it did with a finding of the review tools a rule ran on
+    /// its pull request. `caller` places a hosted session as `finish_up`'s does.
+    /// [`Refusal::Unacceptable`] for a pull request with no set, an unknown finding, a body that names
+    /// neither or both of `fixed` and `for_owner`, or a commit not on the pull request's branch;
+    /// [`Refusal::IllegalMove`] while a tool of the set is still going.
+    fn mark_check_finding(
+        &self,
+        caller: Option<crate::Caller>,
+        mark: ipc::MarkCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
     /// `list_sessions` — the most recently seen first. `manifest_id` absent is
     /// every session on the machine, `text` finds one by title, branch, pull
     /// request, Job or slot, and `state` absent is both.
@@ -846,6 +865,14 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         stop: ipc::StopProcess,
     ) -> impl Future<Output = Result<ipc::ProcessStopped, Refusal>> + Send;
+
+    /// `stop_running` — stop one subagent or background command of the Job's `running`, by its id:
+    /// its process ended where Fleet finds one, else the agent asked. [`Refusal::Unacceptable`] for an
+    /// id not running; [`Refusal::IllegalMove`] for a session that has ended.
+    fn stop_running(
+        self: std::sync::Arc<Self>,
+        stop: ipc::StopRunning,
+    ) -> impl Future<Output = Result<ipc::RunningStopped, Refusal>> + Send;
 
     /// `get_usage_summary` — the turns in `[since, until)` summed in cost units. `until` is now and
     /// `since` a week before it where left out; `tz_offset_minutes` cuts the local days.

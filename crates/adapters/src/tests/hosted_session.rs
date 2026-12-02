@@ -272,12 +272,13 @@ fn the_rules_say_no_group_names_a_judge() {
     assert!(planning.contains("A group's subagent is the type that does its work, and Fleet runs judges itself, so no group names one."));
 }
 
-/// A plan reaches the person plain: a summary in his words, a line per group of what it gives him, and
-/// a plan he said he is not ready for is not recorded.
+/// A plan reaches the person plain: a headline in his words, a line of what he will see change, a line
+/// per group of what it gives him, and a plan he said he is not ready for is not recorded.
 #[test]
-fn the_rules_ask_for_a_plain_summary_and_a_gives_line_and_no_plan_until_he_asks() {
+fn the_rules_ask_for_a_plain_headline_and_a_gives_line_and_no_plan_until_he_asks() {
     let planning = rules().split("\n\n").find(|block| block.starts_with("Planning.")).expect("a planning paragraph");
-    assert!(planning.contains("a `summary`, a few lines in the person's own words saying what he gets, with no file names or types"));
+    assert!(planning.contains("a `headline`, one sentence of at most 90 characters in the person's own words saying what he gets, with no file names or types"));
+    assert!(planning.contains("a `you_see`, one line of at most 120 characters saying what he will see change"));
     assert!(planning.contains("a `gives` line"));
     assert!(planning.contains("If he says he is not ready for a plan, keep talking and record no plan until he asks for one."));
 }
@@ -360,11 +361,11 @@ fn the_rules_say_when_to_call_report_bug_and_with_what() {
     }
 }
 
-/// A job is told when to call `raise_conflict` and `ask_held`, with what, and that the Operator may answer in the thread.
+/// A job is told when to call `raise_conflict` and `ask_held`, with what, and that his answer comes in the thread.
 #[test]
 fn the_rules_say_when_to_call_raise_conflict_and_ask_held() {
-    let asking = rules().split("\n\n").find(|block| block.starts_with("Asking the Operator.")).expect("a paragraph on asking the Operator");
-    for named in ["`raise_conflict`", "`with`", "`files`", "`wire`", "`mine`", "`theirs`", "`breaks`", "`ask_held`", "`withdraw_held`", "`pull`", "`branch`", "reach the Operator, an agent that watches every project", "It may answer in your thread"] {
+    let asking = rules().split("\n\n").find(|block| block.starts_with("Asking about another Job.")).expect("a paragraph on asking about another Job");
+    for named in ["`raise_conflict`", "`with`", "`files`", "`wire`", "`mine`", "`theirs`", "`breaks`", "`ask_held`", "`withdraw_held`", "`pull`", "`branch`", "stand on your Needs you", "his answer comes in your thread"] {
         assert!(asking.contains(named), "{named}");
     }
 }
@@ -381,7 +382,7 @@ const HOSTED_ONLY: &str = "Fleet's notices.";
 fn the_output_style_carries_the_rules_verbatim() {
     let style = include_str!("../../../../plugins/armada/output-styles/armada.md");
     let blocks: Vec<&str> = rules().split("\n\n").skip(1).filter(|block| !block.starts_with(HOSTED_ONLY)).collect();
-    assert_eq!(blocks.len(), 12, "tools, needs, drafts, progress, planning, subagents, showing, watching, finishing, bugs, the feature library, the Operator");
+    assert_eq!(blocks.len(), 12, "tools, needs, drafts, progress, planning, subagents, showing, watching, finishing, bugs, the feature library, asking about another Job");
     for block in blocks {
         assert!(style.contains(block), "the style has drifted from: {block}");
     }
@@ -905,33 +906,90 @@ fn a_launch_without_connectors_tells_the_cli_not_to_fetch_them() {
     );
 }
 
-/// An Operator's prompt is his words, then its role's rules, then the Operator's rules, then his own addition, and its
-/// output style is the one he picked.
+/// An Operator's prompt is his words, then the Operator's rules, then his own addition, and its output style is the one
+/// it was given.
 #[test]
-fn the_operator_prompt_is_his_words_then_the_role_then_the_rules_then_his_addition() {
-    let prompt = OperatorPrompt { words: "WORDS: watch the billing repository.".into(), role: ipc::OperatorRole::Reviewer, extra: "EXTRA: never mention weather.".into(), style: "terse".into(), decisions: Default::default() };
+fn the_operator_prompt_is_his_words_then_the_rules_then_his_addition() {
+    let prompt = OperatorPrompt { words: "WORDS: watch the billing repository.".into(), extra: "EXTRA: never mention weather.".into(), style: "terse".into() };
     let rendered = rendered(&launching(false, SessionMode::Auto).as_operator(prompt));
     let told = appended(&rendered);
     let at = |needle: &str| told.find(needle).unwrap_or_else(|| panic!("{needle} is told: {told}"));
-    let (words, role, rules, extra) = (at("WORDS:"), at("Your role is reviewer"), at("You are the Operator of one project"), at("EXTRA:"));
-    assert!(words < role && role < rules && rules < extra, "order {words} {role} {rules} {extra}");
-    assert!(!told.contains("Your role is partner"), "{told}");
+    let (words, rules, extra) = (at("WORDS:"), at("You are the Operator of one project"), at("EXTRA:"));
+    assert!(words < rules && rules < extra, "order {words} {rules} {extra}");
     let settings = value_after(&rendered, "--settings").expect("settings");
     assert!(settings.contains("\"outputStyle\":\"terse\""), "{settings}");
 }
 
-/// **A project that asks its decisions in the talk gets a paragraph after the rules, before his addition**, that says to ask each as one
-/// question with numbered options and never to raise a card. A project that asks on cards is told none of it.
+/// rust-analyzer compiles the workspace on every save the agent makes; a Job's process swaps the
+/// official plugin for one that does not.
 #[test]
-fn a_chat_projects_prompt_gains_the_paragraph_for_decisions_in_the_talk_after_the_rules() {
-    let told_with = |decisions| {
-        let prompt = OperatorPrompt { extra: "EXTRA: never mention weather.".into(), decisions, ..OperatorPrompt::default() };
-        appended(&rendered(&launching(false, SessionMode::Auto).as_operator(prompt)))
-    };
-    let chat = told_with(ipc::OperatorDecisions::Chat);
-    let at = |needle: &str| chat.find(needle).unwrap_or_else(|| panic!("{needle} is told: {chat}"));
-    let (rules, paragraph, extra) = (at("You are the Operator of one project"), at("Decisions in the talk."), at("EXTRA:"));
-    assert!(rules < paragraph && paragraph < extra, "order {rules} {paragraph} {extra}");
-    assert!(chat.contains("two to four numbered options, your pick first, a cost on each") && chat.contains("never call it"), "{chat}");
-    assert!(!told_with(ipc::OperatorDecisions::Cards).contains("Decisions in the talk."), "cards say nothing of it");
+fn a_launch_that_quiets_rust_analyzer_turns_the_official_plugin_off_and_loads_the_quiet_one() {
+    for resuming in [false, true] {
+        let launch = launching(resuming, SessionMode::Auto)
+            .loading_mod("/var/armada/mod/armada")
+            .and_then(|launch| launch.quieting_rust_analyzer("/var/armada/rust-analyzer-quiet"))
+            .expect("absolute");
+        let args = rendered(&launch);
+        let folders: Vec<&String> = args.iter().zip(args.iter().skip(1)).filter(|(flag, _)| *flag == "--plugin-dir").map(|(_, folder)| folder).collect();
+        assert_eq!(folders, ["/var/armada/mod/armada", "/var/armada/rust-analyzer-quiet"], "{args:?}");
+        let settings = value_after(&args, "--settings").expect("settings");
+        assert!(settings.contains(r#""enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":false}"#), "{settings}");
+    }
+}
+
+#[test]
+fn a_launch_that_does_not_quiet_rust_analyzer_leaves_the_plugins_alone() {
+    let args = rendered(&launching(false, SessionMode::Auto));
+    assert!(!args.iter().any(|arg| arg.contains("rust-analyzer")), "{args:?}");
+}
+
+#[test]
+fn a_relative_quiet_folder_is_refused_before_it_starts() {
+    let refused = launching(false, SessionMode::Auto).quieting_rust_analyzer("rust-analyzer-quiet").err();
+    assert_eq!(refused, Some(HostedRefused::PluginNotAbsolute { given: String::from("rust-analyzer-quiet") }));
+}
+
+#[test]
+fn the_quiet_plugin_is_written_with_check_on_save_off() {
+    let support = std::env::temp_dir().join(format!("quiet-analyzer-{}", std::process::id()));
+    let folder = crate::quiet_analyzer::written_in(&support).expect("written");
+    let text = std::fs::read_to_string(folder.join(".claude-plugin/plugin.json")).expect("a manifest");
+    #[derive(serde::Deserialize)]
+    struct Options {
+        #[serde(rename = "checkOnSave")]
+        check_on_save: bool,
+    }
+    #[derive(serde::Deserialize)]
+    struct Server {
+        command: String,
+        #[serde(rename = "initializationOptions")]
+        options: Options,
+    }
+    #[derive(serde::Deserialize)]
+    struct Manifest {
+        name: String,
+        #[serde(rename = "lspServers")]
+        servers: std::collections::BTreeMap<String, Server>,
+    }
+    let manifest: Manifest = ipc::decode("the quiet plugin", text.as_bytes()).expect("a manifest");
+    let server = &manifest.servers["rust-analyzer"];
+    assert!(!server.options.check_on_save);
+    assert_eq!(server.command, "rust-analyzer");
+    assert_eq!(manifest.name, "rust-analyzer-quiet");
+    assert_eq!(crate::quiet_analyzer::written_in(&support).expect("again"), folder);
+    std::fs::remove_dir_all(&support).ok();
+}
+
+#[test]
+fn the_official_plugin_counts_as_enabled_only_where_the_person_turned_it_on() {
+    use crate::quiet_analyzer::official_enabled_in;
+    let on = br#"{"enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":true}}"#;
+    let off = br#"{"enabledPlugins":{"rust-analyzer-lsp@claude-plugins-official":false}}"#;
+    let other = br#"{"enabledPlugins":{"armada@armada":true,"x@y":["1"]}}"#;
+    assert!(official_enabled_in(on));
+    assert!(!official_enabled_in(off));
+    assert!(!official_enabled_in(other));
+    assert!(!official_enabled_in(b"{}"));
+    assert!(!official_enabled_in(b"{not json"));
+    assert!(!crate::quiet_analyzer::official_enabled("/nonexistent/home"));
 }

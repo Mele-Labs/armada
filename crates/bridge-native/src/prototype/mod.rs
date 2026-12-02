@@ -13,6 +13,7 @@
 pub mod draw;
 pub mod fixtures;
 pub mod markup;
+pub mod pictures;
 pub mod shots;
 pub mod style;
 #[cfg(test)]
@@ -24,7 +25,7 @@ use std::rc::Rc;
 
 use gpui::{
     canvas, div, prelude::*, Anchor, App, Bounds, Context, DismissEvent, Entity, EventEmitter, FocusHandle, Focusable, Global, IntoElement, Pixels,
-    Point, Render, Role, SharedString, Subscription, WeakEntity, Window, WindowId,
+    Point, Render, Role, ScrollHandle, SharedString, Subscription, WeakEntity, Window, WindowId,
 };
 
 use self::fixtures::Fixtures;
@@ -91,6 +92,8 @@ pub struct PrototypeView {
     job: Option<SharedString>,
     /// Where the scene was drawn last, in its window.
     drawn: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The scene's scroll, which knows how tall the scene was laid out, past the window too (`pictures`).
+    scroll: ScrollHandle,
     /// The View menu while it is open, and where its button was drawn.
     menu: Option<(Entity<Dropdown>, [Subscription; 2])>,
     menu_at: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -142,6 +145,7 @@ impl PrototypeView {
             home,
             job: None,
             drawn: Rc::default(),
+            scroll: ScrollHandle::new(),
             menu: None,
             menu_at: Rc::default(),
             menu_key: cx.focus_handle(),
@@ -237,6 +241,11 @@ impl PrototypeView {
 
     pub fn trouble(&self) -> &[String] {
         &self.trouble
+    }
+
+    /// How tall the scene was laid out at the last frame, in points, however much of it the window showed.
+    pub fn scene_height(&self) -> Option<f32> {
+        self.scroll.bounds_for_item(0).map(|bounds| f32::from(bounds.size.height))
     }
 
     /// The head: a band tinted in the accent naming it a Prototype, with its title, the hint where it has views to press, and Open
@@ -502,7 +511,7 @@ impl Render for PrototypeView {
             .when(!shot, |root| root.overflow_hidden().rounded(look.length(token::RADIUS_MD)).border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::ACCENT)))
             .children(head)
             .children(trouble)
-            .child(div().id("prototype-scene").flex_1().min_h_0().overflow_y_scroll().child(body))
+            .child(div().id("prototype-scene").flex_1().min_h_0().overflow_y_scroll().track_scroll(&self.scroll).child(body))
             .child(canvas(move |bounds, _, _| drawn.set(Some(bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .children(self.menu.as_ref().map(|(menu, _)| menu.clone()));
         if shot {

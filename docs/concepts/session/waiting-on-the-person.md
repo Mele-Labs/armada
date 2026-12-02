@@ -3,7 +3,7 @@
 **Part of:** [Job](../session.md).
 
 **A job says what it is waiting on the person for with `waiting_for`**, a tool on the agent's door that replaces the whole list each call (`items`: `id`, `text`, an optional `act` of `answer`, `approve_pr` or `run` with a `target`, optional `options`, optional `steps`, a list of short lines, and an optional `artifact`); an empty list clears it.
-Fleet keeps the agent's items in `session_waiting`, stamps `since` and keeps it for an unchanged `id`, and **adds its own on every read** into `SessionRecord.waiting_for`: `ask:<call>` for an open question, `perm:<call>` for an open permission, `walk:<url>` for a window the job showed that no `Approved: <url>` message (of any of its takes) has followed, `window_ask:<row>` for a question asked in the window and not yet answered (*Asking in the window*), `draft:<row>` for a draft proposed with `propose_draft` and not yet settled (*Proposing a draft*), `sketch:<title>` for a sketch shown with `show_sketch` and not yet answered (*Drawing a sketch*), `task_done:<project>` for tasks of a project the job held that it or a pull request has finished ([Project](../project.md)), `goal_met:<sub project>` on a sub project's orchestrator once it said done or every Job of it is done ([Feature catalog](../feature-catalog.md#goal-met)).
+Fleet keeps the agent's items in `session_waiting`, stamps `since` and keeps it for an unchanged `id`, and **adds its own on every read** into `SessionRecord.waiting_for`: `ask:<call>` for an open question, `perm:<call>` for an open permission, `walk:<url>` for a window the job showed that no `Approved: <url>` message (of any of its takes) has followed, `window_ask:<row>` for a question asked in the window and not yet answered (*Asking in the window*), `draft:<row>` for a draft proposed with `propose_draft` and not yet settled (*Proposing a draft*), `sketch:<title>` for a sketch shown with `show_sketch` and not yet answered (*Drawing a sketch*), `task_done:<project>` for tasks of a project the job held that it or a pull request has finished ([Project](../project.md)), `goal_met:<sub project>` on a sub project's orchestrator once it said done or every Job of it is done ([Feature catalog](../feature-catalog.md#goal-met)), `secret_commands:<ask>` for commands a Requests environment's secrets run that he has not allowed yet ([Requests](../requests.md#command-secrets)), `account_sign_in:<ask>` for a test account Fleet has no way to sign in, which he signs in once ([Requests](../requests.md#signing-in)), `uat_command:<ask>` and `uat_write:<ask>` for an allowed command or a write a UAT round's session asked to run ([UAT rounds](../../practices/protocol/uat-rounds.md)).
 **`task_done:<project>` is answered with Mark done or Keep open**, through `answer_waiting`, and the choice settles every task the job asked in that project without sending the agent a message.
 Where an agent item names the same act and target as one of Fleet's, Fleet's stands.
 **An item about one of the Job's artifacts names it** with `artifact`, the artifact's id or its title.
@@ -32,6 +32,11 @@ Only the act says it; the item's words are never read for a Mac.
 Fleet refuses a name that is neither this Mac nor a paired one (`fleet.session_waiting_mac`), naming the Macs it knows.
 **It refuses an item that repeats a question that lapsed** (`fleet.session_waiting_asked`): a question nobody answered inside the hold, or one kept for a walk, stays in his Needs you whole and his answer comes to the agent as a message.
 The reply to a timed-out question says so, and tells the agent not to ask it again or list it; one that does anyway is refused when its option labels are the question's or its text is the question's, and an item kept before the rule is left off every read while the question stands (`lapsed_asks.rs`).
+**Fleet lists each question that lapsed as a `lapsed_ask` item**, `lapsed:<ask row>#<n>`, read from the thread's ask rows on every read and never kept, with the ask's options.
+So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
+On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
+`answer_waiting` sends the Job `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends, and that line clears the question it names and no other.
+His answer to an item titled with the question, `Re: <question>`, clears it too: on 30 Nov a Job listed its timed-out questions again, he answered those, and the originals came back once Fleet listed them.
 **Where he answers by buttons it refuses a question with no options, or more than four** (`fleet.session_waiting_options`), naming the item and telling the agent to ask it with two to four options, its pick first and a cost on each.
 A question is an item with no `approves`, no `steps` and no act but `answer`; a run, a pull request, a message and a procedure need no options (`ways_checking.rs`).
 **It refuses an item that asks and is not worded as a question** (`fleet.session_waiting_question`), naming the item (the owner, 19 Nov 2026).
@@ -154,6 +159,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 |---|---|---|
 | `agent` | by act: to do unless it asks or runs | reason |
 | `ask_card` | questions | none: its card answers it |
+| `lapsed_ask` | questions | none: answered, and his answer is a message to the Job |
 | `walk` | walks | plain |
 | `permission` | questions | none: its card answers it |
 | `window_ask` | questions | none: its card answers it |
@@ -174,15 +180,18 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `held_child` | questions | none: Fleet refuses it |
 | `preview_offer` | by act: commands | skip; Fleet no longer raises it |
 | `rule_act` | questions | skip |
-| `operator_suggestion` | questions | skip |
 | `browser_ask` | questions | plain |
 | `gate` | questions | none: Fleet refuses it |
-| `operator_undone` | by act: a question | plain; the agent is told nothing, and an answer goes to it as `Re: <question>` |
 | `job_conflict` | questions | none: Fleet refuses it |
 | `clash_order` | questions | none: Fleet refuses it |
 | `job_held` | questions | plain; the ask is settled with no answer and the Job that asked is sent `held? <pull or branch>: He dismissed it with no answer.` |
 | `ready_to_try` | to_review | plain; one row for the Job while any card is open, its cards answer it, and a dismissal covers only the cards open then |
 | `goal_met` | questions | none: Fleet refuses it |
+| `secret_commands` | questions | skip: the commands stay unallowed and the next send that reaches them asks again |
+| `account_sign_in` | questions | skip: the account stays signed out, its cases wait, and the agent is told |
+| `uat_command` | questions | skip: the command does not run, and the session is told |
+| `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
+| `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -298,6 +307,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `document` | Needs you, and Ready for you when it is only to read (`read:<path>`) |
 | `replied` | Needs you, and Ready for you when it names a pull request to open |
 | `ask_card` | Needs you |
+| `lapsed_ask` | Needs you |
 | `permission` | Needs you |
 | `window_ask` | Needs you |
 | `browser_ask` | Needs you |
@@ -318,9 +328,12 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `clash_order` | Needs you |
 | `gate` | Needs you |
 | `rule_act` | Needs you |
-| `operator_suggestion` | Needs you |
-| `operator_undone` | Needs you |
 | `goal_met` | Needs you |
+| `secret_commands` | Needs you |
+| `account_sign_in` | Needs you |
+| `uat_command` | Needs you |
+| `uat_write` | Needs you |
+| `fleet_ask` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 
@@ -382,7 +395,7 @@ The model's vectors (`crates/fleet/src/session_host/dedup.rs`) serve only what h
 
 ## What he needs first
 
-**Every open ask of a Job carries its place and why it stands there**, so Bridge can show him one at a time.
+**Every open ask of a Job carries its place and why it stands there**, so Bridge and Pocket can show him one at a time.
 Each `WaitingItem` in `SessionRecord.waiting_for` has `order`, from 1, and `why`, one plain sentence, and the list is served in that order.
 **The Job sets the order with `order_waiting`**: the ids of its asks, its own and Fleet's, first to last, each with a `why`.
 The asks it leaves out follow in Fleet's order, and an id that is not an open ask refuses the call, naming it (`crates/ipc/operations/order_waiting.toml`).
@@ -419,17 +432,15 @@ The item adds what tells one Job's from another's: the Job's id and title, its p
 | `answer_items` | `walk` | `walk` |
 | none: the row's act is the press | `command`, `pull_request`, `restart` | by act |
 | `dismiss_waiting` | `done` | `done` |
-| `operator_answer` with the card's `turn:<n>` and the option he chose | `question` | an Operator's open card |
 
 **An item's body is one part of its artifact** (`form`, since 28 Nov 2026).
 The artifact is the one the item names, a sketch's or a page's own, or the one an agent's item names with `artifact`.
 The part is the first that asks and is open, else the first drawing, page, table or buttons part.
 Words and a prototype are never a body, so an item about only those has none.
 
-**An Operator's open card is an item too** (since 28 Nov 2026), so he decides it where he decides a Job's.
-It is the Operator's, titled with the Operator's name, and carries the card's body but never the Operator's read of a Job's item.
-It stands in the group of the first Job it is about that has an item there, else under neither.
-A card he picked and the Operator is working on, one put Later, and one settled are not listed.
+**What Fleet asks itself is beside the groups, in `fleet`**, since no Job holds it (since 1 Dec 2026): a red main nobody is on (`Main is red`, Start a fix), a disk under the hold (`The disk is short`, Drop them or Leave them) and a new pull request whose project names review tools (`New pull request #N`, Run review or Not now).
+Each row is drawn as a Job's question row is, and a pick goes to `answer_fleet_ask`, which carries it out and puts the row away.
+[Fleet's own asks in To review](../../practices/protocol/fleet-asks-in-to-review.md).
 
 **Grouped by sub project first, then feature, then neither.**
 A Job's sub project is the first it orchestrates or he picked it for, else the first with a feature it writes to now, as the Jobs list joins it ([Feature catalog](../feature-catalog.md), *Sub projects*).
@@ -452,7 +463,7 @@ The job settles one with `settle_later`, and the person has two presses on its r
 | `settle_later` `done` | The job | Nothing |
 | `settle_later` `filed` | The job | The issue, a forge number or a tracker key |
 | `settle_later` `dropped` | The job | A reason in a sentence |
-| `settle_later` `handed` | The job, while the Operator is on | Nothing: the Operator links it to an open issue that covers it, or, with Operator files on, files it in the repository's beads |
+| `settle_later` `handed` | The job | Refused with `fleet.later_not_settleable`: nothing takes a Later item over |
 | Drop | The person | Nothing: the same call as `dropped`, placed by no connection |
 | Remind | The person | Nothing: messages the job to do it, file it or drop it |
 

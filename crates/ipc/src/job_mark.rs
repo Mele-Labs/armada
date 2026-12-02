@@ -92,6 +92,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         WaitingSource::Replied => OwedKind::Needs,
         WaitingSource::Done => OwedKind::Neither,
         WaitingSource::AskCard
+        | WaitingSource::LapsedAsk
         | WaitingSource::Permission
         | WaitingSource::WindowAsk
         | WaitingSource::Draft
@@ -108,13 +109,16 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
         | WaitingSource::Gate
-        | WaitingSource::OperatorUndone
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
-        | WaitingSource::GoalMet => OwedKind::Needs,
+        | WaitingSource::GoalMet
+        | WaitingSource::SecretCommands
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => OwedKind::Needs,
     }
 }

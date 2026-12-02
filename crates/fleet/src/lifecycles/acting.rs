@@ -20,33 +20,18 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Watches;
 use core_model::rule::{Act, OnFailure, Then, Words};
 use core_model::Lifecycle;
 use ipc::{ManifestId, Notice, ProposeDraft, SessionId, StartAnotherSession, StartWatch, WatchStarts};
 use store::{rule_act_standing as standing, KeptRuleAct};
-use tokio::sync::Notify;
 
 use super::copying::copy_of;
 use super::keeping::{DEPLOY, PULL_REQUEST};
 use super::saying::{failed, filled, thing, titled};
 use crate::daemon::Fleet;
 
-/// Wakes the worker that does what rules planned. A wake that comes while it works is kept, so the
-/// act planned in that moment is found on its next pass.
-#[derive(Default)]
-pub struct Owed(Notify);
-
-impl Owed {
-    pub(crate) fn wake(&self) {
-        self.0.notify_one();
-    }
-
-    pub(crate) async fn woken(&self) {
-        self.0.notified().await;
-    }
-}
+pub use fleet_lifecycles::acting::Owed;
 
 /// The act a row stands for, read out of the rule the Job froze, with what to do should it fail
 /// and the name of the rule. The Job's lifecycles are the tracker's words for a state.
@@ -57,16 +42,7 @@ struct Found {
     lifecycles: Vec<Lifecycle>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Do every act that is planned and not done, oldest first. **Safe to run on every start**: an
     /// act that is done is not planned.
     pub async fn rule_acts_carried_out(self: &Arc<Self>) {
@@ -164,7 +140,11 @@ where
                     message: prompt.as_str().to_string(),
                     group: None,
                     after: None,
+                    also_after: Vec::new(),
                     kind: None,
+                    workflow: None,
+                    plan: None,
+                    yields: false,
                 };
                 let held = self.another_session_started_by(job.to_string(), start).await.map_err(|why| why.error().message.clone())?;
                 let started = held.session_id.as_str();
@@ -196,6 +176,7 @@ where
             Act::Forge { write, .. } => self.rule_forge_written(row, write).await,
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
+            Act::RunReviewTools { tools } => self.rule_review_tools_run(row, tools).await,
         }
     }
 

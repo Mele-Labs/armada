@@ -81,7 +81,7 @@ export type ResolvedReviews = {
  * `repository` where a piece sets it, else `default`.
  */
 export type ResolvedAutonomy = {
-  /** `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command` or `run_agent`. */
+  /** `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`. */
   kind: string;
   value: string;
   from: ValueLayer;
@@ -116,6 +116,11 @@ export type ResolvedValues = {
    * before the key existed.
    */
   agent_starts?: ResolvedValue;
+  /**
+   * How many of the Jobs a Job started run at once: the number as text. Absent from what a Job froze, and
+   * before the key existed.
+   */
+  jobs_at_once?: ResolvedValue;
   /**
    * `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
    * Job froze before the key existed.

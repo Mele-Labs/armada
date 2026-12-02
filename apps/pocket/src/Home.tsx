@@ -14,6 +14,7 @@ import { readyOf } from "./rowState";
 import { Notch } from "./Notch";
 import { Places } from "./ToReview";
 import { draftPath, go, jobPath, pairPath } from "./router";
+import { Loading } from "./ui";
 
 /** Which Jobs the list holds, as native's scope does; the phone has no ended Jobs to show. */
 const SCOPES = {
@@ -43,6 +44,10 @@ const inScope = (scope: Scope, item: Item): boolean => {
 
 const FOLDS = "pocket.folded";
 const keyOf = (item: Item) => `${item.mac.machine.origin} ${item.session.id}`;
+const PICKED = "pocket.project";
+/** A project's row value and a lone repository's, so a repository named like a project is its own row. */
+const projectRow = (name: string) => `project ${name}`;
+const repositoryRow = (name: string) => `repository ${name}`;
 const keptFolds = (): Set<string> => {
   try {
     return new Set(JSON.parse(localStorage.getItem(FOLDS) ?? "[]") as string[]);
@@ -89,10 +94,10 @@ function shownOf(lines: readonly Line[], folded: ReadonlySet<string>) {
 
 export function Home() {
   const fleet = useFleet();
-  const { several, needs, ready, repositories, troubled } = homeOf(fleet);
+  const { several, needs, ready, repositories, projects, lone, troubled } = homeOf(fleet);
   const [scope, setScope] = useState<Scope>("active");
   const [words, setWords] = useState("");
-  const [project, setProject] = useState<string | undefined>(undefined);
+  const [kept, setKept] = useState(() => localStorage.getItem(PICKED) ?? "");
   const [folded, setFolded] = useState(keptFolds);
   const search = useRef<HTMLInputElement>(null);
   const fold = (item: Item) => {
@@ -111,9 +116,31 @@ export function Home() {
   const match = (item: Item) =>
     inScope(scope, item) &&
     (item.session.title ?? "").toLowerCase().includes(words.trim().toLowerCase());
-  const projects = repositories.filter((one) => one.project).map((one) => one.name);
+  const rows = [
+    ...projects.map((name) => ({
+      value: projectRow(name),
+      name,
+      lone: false,
+    })),
+    ...lone.map((name) => ({
+      value: repositoryRow(name),
+      name,
+      lone: true,
+    })),
+  ];
+  /** The last row picked; one no longer listed gives way to the first project, else the first repository. */
+  const picked = rows.some((one) => one.value === kept) ? kept : rows[0]?.value;
+  const pick = (value: string) => {
+    localStorage.setItem(PICKED, value);
+    setKept(value);
+  };
+  const inPick = (item: Item) =>
+    picked ===
+    (item.session.project === undefined
+      ? repositoryRow(item.session.repository ?? "")
+      : projectRow(item.session.project));
   const groups = repositories
-    .filter((one) => project === undefined || (one.project && one.name === project))
+    .filter((one) => (one.project ? projectRow(one.name) : repositoryRow(one.name)) === picked)
     .map((one) => ({
       name: one.name,
       shown: narrowed
@@ -147,7 +174,7 @@ export function Home() {
     .map((group) => ({
       ...group,
       shown: group.items
-        .filter((item) => project === undefined || item.session.project === project)
+        .filter(inPick)
         .filter(match)
         .map((item) => ({
           line: {
@@ -168,9 +195,9 @@ export function Home() {
         place="jobs"
         onSearch={() => search.current?.focus()}
         projects={{
-          names: projects,
-          shown: project,
-          onShow: setProject,
+          rows,
+          shown: picked,
+          onShow: pick,
           onDrafts: () => setScope("drafts"),
         }}
       />
@@ -190,17 +217,27 @@ export function Home() {
         <label className="pk-scope pk-scope--project">
           <select
             aria-label="Which project the list shows"
-            value={project ?? ""}
-            onChange={(event) =>
-              setProject(event.target.value === "" ? undefined : event.target.value)
-            }
+            value={picked ?? ""}
+            onChange={(event) => pick(event.target.value)}
           >
-            <option value="">All</option>
-            {projects.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
+            {rows
+              .filter((one) => !one.lone)
+              .map((one) => (
+                <option key={one.value} value={one.value}>
+                  {one.name}
+                </option>
+              ))}
+            {lone.length === 0 ? null : (
+              <optgroup label="Not in a project">
+                {rows
+                  .filter((one) => one.lone)
+                  .map((one) => (
+                    <option key={one.value} value={one.value}>
+                      {one.name}
+                    </option>
+                  ))}
+              </optgroup>
+            )}
           </select>
           <ChevronDown size={14} aria-hidden="true" />
         </label>
@@ -231,6 +268,11 @@ export function Home() {
             ))}
           </ul>
         )}
+        {lifted.length === 0 &&
+        groups.length === 0 &&
+        (!fleet.loaded || fleet.macs.some((mac) => mac.paired && mac.listed === undefined)) ? (
+          <Loading />
+        ) : null}
         {[
           ...lifted,
           ...groups.map((group) => ({

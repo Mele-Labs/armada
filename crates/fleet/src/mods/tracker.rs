@@ -15,10 +15,13 @@ use ipc::{Instant, ManifestId, ModKind, TrackerTry};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
-use super::{examine, read_small, slug_problem, Examined, Files, Payload, Source, TRACKER};
+use super::{built_in, examine, examine_built_in, read_small, slug_problem, BuiltIn, BuiltIns, Examined, Files, Payload, Source, TRACKER};
 
 /// Beside the mod's own files, and none of them: never promoted, never checked as the mod.
 const RECORD: &str = ".tried.toml";
+/// Under the machine's mods folder, where a built-in tracker keeps its try. Begins with `.`, so it
+/// is never listed as a mod.
+const BUILT_IN_TRIES: &str = ".built-in";
 const MOST_RECORD: u64 = 4 * 1024;
 
 /// A try as it is kept, with the digest of the file it tried.
@@ -37,7 +40,7 @@ struct Record {
 
 /// The rest of [`examine`] for a tracker mod: `tracker.toml` read and checked, and its last try
 /// where it tried this text. **Runs nothing**, so a scan stays a read of a few small files. A
-/// built-in tracker has no folder here to keep a try in, so it has none.
+/// built-in tracker's try is kept in the machine's mods folder, which [`with_built_in_try`] reads.
 pub(super) fn examined(source: &Source, found: &mut Examined, mut stamps: Vec<i64>, manifest: Option<String>) {
     match source.read(TRACKER, taught_tracker::MOST_BYTES) {
         Ok((text, ms)) => {
@@ -79,6 +82,19 @@ fn tried_of(dir: &Path, text: &str) -> (Option<TrackerTry>, bool) {
     (Some(tried), false)
 }
 
+/// Where the built-in tracker `name` keeps its try: this machine's, since the build holds no
+/// folder and a try proves the address answers from here.
+fn built_in_tries(mods_dir: &Path, name: &str) -> PathBuf {
+    mods_dir.join(BUILT_IN_TRIES).join(name)
+}
+
+/// `one`'s last try, onto what [`examine_built_in`] found of it, where it tried this text.
+pub(super) fn with_built_in_try(mods_dir: &Path, one: &BuiltIn, found: &mut Examined) {
+    if let Some(Files { payload: Payload::Tracker(text), .. }) = &found.files {
+        (found.tried, found.stale) = tried_of(&built_in_tries(mods_dir, one.name()), text);
+    }
+}
+
 /// Written beside the old record and moved over it, so a reader sees one try or the other.
 fn keep(dir: &Path, text: &str, tried: &TrackerTry) -> Result<(), String> {
     let record = Record {
@@ -98,7 +114,7 @@ fn keep(dir: &Path, text: &str, tried: &TrackerTry) -> Result<(), String> {
 }
 
 /// Why a try did not run at all.
-pub(crate) enum NotTried {
+pub enum NotTried {
     /// The mod is not a tracker. A 422.
     NotATracker(String),
     /// The record could not be written. A 500.
@@ -107,9 +123,20 @@ pub(crate) enum NotTried {
 
 /// Try the tracker mod `name` against the checkout at `root`: its Open query, then a read of the
 /// first issue it listed. **Blocking**, and every call in it bounded by the adapter. A mod that is
-/// not valid answers why and keeps nothing, since no file passed to be tried.
-pub(crate) fn try_it(mods_dir: &Path, name: &str, root: &str, manifest_id: ManifestId, at: Instant) -> Result<TrackerTry, NotTried> {
-    let found = examine(mods_dir, name);
+/// not valid answers why and keeps nothing, since no file passed to be tried. `built_in` is the
+/// built-in mod `name` names, whose try is kept in this machine's mods folder all the same.
+pub fn try_it(
+    mods_dir: &Path,
+    name: &str,
+    built_in: Option<&BuiltIn>,
+    root: &str,
+    manifest_id: ManifestId,
+    at: Instant,
+) -> Result<TrackerTry, NotTried> {
+    let (found, kept_in) = match built_in {
+        Some(one) => (examine_built_in(one), built_in_tries(mods_dir, one.name())),
+        None => (examine(mods_dir, name), mods_dir.join(name)),
+    };
     if found.manifest.kind != Some(ModKind::Tracker) {
         return Err(NotTried::NotATracker(format!("`{name}` is not a tracker mod")));
     }
@@ -134,7 +161,8 @@ pub(crate) fn try_it(mods_dir: &Path, name: &str, root: &str, manifest_id: Manif
             tried.reason = Some(why);
         }
     }
-    keep(&mods_dir.join(name), &text, &tried).map_err(NotTried::Failed)?;
+    std::fs::create_dir_all(&kept_in).map_err(|why| NotTried::Failed(format!("the try could not be kept: {why}")))?;
+    keep(&kept_in, &text, &tried).map_err(NotTried::Failed)?;
     Ok(tried)
 }
 
@@ -160,7 +188,7 @@ fn outcome(file: &TrackerFile, root: &str) -> Result<(u32, Option<String>), (u32
 pub struct ModSwitches(Arc<RwLock<BTreeMap<String, bool>>>);
 
 impl ModSwitches {
-    pub(crate) fn replace(&self, now: &BTreeMap<String, bool>) {
+    pub fn replace(&self, now: &BTreeMap<String, bool>) {
         *self.0.write().unwrap_or_else(|poisoned| poisoned.into_inner()) = now.clone();
     }
 
@@ -169,28 +197,45 @@ impl ModSwitches {
     }
 }
 
-/// The tracker mods in a machine's `mods/`, as the composition root hands them to the trackers.
+/// The tracker mods in a machine's `mods/`, and those built in, as the composition root hands them
+/// to the trackers.
 pub struct TrackerMods {
     mods_dir: PathBuf,
     switches: ModSwitches,
+    built_in: BuiltIns,
 }
 
 impl TrackerMods {
     pub fn in_dir(mods_dir: PathBuf, switches: ModSwitches) -> TrackerMods {
-        TrackerMods { mods_dir, switches }
+        TrackerMods { mods_dir, switches, built_in: BuiltIns::default() }
+    }
+
+    /// The built-in mods a name falls back to where the mods folder has none of it.
+    pub fn with_built_ins(mut self, built_in: BuiltIns) -> TrackerMods {
+        self.built_in = built_in;
+        self
     }
 }
 
 impl TaughtTrackers for TrackerMods {
+    /// **A folder of the name wins over the built-in mod of it**, so a copy made on this machine
+    /// replaces what the build ships.
     fn taught(&self, name: &str) -> Option<Result<TrackerFile, String>> {
-        if slug_problem(name).is_some() || !std::fs::symlink_metadata(self.mods_dir.join(name)).is_ok_and(|it| it.is_dir()) {
+        if slug_problem(name).is_some() {
             return None;
         }
-        let found = examine(&self.mods_dir, name);
+        let (found, switch) = if std::fs::symlink_metadata(self.mods_dir.join(name)).is_ok_and(|it| it.is_dir()) {
+            (examine(&self.mods_dir, name), name.to_string())
+        } else {
+            let one = self.built_in.named(&format!("{}{name}", built_in::PREFIX))?;
+            let mut found = examine_built_in(one);
+            with_built_in_try(&self.mods_dir, one, &mut found);
+            (found, one.id())
+        };
         if found.manifest.kind != Some(ModKind::Tracker) {
             return Some(Err(format!("the mod `{name}` is not a tracker mod")));
         }
-        if self.switches.off(name) {
+        if self.switches.off(&switch) {
             return Some(Err(format!("the tracker mod `{name}` is switched off in Mods")));
         }
         let text = match found.files.map(|files| files.payload) {

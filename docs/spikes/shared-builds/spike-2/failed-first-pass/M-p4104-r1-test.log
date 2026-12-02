@@ -1,0 +1,30 @@
+# load_before  17.29 17.37 19.09 
+# start 1795864415.926 tree=af81593ba59e41ed1c5e077918764b605fda3c00 base=5a0c99c26f attempt=1
+# run_started 1795864417.446
+# ended 1795864475.188
+# exit 1
+# load_after  17.42 17.44 19.00 
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:tests::agent_sign_in|tests::transcript)(::|$)/) -p adapters -p fleet
+  touched tests::agent_sign_in tests::transcript in -p adapters -p fleet
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/adapters)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/testkit)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/M/base/src/crates/fleet)
+test was ended by signal 15
+       59.00 real         0.32 user         0.29 sys
+           102662144  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+               26147  page reclaims
+                 884  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                   4  messages sent
+                  17  messages received
+                   1  signals received
+                 587  voluntary context switches
+                2128  involuntary context switches
+          1105529604  instructions retired
+           474292201  cycles elapsed
+            13238968  peak memory footprint

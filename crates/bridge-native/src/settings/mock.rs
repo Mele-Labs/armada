@@ -58,6 +58,8 @@ pub struct MockFleet {
     pub accounts: super::mock_account::MockAccounts,
     /// The review tools every repository defines, as `GET /review_tools/:repository` lists them.
     pub review_tools: Vec<crate::reviews::model::ReviewTool>,
+    /// The same definitions as `GET /review_tools/:repository` resolves them: kind, and where each was read from.
+    pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
 }
@@ -93,8 +95,6 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         ("models.proposer", "models.retro", "Retro model", "The model a Job's retro is written on, once the Job ends.", "sonnet"),
         ("models.proposer", "models.secondOpinion", "Second opinion model", "The model a judged gaming flag is read a second time on.", "opus"),
         ("effort.judge", "effort.proposer", "Job proposer effort", "How hard the Job proposer thinks reading a request.", "harness default"),
-        ("models.proposer", "models.operator", "Operator model", "The model the Operator rules on what arrives: who does the work, and what reaches you.", "sonnet"),
-        ("effort.judge", "effort.operator", "Operator effort", "How hard the Operator thinks, from the next time its session starts.", "harness default"),
     ];
     for (from, key, title, description, value) in added {
         if like(&list, key).is_some() {
@@ -117,6 +117,17 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         }
     }
     list
+}
+
+/// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
+fn resolved_tools() -> Vec<ipc::ReviewTool> {
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), source, replaces: None, hides: None };
+    vec![
+        one("risks", "Risks", ipc::ReviewToolSource::Armada),
+        one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
+        one("adversarial-review", "Adversarial review", ipc::ReviewToolSource::Repository),
+        one("simplify", "Simplify", ipc::ReviewToolSource::Kit),
+    ]
 }
 
 pub fn settings() -> SettingsList {
@@ -149,6 +160,7 @@ impl MockFleet {
         let mut fleet = MockFleet {
             judge_types: crate::mock::judge_types_kept(),
             review_tools: vec![tool("bugs", "Possible bugs"), tool("risks", "Risks"), tool("user-impact", "User impact")],
+            resolved_tools: resolved_tools(),
             kit, list: with_models(settings()), models: kit_models(), workflows: settings_workflows(), definitions: super::mock_workflows::definitions(), changes: Vec::new(), drafts: Default::default(), versions: Default::default(), repositories: crate::mock::repositories(), projects, connected: true, opened: 0, saves: Vec::new(),
             preferences: ipc::Preferences::default(),
             refuses: Vec::new(),
@@ -229,7 +241,6 @@ impl MockFleet {
             "listen_end_summary" => held.listen_end_summary = on,
             "listen_needs_you" => held.listen_needs_you = on,
             "listen_progress" => held.listen_progress = on,
-            "listen_operator" => held.listen_operator = on,
             "buttons_words" => held.buttons_words = on,
             other => return Err(Refused::said(format!("there is no preference {other}"))),
         }
@@ -382,6 +393,18 @@ impl MockFleet {
         Ok(lanes)
     }
 
+    /// `GET /lifecycles/lanes`: the mock lanes with the workflow's lane taken out, and the rules that run between its steps.
+    /// A project's level is a Workspace's, which the mock does not keep: it reads the default's.
+    pub fn lifecycle_lanes(&self, scope: &str) -> Result<ipc::JobLanesView, Refused> {
+        let level = if scope.starts_with("workspace:") { "default" } else { scope };
+        let mut lanes = self.workflow_lanes("feature", level)?;
+        let steps: Vec<String> = lanes.lanes.iter().filter(|lane| lane.kind == ipc::LaneKind::Workflow).flat_map(|lane| lane.nodes.iter().map(|node| node.id.clone())).collect();
+        lanes.lanes.retain(|lane| lane.kind != ipc::LaneKind::Workflow);
+        lanes.rules.retain(|edge| !steps.contains(&edge.from) && !steps.contains(&edge.to));
+        lanes.workflow.clear();
+        Ok(lanes)
+    }
+
     /// `GET /lifecycles`: the Ticket and Pull request the mock lanes draw, as Armada carries them.
     pub fn lifecycles(&self, manifest: &str) -> Result<ipc::RepositoryLifecycles, Refused> {
         if !self.connected {
@@ -444,7 +467,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts")]
+        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts")]
             .into_iter()
             .map(|(kind, autonomy)| ipc::ActKindDefault { kind: kind.into(), autonomy: autonomy.into() })
             .collect();
@@ -574,6 +597,7 @@ impl MockFleet {
             tracker: Some(ipc::ResolvedTracker { from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default }, value: tracker }),
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
+            jobs_at_once: None,
             // The first project's word is the one Fleet learned from his first answer, until he changes it.
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),
@@ -631,6 +655,25 @@ impl MockFleet {
         Ok(())
     }
 
+    /// `GET /review_tools/:repository` as Fleet resolves it, the same for every repository.
+    pub fn review_tools_resolved(&self) -> Result<ipc::ReviewTools, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// `POST /lifecycles/pieces/save`: a rule is kept as a published rule, so the next read of the rules has it.
+    pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece) -> Result<ipc::LifecyclePieceSaved, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let ipc::LifecyclePiece::Rule { rule } = save.piece else { return Err(Refused::said("The mock keeps rules only")) };
+        let (id, scope) = (rule.id.clone(), rule.scope.clone());
+        let replaced = self.drafts.keep_rule(rule);
+        Ok(ipc::LifecyclePieceSaved { kind: ipc::LifecyclePieceKind::Rule, file: format!("~/.armada/kit/rules/{id}.yml"), id, scope, replaced })
+    }
+
     /// `GET /review_tools/:repository`, the same for every repository.
     pub fn review_tools(&self) -> Result<Vec<crate::reviews::model::ReviewTool>, Refused> {
         if !self.connected {
@@ -669,6 +712,28 @@ impl MockFleet {
     }
 
     /// For the walk of deleting a project: Storefront holds four tasks, and Pricing is a copy another Mac keeps.
+    /// For the walk of the review tools a rule runs: the project work-api, and its rule Review my PRs running Risks, Adversarial
+    /// review, which only a change to the billing feature takes, and Simplify. Possible bugs is off.
+    pub fn review_rule_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() } };
+        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])] };
+        let rule = ipc::LifecycleRule {
+            id: "review-my-prs".into(),
+            name: "Review my PRs".into(),
+            scope: ipc::PieceScope::Within { id: "work-api".into() },
+            when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
+            conditions: Vec::new(),
+            does: vec![ipc::RuleDoing { what: act, kind: "run_review_tools".into(), autonomy: "acts".into() }],
+            autonomy: None,
+            on_failure: ipc::RuleOnFailure { retries: 1, then: "tell_agent".into() },
+        };
+        self.drafts.keep_rule(rule);
+        // The tools in the order the sketch lists them.
+        self.resolved_tools.sort_by_key(|tool| ["risks", "adversarial-review", "simplify", "bugs"].iter().position(|id| *id == tool.id).unwrap_or(usize::MAX));
+    }
+
     pub fn deletable_projects(&mut self) {
         let task = |n: usize| ipc::ProjectRow::Task {
             id: format!("task-{n}"),

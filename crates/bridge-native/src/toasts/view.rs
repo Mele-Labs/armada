@@ -1,38 +1,25 @@
 //! The toasts drawn: the stack in the window's bottom trailing corner, the history he opens from the
 //! bell or ⌥⌘N, and the bell itself in the title bar's end group, with a dot while a toast is unseen.
 //!
-//! **A press on a toast is the page's own press.** The pick opens the item on the Operator's page and
-//! says Yes there, Later puts it last there, so the page and the toast never disagree on what is
-//! answered. A toast ends when Your turn no longer holds its item, wherever it was answered.
-//!
-//! **An urgent toast also posts a banner**, with the blocked call's sound, when no window of the app is
-//! in front and `features.notifications` is on: the toast alone would wait unseen behind another app.
-//!
-//! **History is kept on this Mac**, beside the deck's columns, and only from the owner's Fleet: a walk
-//! leaves it as it was.
+//! **A press on a toast opens what it is about**: the Job it names, or the pull request in Reviews. The history lists
+//! every one raised this sitting, newest first.
 
 use std::collections::HashMap;
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use gpui::{
-    div, prelude::*, AnyElement, AnyWindowHandle, App, Context, Entity, FocusHandle, FontWeight, Global, Hsla, KeyDownEvent, Role, SharedString,
+    div, prelude::*, AnyElement, AnyWindowHandle, App, Context, Entity, FocusHandle, FontWeight, Global, KeyDownEvent, Role, SharedString,
     Stateful, Subscription, Task, Toggled, WeakEntity, Window,
 };
-use ipc::operator_board::{DispatchWay, OperatorDispatched};
-use ipc::operator_page::{OperatorAnswer, OperatorTurnItem, OperatorTurnKind};
 use ipc::JobState;
 use ipc::{AgentSignIn, CallTone};
 
-use super::{Ended, FleetNotice, NoticeAct, Shelf, Toast, Urgency};
+use super::{FleetNotice, NoticeAct};
+use crate::card::press::{press, pressed, Weight};
+use crate::cockpit::{CockpitScreen, Front};
 use crate::keymap::Act;
 use crate::labels::labelled;
-use crate::log::Note;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::face;
-use crate::operator::page::{Arrived, OperatorPageView};
-use crate::operator::screen::{Front, OperatorScreen};
-use crate::operator::view::{kind_chip, press, pressed, Weight};
 use crate::refusal::{Refusal, Report};
 use crate::reviews::model::{ReviewAsk, ReviewTool};
 use crate::titlebar::parts::{glyph, icon_button, sans, tip};
@@ -41,9 +28,6 @@ use crate::titlebar::parts::{glyph, icon_button, sans, tip};
 const WIDTH: f32 = 400.;
 /// How many cards peek out under the newest one in the pile.
 const PEEK_DEPTH: usize = 2;
-
-/// The most toasts the history file keeps.
-const KEPT: usize = 200;
 
 /// The bell, for the title bar to draw in its end group.
 pub struct BellSlot(pub gpui::AnyView);
@@ -55,13 +39,13 @@ struct Live(WeakEntity<Toasts>, AnyWindowHandle);
 
 impl Global for Live {}
 
-/// Whether he is reading an artifact with everything else faded away: what the Operator raised waits for him to finish.
+/// Whether he is reading an artifact with everything else faded away: what was raised waits for him to finish.
 #[derive(Default)]
 struct Reading(bool);
 
 impl Global for Reading {}
 
-/// He began or finished reading in the focus view. The Operator's toasts and its rulings stay held, and draw when he is done;
+/// He began or finished reading in the focus view. The raised toasts stay held, and draw when he is done;
 /// Fleet's states and the presses Fleet did not take show all the same.
 pub fn reading(on: bool, cx: &mut App) {
     if cx.try_global::<Reading>().map_or(on, |now| now.0 != on) {
@@ -76,7 +60,7 @@ pub fn reading(on: bool, cx: &mut App) {
     }
 }
 
-/// Fleet's states as the title bar last read them, drawn as urgent toasts above the Operator's.
+/// Fleet's states as the title bar last read them, drawn as urgent toasts above the rest.
 #[derive(Default)]
 struct FleetNotices(Vec<FleetNotice>);
 
@@ -187,7 +171,7 @@ fn notice_act(act: NoticeAct, look: &Look) -> gpui::AnyElement {
 /// `agent_sign_in.changed` draws the ring. With no Fleet (a mock) the ring is drawn here.
 fn sign_in_pressed(cx: &mut App) {
     let Some(toasts) = cx.try_global::<Live>().and_then(|live| live.0.upgrade()) else { return };
-    match toasts.read(cx).page.read(cx).fleet().cloned() {
+    match toasts.read(cx).fleet.clone() {
         Some(fleet) => crate::jobs::send_bare(fleet.read(cx).held().port(), "/agent/sign_in", cx),
         None => {
             let running = cx.try_global::<SignedOut>().and_then(|kept| kept.0.clone()).map(|state| AgentSignIn { signing_in: true, ..state });
@@ -229,9 +213,10 @@ impl Global for Told {}
 /// What a press on a raised toast opens.
 #[derive(Clone)]
 enum Opens {
-    /// The Job the Operator started or folded into, or a button on a Job's page started.
+    /// The Job a button on a Job's page started.
     Job(String),
-    Operator,
+    /// The Cockpit's home, where the ideas kept for later stand.
+    Home,
     /// A pull request asked of him by name, in Reviews, under its call's key, and how far a review started from its
     /// toast has got.
     Review { key: String, asked: ipc::ReviewAsked, stage: Stage },
@@ -381,8 +366,8 @@ struct FakeReviews {
 #[cfg(test)]
 impl Global for FakeReviews {}
 
-/// What the Operator did with a dispatch, or a review asked of him, as a toast of its own: its state, the sentence it
-/// says, and what a press on it opens.
+/// A Job started, an idea kept, or a review asked of him, as a toast of its own: its state, the sentence it says, and
+/// what a press on it opens.
 #[derive(Clone)]
 struct Raised {
     key: u64,
@@ -394,36 +379,23 @@ struct Raised {
 }
 
 impl Raised {
-    /// The Operator's own: held while its page is in front, since the page holds each item.
-    fn operators(&self) -> bool {
-        !matches!(self.opens, Opens::Review { .. } | Opens::Ready { .. })
-    }
-
     /// A running review he closed: it raises the ready toast all the same.
     fn hidden(&self) -> bool {
         matches!(self.opens, Opens::Review { stage: Stage::Running { hidden: true, .. }, .. })
     }
 }
 
-/// The Operator's rulings on dispatches, oldest first, each until he presses it or closes it.
+/// The raised toasts standing, oldest first, each until he presses it or closes it.
 #[derive(Default)]
 struct Rulings(Vec<Raised>);
 
 impl Global for Rulings {}
 
-/// The words of a dispatch the Operator holds, by its id, so a toast that asks can say what about.
+/// Every toast raised this sitting, oldest first, for the history.
 #[derive(Default)]
-struct Holding(Vec<(String, String)>);
+struct Past(Vec<Raised>);
 
-impl Global for Holding {}
-
-/// A dispatch the Operator holds: what he sent, kept until `operator.dispatched` says what became of it.
-pub fn dispatch_held(dispatch_id: &str, words: &str, cx: &mut App) {
-    let mut held = cx.try_global::<Holding>().map(|kept| kept.0.clone()).unwrap_or_default();
-    held.retain(|(id, _)| id != dispatch_id);
-    held.push((dispatch_id.to_string(), words.to_string()));
-    cx.set_global(Holding(held));
-}
+impl Global for Past {}
 
 /// The words a toast names a dispatch by: a line, cut where it runs long.
 pub(crate) fn about(words: &str) -> String {
@@ -435,30 +407,25 @@ pub(crate) fn about(words: &str) -> String {
     }
 }
 
-/// The Operator did something with a dispatch: a toast says it, and a press on it opens the Job or the Operator's
-/// page. He stays where he was until he presses.
-pub fn dispatched(news: OperatorDispatched, cx: &mut App) {
-    let held = cx.try_global::<Holding>().and_then(|kept| kept.0.iter().find(|(id, _)| *id == news.dispatch_id).map(|(_, words)| about(words)));
-    let sentence = ruling_said(&news, held);
-    let opens = news.session_id.as_ref().map(|id| id.as_str().to_string()).filter(|_| matches!(news.way, DispatchWay::Started | DispatchWay::Handed)).map_or(Opens::Operator, Opens::Job);
-    // The glyph is the registry's for the state the work stands in: working, waiting on him, or held as an idea.
-    let state = match news.way {
-        DispatchWay::Started | DispatchWay::Handed => JobState::Working,
-        DispatchWay::Asked => JobState::Waiting,
-        DispatchWay::Parked => JobState::Held,
-    };
-    raise(state, opens, sentence.into(), None, cx);
-}
-
 fn raise(state: JobState, opens: Opens, sentence: SharedString, detail: Option<SharedString>, cx: &mut App) {
     let mut rulings = cx.try_global::<Rulings>().map(|kept| kept.0.clone()).unwrap_or_default();
-    let key = rulings.last().map_or(1, |one| one.key + 1);
-    rulings.push(Raised { key, state, opens, sentence, detail });
+    let key = cx.try_global::<Past>().and_then(|past| past.0.last()).map_or(1, |one| one.key + 1);
+    let one = Raised { key, state, opens, sentence, detail };
+    let past = &mut cx.default_global::<Past>().0;
+    past.push(one.clone());
+    let over = past.len().saturating_sub(crate::dials::toasts_kept());
+    past.drain(..over);
+    rulings.push(one);
     cx.set_global(Rulings(rulings));
     ring(cx);
 }
 
-/// A button on a Job's page started a Job: a toast says it, as the Operator's start does, and a press on it opens the Job.
+/// A start Fleet kept as an idea for later: a toast says it, and a press on it opens the home, where it stands.
+pub fn kept_for_later(words: &str, cx: &mut App) {
+    raise(JobState::Held, Opens::Home, format!("Kept for later: {}", about(words)).into(), None, cx);
+}
+
+/// A button on a Job's page started a Job: a toast says it, and a press on it opens the Job.
 pub fn job_started(job: &str, sentence: impl Into<SharedString>, cx: &mut App) {
     raise(JobState::Working, Opens::Job(job.to_string()), sentence.into(), None, cx);
 }
@@ -486,8 +453,8 @@ fn settle_reviews(settled: impl Fn(&str) -> bool, cx: &mut App) -> bool {
     true
 }
 
-/// The bell says a ruling is new. Deferred, because a caller may be inside the toasts' own update, as their
-/// `Dispatched` subscriber is, and updating them again there is gpui's double lease panic (14 Nov crash).
+/// The bell says a raised toast is new. Deferred, because a caller may be inside the toasts' own update, and
+/// updating them again there is gpui's double lease panic (14 Nov crash).
 fn ring(cx: &mut App) {
     let Some(toasts) = cx.try_global::<Live>().map(|live| live.0.clone()) else { return };
     cx.defer(move |cx| {
@@ -498,16 +465,6 @@ fn ring(cx: &mut App) {
             });
         }
     });
-}
-
-/// What the Operator did, in bare words: the Job by its title, and for a question the title or what he sent.
-fn ruling_said(news: &OperatorDispatched, held: Option<String>) -> String {
-    match news.way {
-        DispatchWay::Started => format!("Operator started {}", news.title.as_deref().unwrap_or("a Job")),
-        DispatchWay::Handed => format!("Operator handed it to {}", news.title.as_deref().unwrap_or("a live Job")),
-        DispatchWay::Asked => format!("Operator asks about {}", news.title.clone().or(held).unwrap_or_else(|| "it".into())),
-        DispatchWay::Parked => "Operator kept it as an idea".to_string(),
-    }
 }
 
 /// A ruling's toast went: pressed or closed.
@@ -522,10 +479,6 @@ pub fn tell(sentence: impl Into<SharedString>, cx: &mut App) {
     told(sentence.into(), None, None, cx);
 }
 
-/// A failure toast with Retry, which sends the press again: a reply from Fleet that never arrived.
-pub fn tell_retry(sentence: impl Into<SharedString>, retry: Retry, cx: &mut App) {
-    told(sentence.into(), Some(retry), None, cx);
-}
 
 /// A call Fleet refused, as Classic's failure toast says it: `what` failed and why, Fleet's own sentence, the facts of
 /// the call and of the build, then Dismiss, Copy debug info and Dispatch job. Fleet's debug report is read now, for
@@ -594,7 +547,7 @@ fn failure_dispatch(headline: &str, failure: &Failure, repository: ipc::Manifest
 /// The Fleet the toasts read, where the window has one.
 fn live_fleet(cx: &App) -> Option<Entity<crate::fleet::FleetConnection>> {
     let toasts = cx.try_global::<Live>()?.0.upgrade()?;
-    toasts.read(cx).page.read(cx).fleet().cloned()
+    toasts.read(cx).fleet.clone()
 }
 
 /// Change a failure toast that still stands, and draw it again.
@@ -634,7 +587,7 @@ pub fn at_rest(cx: &mut App) {
     cx.set_global(ClosedNotices::default());
     cx.set_global(Told::default());
     cx.set_global(Rulings::default());
-    cx.set_global(Holding::default());
+    cx.set_global(Past::default());
 }
 
 /// He closed a told toast.
@@ -677,9 +630,8 @@ pub fn bind(cx: &mut App) {
 }
 
 pub struct Toasts {
-    shelf: Shelf,
-    page: Entity<OperatorPageView>,
-    screen: WeakEntity<OperatorScreen>,
+    fleet: Option<Entity<crate::fleet::FleetConnection>>,
+    screen: WeakEntity<CockpitScreen>,
     history: bool,
     /// A toast raised since he last opened the history.
     unseen: bool,
@@ -688,8 +640,6 @@ pub struct Toasts {
     history_focus: FocusHandle,
     /// Where the keys were before ⌥⌘J or the history took them.
     back: Option<FocusHandle>,
-    /// The history file, on the owner's Fleet only.
-    file: Option<PathBuf>,
     /// How far the pile stands above its corner so it clears a message box drawn under it.
     lift: gpui::Pixels,
     /// The pointer is over the pile, so it fans out into a column.
@@ -701,44 +651,29 @@ pub struct Toasts {
 
 impl Toasts {
     /// The toasts over the screen, and the bell in the title bar.
-    pub fn mount(page: &Entity<OperatorPageView>, screen: WeakEntity<OperatorScreen>, window: &mut Window, cx: &mut App) -> Entity<Toasts> {
-        let toasts = cx.new(|cx| Toasts::new(page.clone(), screen, window, cx));
+    pub fn mount(fleet: Option<Entity<crate::fleet::FleetConnection>>, screen: WeakEntity<CockpitScreen>, window: &mut Window, cx: &mut App) -> Entity<Toasts> {
+        let toasts = cx.new(|cx| Toasts::new(fleet, screen, window, cx));
         let bell = cx.new(|cx| Bell::new(&toasts, cx));
         cx.set_global(BellSlot(bell.into()));
         cx.set_global(Live(toasts.downgrade(), window.window_handle()));
         toasts
     }
 
-    fn new(page: Entity<OperatorPageView>, screen: WeakEntity<OperatorScreen>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let file = page.read(cx).fleet().and(history_file());
-        let shelf = Shelf::kept(file.as_ref().map(read_history).unwrap_or_default());
-        let mut subs = vec![
-            cx.subscribe_in(&page, window, |this, _, arrived: &Arrived, window, cx| this.arrived(&arrived.0, window, cx)),
-            cx.observe(&page, |this, page, cx| this.page_moved(&page, cx)),
-        ];
+    fn new(fleet: Option<Entity<crate::fleet::FleetConnection>>, screen: WeakEntity<CockpitScreen>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut subs = Vec::new();
         // A mock scenario with no Fleet stands signed out, so the toast can be looked at.
         // Its state is a fixture, as Fleet would send it, so the account's name is not spelled here.
         let mock = crate::mock::scenario_is("agent-signed-out")
             .then(|| ipc::decode::<AgentSignIn>("AgentSignIn", include_bytes!("../../fixtures/agent-signed-out.json")).ok())
             .flatten();
         cx.set_global(SignedOut(mock));
-        // What the Operator did with a dispatch is said as a toast, from the same Fleet the page reads.
-        if let Some(fleet) = page.read(cx).fleet().cloned() {
-            // The agents' sign-in, from the same Fleet: one account signs every Job in or out.
+        if let Some(fleet) = &fleet {
+            // The agents' sign-in: one account signs every Job in or out.
             cx.set_global(SignedOut(fleet.read(cx).held().agent_sign_in.clone()));
-            subs.push(cx.observe_in(&fleet, window, |this, fleet, window, cx| this.sign_in_moved(&fleet, window, cx)));
-            subs.push(Self::hear_dispatches(&fleet, cx));
-            subs.extend(Self::hear_reviews(&fleet, cx));
+            subs.push(cx.observe_in(fleet, window, |this, fleet, window, cx| this.sign_in_moved(&fleet, window, cx)));
+            subs.extend(Self::hear_reviews(fleet, cx));
         }
-        Toasts { shelf, page, screen, history: false, unseen: false, focus: cx.focus_handle(), history_focus: cx.focus_handle(), back: None, file, lift: gpui::px(0.), fanned: false, review_work: HashMap::new(), _subs: subs }
-    }
-
-    fn hear_dispatches(fleet: &Entity<crate::fleet::FleetConnection>, cx: &mut Context<Self>) -> Subscription {
-        cx.subscribe(fleet, |_, _, done: &crate::fleet::Dispatched, cx| {
-            for one in &done.0 {
-                dispatched(one.clone(), cx);
-            }
-        })
+        Toasts { fleet, screen, history: false, unseen: false, focus: cx.focus_handle(), history_focus: cx.focus_handle(), back: None, lift: gpui::px(0.), fanned: false, review_work: HashMap::new(), _subs: subs }
     }
 
     /// A review asked of him raises its toast; the toast goes once Fleet says he opened it.
@@ -768,7 +703,7 @@ impl Toasts {
     // -- a review started from its toast -----------------------------------------------------------
 
     fn review_port(&self, cx: &App) -> Result<u16, String> {
-        self.page.read(cx).fleet().and_then(|fleet| fleet.read(cx).held().port()).ok_or_else(|| "Fleet is not connected".to_string())
+        self.fleet.as_ref().and_then(|fleet| fleet.read(cx).held().port()).ok_or_else(|| "Fleet is not connected".to_string())
     }
 
     fn ask_tools(&self, manifest: String, cx: &mut Context<Self>) -> Task<Result<Vec<ReviewTool>, String>> {
@@ -960,7 +895,7 @@ impl Toasts {
         let sentence = format!("Review ready: {}", asked.title);
         let detail = ready_said(&tools, &runs);
         raise(JobState::Waiting, Opens::Ready { asked: asked.clone() }, sentence.clone().into(), Some(detail.clone().into()), cx);
-        let notifications = self.page.read(cx).fleet().is_some_and(|fleet| fleet.read(cx).held().notifications);
+        let notifications = self.fleet.as_ref().is_some_and(|fleet| fleet.read(cx).held().notifications);
         if notifications && cx.active_window().is_none() {
             let tag = format!("{READY_TAG}{call}");
             let banners = &mut cx.default_global::<ReadyBanners>().0;
@@ -970,83 +905,10 @@ impl Toasts {
         }
     }
 
-    fn arrived(&mut self, items: &[OperatorTurnItem], window: &mut Window, cx: &mut Context<Self>) {
-        let raised: Vec<OperatorTurnItem> = self.shelf.raise(items).into_iter().map(|toast| toast.item.clone()).collect();
-        if raised.is_empty() {
-            return;
-        }
-        self.unseen = true;
-        let notifications = self.page.read(cx).fleet().is_some_and(|fleet| fleet.read(cx).held().notifications);
-        if notifications && !window.is_window_active() {
-            for item in raised.iter().filter(|item| item.urgency == Urgency::Urgent) {
-                crate::banner::post(&item.id, &face::card_title(item), &sentence(item), crate::notify::sound_of(CallTone::Blocked));
-            }
-        }
-        self.keep(cx);
-    }
-
-    /// Fleet's page moved: an open toast whose item has left Your turn was settled, here or anywhere.
-    fn page_moved(&mut self, page: &Entity<OperatorPageView>, cx: &mut Context<Self>) {
-        let page = page.read(cx);
-        if !page.is_read() {
-            return;
-        }
-        let waiting: Vec<String> = page.items().iter().map(|turn| turn.id.clone()).collect();
-        let waiting: Vec<&str> = waiting.iter().map(String::as_str).collect();
-        self.shelf.keep_open(&waiting);
-        self.keep(cx);
-    }
-
-    /// Write the history, where it is kept, and draw again.
-    fn keep(&mut self, cx: &mut Context<Self>) {
-        if let Some(file) = &self.file {
-            let mut lines: Vec<String> = self.shelf.history().take(KEPT).filter_map(line_of).collect();
-            lines.reverse();
-            if let Err(why) = std::fs::write(file, lines.join("\n")) {
-                Note::warn("the toasts' history was not kept").field("why", why.to_string()).emit();
-            }
-        }
-        cx.notify();
-    }
-
-    // -- presses -----------------------------------------------------------------------------------
-
-    /// The pick: Yes to the item on the page, with the Operator's pick where it has one.
-    fn pick(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.page.update(cx, |page, cx| {
-            page.open_id(&id, cx);
-            page.answer(OperatorAnswer::Yes, window, cx);
-        });
-        self.ended(&id, Ended::Settled, window, cx);
-    }
-
-    fn later(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.page.update(cx, |page, cx| {
-            page.open_id(&id, cx);
-            // A toast has no menu: its Later is the rest of today.
-            page.later(None, cx);
-        });
-        self.ended(&id, Ended::Later, window, cx);
-    }
-
-    fn close(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.ended(&id, Ended::Closed, window, cx);
-    }
-
-    /// The Operator's page in front, the item open on it.
-    fn open_operator(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.page.update(cx, |page, cx| page.open_id(&id, cx));
-        self.history = false;
-        self.back = None;
-        if let Some(screen) = self.screen.upgrade() {
-            screen.update(cx, |screen, cx| screen.bring(Some(Front::Operator), window, cx));
-        }
-        cx.notify();
-    }
-
-    /// A press on an Operator ruling's toast: the Job it started or took the work, or the Operator's page. The toast goes.
+    /// A press on a raised toast, or on its row in the history: what it is about opens. The toast goes.
     fn open_ruling(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(one) = cx.try_global::<Rulings>().and_then(|kept| kept.0.iter().find(|one| one.key == key).cloned()) else { return };
+        let standing = cx.try_global::<Rulings>().and_then(|kept| kept.0.iter().find(|one| one.key == key).cloned());
+        let Some(one) = standing.or_else(|| cx.try_global::<Past>().and_then(|past| past.0.iter().find(|one| one.key == key).cloned())) else { return };
         // A running review's toast stays until the ready one takes its place.
         let running = matches!(one.opens, Opens::Review { stage: Stage::Running { .. }, .. });
         if !running {
@@ -1057,7 +919,7 @@ impl Toasts {
         if let Some(screen) = self.screen.upgrade() {
             screen.update(cx, |screen, cx| match &one.opens {
                 Opens::Job(job) => screen.open_job(job, window, cx),
-                Opens::Operator => screen.bring(Some(Front::Operator), window, cx),
+                Opens::Home => screen.bring(Front::Cockpit, window, cx),
                 Opens::Review { asked, stage: Stage::Running { .. }, .. } | Opens::Ready { asked } => screen.open_review_findings(asked, window, cx),
                 Opens::Review { asked, .. } => screen.open_review(Some(asked), window, cx),
             });
@@ -1065,7 +927,7 @@ impl Toasts {
         cx.notify();
     }
 
-    /// He closed a ruling's toast: the Job or the page stays unopened.
+    /// He closed a raised toast: what it is about stays unopened.
     fn close_ruling(&mut self, key: u64, window: &mut Window, cx: &mut Context<Self>) {
         let had_keys = self.focus.is_focused(window);
         let running = review_of(key, cx).is_some_and(|(_, _, stage)| matches!(stage, Stage::Running { .. }));
@@ -1084,16 +946,6 @@ impl Toasts {
         cx.notify();
     }
 
-    /// A toast went: the keys stay on the toasts while one is left, else go back where they were.
-    fn ended(&mut self, id: &str, how: Ended, window: &mut Window, cx: &mut Context<Self>) {
-        let had_keys = self.focus.is_focused(window);
-        self.shelf.end(id, how);
-        if had_keys && self.shelf.shown().is_empty() {
-            self.give_back(window, cx);
-        }
-        self.keep(cx);
-    }
-
     fn give_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(back) = self.back.take() {
             window.focus(&back, cx);
@@ -1102,7 +954,7 @@ impl Toasts {
 
     pub fn focus_newest(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let ruled = cx.try_global::<Rulings>().is_some_and(|kept| !kept.0.is_empty());
-        if self.shelf.shown().is_empty() && !ruled {
+        if !ruled {
             return;
         }
         if !self.focus.is_focused(window) {
@@ -1125,127 +977,6 @@ impl Toasts {
             self.give_back(window, cx);
         }
         cx.notify();
-    }
-
-    /// A, L and Esc on the newest toast.
-    fn toast_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let key = &event.keystroke;
-        if key.modifiers.modified() {
-            return;
-        }
-        let Some(id) = self.shelf.shown().last().map(|toast| toast.item.id.clone()) else { return };
-        match key.key.as_str() {
-            "a" => self.pick(id, window, cx),
-            "l" => self.later(id, window, cx),
-            "escape" => self.close(id, window, cx),
-            _ => return,
-        }
-        cx.stop_propagation();
-    }
-
-    // -- drawn -------------------------------------------------------------------------------------
-
-    fn toast(&self, toast: &Toast, newest: bool, look: &Look, cx: &Context<Self>) -> impl IntoElement {
-        let item = &toast.item;
-        let id = item.id.clone();
-        let title = face::card_title(item);
-        let pick_word: SharedString = match item.kind {
-            OperatorTurnKind::Decision => face::pick_word(item, None),
-            OperatorTurnKind::GoAhead if face::picks_later(item) => "Later".into(),
-            OperatorTurnKind::GoAhead => "Yes".into(),
-        };
-        let pick_said = face::pick_sentence(item);
-        let muted = muted_line(item);
-        let key = |word: &'static str| newest.then(|| SharedString::from(word));
-        let pick = {
-            let id = id.clone();
-            labelled(
-                press(SharedString::from(format!("toast-pick:{id}")), pick_word.clone(), None, key("A"), Weight::Pick, look)
-                    .when_some(pick_said, |button, said| button.tooltip(tip(said)))
-                    .on_click(cx.listener(move |this, _, window, cx| this.pick(id.clone(), window, cx))),
-                Role::Button,
-                pick_word,
-            )
-        };
-        let later = {
-            let id = id.clone();
-            labelled(
-                press(SharedString::from(format!("toast-later:{id}")), "Later".into(), Some("clock"), key("L"), Weight::Bare, look)
-                    .on_click(cx.listener(move |this, _, window, cx| this.later(id.clone(), window, cx))),
-                Role::Button,
-                "Later",
-            )
-        };
-        let open = {
-            let id = id.clone();
-            labelled(
-                press(SharedString::from(format!("toast-open:{id}")), "Open the Operator".into(), None, None, Weight::Bare, look)
-                    .on_click(cx.listener(move |this, _, window, cx| this.open_operator(id.clone(), window, cx))),
-                Role::Button,
-                "Open the Operator",
-            )
-        };
-        let close = {
-            let id = id.clone();
-            labelled(
-                icon_button(SharedString::from(format!("toast-close:{id}")), "x", look.color(token::FG_SUBTLE), look)
-                    .tooltip(tip("Close — Esc"))
-                    .on_click(cx.listener(move |this, _, window, cx| this.close(id.clone(), window, cx))),
-                Role::Button,
-                format!("Close toast: {title}"),
-            )
-        };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(glyph("bot", look.length(token::SPACE_4), look.color(token::OPERATOR)))
-            .child(
-                div()
-                    .text_size(look.length(token::TEXT_XS))
-                    .text_color(look.color(token::FG_MUTED))
-                    .child(format!("Operator · {}", clock_of(item.raised_at.as_str()))),
-            )
-            .child(kind_chip(face::kind_of(item), look))
-            .child(div().flex_1())
-            .child(close);
-        let body = div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_1))
-            .px(look.length(token::SPACE_4))
-            .py(look.length(token::SPACE_3))
-            .child(head)
-            .child(div().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(title.clone()))
-            .child(div().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).line_clamp(2).child(sentence(item)))
-            .children(muted.map(|line| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).truncate().child(line)))
-            .child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_1)).child(pick).child(later).child(open));
-        let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
-        let frame = div()
-            .id(SharedString::from(format!("toast:{id}")))
-            .w(gpui::px(WIDTH))
-            .flex()
-            .overflow_hidden()
-            .rounded(look.length(token::RADIUS_LG) * 1.5)
-            .border(look.length(token::BORDER_WIDTH))
-            .border_color(edge_of(toast.urgency, look))
-            .bg(look.color(token::BG_OVERLAY))
-            .shadow(look.shadows(token::SHADOW_OVERLAY))
-            // A press on a toast never reaches what is under it.
-            .occlude()
-            .font_family(sans(look))
-            .child(body);
-        let frame = if newest {
-            frame
-                .track_focus(&self.focus)
-                .focus(move |style| style.border_color(ring))
-                .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| this.toast_key(event, window, cx)))
-        } else {
-            frame
-        };
-        labelled(frame, Role::Alert, format!("Toast: {title}"))
     }
 
     /// A state of Fleet: its edge, what is wrong and what to do, and its code. It has no close, save one he may
@@ -1492,7 +1223,7 @@ impl Toasts {
         let Some(one) = cx.try_global::<Told>().and_then(|kept| kept.0.iter().find(|one| one.key == key).cloned()) else { return };
         let Some(failure) = one.failure.clone() else { return };
         let not_started = |why: String, cx: &mut Context<Self>| cx.defer(move |cx| tell(format!("Job not started: {why}"), cx));
-        let Some(fleet) = self.page.read(cx).fleet().cloned() else { return not_started("Fleet is not connected".into(), cx) };
+        let Some(fleet) = self.fleet.clone() else { return not_started("Fleet is not connected".into(), cx) };
         let held = fleet.read(cx).held();
         let (port, repositories) = (held.port(), held.repositories.clone().unwrap_or_default());
         let Some(port) = port else { return not_started("Fleet is not connected".into(), cx) };
@@ -1512,13 +1243,13 @@ impl Toasts {
             let _ = this.update_in(cx, |this, window, cx| match answer {
                 Ok(done) => {
                     untell(key, cx);
-                    match (done.session, done.operator.or(done.parked)) {
+                    match (done.session, done.parked) {
                         (Some(record), _) => {
                             if let Some(screen) = this.screen.upgrade() {
                                 screen.update(cx, |screen, cx| screen.open_job(record.id.as_str(), window, cx));
                             }
                         }
-                        (None, Some(held)) => dispatch_held(&held, &words, cx),
+                        (None, Some(_)) => kept_for_later(&words, cx),
                         (None, None) => {}
                     }
                     cx.notify();
@@ -1535,15 +1266,14 @@ impl Toasts {
         .detach();
     }
 
-    /// What the Operator did with a dispatch: its state glyph with a tooltip, the sentence as the press that opens
-    /// the Job or the Operator's page, and its close.
+    /// A raised toast: its state glyph with a tooltip, the sentence as the press that opens what it is about, and its close.
     fn ruling_toast(&self, one: &Raised, newest: bool, look: &Look, cx: &Context<Self>) -> impl IntoElement {
         let key = one.key;
         let (name, said) = crate::jobs::glyph_of(one.state, None);
         let ink = look.color(crate::jobs::hue_of(one.state));
         let opens: SharedString = match one.opens {
             Opens::Job(_) => "Opens the Job".into(),
-            Opens::Operator => "Opens the Operator".into(),
+            Opens::Home => "Opens the Cockpit".into(),
             Opens::Review { stage: Stage::Running { .. }, .. } | Opens::Ready { .. } => "Opens it in Reviews, on Review comments".into(),
             Opens::Review { .. } => "Opens it in Reviews".into(),
         };
@@ -1726,17 +1456,14 @@ impl Toasts {
     }
 
     fn history_panel(&self, look: &Look, cx: &Context<Self>) -> impl IntoElement {
-        let rows = self.shelf.history().map(|toast| {
-            let id = toast.item.id.clone();
-            let title = face::card_title(&toast.item);
-            let said = match toast.ended {
-                None => "Open",
-                Some(Ended::Settled) => "Settled",
-                Some(Ended::Closed) => "Closed",
-                Some(Ended::Later) => "Later",
-            };
+        let past: Vec<Raised> = cx.try_global::<Past>().map(|past| past.0.clone()).unwrap_or_default();
+        let standing: Vec<u64> = cx.try_global::<Rulings>().map(|kept| kept.0.iter().map(|one| one.key).collect()).unwrap_or_default();
+        let rows = past.into_iter().rev().map(|one| {
+            let key = one.key;
+            let said = if standing.contains(&key) { "Open" } else { "Closed" };
+            let (name, state) = crate::jobs::glyph_of(one.state, None);
             let row = div()
-                .id(SharedString::from(format!("toast-history:{id}")))
+                .id(SharedString::from(format!("toast-history:{key}")))
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
@@ -1745,13 +1472,11 @@ impl Toasts {
                 .rounded(look.length(token::RADIUS_MD))
                 .cursor_pointer()
                 .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .child(div().flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(edge_of(toast.urgency, look)))
-                .child(kind_chip(face::kind_of(&toast.item), look))
-                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(title.clone()))
+                .child(div().id(SharedString::from(format!("toast-history-state:{key}"))).flex_none().tooltip(tip(state)).child(glyph(name, look.length(token::SPACE_4), look.color(crate::jobs::hue_of(one.state)))))
+                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(one.sentence.clone()))
                 .child(div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said))
-                .child(div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(clock_of(toast.item.raised_at.as_str())))
-                .on_click(cx.listener(move |this, _, window, cx| this.open_operator(id.clone(), window, cx)));
-            labelled(row, Role::ListItem, format!("{title}, {said}"))
+                .on_click(cx.listener(move |this, _, window, cx| this.open_ruling(key, window, cx)));
+            labelled(row, Role::ListItem, format!("{}, {said}", one.sentence))
         });
         let panel = div()
             .id("toast-history")
@@ -1804,32 +1529,20 @@ impl Render for Toasts {
             self.lift = lift;
             window.request_animation_frame();
         }
-        // On the Operator's page no toast of the Operator's is drawn: the page holds each item. Fleet's
-        // states and the presses Fleet did not take still show.
-        let on_page = self.screen.upgrade().is_some_and(|screen| screen.read(cx).page_shown(cx));
-        if on_page {
-            self.shelf.hush();
-        }
         let reading = cx.try_global::<Reading>().is_some_and(|now| now.0);
-        let shown: Vec<Toast> = if reading { Vec::new() } else { self.shelf.shown().into_iter().cloned().collect() };
-        let last = shown.len().saturating_sub(1);
         // Fleet's states stand first, at the top of the stack: urgent, and held while they last.
         let fleet: Vec<FleetNotice> = cx.try_global::<FleetNotices>().map(|kept| kept.0.clone()).unwrap_or_default().into_iter().chain(signed_out_notice(cx)).filter(|notice| !notice_closed(notice, cx)).collect();
         // Then what the app was told: presses Fleet did not take, each until he closes it.
         let told: Vec<TellOne> = cx.try_global::<Told>().map(|kept| kept.0.clone()).unwrap_or_default();
-        // Then what the Operator did with his dispatches and the reviews asked of him, each until he presses it or closes
-        // it. The Operator's page holds its own; a review asked of him is not on it.
-        let ruled: Vec<Raised> = if reading {
-            Vec::new()
-        } else {
-            cx.try_global::<Rulings>().map(|kept| kept.0.iter().filter(|one| (!on_page || !one.operators()) && !one.hidden()).cloned().collect()).unwrap_or_default()
-        };
+        // Then the Jobs started, the ideas kept and the reviews asked of him, each until he presses it or closes it.
+        let mut ruled: Vec<Raised> = if reading { Vec::new() } else { cx.try_global::<Rulings>().map(|kept| kept.0.iter().filter(|one| !one.hidden()).cloned().collect()).unwrap_or_default() };
+        // The newest raised toasts, to `dials::toasts_shown`; the rest stay in the history.
+        ruled.drain(..ruled.len().saturating_sub(crate::dials::toasts_shown()));
         // Under the title bar at most: in a short window the oldest is cut at the top, never the bell.
         let mut cards: Vec<AnyElement> = Vec::new();
         cards.extend(fleet.iter().map(|notice| self.fleet_toast(notice, look, cx).into_any_element()));
         cards.extend(told.iter().map(|one| self.told_toast(one, look, cx).into_any_element()));
-        cards.extend(ruled.iter().enumerate().map(|(at, one)| self.ruling_toast(one, shown.is_empty() && at + 1 == ruled.len(), look, cx).into_any_element()));
-        cards.extend(shown.iter().enumerate().map(|(at, toast)| self.toast(toast, at == last, look, cx).into_any_element()));
+        cards.extend(ruled.iter().enumerate().map(|(at, one)| self.ruling_toast(one, at + 1 == ruled.len(), look, cx).into_any_element()));
         // A pile: only the newest card stands in full, the ones under it peek out above it, and a pointer over the pile fans them out.
         let fanned = self.fanned || cards.len() < 2;
         let mut stack = div()
@@ -1920,112 +1633,6 @@ impl Render for Bell {
     }
 }
 
-/// The edge: red for urgent, amber for a decision, the accent for a go-ahead.
-fn edge_of(urgency: Urgency, look: &Look) -> Hsla {
-    look.color(match urgency {
-        Urgency::Urgent => token::STATUS_COMPLETED_FAILED,
-        Urgency::Decision => token::STATUS_AWAITING_REVIEW,
-        Urgency::GoAhead => token::ACCENT,
-    })
-}
-
-/// What the item asks, where a Job holds it; else the Operator's read.
-fn sentence(item: &OperatorTurnItem) -> SharedString {
-    face::asks_of(item).or_else(|| item.read.as_ref().map(|read| SharedString::from(read.read.clone()))).unwrap_or_default()
-}
-
-/// The muted line: the Operator's read under what a Job asks; else where the item is.
-fn muted_line(item: &OperatorTurnItem) -> Option<SharedString> {
-    match face::asks_of(item) {
-        Some(_) => item.read.as_ref().map(|read| read.read.clone().into()),
-        None => item.repository.clone().map(Into::into),
-    }
-}
-
-/// `14:10:00`, in his clock.
-fn clock_of(at: &str) -> String {
-    crate::settings::time::stamp_at(at).unwrap_or_default()
-}
-
-fn history_file() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    Some(PathBuf::from(home).join("Library/Application Support/Armada/native-toasts"))
-}
-
-/// One toast a line: how it ended, a tab, the item as Fleet served it.
-fn line_of(toast: &Toast) -> Option<String> {
-    let ended = match toast.ended {
-        None => "open",
-        Some(Ended::Settled) => "settled",
-        Some(Ended::Closed) => "closed",
-        Some(Ended::Later) => "later",
-    };
-    ipc::encode(&toast.item).ok().map(|item| format!("{ended}\t{item}"))
-}
-
-fn read_history(file: &PathBuf) -> Vec<Toast> {
-    let Ok(text) = std::fs::read_to_string(file) else { return Vec::new() };
-    text.lines()
-        .filter_map(|line| {
-            let (ended, item) = line.split_once('\t')?;
-            let item = ipc::decode::<OperatorTurnItem>("OperatorTurnItem", item.as_bytes()).ok()?;
-            let ended = match ended {
-                "settled" => Some(Ended::Settled),
-                "closed" => Some(Ended::Closed),
-                "later" => Some(Ended::Later),
-                _ => None,
-            };
-            Some(Toast { urgency: item.urgency, item, ended })
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod ruling_tests {
-    use super::*;
-
-    fn news(way: DispatchWay, title: Option<&str>) -> OperatorDispatched {
-        OperatorDispatched { dispatch_id: "d".into(), manifest_id: "armada".into(), way, session_id: None, title: title.map(str::to_string) }
-    }
-
-    #[test]
-    fn each_way_the_operator_ruled_has_its_own_sentence() {
-        assert_eq!(ruling_said(&news(DispatchWay::Started, Some("Fix the build")), None), "Operator started Fix the build");
-        assert_eq!(ruling_said(&news(DispatchWay::Handed, Some("Fix the build")), None), "Operator handed it to Fix the build");
-        assert_eq!(ruling_said(&news(DispatchWay::Parked, Some("Keep the scrollback")), None), "Operator kept it as an idea");
-    }
-
-    #[test]
-    fn a_question_names_its_job_else_the_words_he_sent_cut_to_a_line() {
-        assert_eq!(ruling_said(&news(DispatchWay::Asked, Some("Fix the build")), None), "Operator asks about Fix the build");
-        let long = "Retry the webhook sender on a 503 and keep the dead letters for a day in sample-api";
-        let said = ruling_said(&news(DispatchWay::Asked, None), Some(about(long)));
-        assert_eq!(said, "Operator asks about Retry the webhook sender on a 503 and keep the d...");
-        assert_eq!(about("one line\nsecond"), "one line");
-    }
-
-    /// 14 Nov: a dispatch from the sheet came back as `Dispatched`, and the toasts' own subscriber updated the
-    /// toasts again from inside their update, which gpui aborts on.
-    #[gpui::test]
-    fn a_dispatch_heard_while_the_toasts_are_up_rings_the_bell_without_a_panic(cx: &mut gpui::TestAppContext) {
-        cx.update(|cx| {
-            gpui_component::init(cx);
-            crate::look::init(cx);
-            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
-        });
-        let (page, cx) = cx.add_window_view(|window, cx| OperatorPageView::mock(window, cx));
-        let toasts = cx.update(|window, cx| Toasts::mount(&page, WeakEntity::new_invalid(), window, cx));
-        let fleet = cx.update(|_, cx| cx.new(crate::fleet::FleetConnection::idle));
-        let heard = cx.update(|_, cx| toasts.update(cx, |_, cx| Toasts::hear_dispatches(&fleet, cx)));
-        fleet.update(cx, |_, cx| cx.emit(crate::fleet::Dispatched(vec![news(DispatchWay::Started, Some("Fix the build"))])));
-        cx.run_until_parked();
-        toasts.read_with(cx, |toasts, _| assert!(toasts.unseen, "the bell says a ruling is new"));
-        let said = cx.update(|_, cx| cx.global::<Rulings>().0.iter().map(|one| one.sentence.to_string()).collect::<Vec<_>>());
-        assert_eq!(said, ["Operator started Fix the build"]);
-        drop(heard);
-    }
-}
-
 #[cfg(test)]
 mod sign_in_tests {
     use super::*;
@@ -2067,7 +1674,7 @@ mod reading_tests {
     }
 
     #[gpui::test]
-    fn while_he_reads_the_operators_toasts_wait_and_fleets_states_still_show(cx: &mut gpui::TestAppContext) {
+    fn while_he_reads_the_raised_toasts_wait_and_fleets_states_still_show(cx: &mut gpui::TestAppContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
@@ -2075,11 +1682,10 @@ mod reading_tests {
             at_rest(cx);
         });
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx))
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx))
         });
         cx.update(|_, cx| {
-            dispatched(OperatorDispatched { dispatch_id: "d".into(), manifest_id: "armada".into(), way: DispatchWay::Started, session_id: None, title: Some("Fix the build".into()) }, cx);
+            job_started("mock-01", "Started Fix the build", cx);
             fleet(vec![FleetNotice { id: "slow", headline: "Fleet is slow".into(), next: "Wait".into(), code: "slow", fault: false, act: None, closable: false }], cx);
         });
         let redraw = |cx: &mut gpui::VisualTestContext| {
@@ -2087,16 +1693,16 @@ mod reading_tests {
             cx.update(|window, cx| window.draw(cx).clear(cx));
         };
         redraw(cx);
-        assert!(drawn(cx, Role::Button, "Operator started Fix the build"), "a ruling shows while he is not reading");
+        assert!(drawn(cx, Role::Button, "Started Fix the build"), "a ruling shows while he is not reading");
         cx.update(|_, cx| reading(true, cx));
         redraw(cx);
         redraw(cx);
-        assert!(!drawn(cx, Role::Button, "Operator started Fix the build"), "it waits while he reads");
+        assert!(!drawn(cx, Role::Button, "Started Fix the build"), "it waits while he reads");
         assert!(drawn(cx, Role::Alert, "Toast: Fleet is slow"), "a state of Fleet still shows");
         cx.update(|_, cx| reading(false, cx));
         redraw(cx);
         redraw(cx);
-        assert!(drawn(cx, Role::Button, "Operator started Fix the build"), "and it shows when he is done");
+        assert!(drawn(cx, Role::Button, "Started Fix the build"), "and it shows when he is done");
     }
 
     fn apart(next: &str) -> FleetNotice {
@@ -2112,8 +1718,7 @@ mod reading_tests {
             at_rest(cx);
         });
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx))
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx))
         });
         let redraw = |cx: &mut gpui::VisualTestContext| {
             cx.run_until_parked();
@@ -2176,8 +1781,7 @@ mod failure_tests {
             at_rest(cx);
         });
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx))
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx))
         });
         let refused = crate::refusal::answered("POST", "/sessions/dispatch", Some(14_900_000), 413, TOO_LARGE.to_vec()).expect_err("Fleet refused it");
         cx.update(|_, cx| {
@@ -2205,8 +1809,7 @@ mod failure_tests {
             at_rest(cx);
         });
         let (_, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx))
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx))
         });
         cx
     }
@@ -2226,7 +1829,6 @@ mod failure_tests {
             at_rest(cx);
             fleet(vec![crate::titlebar::slow_notice(true).expect("slow")], cx);
             tell("Your answer did not reach Fleet: no answer in 30 seconds", cx);
-            tell_retry("The message did not reach Fleet: no answer in 30 seconds", std::rc::Rc::new(|_: &mut App| {}), cx);
             tell("Fleet refused it", cx);
         });
         assert_eq!(told_sentences(cx), ["Fleet refused it"], "only the timeouts are held back");
@@ -2260,7 +1862,7 @@ mod failure_tests {
 #[cfg(test)]
 mod review_tests {
     use super::*;
-    use crate::operator::screen::OperatorScreen;
+    use crate::cockpit::CockpitScreen;
     use ipc::{CallArrival, CallArrivalKind, SessionId, StandingCalls};
 
     const KEY: &str = "review:harbor/ledger-api#2231";
@@ -2328,8 +1930,7 @@ mod review_tests {
     fn a_review_asked_of_him_raises_one_toast_that_goes_once_he_opens_it(cx: &mut gpui::TestAppContext) {
         ready(cx);
         let (root, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx).into())
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx).into())
         });
         let toasts: Entity<Toasts> = root.read_with(cx, |root, _| root.0.clone().downcast().expect("the toasts"));
         let fleet = cx.update(|_, cx| cx.new(crate::fleet::FleetConnection::idle));
@@ -2361,9 +1962,9 @@ mod review_tests {
             let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
             let list = cx.new(|cx| crate::jobs::JobsList::mock(&records, cx));
             let jobs = cx.new(|cx| crate::jobs::JobsScreen::new(list, None, window, cx));
-            Root(cx.new(|cx| OperatorScreen::mock_reviews(jobs, window, cx)).into())
+            Root(cx.new(|cx| CockpitScreen::mock_reviews(jobs, window, cx)).into())
         });
-        let screen: Entity<OperatorScreen> = root.read_with(cx, |root, _| root.0.clone().downcast().expect("the screen"));
+        let screen: Entity<CockpitScreen> = root.read_with(cx, |root, _| root.0.clone().downcast().expect("the screen"));
         cx.update(|_, cx| review_asked(KEY, asked(), SAID, cx));
         redraw(cx);
         let press = drawn(cx, Role::Button, TITLE).expect("the toast's press is drawn");
@@ -2385,8 +1986,7 @@ mod review_tests {
         ready(cx);
         cx.update(|cx| cx.set_global(FakeReviews { tools: tools(), posted: Vec::new() }));
         let (root, cx) = cx.add_window_view(|window, cx| {
-            let page = cx.new(|cx| OperatorPageView::mock(window, cx));
-            Root(Toasts::mount(&page, WeakEntity::new_invalid(), window, cx).into())
+            Root(Toasts::mount(None, WeakEntity::new_invalid(), window, cx).into())
         });
         let toasts: Entity<Toasts> = root.read_with(cx, |root, _| root.0.clone().downcast().expect("the toasts"));
         let fleet = cx.update(|_, cx| cx.new(crate::fleet::FleetConnection::idle));

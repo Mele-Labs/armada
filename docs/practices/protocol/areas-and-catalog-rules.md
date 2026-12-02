@@ -20,8 +20,8 @@ The native Features screen still sends those two until its gallery is built.
 **`act` is a closed set**: `make_area`, `rename_area`, `split_area`, `merge_areas`, `merge_features`, `rename_feature`, `move_feature`, `not_this_feature` and `not_together`.
 A row whose act a Fleet does not know is left out of the list.
 
-**The acts are the person's**, as `change_feature` is: the Operator through the door, Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
-The read is Bridge's alone: the librarian and the Operator are handed the rules in what Fleet gives them.
+**The acts are the person's**, as `change_feature` is: Bridge on the port, and a 403 `api.the_persons_own` from inside a Job.
+The read is Bridge's alone: the librarian is handed the rules in what Fleet gives them.
 Refusals are in the operation files: `fleet.area_change`, `fleet.area_slug_taken`, `fleet.catalog_reject` and `fleet.catalog_rule_unknown` are new.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

@@ -39,6 +39,10 @@ pub struct ValuesSet {
     /// himself is never held by it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_starts: Option<String>,
+    /// How many of the Jobs a Job started run at once, a number from 1 to 8. Fleet refuses another,
+    /// 422 `fleet.project_values_refused`. A Job that set its own number with `change_places` is read ahead of it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_at_once: Option<u8>,
     /// How a Job in the project lands its work: `auto_land`, `open_pr`, `keep_local` or `ask`. Fleet refuses another
     /// word, 422 `fleet.project_values_refused`. Unset at every layer, the first answer to the delivery question
     /// is kept here.
@@ -176,7 +180,7 @@ pub struct ResolvedReviews {
 /// `repository` where a piece sets it, else `default`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ResolvedAutonomy {
-    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command` or `run_agent`.
+    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`.
     pub kind: String,
     pub value: String,
     pub from: ValueLayer,
@@ -207,6 +211,10 @@ pub struct ResolvedValues {
     /// before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_starts: Option<ResolvedValue>,
+    /// How many of the Jobs a Job started run at once: the number as text. Absent from what a Job froze, and
+    /// before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_at_once: Option<ResolvedValue>,
     /// `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
     /// Job froze before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

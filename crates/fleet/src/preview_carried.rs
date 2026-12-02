@@ -6,7 +6,6 @@
 
 use std::collections::BTreeSet;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check;
 
 use crate::daemon::Fleet;
@@ -14,19 +13,19 @@ use crate::kept_builds;
 
 /// One branch a refresh carries forward.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Carried {
-    pub(crate) branch: String,
-    pub(crate) tip: String,
+pub struct Carried {
+    pub branch: String,
+    pub tip: String,
     /// Whether the running build holds it at `tip`, rather than it being picked and not yet built.
-    pub(crate) held: bool,
+    pub held: bool,
     /// The Job whose note names this (branch, tip), and its `about`; empty where none here does.
-    pub(crate) session: String,
-    pub(crate) about: String,
+    pub session: String,
+    pub about: String,
 }
 
 /// The lines `scripts/preview` reads for `carried`, before the offers, less any branch `offered` names: an offer
 /// that is ready brings its own tip.
-pub(crate) fn carried_lines(carried: &[Carried], offered: &BTreeSet<String>) -> String {
+pub fn carried_lines(carried: &[Carried], offered: &BTreeSet<String>) -> String {
     carried
         .iter()
         .filter(|one| !offered.contains(&one.branch))
@@ -34,19 +33,10 @@ pub(crate) fn carried_lines(carried: &[Carried], offered: &BTreeSet<String>) -> 
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The running preview's branches in the order it merged them, then the picks it does not hold at the tip this
     /// repository or origin has, less every (branch, tip) a Job withdrew. Off the preview nothing is held.
-    pub(crate) async fn preview_carried(&self) -> Vec<Carried> {
+    pub async fn preview_carried(&self) -> Vec<Carried> {
         let support = crate::runtime::support_dir(&self.host().home);
         let mut carried: Vec<Carried> = Vec::new();
         if let Some((commit, tips)) = self.preview_build() {

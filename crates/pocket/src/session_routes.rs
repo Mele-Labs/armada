@@ -10,7 +10,7 @@ use axum::response::{IntoResponse, Response};
 use ipc::{
     AnswerSessionAsk, ForkFrom, CallAnswer, DispatchJob, DispatchKind, DispatchMessage, DispatchOn, DispatchThen, JobDispatched,
     ManifestId, ManifestSummary, QuestionAnswer, Queued, SendSessionMessage, SessionList, SessionOrigin, SessionRecord,
-    SessionRow, SessionState, SessionThread, SessionVoice, StartSession, WireError,
+    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
 };
 use serde::{Deserialize, Serialize};
 
@@ -209,6 +209,16 @@ fn one_manifest<'a>(list: &'a [ManifestSummary], repository: &str) -> Result<&'a
 struct Dispatching {
     text: String,
     repository: String,
+    /// The pictures and files sent with the words, which go with them as the Job's first message.
+    #[serde(default)]
+    attachments: Vec<SessionUpload>,
+    /// What the Job's first turn runs on, as the phone's composer picked it; absent, the Mac's own default.
+    #[serde(default)]
+    model: Option<String>,
+    #[serde(default)]
+    effort: Option<String>,
+    #[serde(default)]
+    mode: Option<SessionMode>,
 }
 
 pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
@@ -232,6 +242,9 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     let start = StartSession {
         request: Some(dispatching.text.clone()),
         project: Some(project),
+        model: dispatching.model,
+        effort: dispatching.effort,
+        mode: dispatching.mode,
         ..starting(manifest.id.clone())
     };
     let record = match started(&gateway, &start).await {
@@ -241,7 +254,7 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     let message = SendSessionMessage {
         session_id: record.id.clone(),
         text: dispatching.text,
-        attachments: Vec::new(),
+        attachments: dispatching.attachments,
         mentions: Vec::new(),
         sketches: Vec::new(),
     };
@@ -258,10 +271,10 @@ pub async fn dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
     (status, format!("The Job started, but your message did not reach it. {why}")).into_response()
 }
 
-/// What the phone sends the Operator: the words, a repository, a hint, and the Mac to dispatch on.
+/// What the phone dispatches: the words, a repository, a hint, and the Mac to dispatch on.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct Operating {
+struct PhoneDispatch {
     text: String,
     repository: String,
     #[serde(default)]
@@ -277,8 +290,6 @@ struct Handled {
     #[serde(skip_serializing_if = "Option::is_none")]
     session: Option<PhoneSession>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    operator: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     parked: Option<String>,
 }
 
@@ -286,8 +297,8 @@ struct Handled {
 /// on the Mac `mac` names where it names another. 200 with what the dispatch came to; 202 with the `Queued`
 /// act where that Mac is asleep and the send waits for it. A Job needs a shared project, this Mac's own or the copy
 /// held from another, which the Gateway finds, since the phone knows no project.
-pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
-    let Ok(operating) = ipc::decode::<Operating>("a dispatch", &body) else {
+pub async fn phone_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Response {
+    let Ok(operating) = ipc::decode::<PhoneDispatch>("a dispatch", &body) else {
         return refusal(StatusCode::BAD_REQUEST, UNREADABLE_REQUEST);
     };
     let list = match manifests(&gateway).await {
@@ -355,7 +366,6 @@ pub async fn operator_dispatch(State(gateway): State<Gateway>, body: Bytes) -> R
         200 => match ipc::decode::<JobDispatched>("a dispatch answer", &answer.body) {
             Ok(done) => json(&Handled {
                 session: done.session.map(|record| PhoneSession::of(&record, Some(manifest.repository.as_str()), &named, gateway.pairing.now())),
-                operator: done.operator,
                 parked: done.parked,
             }),
             Err(_) => refusal(StatusCode::BAD_GATEWAY, NOT_READABLE),

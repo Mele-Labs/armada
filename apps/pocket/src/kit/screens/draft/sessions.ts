@@ -21,6 +21,7 @@ import type {
   StepPhase,
   ThoughtTarget,
   ToolSubagent,
+  RunningWork,
   CheckBlame,
   RequestBy,
   RequestHeader,
@@ -746,13 +747,6 @@ type SessionRowKinds =
       };
       event: LinkedEvent;
     }
-  /** The Operator started this Job, sent it words or answered for the person, in those exact words. */
-  | {
-      id: string;
-      at: string;
-      kind: "operator";
-      text: string;
-    }
   /** A retro being written for the Session, then the one that was: the latest frame of one press's row. */
   | RetroRowDrawn;
 
@@ -1062,6 +1056,8 @@ export type Session = {
   };
   /** When the running turn began, as ISO. */
   turnSince?: string;
+  /** The subagents and commands the agent left running, with or without a turn. `SessionRecord.running`. */
+  running?: readonly RunningWork[];
   /** The last time Fleet heard anything from the running turn, as ISO. A turn silent for long is `stuck`. */
   lastHeardAt?: string;
   /** The tool call the turn is in, and since when: what the agent row names while a turn runs. */
@@ -1129,7 +1125,7 @@ export type Session = {
  * is meant: another Session, a pull request, a branch or an issue.
  */
 export type SessionTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal";
+  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
   id: string;
   title: string;
   /** The forge's address of an issue or a pull request. */

@@ -6,7 +6,7 @@
 // there and nowhere else. An artifact's parts answer as the Job's own screen answers them (`ArtifactParts`), since a pick
 // of takes has no form in `answer_items`; every other Approve goes through `answer_items`.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AppWindow,
   Box,
@@ -27,7 +27,6 @@ import {
   Rocket,
   ScrollText,
   SquareCheck,
-  Sparkles,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
@@ -47,7 +46,7 @@ import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThr
 import type { PreviewOffers, ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
-import { answersItself, ItemForm, Read } from "./ItemForm";
+import { answersItself, ItemForm } from "./ItemForm";
 import { WithKeptStyles } from "./keptStyles";
 import { useArtifacts, partsOf } from "./artifacts";
 import { OnMac, PressCard, WaitingAsk } from "./cards";
@@ -55,7 +54,7 @@ import type { Mac } from "./fleet";
 import { actsOn, attempt, useJob } from "./jobState";
 import { TryCard, useTryCards } from "./ReadyToTry";
 import { builtOf, builtSaid, readOffers, useOffers, type Built } from "./offers";
-import { refreshPreview } from "./refresh";
+import { refreshEnded, refreshPreview, useRefreshing } from "./refresh";
 import { artifactPath, documentPath, go, jobPath, sketchPath } from "./router";
 import { approvalOf, draftsOf, sessionOfThread, sketchOf } from "./thread";
 import { answersOn, readList, settle, type Entry } from "./reviewList";
@@ -246,8 +245,29 @@ function OpenAct({ open }: { open: () => void }) {
 /** A sketch, a page or a draft of parts: its band, then every part, each answered on its own. */
 function ArtifactForm(props: FormProps) {
   const { mac, item, keep } = props;
-  const [read, reread] = useArtifacts(mac.machine, item.job.id);
-  const artifact = read.artifacts?.find((one) => one.item === item.row.id);
+  const [read, rereadArtifacts] = useArtifacts(mac.machine, item.job.id);
+  // Kept by id once found: an artifact his last answer settled no longer names the item.
+  const [found, setFound] = useState<string | undefined>(undefined);
+  const artifact =
+    read.artifacts?.find((one) => one.item === item.row.id) ??
+    (found === undefined ? undefined : read.artifacts?.find((one) => one.id === found));
+  const asks = artifact?.item === item.row.id;
+  useEffect(() => {
+    if (artifact !== undefined) setFound(artifact.id);
+  }, [
+    artifact?.id,
+  ]);
+  // His answer settled it, so the row leaves at once, as every answered item does.
+  useEffect(() => {
+    if (artifact !== undefined && !asks) settle(mac.machine.origin, item.job.id, item.row.id);
+  }, [
+    artifact?.id,
+    asks,
+  ]);
+  const reread = () => {
+    rereadArtifacts();
+    void readList(mac.machine);
+  };
   if (read.artifacts === undefined)
     return <div className="pk-rv__wait pk-skeleton" aria-hidden="true" />;
   if (artifact === undefined || partsOf(artifact).length === 0) {
@@ -655,17 +675,7 @@ function PressForm({ mac, item, onSaid }: FormProps) {
         </>
       );
     case "restart":
-      return (
-        <div className="pk-choices" role="group" aria-label="Options">
-          <Button
-            variant="primary"
-            onClick={() => void tried(() => refreshPreview(mac.machine), mac, onSaid)}
-          >
-            <RefreshCw size={14} aria-hidden="true" />
-            {act.label}
-          </Button>
-        </div>
-      );
+      return <RestartAct mac={mac} label={act.label} onSaid={onSaid} />;
     case "open_job":
       return (
         <PressCard text={item.row.text} open={() => go(jobPath(mac.machine.origin, act.id))} />
@@ -677,61 +687,20 @@ function PressForm({ mac, item, onSaid }: FormProps) {
   }
 }
 
-/** An Operator's card: its options, the first the Operator's pick, each answering it with `operator_answer`. */
-function OperatorForm({ mac, item, onSaid, takes }: FormProps) {
-  const act = item.row.act;
-  const options = act.kind === "answer" ? act.options : [];
-  const id = item.answer.op === "operator_answer" ? item.answer.id : "";
+/** A Job's restart onto the preview: it says Refreshing from the press until the build holds what was ready. */
+function RestartAct({ mac, label, onSaid }: { mac: Mac; label: string; onSaid: Said }) {
+  const going = useRefreshing(mac.machine.origin);
   return (
-    <>
-      {item.form === undefined && item.read !== undefined ? <Read text={item.read} /> : null}
-      {takes === true || options.length === 0 ? null : (
-        <div className="pk-choices" role="group" aria-label="Options">
-          {options.map((option, at) => {
-            const button = (
-              <Button
-                key={option.label}
-                variant="secondary"
-                onClick={() =>
-                  void tried(
-                    () =>
-                      answersOn(mac.machine).operatorAnswer(
-                        {
-                          id,
-                          answer: "yes",
-                          option: option.label,
-                        },
-                        item.job.id,
-                      ),
-                    mac,
-                    onSaid,
-                  )
-                }
-              >
-                <span className="pk-choice__words">
-                  {at === 0 ? (
-                    <span className="pk-rv__pick" role="img" aria-label="Operator's pick">
-                      <Sparkles size={14} aria-hidden="true" />
-                    </span>
-                  ) : null}
-                  {option.label}
-                  {option.description === undefined ? null : (
-                    <span className="pk-choice__says">{option.description}</span>
-                  )}
-                </span>
-              </Button>
-            );
-            return at === 0 ? (
-              <Tooltip key={option.label} label="The Operator's pick">
-                {button}
-              </Tooltip>
-            ) : (
-              button
-            );
-          })}
-        </div>
-      )}
-    </>
+    <div className="pk-choices" role="group" aria-label="Options">
+      <Button
+        variant="primary"
+        disabled={going}
+        onClick={() => void tried(() => refreshPreview(mac.machine), mac, onSaid)}
+      >
+        <RefreshCw size={14} aria-hidden="true" className={going ? "pk-spin" : undefined} />
+        {going ? "Refreshing" : label}
+      </Button>
+    </div>
   );
 }
 
@@ -739,8 +708,6 @@ function OperatorForm({ mac, item, onSaid, takes }: FormProps) {
 function PlainForm(props: FormProps) {
   const { item } = props;
   switch (item.answer.op) {
-    case "operator_answer":
-      return <OperatorForm {...props} />;
     case "answer_items":
       switch (item.kind) {
         case "plan":
@@ -786,7 +753,7 @@ function Form(props: FormProps) {
   const alone = item.answer.op === "answer_items" && answersItself(form.part);
   return (
     <>
-      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} onSaid={props.onSaid} />
+      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} />
       {alone ? null : <PlainForm {...props} takes={form.part.kind === "takes"} />}
     </>
   );
@@ -913,13 +880,32 @@ export function ReadyToTryAll({
   const stale = macs.filter((mac) =>
     entries.some((entry) => entry.mac === mac && builtFor(entry) === "not_in"),
   );
+  // A Mac restarting says so on the band, whoever pressed Refresh.
+  const restarting = macs.filter((mac) => offers[mac.machine.origin]?.restarting === true);
+  // A Mac whose build holds what was ready has finished its Refresh.
+  const held = macs
+    .filter((mac) => !stale.includes(mac) && !restarting.includes(mac))
+    .map((mac) => mac.machine.origin);
+  useEffect(
+    () => held.forEach(refreshEnded),
+    [
+      held.join(" "),
+    ],
+  );
   return (
     <section className="pk-try pk-rv-try" aria-label="Ready to try">
       <header className="pk-try__band">
         <span className="pk-try__chip">Ready to try</span>
-        {stale.map((mac) => (
-          <RefreshAct key={mac.machine.origin} mac={mac} several={several} />
-        ))}
+        {macs
+          .filter((mac) => stale.includes(mac) || restarting.includes(mac))
+          .map((mac) => (
+            <RefreshAct
+              key={mac.machine.origin}
+              mac={mac}
+              several={several}
+              restarting={restarting.includes(mac)}
+            />
+          ))}
       </header>
       <ul className="pk-rv-try__jobs">
         {entries.map((entry) => (
@@ -941,8 +927,16 @@ const branchOf = (item: ToReviewItem): string =>
   item.answer.op === "answer_ready_to_try" ? (item.answer.cards[0]?.branch ?? "") : "";
 
 /** Refresh preview on one Mac, from the card's band, saying Refreshing until Fleet has taken it. */
-function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
-  const [going, setGoing] = useState(false);
+function RefreshAct({
+  mac,
+  several,
+  restarting,
+}: {
+  mac: Mac;
+  several: boolean;
+  restarting: boolean;
+}) {
+  const going = useRefreshing(mac.machine.origin) || restarting;
   const [says, setSays] = useState("");
   const name = mac.machine.name || new URL(mac.machine.origin).hostname;
   return (
@@ -955,16 +949,14 @@ function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
           data-kind="approve"
           disabled={going}
           onClick={() => {
-            setGoing(true);
             setSays("");
             void attempt(() => refreshPreview(mac.machine), mac.machine).then((refused) => {
-              setGoing(false);
               if (refused !== null) setSays(refused);
               void readOffers(mac.machine);
             });
           }}
         >
-          <RefreshCw size={14} aria-hidden="true" />
+          <RefreshCw size={14} aria-hidden="true" className={going ? "pk-spin" : undefined} />
           {going ? "Refreshing" : several ? `Refresh preview on ${name}` : "Refresh preview"}
         </button>
       </Tooltip>
@@ -976,6 +968,7 @@ function RefreshAct({ mac, several }: { mac: Mac; several: boolean }) {
 const BUILT_GLYPH: Record<Built, LucideIcon> = {
   in: CircleCheck,
   not_in: RefreshCw,
+  building: LoaderCircle,
   checking: LoaderCircle,
   off: CircleX,
 };
@@ -984,6 +977,7 @@ const BUILT_GLYPH: Record<Built, LucideIcon> = {
 const BUILT_WORD: Record<Built, string> = {
   in: "In preview",
   not_in: "Not in preview",
+  building: "Building",
   checking: "Checking",
   off: "Off the list",
 };
@@ -1053,20 +1047,6 @@ function TryRow({
   );
 }
 
-/** What the Operator read in the item and the option it would pick, as native's review sheet draws it. */
-function OperatorNote({ read, pick }: { read: string; pick: string }) {
-  return (
-    <div className="pk-rv__operator" role="group" aria-label="Operator">
-      <span className="pk-rv__operator-head">
-        <Sparkles size={14} aria-hidden="true" />
-        Operator
-      </span>
-      <p>{read}</p>
-      {pick.trim() === "" ? null : <p>{`Would pick: ${pick}`}</p>}
-    </div>
-  );
-}
-
 export function ReviewItem({
   mac,
   item,
@@ -1090,7 +1070,6 @@ export function ReviewItem({
         <JobBar mac={mac} item={item} several={several} />
         {HEADED(item) ? null : <FrameHead item={item} />}
         {item.why === undefined ? null : <p className="pk-rv__why">{item.why}</p>}
-        {item.operator_read === undefined ? null : <OperatorNote {...item.operator_read} />}
         <div className="pk-rv__body">
           <Form {...props} />
         </div>

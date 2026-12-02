@@ -3,24 +3,15 @@
 // `SessionRecord` in `./wire`, and nothing here is generated.
 
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
+import type { SessionMode, SessionUpload } from "./wire";
 
 /**
- * One `data:` line of GET /api/live. `resync` means read the lists again. `operator` is what the Operator did with
- * a dispatch it held, and `queued` that what waits for a sleeping Mac changed: read `/api/queued` again.
+ * One `data:` line of GET /api/live. `resync` means read the lists again, `queued` that what waits for a sleeping
+ * Mac changed, which the phone does not read, and `to_review` that To review changed.
  */
 export type LiveChange = {
-  change: "session" | "resync" | "operator" | "queued";
+  change: "session" | "resync" | "queued" | "to_review";
   session_id?: string;
-  dispatched?: OperatorDispatched;
-};
-
-/** The fields of Fleet's event `operator.dispatched`: what became of a dispatch. */
-export type OperatorDispatched = {
-  dispatch_id: string;
-  manifest_id: string;
-  way: "started" | "handed" | "asked" | "parked";
-  session_id?: string;
-  title?: string;
 };
 
 export type PhoneChoice = {
@@ -175,6 +166,24 @@ export type AnswerBody = {
 /** GET /api/plan_usage: Fleet's `PlanUsage` as it is. */
 export type { PlanUsage as PlanUsageBody } from "./wire";
 
+/**
+ * GET /api/features?project=<id>: Fleet's `FeatureLibrary`, the fields the `@` offer reads. A feature's `area` is its
+ * area's slug, and the area's own `title` is the one beside it. `pending` is named by a Job and not yet in the catalog.
+ */
+export type FeaturesBody = {
+  project: string;
+  areas: {
+    slug: string;
+    title: string;
+    features: {
+      slug: string;
+      area: string;
+      title: string;
+      state: "seeded" | "confirmed" | "pending";
+    }[];
+  }[];
+};
+
 /** GET /api/models: Fleet's `ModelChoices` as it is. */
 export type { ModelChoices as ModelsBody } from "./wire";
 
@@ -197,59 +206,19 @@ export type ForkedBody = {
 /** GET /api/repositories: the labels `DispatchBody.repository` may be. */
 export type RepositoriesBody = string[];
 
-/** POST /api/sessions. 201 with the Session the text started; 400 for an unknown repository. */
+/**
+ * POST /api/sessions. 201 with the Session the text started; 400 for an unknown repository. `attachments` go with the
+ * words as the Job's first message, and `model`, `effort` and `mode` start the Job on what the phone picked.
+ */
 export type DispatchBody = {
   text: string;
   repository: string;
+  attachments?: SessionUpload[];
+  /** What the Job's first turn runs on; absent, the Mac's own default. */
+  model?: string;
+  effort?: string;
+  mode?: SessionMode;
 };
 export type DispatchedBody = {
   session: PhoneSession;
-};
-
-/**
- * POST /api/sessions/dispatch: the words go to the Operator. `mac` names another Mac, by the name the phone knows it by, and
- * is left out for the Mac the phone sends through. `kind` is a hint and nothing more. 400 for an unknown repository, 404 for
- * a Mac the Gateway does not know, 409 where the repository is in no project shared with that Mac.
- */
-export type OperatorBody = {
-  text: string;
-  repository: string;
-  kind?: "idea" | "feature" | "bug";
-  mac?: string;
-};
-
-/** The 200 answer (`JobDispatched`, its Job trimmed): exactly one is present. `operator` is the id `operator.dispatched` names. */
-export type OperatorAnswer = {
-  session?: PhoneSession;
-  operator?: string;
-  parked?: string;
-};
-
-/** One act kept for a Mac that did not answer (`Queued`): the 202 answer of a send to it, and a row of GET /api/queued. */
-export type QueuedAct = {
-  id: string;
-  /** The id of the Mac it waits for. */
-  mac: string;
-  /** `{ kind, body }`; a dispatch's body is the `DispatchJob` the phone sent, and any other kind is not the phone's. */
-  act: {
-    kind: string;
-    body?: {
-      request?: string;
-      kind?: "idea" | "feature" | "bug";
-      then?: {
-        message?: {
-          text: string;
-        };
-      }[];
-    };
-  };
-  /** Milliseconds since the epoch, on the Mac that kept it. */
-  since: number;
-  /** What the Mac said when it refused the act: it stays, and is no longer sent, until taken back. */
-  refused?: string;
-};
-
-/** GET /api/queued and POST /api/queued/take_back `{ id }`: 404 `fleet.queued_not_found`, 409 `fleet.queued_in_flight`. */
-export type QueuedBody = {
-  queued: QueuedAct[];
 };

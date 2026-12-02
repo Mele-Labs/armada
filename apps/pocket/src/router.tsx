@@ -1,5 +1,5 @@
 // Paths without a library. `/` home, `/pair` (`?code=…` from a pairing link, `?origin=…` to pair a Mac
-// again), `/dispatch`, `/operator`, and a Job at `/jobs/<Mac origin, encoded>/<id>`, with `/file?path=…` and
+// again), `/dispatch`, and a Job at `/jobs/<Mac origin, encoded>/<id>`, with `/file?path=…` and
 // `/sketch?id=…`, `/document?page=…` and `/artifact?id=…` under it for what the Job showed, `/artifacts` for the list of them, `/try?id=…` for a Ready to try card, and a draft Job at `/drafts/<Mac origin, encoded>/<id>`. `_` for the Mac is a push that did not say which.
 
 import { useSyncExternalStore } from "react";
@@ -24,10 +24,26 @@ export function go(path: string, replace = false): void {
   listeners.forEach((listener) => listener());
 }
 
-/** The list he last stood on, To review or Jobs, which a Job's Home goes back to. */
-let lastList: "/" | "/jobs" = "/";
+const LIST = "pocket.list";
+const keptList = (): "/" | "/jobs" => {
+  try {
+    return localStorage.getItem(LIST) === "/jobs" ? "/jobs" : "/";
+  } catch {
+    return "/";
+  }
+};
+/** The list he last stood on, To review or Jobs, which a Job's Home goes back to and the app opens on. */
+let lastList = keptList();
+/** The list kept when the page loaded, before the first screen stands on one. */
+export const launchList = lastList;
 export const onList = (list: "/" | "/jobs"): void => {
+  if (list === lastList) return;
   lastList = list;
+  try {
+    localStorage.setItem(LIST, list);
+  } catch {
+    // Unkept, the app opens on To review next time.
+  }
 };
 export const backToList = (): void => go(lastList);
 
@@ -35,7 +51,7 @@ export const backToList = (): void => go(lastList);
 const AWAY_MS = 5 * 60_000;
 
 /**
- * iOS resumes a suspended Home Screen app on whatever it last showed. A while later that is an old Job, so it opens on the list.
+ * iOS resumes a suspended Home Screen app on whatever it last showed. A while later that is an old Job, so it opens on the list he last stood on.
  * Dispatch and Pair stay, since he may be typing there. A tapped push loads a fresh page, which has no time hidden, and its Job opens.
  */
 export function homeWhenBack(): void {
@@ -60,7 +76,7 @@ export function homeWhenBack(): void {
       screen === "judge" ||
       screen === "try"
     )
-      go("/", true);
+      go(keptList(), true);
   });
 }
 
@@ -78,9 +94,6 @@ export type Route =
     }
   | {
       screen: "dispatch";
-    }
-  | {
-      screen: "operator";
     }
   | {
       screen: "job";
@@ -174,10 +187,6 @@ export function routeOf(whole: string): Route {
   if (url.pathname === "/dispatch")
     return {
       screen: "dispatch",
-    };
-  if (url.pathname === "/operator")
-    return {
-      screen: "operator",
     };
   const draft = /^\/drafts\/([^/]+)\/([^/]+)$/.exec(url.pathname);
   if (draft !== null)

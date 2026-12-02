@@ -128,6 +128,11 @@ impl SettingsOverlay {
                         }
                     }
                 }
+                Body::Tuning => {
+                    if let Some(list) = &self.list {
+                        items.extend(super::tuning::held(list).into_iter().map(|one| setting_item(entry, one)));
+                    }
+                }
                 Body::Features => {
                     if let Some(list) = &self.list {
                         items.extend(entries::settings_in(list, "features").into_iter().map(|one| setting_item(entry, one)));
@@ -148,7 +153,7 @@ impl SettingsOverlay {
                 }
                 Body::Models => items.extend(self.model_items(entry)),
                 Body::Workflows => items.extend(self.workflow_items(entry, cx)),
-                Body::Mods(None) | Body::Values(_) | Body::Store | Body::Keyboard | Body::Shared | Body::Account | Body::Layout | Body::Time | Body::Motion | Body::Ways | Body::Judges => {}
+                Body::Mods(None) | Body::Lifecycles | Body::Values(_) | Body::Store | Body::Keyboard | Body::Shared | Body::Account | Body::Layout | Body::Time | Body::Motion | Body::Ways | Body::Judges => {}
             }
         }
         // A theme mod is drawn on Theme and on Mods; it is one thing, offered once.
@@ -163,6 +168,7 @@ impl SettingsOverlay {
             Body::Repository => self.setting(super::view::CONNECTORS_OFF).is_some(),
             Body::Mods(Some(kind)) => self.wire.mods(cx).iter().any(|row| row.kind == Some(kind)),
             Body::Schema(ids) => self.list.as_ref().is_none_or(|list| ids.iter().any(|id| !entries::settings_in(list, id).is_empty())),
+            Body::Tuning => self.list.as_ref().is_none_or(super::tuning::any),
             _ => true,
         }
     }

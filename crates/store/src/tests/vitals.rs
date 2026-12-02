@@ -57,3 +57,16 @@ fn a_change_is_logged_with_who_and_an_undo_marks_the_change_it_put_back() {
     assert_eq!(log.iter().map(|one| (one.id, one.by.clone(), one.undoes)).collect::<Vec<_>>(), vec![(undo.id, KeptChanger::Owner, Some(first.id)), (first.id, job, None)]);
     assert_eq!(store.limit_change(99).expect("read"), None);
 }
+
+/// `Store::keeping` says the hours: at one, a reading two hours older than the newest goes, where the
+/// day it ships at would have kept it.
+#[test]
+fn the_hours_readings_are_kept_are_the_ones_the_store_was_told() {
+    let dir = TempDir::new();
+    let mut store = Store::open(&dir.db()).expect("opens");
+    store.keeping(crate::Retention { vitals_hours: 1, ..crate::Retention::SHIPPED });
+    let now = 1_795_838_400_000;
+    store.keep_vitals_reading(&full(now - 2 * 60 * 60 * 1000)).expect("kept");
+    store.keep_vitals_reading(&full(now)).expect("kept");
+    assert_eq!(store.vitals_readings(0).expect("read"), vec![full(now)]);
+}

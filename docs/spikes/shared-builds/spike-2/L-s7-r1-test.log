@@ -1,0 +1,251 @@
+# load_before  31.13 39.46 35.92 
+# start 1795888141.052 tree=d90c823032ece1cccedb289e8c9553fa4a68599c base=2408337a02618356b3fcc966ff1c0b0ad34556e9 attempt=1
+# run_started 1795888194.951
+# ended 1795888955.487
+# exit 0
+# load_after  66.87 54.27 43.58 
+waiting for a Check slot: a Check started in the last 60 seconds, and one starts at a time so each shows before the next
+check test — cargo nextest run --test-threads 4 -E test(/(^|::)(?:logbook::kept::tests|tests::fake::logbook|tests::logbook|tests::logbook_routes|tests::needs_you|tests::notice_rules|tests::teaching_finding|tests::teaching_project|tests::teaching_reading|tests::teaching_saving)(::|$)/) -p api -p fleet -p store
+  touched logbook::kept::tests tests::fake::logbook tests::logbook tests::logbook_routes tests::needs_you tests::notice_rules tests::teaching_finding tests::teaching_project tests::teaching_reading tests::teaching_saving in -p api -p fleet -p store
+   Compiling checks-runner v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/checks-runner)
+   Compiling api v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/api)
+   Compiling pocket v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/pocket)
+   Compiling fleet v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/fleet)
+   Compiling store v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/store)
+   Compiling adapters v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/adapters)
+warning: variable does not need to be mutable
+  --> crates/store/src/tests/autopilot_boxes.rs:57:9
+   |
+57 |     let mut store = open(&dir);
+   |         ----^^^^^
+   |         |
+   |         help: remove this `mut`
+   |
+   = note: `#[warn(unused_mut)]` (part of `#[warn(unused)]`) on by default
+
+warning: `store` (lib test) generated 1 warning (run `cargo fix --lib -p store --tests` to apply 1 suggestion)
+   Compiling testkit v0.0.0 (/private/tmp/armada-red/shared-builds/s2/L/base/src/crates/testkit)
+warning: unused import: `KeptAttachment`
+  --> crates/fleet/src/gate_holding.rs:14:21
+   |
+14 | use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+   |                     ^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: unused import: `HostedSessions`
+  --> crates/fleet/src/session_host/replacing.rs:31:11
+   |
+31 | use api::{HostedSessions, Refusal};
+   |           ^^^^^^^^^^^^^^
+
+warning: unused import: `AppRun`
+  --> crates/fleet/src/tests/app_run_links.rs:11:11
+   |
+11 | use ipc::{AppRun, AppRunLink, Event, NamedAppRun, PinAppRunPort, UnpinAppRunPort};
+   |           ^^^^^^
+
+warning: unused imports: `HostedSessions` and `Next`
+ --> crates/fleet/src/tests/store_not_starved.rs:8:11
+  |
+8 | use api::{HostedSessions, Next, Sessions};
+  |           ^^^^^^^^^^^^^^  ^^^^
+
+warning: unused import: `HostedSessions`
+ --> crates/fleet/src/tests/feature_gists.rs:5:21
+  |
+5 | use api::{Features, HostedSessions, Sessions};
+  |                     ^^^^^^^^^^^^^^
+
+warning: unused variable: `bucket`
+   --> crates/fleet/src/sessioning/marking.rs:248:9
+    |
+248 |     let bucket = bucket_of(state);
+    |         ^^^^^^ help: if this is intentional, prefix it with an underscore: `_bucket`
+    |
+    = note: `#[warn(unused_variables)]` (part of `#[warn(unused)]`) on by default
+
+warning: method `send_hosted_ahead` is never used
+   --> crates/fleet/src/session_host/serving/sending.rs:194:25
+    |
+ 18 | / impl<H, V, W> Fleet<H, V, W>
+ 19 | | where
+ 20 | |     H: AgentHarness + Send + Sync + 'static,
+ 21 | |     H::Error: std::error::Error + Send + Sync + 'static,
+...   |
+ 25 | |     W: WorkProduct + Send + Sync + 'static,
+ 26 | |     W::Error: std::error::Error + Send + Sync + 'static,
+    | |________________________________________________________- method in this implementation
+...
+194 |       pub(super) async fn send_hosted_ahead(
+    |                           ^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: linker stderr: ld: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table, performance of exception handling might be affected
+  |
+  = note: `#[warn(linker_messages)]` on by default
+
+warning: `fleet` (lib test) generated 8 warnings (run `cargo fix --lib -p fleet --tests` to apply 6 suggestions)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 12m 08s
+────────────
+ Nextest run ID de00dd98-0016-46b2-9e4c-b201427168f2 with nextest profile: default
+    Starting 137 tests across 3 binaries (5464 tests skipped)
+        PASS [   0.059s] (  1/137) api tests::logbook::tidy_logbook_is_served_and_answers_that_a_pass_is_running
+        PASS [   0.059s] (  2/137) api tests::logbook::organize_logbook_answers_that_a_look_is_running_and_dismiss_is_served
+        PASS [   0.059s] (  3/137) api tests::logbook::a_bad_section_state_or_body_is_a_400
+        PASS [   0.081s] (  4/137) fleet logbook::kept::tests::a_title_is_written_to_the_file_and_read_back_and_a_file_without_one_reads_untitled
+        PASS [   0.082s] (  5/137) fleet logbook::kept::tests::a_file_written_with_pinned_still_loads_as_locked_and_is_written_back_as_locked
+        PASS [   0.244s] (  6/137) api tests::logbook::each_route_is_served_and_answers_its_wire_type
+        PASS [   0.269s] (  7/137) fleet tests::logbook_routes::a_forgotten_entry_is_gone_a_second_forget_is_refused_and_the_text_stays_on_the_deny_list
+        PASS [   0.390s] (  8/137) fleet tests::logbook_routes::a_new_organize_look_replaces_a_held_result_only_when_it_finishes
+        PASS [   0.472s] (  9/137) fleet tests::logbook_routes::a_failed_pass_is_kept_as_the_last_one_and_says_it_failed
+        PASS [   0.331s] ( 10/137) fleet tests::logbook_routes::a_pin_holds_and_lets_go
+        PASS [   0.227s] ( 11/137) fleet tests::logbook_routes::a_remembered_run_is_not_a_logbook_entry
+        PASS [   0.318s] ( 12/137) fleet tests::logbook_routes::a_repository_entry_without_a_repository_or_with_empty_text_is_refused
+        PASS [   0.324s] ( 13/137) fleet tests::logbook_routes::a_taught_entry_stands_at_once_marked_the_person_s_and_teaching_it_again_makes_no_second
+        PASS [   0.284s] ( 14/137) fleet tests::logbook_routes::a_taught_entry_with_a_source_shows_it_as_its_one_evidence_row
+        PASS [   0.228s] ( 15/137) fleet tests::logbook_routes::a_titled_entry_is_read_with_its_title_and_an_edit_of_its_text_leaves_the_title_alone
+        PASS [   0.344s] ( 16/137) fleet tests::logbook_routes::an_edit_is_not_undone_by_the_file_that_still_holds_the_old_text
+        PASS [   0.342s] ( 17/137) fleet tests::logbook_routes::an_edit_is_refused_for_empty_text_an_unknown_id_a_kept_fact_and_forgotten_text
+        PASS [   0.339s] ( 18/137) fleet tests::logbook_routes::an_edit_sets_the_text_marks_it_edited_and_keeps_the_text_it_had
+        PASS [   0.338s] ( 19/137) fleet tests::logbook_routes::an_entry_reads_with_its_evidence_trip_and_earlier_text_in_the_mock_s_shape
+        PASS [   0.391s] ( 20/137) fleet tests::logbook_routes::habits_and_this_macs_entries_are_read_without_a_repository
+        PASS [   0.408s] ( 21/137) fleet tests::logbook_routes::an_organize_result_shows_in_the_logbook_and_stays_until_it_is_dismissed
+        PASS [   0.411s] ( 22/137) fleet tests::logbook_routes::applying_no_proposals_leaves_the_held_organize_result
+        PASS [   0.436s] ( 23/137) fleet tests::logbook_routes::applying_an_organize_result_drops_it
+        PASS [   0.309s] ( 24/137) fleet tests::logbook_routes::teaching_forgotten_text_brings_it_back
+        PASS [   0.315s] ( 25/137) fleet tests::logbook_routes::the_read_lists_every_state_and_narrows_by_state_and_section
+        PASS [   0.389s] ( 26/137) fleet tests::logbook_routes::organize_answers_at_once_while_the_look_runs_and_a_second_call_starts_no_second_look
+        PASS [   0.088s] ( 27/137) fleet tests::needs_you::every_source_that_holds_a_turn_is_needs_you
+        PASS [   0.499s] ( 28/137) fleet tests::logbook_routes::the_logbook_says_whether_a_tidy_is_running_and_what_the_last_one_merged
+        PASS [   0.051s] ( 29/137) fleet tests::needs_you::needs_you_acts_read_as_the_bridges_read_them
+        PASS [   0.532s] ( 30/137) fleet tests::logbook_routes::tidy_logbook_merges_near_duplicates_in_the_background
+        PASS [   0.830s] ( 31/137) fleet tests::logbook_routes::tidy_answers_at_once_while_the_pass_runs_and_a_second_call_starts_no_second_pass
+        PASS [   0.762s] ( 32/137) fleet tests::needs_you::needs_you_done_closes_the_item_like_a_dismissed_one_and_sends_the_job_one_turn_with_his_note
+        PASS [   0.497s] ( 33/137) fleet tests::needs_you::needs_you_done_on_a_gone_item_is_settled_already
+        PASS [   0.375s] ( 34/137) fleet tests::needs_you::needs_you_done_with_no_note_sends_the_line_alone
+        PASS [   0.051s] ( 35/137) fleet tests::needs_you::needs_you_fold_is_false_with_only_pages_owed_a_restart_or_a_done
+        PASS [   0.172s] ( 36/137) fleet tests::needs_you::needs_you_for_a_job_nobody_placed_or_fleet_does_not_hold_is_refused
+        PASS [   0.069s] ( 37/137) fleet tests::needs_you::needs_you_offers_no_dismissal_where_fleet_refuses_it
+        PASS [   0.067s] ( 38/137) fleet tests::needs_you::needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away
+        PASS [   0.663s] ( 39/137) fleet tests::needs_you::needs_you_fleet_call_row_says_plain_and_dismissing_it_clears_it
+        PASS [   0.031s] ( 40/137) fleet tests::needs_you::needs_you_puts_a_ready_to_try_card_in_the_band_alone_or_not
+        PASS [   0.085s] ( 41/137) fleet tests::needs_you::needs_you_review_is_in_the_band_for_one_document_alone_but_not_one_plan
+        PASS [   0.095s] ( 42/137) fleet tests::needs_you::needs_you_table_in_the_doc_says_what_the_code_does_for_each_source
+        PASS [   0.070s] ( 43/137) fleet tests::needs_you::needs_you_to_do_is_an_agent_item_that_asks_nothing_and_runs_nothing
+        PASS [   0.064s] ( 44/137) fleet tests::needs_you::owed_kind_names_every_source_needs_you_or_ready_for_you_as_the_table_says
+        PASS [   0.030s] ( 45/137) fleet tests::needs_you::owed_kind_reads_an_agents_act_a_pages_reading_and_a_replys_pull_request
+        PASS [   1.723s] ( 46/137) fleet tests::needs_you::needs_you_document_row_says_plain_and_dismissing_it_clears_it_until_a_new_revision
+        PASS [   0.029s] ( 47/137) fleet tests::needs_you::owed_kind_table_in_the_doc_says_what_the_code_does_for_each_source
+        PASS [   1.264s] ( 48/137) fleet tests::needs_you::needs_you_done_on_what_the_agent_did_not_state_is_refused
+        PASS [   1.242s] ( 49/137) fleet tests::needs_you::withdraw_document_refuses_a_page_the_job_does_not_hold_a_name_that_fits_two_and_no_job
+        PASS [   1.158s] ( 50/137) fleet tests::needs_you::withdraw_document_takes_it_out_of_needs_you_leaves_the_file_and_tells_nobody_until_it_is_revised
+        PASS [   1.339s] ( 51/137) fleet tests::needs_you::withdraw_document_refuses_a_document_of_another_job
+        PASS [   0.606s] ( 52/137) fleet tests::notice_rules::a_batch_rule_that_tells_when_blocked_tells_at_once_for_a_blocked_pull_request_and_batches_otherwise
+        PASS [   0.753s] ( 53/137) fleet tests::notice_rules::a_call_notice_is_told_and_raises_an_item_that_dismissing_settles
+        PASS [   0.824s] ( 54/137) fleet tests::notice_rules::a_mute_beats_a_rule_and_is_not_a_handled_notice
+        PASS [   0.722s] ( 55/137) fleet tests::notice_rules::a_quiet_notice_is_not_written_and_counts_as_handled
+        PASS [   0.834s] ( 56/137) fleet tests::notice_rules::a_rule_with_matches_quiets_only_the_notices_whose_text_matches
+        PASS [   1.559s] ( 57/137) fleet tests::notice_rules::a_rule_for_the_job_beats_the_repository_and_everywhere
+        PASS [   4.670s] ( 58/137) fleet tests::needs_you::withdraw_document_reads_a_name_as_a_path_a_file_name_or_a_title
+        PASS [   3.842s] ( 59/137) fleet tests::notice_rules::a_conflict_or_an_unmergeable_queue_entry_blocks_a_merge_and_a_draft_alone_does_not
+        PASS [   2.002s] ( 60/137) fleet tests::notice_rules::an_open_pull_request_switches_the_action_and_a_merged_one_does_not
+        PASS [   1.006s] ( 61/137) fleet tests::notice_rules::owner_away_is_the_repositorys_autopilot_running_and_switches_the_action
+        PASS [   0.844s] ( 62/137) fleet tests::notice_rules::the_first_condition_that_holds_decides_and_a_mute_still_beats_a_rule_with_conditions
+        PASS [   2.154s] ( 63/137) fleet tests::notice_rules::notices_of_a_batched_kind_go_out_as_one_message_when_the_window_ends
+        PASS [   0.059s] ( 64/137) fleet tests::teaching_finding::a_match_that_is_not_alone_in_its_place_or_is_in_the_host_is_no_address
+        PASS [   0.936s] ( 65/137) fleet tests::notice_rules::the_nearest_rule_whose_match_fits_is_the_one_chosen
+        PASS [   0.709s] ( 66/137) fleet tests::teaching_finding::a_listed_rule_says_where_its_address_was_found
+        PASS [   1.365s] ( 67/137) fleet tests::notice_rules::working_switches_the_action_while_the_agent_is_mid_turn
+        PASS [   0.341s] ( 68/137) fleet tests::teaching_finding::a_read_falls_back_to_a_merged_pull_requests_text_and_names_the_pull_request
+        PASS [   0.637s] ( 69/137) fleet tests::teaching_finding::a_merged_pull_requests_text_is_the_second_place_and_the_address_names_the_pull_request
+        PASS [   0.283s] ( 70/137) fleet tests::teaching_finding::a_read_finds_the_repositorys_address_in_the_trackers_settings_before_a_pull_request
+        PASS [   0.343s] ( 71/137) fleet tests::teaching_finding::a_read_with_no_repository_looks_in_none
+        PASS [   0.854s] ( 72/137) fleet tests::teaching_finding::a_question_put_aside_is_not_put_again_and_a_session_with_no_one_to_ask_asks_nobody
+        PASS [   0.868s] ( 73/137) fleet tests::teaching_finding::a_read_prefers_the_address_a_words_mod_with_the_same_pattern_already_has
+        PASS [   0.612s] ( 74/137) fleet tests::teaching_finding::a_save_writes_the_address_the_proposal_carries_as_it_was_found
+        PASS [   0.717s] ( 75/137) fleet tests::teaching_finding::a_read_with_nowhere_to_find_an_address_proposes_none_and_keeps_and_asks_nothing
+        PASS [   0.121s] ( 76/137) fleet tests::teaching_finding::a_search_is_claimed_once_and_a_miss_is_remembered
+        PASS [   0.114s] ( 77/137) fleet tests::teaching_finding::a_web_address_with_a_match_in_it_becomes_a_template
+        PASS [   0.748s] ( 78/137) fleet tests::teaching_finding::a_save_carrying_an_address_the_mod_has_for_every_repository_adds_no_copy
+        PASS [   1.121s] ( 79/137) fleet tests::teaching_finding::the_trackers_site_is_the_first_place_looked_and_the_address_lands_off_the_request
+        PASS [   1.234s] ( 80/137) fleet tests::teaching_finding::reading_the_rules_for_a_repository_finds_the_address_a_save_for_every_repository_could_not
+        PASS [   1.436s] ( 81/137) fleet tests::teaching_finding::where_nothing_is_found_the_person_is_asked_once_and_the_answer_is_the_address
+        PASS [   0.346s] ( 82/137) fleet tests::teaching_project::a_project_teaching_is_kept_as_a_project_entry_under_the_projects_id
+        PASS [   0.425s] ( 83/137) fleet tests::teaching_project::a_job_in_a_repository_the_project_holds_is_told_it_and_one_in_another_repository_is_not
+        PASS [   0.407s] ( 84/137) fleet tests::teaching_project::a_project_teaching_with_no_project_or_one_fleet_does_not_hold_is_refused_and_nothing_is_kept
+        PASS [   0.383s] ( 85/137) fleet tests::teaching_reading::a_condition_fleet_cannot_test_comes_back_untestable_and_none_is_made_up
+        PASS [   0.327s] ( 86/137) fleet tests::teaching_reading::a_condition_outside_the_set_comes_back_untestable_and_no_condition_is_made_up
+        PASS [   2.000s] ( 87/137) fleet tests::teaching_finding::an_address_another_repository_has_is_offered_and_picking_it_writes_it
+        PASS [   0.498s] ( 88/137) fleet tests::teaching_reading::a_jira_key_is_proposed_as_words_with_the_selected_words_as_its_example
+        PASS [   0.502s] ( 89/137) fleet tests::teaching_reading::a_habit_is_proposed_as_a_note_for_every_repository
+        PASS [   1.250s] ( 90/137) fleet tests::teaching_reading::a_group_that_is_not_repeated_may_hold_repeats
+        PASS [   1.169s] ( 91/137) fleet tests::teaching_reading::a_notice_and_a_ticket_may_make_a_rule_and_a_ticket_may_make_a_note_but_not_words
+        PASS [   1.946s] ( 92/137) fleet tests::teaching_reading::a_layout_is_proposed_as_the_text_a_layout_mod_holds_and_one_the_registry_refuses_is_refused
+        PASS [   0.483s] ( 93/137) fleet tests::teaching_reading::a_panel_teaching_proposes_a_tweak_with_the_shipped_value_and_what_moves_with_it
+        PASS [   1.662s] ( 94/137) fleet tests::teaching_reading::a_note_in_a_section_its_kind_or_its_reach_does_not_fit_is_refused
+        PASS [   1.534s] ( 95/137) fleet tests::teaching_reading::a_notice_teaching_proposes_a_rule_for_the_notice_it_was_pressed_on
+        PASS [   0.700s] ( 96/137) fleet tests::teaching_reading::a_pattern_that_matches_the_selected_words_whole_is_not_refused_for_matching_others
+        PASS [   0.915s] ( 97/137) fleet tests::teaching_reading::a_part_the_source_cannot_make_is_dropped_and_an_answer_of_only_such_parts_is_nothing
+        PASS [   0.312s] ( 98/137) fleet tests::teaching_reading::a_pull_request_teaching_proposes_a_rule_placed_by_the_reach_and_named_from_its_name
+        PASS [   0.384s] ( 99/137) fleet tests::teaching_reading::a_rule_for_every_repository_is_at_the_default_level
+        PASS [   0.613s] (100/137) fleet tests::teaching_reading::a_rule_for_a_notice_fleet_does_not_send_or_with_no_place_to_name_is_refused
+        PASS [   0.315s] (101/137) fleet tests::teaching_reading::a_teaching_that_cannot_be_put_is_refused_before_the_model_is_asked
+        PASS [   2.213s] (102/137) fleet tests::teaching_reading::a_pattern_over_the_notice_is_kept_only_if_it_works_and_finds_words_in_that_notice
+        PASS [   0.422s] (103/137) fleet tests::teaching_reading::an_answer_may_hold_both_words_and_a_note
+        PASS [   1.648s] (104/137) fleet tests::teaching_reading::a_tweak_the_stylesheet_checks_refuse_is_refused
+        PASS [   0.667s] (105/137) fleet tests::teaching_reading::an_answer_with_nothing_is_refused_and_one_that_is_not_json_is_a_failed_call
+        PASS [   1.997s] (106/137) fleet tests::teaching_reading::a_source_that_cannot_make_a_rule_drops_it_and_an_answer_of_only_a_rule_is_nothing
+        PASS [   0.470s] (107/137) fleet tests::teaching_reading::batch_these_but_tell_me_when_it_blocks_a_merge_is_a_batch_rule_with_that_condition
+        PASS [   0.454s] (108/137) fleet tests::teaching_reading::the_steps_of_the_repositorys_workflows_are_given_to_the_model
+        PASS [   0.479s] (109/137) fleet tests::teaching_reading::the_id_is_made_from_the_name_and_a_rule_beside_it_is_not_replaced
+        PASS [   3.093s] (110/137) fleet tests::teaching_reading::a_rule_a_rule_piece_would_not_load_is_refused
+        PASS [   0.356s] (111/137) fleet tests::teaching_saving::a_part_that_cannot_work_is_refused_and_nothing_is_kept
+        PASS [   0.426s] (112/137) fleet tests::teaching_reading::words_the_person_gave_no_address_for_carry_none
+        PASS [   0.387s] (113/137) fleet tests::teaching_saving::a_rule_a_read_of_its_file_would_set_aside_is_refused_and_the_note_with_it_is_not_kept
+        PASS [   0.293s] (114/137) fleet tests::teaching_saving::a_rule_comes_with_the_note_a_ticket_was_taught_and_only_the_note_is_told
+        PASS [   1.180s] (115/137) fleet tests::teaching_saving::a_fleet_rule_is_a_mod_and_the_nearest_place_wins_and_a_switched_off_mod_says_nothing
+        PASS [   0.899s] (116/137) fleet tests::teaching_saving::a_pattern_taught_again_gains_an_address_and_is_not_made_twice
+        PASS [   0.386s] (117/137) fleet tests::teaching_saving::a_rule_is_written_as_a_rule_piece_in_kit_scoped_to_the_repository_and_is_not_a_mod
+        PASS [   0.308s] (118/137) fleet tests::teaching_saving::a_rule_taught_for_every_repository_has_no_scope_in_its_file
+        PASS [   0.221s] (119/137) fleet tests::teaching_saving::a_rule_whose_pattern_cannot_work_or_finds_nothing_in_the_notice_it_was_taught_on_is_refused
+        PASS [   0.694s] (120/137) fleet tests::teaching_saving::a_rule_with_matches_and_conditions_is_written_as_the_file_reads_it_and_untestable_is_not_kept
+        PASS [   1.194s] (121/137) fleet tests::teaching_saving::a_session_in_the_middle_of_a_turn_has_the_note_queued_and_it_is_not_refused
+        PASS [   1.589s] (122/137) fleet tests::teaching_saving::a_session_is_told_nothing_when_a_teaching_has_no_note
+        PASS [   1.066s] (123/137) fleet tests::teaching_saving::a_switched_off_words_mod_links_nothing
+        PASS [   1.076s] (124/137) fleet tests::teaching_saving::a_teaching_from_a_session_makes_an_entry_with_its_source_and_a_words_mod_that_records_the_entry
+        PASS [   1.396s] (125/137) fleet tests::teaching_saving::an_idle_session_is_told_the_note_in_fleets_voice
+        PASS [   2.043s] (126/137) fleet tests::teaching_saving::a_teaching_on_bridge_makes_mods_alone_that_say_what_they_were_taught_on
+        PASS [   0.031s] (127/137) fleet tests::teaching_saving::only_a_real_folder_that_names_the_entry_is_taken
+        PASS [   0.520s] (128/137) fleet tests::teaching_saving::the_id_is_made_from_the_name_the_person_left_and_a_second_rule_of_it_is_a_second_piece
+        PASS [   0.296s] (129/137) store tests::logbook::a_forgotten_logbook_entry_never_comes_back
+        PASS [   6.967s] (130/137) fleet tests::teaching_reading::words_that_cannot_work_in_bridge_are_refused_whole
+        PASS [   0.411s] (131/137) store tests::logbook::a_logbook_entry_comes_back_whole
+        PASS [   0.363s] (132/137) store tests::logbook::a_logbook_entrys_title_comes_back_and_an_untitled_one_stays_untitled
+        PASS [   0.264s] (133/137) store tests::logbook::a_projects_entries_are_read_by_project_id_and_are_never_a_repositorys
+        PASS [   0.344s] (134/137) store tests::logbook::a_taught_logbook_entry_stands_at_once_as_the_persons
+        PASS [   0.368s] (135/137) store tests::logbook::a_repositorys_sessions_are_counted_once_each_after_a_time
+        PASS [   2.353s] (136/137) fleet tests::teaching_saving::forgetting_the_entry_removes_the_mods_it_made_and_leaves_every_other_mod
+        PASS [   6.269s] (137/137) fleet tests::teaching_saving::a_session_that_cannot_be_told_does_not_fail_the_save
+────────────
+     Summary [  28.250s] 137 tests run: 137 passed, 5464 skipped
+test passed
+      814.38 real       752.61 user        50.98 sys
+          8983035904  maximum resident set size
+                   0  average shared memory size
+                   0  average unshared data size
+                   0  average unshared stack size
+             5494890  page reclaims
+              104108  page faults
+                   0  swaps
+                   0  block input operations
+                   0  block output operations
+                2483  messages sent
+                2464  messages received
+                 272  signals received
+               45838  voluntary context switches
+             1110002  involuntary context switches
+          2250189184  instructions retired
+          1154264389  cycles elapsed
+            13877944  peak memory footprint

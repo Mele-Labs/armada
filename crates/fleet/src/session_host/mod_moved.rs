@@ -9,27 +9,17 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use super::tools_missing::Restart;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Let go each hosted process between turns whose mod is older than Fleet's copy. **Called on
     /// the quiet sweep's timer, and by a test**, which would not wait for one. A process with a turn
     /// running is asked again at the next call, so a turn is never cut. **Boxed**, as `listening` is:
     /// the restart starts a process, whose start spawns the timer that calls this, and a future that
     /// contains itself cannot be proved `Send`.
-    pub(crate) fn processes_moved_onto_mod(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+    pub fn processes_moved_onto_mod(self: &Arc<Self>) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
         let fleet = Arc::clone(self);
         Box::pin(async move {
             let Some(current) = crate::sessioning::mod_copy_version(&fleet.host().home) else {

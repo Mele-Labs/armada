@@ -31,7 +31,7 @@ use crate::acted::{self, Arguments, Body, Said};
 
 mod tasks;
 
-pub use tasks::background_form;
+pub use tasks::{asked_to_stop_task, background_form, writing_task_output};
 
 /// How much of an unreadable line is carried back.
 ///

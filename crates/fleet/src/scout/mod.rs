@@ -5,11 +5,13 @@
 //! reaches it, are [`hosting`]. What starting and stopping one does to the
 //! Studio is `crate::scouting`.
 
+internal! {
 mod brief;
 mod hosting;
+}
 
-pub(crate) use brief::{
+pub use brief::{
     shipped_ask, shipped_read_in, shipped_rescue, told, told_a_read_in, told_a_rescue, Stranded,
 };
 pub use hosting::{ScoutHost, Scouts};
-pub(crate) use hosting::{Turn, COMPLAINT, GRACE};
+pub use hosting::{Turn, COMPLAINT, GRACE};

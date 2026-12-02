@@ -121,6 +121,7 @@ const KIND_SAID: Record<ComposerTag["kind"], string> = {
   issue: "Issue",
   report: "Reported bug",
   terminal: "Terminal",
+  feature: "Feature",
 };
 
 /**
@@ -136,10 +137,31 @@ const TAG_KINDS: {
     kind: "session",
     label: "Jobs",
   },
+  {
+    kind: "feature",
+    label: "Features",
+  },
 ];
+
+/** How many rows `@` offers under each of its groups, the Jobs and the features alike. */
+const TAG_ROWS = 5;
 
 /** How many file rows `@` offers under the Sessions. */
 const FILE_ROWS = 5;
+
+/** Whether what is typed after `@` is in a tag's title, or in a feature's area or slug (`<project id>/<slug>`). */
+function namedBy(tag: ComposerTag, query: string): boolean {
+  const lowered = query.toLowerCase();
+  if (tag.title.toLowerCase().includes(lowered)) return true;
+  if (tag.kind !== "feature") return false;
+  return (
+    (tag.area ?? "").toLowerCase().includes(lowered) ||
+    tag.id
+      .slice(tag.id.lastIndexOf("/") + 1)
+      .toLowerCase()
+      .includes(lowered)
+  );
+}
 
 /** The permission modes, as the terminal's: ask, auto, accept edits, plan. */
 export type ComposerMode = "ask" | "auto" | "accept_edits" | "plan";
@@ -264,6 +286,8 @@ export type SessionComposerProps = {
   textOnly?: boolean;
   /** Files and tags, but no model, effort or sketch: words that start something other than this box's own turn, with what goes alongside. */
   attachOnly?: boolean;
+  /** No sketch button: a phone has no pad to draw on. */
+  sketchless?: boolean;
   /**
    * The `draftKey` whose box takes focus, with the caret after what it holds, when it shows: a fork opens on its quote.
    * **A key alone asks once**; `{ key, at }` asks again each time `at` changes, for a box already in view.
@@ -497,6 +521,7 @@ export function SessionComposer({
   enterBreaks = false,
   textOnly: textOnlyAsked = false,
   attachOnly = false,
+  sketchless = false,
   draftKey,
   focusFor,
   quick,
@@ -524,8 +549,8 @@ export function SessionComposer({
     },
   );
   const { text, files } = draft;
-  // A bare box is a text-only one, drawn on a single row.
-  const textOnly = textOnlyAsked || bare;
+  // A bare box is a text-only one, drawn on a single row, unless it takes files too: a phone's message box.
+  const textOnly = textOnlyAsked || (bare && !attachOnly);
   const setFiles = (next: (was: ComposerFile[]) => ComposerFile[]) =>
     setDraft((was) => ({
       ...was,
@@ -637,11 +662,17 @@ export function SessionComposer({
                     (one) =>
                       one.kind === kind &&
                       !draft.tags.some((had) => had.kind === kind && had.id === one.id) &&
-                      one.title.toLowerCase().includes(token.query.toLowerCase()),
+                      namedBy(one, token.query),
                   )
+                  .slice(0, TAG_ROWS)
                   .map((one) => ({
                     id: `${kind}${one.id}`,
                     name: one.title,
+                    ...(one.area === undefined
+                      ? {}
+                      : {
+                          says: one.area,
+                        }),
                     tag: one,
                   })),
               ),
@@ -1140,7 +1171,7 @@ export function SessionComposer({
               ? "Skills and commands"
               : token?.trigger === "#"
                 ? "Tag an issue or pull request"
-                : "Tag a Job or a file"
+                : "Tag a Job, a feature or a file"
           }
           data-numbered={token?.trigger === "#" ? "" : undefined}
         >
@@ -1208,7 +1239,7 @@ export function SessionComposer({
         />
       )}
       <div className="armada-session-composer__field">
-        {spacious && held && !bare ? (
+        {held && (bare ? attachOnly : spacious) ? (
           <AttachmentTray
             files={files}
             drawn={drawn}
@@ -1363,7 +1394,7 @@ export function SessionComposer({
                 <Paperclip size={16} strokeWidth={2} aria-hidden />
               </Button>
             </Tooltip>
-            {attachOnly ? null : (
+            {attachOnly || sketchless ? null : (
               <Tooltip label="Draw a sketch to send with the message">
                 <Button
                   type="button"

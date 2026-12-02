@@ -168,7 +168,7 @@ async fn the_operator_is_offered_no_job_only_act_and_a_call_to_one_is_refused() 
         assert!(job.contains(&named(tool)), "`{tool}` is a Job's: {job}");
         assert!(!operator.contains(&named(tool)), "`{tool}` is a Job's alone, and offered to the Operator: {operator}");
     }
-    for tool in ["show_sketch", "report_bug", "start_another_job", "handoff_brief", "list_issues"] {
+    for tool in ["show_sketch", "report_bug", "start_another_job", "handoff_brief", "list_issues", "message_job"] {
         assert!(operator.contains(&named(tool)), "`{tool}` is still the Operator's: {operator}");
     }
     let refused = posted(&app, SESSION, &calling("all_done", r#"{"summary":"done"}"#)).await;

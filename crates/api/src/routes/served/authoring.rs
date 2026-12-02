@@ -30,6 +30,11 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/workflows/lanes",
     },
+    Route {
+        operation: "get_lifecycle_lanes",
+        method: "GET",
+        path: "/lifecycles/lanes",
+    },
     // The act in the last segment, beside `/manifest/save_file`'s. Under
     // `/workflows` with the reads, since what it writes is what they list.
     Route {

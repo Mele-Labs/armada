@@ -109,55 +109,11 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
-    async fn talk_to_operator(self: Arc<Self>, _talk: ipc::operator_talk::TalkToOperator) -> Result<ipc::operator_talk::OperatorSaid, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_in_front(self: Arc<Self>) -> Result<ipc::operator_page::OperatorInFront, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_page(self: Arc<Self>) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_answer(self: Arc<Self>, _press: ipc::operator_page::OperatorAnswerPress) -> Result<ipc::operator_page::OperatorAnswered, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_turn_order(self: Arc<Self>, _order: ipc::operator_page::OperatorTurnOrder) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_later(self: Arc<Self>, _later: ipc::operator_page::OperatorLater) -> Result<ipc::operator_page::OperatorPage, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_talk(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorTalk, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn report_bridge_error(self: Arc<Self>, _error: ipc::operator_errors::ReportBridgeError) -> Result<ipc::operator_errors::BridgeErrorTaken, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn confirm_operator_order(self: Arc<Self>, _confirm: ipc::operator_talk::ConfirmOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Err(nothing_hosted())
-    }
-
     async fn list_parked_ideas(self: Arc<Self>) -> Result<ipc::ParkedIdeas, Refusal> {
         Err(nothing_hosted())
     }
 
     async fn remove_parked_idea(self: Arc<Self>, _remove: ipc::RemoveParkedIdea) -> Result<ipc::ParkedIdeas, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn operator_orders(self: Arc<Self>) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
-        Err(nothing_hosted())
-    }
-
-    async fn remove_operator_order(self: Arc<Self>, _remove: ipc::operator_talk::RemoveOperatorOrder) -> Result<ipc::operator_talk::OperatorOrders, Refusal> {
         Err(nothing_hosted())
     }
 
@@ -338,6 +294,14 @@ impl HostedSessions for FakeDaemon {
 
     async fn get_hosted_artifact_page(&self, id: SessionId, artifact: String, revision: Option<u32>) -> Result<crate::SealedPage, Refusal> {
         self.get_artifact_page(id, artifact, revision).await
+    }
+
+    async fn get_prototype_pictures(&self, _id: SessionId, artifact: String, _part: String, _revision: u32) -> Result<ipc::PrototypePictures, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
+    }
+
+    async fn get_prototype_picture(&self, _id: SessionId, _artifact: String, part: String, _revision: u32, _state: String) -> Result<Vec<u8>, Refusal> {
+        Err(Refusal::NotFound(ipc::WireError::raised("fleet.prototype_picture_unknown", format!("no picture of `{part}`"), run_id())))
     }
 
     async fn act_on_session_mcp(&self, asked: ipc::ActOnSessionMcp) -> Result<ipc::SessionMcpActed, Refusal> {
@@ -532,6 +496,10 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_repository_file(&self, _id: SessionId, _path: String) -> Result<ipc::RepositoryFile, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn get_session_branch_patch(&self, _id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
         Err(nothing_hosted())
     }
 

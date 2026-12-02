@@ -6,7 +6,6 @@
 //! nothing, and Bridge could not tell a second show from the first. **`written` is carried on a row
 //! the session wrote**, since replacing the detail would otherwise lose that it did.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions, ShownFile};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionRecord, SessionReport, ShowFile, ShownText, WireError};
 use store::Holder;
@@ -64,17 +63,8 @@ pub(super) fn showed_as_file(one: &store::KeptAttachment, path: &str) -> bool {
         && one.detail.contains_key("shown")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn file_shown(
+impl Fleet {
+    pub async fn file_shown(
         &self,
         caller: Option<api::Caller>,
         show: ShowFile,
@@ -186,7 +176,7 @@ where
 
     /// `get_shown_file`: the file at `path`, only where this session showed it or kept it as a revision
     /// of its document. The page in the worktree is never read: another Job's slot may hold it by then.
-    pub(crate) async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
+    pub async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
         let not_found = |code: &'static str, why: String| Refusal::NotFound(WireError::raised(code, why, self.run_id()));
         let showed = {
             let store = self.store().lock().await;

@@ -4,12 +4,13 @@
 // opened full screen on a tap; buttons act when pressed. A page is the sealed page Fleet serves, so its own votes and
 // actions work here too. `ArtifactCard` is the card at the foot of the thread while it asks.
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BadgeCheck, Check, MessageSquare, Reply } from "lucide-react";
 import { ApprovalAnswers } from "./kit/components/compositions/SessionThread/SketchRow";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { CardFooter } from "./kit/components/primitives/Card/Card";
 import { Prose } from "./kit/components/primitives/Prose/Prose";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { SketchScene } from "./kit/components/compositions/SketchScene/SketchScene";
 import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
@@ -17,7 +18,14 @@ import type {
   SketchAnswer,
   SketchSettled,
 } from "./kit/components/compositions/SessionThread/sketch-answer";
-import type { ArtifactPart, HostToPage, JobArtifact, PageMessage, PageToHost } from "./wire";
+import type {
+  ArtifactPart,
+  HostToPage,
+  JobArtifact,
+  PageMessage,
+  PageToHost,
+  PrototypeStatePicture,
+} from "./wire";
 
 import {
   aspectOf,
@@ -38,6 +46,7 @@ import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { PartTable } from "./PartTable";
 import { Pictures, type Picture } from "./Pictures";
+import { usePrototypePictures } from "./prototypePictures";
 import { artifactPath, go, jobPath } from "./router";
 import { Trouble } from "./ui";
 import {
@@ -109,6 +118,122 @@ export function PictureBox({
   );
 }
 
+export type PrototypeHeld = Extract<
+  ArtifactPart,
+  {
+    kind: "prototype";
+  }
+>;
+
+const prototypeAt = (id: string, artifact: JobArtifact, part: PrototypeHeld) => ({
+  session: id,
+  artifact: artifact.id,
+  part: part.id,
+  revision: part.revision,
+});
+
+/** The shape a state's picture will take, while the Mac draws it. */
+const Waiting = ({ state }: { state?: PrototypeStatePicture | undefined }) => (
+  <Skeleton
+    className="pk-art__wait"
+    {...(state === undefined
+      ? {}
+      : {
+          style: {
+            aspectRatio: `${String(state.width)} / ${String(state.height)}`,
+          },
+        })}
+  />
+);
+
+/** A prototype's states, each drawn on the Mac as a picture with its title and what it says under it, opened full screen on a tap. */
+export function PrototypeStates({
+  machine,
+  id,
+  artifact,
+  part,
+}: {
+  machine: Machine | undefined;
+  id: string;
+  artifact: JobArtifact;
+  part: PrototypeHeld;
+}) {
+  const read = usePrototypePictures(machine, prototypeAt(id, artifact, part));
+  const [at, setAt] = useState<number | undefined>(undefined);
+  if (read.drawn === "trouble") return <Trouble says={read.says} />;
+  if (read.drawn === "drawing") return <Waiting />;
+  const pictures: Picture[] = read.states.flatMap((state) => {
+    const one = read.pictures[state.id];
+    return one?.kind === "drawn"
+      ? [
+          {
+            id: state.id,
+            title: state.title,
+            src: one.url,
+          },
+        ]
+      : [];
+  });
+  return (
+    <>
+      <ol className="pk-art__takes" aria-label="States">
+        {read.states.map((state) => {
+          const one = read.pictures[state.id];
+          const n = pictures.findIndex((picture) => picture.id === state.id);
+          return (
+            <li key={state.id} className="pk-art__take">
+              {one?.kind === "refused" ? (
+                <Trouble says={one.says} />
+              ) : n < 0 ? (
+                <Waiting state={state} />
+              ) : (
+                <PictureBox picture={pictures[n]!} onOpen={() => setAt(n)} />
+              )}
+              <span className="pk-art__take-title">{state.title}</span>
+              {state.says === undefined ? null : <p className="pk-art__for">{state.says}</p>}
+            </li>
+          );
+        })}
+      </ol>
+      {at === undefined ? null : (
+        <Pictures pictures={pictures} at={at} onAt={setAt} onClose={() => setAt(undefined)} />
+      )}
+    </>
+  );
+}
+
+/** A prototype's first state in a card's well, as wide as the card. */
+function PrototypeWell({
+  machine,
+  id,
+  artifact,
+  part,
+}: {
+  machine: Machine;
+  id: string;
+  artifact: JobArtifact;
+  part: PrototypeHeld;
+}) {
+  const read = usePrototypePictures(machine, prototypeAt(id, artifact, part));
+  if (read.drawn === "trouble") return <Trouble says={read.says} />;
+  const first = read.drawn === "drawn" ? read.states[0] : undefined;
+  const one = first === undefined || read.drawn !== "drawn" ? undefined : read.pictures[first.id];
+  if (read.drawn === "drawn" && first === undefined) return null;
+  return (
+    <Well cut={false} sketch>
+      <div className="pk-bc__sketch">
+        {one?.kind === "refused" ? (
+          <Trouble says={one.says} />
+        ) : one?.kind === "drawn" ? (
+          <img className="pk-art__shot" src={one.url} alt={first!.title} />
+        ) : (
+          <Waiting state={first} />
+        )}
+      </div>
+    </Well>
+  );
+}
+
 type Opened = {
   pictures: readonly Picture[];
   at: number;
@@ -161,7 +286,6 @@ function TakesPart({
   chosen,
   onChoose,
   onSaid,
-  bare,
 }: {
   part: Extract<
     ArtifactPart,
@@ -175,8 +299,6 @@ function TakesPart({
   chosen: string | undefined;
   onChoose: (take: string) => void;
   onSaid: (said: string) => void;
-  /** The pick is the whole answer: no note on a take, and no words with it. */
-  bare: boolean;
 }) {
   const [words, setWords] = useState("");
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -264,20 +386,18 @@ function TakesPart({
                     {mine ? <Check size={14} aria-hidden="true" /> : null}
                     {mine ? "Picked" : "Pick"}
                   </Button>
-                  {bare ? null : (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      aria-expanded={noting === take.id}
-                      onClick={() => setNoting(noting === take.id ? undefined : take.id)}
-                    >
-                      <MessageSquare size={14} aria-hidden="true" />
-                      Note
-                    </Button>
-                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    aria-expanded={noting === take.id}
+                    onClick={() => setNoting(noting === take.id ? undefined : take.id)}
+                  >
+                    <MessageSquare size={14} aria-hidden="true" />
+                    Note
+                  </Button>
                 </div>
               )}
-              {open && !bare && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
+              {open && (noting === take.id || (notes[take.id] ?? "") !== "") ? (
                 <Textarea
                   aria-label={`Note on ${take.title}`}
                   rows={2}
@@ -308,15 +428,13 @@ function TakesPart({
         )
       ) : (
         <>
-          {bare ? null : (
-            <Textarea
-              aria-label="Words with your pick"
-              rows={2}
-              keep={`${keep}:words`}
-              value={words}
-              onChange={(event) => setWords(event.currentTarget.value)}
-            />
-          )}
+          <Textarea
+            aria-label="Words with your pick"
+            rows={2}
+            keep={`${keep}:words`}
+            value={words}
+            onChange={(event) => setWords(event.currentTarget.value)}
+          />
           <CardFooter role="group" aria-label="Answers">
             <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
               Send pick
@@ -438,7 +556,7 @@ function PartBlock({
   onOpen,
   chosen,
   onChoose,
-  bare,
+  lone,
   reread,
 }: {
   machine: Machine;
@@ -450,7 +568,8 @@ function PartBlock({
   onOpen: (opened: Opened) => void;
   chosen: string | undefined;
   onChoose: (take: string) => void;
-  bare: boolean;
+  /** The artifact's only part: its head already says what it is and that it asks, so no caption repeats it. */
+  lone: boolean;
   reread: () => void;
 }) {
   const [says, setSays] = useState("");
@@ -475,13 +594,15 @@ function PartBlock({
       data-asks={opensAsk(part) ? "true" : undefined}
       aria-label={KIND[part.kind]}
     >
-      <header className="pk-art__caption">
-        <span className="pk-art__kind">{KIND[part.kind]}</span>
-        <span className="pk-art__tag" data-state={opensAsk(part) ? "open" : part.state}>
-          {part.state === "sent_back" ? <Reply size={12} aria-hidden="true" /> : null}
-          {tag}
-        </span>
-      </header>
+      {lone ? null : (
+        <header className="pk-art__caption">
+          <span className="pk-art__kind">{KIND[part.kind]}</span>
+          <span className="pk-art__tag" data-state={opensAsk(part) ? "open" : part.state}>
+            {part.state === "sent_back" ? <Reply size={12} aria-hidden="true" /> : null}
+            {tag}
+          </span>
+        </header>
+      )}
       {part.kind === "words" ? <Prose text={part.text} /> : null}
       {part.kind === "drawing"
         ? (() => {
@@ -516,7 +637,6 @@ function PartBlock({
           chosen={chosen}
           onChoose={onChoose}
           onSaid={setSays}
-          bare={bare}
         />
       ) : null}
       {part.kind === "buttons" ? (
@@ -553,7 +673,9 @@ function PartBlock({
         <PagePart machine={machine} id={id} artifact={artifact} part={part} reread={reread} />
       ) : null}
       {part.kind === "table" ? <PartTable columns={part.columns} rows={part.rows} /> : null}
-      {part.kind === "prototype" ? <Prose text="This prototype opens in the native app." /> : null}
+      {part.kind === "prototype" ? (
+        <PrototypeStates machine={machine} id={id} artifact={artifact} part={part} />
+      ) : null}
       {part.kind === "takes" || part.kind === "buttons" ? null : (
         <Answers part={part} keep={keep} acts={acts} onSaid={setSays} />
       )}
@@ -569,19 +691,16 @@ export function ArtifactParts({
   artifact,
   keep,
   reread,
-  onPick,
 }: {
   machine: Machine;
   id: string;
   artifact: JobArtifact;
   keep: string;
   reread: () => void;
-  /** Where a pick of takes answers something other than the part, which says so in its sentence, or null where it went. */
-  onPick?: (take: string) => Promise<string | null>;
 }) {
   const [opened, setOpened] = useState<Opened | undefined>(undefined);
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const own = useMemo(
+  const acts: Acts = useMemo(
     () => partActs(machine, id, artifact, reread),
     [
       machine,
@@ -589,16 +708,6 @@ export function ArtifactParts({
       artifact,
     ],
   );
-  const acts: Acts =
-    onPick === undefined
-      ? own
-      : {
-          ...own,
-          answer: (part, how, given) =>
-            how === "picked" && given?.take !== undefined
-              ? onPick(given.take)
-              : own.answer(part, how, given),
-        };
   return (
     <WithKeptStyles machine={machine}>
       {partsOf(artifact).map((part) => (
@@ -618,7 +727,7 @@ export function ArtifactParts({
               [part.id]: take,
             }))
           }
-          bare={onPick !== undefined}
+          lone={partsOf(artifact).length === 1}
           reread={reread}
         />
       ))}
@@ -789,9 +898,22 @@ export function ArtifactView({
   );
 }
 
-/** The first picture an artifact holds: its drawing, or its first take's. */
-export function firstPicture(artifact: JobArtifact): Picture | undefined {
+/** The first picture an artifact holds: its drawing, its first take's, or a prototype, whose pictures the Mac draws. */
+export function firstPicture(artifact: JobArtifact):
+  | Picture
+  | {
+      id: string;
+      title: string;
+      prototype: PrototypeHeld;
+    }
+  | undefined {
   for (const part of partsOf(artifact)) {
+    if (part.kind === "prototype")
+      return {
+        id: part.id,
+        title: artifact.title,
+        prototype: part,
+      };
     if (part.kind === "drawing") {
       const scene = sceneOfPart(part.scene);
       if (scene !== undefined)
@@ -813,6 +935,20 @@ export function firstPicture(artifact: JobArtifact): Picture | undefined {
       }
   }
   return undefined;
+}
+
+/** The well a sketch's card in the thread draws for an artifact whose first picture is a prototype's, or `undefined`. */
+export function prototypeWellOf(
+  machine: Machine,
+  id: string,
+  artifact: JobArtifact | undefined,
+): ReactNode {
+  const picture = artifact === undefined ? undefined : firstPicture(artifact);
+  return picture === undefined ||
+    !("prototype" in picture) ||
+    artifact === undefined ? undefined : (
+    <PrototypeWell machine={machine} id={id} artifact={artifact} part={picture.prototype} />
+  );
 }
 
 /** The card of an artifact that asks, at the foot of the thread, as the Band card draws it: its title and what it is for in the band, its first picture in the well, and Open, which its parts are answered from. */
@@ -854,22 +990,33 @@ export function ArtifactCard({
       as="div"
       facts={facts}
       keep={`pocket:${machine.origin}:${id}:artifact:${artifact.id}:card`}
-      {...(picture === undefined || !("scene" in picture)
-        ? {}
-        : {
+      {...(picture !== undefined && "prototype" in picture
+        ? {
             well: (
-              <Well cut={false} sketch>
-                <div
-                  className="pk-bc__sketch"
-                  style={{
-                    aspectRatio: String(aspectOf(picture.scene)),
-                  }}
-                >
-                  <SketchScene scene={picture.scene} title={picture.title} preview />
-                </div>
-              </Well>
+              <PrototypeWell
+                machine={machine}
+                id={id}
+                artifact={artifact}
+                part={picture.prototype}
+              />
             ),
-          })}
+          }
+        : picture === undefined || !("scene" in picture)
+          ? {}
+          : {
+              well: (
+                <Well cut={false} sketch>
+                  <div
+                    className="pk-bc__sketch"
+                    style={{
+                      aspectRatio: String(aspectOf(picture.scene)),
+                    }}
+                  >
+                    <SketchScene scene={picture.scene} title={picture.title} preview />
+                  </div>
+                </Well>
+              ),
+            })}
       acts={{
         open,
       }}

@@ -13,7 +13,7 @@ use ipc::{RequestBy, RequestRunStatus, Via, WireError};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Refusal, Requests, RunsAsked};
+use crate::daemon::{Refusal, RunsAsked};
 use crate::served::Served;
 
 fn sent_by() -> RequestBy {
@@ -23,8 +23,8 @@ fn sent_by() -> RequestBy {
     }
 }
 
-pub(crate) async fn send_request<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_request(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let send: ipc::SendRequest = match ipc::decode_body("a request to send", &body) {
@@ -32,7 +32,7 @@ pub(crate) async fn send_request<D: Requests>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .requests_shared()
         .send_request(crate::acting::asking(), sent_by(), send)
         .await
     {
@@ -41,15 +41,15 @@ pub(crate) async fn send_request<D: Requests>(
     }
 }
 
-pub(crate) async fn send_requests<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn send_requests(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let send: ipc::SendRequests = match ipc::decode_body("requests to send", &body) {
         Ok(send) => send,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().send_requests(crate::acting::asking(), send).await {
+    match served.requests().send_requests(crate::acting::asking(), send).await {
         Ok(sent) => answer(StatusCode::OK, &sent, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -65,8 +65,8 @@ pub(crate) struct ForRequests {
     session_id: Option<String>,
 }
 
-pub(crate) async fn get_requests<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_requests(
+    State(served): State<Served>,
     Query(asked): Query<ForRequests>,
 ) -> Response {
     let named = asked
@@ -74,7 +74,7 @@ pub(crate) async fn get_requests<D: Requests>(
         .filter(|id| !id.trim().is_empty())
         .map(|id| ipc::SessionId::carried(id.trim()));
     let repository = asked.repository.filter(|root| !root.trim().is_empty());
-    match served.daemon().get_requests(crate::acting::asking(), repository, named).await {
+    match served.requests().get_requests(crate::acting::asking(), sent_by(), repository, named).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -114,8 +114,8 @@ fn given(text: Option<String>) -> Option<String> {
     text.map(|text| text.trim().to_string()).filter(|text| !text.is_empty())
 }
 
-pub(crate) async fn list_request_runs<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_request_runs(
+    State(served): State<Served>,
     Query(asked): Query<ForRuns>,
 ) -> Response {
     let run_id = served.run_id();
@@ -154,7 +154,7 @@ pub(crate) async fn list_request_runs<D: Requests>(
         before: given(asked.before),
         limit,
     };
-    match served.daemon().list_request_runs(crate::acting::asking(), asked).await {
+    match served.requests().list_request_runs(crate::acting::asking(), asked).await {
         Ok(runs) => answer(StatusCode::OK, &runs, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -171,8 +171,8 @@ pub(crate) struct ForRun {
     id: Option<String>,
 }
 
-pub(crate) async fn get_request_run<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_request_run(
+    State(served): State<Served>,
     Query(asked): Query<ForRun>,
 ) -> Response {
     let Some(id) = given(asked.id) else {
@@ -180,7 +180,7 @@ pub(crate) async fn get_request_run<D: Requests>(
     };
     let session_id = given(asked.session_id).map(ipc::SessionId::carried);
     match served
-        .daemon()
+        .requests()
         .get_request_run(crate::acting::asking(), sent_by(), given(asked.repository), session_id, id)
         .await
     {
@@ -189,22 +189,22 @@ pub(crate) async fn get_request_run<D: Requests>(
     }
 }
 
-pub(crate) async fn save_request_collection<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_collection(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let save: ipc::SaveRequestCollection = match ipc::decode_body("a collection to save", &body) {
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_collection(crate::acting::asking(), save).await {
+    match served.requests().save_request_collection(crate::acting::asking(), save).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn save_request_environment<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_environment(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     // The decode error names a field and never quotes the body, so a secret's value stays out of it.
@@ -212,35 +212,35 @@ pub(crate) async fn save_request_environment<D: Requests>(
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_environment(crate::acting::asking(), save).await {
+    match served.requests().save_request_environment(crate::acting::asking(), save).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn delete_request_environment<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn delete_request_environment(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let delete: ipc::DeleteRequestEnvironment = match ipc::decode_body("an environment to delete", &body) {
         Ok(delete) => delete,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().delete_request_environment(crate::acting::asking(), delete).await {
+    match served.requests().delete_request_environment(crate::acting::asking(), delete).await {
         Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
-pub(crate) async fn save_request_to_collection<D: Requests>(
-    State(served): State<Served<D>>,
+pub(crate) async fn save_request_to_collection(
+    State(served): State<Served>,
     body: Bytes,
 ) -> Response {
     let save: ipc::SaveRequestToCollection = match ipc::decode_body("a request to save", &body) {
         Ok(save) => save,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.daemon().save_request_to_collection(crate::acting::asking(), save).await {
+    match served.requests().save_request_to_collection(crate::acting::asking(), save).await {
         Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
         Err(refusal) => refused(refusal),
     }

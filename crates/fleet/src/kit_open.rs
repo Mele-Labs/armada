@@ -24,7 +24,7 @@ const OPENER: &str = "/usr/bin/open";
 
 /// Where an editor was read from, which a refusal says so the person edits the right line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Source {
+pub enum Source {
     Setting,
     Visual,
     Editor,
@@ -44,17 +44,17 @@ impl fmt::Display for Source {
 
 /// The program that opens a path, as it was written, and the arguments written before the path.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Editor {
-    pub(crate) command: String,
-    pub(crate) args: Vec<String>,
-    pub(crate) from: Source,
+pub struct Editor {
+    pub command: String,
+    pub args: Vec<String>,
+    pub from: Source,
 }
 
 /// A program and what it is started with.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Launch {
-    pub(crate) program: PathBuf,
-    pub(crate) argv: Vec<String>,
+pub struct Launch {
+    pub program: PathBuf,
+    pub argv: Vec<String>,
 }
 
 /// Whitespace only is unset. An exported empty string is not a decision.
@@ -71,7 +71,7 @@ fn editor_of(words: Vec<String>, from: Source) -> Editor {
 
 /// The editor to use. `env` reads one variable. `$VISUAL` goes before `$EDITOR`, which may name a
 /// line editor for a dumb terminal.
-pub(crate) fn choose(env: impl Fn(&str) -> Option<String>, configured: &str) -> Editor {
+pub fn choose(env: impl Fn(&str) -> Option<String>, configured: &str) -> Editor {
     if let Some(words) = said(configured) {
         return editor_of(words, Source::Setting);
     }
@@ -124,7 +124,7 @@ fn not_found(editor: &Editor) -> String {
 }
 
 /// What starts the editor on `path`, or why none can.
-pub(crate) fn in_editor(
+pub fn in_editor(
     configured: &str,
     env: impl Fn(&str) -> Option<String>,
     path_var: &str,
@@ -136,14 +136,14 @@ pub(crate) fn in_editor(
 }
 
 /// What shows `path` in Finder.
-pub(crate) fn in_finder(path: &str) -> Launch {
+pub fn in_finder(path: &str) -> Launch {
     Launch { program: PathBuf::from(OPENER), argv: vec!["-R".to_string(), path.to_string()] }
 }
 
 /// Start it, detached. **No stdio**, because an editor outlives the press that opened it and a pipe
 /// nobody reads blocks its child, and **a process group of its own**, so stopping Fleet does not
 /// take the editor with it. A failure after the start is the editor's to report in its own window.
-pub(crate) fn start(launch: &Launch) -> Result<(), String> {
+pub fn start(launch: &Launch) -> Result<(), String> {
     let mut child = Command::new(&launch.program)
         .args(&launch.argv)
         .stdin(Stdio::null())

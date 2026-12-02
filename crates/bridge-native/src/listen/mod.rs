@@ -27,7 +27,6 @@ pub struct Prefs {
     pub end_summary: bool,
     pub needs_you: bool,
     pub progress: bool,
-    pub operator: bool,
     /// A voice id; empty is the Mac's default voice.
     pub voice: String,
 }
@@ -39,7 +38,6 @@ impl Prefs {
             end_summary: preferences.listen_end_summary,
             needs_you: preferences.listen_needs_you,
             progress: preferences.listen_progress,
-            operator: preferences.listen_operator,
             voice: preferences.listen_voice.clone(),
         }
     }
@@ -51,7 +49,6 @@ impl Prefs {
                 Kind::EndSummary => self.end_summary,
                 Kind::NeedsYou => self.needs_you,
                 Kind::Progress => self.progress,
-                Kind::Operator => self.operator,
             }
     }
 }
@@ -72,15 +69,12 @@ pub fn hold(preferences: &Preferences) {
     HELD.with(|held| *held.borrow_mut() = Prefs::of(preferences));
 }
 
-/// The four things that can be read out, each with its own switch.
+/// The three things that can be read out, each with its own switch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     EndSummary,
     NeedsYou,
     Progress,
-    /// Operator cards. The Operator page has no card feed to read from yet.
-    #[allow(dead_code)]
-    Operator,
 }
 
 /// One thing to read out: the Job it is about, what kind it is, and the words.
@@ -163,7 +157,7 @@ fn name_of(record: &SessionRecord) -> String {
 /// Whether an item is a question the agent put to him: words, with or without choices, and not a walk,
 /// a command or a pull request to open.
 fn is_question(item: &WaitingItem) -> bool {
-    matches!(item.source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::WindowAsk)
+    matches!(item.source, WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::WindowAsk)
         && item.steps.is_empty()
         && !item.text.trim().is_empty()
         && !matches!(item.act.as_ref().map(|act| act.kind), Some(WaitingActKind::Walk | WaitingActKind::Run | WaitingActKind::ApprovePr))
@@ -483,15 +477,14 @@ mod tests {
 
     #[test]
     fn each_switch_gates_its_own_kind_and_nothing_speaks_unless_he_listens() {
-        let on = Prefs { listening: true, end_summary: false, needs_you: false, progress: false, operator: false, voice: String::new() };
-        assert!(!on.speaks(Kind::EndSummary) && !on.speaks(Kind::NeedsYou) && !on.speaks(Kind::Progress) && !on.speaks(Kind::Operator));
+        let on = Prefs { listening: true, end_summary: false, needs_you: false, progress: false, voice: String::new() };
+        assert!(!on.speaks(Kind::EndSummary) && !on.speaks(Kind::NeedsYou) && !on.speaks(Kind::Progress));
         assert!(Prefs { end_summary: true, ..on.clone() }.speaks(Kind::EndSummary));
         assert!(!Prefs { end_summary: true, ..on.clone() }.speaks(Kind::NeedsYou));
         assert!(Prefs { needs_you: true, ..on.clone() }.speaks(Kind::NeedsYou));
         assert!(Prefs { progress: true, ..on.clone() }.speaks(Kind::Progress));
-        assert!(Prefs { operator: true, ..on.clone() }.speaks(Kind::Operator));
-        let read = Prefs { listening: false, end_summary: true, needs_you: true, progress: true, operator: true, voice: String::new() };
-        assert!(![Kind::EndSummary, Kind::NeedsYou, Kind::Progress, Kind::Operator].into_iter().any(|kind| read.speaks(kind)));
+        let read = Prefs { listening: false, end_summary: true, needs_you: true, progress: true, voice: String::new() };
+        assert!(![Kind::EndSummary, Kind::NeedsYou, Kind::Progress].into_iter().any(|kind| read.speaks(kind)));
         // Fleet's defaults, read: nothing.
         assert!(!Prefs::of(&Preferences::default()).speaks(Kind::NeedsYou));
         assert!(Prefs::of(&Preferences { take_in: TakeIn::Listen, ..Preferences::default() }).speaks(Kind::NeedsYou));

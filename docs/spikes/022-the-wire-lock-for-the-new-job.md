@@ -202,7 +202,7 @@ the Record — with the store migration, the new `TaskCounts` fields, and the
 writers that sign as a Judge and as a Check. 1b lands one Drone per task, one
 at a time. 1a's scope includes the files that write those rows:
 The `gate` module (deleted since), the `settling` module (deleted since) and
-`crates/fleet/src/judging/`.
+`crates/fleet-context/src/judging/`.
 
 ### 8. A tier on the Job's model map left empty
 
@@ -690,7 +690,7 @@ close.
   `packages/screens/src/draft/words.ts (deleted)`, and the draft's `classifying` word goes.
 - `Actor` gains `judge` and `check`. The rows a Judge's verdict and a Check's
   outcome write are signed by them, in the `gate` module (deleted since),
-  the `settling` module (deleted since) and `crates/fleet/src/judging/`.
+  the `settling` module (deleted since) and `crates/fleet-context/src/judging/`.
 - The migration sits on top of V87 and moves `KNOWN_SCHEMA_VERSION`.
 - `TaskCounts` gains its two fields, placed as the bundle above says.
 - **Nothing writes `handed_in` or `failed` yet.** 1b writes `handed_in`, and
@@ -699,7 +699,7 @@ close.
 Write scope: `crates/core-model/src/job/work_plan.rs (deleted)`, `crates/core-model/src/envelope.rs`,
 `crates/core-model/domain/enum-verbs.toml`, `xtask/src/rules_enums.rs`,
 `crates/ipc/src/work_plan.rs (deleted)`, `crates/ipc/src/enums.rs`, the `gate` module (deleted since),
-The `settling` module (deleted since), `crates/fleet/src/judging/`, `crates/store/src/migrations.rs`,
+The `settling` module (deleted since), `crates/fleet-context/src/judging/`, `crates/store/src/migrations.rs`,
 `crates/store/src/fold.rs (deleted)`, `packages/screens/src/draft/words.ts (deleted)`,
 `packages/screens/src/draft/task.ts (deleted)`, and the wire set above.
 

@@ -4,10 +4,10 @@
 //! **One pass**: a `{{name}}` is replaced where it is written, and a value holding `{{other}}` is
 //! sent as it is, never filled again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use adapter_traits::{RequestSecrets, SecretError, SecretVariable};
-use ipc::{RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SendRequest};
+use adapter_traits::{RequestSecrets, SecretError, SecretRun, SecretVariable};
+use ipc::{LogSource, RequestCollection, RequestEnvironment, RequestHeader, RequestToSend, RequestVariable, SecretCommand, SendRequest, VersionCheck};
 
 use super::{is_named, Unsent};
 
@@ -25,6 +25,72 @@ pub struct Filling {
     /// The saved ones, the person's own over the repository's, then a server's for each server
     /// the Job runs.
     pub environments: Vec<RequestEnvironment>,
+    /// The environments whose command secrets the person allowed as they stand now. **A command
+    /// secret of any other is never run.**
+    pub commands_allowed: BTreeSet<String>,
+    /// Where the send is from the newest session of a UAT round not signed off: its round's environment, and the
+    /// writes he allowed it. **A write to that environment he has not allowed is never sent.**
+    pub round_writes: Option<RoundWrites>,
+}
+
+/// What a UAT session may write to its round's environment.
+#[derive(Clone, Debug, Default)]
+pub struct RoundWrites {
+    pub round: String,
+    pub environment: String,
+    /// The requests he allowed for this session, by [`RoundWrite::key`].
+    pub allowed: BTreeSet<String>,
+    /// The hosts of the round's sites: a write naming no environment still asks where its address is on one.
+    pub hosts: BTreeSet<String>,
+}
+
+/// A request that writes, sent by a UAT session to its round's environment. **Holds no value**: the address is as
+/// written, before it is filled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoundWrite {
+    /// What an allow is kept against: a saved request's collection and id, or the method and the address as written.
+    pub key: String,
+    /// The method and the address as written, as he is shown it.
+    pub what: String,
+    /// The saved request's name. Absent for a request of the session's own.
+    pub ran: Option<String>,
+}
+
+/// The methods that only read, which a session sends without asking.
+const READS: &[&str] = &["GET", "HEAD", "OPTIONS"];
+
+/// The hosts of `environment`'s sites, each address filled from its plain variables. One still naming a secret, or
+/// no host, is left out.
+pub fn site_hosts(environment: &RequestEnvironment) -> BTreeSet<String> {
+    let plain: Vec<(&str, &str)> = environment
+        .variables
+        .iter()
+        .filter_map(|variable| match variable {
+            RequestVariable::Plain { name, value } => Some((name.as_str(), value.as_str())),
+            _ => None,
+        })
+        .collect();
+    let filled = |url: &str| plain.iter().fold(url.to_string(), |url, (name, value)| url.replace(&format!("{{{{{name}}}}}"), value));
+    environment.sites.iter().filter_map(|site| crate::requesting::host_of(&filled(&site.url)).ok()).collect()
+}
+
+/// Each command Fleet runs for `environment`, as the person is shown it when asked to allow them: its secrets', then
+/// its sites' version commands, then its log command, in the order written. What an allow is kept against, so a
+/// changed command asks again. An allowed command is not among them, since each of its runs asks.
+pub fn commands_of(environment: &RequestEnvironment) -> Vec<String> {
+    let secrets = environment.variables.iter().filter_map(|variable| match variable {
+        RequestVariable::Command { command, .. } => Some(command.shown()),
+        _ => None,
+    });
+    let versions = environment.sites.iter().filter_map(|site| match &site.version {
+        Some(VersionCheck::Command { command }) => Some(command.clone()),
+        _ => None,
+    });
+    let log = match &environment.log {
+        Some(LogSource::Command { command }) => Some(command.clone()),
+        _ => None,
+    };
+    secrets.chain(versions).chain(log).collect()
 }
 
 /// A request before it is filled.
@@ -35,6 +101,8 @@ pub(super) struct Asked {
     pub(super) body: Option<String>,
     /// The collection's id and the request's own, where it is a saved one.
     pub(super) saved: Option<(String, String)>,
+    /// The saved request's name.
+    pub(super) name: Option<String>,
 }
 
 impl Asked {
@@ -48,7 +116,7 @@ impl Asked {
 }
 
 /// `under` with each header `over` names, in any case, taken out, then `over`.
-pub(crate) fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<RequestHeader> {
+pub fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<RequestHeader> {
     under
         .iter()
         .filter(|one| !over.iter().any(|top| is_named(&top.name, &one.name)))
@@ -58,7 +126,7 @@ pub(crate) fn layered(under: &[RequestHeader], over: &[RequestHeader]) -> Vec<Re
 }
 
 /// The one of `items` whose id is `named`, or failing that whose name is.
-pub(crate) fn by_id_or_name<'a, T>(
+pub fn by_id_or_name<'a, T>(
     items: &'a [T],
     named: &str,
     id: impl Fn(&T) -> &str,
@@ -87,6 +155,7 @@ impl Filling {
                     headers: layered(&layered(&collection.headers, &request.headers), &send.headers),
                     body: send.body.clone().or_else(|| request.body.clone()),
                     saved: Some((collection.id.clone(), request.id.clone())),
+                    name: Some(request.name.clone()),
                 })
             }
             RequestToSend::Own { method, url, collection } => {
@@ -100,14 +169,33 @@ impl Filling {
                     headers: layered(&under, &send.headers),
                     body: send.body.clone(),
                     saved: None,
+                    name: None,
                 })
             }
         }
     }
 
+    /// The write `method` sends to its round's environment where the send is a UAT session's, and whether he allowed it.
+    /// `None` for a read, another environment's, or a send from anything but a session.
+    pub(super) fn round_write(&self, environment: Option<&str>, method: &str, asked: &Asked) -> Option<(RoundWrite, bool)> {
+        let writes = self.round_writes.as_ref()?;
+        let named = environment == Some(writes.environment.as_str());
+        let on_a_site = environment.is_none() && crate::requesting::host_of(asked.url.trim()).is_ok_and(|host| writes.hosts.contains(&host));
+        if !(named || on_a_site) || READS.contains(&method) {
+            return None;
+        }
+        let what = format!("{method} {}", asked.url.trim());
+        let key = match &asked.saved {
+            Some((collection, request)) => format!("{collection}/{request}"),
+            None => what.clone(),
+        };
+        let allowed = writes.allowed.contains(&key);
+        Some((RoundWrite { key, what, ran: asked.name.clone() }, allowed))
+    }
+
     /// The values `environment` fills `texts` with: its plain ones, and the secrets they name read
     /// from `secrets`.
-    pub(super) fn values(
+    pub fn values(
         &self,
         environment: Option<&str>,
         texts: &[&str],
@@ -120,7 +208,7 @@ impl Filling {
 
     /// Every value of `named`, each secret read: a watch's command is given the environment
     /// whole, since no text names what it reads.
-    pub(crate) fn every_value(&self, named: &str, secrets: &dyn RequestSecrets) -> Result<Values, Unsent> {
+    pub fn every_value(&self, named: &str, secrets: &dyn RequestSecrets) -> Result<Values, Unsent> {
         self.values_where(named, |_| true, secrets)
     }
 
@@ -135,6 +223,10 @@ impl Filling {
             .iter()
             .find(|one| one.name == named)
             .ok_or_else(|| Unsent::Refused(format!("there is no environment {named:?}")))?;
+        let runs = environment.variables.iter().any(|one| matches!(one, RequestVariable::Command { name, .. } if wanted(name)));
+        if runs && !self.commands_allowed.contains(&environment.name) {
+            return Err(Unsent::Unallowed { environment: environment.name.clone(), commands: commands_of(environment) });
+        }
         let mut values = Values::default();
         for variable in &environment.variables {
             match variable {
@@ -158,7 +250,18 @@ impl Filling {
                         values.secret.push((name.clone(), value.expose().clone()));
                     }
                 }
-                RequestVariable::Secret { .. } => {}
+                RequestVariable::Command { name, command } if wanted(name) => {
+                    let run = match command {
+                        SecretCommand::Shell(line) => SecretRun::Command(line),
+                        SecretCommand::Op(reference) => SecretRun::Reference(reference),
+                    };
+                    let value = secrets.run(run).map_err(|why| {
+                        Unsent::Unkept(format!("the secret {name} could not be read: {}", why.said()))
+                    })?;
+                    values.known.insert(name.clone(), value.expose().clone());
+                    values.secret.push((name.clone(), value.expose().clone()));
+                }
+                RequestVariable::Secret { .. } | RequestVariable::Command { .. } => {}
             }
         }
         Ok(values)
@@ -192,13 +295,18 @@ fn placeholders(text: &str) -> Vec<(usize, usize, String)> {
 /// The values a send is filled with. **Holds secrets' values**, so it never leaves this module's
 /// caller and has no `Debug`.
 #[derive(Default)]
-pub(crate) struct Values {
+pub struct Values {
     known: BTreeMap<String, String>,
     /// Each secret filled in, by name: what [`Values::hidden`] takes back out.
     secret: Vec<(String, String)>,
 }
 
 impl Values {
+    /// The value of `name`, where one is known: a sign-in reads its account's password and seed.
+    pub fn value(&self, name: &str) -> Option<&str> {
+        self.known.get(name).map(String::as_str)
+    }
+
     /// `text` with each `{{name}}` a value is known for replaced by it.
     pub(super) fn filled(&self, text: &str) -> String {
         let mut out = String::with_capacity(text.len());
@@ -231,12 +339,12 @@ impl Values {
     }
 
     /// Every value, by name, secrets among them: a watch command's environment.
-    pub(crate) fn variables(&self) -> Vec<(String, String)> {
+    pub fn variables(&self) -> Vec<(String, String)> {
         self.known.iter().map(|(name, value)| (name.clone(), value.clone())).collect()
     }
 
     /// Each secret filled in, by name, for [`hidden`] to take back out of what is kept.
-    pub(crate) fn secrets(&self) -> &[(String, String)] {
+    pub fn secrets(&self) -> &[(String, String)] {
         &self.secret
     }
 

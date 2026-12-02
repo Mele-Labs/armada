@@ -3,9 +3,10 @@
 //! `docs/concepts/judge.md`; what the call is shown and how its answer is read is `judge`, and what each
 //! kind of artifact is read into is `judge_content`.
 //!
-//! **No bay**: an artifact is read against the repository as it stands, which is the served checkout, so
-//! nothing is leased and nothing is given back. Read-only by construction all the same:
-//! `Reading::checkout` gives the call the three read tools and no other.
+//! **No bay**: an artifact is read against the repository as it stands, which is the served checkout, or
+//! the Job's own folder where it names no Manifest, so nothing is leased and nothing is given back.
+//! Read-only by construction all the same: `Reading::checkout` gives the call the three read tools and no
+//! other.
 //!
 //! **Only a press starts one.** An ask answers at once with the reading `reading`; the call goes on a
 //! task of its own, and the Job's `session.changed` is published when it starts, when it ends, when a
@@ -15,7 +16,7 @@ use std::num::NonZeroU8;
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Reading, Vcs, WorkProduct};
+use adapter_traits::{Ask, Reading};
 use api::{JudgeReadings, Refusal};
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{
@@ -47,19 +48,10 @@ fn going_key(session: &str, kind: &str, artifact: &str) -> String {
 /// What the call answered, or why it did not, and what it cost either way.
 type Read = Result<(Vec<KeptJudgeNote>, Option<u64>), (String, Option<u64>)>;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `ask_judge`. A reading going for the artifact is answered whatever the press said; a finished one
     /// is replaced by a fresh reading with a fresh `id`.
-    pub(crate) async fn judge_asked(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_asked(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
         let (session, hosting) = self.judged_job(&id).await?;
         if session.state == store::SessionState::Ended {
@@ -115,7 +107,7 @@ where
 
     /// `send_judge_note`: the note goes to the agent as the person's message, then it is settled. **Sent
     /// before it is settled**, so a send that fails leaves it waiting.
-    pub(crate) async fn judge_note_sent(self: Arc<Self>, send: SendJudgeNote) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_note_sent(self: Arc<Self>, send: SendJudgeNote) -> Result<JudgeReading, Refusal> {
         let (id, kept, at) = self.judge_note_held(&send.session_id, &send.reading, &send.note).await?;
         let note = &kept.notes[at];
         let settling = self.hosts().settling(&id, &format!("judge:{}:{}", kept.id, note.id));
@@ -134,7 +126,7 @@ where
     }
 
     /// `dismiss_judge_note`: the note is settled and the agent is told nothing.
-    pub(crate) async fn judge_note_dismissed(self: Arc<Self>, dismiss: DismissJudgeNote) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_note_dismissed(self: Arc<Self>, dismiss: DismissJudgeNote) -> Result<JudgeReading, Refusal> {
         let (id, kept, at) = self.judge_note_held(&dismiss.session_id, &dismiss.reading, &dismiss.note).await?;
         let settling = self.hosts().settling(&id, &format!("judge:{}:{}", kept.id, kept.notes[at].id));
         if kept.notes[at].settled.is_some() || settling.is_none() {
@@ -144,7 +136,7 @@ where
     }
 
     /// `mark_judge_read`: the person opened the notes. The agent is told nothing.
-    pub(crate) async fn judge_marked_read(self: Arc<Self>, read: MarkJudgeRead) -> Result<JudgeReading, Refusal> {
+    pub async fn judge_marked_read(self: Arc<Self>, read: MarkJudgeRead) -> Result<JudgeReading, Refusal> {
         let id = read.session_id.as_str().trim().to_string();
         self.judged_job(&id).await?;
         let kept = {
@@ -162,7 +154,7 @@ where
 
     /// The Job's readings on its record. One the store says is reading that no task of this process holds
     /// died with the Fleet that ran it, and reads as failed until a press keeps it so.
-    pub(crate) fn judge_readings_on_record(&self, id: &str, kept: &[KeptJudgeReading]) -> Vec<JudgeReading> {
+    pub fn judge_readings_on_record(&self, id: &str, kept: &[KeptJudgeReading]) -> Vec<JudgeReading> {
         kept.iter()
             .map(|one| {
                 // A set held this instant is a reading being started or ended, so it counts as going.
@@ -202,9 +194,15 @@ where
         let spent = |said: &str| (said.to_string(), None);
         let reviewing = self.reviewing().map_err(|why| (format!("no agent could be asked: {why:?}"), None))?;
         let (session, hosting) = self.judged_job(id).await.map_err(|_| spent("the Job is gone"))?;
-        let served = self
-            .served_named(Some(&ManifestId::carried(&hosting.manifest_id)))
-            .map_err(|_| spent("the repository is not served"))?;
+        // A Job in a folder with no Manifest is read in that folder, with no base and no standing rules.
+        let served = match hosting.manifest_id.is_empty() {
+            true => None,
+            false => Some(
+                self.served_named(Some(&ManifestId::carried(&hosting.manifest_id))).map_err(|_| spent("the repository is not served"))?,
+            ),
+        };
+        let root = served.as_ref().map_or(session.cwd.as_str(), |served| served.root()).to_string();
+        let base = served.as_ref().and_then(|served| served.manifest().base());
         let rows = self.rows_of(id).await.map_err(|_| spent("the thread would not read"))?;
         let mut his = rows.iter().filter_map(|row| match row {
             SessionRow::Message { from: SessionVoice::You, text, .. } => Some(text.clone()),
@@ -217,9 +215,13 @@ where
             id: reading.artifact_id.clone(),
             title: reading.title.clone(),
         };
-        let content = self.judge_content(id, &session, &hosting, &served, &rows, &artifact).await.map_err(|why| spent(&why))?;
+        let content = self.judge_content(id, &session, &hosting, (&root, base), &rows, &artifact).await.map_err(|why| spent(&why))?;
         let cap = self.tuned(|dials| dials.standing_rules_bytes);
-        let standing = crate::judging::standing(served.manifest(), served.root(), cap).told(&self.prompts().wording());
+        let standing = match &served {
+            Some(served) => crate::judging::standing(served.manifest(), served.root(), cap),
+            None => verification::Standing::unstated(),
+        };
+        let standing = standing.told(&crate::prompts::wording(&self.prompts()));
         let asked = brief(&Shown { request: &request, later: &later, artifact: &content, looks_for, prompt: &reading.prompt, standing: &standing });
 
         // The model the Job froze for a review, else `models.review`.
@@ -228,7 +230,7 @@ where
             None => reviewing.model.clone(),
         };
         let ask = Ask::put(model, &asked, reviewing.environment.clone())
-            .and_then(|ask| Ok(ask.reading(Reading::checkout(served.root(), READ_TURNS)?)))
+            .and_then(|ask| Ok(ask.reading(Reading::checkout(&root, READ_TURNS)?)))
             .map_err(|why| (format!("the question could not be put: {why:?}"), None))?;
         let (answered, micros) = asked_and_costed(&reviewing, &ask).await;
         let answer = answered.map_err(|why| {
@@ -240,7 +242,6 @@ where
             crate::transcript::note_aloud(&envelope);
             (why.in_a_line("judge"), micros)
         })?;
-        let root = served.root().to_string();
         let file = move |path: &str| std::fs::read_to_string(Path::new(&root).join(path)).ok();
         let notes = notes_read(&answer, &asked, &content, &file).map_err(|why| (format!("the answer was refused: {why}"), micros))?;
         Ok((notes.iter().map(note_kept).collect(), micros))
@@ -300,16 +301,7 @@ where
     }
 }
 
-impl<H, V, W> JudgeReadings for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl JudgeReadings for Fleet {
     async fn ask_judge(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
         self.judge_asked(ask).await
     }

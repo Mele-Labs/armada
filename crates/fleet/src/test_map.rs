@@ -11,8 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CollectorSource, Delivery, Lap, LapGrain, TestCollector, TestsToRecord, Vcs,
-    WorkProduct,
+    CollectorSource, Lap, LapGrain, TestCollector, TestsToRecord,
 };
 use core_model::{EdgeGrain, EdgeSource, ManifestId, TestMapEdge};
 
@@ -70,7 +69,7 @@ impl std::fmt::Display for NotMapped {
 }
 
 /// The edge source a collector's laps carry.
-pub(crate) fn source_of(source: CollectorSource) -> EdgeSource {
+pub fn source_of(source: CollectorSource) -> EdgeSource {
     match source {
         CollectorSource::Reading => EdgeSource::Reading,
         CollectorSource::Static => EdgeSource::Static,
@@ -85,16 +84,7 @@ fn grain_of(grain: LapGrain) -> EdgeGrain {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Record `tests` of the Check `check` with `collector`, run in `dir`, and
     /// keep each lap as edges of `repository`'s map at the commit `dir` is at.
     /// Answers how many edges were kept. The collector runs on a thread of
@@ -127,7 +117,7 @@ where
         Ok(kept)
     }
 
-    pub(crate) fn edges_of(
+    pub fn edges_of(
         &self,
         repository: &ManifestId,
         check: &str,
@@ -156,7 +146,7 @@ where
     }
 
     /// The map read for `paths`, grouped by Check and member for the wire.
-    pub(crate) async fn tests_reaching(
+    pub async fn tests_reaching(
         &self,
         repository: &ManifestId,
         paths: &[String],

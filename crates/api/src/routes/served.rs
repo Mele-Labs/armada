@@ -250,6 +250,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/stop_process",
     },
     Route {
+        operation: "stop_running",
+        method: "POST",
+        path: "/sessions/stop_running",
+    },
+    Route {
         operation: "get_usage_summary",
         method: "GET",
         path: "/usage/summary",
@@ -430,6 +435,21 @@ const ROUTES: &[Route] = &[
         operation: "answer_browser_request",
         method: "POST",
         path: "/sessions/browser/answer",
+    },
+    Route {
+        operation: "sign_in",
+        method: "POST",
+        path: "/sessions/browser/sign_in",
+    },
+    Route {
+        operation: "take_browser_secret",
+        method: "POST",
+        path: "/sessions/browser/secret",
+    },
+    Route {
+        operation: "get_sign_ins",
+        method: "GET",
+        path: "/sessions/browser/sign_ins",
     },
     Route {
         operation: "raise_browser_ask",
@@ -727,6 +747,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/settle_clash",
     },
     Route {
+        operation: "message_job",
+        method: "POST",
+        path: "/sessions/message_job",
+    },
+    Route {
         operation: "list_bug_reports",
         method: "GET",
         path: "/bug_reports",
@@ -762,6 +787,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/pull_request_note_resolved",
     },
     Route {
+        operation: "mark_check_finding",
+        method: "POST",
+        path: "/sessions/check_findings",
+    },
+    Route {
         operation: "answer_waiting",
         method: "POST",
         path: "/sessions/waiting/answer",
@@ -780,101 +810,6 @@ const ROUTES: &[Route] = &[
         operation: "move_in_line",
         method: "POST",
         path: "/sessions/line/move",
-    },
-    Route {
-        operation: "talk_to_operator",
-        method: "POST",
-        path: "/operator/talk",
-    },
-    Route {
-        operation: "operator_talk",
-        method: "GET",
-        path: "/operator/talk",
-    },
-    Route {
-        operation: "operator_in_front",
-        method: "POST",
-        path: "/operator/front",
-    },
-    Route {
-        operation: "operator_page",
-        method: "GET",
-        path: "/operator/page",
-    },
-    Route {
-        operation: "operator_answer",
-        method: "POST",
-        path: "/operator/page/answer",
-    },
-    Route {
-        operation: "operator_turn_order",
-        method: "POST",
-        path: "/operator/page/order",
-    },
-    Route {
-        operation: "operator_later",
-        method: "POST",
-        path: "/operator/page/later",
-    },
-    Route {
-        operation: "raise_card",
-        method: "POST",
-        path: "/operator/cards",
-    },
-    Route {
-        operation: "revise_card",
-        method: "POST",
-        path: "/operator/cards/revise",
-    },
-    Route {
-        operation: "settle_card",
-        method: "POST",
-        path: "/operator/cards/settle",
-    },
-    Route {
-        operation: "report_card",
-        method: "POST",
-        path: "/operator/cards/report",
-    },
-    Route {
-        operation: "list_operator_acts",
-        method: "GET",
-        path: "/operator/acts",
-    },
-    Route {
-        operation: "set_operator_acts",
-        method: "POST",
-        path: "/operator/acts",
-    },
-    Route {
-        operation: "list_operator_settings",
-        method: "GET",
-        path: "/operator/settings",
-    },
-    Route {
-        operation: "set_operator_settings",
-        method: "POST",
-        path: "/operator/settings",
-    },
-    Route {
-        operation: "report_bridge_error",
-        method: "POST",
-        path: "/operator/errors",
-    },
-    Route {
-        operation: "confirm_operator_order",
-        method: "POST",
-        path: "/operator/orders",
-    },
-    Route {
-        operation: "operator_orders",
-        method: "GET",
-        path: "/operator/orders",
-    },
-    Route {
-        operation: "remove_operator_order",
-        method: "POST",
-        path: "/operator/orders/remove",
     },
     Route {
         operation: "dismiss_waiting",
@@ -915,6 +850,11 @@ const ROUTES: &[Route] = &[
         operation: "list_to_review",
         method: "GET",
         path: "/sessions/to_review",
+    },
+    Route {
+        operation: "answer_fleet_ask",
+        method: "POST",
+        path: "/sessions/fleet_asks/answer",
     },
     Route {
         operation: "done_waiting",

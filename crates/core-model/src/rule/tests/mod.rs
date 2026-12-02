@@ -3,6 +3,7 @@
 
 mod engine;
 mod model;
+mod narrowing;
 
 use crate::lifecycle::{
     HeldInstances, InstanceRef, Lifecycle, LifecycleId, LifecycleInstance, LifecycleScope, LifecycleState, LifecycleTransition,

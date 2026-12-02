@@ -106,6 +106,14 @@ pub enum Notice {
     /// The Job ran one Check red five times in a row, and is told once to read the failure before
     /// the next run, since each run is a full compile.
     RedStreak,
+    /// The review tools a rule ran on the Job's pull request all ended: their findings, and what to do with them.
+    ReviewChecks,
+    /// The person allowed or refused the commands a Requests environment's secrets run.
+    SecretCommands,
+    /// The person allowed or refused a command or an API write a UAT session asked for, and what a command printed.
+    UatAsks,
+    /// The person signed a test account in, or skipped it, when Fleet could not.
+    AccountSignIn,
 }
 
 impl Notice {
@@ -134,6 +142,7 @@ impl Notice {
                 | Notice::DeliveryAsked
                 | Notice::DeliveryChosen
                 | Notice::WireChanged
+                | Notice::ReviewChecks
         )
     }
 
@@ -186,6 +195,10 @@ impl Notice {
             Notice::WireChanged => "wire_changed",
             Notice::BuildsHeld => "builds_held",
             Notice::RedStreak => "red_streak",
+            Notice::ReviewChecks => "review_checks",
+            Notice::SecretCommands => "secret_commands",
+            Notice::UatAsks => "uat_asks",
+            Notice::AccountSignIn => "account_sign_in",
         }
     }
 }

@@ -19,7 +19,6 @@ use std::collections::{HashMap, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, PlanGate, SessionRecord, SessionRow, SessionVoice, DOCUMENT_SETTLED_AT};
 use store::{Holder, KeptApproval, KeptAttachment, KeptGate, KeptPlan, SessionState, Store};
 use tokio::sync::{mpsc, Notify};
@@ -34,7 +33,7 @@ use crate::started_jobs::STARTED_TO;
 
 /// One fact a gate can close on.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Seen {
+pub struct Seen {
     pub gate: PlanGate,
     /// What it is, such as `pr:3360`, so it closes one gate of its kind and no other.
     pub source: String,
@@ -49,7 +48,7 @@ pub(crate) struct Seen {
 
 /// A Job this Job started, as `jobs_ended` reads it.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Started {
+pub struct Started {
     /// What the Job is called, for the fact's line.
     pub name: String,
     /// When it started, as the parent's `started_to` row has it.
@@ -62,7 +61,7 @@ pub(crate) struct Started {
 /// handed on for context is followed to its successor**, whose work is the work that was started.
 /// **A Job Fleet cannot find counts as ended**, at the latest time Fleet knows of for it, or at the time
 /// it was started if nothing else: one that is gone would otherwise hold the gate open for good.
-pub(crate) fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
+pub fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
     let mut started: Vec<Started> = Vec::new();
     for link in held.iter().filter(|one| one.kind == STARTED_TO && one.state != store::AttachmentState::GivenBack) {
         let (mut id, mut visited) = (link.target.clone(), vec![link.target.clone()]);
@@ -123,7 +122,7 @@ fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: O
 }
 
 /// When the plan was first recorded: what a gate's fact must come after to count.
-pub(crate) fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> String {
+pub fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> String {
     rows.iter()
         .find_map(|row| match row {
             SessionRow::Plan { at, .. } => Some(at.as_str().to_string()),
@@ -133,12 +132,12 @@ pub(crate) fn plan_first_recorded(plan: &KeptPlan, rows: &[SessionRow]) -> Strin
 }
 
 /// When the last of `started`, the Jobs started since the plan, was done: absent while one is live, and with none started.
-pub(crate) fn last_done<'a>(started: &[&'a Started]) -> Option<&'a str> {
+pub fn last_done<'a>(started: &[&'a Started]) -> Option<&'a str> {
     started.iter().map(|one| one.done_at.as_deref()).collect::<Option<Vec<_>>>().and_then(|all| all.into_iter().max())
 }
 
 /// Whether every Job started since the plan was first recorded is done, and one was: what `jobs_ended` reads.
-pub(crate) fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[Started]) -> bool {
+pub fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[Started]) -> bool {
     let since = plan_first_recorded(plan, rows);
     let started: Vec<&Started> = started.iter().filter(|one| one.since.as_str() >= since.as_str()).collect();
     last_done(&started).is_some()
@@ -148,7 +147,7 @@ pub(crate) fn jobs_have_ended(plan: &KeptPlan, rows: &[SessionRow], started: &[S
 /// sketch, of a page's newest revision and of an item the agent raised asking for it, the merge of a
 /// pull request tied to a group, own or `handed`, and the end of the last of the Jobs it started. **Only what happened once the plan was first recorded** (`since`): a walk he approved
 /// before there was a plan is not its gate's.
-pub(crate) fn facts_seen(
+pub fn facts_seen(
     plan: &KeptPlan,
     rows: &[SessionRow],
     held: &[KeptAttachment],
@@ -255,7 +254,7 @@ pub(crate) fn facts_seen(
 /// was approved after the newest close; a merge closes the gate of the group it is tied to; any other
 /// fact, oldest first, closes the first open gate of its kind in plan order, and a fact a row already
 /// names closes nothing more.
-pub(crate) fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGate> {
+pub fn closing(plan: &KeptPlan, kept: &[KeptGate], seen: &[Seen]) -> Vec<KeptGate> {
     let mut closed: Vec<KeptGate> = Vec::new();
     let is_closed = |closed: &[KeptGate], group: &str, gate: &str| {
         kept.iter().chain(closed).any(|one| one.closes(group, gate, plan.asked_version))
@@ -347,16 +346,7 @@ fn look_of(record: &SessionRecord) -> u64 {
 
 /// Start keeping the gates of Jobs that name any. Production starts it beside the rules' tap, and a test
 /// calls [`Fleet::gates_kept`] itself.
-pub fn keep_the_gates<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
     // A Job heard again while its sweep is owed is swept once.
     let owed: Arc<Mutex<HashSet<String>>> = Arc::default();
     let woken = Arc::new(Notify::new());
@@ -420,19 +410,10 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep every gate of the Job whose fact Fleet now sees, and draw the Job again where one closed.
     /// Answers the gates it closed.
-    pub(crate) async fn gates_kept(self: &Arc<Self>, id: &str) -> Vec<KeptGate> {
+    pub async fn gates_kept(self: &Arc<Self>, id: &str) -> Vec<KeptGate> {
         let closed = {
             let mut store = self.store().lock().await;
             let Ok(Some(plan)) = store.session_plan(id) else { return Vec::new() };
@@ -445,7 +426,7 @@ where
                 .iter()
                 .filter_map(|body| ipc::decode::<SessionRow>("a job row", body.as_bytes()).ok())
                 .collect();
-            let held = store.attachments_of(&Holder::session(id)).unwrap_or_default();
+            let held = crate::session_host::replacing::held_healed(&store, id).unwrap_or_default();
             let dismissed = store.dismissed_waiting(id).unwrap_or_default();
             let kept = store.session_gates(id).unwrap_or_default();
             let started = if plan.groups.iter().any(|group| group.gate.as_deref() == Some(PlanGate::JobsEnded.word())) {

@@ -201,6 +201,13 @@ export type WaitingSource =
   | "agent"
   /** Fleet: the agent's question card is open. */
   | "ask_card"
+  /**
+   * Fleet: a question the agent asked that nobody answered inside the hold, kept for him. Derived on every
+   * read from the thread's ask rows, never kept: id `lapsed:<ask row>#<n>`, the question's place in its ask,
+   * text the question, its options the ask's. Settled by `answer_waiting`, which sends the Job
+   * `Answering your earlier question "<question>": <answer>`, the line the Job page's deck sends.
+   */
+  | "lapsed_ask"
   /** Fleet: a walk window the session showed has not been approved. */
   | "walk"
   /** Fleet: a permission card is open. */
@@ -334,15 +341,6 @@ export type WaitingSource =
    */
   | "rule_act"
   /**
-   * Fleet: a role of the Operator's stands at Suggest, so what it would do waits on one press.
-   * Derived on every read from the kept suggestion: id `suggestion:<n>`, text what it would do and
-   * why, an `answer` act whose `target` is the id, and exactly two options, `Do it` (choice 0),
-   * which does what Decide would have, and `Skip` (choice 1), labels only. **Neither sends the agent a
-   * word of its own**: `Do it` tells a Job only what the act tells it. Dismissing it is Skip.
-   * Listed only while the Job is live.
-   */
-  | "operator_suggestion"
-  /**
    * Fleet: a page in the Job's browser asks the owner for something, and Bridge told Fleet with
    * `raise_browser_ask`. Held in memory, never kept: id `browser_ask:<ask_id>`, `ask_id` being
    * Bridge's tab id, text and options as Bridge sent them, an `answer` act whose `target` is the
@@ -366,21 +364,11 @@ export type WaitingSource =
    */
   | "gate"
   /**
-   * Fleet: the person took back a ruling the Operator made by following something he said (an old `operator_undo_ruling`),
-   * so the question is his. Derived on every read from the kept ruling, never kept in the Job's list: id
-   * `undone:<n>`, `<n>` being the ruling's row, text the question, the options the question had, and an `answer`
-   * act whose `target` is the id. Answering it is answering an agent's item: the agent is sent `Re: <question>`
-   * and his choice, and the item goes. Dismissing it drops it. The Operator's own review never answers it.
-   * Listed only while the Job is live. Since 13 Nov 2026.
-   */
-  | "operator_undone"
-  /**
    * Fleet: a Job sent a `raise_conflict` and nothing answered it. Derived on every read from the kept ask, never
    * kept in the Job's list: id `conflict:<a>:<b>`, the two addresses sorted, text what breaks if both land, an
    * `answer` act whose `target` is the id, and exactly three options, `Tell <sender> to change` (choice 0),
    * `Tell <other>` (choice 1) and `Hold both` (choice 2). The Job that raised it holds the item. A Job it names
-   * is told his answer, and **no forge is written to**. Dismissing it is refused. While the Operator is on, the
-   * item waits until the Operator raises it. Since 14 Nov 2026.
+   * is told his answer, and **no forge is written to**. Dismissing it is refused. Since 14 Nov 2026.
    */
   | "job_conflict"
   /**
@@ -389,8 +377,8 @@ export type WaitingSource =
    * (`Should #N land? ...` where no title was kept, `Should <branch> land? ...` for a branch), an
    * `answer` act whose `target` is the id, and exactly two options, `Land it` (choice 0) and `Hold it`
    * (choice 1). The Job that asked is told his answer. Dismissing it settles it with no answer and the Job is sent
-   * `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. While the Operator
-   * is on, the item waits until the Operator raises it. Since 14 Nov 2026; dismissable and in words since 16 Nov 2026.
+   * `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. Since 14 Nov 2026;
+   * dismissable and in words since 16 Nov 2026.
    */
   | "job_held"
   /**
@@ -404,8 +392,7 @@ export type WaitingSource =
   | "ready_to_try"
   /**
    * Fleet: a Job sent a `raise_conflict` naming files, so the two Jobs did not agree which lands first. Derived on
-   * every read from the kept clash while it waits, never kept in the Job's list, and **raised whether the Operator
-   * is on or off**: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
+   * every read from the kept clash while it waits, never kept in the Job's list: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
    * "<other>"?`, an `answer` act whose `target` is the id, and exactly two options, the sender's title (choice 0)
    * and the other's (choice 1), each with a description of who waits. **It stands in place of the conflict's
    * `job_conflict` item**, before his choice and after it, so one ask is one item. His choice is kept as the clash's order,
@@ -421,7 +408,51 @@ export type WaitingSource =
    * away, and `Not yet` (choice 1), which keeps it open until the orchestrator next calls `all_done`. **Neither sends
    * the agent a word.** Dismissing it is refused. Listed only while the Job is live. Since 27 Nov 2026.
    */
-  | "goal_met";
+  | "goal_met"
+  /**
+   * Fleet: a send of the Job's named a command secret of a Requests environment whose commands the
+   * person has not allowed as they read now. Kept in the store, never the agent's: id
+   * `secret_commands:<n>`, text `Allow the commands <environment>'s secrets run?`, an `answer` act whose
+   * `target` is the id, and exactly two options, `Allow` (choice 0), whose description lists each
+   * command, and `Refuse` (choice 1). The agent is told either answer. `Allow` stands until a command
+   * changes; `Refuse` asks again at the next send. Dismissing it is Refuse. Listed only while the Job
+   * is live. Since 30 Nov 2026.
+   */
+  | "secret_commands"
+  /**
+   * Fleet: the newest session Job of a UAT round asked to run one of its environment's allowed commands. Kept in the
+   * store, never the agent's: id `uat_command:<n>`, text `Run <name> against <environment>?`, an `answer` act whose
+   * `target` is the id, and exactly two options, `Allow` (choice 0), whose description shows the command, and
+   * `Refuse` (choice 1). `Allow` runs it once in his login shell, logs the change on the round and tells the agent
+   * what it printed; `Refuse` runs nothing and tells the agent. Each run asks again. Dismissing it is Refuse. Listed
+   * only while the Job is live. Since 30 Nov 2026.
+   */
+  | "uat_command"
+  /**
+   * Fleet: the newest session Job of a UAT round sent its round's environment a request that writes (not `GET`,
+   * `HEAD` or `OPTIONS`) that he has not allowed for this session. Kept in the store, never the agent's: id
+   * `uat_write:<n>`, text `Send <METHOD> <address as written> to <environment> during this session?`, an `answer`
+   * act whose `target` is the id, and exactly two options, `Allow` (choice 0) and `Refuse` (choice 1). `Allow` lets
+   * that request through for the rest of the session; `Refuse` sends nothing and the next send asks again. The
+   * agent is told either answer. Dismissing it is Refuse. Listed only while the Job is live. Since 30 Nov 2026.
+   */
+  | "uat_write"
+  /**
+   * Fleet: an agent asked Fleet to sign a test account in whose Requests environment names no way for
+   * Fleet to, so the person signs it in once in its own browser profile, which Fleet opened in the
+   * Job's browser. Kept in the store, never the agent's: id `account_sign_in:<n>`, text `Sign
+   * <account> in on <environment>?`, an `answer` act whose `target` is the id, and exactly two
+   * options, `Signed in` (choice 0) and `Skip` (choice 1). The agent is told either answer; only that
+   * account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
+   * 30 Nov 2026.
+   */
+  | "account_sign_in"
+  /**
+   * Fleet asks itself, of a repository and in no Job's list: a red main nobody is on, a short disk, a new pull
+   * request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
+   * Since 1 Dec 2026.
+   */
+  | "fleet_ask";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -546,11 +577,6 @@ export type WaitingItem = {
    */
   create_refused?: string;
   /**
-   * On a question or a card, where the Answer role stands at Suggest: what the Operator read and
-   * the option it would pick. His press on that option is the one press. Absent otherwise.
-   */
-  operator_read?: OperatorRead;
-  /**
    * The id of one of the Job's artifacts this item is about, for a client to name and open: an agent's item's
    * from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
    */
@@ -564,14 +590,6 @@ export type WaitingItem = {
   order?: number;
   /** Why it stands where it does, one plain sentence: the Job's own, else Fleet's. Empty where `order` is 0. */
   why?: string;
-};
-
-/** What the Operator made of a question it would answer. */
-export type OperatorRead = {
-  /** Why, in the call's words. */
-  read: string;
-  /** The option it would pick, in its words. */
-  pick: string;
 };
 
 /**
@@ -692,11 +710,41 @@ export type RunningKind =
  */
 export type RunningWork = {
   kind: RunningKind;
+  /**
+   * The agent's own id for it: the subagent's agent id or the background task's id. What
+   * `stop_running` names.
+   */
+  id: string;
+  /**
+   * The process running a background command, where Fleet found the one writing the task's
+   * output. Absent for a subagent, and where none was found.
+   */
+  pid?: number;
   /** What it is: the subagent's description or the task's own title, else its target. */
   what: string;
   /** When it began. */
   since: Instant;
 };
+
+/** `stop_running`: stop one subagent or background task of a Job's `running`, by its `id`. */
+export type StopRunning = {
+  session_id: SessionId;
+  /** A `RunningWork.id` of the Job's record. */
+  id: string;
+};
+
+/** What `stop_running` did. */
+export type RunningStopped =
+  /** Fleet ended the command's process, and what it started: `TERM`, then `KILL` after two seconds. */
+  | {
+      how: "ended";
+      pid: number;
+      command: string;
+    }
+  /** Fleet asked the Job's agent to stop it, as only the agent can stop a subagent. */
+  | {
+      how: "asked";
+    };
 
 /**
  * What a hosted session's agent lacks of Armada's own, and the CLI version that lacked it. **Never
@@ -802,6 +850,13 @@ export type SessionRecord = {
    * agent's first. Empty for an ended session.
    */
   waiting_for?: WaitingItem[];
+  /**
+   * What the Job asks that waits on the Job that started it first, and not on the person: a question, a lapsed
+   * question or a plan to approve, while that Job is live and not paused, in no turn the person's own message
+   * began, and not passed up to him. **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the
+   * Job above answers it, approves it or passes it up with `command_started_sessions`. Since 1 Dec 2026.
+   */
+  with_parent?: WaitingItem[];
   /**
    * When the agent said, through `all_done`, that it has nothing left to work on. Cleared by the
    * person's next message, by a non-empty `waiting_for`, and by a hosted turn starting again.
@@ -931,6 +986,17 @@ export type SessionRecord = {
    * waited. `docs/concepts/session.md`, *A Session that waits on another*.
    */
   waits?: SessionWait;
+  /**
+   * The waits after the first, for a Job that waits on several Jobs: it starts when `waits` and each of
+   * these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
+   */
+  also_waits?: SessionWait[];
+  /**
+   * A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
+   * the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
+   * never queued. Since 30 Nov 2026.
+   */
+  queued_for_place?: boolean;
   /**
    * The follow-ups the agent said it keeps for itself, each open until it is settled, oldest first.
    * `all_done` is refused while any is open.

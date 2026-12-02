@@ -164,7 +164,7 @@ const SOCKET_PATH_MOST: usize = 103;
 const LONGEST_SESSION: &str = "00000000-0000-0000-0000-000000000000";
 
 /// Where keepers go when the machine folder is too deep for a socket: `/tmp/armada-<user>/sessions`.
-pub(crate) const PRIVATE_ROOT: &str = "/tmp";
+pub const PRIVATE_ROOT: &str = "/tmp";
 
 /// Where each Job's keeper socket goes: `machine/sessions` while a socket there fits, so keepers
 /// already running are found after an upgrade. A long username puts it past the limit, and then a
@@ -199,7 +199,7 @@ fn fits(keepers: &Path) -> bool {
 
 /// Make the keepers' folder if it is gone, as /tmp's cleaning may leave it. One under `root` is made
 /// 0700 and refused unless it is a folder owned by whoever owns `home` that nobody else may open.
-pub(crate) fn keepers_made(keepers: &Path, home: &Path, root: &Path) -> Result<(), String> {
+pub fn keepers_made(keepers: &Path, home: &Path, root: &Path) -> Result<(), String> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     let Some(private) = keepers.parent().filter(|_| keepers.starts_with(root)) else {
         return std::fs::create_dir_all(keepers).map_err(|why| why.to_string());
@@ -232,7 +232,7 @@ impl ProcessHost {
         }
     }
 
-    pub(crate) fn on_this_machine(
+    pub fn on_this_machine(
         host: &crate::daemon::Host,
         width: checks_runner::CheckWidth,
     ) -> ProcessHost {
@@ -352,6 +352,17 @@ impl Processes for ProcessHost {
                 .map_err(|why| why.to_string())?,
             false => hosted,
         };
+        // A Job's rust-analyzer stops compiling on save; the Operator has no slot to compile in.
+        let hosted = match start.operator.is_none() && adapters::quiet_analyzer::official_enabled(&self.home) {
+            true => {
+                let quiet = adapters::quiet_analyzer::written_in(&crate::runtime::support_dir(&self.home))
+                    .map_err(|why| format!("the quiet rust-analyzer plugin was not written: {why}"))?;
+                hosted
+                    .quieting_rust_analyzer(&quiet.to_string_lossy())
+                    .map_err(|why| why.to_string())?
+            }
+            false => hosted,
+        };
         let launch = self
             .agent
             .render_hosted_session(&hosted)
@@ -414,7 +425,7 @@ impl Processes for ProcessHost {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
     use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
     use std::sync::atomic::{AtomicU64, Ordering};
 

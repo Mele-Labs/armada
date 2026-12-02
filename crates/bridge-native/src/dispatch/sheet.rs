@@ -149,6 +149,9 @@ pub struct DispatchSheet {
     catalog: Option<(String, Vec<FeatureChoice>)>,
     /// The project whose catalog was asked for and has not answered.
     features_asked: Option<String>,
+    /// The features picked from the `@` list as `(project, slug, title)`: the words hold only `@<title>`, so the sheet keeps what it
+    /// stood for until the request is sent.
+    features_tagged: Vec<(String, String, String)>,
     /// The states ⌘Z goes back to, newest last, and the ones it came from, for ⌘Y.
     past: Vec<Shape>,
     future: Vec<Shape>,
@@ -239,6 +242,7 @@ impl DispatchSheet {
             opening: 0,
             catalog: None,
             features_asked: None,
+            features_tagged: Vec::new(),
             past: Vec::new(),
             future: Vec::new(),
             run: None,
@@ -437,6 +441,15 @@ impl DispatchSheet {
         (self.files.clone(), self.drawn.clone())
     }
 
+    /// The features picked from `@` whose `@<title>` is still in `words`, as the tags the first message carries.
+    pub(super) fn features_held(&self, words: &str) -> Vec<SessionTag> {
+        self.features_tagged
+            .iter()
+            .filter(|(_, _, title)| words.contains(&format!("@{title}")))
+            .map(|(project, slug, title)| SessionTag { kind: ipc::TagKind::Feature, id: format!("{project}/{slug}"), title: title.clone(), url: None })
+            .collect()
+    }
+
     /// The tools picked, as the tags the first message carries.
     pub(super) fn tools_held(&self) -> Vec<SessionTag> {
         self.tools.iter().map(|one| one.tag.clone()).collect()
@@ -457,6 +470,10 @@ impl DispatchSheet {
         self.tools_open = None;
         self.opening = 0;
         self.untouched = false;
+        // `@` lists the project's features: they are asked for as the first one is typed, where no sentence has asked.
+        if words.get(..cursor).is_some_and(|before| before.contains('@')) {
+            self.want_features_for_at(cx);
+        }
         self.menu = self.mention(&words, cursor).filter(|menu| !menu.rows.is_empty());
         self.reread(&words, cx);
         cx.notify();
@@ -662,12 +679,31 @@ impl DispatchSheet {
         cx.emit(Asked::ReadFeatures(project));
     }
 
+    /// Ask for the catalog of the project the picker names, once, for `@`'s feature rows.
+    fn want_features_for_at(&mut self, cx: &mut Context<Self>) {
+        let Some(project) = self.project() else { return };
+        if self.catalog.as_ref().is_some_and(|(held, _)| *held == project) || self.features_asked.as_ref() == Some(&project) {
+            return;
+        }
+        self.features_asked = Some(project.clone());
+        cx.emit(Asked::ReadFeatures(project));
+    }
+
     /// The app's answer to [`Asked::ReadFeatures`]: the project's features, or none where Fleet could not say.
     pub fn set_features(&mut self, project: String, features: Vec<FeatureChoice>, cx: &mut Context<Self>) {
         if self.features_asked.as_ref() == Some(&project) {
             self.features_asked = None;
         }
         self.catalog = Some((project, features));
+        // An `@` typed before the catalog came takes its feature rows now.
+        if self.story.is_none() && self.menu.as_ref().map_or(true, |menu| menu.trigger == Trigger::At) {
+            let words = self.words(cx);
+            let cursor = self.request.read(cx).cursor().min(words.len());
+            if words.get(..cursor).is_some_and(|before| before.contains('@')) {
+                let active = self.menu.as_ref().map_or(0, |menu| menu.active);
+                self.menu = self.mention(&words, cursor).filter(|menu| !menu.rows.is_empty()).map(|menu| Menu { active: active.min(menu.rows.len() - 1), ..menu });
+            }
+        }
         cx.notify();
     }
 
@@ -825,13 +861,19 @@ impl DispatchSheet {
                 return None;
             }
         }
-        let rows = self.face.mentions.rows(trigger, &query);
+        let rows = self.face.mentions.rows(trigger, &query, &self.features());
         Some(Menu { trigger, from: at, query, rows, active: 0 })
     }
 
     pub(super) fn choose_row(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(menu) = self.menu.take() else { return };
         let Some(row) = menu.rows.get(at).cloned() else { return };
+        if let (Some(slug), Some(project)) = (row.feature.as_ref(), self.project()) {
+            let held = (project, slug.to_string(), row.name.to_string());
+            if !self.features_tagged.contains(&held) {
+                self.features_tagged.push(held);
+            }
+        }
         let words = self.words(cx);
         let cursor = self.request.read(cx).cursor().min(words.len());
         let next = format!("{}{}{}", &words[..menu.from], row.insert, &words[cursor..]);
@@ -847,7 +889,11 @@ impl DispatchSheet {
 
     /// A repository chosen for the sheet from elsewhere: its first row, a project's before none.
     pub(super) fn pick_repository(&mut self, name: &str, cx: &mut Context<Self>) {
-        if let Some(id) = self.face.chips.iter().chain(&self.face.more).find(|chip| chip.name == name).map(|chip| chip.id()) {
+        let found = self.face.chips.iter_mut().chain(self.face.more.iter_mut()).find(|chip| chip.repositories.iter().any(|one| one == name)).map(|chip| {
+            chip.name = name.to_string().into();
+            chip.id()
+        });
+        if let Some(id) = found {
             self.face.pick(&id);
         }
         cx.notify();
@@ -1405,9 +1451,9 @@ impl DispatchSheet {
         self.open_pop(Pop::Effort, from, "Effort", entries, window, cx);
     }
 
-    /// The picker's list: his projects, each with its repository on a line under the name, then under No project
-    /// every repository Fleet serves. The first nine carry their ⌥ keys, and a search goes over them once
-    /// there are more than nine.
+    /// The picker's list, as the title bar's: his projects and copies of another Mac's, each once with its line
+    /// under the name, then under No project each repository in none. The first nine carry their ⌥ keys, and a
+    /// search goes over them once there are more than nine.
     pub(super) fn open_repositories(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(from) = self.at.repository.get() else { return };
         let mut entries = Vec::new();
@@ -1421,9 +1467,14 @@ impl DispatchSheet {
             }
             in_project = chip.project.is_some();
             let row = crate::dropdown::Row::new(id_of(format!("repo:{}", chip.id())), chip.label().clone()).ticked(chip.mark == Mark::Chosen);
-            let row = match &chip.project {
-                Some(_) => row.icon("layers").under(chip.name.clone()),
-                None => row.icon("git-branch"),
+            let row = row.icon(if chip.project.is_some() { "layers" } else { "git-branch" });
+            let row = match &chip.under {
+                Some(under) => row.under(under.clone()),
+                None => row,
+            };
+            let row = match &chip.detail {
+                Some(detail) => row.detail(detail.clone()),
+                None => row,
             };
             let row = match chip.key.and_then(|n| crate::keymap::shown_digit("dispatch_repository", n)) {
                 Some(key) => row.key(key),
@@ -1690,15 +1741,15 @@ mod tests {
             })
         });
         sheet.update_in(cx, |sheet, window, cx| {
-            // ⌥3 is Storefront in sample-api; ⌥7 is sample-docs, a folder in no project.
-            for digit in [3, 7] {
+            // ⌥2 is Storefront, starting in its first repository; ⌥3 is sample-docs, a folder in no project.
+            for digit in [2, 3] {
                 let row = sheet.face.chips.iter().find(|chip| chip.key == Some(digit)).expect("a keyed row").id();
                 sheet.face.pick(&row);
                 sheet.act(window, cx);
                 sheet.sending = false;
             }
         });
-        assert_eq!(*asked.borrow(), [("sample-api".to_string(), Some("storefront".to_string())), ("sample-docs".to_string(), None)]);
+        assert_eq!(*asked.borrow(), [("sample-web".to_string(), Some("storefront".to_string())), ("sample-docs".to_string(), None)]);
     }
 
     #[gpui::test]
@@ -1706,10 +1757,10 @@ mod tests {
         let (sheet, cx) = open(crate::dispatch::scenes::rest(&[]), Some("sample-api"), cx);
         sheet.update_in(cx, |sheet, _, _| {
             assert_eq!(sheet.named_row(), None, "nothing picked: the title bar says where");
-            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("Storefront in sample-api").id();
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(2)).expect("Storefront").id();
             sheet.face.pick(&row);
-            assert_eq!(sheet.named_row(), Some(PickedRow { repository: "sample-api".into(), project: Some("storefront".into()) }));
-            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(7)).expect("sample-docs in no project").id();
+            assert_eq!(sheet.named_row(), Some(PickedRow { repository: "sample-web".into(), project: Some("storefront".into()) }), "a project starts in its first repository");
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("sample-docs in no project").id();
             sheet.face.pick(&row);
             assert_eq!(sheet.named_row(), Some(PickedRow { repository: "sample-docs".into(), project: None }));
         });
@@ -1748,11 +1799,12 @@ mod tests {
     fn a_removed_tool_chip_is_not_sent(cx: &mut TestAppContext) {
         let (sheet, cx) = open(crate::dispatch::scenes::rest(&[]), None, cx);
         sheet.update_in(cx, |sheet, window, cx| {
-            // Sketch is the first row, Takes the fourth.
+            // Sketch is the first row.
+            let takes = crate::job_view::ask_tools::rows().iter().position(|row| row.name == "Takes").expect("Takes is listed");
             sheet.open_tools(window, cx);
             sheet.pick_tool(0, window, cx);
             sheet.open_tools(window, cx);
-            sheet.pick_tool(3, window, cx);
+            sheet.pick_tool(takes, window, cx);
             assert_eq!(held_tools(sheet), ["sketch", "takes"]);
             assert_eq!(&named(sheet, cx)[..3], ["tool", "tool", "request"], "each chip is a stop over the request");
             assert!(!named(sheet, cx).contains(&"queue"), "Queue for later keeps nothing but words");
@@ -2023,7 +2075,7 @@ mod tests {
         window.focus(&request, cx);
         press(sheet, "tab", window, cx);
         write(sheet, first, window, cx);
-        let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+        let row = sheet.face.chips.iter().find(|chip| chip.key == Some(2)).expect("a keyed row").id();
         sheet.face.pick(&row);
     }
 
@@ -2127,7 +2179,7 @@ mod tests {
         let titles = |sheet: &DispatchSheet| sheet.story.as_ref().expect("a sentence").list(&sheet.features()).expect("a feature blank").into_iter().map(|row| row.title.to_string()).collect::<Vec<_>>();
         let project = sheet.update_in(cx, |sheet, window, cx| {
             take_bug(sheet, window, cx);
-            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(3)).expect("a keyed row").id();
+            let row = sheet.face.chips.iter().find(|chip| chip.key == Some(2)).expect("a keyed row").id();
             sheet.face.pick(&row);
             let project = sheet.project().expect("the row's project is chosen");
             let one = |title: &str, summary: &str, slug: &str| FeatureChoice { title: title.to_string().into(), area: "Hosting".into(), summary: summary.to_string().into(), slug: slug.to_string().into(), kind: Kind::Feature };

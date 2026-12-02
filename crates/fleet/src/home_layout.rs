@@ -8,7 +8,6 @@
 //! layout taken is not told on, so two Macs do not echo it. The stamp is a wall-clock reading, so two Macs whose clocks
 //! differ by more than the time between his saves can take the earlier save for the later.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key};
 use ipc::{Event, HomeLayout, HomeLayoutChanged, Instant, MacNamed, OtherMacHomeLayout, SaveHomeLayout, SaveSettings};
@@ -19,18 +18,9 @@ use crate::preferences::json_change;
 /// A `save_home_layout` carrying a block with a blank kind or view. A 422.
 const UNACCEPTABLE_HOME_LAYOUT: &str = "fleet.unacceptable_home_layout";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The layout settings.json holds and when its save was made, **none where it holds none** or holds what is not a layout.
-    pub(crate) fn home_layout_in_force(&self) -> HomeLayout {
+    pub fn home_layout_in_force(&self) -> HomeLayout {
         match self.machine_settings().now().get(keys::HOME_LAYOUT) {
             Some(value) => ipc::home_layout::read(&value.to_json_text()),
             None => HomeLayout::default(),
@@ -54,7 +44,7 @@ where
 
     /// `save_home_layout`: kept whole and stamped, or forgotten where absent, and the linked Macs told. A forgetting
     /// keeps its stamp, so it beats an earlier layout on another Mac. Nothing else of the file changes.
-    pub(crate) async fn home_layout_saved(&self, save: SaveHomeLayout) -> Result<HomeLayout, Refusal> {
+    pub async fn home_layout_saved(&self, save: SaveHomeLayout) -> Result<HomeLayout, Refusal> {
         if let Some(first) = save.layout.as_ref().and_then(|layout| ipc::home_layout::layout_problems(layout).into_iter().next()) {
             return Err(self.unacceptable_home_layout(&first));
         }
@@ -65,13 +55,13 @@ where
     }
 
     /// `share_home_layout`: what this Mac keeps, for a linked Mac to take where it is the later.
-    pub(crate) fn home_layout_shared(&self) -> HomeLayout {
+    pub fn home_layout_shared(&self) -> HomeLayout {
         self.home_layout_in_force()
     }
 
     /// `hold_other_mac_home_layout`: Mac `held.mac`'s layout, taken where its save is later than the one here. **Kept
     /// with its stamp and not told on**, so the two Macs settle on one layout and stop.
-    pub(crate) async fn home_layout_held(&self, held: OtherMacHomeLayout) -> Result<MacNamed, Refusal> {
+    pub async fn home_layout_held(&self, held: OtherMacHomeLayout) -> Result<MacNamed, Refusal> {
         let mac = self.mac_named(&held.mac)?;
         if let Some(first) = held.home.layout.as_ref().and_then(|layout| ipc::home_layout::layout_problems(layout).into_iter().next()) {
             return Err(self.unacceptable_home_layout(&first));

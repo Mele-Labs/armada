@@ -4,7 +4,6 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep, PreviewWithdrawn, WireError, WithdrawPreview, PICTURES_AT_MOST};
 use store::{Holder, KeptApproved, KeptCard, KeptStep};
@@ -67,19 +66,10 @@ fn act_ids_in(registry: &str) -> BTreeSet<String> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `offer_preview`: keep the Job's offer of a branch at the tip it stands at, and ask for a check.
     /// **The answer is that the check has begun**: what it found reaches the Job as a notice.
-    pub(crate) async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
+    pub async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
         let id = self.waiting_session(caller, offer.session_id.as_ref())?;
         let Some((checkout, served)) = self.preview_place() else {
             return Err(self.hosted_refusal(UNAVAILABLE, "the repository this Fleet serves has no scripts/preview to offer a branch to"));
@@ -127,6 +117,8 @@ where
             let mut store = self.store().lock().await;
             store.keep_preview_offered(&id, &held, &tip, &about, look.as_deref(), &steps, &at).map_err(|why| self.ledger_fault(why))?;
             store.keep_build_note_card(&held, &tip, &card).map_err(|why| self.ledger_fault(why))?;
+            // The round of a preview stop in the Job's plan, which the plan card counts.
+            crate::plan_keeping::round_offered(&mut store, &id).map_err(|why| self.ledger_fault(why))?;
         }
         // An offer with nothing to look at leaves his preview note empty: the Job is asked for one.
         if look.is_none() {
@@ -139,7 +131,7 @@ where
     }
 
     /// `withdraw_preview`: take the Job's offer of a branch away and check the rest again.
-    pub(crate) async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
+    pub async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
         let id = self.waiting_session(caller, withdraw.session_id.as_ref())?;
         let served = self.preview_place().map(|(_, served)| served);
         let branch = self.preview_branch(&id, withdraw.branch.as_deref(), served.as_ref()).await?;

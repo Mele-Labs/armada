@@ -1,33 +1,27 @@
 //! Hearing from the forge that a pull request changed. A Job's open pull request is subscribed to,
 //! and an event reads that one again through the same path as a person's Refresh, so each notice
 //! is still told once (`crate::pull_refreshing`). **A pull request whose stream is attached is left
-//! out of the minute sweep** (`engine::Live`) and read on its events and every ten minutes besides.
+//! out of the minute sweep** (`engine::Live`) and read on its events and every ten minutes besides, or
+//! whatever `timeouts.pullSafetyReadMinutes` says.
 //! An account with events off, a stream that dropped and a pull request past the limit are all the
 //! sweep's to read, a minute late. `engine` holds the subscriptions.
 
+internal! {
 mod engine;
+}
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullEvents, Vcs, WorkProduct};
+use adapter_traits::PullEvents;
 use api::PullRequests;
 use ipc::{ManifestId, PullRequestStanding};
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 use engine::{Hearing, Timing, Want};
-pub(crate) use engine::Live;
+pub use engine::Live;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The open pull requests a Session holds, as the sweep last read them. **No forge read**: the
     /// sweep's list and the Sessions' `pr` rows are what Fleet already knows.
     async fn pulls_wanted(&self) -> Vec<Want> {
@@ -50,7 +44,7 @@ where
     }
 
     /// The pull requests whose stream is attached now, which the minute sweep leaves to their events.
-    pub(crate) async fn heard_live(&self) -> Live {
+    pub async fn heard_live(&self) -> Live {
         self.sweeping().lock().await.heard_live.clone()
     }
 
@@ -65,23 +59,16 @@ where
 }
 
 /// Subscribe to the pull requests Jobs hold and read each again when the forge says it changed.
-pub fn keep_hearing_pulls<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_hearing_pulls(
+    fleet: Arc<Fleet>,
     source: Arc<dyn PullEvents>,
     told: impl Fn(&str) + Send + Sync + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let live = fleet.heard_live().await;
-        let (hearing, heard) = Hearing::opened(source, Timing::SHIPPED, Arc::new(told), live);
+        // Read once, as the engine copies its waits: `timeouts.pullSafetyReadMinutes` is at restart.
+        let safety = std::time::Duration::from_secs(60 * u64::try_from(fleet.machine_settings().at_start().get(config::settings::PULL_SAFETY_READ_MINUTES)).unwrap_or(0));
+        let (hearing, heard) = Hearing::opened(source, Timing { safety, ..Timing::SHIPPED }, Arc::new(told), live);
         let (asked, reading) = (Arc::clone(&fleet), fleet);
         hearing
             .run(

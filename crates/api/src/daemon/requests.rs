@@ -30,6 +30,7 @@ pub struct RunsAsked {
     pub limit: Option<usize>,
 }
 
+#[api_twin::twin]
 pub trait Requests: Send + Sync + 'static {
     /// `send_request` — send it and answer how it went. `caller` places a hosted Job as
     /// `waiting_for`'s does; `by` is who sent it, which decides what the answer may carry and
@@ -54,10 +55,12 @@ pub trait Requests: Send + Sync + 'static {
     ) -> impl Future<Output = Result<RequestsSent, Refusal>> + Send;
 
     /// `get_requests` — both files for the repository `repository` names, or the Job `caller` or
-    /// `session_id` places, and the Job's servers.
+    /// `session_id` places, and the Job's servers. **`reader` is the door**: through the agent's, a
+    /// command secret's command is left out.
     fn get_requests(
         &self,
         caller: Option<crate::Caller>,
+        reader: RequestBy,
         repository: Option<String>,
         session_id: Option<SessionId>,
     ) -> impl Future<Output = Result<RequestsRead, Refusal>> + Send;

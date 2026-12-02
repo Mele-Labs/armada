@@ -39,6 +39,7 @@ pub enum Section {
     Navigation,
     Commands,
     Run,
+    Projects,
     Repositories,
     Jobs,
     Pulls,
@@ -52,12 +53,13 @@ pub enum Section {
 }
 
 /// Every block in the order the palette draws them, the empty ones included.
-pub const SECTION_ORDER: [Section; 11] = [
+pub const SECTION_ORDER: [Section; 12] = [
     Section::Page,
     Section::Context,
     Section::Navigation,
     Section::Commands,
     Section::Run,
+    Section::Projects,
     Section::Repositories,
     Section::Jobs,
     Section::Pulls,
@@ -75,6 +77,7 @@ impl Section {
             Section::Navigation => "Navigation".into(),
             Section::Commands => "Commands".into(),
             Section::Run => "Run in the checkout".into(),
+            Section::Projects => "Projects".into(),
             Section::Repositories => "Repositories".into(),
             Section::Jobs => "Jobs".into(),
             Section::Pulls => "Pull requests".into(),
@@ -226,7 +229,6 @@ fn place_entries() -> Vec<Entry> {
         ended: false,
     };
     vec![
-        place("nav:place:operator", "Operator", "bot", Some("⌘J")),
         place("nav:place:jobs", "Jobs", "box", None),
         place("nav:place:reviews", "Reviews", "git-pull-request", None),
         place("nav:place:project", "Project", "layout-dashboard", None),
@@ -255,8 +257,32 @@ pub fn setting_entries(items: &[Item]) -> Vec<Entry> {
         .collect()
 }
 
+/// The projects the title bar's picker lists, one row each, found while something is typed: his own, the copies
+/// of another Mac's with the picker's `from <Mac>`, then the repositories in no project. A row's id carries its
+/// place in the picker's order, which `scope_to` takes.
+pub(crate) fn project_entries(cx: &App) -> Vec<Entry> {
+    let Some(bar) = crate::titlebar::live(cx) else { return Vec::new() };
+    let face = &bar.read(cx).face;
+    let macs = crate::pairing::macs(cx);
+    let row = |id: String, label: &str, icon: &'static str, under: Option<String>| Entry {
+        id,
+        section: Section::Projects,
+        label: label.into(),
+        icon: Some(icon),
+        shortcut: None,
+        aliases: Vec::new(),
+        meta: None,
+        typed_only: true,
+        value: under,
+        ended: false,
+    };
+    let projects = face.listed().map(|(at, project, mac)| row(format!("nav:project:{at}"), &project.name, "layers", mac.map(|mac| crate::titlebar::from_said(macs, mac))));
+    let lone = face.lone().into_iter().filter_map(|at| face.repositories.get(at).map(|one| row(format!("nav:repository:{at}"), &one.name, "git-branch", None)));
+    projects.chain(lone).collect()
+}
+
 /// Go to, in the title bar's order: Kit and Vitals are their own acts, and Usage and Vitals are offered only where the app holds them.
-const GO_TO: [&str; 8] = ["nav:place:operator", "nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "nav:settings"];
+const GO_TO: [&str; 7] = ["nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "nav:settings"];
 
 /// The Jobs list's fold commands, offered where a Job has sub-Jobs. Electron's list does not fold, so the registry
 /// has no row for them. Root Jobs only reads On while the switch is.
@@ -909,6 +935,18 @@ impl Palette {
         (entries, on)
     }
 
+    /// The projects, found while something is typed, added to the rows of the palette that is open.
+    fn add_projects(&mut self, cx: &mut Context<Self>) {
+        let rows = project_entries(cx);
+        let Some(open) = self.open.as_mut() else { return };
+        if open.page.is_some() || open.entries.iter().any(|entry| entry.section == Section::Projects) {
+            return;
+        }
+        open.entries.extend(rows);
+        let text = open.query.read(cx).value().to_string();
+        self.relist(&text, cx);
+    }
+
     /// Whether the palette is open: a key that arranges panes is not heard then.
     pub fn is_open(&self) -> bool {
         self.open.is_some()
@@ -940,6 +978,11 @@ impl Palette {
         let state = ListState::new(lines.len(), ListAlignment::Top, px(200.));
         let cursor = lines.iter().position(|line| matches!(line, Line::Row(_))).unwrap_or(0);
         self.open = Some(Open { query: query.clone(), _typed: typed, entries, lines, state, cursor, panel: None, confirm: None, back_to, on, sends: false, items, _settings: heard, sent: None, refused: None, page: None, return_to: None });
+        // The title bar is mid-update where it opened the palette, so its projects are read once that is done.
+        let me = cx.entity().downgrade();
+        cx.defer(move |cx| {
+            me.update(cx, |palette, cx| palette.add_projects(cx)).ok();
+        });
         query.update(cx, |query, cx| query.focus(window, cx));
         cx.set_global(Up(cx.entity().downgrade()));
         let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
@@ -1462,6 +1505,18 @@ impl Palette {
                     }
                 });
             }
+            ("run", None) if entry.id.starts_with("nav:project:") || entry.id.starts_with("nav:repository:") => {
+                self.memory.used(&entry.id);
+                self.keep(cx);
+                self.close(window, cx);
+                let (project, at) = match entry.id.strip_prefix("nav:project:") {
+                    Some(at) => (true, at),
+                    None => (false, entry.id.trim_start_matches("nav:repository:")),
+                };
+                if let (Ok(at), Some(bar)) = (at.parse::<usize>(), crate::titlebar::live(cx)) {
+                    bar.update(cx, |bar, cx| bar.scope_to(project.then_some(at), (!project).then_some(at), cx));
+                }
+            }
             ("run", None) if entry.id == "nav:usage" => {
                 self.memory.used(&entry.id);
                 self.keep(cx);
@@ -1476,7 +1531,6 @@ impl Palette {
                 self.close(window, cx);
                 let asked = match entry.id.as_str() {
                     "nav:settings" => Some(crate::titlebar::Asked::Settings),
-                    "nav:place:operator" => Some(crate::titlebar::Asked::Place("operator")),
                     "nav:place:jobs" => Some(crate::titlebar::Asked::Place("jobs")),
                     "nav:place:reviews" => Some(crate::titlebar::Asked::Place("reviews")),
                     "nav:place:project" => Some(crate::titlebar::Asked::Place("project")),
@@ -2517,7 +2571,7 @@ mod tests {
     fn the_blocks_stand_in_the_order_the_contract_gives() {
         assert_eq!(
             SECTION_ORDER.map(|section| section.title(Some("Fix the chip"))),
-            ["Page", "Fix the chip", "Navigation", "Commands", "Run in the checkout", "Repositories", "Jobs", "Pull requests", "Issues", "Tasks", "Settings"],
+            ["Page", "Fix the chip", "Navigation", "Commands", "Run in the checkout", "Projects", "Repositories", "Jobs", "Pull requests", "Issues", "Tasks", "Settings"],
         );
         assert_eq!(Section::Context.title(None), "Nothing focused");
     }
@@ -2563,7 +2617,7 @@ mod tests {
         once.sort();
         once.dedup();
         assert_eq!(once.len(), rows.len(), "no row twice: {rows:?}");
-        assert!(at("nav:place:operator").is_some() && at("nav:settings").is_some(), "Go to lists the places: {rows:?}");
+        assert!(at("nav:place:jobs").is_some() && at("nav:settings").is_some(), "Go to lists the places: {rows:?}");
         // Used lately, a Job stands under Recent and not again under Needs you.
         let memory = Memory { recent: vec![waiting.clone()], ..Memory::default() };
         let lines = lines_of(&entries, "", None, Opens::Pinned, &memory);

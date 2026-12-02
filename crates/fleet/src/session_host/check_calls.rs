@@ -28,10 +28,10 @@ impl Open {
 }
 
 #[derive(Default)]
-pub(crate) struct CheckCalls(VecDeque<Open>);
+pub struct CheckCalls(VecDeque<Open>);
 
 impl CheckCalls {
-    pub(crate) fn called(&mut self, call: &str, row: &str) {
+    pub fn called(&mut self, call: &str, row: &str) {
         self.0.push_back(Open {
             call: call.to_string(),
             row: row.to_string(),
@@ -43,29 +43,29 @@ impl CheckCalls {
         }
     }
 
-    pub(crate) fn answered(&mut self, call: &str) {
+    pub fn answered(&mut self, call: &str) {
         if let Some(open) = self.0.iter_mut().find(|open| open.call == call) {
             open.answered = true;
         }
     }
 
-    pub(crate) fn backgrounded(&mut self, call: &str, task: &str) {
+    pub fn backgrounded(&mut self, call: &str, task: &str) {
         if let Some(open) = self.0.iter_mut().find(|open| open.call == call) {
             open.task = Some(task.to_string());
         }
     }
 
-    pub(crate) fn task_ended(&mut self, task: &str) {
+    pub fn task_ended(&mut self, task: &str) {
         self.0.retain(|open| open.task.as_deref() != Some(task));
     }
 
-    pub(crate) fn ended_all(&mut self) {
+    pub fn ended_all(&mut self) {
         self.0.clear();
     }
 
     /// The row of the one call running now. **None where none is or several are**: two runs at
     /// once cannot be told apart by anything the run says.
-    pub(crate) fn running_row(&self) -> Option<String> {
+    pub fn running_row(&self) -> Option<String> {
         let mut running = self.0.iter().filter(|open| open.running());
         match (running.next(), running.next()) {
             (Some(one), None) => Some(one.row.clone()),
@@ -76,7 +76,7 @@ impl CheckCalls {
 
 /// Whether a shell command runs `armada check`: the word `armada`, or a path ending in it, then
 /// `check`, anywhere in a pipeline or a list.
-pub(crate) fn runs_armada_check(command: &str) -> bool {
+pub fn runs_armada_check(command: &str) -> bool {
     let words: Vec<&str> = command
         .split(|c: char| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '(' | ')'))
         .filter(|word| !word.is_empty())

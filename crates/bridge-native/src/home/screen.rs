@@ -1,8 +1,8 @@
-//! The Cockpit's home: the grid of blocks on the Cockpit's right side while no Job is open and the Operator is off. It is the
+//! The Cockpit's home: the grid of blocks on the Cockpit's right side while no Job is open. It is the
 //! Dashboard's grid (`crate::grid`) with its own kinds, so Edit, Add block, a header that lifts a block, a corner that resizes
 //! it and the view switch are the Dashboard's, drawn by the same code. What is the home's own is where the layout lives (a
-//! per-user layout on Fleet, `ipc::HomeLayout`), the preset it draws until he has kept one, the Needs block's scope, and the
-//! slim strip above the grid that holds the Operator's Switch on.
+//! per-user layout on Fleet, `ipc::HomeLayout`), the preset it draws until he has kept one, and the
+//! slim strip above the grid that holds Edit, with the ideas kept for later under it (`kept.rs`).
 //!
 //! Fleet keeps the layout whole, so a change is sent whole, after the grid has stood still for [`SAVE_AFTER`]; a read that comes
 //! while a change is still to be sent is left to the change. Fleet tells every window a setting changed (`settings.changed`),
@@ -17,7 +17,7 @@ use ipc::{BoardBlock, BoardLayout};
 
 use super::layout::{self, HomeLayout, HomePlaced};
 use super::wire;
-use super::{FloorPlan, HomeBlockKind, NeedsCards, NeedsScope, PlaceholderBlock, ScopeChanged};
+use super::{FloorPlan, HomeBlockKind, NeedsCards, PlaceholderBlock};
 use crate::features::FeaturesScreen;
 use crate::fleet::FleetConnection;
 use crate::generated::actions::ActionScope;
@@ -27,19 +27,16 @@ use crate::jobs::JobsList;
 use crate::keymap::Act;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::page::OperatorPageView;
-use crate::operator::view::{chip, press, pressed, Weight};
+use crate::card::press::{press, pressed, Weight};
 use crate::project_board::system::{posed, PoseRect, SystemBlock, SystemEvent};
 use crate::settings::view::{bounds_of, ring_colour};
-use crate::titlebar::parts::{card, glyph, sans, spinner, tip};
+use crate::titlebar::parts::{card, glyph, sans, tip};
 
 /// A change to the layout is sent when no other has come for this long: the Dashboard's own wait.
 pub const SAVE_AFTER: Duration = Duration::from_millis(600);
 
 /// What the home tells the screen it stands in.
 pub enum HomeEvent {
-    /// The Operator was switched off or on, so the home takes the right side or gives it back.
-    Moved,
     /// A feature was pressed in the System overview: the Features place opens it.
     Feature(String),
 }
@@ -51,12 +48,11 @@ enum Source {
     Mock,
 }
 
-/// The layout as it stands here: what Fleet kept, else the preset, and the scope the Needs block holds.
+/// The layout as it stands here: what Fleet kept, else the preset.
 struct Stored {
     layout: HomeLayout,
     /// He changed it, or Fleet kept one: it is sent as a layout. Until then it is the preset, and a save sends none.
     edited: bool,
-    scope: NeedsScope,
     /// The blocks Fleet kept of kinds this build does not draw, sent back as they came.
     unknown: Vec<BoardBlock>,
     /// Counts the changes, so a save that was on its way when another was made does not clear the new one.
@@ -65,12 +61,12 @@ struct Stored {
 
 impl Stored {
     fn preset(rev: u32) -> Stored {
-        Stored { layout: layout::preset(), edited: false, scope: NeedsScope::default(), unknown: Vec::new(), rev }
+        Stored { layout: layout::preset(), edited: false, unknown: Vec::new(), rev }
     }
 
-    /// What Fleet keeps: the layout with the scope in the Needs block's view word, or none where it is the preset.
+    /// What Fleet keeps: the layout, or none where it is the preset.
     fn to_wire(&self) -> Option<BoardLayout> {
-        self.edited.then(|| layout::join(self.layout.to_wire(&self.unknown), self.scope))
+        self.edited.then(|| self.layout.to_wire(&self.unknown))
     }
 }
 
@@ -83,8 +79,8 @@ struct AddMenu {
 
 pub struct HomeScreen {
     source: Source,
-    /// The Operator's page, whose Switch on the strip presses and whose being off puts the home on the right side.
-    page: Entity<OperatorPageView>,
+    /// The ideas kept for later, under the strip.
+    ideas: Entity<super::kept::KeptIdeas>,
     features: Entity<FeaturesScreen>,
     needs: Entity<NeedsCards>,
     floor: Entity<FloorPlan>,
@@ -104,14 +100,12 @@ pub struct HomeScreen {
     adding: Option<AddMenu>,
     /// The key handle each block holds, for the keys that move it.
     handles: Vec<(HomeBlockKind, FocusHandle)>,
-    /// The page's own key handle, which the home's root tracks so the window's keys reach the Cockpit while it is drawn.
+    /// The home's own key handle, which its root tracks so the window's keys reach the Cockpit while it is drawn.
     keys: FocusHandle,
     /// Where a block was lifted, as an offset in cells.
     grab: Option<(i16, i16)>,
     /// How big the grid was drawn, which is what its cells are cut from.
     seen: Rc<Cell<Option<Bounds<Pixels>>>>,
-    /// Whether the home stood on the right side when last looked at, to say when that moves.
-    up: bool,
     saves: Option<Task<()>>,
     sending: Option<Task<()>>,
     reading: Option<Task<()>>,
@@ -120,9 +114,10 @@ pub struct HomeScreen {
 
 impl HomeScreen {
     /// On Fleet.
-    pub fn live(fleet: &Entity<FleetConnection>, page: Entity<OperatorPageView>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, cx: &mut Context<Self>) -> Self {
+    pub fn live(fleet: &Entity<FleetConnection>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, cx: &mut Context<Self>) -> Self {
         let system = cx.new(|cx| SystemBlock::live(fleet, cx));
-        let mut this = Self::new(Source::Live(fleet.clone()), page, features, list, system, cx);
+        let ideas = cx.new(|cx| super::kept::KeptIdeas::live(fleet, cx));
+        let mut this = Self::new(Source::Live(fleet.clone()), ideas, features, list, system, cx);
         this.settings_seen = fleet.read(cx).held().settings_stamp;
         let watch = cx.observe(fleet, |this, fleet, cx| {
             let stamp = fleet.read(cx).held().settings_stamp;
@@ -136,22 +131,22 @@ impl HomeScreen {
     }
 
     /// On the walk's Fleet, which keeps the layout in memory.
-    pub fn mock(page: Entity<OperatorPageView>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, cx: &mut Context<Self>) -> Self {
+    pub fn mock(features: Entity<FeaturesScreen>, list: Entity<JobsList>, cx: &mut Context<Self>) -> Self {
         let system = cx.new(SystemBlock::mock);
-        let mut this = Self::new(Source::Mock, page, features, list, system, cx);
+        let ideas = cx.new(|_| super::kept::KeptIdeas::mock(Vec::new()));
+        let mut this = Self::new(Source::Mock, ideas, features, list, system, cx);
         this.layout_read = true;
         this.sync_blocks(cx);
         this
     }
 
-    fn new(source: Source, page: Entity<OperatorPageView>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, system: Entity<SystemBlock>, cx: &mut Context<Self>) -> Self {
-        let needs = cx.new(|cx| NeedsCards::new(list.clone(), NeedsScope::default(), cx));
+    fn new(source: Source, ideas: Entity<super::kept::KeptIdeas>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, system: Entity<SystemBlock>, cx: &mut Context<Self>) -> Self {
+        let needs = cx.new(|cx| NeedsCards::new(list.clone(), cx));
         let floor = cx.new(|cx| FloorPlan::waiting(features.clone(), list, cx));
         let stats = cx.new(|_| PlaceholderBlock::headless(HomeBlockKind::SystemStats));
-        let keys = page.read(cx).focus.clone();
+        let keys = cx.focus_handle();
         let mut subs = vec![
-            // The Operator switched off or on: the right side is the home or the page.
-            cx.observe(&page, |this, _, cx| this.follow_page(cx)),
+            cx.observe(&ideas, |_, _, cx| cx.notify()),
             cx.observe(&system, |_, _, cx| cx.notify()),
             cx.subscribe(&system, |this, _, event: &SystemEvent, cx| match event {
                 SystemEvent::Feature(slug) => cx.emit(HomeEvent::Feature(slug.clone())),
@@ -162,20 +157,17 @@ impl HomeScreen {
                     crate::palette::show_jobs(cx);
                     let _ = this;
                 }
-                SystemEvent::Held { id, words } => crate::toasts::dispatch_held(id, words, cx),
+                SystemEvent::Held { words } => crate::toasts::kept_for_later(words, cx),
             }),
-            // The scope he picked on the Needs block is kept with the layout.
-            cx.subscribe(&needs, |this, _, scope: &ScopeChanged, cx| this.scope_picked(scope.0, cx)),
         ];
-        // The title bar's project pick moves the System overview and the Needs scope.
+        // The title bar's project pick moves the System overview.
         if let Some(bar) = crate::titlebar::live(cx) {
             subs.push(cx.observe(&bar, |this, _, cx| this.follow_project(cx)));
         }
-        let up = page.read(cx).is_off();
         let handles = HomeBlockKind::ALL.into_iter().map(|kind| (kind, cx.focus_handle().tab_stop(true))).collect();
         let mut this = HomeScreen {
             source,
-            page,
+            ideas,
             features,
             needs,
             floor,
@@ -193,44 +185,27 @@ impl HomeScreen {
             keys,
             grab: None,
             seen: Rc::default(),
-            up,
             saves: None,
             sending: None,
             reading: None,
             _subs: subs,
         };
-        this.needs.update(cx, |needs, cx| needs.set_hosted(true, cx));
         this.follow_project(cx);
         this.sync_blocks(cx);
-        if up {
-            this.floor.update(cx, |floor, cx| floor.follow(cx));
-        }
+        this.floor.update(cx, |floor, cx| floor.follow(cx));
         this
     }
 
-    // ---- whether it is the right side ------------------------------------------------------
-
-    /// Whether the home is what the right side shows: the Operator reads off.
-    pub fn is_up(&self, cx: &App) -> bool {
-        self.page.read(cx).is_off()
-    }
-
-    fn follow_page(&mut self, cx: &mut Context<Self>) {
-        let up = self.is_up(cx);
-        if up != self.up {
-            self.up = up;
-            if up {
-                self.floor.update(cx, |floor, cx| floor.follow(cx));
-            }
-            cx.emit(HomeEvent::Moved);
-        }
-        cx.notify();
+    /// The home's key handle, which the Cockpit gives the keys to while no Job is open.
+    pub fn keys(&self) -> &FocusHandle {
+        &self.keys
     }
 
     /// Brought to the front: the floor plan reads the library again where Features was in front and left, and the layout is read
     /// again, since another window may have kept one.
     pub fn follow(&mut self, cx: &mut Context<Self>) {
         self.floor.update(cx, |floor, cx| floor.follow(cx));
+        self.ideas.update(cx, |ideas, cx| ideas.reread(cx));
         self.reread_layout(cx);
     }
 
@@ -327,9 +302,8 @@ impl HomeScreen {
         let rev = self.stored.rev;
         self.stored = match kept {
             Some(kept) => {
-                let (plain, scope) = layout::split(&kept);
-                let (layout, unknown) = HomeLayout::from_wire(&plain);
-                Stored { layout, edited: true, scope, unknown, rev }
+                let (layout, unknown) = HomeLayout::from_wire(&layout::plain(&kept));
+                Stored { layout, edited: true, unknown, rev }
             }
             None => Stored::preset(rev),
         };
@@ -337,14 +311,10 @@ impl HomeScreen {
         cx.notify();
     }
 
-    /// Put what the layout says into the blocks that hold it: the Needs block's view and scope.
+    /// Put what the layout says into the blocks that hold it: the Needs block's view.
     fn sync_blocks(&mut self, cx: &mut Context<Self>) {
         let view = self.stored.layout.block(HomeBlockKind::NeedsCards).map_or(View::Cards, |placed| placed.view);
-        let scope = self.stored.scope;
-        self.needs.update(cx, |needs, cx| {
-            needs.set_view(view, cx);
-            needs.set_scope(scope, cx);
-        });
+        self.needs.update(cx, |needs, cx| needs.set_view(view, cx));
         let view = self.stored.layout.block(HomeBlockKind::SystemOverview).map_or(View::Graph, |placed| placed.view);
         self.system.update(cx, |system, _| system.set_view(view));
     }
@@ -352,11 +322,6 @@ impl HomeScreen {
     /// The layout as it stands: what Fleet kept, else the preset.
     pub fn layout(&self) -> &HomeLayout {
         &self.stored.layout
-    }
-
-    /// The scope the Needs block holds.
-    pub fn scope(&self) -> NeedsScope {
-        self.stored.scope
     }
 
     /// Whether he has kept a layout, or changed this one: false while the preset is what is drawn.
@@ -371,13 +336,6 @@ impl HomeScreen {
         if self.stored.layout != before {
             self.changed(cx);
             self.sync_blocks(cx);
-        }
-    }
-
-    fn scope_picked(&mut self, scope: NeedsScope, cx: &mut Context<Self>) {
-        if scope != self.stored.scope {
-            self.stored.scope = scope;
-            self.changed(cx);
         }
     }
 
@@ -538,50 +496,8 @@ impl HomeScreen {
 
     // ---- drawn: the strip ------------------------------------------------------------------
 
-    /// The slim strip over the grid: that the Operator is off, why a Switch on was refused, Add block and Edit, and the page's own
-    /// Switch on. One height across, as the buttons are all the one size.
+    /// The slim strip over the grid: Add block and Edit. One height across, as the buttons are all the one size.
     fn strip(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let page = self.page.read(cx);
-        let state = labelled(
-            chip("Operator off", look.color(token::FG_MUTED), look.color(token::BG_HOVER), look).id("home-operator-off").tooltip(tip("Nothing is handed to the Operator and it makes no calls")),
-            Role::Status,
-            "Operator off",
-        );
-        let refused = page.switch_refused().map(|why| {
-            let said = format!("Not switched on: {why}");
-            labelled(
-                div().id("home-refused").min_w_0().truncate().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(SharedString::from(said.clone())),
-                Role::Alert,
-                said,
-            )
-        });
-        let switch = match page.switching() {
-            Some(on) => div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .h(look.length(token::H_CONTROL_LG))
-                .text_color(look.color(token::FG_MUTED))
-                .child(spinner("home-switch-spin", look.length(token::SPACE_4), look.color(token::OPERATOR), cx))
-                .child(if on { "Switching on" } else { "Switching off" })
-                .into_any_element(),
-            None => {
-                // The press goes as the page reads on: the keys go to the page, where Tab starts at the pills.
-                let button = press("home-switch", "Switch on".into(), Some("power"), None, Weight::Pick, look).tooltip(tip("Queue what needs you here"));
-                labelled(
-                    pressed(button, cx, |this, window, cx| {
-                        let page = this.page.clone();
-                        page.update(cx, |page, cx| page.switch_on(cx));
-                        let keys = page.read(cx).focus.clone();
-                        window.focus(&keys, cx);
-                    }),
-                    Role::Button,
-                    "Switch the Operator on",
-                )
-                .into_any_element()
-            }
-        };
         let editing = self.edit;
         let empty = self.stored.layout.blocks.is_empty();
         let free = self.stored.layout.missing().len();
@@ -608,18 +524,15 @@ impl HomeScreen {
             .gap(look.length(token::SPACE_3))
             .px(look.length(token::SPACE_3))
             .pt(look.length(token::SPACE_3))
-            .child(state)
-            .children(refused)
             .child(div().flex_1().min_w_0())
             .children(add)
             .child(edit)
-            .child(switch)
             .into_any_element()
     }
 
     // ---- drawn: a block --------------------------------------------------------------------
 
-    /// What a block shows in its box. The scope control of the Needs block is not here but in the header.
+    /// What a block shows in its box.
     fn body(&self, kind: HomeBlockKind) -> AnyElement {
         match kind {
             HomeBlockKind::NeedsCards => self.needs.clone().into_any_element(),
@@ -637,7 +550,6 @@ impl HomeScreen {
         let switch = (views.len() > 1).then(|| {
             chrome::view_switch(slug, title, views, placed.view, look, |view| -> Pressed { Box::new(cx.listener(move |this, _, _, cx| this.edit_layout(|layout| layout.set_view(kind, view), cx))) })
         });
-        let scope = (kind == HomeBlockKind::NeedsCards).then(|| self.needs.update(cx, |needs, cx| needs.scope_control(look, cx)));
         let editing = self.edit;
         let hide = editing.then(|| chrome::hide_button(slug, title, look, cx.listener(move |this, _, window, cx| this.hide_block(kind, window, cx))));
         let header = chrome::head(slug, hue, look)
@@ -645,7 +557,6 @@ impl HomeScreen {
             .child(chrome::mark(kind.mark(), hue, look))
             .child(chrome::title_text(title, look))
             .child(div().flex_1())
-            .children(scope)
             .children(switch)
             .children(hide);
         let header = if editing { labelled(header, Role::Group, format!("Move {}", title)).into_any_element() } else { header.into_any_element() };
@@ -817,6 +728,7 @@ impl Render for HomeScreen {
             .font_family(sans(&look))
             .text_color(look.color(token::FG_DEFAULT))
             .child(strip)
+            .child(self.ideas.clone())
             .child(div().flex_1().min_h_0().relative().child(self.system.read(cx).measure_root()).child(area).children(over))
             .children(self.add_menu(&look, window, cx))
     }

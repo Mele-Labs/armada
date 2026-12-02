@@ -8,24 +8,24 @@ use ipc::{AskKind, MessageKind};
 use store::KeptCorrection;
 
 /// How many of his corrections go in the prompt as examples.
-pub(crate) const EXAMPLES: u32 = 8;
+pub const EXAMPLES: u32 = 8;
 /// The turns before the message that go in the prompt.
-pub(crate) const TURNS: usize = 6;
+pub const TURNS: usize = 6;
 /// The most of one turn, or of his message, the prompt carries.
 const TURN_CHARS: usize = 500;
 const WORDS_CHARS: usize = 1500;
 /// The longest title kept.
-pub(crate) const TITLE_CHARS: usize = 80;
+pub const TITLE_CHARS: usize = 80;
 
-pub(crate) const KIND: &str = "kind:";
-pub(crate) const ASK_KIND: &str = "ask_kind:";
-pub(crate) const ASK: &str = "ask:";
-pub(crate) const TITLE: &str = "title:";
+pub const KIND: &str = "kind:";
+pub const ASK_KIND: &str = "ask_kind:";
+pub const ASK: &str = "ask:";
+pub const TITLE: &str = "title:";
 
 /// An ask the Job holds that is not built or dropped: what a message may revise or answer. **The prompt numbers them from 1**
 /// and the answer is read back by number, since a small model copies a short number and not a 26 character id.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct OpenAsk {
+pub struct OpenAsk {
     pub id: String,
     pub kind: AskKind,
     pub title: String,
@@ -33,14 +33,14 @@ pub(crate) struct OpenAsk {
 
 /// A turn of the thread before his message: who said it, and what.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Turn {
+pub struct Turn {
     pub person: bool,
     pub text: String,
 }
 
 /// What the model made of a message.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Sorted {
+pub struct Sorted {
     pub kind: MessageKind,
     /// For a `new_ask`.
     pub ask_kind: Option<AskKind>,
@@ -50,7 +50,7 @@ pub(crate) struct Sorted {
     pub title: Option<String>,
 }
 
-pub(crate) fn kind_word(kind: MessageKind) -> &'static str {
+pub fn kind_word(kind: MessageKind) -> &'static str {
     match kind {
         MessageKind::NewAsk => "new_ask",
         MessageKind::Revision => "revision",
@@ -60,7 +60,7 @@ pub(crate) fn kind_word(kind: MessageKind) -> &'static str {
     }
 }
 
-pub(crate) fn ask_kind_word(kind: AskKind) -> &'static str {
+pub fn ask_kind_word(kind: AskKind) -> &'static str {
     match kind {
         AskKind::Bug => "bug",
         AskKind::ChangeRequest => "change_request",
@@ -69,7 +69,7 @@ pub(crate) fn ask_kind_word(kind: AskKind) -> &'static str {
     }
 }
 
-pub(crate) fn ask_kind_of(word: &str) -> Option<AskKind> {
+pub fn ask_kind_of(word: &str) -> Option<AskKind> {
     match word.trim().to_lowercase().as_str() {
         "bug" => Some(AskKind::Bug),
         "change_request" | "change request" | "change" => Some(AskKind::ChangeRequest),
@@ -90,7 +90,7 @@ fn kind_of(word: &str) -> Option<MessageKind> {
     }
 }
 
-pub(crate) fn cut(text: &str, at: usize) -> String {
+pub fn cut(text: &str, at: usize) -> String {
     let text = text.trim();
     match text.char_indices().nth(at) {
         Some((end, _)) => format!("{}...", text[..end].trim_end()),
@@ -99,13 +99,13 @@ pub(crate) fn cut(text: &str, at: usize) -> String {
 }
 
 /// A title for an ask whose model gave none: his first line, cut.
-pub(crate) fn title_from(words: &str) -> String {
+pub fn title_from(words: &str) -> String {
     let line = words.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("Untitled");
     cut(line, TITLE_CHARS)
 }
 
 /// What the model is asked.
-pub(crate) fn question(words: &str, asks: &[OpenAsk], turns: &[Turn], corrections: &[KeptCorrection]) -> String {
+pub fn question(words: &str, asks: &[OpenAsk], turns: &[Turn], corrections: &[KeptCorrection]) -> String {
     let listed = match asks.is_empty() {
         true => String::from("none"),
         false => asks.iter().enumerate().map(|(at, ask)| format!("- {}: [{}] {}", at + 1, ask_kind_word(ask.kind), ask.title)).collect::<Vec<_>>().join("\n"),
@@ -154,7 +154,7 @@ pub(crate) fn question(words: &str, asks: &[OpenAsk], turns: &[Turn], correction
 }
 
 /// The first number in `said`, as the model writes the ask it means: `2`, `ask 2` or `#2`.
-pub(crate) fn number_in(said: &str) -> Option<usize> {
+pub fn number_in(said: &str) -> Option<usize> {
     let digits: String = said.chars().skip_while(|c| !c.is_ascii_digit()).take_while(char::is_ascii_digit).collect();
     digits.parse().ok()
 }
@@ -163,7 +163,7 @@ pub(crate) fn number_in(said: &str) -> Option<usize> {
 ///
 /// **A revision or an answer that names no open ask is talk**: it cannot be joined to anything, and one press makes it what he meant.
 /// A new ask with no kind is a change request, and with no title takes his first line.
-pub(crate) fn read_of(reply: &str, words: &str, asks: &[OpenAsk]) -> Option<Sorted> {
+pub fn read_of(reply: &str, words: &str, asks: &[OpenAsk]) -> Option<Sorted> {
     let field = |name: &str| {
         reply.lines().find_map(|line| {
             let line = line.trim().trim_start_matches(['-', '*']).trim();

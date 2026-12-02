@@ -16,7 +16,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, HeldBack, RepositoryStanding, Vcs, WorkProduct};
+use adapter_traits::{HeldBack, RepositoryStanding};
 use api::Refusal;
 use ipc::WireError;
 
@@ -26,11 +26,11 @@ use crate::repositories::Served;
 
 /// A catch-up pressed for a checkout nothing holds back, or that could not be
 /// read. A 409: Bridge's card was drawn before the owner or Fleet moved it.
-pub(crate) const CHECKOUT_NOT_HELD: &str = "fleet.checkout_not_held";
+pub const CHECKOUT_NOT_HELD: &str = "fleet.checkout_not_held";
 /// A catch-up pressed for a hold the one safe pull does not clear: another
 /// branch, commits main lacks, a file main also changed, or nothing uncommitted
 /// to set aside. A 409, and the message names which.
-pub(crate) const CHECKOUT_NOT_CATCHABLE: &str = "fleet.checkout_not_catchable";
+pub const CHECKOUT_NOT_CATCHABLE: &str = "fleet.checkout_not_catchable";
 /// A diff asked for a path the hold does not list as uncommitted. A 409: nothing
 /// outside the list is read, whatever the path.
 const CHECKOUT_PATH_NOT_HELD: &str = "fleet.checkout_path_not_held";
@@ -46,13 +46,18 @@ const CHECKOUT_DIFF_BYTES: usize = 256 * 1024;
 
 /// A change cut to the lines and bytes the card can draw, and whether it was cut.
 /// **Whole lines only**, except where a single line is itself past the byte bound.
-pub(crate) fn cut_for_the_card(diff: String) -> (String, bool) {
+pub fn cut_for_the_card(diff: String) -> (String, bool) {
+    cut_to(diff, CHECKOUT_DIFF_LINES, CHECKOUT_DIFF_BYTES)
+}
+
+/// A change cut to `lines` and `bytes`, and whether it was cut, as [`cut_for_the_card`] says.
+pub fn cut_to(diff: String, lines: usize, bytes: usize) -> (String, bool) {
     let mut end = diff.len();
-    if let Some((at, _)) = diff.match_indices('\n').nth(CHECKOUT_DIFF_LINES - 1) {
+    if let Some((at, _)) = diff.match_indices('\n').nth(lines - 1) {
         end = at + 1;
     }
-    if end > CHECKOUT_DIFF_BYTES {
-        let mut at = CHECKOUT_DIFF_BYTES;
+    if end > bytes {
+        let mut at = bytes;
         while !diff.is_char_boundary(at) {
             at -= 1;
         }
@@ -70,7 +75,7 @@ pub(crate) fn cut_for_the_card(diff: String) -> (String, bool) {
 /// code and a sentence. **The same four conditions Bridge's card names**, read
 /// again here because the card may be old: on the base, ahead of nothing, no
 /// uncommitted file main also changed, and a file to set aside.
-pub(crate) fn why_not_pull(held: Option<&HeldBack>) -> Option<(&'static str, String)> {
+pub fn why_not_pull(held: Option<&HeldBack>) -> Option<(&'static str, String)> {
     let Some(held) = held else {
         return Some((CHECKOUT_NOT_HELD, String::from("nothing holds the checkout back, or git could not be read there")));
     };
@@ -102,26 +107,17 @@ fn settled_on_main(held: &HeldBack) -> bool {
     held.on.is_none() && held.ahead == 0 && held.behind > 0 && held.clashing.is_empty() && !held.already_on_base.is_empty()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Bring `served`'s checkout up to `head`, main's tip on the forge, or keep
     /// why it could not be. Nothing is asked of git past one in-process read
     /// while the checkout already has `head`.
-    pub(crate) async fn checkout_caught_up(&self, served: &Served, base: &str, head: &str) {
+    pub async fn checkout_caught_up(&self, served: &Served, base: &str, head: &str) {
         let root = served.root().to_string();
         let has_it = self
             .forge_asked(&root, {
                 let head = head.to_string();
                 let base = base.to_string();
-                move |vcs: &V, root: &str| vcs.checkout_has(root, &base, &head)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.checkout_has(root, &base, &head)
             })
             .await;
         if has_it {
@@ -143,7 +139,7 @@ where
             RepositoryStanding::LeftAlone { .. } => {
                 self.forge_asked(&root, {
                     let base = base.to_string();
-                    move |vcs: &V, root: &str| vcs.held_back(root, &base)
+                    move |vcs: &dyn crate::VersionControl, root: &str| vcs.held_back(root, &base)
                 })
                 .await
             }
@@ -193,18 +189,18 @@ where
         let again = self
             .forge_asked(root, {
                 let base = base.to_string();
-                move |vcs: &V, root: &str| vcs.held_back(root, &base)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.held_back(root, &base)
             })
             .await;
         let held = again.unwrap_or(read);
         if !settled_on_main(&held) {
             return Some(held);
         }
-        let pulled = self.forge_asked(root, |vcs: &V, root: &str| vcs.pulled_the_checkout(root)).await;
+        let pulled = self.forge_asked(root, |vcs: &dyn crate::VersionControl, root: &str| vcs.pulled_the_checkout(root)).await;
         let reached = self
             .forge_asked(root, {
                 let (base, head) = (base.to_string(), head.to_string());
-                move |vcs: &V, root: &str| vcs.checkout_has(root, &base, &head)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.checkout_has(root, &base, &head)
             })
             .await;
         if pulled.code != 0 || !reached {
@@ -225,7 +221,7 @@ where
     /// `checkout_caught_up`'s reason. **No command crosses the wire.** Afterwards
     /// the checkout is read again so the hub's `checkout` clears, and the hub
     /// loop publishes it. A stash git left stays in git's stash.
-    pub(crate) async fn caught_up_checkout(
+    pub async fn caught_up_checkout(
         &self,
         asked: ipc::CatchUpCheckout,
     ) -> Result<ipc::CheckoutCaughtUp, Refusal> {
@@ -248,13 +244,13 @@ where
             let held = self
                 .forge_asked(&root, {
                     let base = base.clone();
-                    move |vcs: &V, root: &str| vcs.held_back(root, &base)
+                    move |vcs: &dyn crate::VersionControl, root: &str| vcs.held_back(root, &base)
                 })
                 .await;
             if let Some((code, said)) = why_not_pull(held.as_ref()) {
                 return Err(Refusal::IllegalMove(raised(code, said)));
             }
-            self.forge_asked(&root, |vcs: &V, root: &str| vcs.pulled_the_checkout(root))
+            self.forge_asked(&root, |vcs: &dyn crate::VersionControl, root: &str| vcs.pulled_the_checkout(root))
                 .await
         };
         // Read again whether or not the pull took: a stash that would not go back
@@ -262,7 +258,7 @@ where
         let head = self
             .forge_asked(&root, {
                 let base = base.clone();
-                move |vcs: &V, root: &str| vcs.base_head_on_the_forge(root, &base)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.base_head_on_the_forge(root, &base)
             })
             .await;
         if let Some(head) = head {
@@ -280,7 +276,7 @@ where
     /// reading of main, which is the one Bridge drew the card from, so no path
     /// outside it is read and the press costs no fetch. Reads only, so it takes
     /// no part in the merge end.
-    pub(crate) async fn checkout_diff_of(&self, ask: ipc::CheckoutDiffAsk) -> Result<ipc::CheckoutDiff, Refusal> {
+    pub async fn checkout_diff_of(&self, ask: ipc::CheckoutDiffAsk) -> Result<ipc::CheckoutDiff, Refusal> {
         let raised = |code: &'static str, said: String| WireError::raised(code, said, self.run_id());
         let Some(served) = self.repositories().serving(ask.manifest_id.as_str()) else {
             return Err(Refusal::Unacceptable(raised(
@@ -303,7 +299,7 @@ where
             )));
         }
         let path = ask.path;
-        self.forge_asked(&root, move |vcs: &V, root: &str| vcs.uncommitted_change_of(root, &path))
+        self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.uncommitted_change_of(root, &path))
             .await
             .map(|diff| {
                 let (diff, cut) = cut_for_the_card(diff);

@@ -166,7 +166,9 @@ async fn fake_fleet_with(seen: Seen, start_status: u16, message_status: u16, row
                         format!(r#"{{"code":"x","message":"That Job has ended.","run_id":"r","fields":{{}},"chain":["{SECRET}"]}}"#),
                     ),
                 }
-            }),
+            })
+            // Fleet takes a message with its pictures up to 64 MB.
+            .layer(axum::extract::DefaultBodyLimit::max(64 * 1024 * 1024)),
         )
         .route(
             "/sessions/ask/answer",
@@ -179,7 +181,7 @@ async fn fake_fleet_with(seen: Seen, start_status: u16, message_status: u16, row
             "/sessions/dispatch",
             post(move |body: String| async move {
                 dispatched.lock().unwrap().push(("/sessions/dispatch".into(), body));
-                (StatusCode::OK, r#"{"operator":"d1"}"#)
+                (StatusCode::OK, r#"{"parked":"d1"}"#)
             }),
         )
         .route(
@@ -438,6 +440,34 @@ async fn dispatch_starts_a_session_on_the_manifest_the_label_maps_to() {
 }
 
 #[tokio::test]
+async fn a_dispatch_starts_its_job_on_the_mode_model_and_effort_the_phone_picked() {
+    let (app, seen) = rig().await;
+    let (status, body) = send(&app, Method::POST, "/api/sessions", r#"{"text":"Fix the thing","repository":"notes","model":"sonnet","effort":"high","mode":"plan"}"#).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen[0], ("/sessions/start".to_string(), r#"{"manifest_id":"m2","model":"sonnet","effort":"high","mode":"plan","request":"Fix the thing","project":"shop"}"#.to_string()));
+}
+
+#[tokio::test]
+async fn a_screenshot_past_two_megabytes_reaches_the_job_from_dispatch_and_from_its_message_box() {
+    let (app, seen) = rig().await;
+    // A phone screenshot in base64 runs past axum's 2 MB default.
+    let picture = "A".repeat(3 * 1024 * 1024);
+    let attached = format!(r#"[{{"name":"IMG_0001.png","media_type":"image/png","data":"{picture}"}}]"#);
+    let dispatch = format!(r#"{{"text":"Look at this","repository":"notes","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions", &dispatch).await;
+    assert_eq!(status, StatusCode::CREATED, "{body}");
+    let message = format!(r#"{{"session_id":"s9","text":"And this","attachments":{attached}}}"#);
+    let (status, body) = send(&app, Method::POST, "/api/sessions/message", &message).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 3, "the start and both messages");
+    // The dispatch's pictures go with its words as the Job's first message.
+    assert_eq!(seen[1], ("/sessions/message".to_string(), format!(r#"{{"session_id":"s9","text":"Look at this","attachments":{attached}}}"#)));
+    assert_eq!(seen[2], ("/sessions/message".to_string(), message));
+}
+
+#[tokio::test]
 async fn a_dispatch_whose_words_do_not_reach_the_job_says_the_job_started_without_them() {
     let seen = Seen::default();
     let app = on(fake_fleet_messaging(seen.clone(), 409).await).await;
@@ -473,10 +503,10 @@ async fn dispatch_refuses_what_it_does_not_know_and_passes_fleets_refusal() {
 }
 
 #[tokio::test]
-async fn an_operator_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_mac_on_this_mac() {
+async fn a_phone_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_mac_on_this_mac() {
     let (app, seen) = rig().await;
     let (status, body) = send(&app, Method::POST, "/api/sessions/dispatch", r#"{"text":"Fix the thing","repository":"notes","kind":"bug"}"#).await;
-    assert_eq!((status, body.as_str()), (StatusCode::OK, r#"{"operator":"d1"}"#));
+    assert_eq!((status, body.as_str()), (StatusCode::OK, r#"{"parked":"d1"}"#));
     let seen = seen.lock().unwrap();
     assert_eq!(seen.len(), 1, "{seen:?}");
     let (path, sent) = &seen[0];
@@ -487,7 +517,7 @@ async fn an_operator_dispatch_reaches_fleet_as_a_dispatch_with_its_kind_and_no_m
 }
 
 #[tokio::test]
-async fn an_operator_dispatch_names_only_a_mac_this_one_knows_and_takes_nothing_else() {
+async fn a_phone_dispatch_names_only_a_mac_this_one_knows_and_takes_nothing_else() {
     let (app, seen) = rig().await;
     let (status, _) = send(&app, Method::POST, "/api/sessions/dispatch", r#"{"text":"x","repository":"notes","mac":"nobody"}"#).await;
     assert_eq!(status, StatusCode::NOT_FOUND);
@@ -871,6 +901,42 @@ async fn typed(app: &App, method: Method, path: &str, body: &str) -> (StatusCode
     (status, kind, String::from_utf8(body.to_vec()).unwrap())
 }
 
+/// A prototype's picture is a PNG, whose bytes are no UTF-8: they reach the phone as Fleet sent them, `image/png`.
+#[tokio::test]
+async fn a_prototype_picture_reaches_the_phone_byte_for_byte_as_a_png() {
+    use tower::ServiceExt;
+    let png: Vec<u8> = b"\x89PNG\r\n\x1a\n\x00\xff\xfe\x80 not utf-8 \x00\x00\xc3\x28".to_vec();
+    let sent = png.clone();
+    let fleet = Router::new().fallback(move |uri: axum::http::Uri| {
+        let sent = sent.clone();
+        async move {
+            match uri.path() {
+                "/sessions/artifacts/prototype/picture" => (StatusCode::OK, [("content-type", "image/png")], sent),
+                _ => (StatusCode::OK, [("content-type", "application/json")], br#"{"drawn":"drawing","states":[]}"#.to_vec()),
+            }
+        }
+    });
+    let listener = crate::bind(0).await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, fleet).await });
+    let app = on(port).await;
+
+    for (path, kind, body) in [
+        ("/api/sessions/artifacts/prototype/picture?session_id=s1&artifact=a1&part=ready.html&revision=2&state=full", "image/png", png.clone()),
+        ("/api/sessions/artifacts/prototype?session_id=s1&artifact=a1&part=ready.html&revision=2", "application/json", br#"{"drawn":"drawing","states":[]}"#.to_vec()),
+    ] {
+        let time = app.rig.now.fetch_add(1, Ordering::Relaxed) + 1;
+        let mut request = axum::http::Request::builder().method(Method::GET).uri(path);
+        for (name, value) in signed(&app.device, "GET", path, time, "") {
+            request = request.header(name, value);
+        }
+        let answer = app.rig.app.clone().oneshot(request.body(axum::body::Body::empty()).unwrap()).await.unwrap();
+        assert_eq!(answer.status(), StatusCode::OK, "{path}");
+        assert_eq!(answer.headers().get("content-type").and_then(|value| value.to_str().ok()), Some(kind), "{path}");
+        assert_eq!(axum::body::to_bytes(answer.into_body(), 1 << 20).await.unwrap().to_vec(), body, "{path}");
+    }
+}
+
 #[tokio::test]
 async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_gateway_as_listed() {
     let calls = Seen::default();
@@ -892,7 +958,7 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
 
     let json = "application/json";
     let ok = r#"{"ok":true}"#;
-    let table: [(Method, &str, &str, StatusCode, &str, &str); 18] = [
+    let table: [(Method, &str, &str, StatusCode, &str, &str); 17] = [
         (Method::GET, "/api/sessions/artifacts?session_id=s1", "", StatusCode::OK, json, ok),
         (Method::GET, "/api/sessions/artifacts/page?session_id=s1&artifact=a1&revision=3", "", StatusCode::OK, "text/html; charset=utf-8", "<p>page</p>"),
         (Method::POST, "/api/sessions/artifacts/part/answer", r#"{"session_id":"s1","part":"p1"}"#, StatusCode::OK, json, ok),
@@ -910,7 +976,6 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
         (Method::GET, "/api/sessions/to_review?project=p1", "", StatusCode::OK, json, ok),
         (Method::POST, "/api/sessions/items/answer", r#"{"items":[{"session_id":"s1","item":"i1","how":"approve"}]}"#, StatusCode::OK, json, ok),
         (Method::POST, "/api/sessions/waiting/done", r#"{"session_id":"s1","item_id":"i1"}"#, StatusCode::OK, json, ok),
-        (Method::POST, "/api/operator/page/answer", r#"{"id":"turn:3","answer":"yes","option":"Both"}"#, StatusCode::OK, json, ok),
     ];
     for (method, path, body, status, kind, answer) in table {
         let before = calls.lock().unwrap().len();

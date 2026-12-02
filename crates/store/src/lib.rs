@@ -132,12 +132,15 @@ mod note_claims;
 mod job_graphs;
 /// The runs of a saved request, by the owner or a Job's agent, kept after the Job ends.
 mod request_runs;
+mod retention;
 /// What a Job holds standing in the states of its lifecycles, and the moves between them.
 mod lifecycle_instances;
 /// The lifecycles and rules a Job started with, and the acts those rules planned for it.
 mod job_copies;
 mod job_copy_edits;
 mod rule_acts;
+mod secret_command_allows;
+mod sign_ins;
 mod plan_beads;
 /// A Job's Judge readings, one an artifact, with their notes.
 mod judge_readings;
@@ -162,23 +165,11 @@ mod session_waiting;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
-mod operator_dispatches;
 mod parked_ideas;
 /// What his other Macs share with this one, kept whole.
 mod other_macs;
 /// Acts across his Macs: what waits for one that cannot be reached, and what this Mac ran for one.
 mod mac_acts;
-/// The Operator's Log of rulings. `armada-ehhu`.
-mod operator_rulings;
-mod operator_orders;
-mod operator_switches;
-mod operator_feed;
-mod operator_turn;
-/// The person's own answers to a Job's questions, which the Operator may follow.
-mod operator_answer;
-mod operator_suggestions;
-/// The pairs of Jobs the Operator keeps in touch. `armada-ehhu`.
-mod operator_in_touch;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
@@ -229,6 +220,9 @@ mod job_shells;
 /// A Session dispatched to wait on another, until its condition is met.
 mod run_memory;
 mod session_waits;
+/// How many Jobs run at once below a Job that started Jobs, where it set its own number.
+mod started_places;
+mod started_queue;
 /// What Fleet learnt from every Session of a repository.
 mod logbook;
 /// What Fleet told the owner of a pull request, so it is told once.
@@ -240,6 +234,8 @@ mod repositories;
 mod retro;
 /// What an agent said about one pull request, kept for the commit it read.
 mod review_runs;
+mod check_sets;
+pub use check_sets::{KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
 mod practice_catalogue;
 mod walk_places;
@@ -334,7 +330,7 @@ pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
-pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
+pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;
 pub use sub_projects::KeptSubProject;
@@ -350,6 +346,8 @@ pub use lifecycle_instances::{KeptInstance, KeptMove, KeptRead};
 pub use job_copies::{KeptCopy, KeptPiece, PieceKind};
 pub use job_copy_edits::{KeptCopyMark, KeptWorkflowCopy};
 pub use rule_acts::{standing as rule_act_standing, KeptRuleAct, KeptSeen, NewRuleAct};
+pub use secret_command_allows::{allow_standing as secret_command_standing, KeptSecretCommands};
+pub use sign_ins::KeptSignIn;
 pub use plan_beads::KeptBead;
 pub use judge_readings::{KeptJudgeNote, KeptJudgeReading};
 pub use fleet_calls::KeptCall;
@@ -369,17 +367,9 @@ pub use test_map::{StaleTest, TestsReaching};
 pub use model_downshift::KeptDownshift;
 pub use autopilot::{KeptAutopilot, KeptPick};
 pub use autopilot_decisions::KeptDecision;
-pub use operator_dispatches::KeptDispatch;
 pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
-pub use operator_rulings::KeptRuling;
-pub use operator_orders::{KeptOrder, KeptTalk};
-pub use operator_switches::KeptSwitch;
-pub use operator_feed::KeptFeed;
-pub use operator_turn::{KeptPage, KeptTurn};
-pub use operator_answer::KeptAnswer;
-pub use operator_suggestions::KeptSuggestion;
 pub use slot_line::KeptInLine;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};
@@ -403,6 +393,7 @@ pub use session_ledger::{
 pub use slot_rescues::{KeptRescue, RescueState, RescueVerdict};
 pub use slot_strandings::KeptStranding;
 pub use studio::{StudioError, Unreadable, UnreadableContent};
+pub use retention::Retention;
 pub use timeline::{KeptTimeline, TimelineEntry, TimelineWindow};
 mod glossary;
 pub use glossary::{KeptTerm, SEED_JOB as GLOSSARY_SEED_JOB};
@@ -414,6 +405,15 @@ mod feature_doc_checks;
 pub use feature_doc_checks::KeptDocCheck;
 mod feature_pictures;
 pub use feature_pictures::{picture_by, KeptPicture};
+mod test_cases;
+pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
+mod uat_rounds;
+pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
+mod uat_asks;
+pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
+/// What Fleet asks the person itself, in no Job's list.
+mod fleet_asks;
+pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
 pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};

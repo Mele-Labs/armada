@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AccountRepositories, AgentHarness, Delivery, Vcs, WorkProduct};
+use adapter_traits::AccountRepositories;
 use adapters::ForgeAddress;
 use api::Refusal;
 use ipc::{ForgeRepositories, ForgeRepository, WireError};
@@ -32,18 +32,9 @@ const FORGE_REPOSITORIES_UNREADABLE: &str = "fleet.forge_repositories_unreadable
 #[derive(Default)]
 pub struct ForgeListing(tokio::sync::Mutex<Option<(Instant, Arc<AccountRepositories>)>>);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `q` narrows by words, each a case-blind substring of `owner/name`.
-    pub(crate) async fn forge_repositories(&self, q: Option<String>) -> Result<ForgeRepositories, Refusal> {
+    pub async fn forge_repositories(&self, q: Option<String>) -> Result<ForgeRepositories, Refusal> {
         let listed = self.account_listing().await?;
         let words: Vec<String> = q.unwrap_or_default().split_whitespace().map(str::to_lowercase).collect();
         let roots: Vec<String> = self.repositories().served().iter().map(|one| one.root().to_string()).collect();

@@ -1,0 +1,11 @@
+[operations.list_uat_rounds]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "List UAT rounds newest first: a project's, or one suite's with `feature` (a slug) or `sub_project` (an id)"
+notes = """
+`GET /features/uat_rounds?project=&feature=&sub_project=`, answered with `UatRounds`: `rounds`, each a `UatRound` as `get_uat_round` answers it, newest first.
+
+**`project` is optional** for a Job, placed as `list_features`' is; Bridge names it. A feature no project holds lists no round.
+"""

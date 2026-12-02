@@ -13,6 +13,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Settings: Send + Sync + 'static {
     /// `get_settings` — every setting: its kind, default, what the file holds
     /// and what is in force, and the last hand edit refused, if one stands.
@@ -45,6 +46,11 @@ pub trait Settings: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         change: ipc::ChangeLimit,
     ) -> impl Future<Output = Result<ipc::LimitChanged, Refusal>> + Send;
+
+    /// `clean_disk` — the Vitals page's Cleanup: dead object files removed from every served repository's build
+    /// folders, then build output dropped in the order of a pass under pressure down to the reclaim floor plus its
+    /// margin, **whether or not free space is under the floor**. The only `Refusal` is a fault.
+    fn clean_disk(&self) -> impl Future<Output = Result<ipc::DiskCleanup, Refusal>> + Send;
 
     /// `get_preferences` — every Bridge preference in force. The only
     /// `Refusal` is a fault.

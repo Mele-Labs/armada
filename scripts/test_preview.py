@@ -22,6 +22,9 @@ import time
 import unittest
 import unittest.mock
 
+# A build that fails alone is read by running this; no test here runs cargo.
+os.environ.setdefault("ARMADA_PREVIEW_CHECK", "true")
+
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PREVIEW = os.path.join(HERE, "scripts", "preview")
 _preview_loader = importlib.machinery.SourceFileLoader("preview_script", PREVIEW)
@@ -356,7 +359,7 @@ class Preview(unittest.TestCase):
         os.makedirs(os.path.join(self.wt, "target"))
         os.makedirs(os.path.join(self.wt, "node_modules"))
         # Each holds a stamp or a generated file the next restart compares or rewrites.
-        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/src/tests/mods.inc")
+        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/tests/session/mods.inc")
         for stray in ("target/warm", "node_modules/warm", "stray.txt", *kept):
             os.makedirs(os.path.dirname(os.path.join(self.wt, stray)), exist_ok=True)
             with open(os.path.join(self.wt, stray), "w") as f:
@@ -802,6 +805,45 @@ error[E0599]: no variant, associated function, or constant named `Workspace` fou
         done = self.preview_restart(script)
         self.assertEqual(done.returncode, 101, done.stdout + done.stderr)
         self.assertEqual(self.count(runs), 1)
+        self.assertNotIn("does not build", done.stdout)
+
+    def alone_check(self):
+        """A check command that fails in a tree holding `bad.rs`, and records each run."""
+        runs = os.path.join(self.dir, "check-runs")
+        script = os.path.join(self.dir, "check")
+        with open(script, "w") as f:
+            f.write(f'#!/bin/sh\necho run >> "{runs}"\nif [ -f bad.rs ]; then\n'
+                    'echo "error[E0432]: unresolved import" >&2; echo " --> crates/fleet/src/x.rs:3:5" >&2; exit 101\nfi\n')
+        os.chmod(script, 0o755)
+        patch = unittest.mock.patch.dict(os.environ, {"ARMADA_PREVIEW_CHECK": script})
+        patch.start()
+        self.addCleanup(patch.stop)
+        return runs
+
+    def test_a_branch_that_fails_alone_in_files_it_never_touched_is_left_out_and_named(self):
+        self.branch("feat/bad", {"bad.rs": "x\n"})
+        self.branch("feat/good", {"good.txt": "g\n"})
+        self.hold("feat/bad", "feat/good")
+        script, runs = self.rust_failure(self.UNRESOLVED, '[ -f "$2/bad.rs" ]')
+        checks = self.alone_check()
+        done = self.preview_restart(script)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.count(runs), 2)
+        self.assertEqual(self.count(checks), 2)
+        self.assertIn("skipped (does not build alone: error[E0432]: unresolved import (crates/fleet/src/x.rs:3))", done.stdout)
+        self.assertTrue(os.path.exists(os.path.join(self.wt, "good.txt")))
+        self.assertFalse(os.path.exists(os.path.join(self.wt, "bad.rs")))
+
+    def test_branches_that_build_alone_and_fail_together_are_not_blamed(self):
+        self.branch("feat/a", {"a.txt": "a\n"})
+        self.branch("feat/b", {"b.txt": "b\n"})
+        self.hold("feat/a", "feat/b")
+        script, runs = self.rust_failure(self.UNRESOLVED, "true")
+        checks = self.alone_check()
+        done = self.preview_restart(script)
+        self.assertEqual(done.returncode, 101, done.stdout + done.stderr)
+        self.assertEqual(self.count(runs), 1)
+        self.assertEqual(self.count(checks), 2)
         self.assertNotIn("does not build", done.stdout)
 
     def guarded_restart(self):

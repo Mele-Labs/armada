@@ -39,8 +39,9 @@
 # guard's `leave out <branch>: <why>` lines, else the branches that changed a
 # file the compiler errors name (git merges branches cut before a deletion
 # without a word), else the branches that removed a module file or a crate item
-# the Rust errors say is missing, in a file they did not touch. The rest are
-# merged again and `scripts/restart` run again.
+# the Rust errors say is missing, in a file they did not touch, else the branches whose own tip,
+# merged into main alone, fails `ARMADA_PREVIEW_CHECK` (default `cargo check --workspace --locked`).
+# The rest are merged again and `scripts/restart` run again.
 # A failure that names no branch still merged is reported as it is. Before each
 # restart, `Armada/preview-left-out` records the commit and why each was skipped, and
 # `Armada/preview-held` the main commit the preview stands on and the branches merged into it.
@@ -74,6 +75,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import threading
@@ -95,7 +97,7 @@ SUPERSEDED = 75
 # notes the owner pins from the Bridge he runs here, which the annotation layer
 # writes under the checkout.
 KEEP = ("/target", "node_modules", "/crates/bridge-native/target",
-        "/apps/pocket/dist", "/crates/fleet/src/tests/mods.inc", "/.armada/annotations")
+        "/apps/pocket/dist", "/crates/fleet/tests/*/mods.inc", "/.armada/annotations")
 
 
 def git(cwd, *args, check=True):
@@ -756,7 +758,7 @@ def write_held(root, wt, base, rows, tips, name="preview-held"):
 def cannot_take(root, base, rows, tips, output, wt):
     """{branch: why} for the merged branches this restart's output says it cannot take: the
     ones the migration guard names, else the ones that changed a file the compiler errors name,
-    else the ones that removed what the Rust errors say is missing."""
+    else the ones that removed what the Rust errors say is missing, else the ones that fail a build alone."""
     merged = {branch for branch, what, _ in rows if what == "merged"}
     guarded = {m.group(1): m.group(2) for m in map(LEAVE_OUT.match, output.splitlines()) if m}
     named = {branch: why for branch, why in guarded.items() if branch in merged}
@@ -770,8 +772,45 @@ def cannot_take(root, base, rows, tips, output, wt):
             first = next((e for e in said if any(names_file(e[1], f) for f in files)), None)
             return "does not build: " + ", ".join(files) + (f": {said_of(first)}" if first else "")
         return {branch: why(files) for branch, files in culprits.items()}
-    return {branch: "does not build: " + "; ".join(what[:3]) + (f"; and {len(what) - 3} more" if len(what) > 3 else "")
-            for branch, what in removed_by(root, base, rows, tips, output, wt).items()}
+    removed = removed_by(root, base, rows, tips, output, wt)
+    if removed:
+        return {branch: "does not build: " + "; ".join(what[:3]) + (f"; and {len(what) - 3} more" if len(what) > 3 else "")
+                for branch, what in removed.items()}
+    return broken_alone(root, base, rows, tips)
+
+
+def broken_alone(root, base, rows, tips):
+    """{branch: why} for the merged branches whose own tip, merged into main and nothing else, fails
+    `ARMADA_PREVIEW_CHECK` (default: cargo check). For a failure that names no file a branch touched,
+    such as a rename that left another crate's imports behind. Builds in its own worktree, so the
+    preview's tree is left as the restart built it."""
+    command = shlex.split(os.environ.get("ARMADA_PREVIEW_CHECK") or "cargo check --workspace --locked")
+    check = os.path.join(root, ".armada", "preview-check")
+    git(root, "worktree", "prune")
+    stands = out(root, "rev-parse", f"{base}^{{commit}}")
+    if not os.path.exists(os.path.join(check, ".git")):
+        os.makedirs(os.path.dirname(check), exist_ok=True)
+        git(root, "worktree", "add", "-q", "--detach", check, stands)
+    env = {**os.environ, "CARGO_TARGET_DIR": os.environ.get("CARGO_TARGET_DIR") or os.path.join(root, ".armada", "preview-check-target")}
+    found = {}
+    for branch, what, _ in rows:
+        if what != "merged":
+            continue
+        tree, _ = merge_tree(check, stands, tips[branch])
+        if tree is None:
+            continue
+        alone = out(check, "commit-tree", tree, "-p", stands, "-p", tips[branch], "-m", f"{branch} alone")
+        git(check, "checkout", "-q", "--detach", alone)
+        git(check, "clean", "-xdffq", "-e", "node_modules")
+        print(f"preview: building {branch} alone", flush=True)
+        try:
+            done = subprocess.run(command, cwd=check, capture_output=True, text=True, env=env)
+        except OSError:
+            return {}
+        if done.returncode != 0:
+            said = errors(done.stdout + done.stderr, check)
+            found[branch] = "does not build alone" + (f": {said_of(said[0])}" if said else "")
+    return found
 
 
 DEFINES = r"\b(?:struct|enum|trait|type|union|fn)\s+{}\b"

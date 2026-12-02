@@ -1,0 +1,17 @@
+[operations.start_uat_round]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "On your words"
+description = "Start a UAT round: one feature's or sub project's confirmed test cases, run toward a release against an environment that is not production. Give `feature` (a slug) or `sub_project` (an id), `release`, `expected_version` and `environment`, and `repository` where it is not the Job's own"
+notes = """
+`POST /features/uat_rounds/start`, body `StartUatRound`: one of `feature` and `sub_project`, `release` (such as `0.9`), `expected_version` (what each site should run), `environment` (an environment's name in the repository's Requests), and an optional `repository` (its root), `project` and `session_id`. Answered with the `UatRound` as kept.
+
+**Each case is pinned at the newest version the person confirmed**, and a case he has confirmed no version of is left out, so a round never runs what he has not read. A sub project's round takes its own cases and those of each feature its Jobs touched.
+
+**The environment is read from both Requests files**, the person's own over the repository's committed `.armada/requests.toml`. One marked `production` starts no round.
+
+From Bridge the call names `project` and `repository`; from a Job, the suite is looked for in the Job's projects and the repository is the Job's where none is named, and `started_by` is the Job.
+
+422 `fleet.uat_environment` for an environment that is not there or is marked production, `fleet.uat_no_cases` for a suite with no confirmed case, `fleet.uat_round_repository` where no repository is named or placed, `fleet.uat_round_blank` for no `release` or `expected_version`, and `fleet.test_case_suite` and `fleet.feature_unknown` as `draft_test_cases`. 404 `fleet.run_memory_repository_not_served` for a repository Fleet does not serve.
+"""

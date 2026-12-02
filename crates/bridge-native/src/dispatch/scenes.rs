@@ -5,18 +5,19 @@
 
 use ipc::{SessionRecord, SessionState};
 
-use super::face::{Cycle, Face, Glyph, InProject, Mark, Mentions, Offered, Reading, Ticket, Tuning, Wait};
+use super::face::{Cycle, Face, Glyph, Mark, Mentions, Offered, Reading, Ticket, Tuning, Wait};
 
 /// More repositories in no project, for the scene with more rows than keys.
 const PAST_NINE: [&str; 8] = ["sample-ops", "sample-ml", "sample-mobile", "sample-infra", "sample-kit", "sample-auth", "sample-search", "sample-billing"];
 
 /// The picker's rows on the mock Mac, as a live Fleet's are made: his projects from the mock's, each with
 /// its repositories, then every repository the mock serves in no project.
-fn rows() -> Vec<(Option<InProject>, gpui::SharedString)> {
+fn rows() -> Vec<super::live::Row> {
     let served = crate::mock::repositories();
     let repositories = crate::titlebar::repositories_of(&served, &[]);
     let projects = super::live::projects_of(&crate::titlebar::projects_of(&served, &crate::mock::projects()), &repositories);
-    super::live::rows_of(&super::live::served(&served), &projects)
+    let listed: Vec<super::live::Listed> = projects.into_iter().map(|one| (one, None)).collect();
+    super::live::rows_of(&super::live::served(&served), &listed)
 }
 
 /// The features the walks' mock holds for a project, as a sentence's feature list offers them: the same library the Features tab walks.
@@ -87,13 +88,13 @@ pub fn unresolved(mut face: Face) -> Face {
 
 /// The window is scoped to one repository in no project: its row alone, chosen.
 pub fn scoped(face: Face) -> Face {
-    super::live::narrowed(face, None, &["armada".into()])
+    super::live::narrowed(face, None, &["sample-docs".into()])
 }
 
 /// More rows than keys: nine with keys, the rest under More.
 pub fn many(mut face: Face) -> Face {
     let mut all = rows();
-    all.extend(PAST_NINE.iter().map(|name| (None, name.to_string().into())));
+    all.extend(PAST_NINE.iter().map(|name| super::live::Row::loose(name.to_string().into(), false)));
     let (shown, more) = super::live::chips(&all);
     face.chips = shown;
     face.more = more;

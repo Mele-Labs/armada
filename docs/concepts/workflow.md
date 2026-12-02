@@ -192,6 +192,46 @@ A rule or a lifecycle is kept one piece at a time, from its own row under the la
 The proposal waits on the Job's draft, since the Workflows page holds a workflow's change and not a piece's.
 The timeline enters each change as `session.copy`, naming what changed and who.
 
+### A rule that runs review tools
+
+**A rule's act `run_review_tools` runs review tools on the Job's pull request when it opens.**
+It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
+[Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
+
+A tool is a bare id, or `{ id, only }` where it is narrowed.
+At least one tool is named.
+
+```yaml
+version: 1
+rule_id: review-my-prs
+name: Review my PRs
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: adversarial, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
+```
+
+`only` has three lists, and a list left out does not narrow.
+
+| Key | Holds | Matches when |
+|---|---|---|
+| `workflow` | Workflow ids | The Job follows one of them |
+| `files` | Globs, `*` within a directory, `**` across | The pull request changes a file one matches |
+| `feature` | Feature-library slugs | A changed file belongs to one of them |
+
+**Rule.** An empty narrowing means always; within a list any entry matches; across the lists that are written, all must.
+Why: `workflow: [feature]` with `files: ['src/billing/**']` is a feature Job that changed something under `src/billing`.
+
+**Rule.** Fleet sets aside a rule that names a tool no review tool has, and names the tool and the reason.
+Why: config cannot know the tools, so Fleet hands the ids in when it reads the rules (`crates/fleet/src/piece_places.rs`).
+
+**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+
+The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/core-model/src/rule/narrowing.rs`.
+[Settings › Pull requests](pull-review.md#switching-review-tools-on) edits one such rule, and the Workflow editor shows it with the Do field *Run review tools*.
+
 ### Where a definition comes from
 
 **A workflow is a piece, and takes the places every piece takes**: Armada's, carried in the binary; yours, in [Kit](kit.md), for every project or for one; and the repository's, committed under `.armada/workflows/`.
@@ -337,6 +377,17 @@ Fleet no longer lists the Jobs that drifted at a step, and no longer drafts a su
 A change to a workflow is typed under *Tell an agent what to change*, or proposed by a Job.
 A change to one of Armada's own lands in a draft with no scope, and the copy is made when it is published; it can also be made in the lanes, which makes a copy, or be Make my copy or Propose to Armada.
 Approve saves the drafted definition at once, and refuses one of Armada's own, which has no file to write.
+
+## The Lifecycles page
+
+**What runs on every Job has its own page**, Settings › Lifecycles, beside Workflows (the owner's pick, 30 Nov 2026).
+It draws the lifecycles that apply, with the rules that name no workflow, and no workflow lane.
+Fleet runs those on every Job in scope, whatever workflow it follows and with none, so they are not any one workflow's.
+Fleet serves them through `get_lifecycle_lanes`; `docs/practices/protocol/a-jobs-lanes-fleet-works-out.md` owns the operation.
+
+**Where an edit saves follows the Editing picker**: a project picked saves for that project, and All saves for every repository.
+Add rule and Add lifecycle make a draft of the piece, as on a workflow's lanes, and Publish writes it; a rule added here names no workflow.
+A workflow's own page still draws these rules over its steps, unchanged.
 
 ## What is not a workflow
 

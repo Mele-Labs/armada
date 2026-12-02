@@ -438,6 +438,7 @@ impl<F: SetupFiles> ExistingSetup<F> {
                             StyleApplied::Available
                         },
                         plugin: style.plugin.clone(),
+                        sample: style.sample.clone(),
                     }),
                     plugin: None,
                     uninstall: None,
@@ -456,6 +457,7 @@ impl<F: SetupFiles> ExistingSetup<F> {
                         from: StyleFrom::BuiltIn,
                         applied: StyleApplied::Active,
                         plugin: None,
+                        sample: None,
                     }),
                     plugin: None,
                     uninstall: None,
@@ -632,6 +634,9 @@ const NO_MODELS: &str =
 pub(crate) struct Front {
     pub(crate) name: Option<String>,
     pub(crate) description: Option<String>,
+    /// An output style's own sample reply. No other kind carries one.
+    #[serde(default)]
+    pub(crate) sample: Option<String>,
 }
 
 /// The document between the first two `---` lines, as YAML. `Ok(None)` fields
@@ -645,6 +650,7 @@ pub(crate) fn front_matter(bytes: &[u8]) -> Result<Front, String> {
             return Ok(Front {
                 name: None,
                 description: None,
+                sample: None,
             })
         }
     };
@@ -658,6 +664,7 @@ pub(crate) fn front_matter(bytes: &[u8]) -> Result<Front, String> {
 struct Found {
     name: String,
     says: Option<String>,
+    sample: Option<String>,
     source: String,
     from: StyleFrom,
     /// `plugin:name`, which is how a setting names a plugin's style.
@@ -737,6 +744,7 @@ fn styles_in(
                         plugin: plugin.map(str::to_string),
                         name,
                         says: front.description.map(|said| shortened(&said)),
+                        sample: front.sample.map(|said| shortened(&said)),
                         source: shown(&path),
                         from,
                     });

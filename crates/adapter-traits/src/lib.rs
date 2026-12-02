@@ -37,6 +37,7 @@ mod bucket;
 mod checkout_send;
 mod ci;
 mod cloning;
+mod adapter_error;
 mod commit;
 mod delivery;
 mod event;
@@ -89,6 +90,7 @@ pub use test_map::{
     CollectorSource, Lap, LapCost, LapGrain, LapsOnForge, NotAsked, NotRecorded, TestCollector, TestsToRecord,
 };
 pub use text_model::{NotEmbedded, TextModel, TextReading};
+pub use adapter_error::AdapterError;
 pub use forge::{AccountRepositories, Compared, Forge, ForgeRepository, LandingOnTheForge};
 pub use event::{CallDetail, DroneEvent, FileAct, HarnessReading, Reach, Speaker, TaskStatus, ToolUse};
 pub use harness::{
@@ -122,7 +124,7 @@ pub use pull_review::{
     ThreadSaid,
 };
 pub use request::{
-    Incoming, Outgoing, RequestFailure, RequestSecrets, RequestSender, SecretError, SecretVariable,
+    EnvironmentShell, Incoming, Outgoing, Printed, RequestFailure, RequestSecrets, RequestSender, SecretError, SecretRun, SecretVariable,
 };
 pub use cloudflare::{Cloudflare, CloudflareError, CloudflareTokens, WorkerUpload};
 pub use secret::Secret;
@@ -182,10 +184,6 @@ pub use worktree::{derived, slot_path, Worktree, WorktreeSpec, WorktreeSpecRefus
 /// implementation does not compile until it has answered every capability
 /// question the first one answers.
 pub trait AgentHarness {
-    /// Errors this harness can raise. Named by the implementation so a caller
-    /// matching on them is matching on something real.
-    type Error;
-
     /// Read one line of the Drone's output.
     ///
     /// **Total, and never empty.** There is no `Result`: a line that does not
@@ -259,17 +257,6 @@ pub trait AgentHarness {
 /// refusing; a separate probe would be a check-then-act that two Jobs can
 /// interleave.
 pub trait Vcs {
-    /// Errors creating a worktree can raise. Named by the implementation, so a
-    /// caller matching a branch collision against a disk failure is matching on
-    /// something real rather than on a rendered sentence.
-    type Error;
-
-    /// Errors committing can raise, and **a second type rather than more
-    /// variants of the first.** Creation fails at approval with no Drone and no
-    /// work; a commit fails after a Job's Checks have passed and its work is on
-    /// disk. Neither list is a list of things to do about the other.
-    type CommitError;
-
     /// Create a Job's worktree on its own new branch, at the path its handle
     /// derives.
     ///
@@ -283,7 +270,7 @@ pub trait Vcs {
     /// machine — a worktree added onto an existing branch interleaves two Jobs'
     /// commits, and git's own refusal names the operation rather than the
     /// reason.
-    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, Self::Error>;
+    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, AdapterError>;
 
     /// What commit this repository's base branch is at, right now.
     ///
@@ -304,7 +291,7 @@ pub trait Vcs {
         &self,
         repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<Option<alloc::string::String>, Self::Error>;
+    ) -> Result<Option<alloc::string::String>, AdapterError>;
 
     /// The repository's local branches, the base first and the rest by name.
     /// #1605, spike 022 slice 4.
@@ -316,7 +303,7 @@ pub trait Vcs {
         &self,
         repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<alloc::vec::Vec<BranchListed>, Self::Error>;
+    ) -> Result<alloc::vec::Vec<BranchListed>, AdapterError>;
 
     /// Make the local branch `name` at the commit the local branch
     /// `start_point` is at, for a Job approved to start from a branch that
@@ -327,7 +314,7 @@ pub trait Vcs {
         repo_root: &str,
         name: &str,
         start_point: &str,
-    ) -> Result<(), Self::Error>;
+    ) -> Result<(), AdapterError>;
 
     /// Check the repository out at one commit, detached, for every Job on that
     /// commit to share.
@@ -348,7 +335,7 @@ pub trait Vcs {
     /// every `Delivery` method would each do something wrong with it, and a
     /// type they cannot accept is a stronger statement than a comment saying
     /// not to.
-    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, Self::Error>;
+    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, AdapterError>;
 
     /// Remove a base checkout and its administrative record.
     ///
@@ -361,7 +348,7 @@ pub trait Vcs {
     ///
     /// A path that is not there is not an error — the reclaim that calls this
     /// walks a directory and races nothing but itself.
-    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), Self::Error>;
+    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), AdapterError>;
 
     /// Commit everything in a Job's worktree onto the branch checked out in it.
     ///
@@ -378,7 +365,7 @@ pub trait Vcs {
         worktree: &Worktree,
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError>;
+    ) -> Result<Committed, AdapterError>;
 
     /// Commit only these paths, as the working directory holds them, on top of
     /// the branch tip in a Job's worktree.
@@ -397,7 +384,7 @@ pub trait Vcs {
         paths: &[&str],
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError>;
+    ) -> Result<Committed, AdapterError>;
 
     /// Clone `url` into `destination`, which git creates, and stop it if it
     /// is still running after `within`.
@@ -424,7 +411,7 @@ pub trait Vcs {
         pool: &SlotPool,
         spec: &WorktreeSpec,
         job_id: &str,
-    ) -> Result<SlotLeased, Self::Error>;
+    ) -> Result<SlotLeased, AdapterError>;
 
     /// Lease a slot onto `branch`, which exists, at its tip, held by `job_id`.
     /// [`SlotLeased::Full`] is every slot held; it waits, and is not an error.
@@ -434,7 +421,7 @@ pub trait Vcs {
         pool: &SlotPool,
         branch: &str,
         job_id: &str,
-    ) -> Result<SlotLeased, Self::Error>;
+    ) -> Result<SlotLeased, AdapterError>;
 
     /// Commit everything in the holder's slot to its own branch and give the
     /// slot back, pushing nothing: the work stays on the branch. Refused, the

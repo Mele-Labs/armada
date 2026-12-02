@@ -132,6 +132,23 @@ pub static LIMITS_STEPS: &[Step] = &[
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
 ];
 
+/// `native-settings-tuning`: Settings › Tuning, the values no other page shows, as tiles by area, then a changed value put back.
+pub const TUNING: &str = "native-settings-tuning";
+
+pub static TUNING_STEPS: &[Step] = &[
+    step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
+    press_on("Tuning: a band in the page's hue, then tiles in areas", "button", "Tuning", "heading", "Agents"),
+    step("A changed value is in the accent, with what ships and a Reset beside it", Verb::PressOn("group", "Repair time limit"), "button", "Reset: Repair time limit"),
+    step("GitHub: seconds and minutes typed with their unit inside", Verb::Lead("region", "Tuning"), "heading", "GitHub"),
+    step("Autopilot: a wait and a count, the count with Fewer and More either side of its figure", Verb::Lead("region", "Tuning"), "heading", "Autopilot"),
+    step("Disk: sizes and hours", Verb::Lead("region", "Tuning"), "heading", "Disk"),
+    step("History: days, and counts of Sessions", Verb::Lead("region", "Tuning"), "heading", "History"),
+    step("Bridge: the waits and counts Bridge keeps itself, and the volume of its sounds", Verb::Lead("region", "Tuning"), "heading", "Bridge"),
+    step("Back at the top", Verb::Lead("region", "Tuning"), "heading", "Agents"),
+    press_on("Reset puts back what ships, and what was beside the figure goes", "button", "Reset: Repair time limit", "textbox", "Repair time limit"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+];
+
 /// `native-settings-macs-claim`: the other Mac claims while Macs is open here, and its Confirm turns up without
 /// reopening Settings.
 pub const MACS_CLAIM: &str = "native-settings-macs-claim";
@@ -751,8 +768,8 @@ pub static STEPS: &[Step] = &[
     step("Esc shuts the picker", Verb::Key("escape"), "combobox", "Editing Armada"),
     press_on("✕ clears Merging for Armada, so it follows every project again", "button", "Clear Merging for Armada", "radiogroup", "Merging for Armada"),
     step("A cell that follows every project is a row of words, and a press on one sets it for Armada", Verb::PressWithin("radiogroup", "Walks for Armada", "Review"), "button", "Clear Walks for Armada"),
-    press_on("Starting Jobs: whether a Job that a Job or the Operator starts runs at once, or waits on his start card", "button", "Starting Jobs", "radiogroup", "Jobs a Job or the Operator starts for Armada"),
-    step("Ask me sets it for Armada: what a Job or the Operator starts there waits on his start card", Verb::PressWithin("radiogroup", "Jobs a Job or the Operator starts for Armada", "Ask me"), "button", "Clear Jobs a Job or the Operator starts for Armada"),
+    press_on("Starting Jobs: whether a Job that a Job starts runs at once, or waits on his start card", "button", "Starting Jobs", "radiogroup", "Jobs a Job starts for Armada"),
+    step("Ask me sets it for Armada: what a Job starts there waits on his start card", Verb::PressWithin("radiogroup", "Jobs a Job starts for Armada", "Ask me"), "button", "Clear Jobs a Job starts for Armada"),
     press_on("Other Macs: Armada's share switch", "button", "Other Macs", "switch", "Share with your other Macs"),
     press_on("A press turns it on; the switch takes what Fleet answers", "switch", "Share with your other Macs", "switch", "Share with your other Macs"),
     press_on("Workflows, editing Armada", "button", "Workflows", "region", "Workflow"),
@@ -870,4 +887,31 @@ pub static SIGN_IN_APP_STEPS: &[Step] = &[
     press_on("Account: no sign-in app is registered, so the page opens with the press that registers one", "button", "Account", "button", "Register on GitHub"),
     step("The pointer rests on it: GitHub makes the app on his account and opens its settings page, where he ticks Enable Device Flow", Verb::Hover, "button", "Register on GitHub"),
     press_on("The press asks Fleet for the page that carries the app to GitHub, and draws busy while it answers", "button", "Register on GitHub", "button", "Opening"),
+];
+
+/// `native-review-tools-rule`: a project's review tools with a switch each for running on every pull request, the rule they
+/// make open in the workflow editor, and the card the Job's thread draws when the tools have run.
+pub const REVIEW_RULE: &str = "native-review-tools-rule";
+
+pub static REVIEW_RULE_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
+    press_on("Pull requests: the review tools of the project, each with a switch for running on every pull request", "button", "Pull requests", "group", "Review tools"),
+    step("Where a tool came from stands under its name, and a tool the rule narrows says how", Verb::Wheel("region", "Pull requests", 1400), "link", "Only when the PR touches the billing feature"),
+    step("Possible bugs is off", Verb::Look, "switch", "Possible bugs, run on every PR"),
+    press_on("A switch on adds the tool to the project's rule", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
+    press_on("A switch off takes it out again", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
+    press_on("The line that narrows a tool opens the rule in the workflow editor", "link", "Only when the PR touches the billing feature", "group", "Review my PRs"),
+    step("Each tool of the act is a chip, with Add tool after them", Verb::Look, "combobox", "Add review tool"),
+    step("A row under the sentence says what narrows each tool", Verb::Look, "combobox", "Add workflow, files or feature to Adversarial review"),
+    press_on("Add tool lists the tools the rule does not run yet", "combobox", "Add review tool", "menu", "Add review tool choices"),
+    step("Esc shuts the choices", Verb::Key("escape"), "combobox", "Add review tool"),
+    step("Esc shuts the sentence", Verb::Key("escape"), "button", "Pull requests"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+    press_on("A Job in the project: its pull request's checks are one card in the thread", "row", "Native Bridge foundation", "region", "PR checks finished"),
+    step("Under each tool, its findings, and at the right what became of each", Verb::Look, "group", "Adversarial review"),
+    step("Fixed says the commit", Verb::Hover, "listitem", "Empty cart reaches the total with no guard, Fixed \u{b7} e81b0d4"),
+    step("A finding the Job left is For you", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, For you"),
+    step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
 ];

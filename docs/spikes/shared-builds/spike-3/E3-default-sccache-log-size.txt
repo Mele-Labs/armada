@@ -1,0 +1,1 @@
+-rw-r--r--@ 1 nickmele  wheel  4836961 Nov 28 10:09 /tmp/armada-red/shared-builds/s3/sccache-default/sccache.log

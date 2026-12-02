@@ -81,6 +81,15 @@ impl SecretError {
     }
 }
 
+/// What a command secret runs to print its value. **Names only**: the value is what it prints.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SecretRun<'a> {
+    /// A command line, run in the person's login shell.
+    Command(&'a str),
+    /// A password manager's reference, read with that manager's own reader.
+    Reference(&'a str),
+}
+
 /// The values of secret variables, one per [`SecretVariable`].
 pub trait RequestSecrets {
     /// The value kept for `variable`, or `None`.
@@ -94,4 +103,31 @@ pub trait RequestSecrets {
 
     /// Take `variable`'s value out. One holding none is not an error.
     fn forget(&self, variable: &SecretVariable) -> Result<(), SecretError>;
+
+    /// The value `run` prints, read at the moment of use and never kept. **Starts a process**, so a
+    /// caller holds it on a blocking thread. A store that runs nothing refuses.
+    fn run(&self, run: SecretRun<'_>) -> Result<Secret<String>, SecretError> {
+        let _ = run;
+        Err(SecretError::Unkept(String::from("this Fleet runs no command for a secret")))
+    }
+}
+
+/// What a command a UAT environment names printed, and how it ended.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Printed {
+    /// Its exit code. `None` where a signal ended it.
+    pub code: Option<i32>,
+    pub out: String,
+    pub err: String,
+}
+
+/// The person's login shell, for the commands a UAT environment names: a version check, a log source and an allowed
+/// command. **Starts a process**, so a caller holds it on a blocking thread. Whether a command may run is Fleet's to
+/// decide before it calls.
+pub trait EnvironmentShell {
+    /// Run `line` in the login shell from `dir`, standard input closed, stopped after `within`.
+    fn run(&self, line: &str, dir: &str, within: core::time::Duration) -> Result<Printed, String>;
+
+    /// Whether `line`'s first word is a command the login shell finds, or a file from `dir`. **Never runs `line`.**
+    fn resolves(&self, line: &str, dir: &str) -> Result<bool, String>;
 }

@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Settings};
 use config::settings::{entry, Refused, Resolved, Saved};
 use core_model::{Component, Envelope, FieldValue, Level};
@@ -34,19 +33,10 @@ pub enum Reread {
     Refused(Refused),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Change keys of settings.json, checked whole against the file it would
     /// write, then put it in force. Nothing is written on a refusal.
-    pub(crate) async fn save_settings_now(&self, save: SaveSettings) -> Result<SettingsList, Refusal> {
+    pub async fn save_settings_now(&self, save: SaveSettings) -> Result<SettingsList, Refusal> {
         let settings = self.machine_settings();
         let _one = settings.saving.lock().await;
         let now = settings.now();
@@ -134,7 +124,6 @@ where
     async fn settings_adopted(&self, saved: Saved) -> SettingsList {
         let settings = self.machine_settings();
         let was_on = self.models_on();
-        let operator_was_on = self.operator_on();
         if let Err(why) = keep_last_good(settings.path(), &saved) {
             let envelope = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), "the last good copy of settings.json was not kept")
                 .with_field("why", FieldValue::Str(why.to_string()));
@@ -152,23 +141,13 @@ where
         self.relimited(&resolved).await;
         self.downshift_settings_moved(&resolved).await;
         self.models_switched_off(&was_on).await;
-        self.operator_switched(operator_was_on).await;
         let list = settings.listed();
         self.publish(Event::SettingsChanged(list.clone()));
         list
     }
 }
 
-impl<H, V, W> Settings for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Settings for Fleet {
     async fn get_settings(&self) -> Result<SettingsList, Refusal> {
         Ok(self.machine_settings().listed())
     }
@@ -196,6 +175,11 @@ where
         self.limit_changed(caller, change).await
     }
 
+    /// **Not `budgeted`**, `save_limits`' reason: it reads and removes files and touches no Job.
+    async fn clean_disk(&self) -> Result<ipc::DiskCleanup, Refusal> {
+        self.disk_cleaned().await
+    }
+
     async fn get_preferences(&self) -> Result<Preferences, Refusal> {
         Ok(self.preferences_in_force())
     }
@@ -204,7 +188,7 @@ where
         self.save_preference_now(save).await
     }
 
-    /// A change to how he works is told to the Jobs running and to the Operator, each its own new note as
+    /// A change to how he works is told to the Jobs running and to a project's session, each its own new note as
     /// Fleet's word, so the next result and question follow it. A save that leaves a note as it was tells none.
     async fn preferences_saved(self: Arc<Self>, before: Preferences, now: Preferences) {
         let job = crate::ways::note(&now);

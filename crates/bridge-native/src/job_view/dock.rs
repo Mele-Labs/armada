@@ -30,7 +30,7 @@ use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{press, Weight};
+use crate::card::press::{press, Weight};
 use crate::ways;
 
 /// What the panel remembers of one Job.
@@ -194,7 +194,6 @@ pub(super) fn icon_of(kind: NeedsYouGlyphKind) -> &'static str {
         NeedsYouGlyphKind::Steps => "list-checks",
         NeedsYouGlyphKind::Waiting => "bell-ring",
         NeedsYouGlyphKind::LinkedJob => "link",
-        NeedsYouGlyphKind::Operator => "bot",
         NeedsYouGlyphKind::Todo => "square-check-big",
         NeedsYouGlyphKind::Plan => "list-checks",
         NeedsYouGlyphKind::Sketch => "pencil-ruler",
@@ -308,6 +307,8 @@ impl JobView {
                 .filter(|row| !(card_stands && row.source == ipc::WaitingSource::ReadyToTry))
                 // A To do stands in its own strip over the box (`todo_strip.rs`).
                 .filter(|row| !is_todo(row))
+                // The lapsed questions' deck, from the thread's head, says them: a row each would repeat it.
+                .filter(|row| row.source != ipc::WaitingSource::LapsedAsk)
                 .filter_map(|row| match asked {
                     Some(ask) if carries(row) => (!std::mem::replace(&mut carried, true)).then_some(Thing::Ask(ask)),
                     _ => Some(Thing::Row(row)),

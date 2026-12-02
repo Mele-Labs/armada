@@ -15,6 +15,24 @@
 //! every confinement property is a value a test reads rather than a process a
 //! test runs.
 
+// Fleet holds its adapters as trait objects, so this crate lays out its long-lived futures
+// itself, and `keep_hearing_pulls`' runs past the default depth of 128.
+#![recursion_limit = "256"]
+
+/// A module private to `fleet`, and public to its test programs under `test-support`.
+///
+/// The tests that drive a whole Fleet live in `tests/<subject>/`, each a program of its own that
+/// links this library, and reach what is private here through this. `docs/practices/rust.md`,
+/// *Testing*. A build without the feature keeps each module as it is declared, so nothing
+/// outside the crate may name one and the dead-code lint still reads it.
+macro_rules! internal {
+    ($($(#[$meta:meta])* $vis:vis mod $name:ident;)*) => {$(
+        $(#[$meta])* #[cfg(feature = "test-support")] pub mod $name;
+        $(#[$meta])* #[cfg(not(feature = "test-support"))] $vis mod $name;
+    )*};
+}
+
+internal! {
 pub mod adrift;
 /// The commands a person allowed, kept as a list they can read and take back.
 pub mod allowed;
@@ -78,6 +96,8 @@ mod rail_lifecycle;
 mod rail_keeping;
 /// What Fleet does when a Session's step moves.
 pub mod linked_following;
+/// The map of the Jobs a Job started, and `job_map.changed`.
+pub mod job_map;
 pub mod after_following;
 pub mod rail_following;
 /// Telling sessions the build Fleet and Bridge now run, once per build.
@@ -111,7 +131,6 @@ mod check_output;
 mod checkouts;
 /// Who wrote the same file as whom, and telling both.
 mod clashing;
-pub mod clock;
 /// `api::Commands`, implemented over a real Fleet — the write half of the seam
 /// `serving` holds the read half of. Three traits, three impl blocks, three
 /// files, and no delegating signature between them.
@@ -138,7 +157,6 @@ mod following;
 mod framing;
 mod group;
 pub mod headroom;
-pub mod judging;
 /// The builds a restart keeps, and the swap back to the one before.
 pub mod kept_builds;
 /// The Cockpit's flight controls a person arranged, in `~/.armada`. `docs/concepts/kit.md`.
@@ -158,6 +176,8 @@ mod kit_open;
 mod leasing;
 /// Requests: an HTTP request filled from a repository's environments, and its collections.
 pub mod requesting;
+/// A UAT test account signed in by Fleet, its secrets typed by Bridge and never read by the agent.
+pub mod account_signing;
 pub mod picture_capture;
 /// The Drones-at-once bound, memory share and disk floor a person saves, and
 /// how a save reaches admission without a restart.
@@ -219,9 +239,19 @@ mod bay_history;
 /// The lines of code a pinned note's spot was drawn from, found by the words on screen.
 pub mod note_locating;
 pub mod notice_loop;
-/// The Operator: who does each piece of work that arrives. `armada-ehhu`.
 pub mod on_your_words;
-pub mod operator;
+/// One hosted session per project, kept for the first mate.
+pub mod project_session;
+/// A plan's paths meeting a plan on another of his Macs.
+pub mod plan_overlap;
+/// The notes he left on Bridge, filed as asks once they wait out.
+pub mod notes_left;
+/// A warning in Fleet's log.
+mod warning;
+/// A red main, a short disk and a new pull request, found due and not yet asked.
+pub mod due_asks;
+pub mod fleet_asks;
+pub mod first_mate_settings;
 /// What a Job may do to the Jobs it started, decided on values.
 pub mod started_jobs;
 pub mod noticing;
@@ -290,6 +320,7 @@ mod pull_review_memory;
 mod your_review;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
+mod check_sets;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.
@@ -445,8 +476,6 @@ mod taking_red;
 /// Signing in to an account with the forge's device flow, and enrolling the machine with the store.
 pub mod signing_in;
 pub mod slots;
-/// The lock on the store, which names a holder past a quarter second.
-mod store_lock;
 /// The test map: collectors as plugs, laps written as edges, the map read for paths.
 /// `docs/concepts/test-map.md`.
 pub mod test_map;
@@ -466,7 +495,9 @@ mod studio_sketches;
 /// A repository's Studios, through the store and onto the stream. `#1285`.
 mod studios;
 mod subagents_resumed;
+}
 pub use worktrees_kept::keep_worktrees_warm;
+internal! {
 /// settings.json: the file, its watch's re-read, its save, and the move of the
 /// store's saved rows into it. `docs/concepts/machine.md`, *settings.json*.
 pub mod settings;
@@ -482,7 +513,6 @@ mod job_tracking;
 mod project_issues;
 /// Where a path an agent named lies in a repository, and its name from its worktree's root.
 mod tree_paths;
-pub mod transcript;
 /// The live dials settings.json moves, shipped and overlaid by saved.
 pub mod tuning;
 mod worktrees_kept;
@@ -510,14 +540,20 @@ mod piece_places;
 /// Saving and deleting one lifecycle, rule or autonomy default in Kit.
 mod piece_saving;
 pub mod workspaces;
+}
 
-#[cfg(test)]
-mod tests;
+#[cfg(any(test, feature = "test-support"))]
+pub mod test_support;
 
+/// The store lock, the clock and the model-call runner live below Fleet, in the crate every
+/// subsystem crate shares; they keep their paths here. armada-b6yr.3.
+pub use fleet_context::{clock, judging, store_lock, transcript};
 pub use adrift::Adrift;
 pub use budget::CheckBudget;
+/// A UAT round's rules over its value: what a session runs, what a result may change, and when it is signed off.
+pub use fleet_feature_library::uat_rounds;
 pub use clock::{Clock, SystemClock};
-pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn};
+pub use daemon::{Fittings, Fleet, Host, Reconciled, StartingIn, VersionControl};
 pub use project_store::JoinedStore;
 pub use detach::Detached;
 pub use drone::{environment, HostPaths};

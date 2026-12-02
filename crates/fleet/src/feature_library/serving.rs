@@ -1,26 +1,14 @@
 //! The library's operations, answered from Fleet's store.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Features, Refusal};
 use ipc::{
-    ChangeFeature, FeatureBrief, FeatureChanged, FeatureLibrary, FeatureOfPath, FeaturePage, FeatureSectionsWritten, FeaturesOfPath, FeaturesSeeded, FeaturesUpserted, FirstEditSearches,
-    PathHow, SeedFeatures, UpsertFeatures, WriteFeatureSections,
+    ChangeFeature, FeatureBrief, FeatureChanged, FeatureLibrary, FeaturePage, FeatureSectionsWritten, FeaturesOfPath, FeaturesSeeded, FeaturesUpserted, FirstEditSearches,
+    SeedFeatures, UpsertFeatures, WriteFeatureSections,
 };
 
-use super::mapping::How;
-use super::reading::Loaded;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_features_of_path`.
     async fn features_of_path_read(
         &self,
@@ -30,42 +18,13 @@ where
         path: String,
     ) -> Result<FeaturesOfPath, Refusal> {
         self.feature_writes_filed().await;
-        let path = path.trim().trim_start_matches("./").to_string();
         let store = self.store().lock().await;
-        let mut features = Vec::new();
-        for one in self.projects_asked(&store, caller, project.as_deref())? {
-            let loaded = Loaded::read(&store, &one).map_err(|why| self.ledger_fault(why))?;
-            let on = self.jobs_on_features(&store, &loaded.project)?;
-            for owner in loaded.map.owners(manifest_id.as_deref(), &path) {
-                let area = loaded.areas.iter().find(|area| area.slug == owner.feature.area).map(|area| area.title.clone()).unwrap_or_else(|| owner.feature.area.clone());
-                features.push(FeatureOfPath {
-                    project: loaded.project.clone(),
-                    slug: owner.feature.slug.clone(),
-                    title: owner.feature.title.clone(),
-                    area,
-                    how: match owner.how {
-                        How::Prefix => PathHow::Prefix,
-                        How::Filed => PathHow::Filed,
-                    },
-                    prefix: owner.prefix.map(str::to_string),
-                    jobs: on.get(&owner.feature.id).cloned().unwrap_or_default(),
-                });
-            }
-        }
-        Ok(FeaturesOfPath { path, features })
+        let projects = self.feature_library().projects_asked(&store, project.as_deref(), &self.projects_held(), || caller.and_then(|caller| self.session_holding(&caller)))?;
+        self.feature_library().features_of_path(&store, projects, manifest_id.as_deref(), path)
     }
 }
 
-impl<H, V, W> Features for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Features for Fleet {
     async fn list_features(&self, caller: Option<api::Caller>, project: Option<String>) -> Result<FeatureLibrary, Refusal> {
         self.features_listed(caller, project).await
     }
@@ -124,6 +83,74 @@ where
         self.feature_picture_bytes(id).await
     }
 
+    async fn draft_test_cases(&self, caller: Option<api::Caller>, draft: ipc::DraftTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_drafted(caller, draft).await
+    }
+
+    async fn import_test_cases(&self, caller: Option<api::Caller>, import: ipc::ImportTestCases) -> Result<ipc::TestCasesKept, Refusal> {
+        self.test_cases_imported(caller, import).await
+    }
+
+    async fn list_test_cases(&self, caller: Option<api::Caller>, list: ipc::ListTestCases) -> Result<ipc::TestCases, Refusal> {
+        self.test_cases_listed(caller, list).await
+    }
+
+    async fn get_test_case(&self, _caller: Option<api::Caller>, case: String) -> Result<ipc::TestCaseHistory, Refusal> {
+        self.test_case_read(case).await
+    }
+
+    async fn write_test_case(&self, caller: Option<api::Caller>, write: ipc::WriteTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_written(caller, write).await
+    }
+
+    async fn confirm_test_case(&self, caller: Option<api::Caller>, confirm: ipc::ConfirmTestCase) -> Result<ipc::TestCase, Refusal> {
+        self.test_case_confirmed(caller, confirm).await
+    }
+
+    async fn start_uat_round(&self, caller: Option<api::Caller>, start: ipc::StartUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_started(caller, start).await
+    }
+
+    async fn get_uat_round(&self, _caller: Option<api::Caller>, round: String) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_got(round).await
+    }
+
+    async fn list_uat_rounds(&self, caller: Option<api::Caller>, list: ipc::ListUatRounds) -> Result<ipc::UatRounds, Refusal> {
+        self.uat_rounds_listed(caller, list).await
+    }
+
+    async fn trim_round_case(&self, caller: Option<api::Caller>, trim: ipc::TrimRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_trimmed(caller, trim).await
+    }
+
+    async fn start_uat_session(self: std::sync::Arc<Self>, caller: Option<api::Caller>, start: ipc::StartUatSession) -> Result<ipc::UatSessionStarted, Refusal> {
+        self.uat_session_started(caller, start).await
+    }
+
+    async fn record_case_result(&self, caller: Option<api::Caller>, record: ipc::RecordCaseResult) -> Result<ipc::UatRound, Refusal> {
+        self.case_result_recorded(caller, record).await
+    }
+
+    async fn waive_round_case(&self, caller: Option<api::Caller>, waive: ipc::WaiveRoundCase) -> Result<ipc::UatRound, Refusal> {
+        self.round_case_waived(caller, waive).await
+    }
+
+    async fn sign_off_uat_round(&self, caller: Option<api::Caller>, sign: ipc::SignOffUatRound) -> Result<ipc::UatRound, Refusal> {
+        self.uat_round_signed_off(caller, sign).await
+    }
+
+    async fn set_up_uat_round(&self, caller: Option<api::Caller>, set: ipc::SetUpUatRound) -> Result<ipc::UatSetUp, Refusal> {
+        self.uat_round_set_up(caller, set).await
+    }
+
+    async fn run_allowed_command(&self, caller: Option<api::Caller>, run: ipc::RunAllowedCommand) -> Result<ipc::UatAsked, Refusal> {
+        self.allowed_command_asked(caller, run).await
+    }
+
+    async fn record_environment_change(&self, caller: Option<api::Caller>, record: ipc::RecordEnvironmentChange) -> Result<ipc::UatRound, Refusal> {
+        self.environment_change_recorded(caller, record).await
+    }
+
     async fn upsert_features(&self, caller: Option<api::Caller>, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
         self.owner_or_operator_called(caller)?;
         self.features_upserted(upsert).await
@@ -166,7 +193,7 @@ where
     }
 
     async fn ungroup_sub_project(&self, ungroup: ipc::UngroupSubProject) -> Result<(), Refusal> {
-        self.sub_project_ungrouped(ungroup).await
+        self.feature_library().sub_project_ungrouped(ungroup).await
     }
 
     async fn seed_features(&self, caller: Option<api::Caller>, seed: SeedFeatures) -> Result<FeaturesSeeded, Refusal> {
@@ -230,6 +257,6 @@ where
     }
 
     async fn get_first_edit_searches(&self, weeks: Option<u32>) -> Result<FirstEditSearches, Refusal> {
-        self.first_edit_searches_read(weeks).await
+        self.feature_library().first_edit_searches_read(weeks).await
     }
 }

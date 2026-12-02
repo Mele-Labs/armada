@@ -7,6 +7,7 @@
 //! set (`keeping`), which set a mock gets (`choosing`), and the Job those are stood under (`applying`).
 //! `catalogue` answers `get_design_catalogue`: what a mock is drawn with, read once and kept.
 
+internal! {
 pub(crate) mod applying;
 pub(crate) mod catalogue;
 pub(crate) mod choosing;
@@ -14,8 +15,8 @@ pub(crate) mod keeping;
 pub(crate) mod sheet;
 pub(crate) mod tokens;
 pub(crate) mod walk;
+}
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{KeptStyles, SessionId, StyleSources, WireError};
 
@@ -26,18 +27,9 @@ const STYLE_SOURCES_OUTSIDE: &str = "fleet.style_sources_outside";
 const STYLE_SOURCES_UNFINISHED: &str = "fleet.style_sources_unfinished";
 const NO_SUCH_KEPT_STYLES: &str = "fleet.no_such_kept_styles";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The stylesheets nearest `path`, or the Job's own work where it is none.
-    pub(crate) async fn style_sources_read(
+    pub async fn style_sources_read(
         &self,
         caller: Option<api::Caller>,
         session_id: Option<SessionId>,
@@ -59,7 +51,7 @@ where
     }
 
     /// The style set kept under `hash`.
-    pub(crate) async fn kept_styles_read(&self, hash: &str) -> Result<KeptStyles, Refusal> {
+    pub async fn kept_styles_read(&self, hash: &str) -> Result<KeptStyles, Refusal> {
         let folder = keeping::folder(&self.host().attachments_dir);
         let asked = hash.to_string();
         let read = tokio::task::spawn_blocking(move || keeping::read(&folder, &asked)).await.ok().flatten();

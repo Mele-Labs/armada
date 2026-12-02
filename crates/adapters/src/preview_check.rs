@@ -6,11 +6,16 @@
 //! serves the next. The merges are built on the side with `git merge-tree`, as `scripts/preview` builds
 //! the preview, so nothing in the worktree is merged into.
 //!
+//! **A tree already compiled is answered, not compiled again.** Offers come and go and the same merged
+//! tree comes back, so each result is kept by (the tree's id, what was compiled) in plain files beside the
+//! kept worktree, and a known tree costs no checkout either. A compile the compiler never answered
+//! (stopped at its budget, a tool that would not start) is not kept.
+//!
 //! **What compiles is a [`Compiler`]**, so a test plants one and no test runs cargo.
 
 use std::collections::BTreeSet;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
@@ -45,6 +50,9 @@ pub struct Broke {
     pub why: String,
     /// The files the errors name.
     pub files: Vec<String>,
+    /// The compiler never named an error (budget, a tool that would not start or died), so this says
+    /// nothing about the tree and is never kept.
+    pub stopped: bool,
 }
 
 /// What an offer's check came to.
@@ -165,7 +173,7 @@ pub fn commit_of(root: &Path, rev: &str) -> Option<String> {
 
 fn conflict(files: Vec<String>) -> Verdict {
     let named = if files.is_empty() { String::from("a file git would not name") } else { files.join(", ") };
-    Verdict::Failed(Broke { why: format!("{CONFLICTS} {named}"), files })
+    Verdict::Failed(Broke { why: format!("{CONFLICTS} {named}"), files, stopped: false })
 }
 
 /// The kept worktree, made on first use.
@@ -201,22 +209,109 @@ fn merged(tree: &Path, onto: &str, tip: &str) -> Result<Result<String, Vec<Strin
     }
 }
 
-/// The tree moved onto `commit` and what the changes since `main` touch compiled.
+/// What the changes since `main` touch compiled on `commit`, the tree moved onto it only where a compile is owed.
 fn compiled(tree: &Path, main: &str, commit: &str, compiler: &dyn Compiler) -> Result<Result<(), Broke>, String> {
-    git_out(tree, &["checkout", "-q", "--detach", "-f", commit])?;
-    let mut clean = vec!["clean", "-fdxq"];
-    for kept in KEPT_BUILDS {
-        clean.extend(["-e", kept]);
-    }
-    git_out(tree, &clean)?;
     let changed = git_out(tree, &["diff", "--name-only", main, commit])?;
     let files: Vec<String> = changed.lines().map(str::to_string).collect();
+    let tree_id = git_out(tree, &["rev-parse", &format!("{commit}^{{tree}}")]).ok();
+    let kept = Verdicts { dir: tree.with_file_name(VERDICTS) };
+    let mut moved = false;
     for what in compiles_for(&files) {
-        if let Err(broke) = compiler.compile(tree, what) {
+        let key = tree_id.as_deref().zip(toolchain_of(tree, what));
+        if let Some(known) = key.as_ref().and_then(|(id, toolchain)| kept.known(id, what, toolchain)) {
+            match known {
+                Ok(()) => continue,
+                Err(broke) => return Ok(Err(broke)),
+            }
+        }
+        if !moved {
+            git_out(tree, &["checkout", "-q", "--detach", "-f", commit])?;
+            let mut clean = vec!["clean", "-fdxq"];
+            for kept in KEPT_BUILDS {
+                clean.extend(["-e", kept]);
+            }
+            git_out(tree, &clean)?;
+            moved = true;
+        }
+        let result = compiler.compile(tree, what);
+        if let Some((id, toolchain)) = &key {
+            kept.keep(id, what, toolchain, &result);
+        }
+        if let Err(broke) = result {
             return Ok(Err(broke));
         }
     }
     Ok(Ok(()))
+}
+
+/// The folder of kept results, beside the kept worktree and outside it, so cleaning the tree spares it.
+const VERDICTS: &str = "preview-check.verdicts";
+
+/// The most results kept: the newest by when they were written.
+const VERDICTS_KEPT: usize = 200;
+
+/// What compiled the answer, which a new toolchain must not reuse: `rustc --version` for the cargo
+/// checks, empty for the typecheck. `None` where it cannot be read, and then nothing is kept or looked up.
+fn toolchain_of(tree: &Path, what: Compile) -> Option<String> {
+    if what == Compile::Typescript {
+        return Some(String::new());
+    }
+    let run = read_in(&tree.to_string_lossy(), "rustc", &["--version"]).ok().filter(|run| run.status.success())?;
+    Some(String::from_utf8_lossy(&run.stdout).trim().to_string()).filter(|version| !version.is_empty())
+}
+
+/// Compile results as plain files, one for each (tree id, kind): the toolchain, `ok` or `broke`, and for
+/// `broke` the `why` then the files. A file that will not read is a miss and the compile runs.
+struct Verdicts {
+    dir: PathBuf,
+}
+
+impl Verdicts {
+    fn path(&self, tree_id: &str, what: Compile) -> PathBuf {
+        self.dir.join(format!("{tree_id}.{what:?}"))
+    }
+
+    fn known(&self, tree_id: &str, what: Compile, toolchain: &str) -> Option<Result<(), Broke>> {
+        let text = std::fs::read_to_string(self.path(tree_id, what)).ok()?;
+        let mut lines = text.lines();
+        if lines.next()? != toolchain {
+            return None;
+        }
+        match lines.next()? {
+            "ok" => Some(Ok(())),
+            "broke" => {
+                let why = lines.next()?.to_string();
+                Some(Err(Broke { why, files: lines.map(str::to_string).collect(), stopped: false }))
+            }
+            _ => None,
+        }
+    }
+
+    /// Written whole and renamed into place; a result the compiler never answered is not written.
+    fn keep(&self, tree_id: &str, what: Compile, toolchain: &str, result: &Result<(), Broke>) {
+        let body = match result {
+            Ok(()) => format!("{toolchain}\nok\n"),
+            Err(broke) if broke.stopped => return,
+            Err(broke) => format!("{toolchain}\nbroke\n{}\n{}\n", broke.why.replace('\n', " "), broke.files.join("\n")),
+        };
+        let (path, scratch) = (self.path(tree_id, what), self.dir.join(".writing"));
+        let written = std::fs::create_dir_all(&self.dir).and_then(|()| std::fs::write(&scratch, body)).and_then(|()| std::fs::rename(&scratch, &path));
+        if written.is_ok() {
+            self.prune();
+        }
+    }
+
+    fn prune(&self) {
+        let Ok(entries) = self.dir.read_dir() else { return };
+        let mut written: Vec<_> = entries
+            .flatten()
+            .filter_map(|entry| Some((entry.metadata().ok()?.modified().ok()?, entry.path())))
+            .collect();
+        written.sort_by(|a, b| b.0.cmp(&a.0));
+        for (_, path) in written.into_iter().skip(VERDICTS_KEPT) {
+            let _ = std::fs::remove_file(path);
+        }
+    }
 }
 
 fn git_out(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -237,7 +332,7 @@ fn run(tree: &Path, program: &str, args: &[&str]) -> Result<(), Broke> {
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|why| Broke { why: format!("{program} would not start: {why}"), files: Vec::new() })?;
+        .map_err(|why| Broke { why: format!("{program} would not start: {why}"), files: Vec::new(), stopped: true })?;
     // Each stream on a thread of its own, so a chatty compiler cannot fill a pipe and stall.
     let streams = [child.stdout.take().map(drained), child.stderr.take().map(drained)];
     let deadline = Instant::now() + COMPILING_FOR_AT_MOST;
@@ -247,20 +342,19 @@ fn run(tree: &Path, program: &str, args: &[&str]) -> Result<(), Broke> {
             Ok(None) if Instant::now() >= deadline => {
                 let _ = child.kill();
                 let _ = child.wait();
-                return Err(Broke { why: format!("{program} took longer than {} minutes", COMPILING_FOR_AT_MOST.as_secs() / 60), files: Vec::new() });
+                return Err(Broke { why: format!("{program} took longer than {} minutes", COMPILING_FOR_AT_MOST.as_secs() / 60), files: Vec::new(), stopped: true });
             }
             Ok(None) => std::thread::sleep(POLL),
-            Err(why) => return Err(Broke { why: why.to_string(), files: Vec::new() }),
+            Err(why) => return Err(Broke { why: why.to_string(), files: Vec::new(), stopped: true }),
         }
     };
     let said: String = streams.into_iter().flatten().filter_map(|reading| reading.join().ok()).collect::<Vec<_>>().join("\n");
     if success {
         return Ok(());
     }
-    Err(Broke {
-        why: first_error(&said).unwrap_or_else(|| format!("{program} failed")),
-        files: files_named(&said),
-    })
+    // Errors that name no file (a download, a signal) are not the compiler's word on the tree.
+    let files = files_named(&said);
+    Err(Broke { why: first_error(&said).unwrap_or_else(|| format!("{program} failed")), stopped: files.is_empty(), files })
 }
 
 fn drained(mut stream: impl Read + Send + 'static) -> std::thread::JoinHandle<String> {

@@ -1,0 +1,8 @@
+crates/bridge-native/Cargo.lock
+crates/bridge-native/Cargo.toml
+crates/bridge-native/src/as_app.rs
+crates/bridge-native/src/as_app/shot_check.rs
+crates/bridge-native/src/as_app/walks.rs
+crates/bridge-native/src/main.rs
+docs/practices/ci.md
+xtask/src/rules_unsafe.rs

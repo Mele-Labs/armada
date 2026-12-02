@@ -45,7 +45,7 @@ unsafe fn si_pid_of(reading: &libc::siginfo_t) -> libc::pid_t {
 /// is logged. What happened to the Drone itself is on the `wait` its caller
 /// does next.
 #[allow(unsafe_code)]
-pub(crate) fn end_the_group(group: NonZeroU32) {
+pub fn end_the_group(group: NonZeroU32) {
     // A pid the platform cannot express is not a group, and `try_from` says so
     // rather than a cast quietly making one up.
     let Ok(group) = libc::pid_t::try_from(group.get()) else {
@@ -60,7 +60,7 @@ pub(crate) fn end_the_group(group: NonZeroU32) {
     // the pid started when its record says, so a reused pid is never named.
     // `crate::orphans` signals a group only after reading the mark of a Fleet
     // that is gone from the process itself. Under test there is another,
-    // `crate::tests::tmp::TempDir`, ending what a test spawned in its
+    // `crate::test_support::tmp::TempDir`, ending what a test spawned in its
     // directory; it holds no proof, and says why there.
     unsafe {
         libc::killpg(group, libc::SIGKILL);
@@ -77,7 +77,7 @@ pub(crate) fn end_the_group(group: NonZeroU32) {
 /// the kernel lets go the moment the keeper is gone
 /// (`crate::session_host::keeper::make_way`).
 #[allow(unsafe_code)]
-pub(crate) fn ask_the_group_to_end(group: NonZeroU32) {
+pub fn ask_the_group_to_end(group: NonZeroU32) {
     let Ok(group) = libc::pid_t::try_from(group.get()) else {
         return;
     };
@@ -93,7 +93,7 @@ pub(crate) fn ask_the_group_to_end(group: NonZeroU32) {
 /// the uncollected child, for [`end_the_group`]'s reason, and ends the group
 /// that way if the interrupt is not heeded.
 #[allow(unsafe_code)]
-pub(crate) fn interrupt_the_group(group: NonZeroU32) {
+pub fn interrupt_the_group(group: NonZeroU32) {
     let Ok(group) = libc::pid_t::try_from(group.get()) else {
         return;
     };

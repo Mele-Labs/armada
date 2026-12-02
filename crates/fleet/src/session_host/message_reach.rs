@@ -5,6 +5,10 @@
 //! whichever Job started either. It is refused an ended Job, and a Job address no Job has. A name
 //! that is no Job's address, such as a teammate's, is not Fleet's to refuse.
 //!
+//! **A Job in a terminal is placed by its id**, which the mod sends: no connection of a hosted process
+//! places it, and Fleet reads none of its calls, so the mod's ask is the only side that sees one (armada-z140).
+//! **`message_job` is the act beside `SendMessage`**, which Fleet carries whatever runs (armada-fr6j).
+//!
 //! **And a live Job his other Mac shares, where the writer is shared too.** A private writer is refused
 //! as for an address no Job has, so it learns nothing of what the other Mac holds.
 //! `docs/practices/protocol/his-other-macs-fleets-half.md`, *Messages and alerts*.
@@ -20,9 +24,8 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
-use ipc::{MessageReach, QuietJob, QuietJobs, QuietWhy, SessionRecord};
+use ipc::{JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietWhy, SessionId, SessionRecord};
 
 use super::address_of;
 use super::to_other_mac::MOVED_TO_MAC;
@@ -37,7 +40,7 @@ pub(super) enum Unreachable {
 
 /// Who takes one `SendMessage` to a Job Fleet keeps to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Carrier {
+pub enum Carrier {
     /// The CLI's own delivery, to the live process of a Job this Mac hosts.
     Cli,
     /// Fleet, as a turn of the Job's own, because no process of it runs for the CLI to reach.
@@ -46,14 +49,14 @@ pub(crate) enum Carrier {
 
 /// Why Fleet carries a message, which is what the sender is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kept {
+pub enum Kept {
     Quiet(QuietWhy),
     OtherMac,
 }
 
 /// The side that settled a message's carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     /// The mod's `message_reach`, before the tool runs.
     Ask,
     /// Fleet's reading of the call off the sender's stream.
@@ -62,7 +65,7 @@ pub(crate) enum Side {
 
 /// One message whose carrier one side settled, for the other to follow.
 #[derive(Clone, Debug)]
-pub(crate) struct Settled {
+pub struct Settled {
     to: String,
     carrier: Carrier,
     by: Side,
@@ -71,30 +74,26 @@ pub(crate) struct Settled {
 
 /// What a side reads when it settles a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Agreed {
+pub struct Agreed {
     pub carrier: Carrier,
     /// This side settled it; the other side follows.
     pub first: bool,
 }
 
+/// A `message_job` Fleet refuses, with the sentence that names the address.
+const MESSAGE_REFUSED: &str = "fleet.message_refused";
+
 /// How long a settled carrier waits for the other side. One that never comes, where the mod's hooks
 /// are skipped or a subagent's call is not on the stream, is forgotten after it.
 const SETTLED_FOR: Duration = Duration::from_secs(60);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job holding `caller`'s connection may write to `to`, and **with the words, who carries
     /// them**: a Job with no process is carried by Fleet, at once, and is `Queued`.
-    pub(super) async fn message_reach_of(self: &Arc<Self>, caller: Caller, to: &str, message: Option<String>) -> Result<MessageReach, Refusal> {
-        let Some(from) = self.session_holding(&caller) else {
+    pub(super) async fn message_reach_of(self: &Arc<Self>, caller: Caller, asked: MessageTo) -> Result<MessageReach, Refusal> {
+        let MessageTo { to, message, session_id } = asked;
+        let to = to.as_str();
+        let Some(from) = self.sender_placed(&caller, session_id.as_ref()).await else {
             return Ok(MessageReach::Allowed {});
         };
         let why = match self.unreachable(to).await? {
@@ -120,6 +119,43 @@ where
             tokio::spawn(async move { fleet.carried(&from, &to, &message, true).await });
         }
         Ok(MessageReach::Queued { message: queued_to(to, title.as_deref(), kept) })
+    }
+
+    /// `message_job`: the Job `caller` or `session_id` places writes to the live Job at `to`, and **Fleet carries it
+    /// whatever runs**, with no mod in between: sent as a turn to an agent that runs, started for it where it is
+    /// between turns, kept while paused or held, and sent on where his other Mac holds it (armada-fr6j).
+    pub async fn job_messaged(self: &Arc<Self>, caller: Option<api::Caller>, sent: MessageJob) -> Result<JobMessaged, Refusal> {
+        let from = self.waiting_session(caller, sent.session_id.as_ref())?;
+        let named = sent.to.trim();
+        let to = if named.starts_with("s-") { named.to_string() } else { address_of(named) };
+        let message = sent.message.trim();
+        if message.is_empty() {
+            return Err(self.hosted_refusal(MESSAGE_REFUSED, &format!("`message_job` to {to} needs `message`, the words to send")));
+        }
+        if to == address_of(&from) {
+            return Err(self.hosted_refusal(MESSAGE_REFUSED, &format!("`message_job` to {to} is refused: that is this Job's own address")));
+        }
+        let why = match self.unreachable(&to).await? {
+            Some(Unreachable::Unknown) => self.unreachable_across(&from, &to).await.err(),
+            other => other,
+        };
+        if let Some(why) = why {
+            return Err(self.hosted_refusal(MESSAGE_REFUSED, &refused_by("message_job", &to, why)));
+        }
+        let Some(carrier) = self.carrier_of(&from, &to).await else {
+            return Err(self.hosted_refusal(
+                MESSAGE_REFUSED,
+                &format!("`message_job` to {to} is refused: Fleet hosts nothing of that Job. A Job in a terminal reads a `SendMessage` while its agent runs"),
+            ));
+        };
+        let title = self.title_at(&to).await;
+        let said = match carrier {
+            Carrier::Cli => sent_to(&to, title.as_deref()),
+            Carrier::Fleet(kept) => queued_to(&to, title.as_deref(), kept),
+        };
+        let (fleet, message) = (Arc::clone(self), message.to_string());
+        tokio::spawn(async move { fleet.carried(&from, &to, &message, true).await });
+        Ok(JobMessaged { message: said })
     }
 
     /// The carrier of `from`'s message to `to`, settled once for both sides: the other side's, where
@@ -184,11 +220,23 @@ where
         }
     }
 
+    /// The Job that sends a message: the hosted one whose process holds `caller`'s connection, or else the
+    /// live Job a person runs in a terminal that `named` names. **A name is read only for a terminal Job**: the
+    /// CLI of one reaches no Job between turns, and Fleet sees none of its calls, so the mod's ask is the only
+    /// side that can carry it (armada-z140).
+    pub(super) async fn sender_placed(&self, caller: &Caller, named: Option<&SessionId>) -> Option<String> {
+        if let Some(from) = self.session_holding(caller) {
+            return Some(from);
+        }
+        let named = self.terminal_session(named?.as_str()).await.ok().flatten()?;
+        (named.state != store::SessionState::Ended).then_some(named.id)
+    }
+
     /// `quiet_jobs`: the live Jobs this Mac hosts with no process, which `ListAgents` leaves out, for the
-    /// Job holding `caller`'s connection. Not the caller itself. **None for a caller Fleet cannot place**,
-    /// such as a terminal Job: Fleet carries no message of one, so a Job listed to it could not be reached.
-    pub(super) async fn quiet_jobs_of(&self, caller: Caller) -> Result<QuietJobs, Refusal> {
-        let Some(from) = self.session_holding(&caller) else {
+    /// Job `sender_placed` places. Not the caller itself. **None for a caller Fleet cannot place**: Fleet
+    /// carries no message of one, so a Job listed to it could not be reached.
+    pub(super) async fn quiet_jobs_of(&self, caller: Caller, named: Option<&SessionId>) -> Result<QuietJobs, Refusal> {
+        let Some(from) = self.sender_placed(&caller, named).await else {
             return Ok(QuietJobs::default());
         };
         let kept = {
@@ -269,7 +317,7 @@ where
 }
 
 /// What the sender of a message Fleet carries reads in place of the CLI's answer.
-pub(crate) fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
+pub fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
     let job = match title {
         Some(title) => format!("job \"{title}\" ({to})"),
         None => format!("job {to}"),
@@ -288,12 +336,25 @@ pub(crate) fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
     }
 }
 
+/// What the sender of `message_job` reads where the Job's agent runs and is sent it now.
+fn sent_to(to: &str, title: Option<&str>) -> String {
+    match title {
+        Some(title) => format!("Sent to job \"{title}\" ({to}). Its agent is running, and reads it as its next turn."),
+        None => format!("Sent to job {to}. Its agent is running, and reads it as its next turn."),
+    }
+}
+
 /// Why a `SendMessage` to `to` is refused, as the hook and Fleet's own delivery both say it.
 pub(super) fn refused_to(to: &str, why: Unreachable) -> String {
+    refused_by("SendMessage", to, why)
+}
+
+/// Why `tool`'s message to `to` is refused.
+fn refused_by(tool: &str, to: &str, why: Unreachable) -> String {
     match why {
-        Unreachable::Ended => format!("`SendMessage` to {to} is refused: that Job has ended"),
+        Unreachable::Ended => format!("`{tool}` to {to} is refused: that Job has ended"),
         Unreachable::Unknown => {
-            format!("`SendMessage` to {to} is refused: no Job has that address. ListAgents names the live ones")
+            format!("`{tool}` to {to} is refused: no Job has that address. ListAgents names the live ones")
         }
     }
 }

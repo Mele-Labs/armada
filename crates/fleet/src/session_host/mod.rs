@@ -8,14 +8,18 @@
 //! its tool calls show it doing, `asking` is the permission door and `rows`
 //! writes the thread.
 
+internal! {
 pub(crate) mod account;
 pub(crate) mod activity;
 pub(crate) mod after;
 mod agent_starting;
+mod branch_patch;
 mod commanding;
+mod started_places;
 mod annotating;
 mod build_turns;
 mod note_resolving;
+mod check_marking;
 pub(crate) mod asking;
 mod backgrounding;
 mod tailing;
@@ -39,6 +43,7 @@ pub(crate) mod draft_page;
 mod artifact_for;
 pub(crate) mod artifact_parts;
 mod prototyping;
+pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
 mod answering_items;
@@ -49,6 +54,7 @@ pub(crate) mod page_measure;
 pub(crate) mod page_words;
 mod margin;
 mod margin_agent;
+mod margin_plan;
 pub(crate) mod margin_rounds;
 mod page_actions;
 mod page_votes;
@@ -78,6 +84,7 @@ mod gate;
 mod job_of_its_own;
 mod job_piece_keeping;
 mod handing;
+mod carrying;
 pub(crate) mod handoff_answers;
 pub(crate) mod replacing;
 pub(crate) mod linking;
@@ -116,25 +123,34 @@ pub(crate) mod fleet_calls;
 pub(crate) mod needs_you;
 pub(crate) mod to_review;
 pub(crate) mod rule_asks;
+pub(crate) mod secret_command_asks;
+pub(crate) mod account_sign_in_asks;
 pub(crate) mod stopping;
 pub(crate) mod planning;
 mod places;
 mod process;
 pub(crate) mod processes;
+mod running_stop;
 mod system;
 pub(crate) mod proposing;
 pub mod queueing;
 mod line_keeping;
+/// The person's dispatch, started as a Job, and the ideas kept for later.
+mod dispatching;
 pub(crate) mod slot_asking;
 mod slot_holders;
 pub(crate) mod releasing;
 mod rows;
-pub(crate) use rows::new_id;
-#[cfg(test)]
-pub(crate) use rows::mention_line;
+}
+pub use rows::new_id;
+#[cfg(any(test, feature = "test-support"))]
+pub use rows::mention_line;
+internal! {
 pub(crate) mod signed_out;
 pub(crate) mod serving;
-pub(crate) use serving::NoticeBatches;
+}
+pub use serving::NoticeBatches;
+internal! {
 pub(crate) mod asks;
 pub(crate) mod asks_model;
 pub(crate) mod dedup;
@@ -145,8 +161,10 @@ pub(crate) mod standing;
 pub(crate) mod workflow_pick;
 mod standing_tick;
 mod thread_cache;
-pub(crate) use start_card::FIRST_MESSAGE_ITEM;
-pub(crate) use serving::{mode_of, Marked, SideStart, RunEnd, NO_SUCH_SESSION};
+}
+pub use start_card::FIRST_MESSAGE_ITEM;
+pub use serving::{mode_of, Marked, SideStart, RunEnd, NO_SUCH_SESSION};
+internal! {
 mod terminal;
 pub(crate) mod uploads;
 pub(crate) mod waiting;
@@ -157,10 +175,12 @@ pub(crate) mod readiness;
 pub(crate) mod walking;
 pub(crate) mod pre_pr;
 pub(crate) mod walk_asks;
+pub(crate) mod window_port;
 pub(crate) mod run_macs;
 pub(crate) mod step_skipping;
 pub(crate) mod job_copying;
 mod viewing;
+}
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -172,9 +192,9 @@ use ipc::{CallInFlight, SessionTurn};
 use crate::asks::{AskHold, Asks};
 
 pub use process::{keepers_dir, Heard, Process, ProcessHost, Processes, Sink, Start};
-pub(crate) use process::{keepers_made, PRIVATE_ROOT};
+pub use process::{keepers_made, PRIVATE_ROOT};
 pub use terminal::Terminals;
-pub(crate) use terminal::PromptOpen;
+pub use terminal::PromptOpen;
 
 /// How long a session's process may sit with no turn before Fleet ends it, and
 /// the next message resumes it. **`settings.session-quiet-timeout`**.
@@ -185,8 +205,9 @@ pub const SHIPPED_QUIET_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 pub struct Hosts {
     processes: Arc<dyn Processes>,
     quiet: Duration,
-    /// How long a running turn may be heard nothing from before the Session reads as stuck.
-    stuck_after: Mutex<Duration>,
+    /// What a test plants in place of `timeouts.turnStuckMinutes`, so it need not outlive a minute.
+    #[cfg(any(test, feature = "test-support"))]
+    stuck_after: Mutex<Option<Duration>>,
     /// The Sessions last published as stuck, so a Session that goes quiet, or is heard from again, is
     /// published when it does and not only when something else moves. Memory only.
     stuck: Mutex<std::collections::HashSet<String>>,
@@ -222,19 +243,19 @@ pub struct Hosts {
     /// His replies to each page already read for whether they approve it. Memory only.
     page_reads: page_replies::Reads,
     /// The quick bar's answers to each Job's last message, and the lines he sends often.
-    pub(crate) quick: quick::Kept,
+    pub quick: quick::Kept,
     /// The Jobs' threads a client read, folded, so a change to one is told as `job_thread.tail`.
-    pub(crate) threads: Arc<crate::thread_keeping::Held>,
+    pub threads: Arc<crate::thread_keeping::Held>,
     /// The Jobs a client has on screen now, which the row mark reads as viewed now. Memory only.
-    pub(crate) on_screen: viewing::OnScreen,
+    pub on_screen: viewing::OnScreen,
     /// What calls the person, which of it he has opened and what was told. Memory only.
-    pub(crate) calls: crate::standing_calls::Kept,
+    pub calls: crate::standing_calls::Kept,
 }
 
 /// One waiting item claimed while its answer or removal is delivered, let go when dropped. **Why
 /// it exists**: the item comes off the list only after the send, so a second press inside that
 /// send found it still open, and the agent was told the same answer once per press.
-pub(crate) struct Settling {
+pub struct Settling {
     held: Arc<Mutex<std::collections::HashSet<(String, String)>>>,
     key: (String, String),
 }
@@ -246,7 +267,7 @@ impl Drop for Settling {
 }
 
 /// Each window with the band its percent reads as: Fleet's reading, whatever a report named.
-pub(crate) fn banded(windows: Vec<ipc::PlanWindow>) -> Vec<ipc::PlanWindow> {
+pub fn banded(windows: Vec<ipc::PlanWindow>) -> Vec<ipc::PlanWindow> {
     windows.into_iter().map(|window| ipc::PlanWindow { band: ipc::RingBand::of(window.percent_used), ..window }).collect()
 }
 
@@ -255,7 +276,8 @@ impl Hosts {
         Hosts {
             processes,
             quiet,
-            stuck_after: Mutex::new(standing::STUCK_AFTER),
+            #[cfg(any(test, feature = "test-support"))]
+            stuck_after: Mutex::new(None),
             stuck: Mutex::new(std::collections::HashSet::new()),
             scene_watch: Mutex::new(None),
             stops_owed: stopping::Owed::default(),
@@ -280,50 +302,52 @@ impl Hosts {
         }
     }
 
-    pub(crate) fn page_reads(&self) -> &page_replies::Reads {
+    pub fn page_reads(&self) -> &page_replies::Reads {
         &self.page_reads
     }
 
     /// Claim a waiting item for one answer or removal. `None` where another is being delivered.
-    pub(crate) fn settling(&self, session: &str, item: &str) -> Option<Settling> {
+    pub fn settling(&self, session: &str, item: &str) -> Option<Settling> {
         let key = (session.to_string(), item.to_string());
         let fresh = self.settling.lock().expect("held across no panic").insert(key.clone());
         fresh.then(|| Settling { held: Arc::clone(&self.settling), key })
     }
 
-    pub(crate) fn activity_every(&self) -> Duration {
+    pub fn activity_every(&self) -> Duration {
         Duration::from_millis(self.activity_every.load(Ordering::Relaxed))
     }
 
-    pub(crate) fn account_every(&self) -> Duration {
+    pub fn account_every(&self) -> Duration {
         Duration::from_millis(self.account_every.load(Ordering::Relaxed))
     }
 
     /// A shorter wait between model calls than the shipped one, so a test does not sit through it.
-    #[cfg(test)]
-    pub(crate) fn write_account_every(&self, every: Duration) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn write_account_every(&self, every: Duration) {
         self.account_every.store(every.as_millis() as u64, Ordering::Relaxed);
     }
 
     /// A shorter wait than the shipped one, so a test does not sit through it.
-    #[cfg(test)]
-    pub(crate) fn publish_activity_every(&self, every: Duration) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn publish_activity_every(&self, every: Duration) {
         self.activity_every.store(every.as_millis() as u64, Ordering::Relaxed);
     }
 
     /// Where a test plants the bound a running turn is stuck past, so it need not outlive ten minutes.
-    #[cfg(test)]
-    pub(crate) fn plant_stuck_after(&self, stuck_after: Duration) {
-        *self.stuck_after.lock().expect("held across no panic") = stuck_after;
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn plant_stuck_after(&self, stuck_after: Duration) {
+        *self.stuck_after.lock().expect("held across no panic") = Some(stuck_after);
     }
 
-    pub(crate) fn stuck_after(&self) -> Duration {
+    /// The bound a test planted, if one did. Without it `Fleet::stuck_after` reads the setting.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn planted_stuck_after(&self) -> Option<Duration> {
         *self.stuck_after.lock().expect("held across no panic")
     }
 
     /// Every Session with a turn running and how long nothing has been heard from it. A turn held on
     /// a question or a permission is left out: it waits on the person, which is not stuck.
-    pub(crate) fn turns_quiet(&self) -> Vec<(String, Duration)> {
+    pub fn turns_quiet(&self) -> Vec<(String, Duration)> {
         let hosted: Vec<(String, Arc<Runtime>)> = self
             .runtime
             .lock()
@@ -352,42 +376,42 @@ impl Hosts {
 
     /// The Sessions whose stuck standing moved since the last look, given the ones stuck now: those
     /// that went quiet past the bound and those that were heard from again.
-    pub(crate) fn stuck_moved(&self, now: std::collections::HashSet<String>) -> Vec<String> {
+    pub fn stuck_moved(&self, now: std::collections::HashSet<String>) -> Vec<String> {
         let mut was = self.stuck.lock().expect("held across no panic");
         let moved = was.symmetric_difference(&now).cloned().collect();
         *was = now;
         moved
     }
 
-    pub(crate) fn stops_owed(&self) -> &stopping::Owed {
+    pub fn stops_owed(&self) -> &stopping::Owed {
         &self.stops_owed
     }
 
-    pub(crate) fn stops_silent(&self) -> &stopping::Silent {
+    pub fn stops_silent(&self) -> &stopping::Silent {
         &self.stops_silent
     }
 
-    pub(crate) fn question_tries(&self) -> &crate::story::questions::Tries {
+    pub fn question_tries(&self) -> &crate::story::questions::Tries {
         &self.question_tries
     }
 
-    pub(crate) fn slot_queue(&self) -> &Arc<queueing::SlotQueue> {
+    pub fn slot_queue(&self) -> &Arc<queueing::SlotQueue> {
         &self.slot_queue
     }
 
     /// A slot was given back, or the pool grew: the sessions waiting for one are served.
-    pub(crate) fn slot_freed(&self) {
+    pub fn slot_freed(&self) {
         self.slot_queue.freed();
     }
 
     /// The reading held.
-    pub(crate) fn plan_usage(&self) -> ipc::PlanUsage {
+    pub fn plan_usage(&self) -> ipc::PlanUsage {
         self.plan.lock().expect("the reading is not held across a panic").clone()
     }
 
     /// Take the reading the store kept as the one held, where none is. What is held after, which is a
     /// fresher one where a session reported first.
-    pub(crate) fn plan_restored(&self, mut kept: ipc::PlanUsage) -> ipc::PlanUsage {
+    pub fn plan_restored(&self, mut kept: ipc::PlanUsage) -> ipc::PlanUsage {
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
         if held.windows.is_empty() {
             kept.windows = banded(kept.windows);
@@ -399,7 +423,7 @@ impl Hosts {
     /// Keep a session's reading as the newest. `Some` of the reading now where it differs from the
     /// one held. An empty report is a session off a subscription: the reading where none was taken,
     /// so Bridge stops waiting for one, and nothing where windows are held.
-    pub(crate) fn plan_read(&self, windows: Vec<ipc::PlanWindow>, at: &str) -> Option<ipc::PlanUsage> {
+    pub fn plan_read(&self, windows: Vec<ipc::PlanWindow>, at: &str) -> Option<ipc::PlanUsage> {
         let windows = banded(windows);
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
         if windows.is_empty() && (!held.windows.is_empty() || held.read_at.is_some()) {
@@ -415,12 +439,12 @@ impl Hosts {
         Some(held.clone())
     }
 
-    pub(crate) fn terminals(&self) -> &Terminals {
+    pub fn terminals(&self) -> &Terminals {
         &self.terminals
     }
 
     /// Remember what a process said it has.
-    pub(crate) fn heard_commands(&self, names: Vec<String>) {
+    pub fn heard_commands(&self, names: Vec<String>) {
         *self
             .commands
             .lock()
@@ -428,7 +452,7 @@ impl Hosts {
     }
 
     /// The commands the last process said it had.
-    pub(crate) fn commands(&self) -> Vec<String> {
+    pub fn commands(&self) -> Vec<String> {
         self.commands
             .lock()
             .expect("the commands are not held across a panic")
@@ -439,16 +463,16 @@ impl Hosts {
         self.quiet
     }
 
-    pub(crate) fn asks(&self) -> &Asks {
+    pub fn asks(&self) -> &Asks {
         &self.asks
     }
 
-    pub(crate) fn processes(&self) -> &Arc<dyn Processes> {
+    pub fn processes(&self) -> &Arc<dyn Processes> {
         &self.processes
     }
 
     /// The runtime state of one session, made on first ask.
-    pub(crate) fn of(&self, session: &str) -> Arc<Runtime> {
+    pub fn of(&self, session: &str) -> Arc<Runtime> {
         let mut held = self
             .runtime
             .lock()
@@ -467,7 +491,7 @@ impl Hosts {
 
     /// The thread row of the one shell call of `session` running `armada check` now. None where the
     /// session is not hosted here, or none or several are running.
-    pub(crate) fn check_call_row(&self, session: &str) -> Option<String> {
+    pub fn check_call_row(&self, session: &str) -> Option<String> {
         let runtime = self
             .runtime
             .lock()
@@ -479,7 +503,7 @@ impl Hosts {
     }
 
     /// Every session with a runtime, by id.
-    pub(crate) fn all(&self) -> Vec<(String, Arc<Runtime>)> {
+    pub fn all(&self) -> Vec<(String, Arc<Runtime>)> {
         self.runtime
             .lock()
             .expect("the runtime table is not held across a panic")
@@ -489,26 +513,23 @@ impl Hosts {
     }
 
     /// A row id no other row of the session has had.
-    pub(crate) fn next_row(&self, session: &str, at: &str) -> String {
+    pub fn next_row(&self, session: &str, at: &str) -> String {
         let n = self.minted.fetch_add(1, Ordering::SeqCst);
         format!("{}-{at}-{n}", &session[..session.len().min(8)])
     }
 
-    pub(crate) fn start_sweeping(&self) -> bool {
+    pub fn start_sweeping(&self) -> bool {
         !self.sweeping.swap(true, Ordering::SeqCst)
     }
 }
 
-/// What another session addresses this one by. **Derived from the id and
-/// nothing else**, so it is the same after a restart of Fleet and of the
-/// session.
-pub fn address_of(session: &str) -> String {
-    format!("s-{}", &session[..session.len().min(8)])
-}
+/// What another session addresses this one by: `fleet_context`'s, so a subsystem crate names a
+/// Session the same way.
+pub use fleet_context::address_of;
 
 /// The lease a session is waiting to be moved into.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Move {
+pub struct Move {
     pub slot: u32,
     pub branch: String,
     pub directory: String,
@@ -518,30 +539,30 @@ pub(crate) struct Move {
 }
 
 /// One session's state that lives only as long as Fleet.
-pub(crate) struct Runtime {
+pub struct Runtime {
     /// Held while a lease is taken, so two writes in one turn lease one slot.
-    pub(crate) lease: tokio::sync::Mutex<()>,
+    pub lease: tokio::sync::Mutex<()>,
     /// Held while a turn is delivered, so turns sent one after another reach the process in order.
-    pub(crate) delivery: tokio::sync::Mutex<()>,
+    pub delivery: tokio::sync::Mutex<()>,
     /// Held while the process is found or started, so two senders at once start one process.
-    pub(crate) starting: tokio::sync::Mutex<()>,
+    pub starting: tokio::sync::Mutex<()>,
     /// Held while who carries one of this Job's `SendMessage`s is settled, so the mod's ask and
     /// Fleet's reading of the call agree on one. `message_reach`.
-    pub(crate) messaging: tokio::sync::Mutex<()>,
+    pub messaging: tokio::sync::Mutex<()>,
     /// Whether this session's retro is being written, so a second press waits.
-    pub(crate) writing_retro: AtomicBool,
+    pub writing_retro: AtomicBool,
     state: Mutex<State>,
 }
 
 /// Why a Job's process would not start, and what it was to be told.
-pub(crate) struct StartFailed {
+pub struct StartFailed {
     pub cause: String,
     /// The last lines the agent wrote to its log.
     pub log: Vec<String>,
     pub held: Vec<proposing::Held>,
 }
 
-pub(crate) struct State {
+pub struct State {
     pub process: Option<Arc<dyn Process>>,
     pub turn: SessionTurn,
     /// Messages Fleet wrote whose turn has not started.
@@ -574,7 +595,8 @@ pub(crate) struct State {
     /// `allowed_folders` are.
     pub allowed_kinds: Vec<crate::auto_gate::KindAllowed>,
     pub last_active: Instant,
-    /// A tune arrived while a turn was running: end the process after it.
+    /// A restart onto what the Job names is owed: end the process once its turn is over and nothing
+    /// it left running works.
     pub restart_after_turn: bool,
     /// Where the process runs, so a lease is told from the main checkout.
     pub directory: String,
@@ -593,7 +615,7 @@ pub(crate) struct State {
     pub retried: bool,
     /// The process would not start, tried twice, with the turns that waited on it. Start again,
     /// or a message from him, sends them.
-    pub(crate) start_failed: Option<StartFailed>,
+    pub start_failed: Option<StartFailed>,
     /// The subagents the last restart cut off, told to the agent with its next turn.
     pub cut_off: Vec<String>,
     /// The keeper said busy on reattach and nothing has been heard since, so
@@ -635,7 +657,7 @@ pub(crate) struct State {
     /// Who waits on each control line written to the process, by its request id. In memory.
     pub controls: HashMap<String, mcp_servers::Waiter>,
     /// The servers Fleet loaded into the live process after it started. In memory.
-    pub(crate) mcp_added: mcp_added::Added,
+    pub mcp_added: mcp_added::Added,
     /// The harness said its sign-in ran out and the Job stopped, until the account works again. In
     /// memory: `signed_out`.
     pub signed_out: bool,
@@ -651,7 +673,7 @@ pub(crate) struct State {
     pub moved_onto: Option<String>,
     /// This Job's `SendMessage`s whose carrier one side settled and the other has not yet followed.
     /// In memory. `message_reach`.
-    pub(crate) messages_settled: Vec<message_reach::Settled>,
+    pub messages_settled: Vec<message_reach::Settled>,
 }
 
 impl State {
@@ -667,7 +689,7 @@ impl State {
 
     /// A live process with no turn running, none on its way and no question waiting: the only time
     /// Fleet restarts one for a reason of its own.
-    pub(crate) fn between_turns(&self) -> bool {
+    pub fn between_turns(&self) -> bool {
         self.process.is_some()
             && matches!(self.turn, SessionTurn::Idle)
             && self.queued == 0
@@ -681,7 +703,7 @@ impl State {
 
     /// The Mac to hand the Job to now, where a move to one waits on nothing but the agents still
     /// working, marked begun so it is taken once.
-    pub(crate) fn mac_move_taken(&mut self) -> Option<String> {
+    pub fn mac_move_taken(&mut self) -> Option<String> {
         let due = self.to_mac.is_some()
             && !self.carrying_to_mac
             && self.moving.is_none()
@@ -694,7 +716,7 @@ impl State {
     }
 
     /// Whether a move waits on nothing but the agents still working.
-    pub(crate) fn move_due(&self) -> bool {
+    pub fn move_due(&self) -> bool {
         self.moving.is_some()
             && matches!(self.turn, SessionTurn::Idle)
             && self.queued == 0
@@ -754,7 +776,7 @@ impl State {
 }
 
 impl Runtime {
-    pub(crate) fn state(&self) -> std::sync::MutexGuard<'_, State> {
+    pub fn state(&self) -> std::sync::MutexGuard<'_, State> {
         self.state
             .lock()
             .expect("a session's state is not held across a panic")

@@ -14,11 +14,11 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SecretVariable, Vcs, WorkProduct};
+use adapter_traits::SecretVariable;
 use adapters::BucketAddress;
 use api::Refusal;
 use ipc::{
-    Placed, RequestEnvironment, RequestEnvironmentRead, RequestPlace, RequestVariable, Requests,
+    Placed, RequestBy, RequestEnvironment, RequestEnvironmentRead, RequestPlace, RequestVariable, Requests,
     RequestsFile, RequestsNotRead, RunPlace, SessionId, VariableRead, WireError,
 };
 
@@ -28,13 +28,13 @@ use crate::daemon::Fleet;
 use crate::run_memory::{cloud, places};
 
 /// The folder beside `runs/` that holds each repository's file.
-pub(crate) const FOLDER: &str = "requests";
+pub const FOLDER: &str = "requests";
 /// The repository's own file, committed, beside `.armada/flight-controls.toml`.
-pub(crate) const IN_REPOSITORY: &str = ".armada/requests.toml";
+pub const IN_REPOSITORY: &str = ".armada/requests.toml";
 /// The person's own file will not read, so it is not written over. A 409.
-pub(crate) const UNREAD: &str = "fleet.requests_unread";
+pub const UNREAD: &str = "fleet.requests_unread";
 /// The place could not be written. A 500.
-pub(crate) const UNWRITABLE: &str = "fleet.requests_unwritable";
+pub const UNWRITABLE: &str = "fleet.requests_unwritable";
 
 /// One writer of a file at a time, so two writes cannot interleave their staging file.
 static WRITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
@@ -50,7 +50,7 @@ enum Kept {
 }
 
 /// The file at `path`. An absent file is an empty one.
-pub(crate) async fn read_file(path: &Path) -> Result<RequestsFile, String> {
+pub async fn read_file(path: &Path) -> Result<RequestsFile, String> {
     match tokio::fs::read_to_string(path).await {
         Ok(text) => parse(&text).map_err(|why| format!("{}: {why}", path.display())),
         Err(cause) if cause.kind() == std::io::ErrorKind::NotFound => Ok(RequestsFile::default()),
@@ -74,29 +74,33 @@ fn items<T>(placed: Vec<Placed<T>>) -> Vec<T> {
     placed.into_iter().map(|one| one.item).collect()
 }
 
-/// An environment as Requests answers it: each secret by whether `kept` says a value is kept.
-fn environment_read(environment: &RequestEnvironment, kept: impl Fn(&str) -> bool) -> RequestEnvironmentRead {
+/// An environment as Requests answers it to `reader`: each secret by whether `kept` says a value is
+/// kept, and **a command secret's command only to the owner**.
+fn environment_read(environment: &RequestEnvironment, kept: impl Fn(&str) -> bool, reader: RequestBy) -> RequestEnvironmentRead {
     let variables = environment
         .variables
         .iter()
         .map(|variable| match variable {
             RequestVariable::Plain { name, value } => VariableRead::Plain { name: name.clone(), value: value.clone() },
             RequestVariable::Secret { name } => VariableRead::Secret { name: name.clone(), set: kept(name) },
+            RequestVariable::Command { name, command } => VariableRead::Command {
+                name: name.clone(),
+                command: (reader == RequestBy::Owner).then(|| command.clone()),
+            },
         })
         .collect();
-    RequestEnvironmentRead { name: environment.name.clone(), variables }
+    RequestEnvironmentRead {
+        name: environment.name.clone(),
+        production: environment.production,
+        variables,
+        sites: environment.sites.clone(),
+        accounts: environment.accounts.clone(),
+        log: environment.log.clone(),
+        allowed: environment.allowed.clone(),
+    }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     async fn requests_kept(&self, root: &str) -> Result<(RunPlace, Kept), Refusal> {
         let held = self.kept_place(root).await?;
         let (place, at) = places::where_kept(Path::new(&self.host().kit_home), held.as_ref());
@@ -131,7 +135,7 @@ where
     }
 
     /// The person's own file for `root`, or why it did not read.
-    pub(crate) async fn own_requests_file(&self, root: &str) -> Result<RequestsFile, String> {
+    pub async fn own_requests_file(&self, root: &str) -> Result<RequestsFile, String> {
         match self.own_requests(root).await {
             Ok((_, read)) => read,
             Err(_) => Err(String::from("the place chosen for this repository could not be read")),
@@ -188,7 +192,7 @@ where
     }
 
     /// The repository a Job stands in, where Fleet serves it.
-    pub(super) async fn job_repository(&self, job: &str) -> Option<String> {
+    pub async fn job_repository(&self, job: &str) -> Option<String> {
         let session = self.store().lock().await.session(job).ok().flatten()?;
         let manifest = match session.manifest_id.filter(|id| !id.is_empty()) {
             Some(id) => id,
@@ -200,7 +204,7 @@ where
 
     /// `get_requests`' answer for `root`: both files, the person's own over the repository's,
     /// and a server's environment for each server `job` runs.
-    pub(super) async fn requests_answer(&self, root: &str, job: Option<&str>) -> Result<Requests, Refusal> {
+    pub(super) async fn requests_answer(&self, root: &str, job: Option<&str>, reader: RequestBy) -> Result<Requests, Refusal> {
         let (place, own) = self.own_requests(root).await?;
         let theirs = self.repository_requests(root, job).await;
         let mut not_read = Vec::new();
@@ -218,13 +222,17 @@ where
         let mut environments: Vec<Placed<RequestEnvironmentRead>> = environments
             .iter()
             .map(|placed| Placed {
-                item: environment_read(&placed.item, |name| kept.contains(&(placed.item.name.clone(), name.to_string()))),
+                item: environment_read(
+                    &placed.item,
+                    |name| kept.contains(&(placed.item.name.clone(), name.to_string())),
+                    reader,
+                ),
                 place: placed.place,
                 hides: placed.hides,
             })
             .collect();
         environments.extend(self.server_environments(job).await.iter().map(|server| Placed {
-            item: environment_read(server, |_| false),
+            item: environment_read(server, |_| false, reader),
             place: RequestPlace::Server,
             hides: false,
         }));
@@ -244,7 +252,7 @@ where
                         environment: placed.item.name.clone(),
                         name: name.clone(),
                     }),
-                    RequestVariable::Plain { .. } => None,
+                    RequestVariable::Plain { .. } | RequestVariable::Command { .. } => None,
                 })
             })
             .collect();
@@ -265,9 +273,10 @@ where
 
     /// The values of the Requests environment `named`, for `job`'s watch command, every secret
     /// read from the Keychain. `Err` says why, and never holds a value.
-    pub(crate) async fn watch_values(&self, job: &str, named: &str) -> Result<Option<super::Values>, String> {
+    pub async fn watch_values(&self, job: &str, named: &str) -> Result<Option<super::Values>, String> {
         let root = self.job_repository(job).await;
         let filling = self.filling_for(root.as_deref(), Some(job)).await.map_err(|why| why.error().message.clone())?;
+        let repository = filling.repository.clone();
         let secrets = std::sync::Arc::clone(&self.requests().secrets);
         let named = named.to_string();
         let read = tokio::task::spawn_blocking(move || filling.every_value(&named, &*secrets))
@@ -276,19 +285,49 @@ where
         match read {
             Ok(values) => Ok(Some(values)),
             Err(super::Unsent::Refused(why) | super::Unsent::Unkept(why)) => Err(format!("Its Requests environment: {why}.")),
+            Err(super::Unsent::WriteUnallowed { write, .. }) => Err(format!("Its Requests environment: {} asks the owner first.", write.what)),
+            Err(super::Unsent::Unallowed { environment, commands }) => {
+                if let Some(repository) = &repository {
+                    self.secret_commands_asked(job, repository, &environment, &commands).await;
+                }
+                Err(format!("Its Requests environment: {}", super::serving::unallowed_words(&environment, &commands, true)))
+            }
         }
+    }
+
+    /// The environments a UAT round in `root` may name: both files, the person's own over the repository's. A file
+    /// that will not read lends nothing, and a server's environment is never a round's.
+    pub async fn round_environments(&self, root: &str, job: Option<&str>) -> Result<Vec<RequestEnvironment>, Refusal> {
+        let own = self.own_requests(root).await?.1.unwrap_or_default();
+        let theirs = self.repository_requests(root, job).await.unwrap_or_default();
+        Ok(items(merged(&own.environments, &theirs.environments, |one| one.name.as_str())))
     }
 
     /// What a send for `root` is filled from: both files, the person's own over the repository's,
     /// and `job`'s servers. A file that will not read lends nothing.
-    pub(super) async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
+    pub async fn filling_for(&self, root: Option<&str>, job: Option<&str>) -> Result<Filling, Refusal> {
         let mut filling = Filling::default();
         if let Some(root) = root {
             let own = self.own_requests(root).await?.1.unwrap_or_default();
             let theirs = self.repository_requests(root, job).await.unwrap_or_default();
             filling.collections = items(merged(&own.collections, &theirs.collections, |one| one.id.as_str()));
             filling.environments = items(merged(&own.environments, &theirs.environments, |one| one.name.as_str()));
-            filling.repository = Some(places::key_of(root));
+            let repository = places::key_of(root);
+            // An environment's commands run only where he allowed them as they read now.
+            let allowed = self.store().lock().await.secret_commands_allowed(&repository).unwrap_or_default();
+            filling.commands_allowed = filling
+                .environments
+                .iter()
+                .filter(|one| {
+                    let now = super::commands_of(one);
+                    !now.is_empty() && allowed.iter().any(|(name, commands)| *name == one.name && *commands == now)
+                })
+                .map(|one| one.name.clone())
+                .collect();
+            filling.repository = Some(repository);
+            if let Some(job) = job {
+                filling.round_writes = self.round_writes_of(root, job).await;
+            }
         }
         filling.environments.extend(self.server_environments(job).await);
         Ok(filling)

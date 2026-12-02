@@ -32,6 +32,16 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
+    /// Every key kept for `child` under `event`, oldest first. Writes nothing.
+    pub fn linked_told_keys(&self, child: &str, event: &str) -> Result<Vec<String>, WriteError> {
+        let read = || -> rusqlite::Result<Vec<String>> {
+            let mut asked = self.conn.prepare("SELECT key FROM session_linked_told WHERE child = ?1 AND event = ?2 ORDER BY told_at, key")?;
+            let keys = asked.query_map((child, event), |row| row.get(0))?.collect();
+            keys
+        };
+        read().map_err(fault("reading what a linked Job's parent was told")).map_err(WriteError::Database)
+    }
+
     /// Forget each `merged` kept for a pull request its child's row says did not merge, so the real
     /// merge is told when it comes. A row the mod spent off a `gh pr merge --disable-auto` was read
     /// as merged and kept (#3042).

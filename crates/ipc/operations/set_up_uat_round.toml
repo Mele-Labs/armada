@@ -1,0 +1,19 @@
+[operations.set_up_uat_round]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Check a UAT round's environment before its cases run: each site answers and runs the round's expected version, the log source gives a recent line, each allowed command exists, and each test account can sign in. It only reads; Armada never deploys. Give `round`"
+notes = """
+`POST /features/uat_rounds/set_up`, body `SetUpUatRound`: `round` and an optional `session_id`. Answered with `UatSetUp`: `at`, `session` (the session Job that ran it, absent from Bridge) and `checks`. The newest is kept on the round as its `set_up`.
+
+A `SetUpCheck` is `part` (`site`, `version`, `log`, `command` or `account`), `name` (the site's, the command's or the account's; `log` for the log source), `outcome` (`ready`, `not_ready` or `waiting`), `said` (what was found, in plain words) and, for an account, `sign_in`: a `SignInStanding` whose `standing` is `signed_in`, `by_hand` or `yours` with its `why`.
+
+**It only reads.** A site is sent a `GET` as `send_request` sends one, its `{{name}}`s filled from the environment; any HTTP status is an answer, and a failure to connect is not. A version `url` is read with its `pick`, a version `command`'s first line is the version, and either is compared, trimmed, with the round's `expected_version`. A log `command`'s last line, or a log `file`'s, is the recent line. An allowed command's first word must be a command the person's login shell finds, or a file from the round's repository; it is never run.
+
+**A version or log command runs only once the person allowed the environment's commands**, the Allow its command secrets ask. Until then that check is `waiting`, and the ask is raised on the calling Job's Needs you, or from Bridge on the round's live session.
+
+Until armada-90r5.4 lands, every account is `yours`: the person signs it in once.
+
+Bridge, or a session Job of the round. 422 `fleet.uat_session_not_running` from another Job; 404 `fleet.uat_round_unknown`; 409 `fleet.uat_round_signed_off`; 422 `fleet.uat_environment` where the environment is gone or marked production.
+"""

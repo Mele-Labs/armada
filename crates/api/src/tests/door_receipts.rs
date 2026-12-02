@@ -44,7 +44,6 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -88,6 +87,7 @@ fn long_lived() -> SessionRecord {
         mod_version: None,
         tools_missing: None,
         running: Vec::new(),
+        with_parent: Vec::new(),
         waiting_for: vec![
             WaitingItem {
                 act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Run, target: "scripts/restart".into(), on: None }),
@@ -142,6 +142,8 @@ fn long_lived() -> SessionRecord {
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -308,6 +310,8 @@ fn pending_plan() -> ipc::SessionPlan {
     ipc::SessionPlan {
         sketches: Vec::new(),
         version: 2,
+        headline: None,
+        you_see: None,
         summary: String::new(),
         recorded_at: at(),
         approved: false,
@@ -320,6 +324,9 @@ fn pending_plan() -> ipc::SessionPlan {
             agent: "rust-engineer".to_string(),
             title: "Rotate".to_string(),
             gives: None,
+            look: None,
+            preview: false,
+            rounds: 0,
             paths: vec!["crates/store".to_string()],
             issue: None,
             lands_in: ipc::PlanLandsIn::default(),

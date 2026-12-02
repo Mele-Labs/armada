@@ -38,6 +38,8 @@ fn row_in(list: &Entity<JobsList>, scope: Scope, id: &str, cx: &mut gpui::Visual
     list.update(cx, |list, cx| {
         let was = list.scope;
         list.scope = scope;
+        // The Ended group starts folded; these tests look at the row, not at the fold.
+        list.set_group_fold(&Stand::Ended.key(), false, cx);
         list.relist(cx);
         let row = list.rows().find(|row| row.id.as_ref() == id).cloned();
         list.scope = was;

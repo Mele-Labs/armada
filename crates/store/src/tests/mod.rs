@@ -5,6 +5,8 @@
 
 mod corrupt;
 mod claims_told;
+mod check_sets;
+mod uat_rounds;
 mod rows_from_newer;
 mod devices;
 mod job_shells;
@@ -132,12 +134,6 @@ pub fn open(dir: &TempDir) -> Store {
 }
 mod autopilot_boxes;
 mod autopilot_decisions;
-mod operator_rulings;
-mod operator_orders;
-mod operator_answer;
-mod operator_turn;
-mod operator_suggestions;
-mod operator_in_touch;
 mod slot_line;
 mod sleep_folded;
 mod vitals;

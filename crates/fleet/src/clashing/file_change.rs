@@ -6,7 +6,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::clash::{self, FileHere, NotChecked};
 use api::Refusal;
 use ipc::{SessionFileChange, WireError};
@@ -17,8 +16,8 @@ use crate::catching_up::cut_for_the_card;
 use crate::daemon::Fleet;
 use crate::session_host::NO_SUCH_SESSION;
 
-/// The Job ended, or holds no worktree now. A 409.
-const NO_WORKTREE: &str = "fleet.session_no_worktree";
+/// The Job ended, or holds no worktree now. A 409. The branch patch raises it too.
+pub const NO_WORKTREE: &str = "fleet.session_no_worktree";
 /// A path the write table does not credit the Job with. A 409.
 const PATH_NOT_EDITED: &str = "fleet.session_path_not_edited";
 /// Git would not print the change. A 500.
@@ -39,18 +38,9 @@ fn change_in(worktrees: &[PathBuf], base: &str, path: &str, seen: Option<&str>) 
     first.ok_or_else(|| NotChecked(String::from("no worktree to read")))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `path` as the Job `session_id` changed it. `seen` is the stamp of the change Bridge holds.
-    pub(crate) async fn session_file_change(
+    pub async fn session_file_change(
         &self,
         session_id: &str,
         path: &str,

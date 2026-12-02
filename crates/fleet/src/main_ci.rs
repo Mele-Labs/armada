@@ -18,7 +18,7 @@ use std::time::Duration;
 
 use tokio::task::JoinHandle;
 
-use adapter_traits::{AgentHarness, CiRun, CiState, Delivery, Vcs, WorkProduct};
+use adapter_traits::{CiRun, CiState};
 use store::{MainCi, MainFailedJob, MainMerge, MainState};
 
 use crate::adrift::Adrift;
@@ -54,20 +54,11 @@ pub struct MainChanged {
     pub now: MainCi,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read one repository's main, if it is time to. **Empty nearly every
     /// turn**: too soon, nothing served names a base, the head has not moved
     /// and nothing is running, or the forge would not answer.
-    pub(crate) async fn notice_main(&self) -> Result<Vec<MainChanged>, Adrift> {
+    pub async fn notice_main(&self) -> Result<Vec<MainChanged>, Adrift> {
         let Some((served, base)) = self.main_due().await else {
             return Ok(Vec::new());
         };
@@ -91,7 +82,7 @@ where
         let Some(head) = self
             .forge_asked(&root, {
                 let base = base.clone();
-                move |vcs: &V, root: &str| vcs.base_head_on_the_forge(root, &base)
+                move |vcs: &dyn crate::VersionControl, root: &str| vcs.base_head_on_the_forge(root, &base)
             })
             .await
         else {
@@ -296,13 +287,14 @@ where
     }
 
     /// Read main and act on what changed, outside any turn.
-    pub(crate) async fn read_main(self: &Arc<Self>) -> Result<(), Adrift> {
+    pub async fn read_main(self: &Arc<Self>) -> Result<(), Adrift> {
         let changed = self.notice_main().await?;
         self.base_moves_started();
         self.main_acted_on(&changed).await;
         self.red_given_to_sessions(&changed).await;
         self.reds_fixed().await;
-        self.red_offered(&changed).await;
+        self.red_asks_kept(&changed).await;
+        self.lone_asks_kept().await;
         self.pulls_told_when_due().await;
         self.builds_told_when_due().await;
         self.build_asks_settled().await;
@@ -340,22 +332,22 @@ where
     /// One forge ask, off the runtime's own thread. **Its calls to GitHub are counted as asked from
     /// the line that called this**, so the tally names `notice_merged`'s line, not only the adapter's.
     #[track_caller]
-    pub(crate) fn forge_asked<T: Send + 'static>(
+    pub fn forge_asked<T: Send + 'static>(
         &self,
         root: &str,
-        ask: impl FnOnce(&V, &str) -> T + Send + 'static,
+        ask: impl FnOnce(&dyn crate::VersionControl, &str) -> T + Send + 'static,
     ) -> impl std::future::Future<Output = T> {
         let from = std::panic::Location::caller();
         let (vcs, root) = (Arc::clone(self.vcs()), root.to_string());
         async move {
-            tokio::task::spawn_blocking(move || adapters::forge_tally::asked_from(from, || ask(&vcs, &root)))
+            tokio::task::spawn_blocking(move || adapters::forge_tally::asked_from(from, || ask(&*vcs, &root)))
                 .await
                 .expect("the forge process panicked")
         }
     }
 
     /// The minute's calls to GitHub, logged once it is over, and the first rate-limit refusal, once.
-    pub(crate) fn forge_calls_logged(&self) {
+    pub fn forge_calls_logged(&self) {
         let now = self.now();
         let Some(millis) = now.epoch_millis() else { return };
         for line in adapters::forge_tally::tick(millis.div_euclid(60_000), now.as_str()) {
@@ -441,20 +433,11 @@ where
 /// gates it. **A turn waits behind each Job's Checks**, so a reading that rode
 /// only on the turn could be minutes late. Whoever reaches the interval first
 /// reads, and acts on what it read.
-pub fn keep_reading_main<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_reading_main(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: impl Fn(Adrift) + Send + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

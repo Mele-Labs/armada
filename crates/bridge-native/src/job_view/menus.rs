@@ -84,6 +84,10 @@ pub(super) fn disable_label(word: &str) -> Option<&'static str> {
         "claims" => "Disable claims",
         "wire_changed" => "Disable wire change",
         "red_streak" => "Disable red streak",
+        "review_checks" => "Disable review tool findings",
+        "secret_commands" => "Disable secret commands",
+        "uat_asks" => "Disable UAT asks",
+        "account_sign_in" => "Disable account sign-in",
         _ => return None,
     })
 }
@@ -231,7 +235,7 @@ mod tests {
 
     #[test]
     fn every_notice_word_is_read_and_has_a_name() {
-        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak"] {
+        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak", "review_checks", "secret_commands", "account_sign_in", "uat_asks"] {
             assert!(notice_of(word).is_some(), "{word}");
             assert!(disable_label(word).is_some(), "{word}");
         }

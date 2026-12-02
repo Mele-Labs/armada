@@ -30,7 +30,6 @@ fn supplied() -> Supplied {
         .words(s::MODELS_DISPUTE, "small")
         .words(s::MODELS_TEST_MAP, "small")
         .words(s::MODELS_ACCOUNT, "small")
-        .words(s::MODELS_OPERATOR, "middle")
         .words(s::PLAN_DOWNSHIFT_TO, "middle")
         .harnesses(&["the-cli"])
 }
@@ -154,9 +153,41 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::DISPUTE_READ_MINUTES,
         s::WATCHES_AT_ONCE,
         s::WATCHES_PER_JOB,
+        s::STARTED_JOBS_AT_ONCE,
         s::QUEUE_REQUEUES_PER_COMMIT,
         s::WATCH_GIVE_UP_MINUTES,
         s::COMPACTION_WINDOW,
+        s::COMPACT_FROM_KTOKENS,
+        s::WORK_HUNG_MINUTES,
+        s::REPAIR_MINUTES,
+        s::STEP_QUIET_MINUTES,
+        s::PULL_SAFETY_READ_MINUTES,
+        s::COMPACT_AFTER_MINUTES,
+        s::WALK_BUILD_MINUTES,
+        s::FORGE_BACKOFF_MAX_MINUTES,
+        s::BANNER_BATCH_MS,
+        s::MERGE_CLAIM_STALE_MINUTES,
+        s::TURN_STUCK_MINUTES,
+        s::FEATURE_UNUSED_DAYS,
+        s::LOGBOOK_FADE_DAYS,
+        s::LOGBOOK_FADE_SESSIONS,
+        s::FREE_SLOT_CACHE_HOURS,
+        s::FREE_SLOT_FOLDER_HOURS,
+        s::HELD_SLOT_IDLE_HOURS,
+        s::TIMELINE_DAYS,
+        s::MAC_ACT_RUN_DAYS,
+        s::VITALS_HOURS,
+        s::REQUEST_RUNS,
+        s::RED_STREAK,
+        s::SLOT_BEHIND_COMMITS,
+        s::AUTOPILOT_CALLS_PER_PASS,
+        s::PRE_PR_TAIL_LINES,
+        s::UI_SOUND_VOLUME,
+        s::TOASTS_SHOWN,
+        s::TOASTS_KEPT,
+        s::WALK_BUILDS_KEPT,
+        s::DISK_RECLAIM_MARGIN_GIB,
+        s::LOGBOOK_STANDS_AT,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Integer { .. }),
@@ -177,6 +208,15 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::WATCH_RUN_SECONDS,
         s::WATCH_EVERY_SECONDS,
         s::NOTICE_BATCH_SECONDS,
+        s::STOP_NOTICE_SECONDS,
+        s::AUTOPILOT_GRACE_SECONDS,
+        s::PRE_PR_CHECK_SECONDS,
+        s::FORGE_CONNECT_SECONDS,
+        s::FORGE_REQUEST_SECONDS,
+        s::FORGE_DOWNLOAD_SECONDS,
+        s::FORGE_BACKOFF_SECONDS,
+        s::BUILDS_DIFFER_SECONDS,
+        s::MERGE_LINE_ROTATE_SECONDS,
     ] {
         assert!(
             matches!(kinds(key.name()), Kind::Seconds { .. }),
@@ -191,7 +231,6 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::WORKFLOWS,
         s::DISPUTE_REVIEWS,
         s::READ_REPLIES_FOR_NEEDS,
-        s::OPERATOR,
         s::NOTIFICATIONS,
         s::UI_SOUNDS,
         s::REDUCE_MOTION,
@@ -227,13 +266,11 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::MODELS_DISPUTE,
         s::MODELS_TEST_MAP,
         s::MODELS_ACCOUNT,
-        s::MODELS_OPERATOR,
         s::PLAN_DOWNSHIFT_TO,
         s::PLAN_CONTEXT_HANDOFF,
         s::EFFORT_DEFAULT,
         s::EFFORT_JUDGE,
         s::EFFORT_PROPOSER,
-        s::EFFORT_OPERATOR,
         s::EDITOR_COMMAND,
         s::TERMINAL_APP,
         s::TERMINAL_COMMAND,
@@ -280,7 +317,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 29 + 12 + 17 + 30 + 4 + 23 + s::prompt_keys().count();
+    let handles = 29 + 12 + 17 + 30 + 4 + 23 + 38 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,
@@ -385,7 +422,7 @@ fn a_value_out_of_range_or_of_another_kind_is_refused_by_its_key() {
 /// The effort settings take every level the agent CLI does, and nothing else.
 #[test]
 fn an_effort_setting_takes_the_cli_levels_up_to_max_and_refuses_the_rest() {
-    for key in ["effort.default", "effort.judge", "effort.proposer", "effort.operator"] {
+    for key in ["effort.default", "effort.judge", "effort.proposer"] {
         for level in ["harness default", "low", "medium", "high", "xhigh", "max"] {
             let pairs = [(key, SettingValue::Text(level.into()))];
             assert!(
@@ -638,6 +675,21 @@ fn a_key_renamed_when_the_helm_job_went_keeps_its_value_under_the_new_name() {
         "a retired key left in the file must not make a load refuse"
     );
     assert!(!crate::settings::carried_over(&mut old), "the second read moves nothing");
+}
+
+/// A file written while the Operator stood still holds its three keys, and they read as no fault: the Operator was
+/// deleted on 1 Dec 2026 and nothing reads them now.
+#[test]
+fn a_file_that_still_holds_the_operators_keys_reads_cleanly() {
+    let old = document(&[
+        ("features.operator", SettingValue::Bool(true)),
+        ("models.operator", SettingValue::Text("sonnet".into())),
+        ("effort.operator", SettingValue::Text("high".into())),
+    ]);
+    for key in ["features.operator", "models.operator", "effort.operator"] {
+        assert!(entry(key).is_none(), "{key} has no setting");
+    }
+    assert!(checked(&old, &supplied(), &Env::none()).is_ok(), "a key the Operator left in the file must not make a load refuse");
 }
 
 /// A value already under the new name stands over the old one.

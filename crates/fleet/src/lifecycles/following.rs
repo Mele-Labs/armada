@@ -5,7 +5,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, SessionRecord, SessionState};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
@@ -22,16 +21,7 @@ fn look_of(record: &SessionRecord) -> Look {
 
 /// Start finding what happens to Jobs that have rules. Production starts it beside the rail's and the
 /// lifecycles', and a test calls [`Fleet::rules_looked_at`] itself.
-pub fn keep_the_rules<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_rules(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     let last: Mutex<HashMap<String, Look>> = Mutex::new(HashMap::new());
     fleet.events().tap(move |event| {
@@ -50,6 +40,7 @@ where
         // What a Fleet that stopped owes: moves its rules did not hear, and acts they planned and nobody did.
         doing.rules_caught_up().await;
         doing.rule_acts_carried_out().await;
+        doing.check_sets_resumed().await;
         loop {
             doing.rule_acts().woken().await;
             doing.rule_acts_carried_out().await;

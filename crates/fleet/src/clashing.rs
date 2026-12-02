@@ -8,18 +8,23 @@
 //! The checks ride the notice loop's tick (`notice_loop`), not a loop of their own. The table is
 //! memory: a Fleet that restarts rebuilds it from the next writes.
 
+internal! {
 mod all;
 mod checking;
 mod file_change;
+}
+pub use file_change::NO_WORKTREE;
+internal! {
 mod file_read;
 mod index;
 mod serving;
 mod standing;
 mod tap;
 mod telling;
+}
 
-pub(crate) use all::{across, moved};
-pub(crate) use checking::{base_of, changed_since_base};
-pub(crate) use index::{Opposed, Side, Who, Writes};
-pub(crate) use tap::repository_relative;
-pub(crate) use telling::listed;
+pub use all::{across, moved};
+pub use checking::{base_of, changed_since_base};
+pub use index::{Opposed, Side, Who, Writes};
+pub use tap::repository_relative;
+pub use telling::listed;

@@ -49,29 +49,48 @@ impl Host for LiveHost {
     type Page = LivePage;
     type Mark = ActMark;
 
-    fn page(&self, job: &str) -> Option<LivePage> {
+    fn page(&self, job: &str, profile: Option<&str>) -> Option<LivePage> {
         let mut cx = self.cx.clone();
-        let tab = self.view.update_in(&mut cx, |view, window, cx| view.browser_page(job, window, cx)).ok().flatten()?;
+        let tab = self.view.update_in(&mut cx, |view, window, cx| view.browser_page(job, profile, window, cx)).ok().flatten()?;
         Some(LivePage::new(tab, &mut (*cx).clone()))
     }
 
-    fn acting(&self, job: &str, sentence: String) -> ActMark {
+    fn acting(&self, job: &str, profile: Option<&str>, sentence: String) -> ActMark {
         let mut cx = self.cx.clone();
-        let id = self.view.update_in(&mut cx, |view, window, cx| view.browser_mark(job, sentence.into(), window, cx)).unwrap_or_default();
+        let id = self.view.update_in(&mut cx, |view, window, cx| view.browser_mark(job, profile, sentence.into(), window, cx)).unwrap_or_default();
         ActMark { view: self.view.clone(), cx: (*self.cx).clone(), job: job.to_string(), id }
     }
 
-    fn open_closed(&self, job: &str, _url: &str) -> LivePage {
+    fn open_closed(&self, job: &str, profile: Option<&str>) -> LivePage {
         let mut cx = self.cx.clone();
-        let opened = self.view.update_in(&mut cx, |view, window, cx| view.browser_open(job, window, cx));
+        let opened = self.view.update_in(&mut cx, |view, window, cx| view.browser_open(job, profile, window, cx));
         let tab = match opened {
             Ok(tab) => tab,
             // The Job view is gone, which only an app that is closing sees: a page of its own that nothing shows.
             Err(_) => cx
-                .update(|window, app| app.new(|cx| BrowserTab::new(job.to_string().into(), super::UNATTACHED.into(), Default::default(), window, cx)))
+                .update(|window, app| app.new(|cx| BrowserTab::in_profile(profile.map(str::to_string), job.to_string().into(), super::UNATTACHED.into(), Default::default(), window, cx)))
                 .expect("a window to make a page in while an act runs"),
         };
         LivePage::new(tab, &mut (*cx).clone())
+    }
+
+    /// **Takes a secret once and hands it to the one act that types it.** Nothing here logs, keeps or echoes it, and every failure is
+    /// the same none, so no error carries what a refusal said.
+    async fn take_secret(&self, ticket: &str) -> Option<String> {
+        let port = self.port?;
+        let encoded = ipc::encode(&ipc::TakeBrowserSecret { ticket: ticket.to_string() }).ok()?;
+        let taken = self
+            .cx
+            .background_executor()
+            .spawn(async move {
+                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                runtime.block_on(crate::transport::post(port, "/sessions/browser/secret", encoded))
+            })
+            .await;
+        match taken {
+            Ok((status, body)) if (200..300).contains(&status) => ipc::decode::<ipc::BrowserSecret>("the secret", &body).ok().map(|secret| secret.value),
+            _ => None,
+        }
     }
 
     async fn answer(&self, body: AnswerBrowserRequest) {
@@ -208,6 +227,14 @@ impl Page for LivePage {
     async fn evaluate(&self, expression: &str) -> Result<Option<String>, String> {
         let answer = self.call(EVALUATE_WORLD, scripts::evaluate(expression), EXPRESSION).await?;
         Ok(scripts::evaluated(answer.as_deref())?.map(|result| cut(result, MOST_RESULT)))
+    }
+
+    async fn set_cookie(&self, url: &str, line: &str) -> Result<(), String> {
+        let rx = self.page.read_with(&self.cx, |page, _| page.set_cookie(url, line));
+        match self.heard(rx, SCRIPT).await {
+            Some(true) => Ok(()),
+            _ => Err("The cookie could not be set.".to_string()),
+        }
     }
 }
 

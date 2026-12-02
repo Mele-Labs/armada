@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::kit_pieces::{self, Asked, Cli, Found, ForgeReader, Installed, Piece, Trash};
 use api::Refusal;
 use ipc::{
@@ -77,7 +76,7 @@ fn kind_of(piece: &Piece) -> KitPieceKind {
 
 /// The piece an install runs, out of a fresh look and what the person pressed.
 /// **A choice is a name matched against what Fleet found**, so a body never reaches a command line.
-pub(crate) fn chosen(found: Found, asked: &InstallKitPiece) -> Result<Piece, String> {
+pub fn chosen(found: Found, asked: &InstallKitPiece) -> Result<Piece, String> {
     let kind = match asked.kind {
         KitPieceKind::Plugin => "plugin",
         KitPieceKind::Skill => "skill",
@@ -117,7 +116,7 @@ pub(crate) fn chosen(found: Found, asked: &InstallKitPiece) -> Result<Piece, Str
 }
 
 /// Each `trashed\tfrom` line Fleet wrote.
-pub(crate) fn trashed_lines(text: &str) -> Vec<(String, String)> {
+pub fn trashed_lines(text: &str) -> Vec<(String, String)> {
     text.lines()
         .filter_map(|line| line.split_once('\t'))
         .map(|(trashed, from)| (trashed.to_string(), from.to_string()))
@@ -125,7 +124,7 @@ pub(crate) fn trashed_lines(text: &str) -> Vec<(String, String)> {
 }
 
 /// The items of one kind an inventory read.
-pub(crate) fn items_of<'a>(inventory: &'a KitInventory, kind: &str) -> &'a [ipc::SetupItem] {
+pub fn items_of<'a>(inventory: &'a KitInventory, kind: &str) -> &'a [ipc::SetupItem] {
     match inventory.kinds.iter().find(|row| row.kind == kind).map(|row| &row.read) {
         Some(WhatWasRead::Read { items, .. }) => items,
         _ => &[],
@@ -134,7 +133,7 @@ pub(crate) fn items_of<'a>(inventory: &'a KitInventory, kind: &str) -> &'a [ipc:
 
 /// The folder of the one skill of the person's own named `name`: under their skills folder and
 /// brought by no plugin.
-pub(crate) fn own_skill(inventory: &KitInventory, home: &Path, name: &str) -> Result<PathBuf, String> {
+pub fn own_skill(inventory: &KitInventory, home: &Path, name: &str) -> Result<PathBuf, String> {
     let skills = kit_pieces::skills_folder(home);
     let mine: Vec<PathBuf> = items_of(inventory, "skills")
         .iter()
@@ -153,18 +152,9 @@ pub(crate) fn own_skill(inventory: &KitInventory, home: &Path, name: &str) -> Re
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `look_at_kit_source`: off this thread, because it waits on the network.
-    pub(crate) async fn kit_source_looked_at(&self, asked: LookAtKitSource) -> Result<KitSourceFound, Refusal> {
+    pub async fn kit_source_looked_at(&self, asked: LookAtKitSource) -> Result<KitSourceFound, Refusal> {
         let found = tokio::task::spawn_blocking(move || {
             kit_pieces::look(&asked.source, &ForgeReader { within: LOOK_WITHIN })
         })
@@ -175,7 +165,7 @@ where
 
     /// `install_kit_piece`: look again, and run what that look found. **Bridge only**, so the
     /// route is the person's press and `Asked` is made here.
-    pub(crate) async fn kit_piece_installed(&self, asked: InstallKitPiece) -> Result<KitPieceInstalled, Refusal> {
+    pub async fn kit_piece_installed(&self, asked: InstallKitPiece) -> Result<KitPieceInstalled, Refusal> {
         let source = asked.source.clone();
         let found = tokio::task::spawn_blocking(move || kit_pieces::look(&source, &ForgeReader { within: LOOK_WITHIN }))
             .await
@@ -197,7 +187,7 @@ where
     }
 
     /// `remove_kit_piece`: a skill of the person's own to the Trash, or a plugin uninstalled.
-    pub(crate) async fn kit_piece_removed(&self, asked: RemoveKitPiece) -> Result<KitPieceRemoved, Refusal> {
+    pub async fn kit_piece_removed(&self, asked: RemoveKitPiece) -> Result<KitPieceRemoved, Refusal> {
         let inventory = self.kit_inventory().await;
         let home = PathBuf::from(&self.host().home);
         match asked.kind {
@@ -259,7 +249,7 @@ where
     }
 
     /// `restore_kit_piece`: a place this Fleet trashed, back where it came from.
-    pub(crate) async fn kit_piece_restored(&self, asked: RestoreKitPiece) -> Result<KitInventory, Refusal> {
+    pub async fn kit_piece_restored(&self, asked: RestoreKitPiece) -> Result<KitInventory, Refusal> {
         let home = PathBuf::from(&self.host().home);
         let ledger = self.kit_trashed_path();
         tokio::task::spawn_blocking(move || -> Result<(), String> {

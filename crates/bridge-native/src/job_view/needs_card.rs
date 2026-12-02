@@ -1,4 +1,4 @@
-//! A question the Job asks, drawn in Needs you on the Operator's own card (`operator/card.rs`) while he answers with
+//! A question the Job asks, drawn in Needs you on the decision card (`card/mod.rs`) while he answers with
 //! buttons (take A, owner, 18 Nov). One question stands in front and the others wait behind it; the stepper at the
 //! card's head brings the one before or after. A press on an option, or its number, answers at once as the band's
 //! buttons did (`answer_row`). Discuss stands where Answer in words stood: the panel folds and the caret goes in the
@@ -14,9 +14,8 @@ use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
-use crate::operator::card::{Act, Card, Offer};
-use crate::operator::face;
-use crate::operator::view::{chip, press, pressed, Weight};
+use crate::card::press::{chip, press, pressed, Weight};
+use crate::card::{kind, Act, Card, Offer};
 use crate::ways;
 
 /// Whether Needs you draws a row on the card: a question with options, while he answers with buttons. A handoff keeps
@@ -212,22 +211,14 @@ impl JobView {
         });
         let card = Card {
             id: row.id.clone(),
-            kind: if self.record(id, cx).is_some_and(|job| is_step_done(job, &row.id)) { face::STEP_DONE } else { face::QUESTION },
+            kind: if self.record(id, cx).is_some_and(|job| is_step_done(job, &row.id)) { kind::STEP_DONE } else { kind::QUESTION },
             title: row.text.clone().into(),
             names: self.question_names(id, row, look, cx).into_iter().chain(misread).collect(),
             stepper: if stepper { self.question_stepper(at, questions.len(), look, cx) } else { None },
-            asks: None,
-            read: None,
-            returned: None,
-            form: None,
             offers,
             keyed: self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id),
-            focus: Vec::new(),
-            lifted: None,
-            pending: false,
             refused: self.dock_of(id).and_then(|dock| dock.said.get(&format!("item:{}", row.id)).cloned()),
             foot: self.question_foot(row, look, cx),
-            inset: false,
         }
         .draw(look, cx);
         match self.row_box_under(id, &row.id, look, cx) {

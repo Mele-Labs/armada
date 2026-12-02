@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{EditSessionMessage, SessionRecord, SessionRow, SessionVoice};
 
@@ -34,19 +33,10 @@ fn quoted(words: &str) -> String {
     words.lines().map(|line| format!("> {line}")).collect::<Vec<_>>().join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `edit_session_message`. **Refused with nothing changed**, and a no-op that succeeds where the
     /// words are the row's own.
-    pub(crate) async fn session_message_edited(
+    pub async fn session_message_edited(
         self: &Arc<Self>,
         edit: EditSessionMessage,
     ) -> Result<SessionRecord, Refusal> {

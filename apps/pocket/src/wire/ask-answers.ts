@@ -2,6 +2,7 @@
 
 import type { AnswerExtras } from "./hosted-sessions";
 import type { Instant } from "./ids";
+import type { SessionId } from "./sessions";
 
 /** How he answered an ask. */
 export type AnswerHow =
@@ -44,5 +45,7 @@ export type AnsweredAsk = {
   notes?: Record<string, string>;
   /** The pictures and files he attached and what he tagged, so the card draws them with his words. */
   extras?: AnswerExtras;
+  /** The Job that gave this answer for him, through `command_started_sessions`. Absent on his own. */
+  by_job?: SessionId;
   at: Instant;
 };

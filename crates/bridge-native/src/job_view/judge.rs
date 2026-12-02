@@ -1119,51 +1119,6 @@ impl JobView {
                 .into_any_element(),
         )
     }
-
-    /// One line of the plain view, what a group gives, and the notes it holds. A group with none is its line alone;
-    /// one with some has a mark at the line's end, in a column of its own, that shuts them.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn gives_row(&self, text: String, group: &SessionPlanGroup, at: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let held: Vec<(&Pinned, &JudgeNote)> = at.iter().flat_map(|one| std::iter::once(one.at(&group.id)).chain(group.tasks.iter().map(move |task| one.at(&task.id))).flatten().map(move |note| (one, note))).collect();
-        let Some(first) = at.first().filter(|_| !held.is_empty()) else { return div().child(SharedString::from(text)).into_any_element() };
-        let live = held.iter().any(|(one, note)| how_of(page, one.reading, note).is_none());
-        let shut_key = format!("{}:gives-shut:{}", first.key, group.id);
-        let shut = page.cards.opened.contains(&shut_key);
-        let ix = first.ix;
-        let mark = live.then(|| {
-            labelled(
-                div()
-                    .id(SharedString::from(format!("gives-notes:{}", group.id)))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(look.length(token::H_CONTROL_SM))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                    .tooltip(tip("Notes from the judge"))
-                    .child(glyph(look, "scan-search", Size::Mark, look.color(token::FG_MUTED)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.flip_in_card(ix, &shut_key, cx))),
-                Role::Button,
-                format!("Findings on {text}"),
-            )
-        });
-        div()
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .child(div().flex_1().min_w_0().child(SharedString::from(text.clone())))
-                    .child(div().flex_none().w(look.length(token::H_CONTROL_SM)).children(mark)),
-            )
-            .children((!shut || !live).then(|| self.group_findings(at, group, page, look, cx)).flatten())
-            .into_any_element()
-    }
 }
 
 #[cfg(test)]

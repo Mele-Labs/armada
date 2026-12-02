@@ -12,7 +12,6 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedSessionRun, Refusal, SessionRunEnd, SessionRunEvent, Sessions, TerminalShared, SESSION_RUN_BACKLOG};
 use ipc::{JobTerminals, SessionId, SessionRunMessage, SessionRunUnderway, TerminalFromMac, TerminalOfJob, WireError};
 use tokio::sync::broadcast;
@@ -24,7 +23,7 @@ use crate::session_host::NO_SUCH_SESSION;
 
 /// A run of a Job held from another Mac, opened here.
 #[derive(Clone)]
-pub(crate) struct Held {
+pub struct Held {
     mac: String,
     job: SessionId,
     /// Held while one keystroke is sent, so what he types arrives in the order he typed it.
@@ -33,7 +32,7 @@ pub(crate) struct Held {
 
 /// The runs of Jobs held from other Macs this Mac has opened, by run id.
 #[derive(Default)]
-pub(crate) struct Followed(Mutex<HashMap<String, Held>>);
+pub struct Followed(Mutex<HashMap<String, Held>>);
 
 impl Followed {
     fn keep(&self, mac: &str, job: &SessionId, run_id: &str) {
@@ -51,20 +50,11 @@ impl Followed {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     // ---- the Mac that holds the Job: what it is asked -------------------------------------------------------
 
     /// `share_job_terminal`: the act, run as at home, where Job and run pass [`Fleet::terminal_of_shared_job`].
-    pub(crate) async fn job_terminal_shared(self: Arc<Self>, asked: TerminalFromMac) -> Result<TerminalShared, Refusal> {
+    pub async fn job_terminal_shared(self: Arc<Self>, asked: TerminalFromMac) -> Result<TerminalShared, Refusal> {
         self.act_from_other_mac(asked.session_id()).await?;
         match asked {
             TerminalFromMac::Open(open) => self.open_terminal(open).await.map(TerminalShared::Run),
@@ -88,7 +78,7 @@ where
     }
 
     /// `share_job_terminal_output`: what the terminal printed and prints next, refused as `share_job_terminal` is.
-    pub(crate) async fn job_terminal_output_shared(&self, which: TerminalOfJob) -> Result<ObservedSessionRun, Refusal> {
+    pub async fn job_terminal_output_shared(&self, which: TerminalOfJob) -> Result<ObservedSessionRun, Refusal> {
         self.act_from_other_mac(&which.session_id).await?;
         self.terminal_of_shared_job(&which.session_id, &which.run_id)?;
         self.watch_session_run(&which.run_id)
@@ -106,7 +96,7 @@ where
     // ---- this Mac, for a Job another Mac holds -----------------------------------------------------------
 
     /// `open_terminal` of Job `open.session_id`, which Mac `mac` holds: opened there, and its run kept as that Mac's.
-    pub(crate) async fn terminal_opened_on_other_mac(&self, mac: &str, open: ipc::OpenTerminal) -> Result<SessionRunUnderway, Refusal> {
+    pub async fn terminal_opened_on_other_mac(&self, mac: &str, open: ipc::OpenTerminal) -> Result<SessionRunUnderway, Refusal> {
         let job = open.session_id.clone();
         let opened: SessionRunUnderway = self.terminal_sent(mac, &TerminalFromMac::Open(open)).await?;
         self.phone_held().terminals.keep(mac, &job, &opened.run_id);
@@ -114,7 +104,7 @@ where
     }
 
     /// `list_terminals` of Job `job`, which Mac `mac` holds, and every run in it kept as that Mac's.
-    pub(crate) async fn terminals_listed_on_other_mac(&self, mac: &str, job: SessionId) -> Result<JobTerminals, Refusal> {
+    pub async fn terminals_listed_on_other_mac(&self, mac: &str, job: SessionId) -> Result<JobTerminals, Refusal> {
         let listed: JobTerminals = self.terminal_sent(mac, &TerminalFromMac::List { session_id: job.clone() }).await?;
         for one in &listed.terminals {
             self.phone_held().terminals.keep(mac, &job, &one.run_id);
@@ -123,13 +113,13 @@ where
     }
 
     /// Whether run `run_id` is one of a Job held from another Mac.
-    pub(crate) fn run_held_from_other_mac(&self, run_id: &str) -> bool {
+    pub fn run_held_from_other_mac(&self, run_id: &str) -> bool {
         self.phone_held().terminals.held(run_id).is_some()
     }
 
     /// A keystroke, resize or stop on run `run_id` of a Job held from another Mac, sent there at once and one at a
     /// time. **One the link cannot carry is refused**, and never sent later.
-    pub(crate) async fn terminal_act_on_other_mac(&self, run_id: &str, act: impl FnOnce(SessionId) -> TerminalFromMac) -> Option<Result<SessionRunUnderway, Refusal>> {
+    pub async fn terminal_act_on_other_mac(&self, run_id: &str, act: impl FnOnce(SessionId) -> TerminalFromMac) -> Option<Result<SessionRunUnderway, Refusal>> {
         let held = self.phone_held().terminals.held(run_id)?;
         let _typing = held.typing.lock().await;
         Some(self.terminal_sent(&held.mac, &act(held.job.clone())).await)
@@ -138,7 +128,7 @@ where
     /// What run `run_id` of a Job held from another Mac prints, followed through the link. **The stream ending
     /// without `exited`, as when that Mac sleeps or the link drops, ends the run here as a signal's**, and a
     /// keystroke after is refused as on a run that has ended.
-    pub(crate) async fn terminal_followed_on_other_mac(&self, run_id: &str) -> Option<Result<ObservedSessionRun, Refusal>> {
+    pub async fn terminal_followed_on_other_mac(&self, run_id: &str) -> Option<Result<ObservedSessionRun, Refusal>> {
         let held = self.phone_held().terminals.held(run_id)?;
         Some(self.terminal_followed(held, run_id).await)
     }

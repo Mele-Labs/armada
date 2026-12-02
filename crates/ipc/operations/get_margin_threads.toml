@@ -2,11 +2,11 @@
 kind = "query"
 transport = "HTTP"
 agent_access = "No"
-description = "Read the margin threads on one of a Job's pages"
+description = "Read the margin threads on one of a Job's pages, or on its plan"
 notes = """
-`GET /sessions/margin?session_id=&document=`: the page by its file name under `.armada/documents/`, or its path. Answered with `MarginThreads`: each thread oldest first, with its anchor (`quote`, `block`, `section`), messages, `state` (`open`, `answered`, `suggested`, `held` or `settled`), `gone`, `suggestion` and `outcome`.
+`GET /sessions/margin?session_id=&document=`: the page by its file name under `.armada/documents/`, or its path, or `plan` for the Job's plan. Answered with `MarginThreads`: each thread oldest first, with its anchor (`quote`, `block`, `section`, and on the plan `plan`: `version`, `group`, `field` and `task`), messages, `state` (`open`, `answered`, `suggested`, `held` or `settled`), `gone`, `suggestion` and `outcome`.
 
-**`gone` is read off each revision the page keeps**: where the newest no longer holds the quote, the thread keeps the quote and says it is gone; a later revision that holds it again clears it. A page the Job holds none of is 422 `fleet.margin_no_page`; a blank `session_id` or `document` is 400.
+**`gone` is read off each revision the page keeps**: where the newest no longer holds the quote, the thread keeps the quote and says it is gone; a later revision that holds it again clears it. **A thread on the plan is found again on each version recorded**, by its group's id and field, a task by its title in its group and then in any, so a version that reorders the groups keeps it on its line; a version that drops the line, or whose line no longer holds the quote, marks it `gone`. A page the Job holds none of, or `plan` on a Job that has recorded none, is 422 `fleet.margin_no_page`; a blank `session_id` or `document` is 400.
 
 **A Job held from another Mac is read from that Mac's Fleet each time**, as `share_job_margin` answers there, and nothing of it is kept here. What that Mac refuses is passed on as it said it. Since 26 Nov 2026.
 

@@ -9,7 +9,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{NameSession, SessionRecord};
 
@@ -22,17 +21,8 @@ const SESSION_NO_REQUEST: &str = "fleet.session_no_request";
 /// No proposer to ask, a call that failed, or an answer with no title. A 422, and nothing written.
 const SESSION_NOT_NAMED: &str = "fleet.session_not_named";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn named_by_armada(&self, name: NameSession) -> Result<SessionRecord, Refusal> {
+impl Fleet {
+    pub async fn named_by_armada(&self, name: NameSession) -> Result<SessionRecord, Refusal> {
         let id = name.session_id.as_str().to_string();
         if self.terminal_session(&id).await?.is_some() {
             return Err(self.hosted_refusal(
@@ -85,7 +75,7 @@ where
 
     /// One call for the title alone, of a Job holding a stand-in: after its reading failed, or a
     /// fork an agent titled. The answer lands only over the stand-in, and a failure leaves it.
-    pub(crate) async fn title_tried_again(self: Arc<Self>, id: String, request: String, hint: Option<String>) {
+    pub async fn title_tried_again(self: Arc<Self>, id: String, request: String, hint: Option<String>) {
         match self.title_answered(&id, &request, hint.as_deref()).await {
             Ok(title) => self.stand_in_named(&id, title).await,
             Err(why) => eprintln!("job {id}: the title was not read, so the job keeps its title: {why}"),
@@ -126,7 +116,7 @@ where
 
     /// A fork an agent titled is named once, when Start sends its first turn, from that turn's words.
     /// A fork has no reading to do it, and its agent's call returns before anything could.
-    pub(crate) fn fork_named(self: &Arc<Self>, id: &str, first: &str) {
+    pub fn fork_named(self: &Arc<Self>, id: &str, first: &str) {
         let hint = {
             let runtime = self.hosts().of(id);
             let mut state = runtime.state();

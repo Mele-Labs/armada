@@ -7,7 +7,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
 
 import { Refused, call, getJson, refusal, whenUnpaired } from "./client";
-import type { LiveChange, OperatorDispatched, PhoneSession, SessionsBody } from "./gateway";
+import type { LiveChange, PhoneSession, SessionsBody } from "./gateway";
 import { keepMachine, machines, type Machine } from "./machines";
 import { homeWhenBack } from "./router";
 import { lampOf, rowStateOf, standingOf } from "./rowState";
@@ -22,6 +22,8 @@ export type Mac = {
   error?: string;
   needs: PhoneSession[];
   live: PhoneSession[];
+  /** Its lists were read once, or the read was refused: the Jobs list stops loading for it. */
+  listed?: true;
 };
 
 type Fleet = {
@@ -69,16 +71,33 @@ export function onChange(listen: (origin: string, sessionId?: string) => void): 
 const tell = (origin: string, sessionId?: string) =>
   heard.forEach((listen) => listen(origin, sessionId));
 
-/** What a Mac's stream says of the Operator: what became of a dispatch, and that what waits for a sleeping Mac changed. */
-const operatorHeard = new Set<(origin: string, dispatched?: OperatorDispatched) => void>();
-export function onOperator(
-  listen: (origin: string, dispatched?: OperatorDispatched) => void,
-): () => void {
-  operatorHeard.add(listen);
-  return () => operatorHeard.delete(listen);
+/**
+ * One read per key at a time. A call while one runs is folded into a single read after it, which every
+ * such caller awaits: a burst of changes on a busy Mac makes two reads, not one per change piled on the Mac.
+ */
+export function oneAtATime(read: (key: string) => Promise<void>): (key: string) => Promise<void> {
+  const running = new Map<string, Promise<void>>();
+  const again = new Set<string>();
+  return (key) => {
+    const was = running.get(key);
+    if (was !== undefined) {
+      again.add(key);
+      return was;
+    }
+    const run = (async () => {
+      do {
+        again.delete(key);
+        await read(key);
+      } while (again.has(key));
+    })().finally(() => running.delete(key));
+    running.set(key, run);
+    return run;
+  };
 }
 
-export async function loadLists(origin: string): Promise<void> {
+export const loadLists = oneAtATime(readLists);
+
+async function readLists(origin: string): Promise<void> {
   const mac = macOf(origin);
   if (mac === undefined) return;
   const machine = mac.machine;
@@ -90,11 +109,13 @@ export async function loadLists(origin: string): Promise<void> {
       error: undefined,
       needs: live.filter((session) => session.waiting),
       live,
+      listed: true,
     }));
   } catch (why) {
     if (!(why instanceof Refused && why.status === 401))
       setMac(origin, () => ({
         error: refusal(why, machine),
+        listed: true,
       }));
   }
 }
@@ -160,12 +181,7 @@ async function stream(origin: string): Promise<void> {
       void loadLists(origin);
       for await (const text of events(response.body, hear)) {
         const change = JSON.parse(text) as LiveChange;
-        if (change.change === "operator" || change.change === "queued") {
-          operatorHeard.forEach((listen) =>
-            listen(origin, change.change === "operator" ? change.dispatched : undefined),
-          );
-          continue;
-        }
+        if (change.change === "queued") continue;
         clearTimeout(reload);
         reload = setTimeout(() => void loadLists(origin), change.change === "resync" ? 0 : 250);
         tell(origin, change.change === "resync" ? undefined : change.session_id);
@@ -311,10 +327,14 @@ export type Home = {
   /** Each project's other Jobs, in Fleet's order, a Job another started right under its starter. */
   repositories: {
     name: string;
-    /** The heading is a project's; else the repository's, for Jobs in no project, which only All shows. */
+    /** The heading is a project's; else the repository's, for Jobs in no project. */
     project: boolean;
     lines: Line[];
   }[];
+  /** Every project any Job is in, Needs you and Ready for you included, in the order they first appear. */
+  projects: string[];
+  /** Every repository with a Job in no project, in the order they first appear. */
+  lone: string[];
   /** Macs that need the owner: not paired any more, or not answering. */
   troubled: Mac[];
 };
@@ -405,11 +425,35 @@ export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
       });
     else kept.lines.push(...lines);
   }
+  const projects = [
+    ...new Set(
+      all.flatMap((one) =>
+        one.session.project === undefined
+          ? []
+          : [
+              one.session.project,
+            ],
+      ),
+    ),
+  ];
+  const lone = [
+    ...new Set(
+      all.flatMap((one) =>
+        one.session.project === undefined && one.session.repository
+          ? [
+              one.session.repository,
+            ]
+          : [],
+      ),
+    ),
+  ];
   return {
     several: macs.length > 1,
     needs,
     ready,
     repositories,
+    projects,
+    lone,
     troubled: macs.filter((mac) => !mac.paired || mac.error !== undefined),
   };
 }

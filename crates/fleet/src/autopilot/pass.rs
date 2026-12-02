@@ -12,40 +12,27 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
-use store::{KeptAutopilot, KeptPick};
+use config::settings as keys;
+use store::KeptAutopilot;
 use tokio::task::JoinHandle;
 
-use super::bounds::{PickState, State};
-use super::picking::{candidates, picked, report_candidates, Candidate, Pick, SetAside, SurePick, REPORTS_FOR};
-use super::starting::REPORT_URL;
+use super::bounds::State;
+use super::picking::{candidates, picked, Candidate, Pick, SetAside, SurePick, REPORTS_FOR};
 use super::starting::Issue;
 use super::wire::Gathered;
 use super::Asking;
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
 use crate::session_host::bug_reports::REPORT;
-
-/// The most calls one Autopilot makes in one pass. **A bound on money, not on picks**: a backlog
-/// it is unsure of throughout sets this many aside a pass and carries on at the next.
-const CALLS_PER_PASS: usize = 4;
+use fleet_autopilot::pass::{set_aside_pick, started_pick};
 
 /// Pick for every running Autopilot, every `tick`. `adrift` hears only a store that would not list
 /// them; what stopped one repository's picks is on its record, for the person who reads it.
-pub fn keep_autopiloting<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_autopiloting(
+    fleet: Arc<Fleet>,
     tick: Duration,
     adrift: Arc<impl Fn(Adrift) + Send + Sync + 'static>,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(tick);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -58,16 +45,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pass over every Autopilot. Answers how many Sessions it started.
     ///
     /// **One repository's failure is kept on its record and the rest still pass**: a tracker that
@@ -132,26 +110,8 @@ where
         } else {
             Vec::new()
         };
-        let mut taken: BTreeSet<String> = {
-            let store = self.store().lock().await;
-            let mut taken: BTreeSet<String> = BTreeSet::new();
-            // **Every run's** live Sessions: a Stop and a Start must not pick an issue twice.
-            for one in store
-                .autopilot_picks_that_started_a_session()
-                .map_err(|why| format!("{why:?}"))?
-            {
-                let live = one
-                    .started_session
-                    .as_deref()
-                    .and_then(|id| store.session(id).ok().flatten())
-                    .is_some_and(|session| session.state == store::SessionState::Live);
-                if live {
-                    taken.insert(one.issue_url);
-                }
-            }
-            taken
-        };
-        taken.extend(gathered.picks.iter().map(|one| one.issue_url.clone()));
+        // **Every run's** live Sessions: a Stop and a Start must not pick an issue twice.
+        let taken: BTreeSet<String> = self.autopilot_book().taken(&gathered.picks).await?;
         // A beads item a person is assigned is their held work, and no Job of Autopilot's takes it.
         let open = match self.backlog_for_job(&served, None) {
             Some(_) => open.into_iter().filter(crate::job_claims::no_person_holds).collect(),
@@ -180,7 +140,7 @@ where
         let asking = self.asking().map_err(|why| format!("{why:?}"))?;
         let workflows = self.workflows_offered(&gathered.kept.manifest_id, gathered.kept.project.as_deref(), &served.workflows());
         let mut made = 0;
-        for _ in 0..CALLS_PER_PASS {
+        for _ in 0..usize::try_from(self.machine_settings().now().get(keys::AUTOPILOT_CALLS_PER_PASS)).unwrap_or(0) {
             if room == 0 || offered.is_empty() {
                 break;
             }
@@ -233,35 +193,14 @@ where
         Ok(made)
     }
 
-    /// The open reports nothing holds: not one a live Job holds, nor one of `taken`, nor one the
-    /// Operator linked to an issue, which is offered in its place. **A Job that has ended holds
-    /// none**, so a report it did not get fixed is offered again.
+    /// The open reports nothing holds: not one a live Job holds, nor one of `taken`, nor one
+    /// linked to an issue, which is offered in its place.
     async fn reports_offered(&self, manifest_id: &ipc::ManifestId, taken: &BTreeSet<String>) -> Result<Vec<Candidate>, String> {
-        let store = self.store().lock().await;
-        let mut taken = taken.clone();
-        let reports = store.bug_reports().map_err(|why| format!("{why:?}"))?;
-        for report in reports.iter().filter(|report| report.fixed.is_none()) {
-            let rows = store
-                .attachments_at(REPORT, &report.id, Some(manifest_id.as_str()))
-                .map_err(|why| format!("{why:?}"))?;
-            let held = rows.iter().any(|row| {
-                row.holder.kind == store::HolderKind::Session
-                    && store
-                        .session(&row.holder.id)
-                        .ok()
-                        .flatten()
-                        .is_some_and(|session| session.state == store::SessionState::Live)
-            });
-            let linked = store.bug_report_issue(&report.id).map_err(|why| format!("{why:?}"))?.is_some();
-            if held || linked {
-                taken.insert(format!("{REPORT_URL}{}", report.id));
-            }
-        }
-        Ok(report_candidates(&reports, &taken))
+        self.autopilot_book().reports_offered(manifest_id, taken, REPORT).await
     }
 
     /// The proposer's client, budget, model and environment.
-    pub(crate) fn asking(&self) -> Result<Asking, adapter_traits::SpawnConfigRefused> {
+    pub fn asking(&self) -> Result<Asking, adapter_traits::SpawnConfigRefused> {
         let proposing = self.proposing()?;
         Ok(Asking {
             client: proposing.client,
@@ -273,38 +212,17 @@ where
     }
 
     async fn still_picking(&self, kept: &KeptAutopilot) -> Result<bool, Adrift> {
-        let now = self
-            .store()
-            .lock()
-            .await
-            .autopilot(&kept.manifest_id)
-            .map_err(Adrift::Writing)?;
-        Ok(now.is_some_and(|now| {
-            now.run_id == kept.run_id && State::from_stored(&now.state) == Some(State::Running)
-        }))
+        self.autopilot_book().still_running(kept).await.map_err(Adrift::Writing)
     }
 
     /// Whether `manifest_id`'s Autopilot is running: the owner is away. **A paused or stopped one is
     /// not**, and a store that cannot say reads as not.
-    pub(crate) async fn autopilot_running(&self, manifest_id: &str) -> bool {
-        let kept = self.store().lock().await.autopilot(manifest_id);
-        matches!(kept, Ok(Some(kept)) if State::from_stored(&kept.state) == Some(State::Running))
+    pub async fn autopilot_running(&self, manifest_id: &str) -> bool {
+        self.autopilot_book().running(manifest_id).await
     }
 
     async fn set_aside(&self, kept: &KeptAutopilot, aside: SetAside) -> Result<(), Adrift> {
-        let pick = KeptPick {
-            pick_id: self.mint().ulid().as_str().to_string(),
-            run_id: kept.run_id.clone(),
-            manifest_id: kept.manifest_id.clone(),
-            issue_reference: aside.issue.reference,
-            issue_title: aside.issue.title,
-            issue_url: aside.issue.url,
-            workflow_id: aside.workflow.map(|id| id.as_str().to_string()),
-            started_session: None,
-            state: PickState::SetAside.as_stored().to_string(),
-            reason: aside.reason,
-            at: self.now().as_str().to_string(),
-        };
+        let pick = set_aside_pick(kept, aside, self.mint().ulid().as_str().to_string(), self.now().as_str().to_string());
         self.store()
             .lock()
             .await
@@ -331,19 +249,7 @@ where
             )
             .await
             .map_err(|refused| refused.error().message.clone())?;
-        let pick = KeptPick {
-            pick_id: self.mint().ulid().as_str().to_string(),
-            run_id: kept.run_id.clone(),
-            manifest_id: kept.manifest_id.clone(),
-            issue_reference: issue.reference.clone(),
-            issue_title: issue.title.clone(),
-            issue_url: issue.url.clone(),
-            workflow_id: Some(sure.workflow().as_str().to_string()),
-            started_session: Some(session),
-            state: PickState::Started.as_stored().to_string(),
-            reason: sure.reason().to_string(),
-            at: self.now().as_str().to_string(),
-        };
+        let pick = started_pick(kept, &sure, session, self.mint().ulid().as_str().to_string(), self.now().as_str().to_string());
         self.store()
             .lock()
             .await
@@ -352,7 +258,7 @@ where
     }
 
     /// Publish this repository's Autopilot as it stands now, if it moved since last told.
-    pub(crate) async fn autopilot_told(&self, manifest_id: &ipc::ManifestId) {
+    pub async fn autopilot_told(&self, manifest_id: &ipc::ManifestId) {
         let kept = self.store().lock().await.autopilot(manifest_id.as_str());
         if let Ok(Some(kept)) = kept {
             if let Ok(gathered) = self.autopilot_gathered(kept).await {
@@ -362,10 +268,8 @@ where
     }
 
     /// The wire's Autopilot, with why the last pass picked nothing where one did.
-    pub(crate) fn autopilot_wire(&self, gathered: &Gathered) -> ipc::Autopilot {
-        let mut now = gathered.wire();
-        now.fault = self.tracking().autopilot.fault(&gathered.kept.manifest_id);
-        now
+    pub fn autopilot_wire(&self, gathered: &Gathered) -> ipc::Autopilot {
+        fleet_autopilot::pass::autopilot_wire(gathered, &self.tracking().autopilot)
     }
 
     fn told_if_moved(&self, gathered: &Gathered) {

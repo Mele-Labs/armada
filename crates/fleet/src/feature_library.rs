@@ -7,34 +7,28 @@
 //! matches the code, `floor_plan` which modules it lights, `brief` what an agent is handed first, `measuring` how the library is judged. The library lives on
 //! this Mac; nothing here is shared with teammates.
 
+internal! {
 pub(crate) mod asking;
-mod asking_rank;
-mod asking_reply;
 pub(crate) mod catalog_rules;
-pub(crate) mod brief;
 mod changing;
 mod consulting;
 pub(crate) mod committing;
 pub(crate) mod deciding;
 mod filing;
-pub(crate) mod doc_drift;
 mod doc_checking;
-mod floor_files;
 mod floor_plan;
 mod handoff;
-mod health;
-mod holding;
 pub(crate) mod librarian;
-pub(crate) mod librarian_steps;
-pub(crate) mod mapping;
-mod measuring;
 pub(crate) mod note_claims;
 pub(crate) mod meaning;
-mod modules;
-mod of_job;
-mod pending;
 mod pictures;
 mod picture_taking;
+mod test_cases;
+pub(crate) mod uat_asks;
+mod uat_rounds;
+mod uat_sessions;
+mod uat_set_up;
+mod uat_sign_in;
 mod project_pages;
 pub(crate) mod ranking;
 mod reading;
@@ -43,28 +37,32 @@ mod seeding;
 mod serving;
 mod starting;
 pub(crate) mod sub_projects;
-pub(crate) mod staleness;
-pub(crate) mod upkeep;
 mod writing;
 mod glossary;
-mod gisting;
 mod librarian_gists;
 pub(crate) mod since_paragraph;
 mod whos_on_what;
+}
 
-pub(crate) use holding::{sections_owed_text, OWED};
-pub(crate) use reading::{features_of_note, slug_held};
-pub(crate) use pending::pending_facts;
-#[cfg(test)]
-pub(crate) use picture_taking::route_of;
-#[cfg(test)]
-pub(crate) use seeding::Seed;
-pub(crate) use seeding::PROJECT as PROJECT_UNKNOWN;
-#[cfg(test)]
-pub(crate) use floor_plan::{is_contract, plan as floor_plan_of_layouts, read as read_floor};
-#[cfg(test)]
-pub(crate) use modules::read as read_modules;
-pub(crate) use floor_plan::read as layout_with_files;
-pub(crate) use modules::{json_scan, Dep as ModuleDep, Kind as ModuleKind, Layout as ModuleLayout, Module, SKIPPED as SKIPPED_FOLDERS};
-#[cfg(test)]
-pub(crate) use project_pages::first_sentence;
+// Moved whole into the feature library's crate, kept at the paths callers name them by.
+pub use fleet_feature_library::{librarian_steps, asking_rank, asking_reply, doc_drift, health, holding, pending, upkeep};
+#[cfg(any(test, feature = "test-support"))]
+pub use fleet_feature_library::{brief, staleness};
+
+// Pure reads the system map shares, in a crate of their own since armada-b6yr.3.
+pub use fleet_system_map::{floor_files, mapping, modules};
+pub use holding::{sections_owed_text, OWED};
+pub use reading::{features_of_note, slug_held};
+#[cfg(any(test, feature = "test-support"))]
+pub use picture_taking::route_of;
+#[cfg(any(test, feature = "test-support"))]
+pub use seeding::Seed;
+pub use seeding::PROJECT as PROJECT_UNKNOWN;
+#[cfg(any(test, feature = "test-support"))]
+pub use floor_plan::{is_contract, plan as floor_plan_of_layouts, read as read_floor};
+#[cfg(any(test, feature = "test-support"))]
+pub use modules::read as read_modules;
+pub use floor_plan::read as layout_with_files;
+pub use modules::{json_scan, Dep as ModuleDep, Kind as ModuleKind, Layout as ModuleLayout, Module, SKIPPED as SKIPPED_FOLDERS};
+#[cfg(any(test, feature = "test-support"))]
+pub use project_pages::first_sentence;

@@ -537,6 +537,15 @@ pub fn also_saying(answer: &[u8], note: &str) -> Option<String> {
     encode(&message).ok()
 }
 
+/// Whether a `tools/list` answer offers [`ASKS_A_PERSON`]. A hosted Job's door does; a list
+/// asked before Fleet placed the caller as a Job's does not.
+pub fn offers_asking(answer: &[u8]) -> bool {
+    serde_json::from_slice::<Value>(answer)
+        .ok()
+        .and_then(|message| message.pointer("/result/tools").and_then(Value::as_array).cloned())
+        .is_some_and(|tools| tools.iter().any(|tool| tool.get("name").and_then(Value::as_str) == Some(ASKS_A_PERSON)))
+}
+
 /// Every tool, as a client is shown it.
 fn listed(shapes: &[Shape], always_loads: Option<&str>) -> Vec<Value> {
     shapes.iter().map(|shape| tool(shape, always_loads)).collect()

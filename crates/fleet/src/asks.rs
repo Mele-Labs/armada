@@ -11,8 +11,12 @@
 //! one process inside one tool call, and a Fleet that restarts has lost the
 //! process whose call it was. A restart leaves nothing to resume.
 
+internal! {
 mod permitting;
 mod serving;
+/// `tell_session`: a Job on your words passes words to a live Job.
+mod telling;
+}
 
 pub use permitting::SHIPPED_ASK_HOLD;
 

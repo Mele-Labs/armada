@@ -231,6 +231,14 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         println!("settings.json names `{key}`, which this build does not have: it is kept and not read");
     }
     let at_start = settings.at_start().clone();
+    // The tables that prune on write are told how much to keep before anything writes to one.
+    let whole_of = |value: i64| u32::try_from(value).unwrap_or(u32::MAX);
+    store.keeping(store::Retention {
+        timeline_days: whole_of(at_start.get(keys::TIMELINE_DAYS)),
+        mac_act_run_days: whole_of(at_start.get(keys::MAC_ACT_RUN_DAYS)),
+        vitals_hours: whole_of(at_start.get(keys::VITALS_HOURS)),
+        request_runs: usize::try_from(at_start.get(keys::REQUEST_RUNS)).unwrap_or(usize::MAX),
+    });
     let turn_interval = Duration::from_millis(u64::from(whole(at_start.get(keys::TURN_INTERVAL_MS))));
 
     // One range for every claim on this machine — a Job's span, the main
@@ -378,6 +386,11 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             if healed > 0 {
                 println!("  {healed} hand off(s) the last Fleet left partway settled");
             }
+            // Each project's settings of the Operator, written once for the first mate's contract draft.
+            let kept = fleet.first_mate_settings_kept().await;
+            if kept > 0 {
+                println!("  {kept} project(s)' Operator settings written under first-mate/ for the first mate");
+            }
             // Said only where it happened: every boot after the one that converted
             // them prints nought, and a line saying so every time would be noise.
             if reconciled.recognised > 0 {
@@ -396,14 +409,10 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             fleet::standing_calls::keep_the_calls(Arc::clone(&fleet));
             // The parent of a Session its agent started is told when that one needs the owner, ends or merges.
             fleet::linked_following::keep_the_linked(Arc::clone(&fleet));
-            // The Operator is told when any hosted Job ends or one of its pull requests merges, from here on.
-            fleet::operator::keep_the_ends_told(Arc::clone(&fleet)).await;
-            // The Operator's session starts the moment its switch goes on or a send waits for it, not on the next tick.
-            fleet::operator::keep_the_operator_up(Arc::clone(&fleet));
-            // What waits on the person is reviewed and raised to him in the Operator's conversation, the backlog first.
-            fleet::operator::keep_the_raises(Arc::clone(&fleet)).await;
-            // A dispatch the Operator held when Fleet stopped is started as it was asked, so his work is not lost.
-            fleet.dispatches_resumed().await;
+            // The map of the Jobs a Job started is told to move for each Job above one whose row did.
+            fleet::job_map::keep_the_job_maps(Arc::clone(&fleet));
+            // A project's session is told when any hosted Job ends or one of its pull requests merges, from here on.
+            fleet::project_session::keep_the_ends_told(Arc::clone(&fleet)).await;
             // What a Job holds, standing in its lifecycles' states, read from the events Fleet hears.
             fleet::lifecycles::keep_the_lifecycles(Arc::clone(&fleet));
             // What happens to a Job, handed to the rules it started with.
@@ -618,7 +627,7 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
 }
 
 /// The Fleet `serve` assembles.
-type Served = Fleet<HeadlessAgent, GitVcs<ApiForge>, GitVcs<ApiForge>>;
+type Served = Fleet;
 
 /// Everything Fleet is made of, resolved once, here.
 ///
@@ -683,16 +692,25 @@ fn assemble(
     let judge_model = model_at(shipped.get(keys::MODELS_JUDGE), shipped.get(keys::EFFORT_JUDGE))?;
     let proposer_model = model_at(shipped.get(keys::MODELS_PROPOSER), shipped.get(keys::EFFORT_PROPOSER))?;
     let retro_model = model_at(shipped.get(keys::MODELS_RETRO), String::new())?;
+    // The client is built with its waits in it, on its first call, so they are said before anything makes it.
+    adapters::GitHubApi::timed(
+        at_start.get(keys::FORGE_CONNECT_SECONDS),
+        at_start.get(keys::FORGE_REQUEST_SECONDS),
+        at_start.get(keys::FORGE_DOWNLOAD_SECONDS),
+        at_start.get(keys::FORGE_BACKOFF_SECONDS),
+        Duration::from_secs(60 * u64::try_from(at_start.get(keys::FORGE_BACKOFF_MAX_MINUTES)).unwrap_or(0)),
+    );
     // One client for every forge call Fleet makes, so they share its connections.
     let forge = ApiForge::new();
-    // A provider no tracker here answers to is looked up among the machine's tracker mods.
+    // A provider no tracker here answers to is looked up among the machine's tracker mods, then the built-in ones.
     let mod_switches = fleet::mods::ModSwitches::default();
-    let trackers = forge.trackers().taught_by(Arc::new(fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone())));
+    let tracker_mods = fleet::mods::TrackerMods::in_dir(mods_dir.clone(), mod_switches.clone()).with_built_ins(fleet::mods::BuiltIns::compiled());
+    let trackers = forge.trackers().taught_by(Arc::new(tracker_mods));
     let fleet = Fleet::assembled(Fittings {
         store,
-        harness: agent,
-        vcs: GitVcs::with_forge(forge.clone()),
-        work: GitVcs::with_forge(forge),
+        harness: Arc::new(agent),
+        vcs: Arc::new(GitVcs::with_forge(forge.clone())),
+        work: Arc::new(GitVcs::with_forge(forge)),
         clock: Arc::new(SystemClock::new()),
         mint: Arc::new(UlidMint::new()),
         starting_in: None,
@@ -800,6 +818,7 @@ fn assemble(
         requests: fleet::requesting::Requesting {
             sender: Arc::new(adapters::HttpRequests::within(fleet::requesting::TIMEOUT)),
             secrets: Arc::new(adapters::KeychainSecrets::in_default_keychain()),
+            shell: Arc::new(adapters::LoginShell::new()),
         },
         // A project's metric tokens: one keychain item per tool, never in a file.
         metric_tokens: Arc::new(adapters::KeychainSecrets::metric_tokens_in_default_keychain()),

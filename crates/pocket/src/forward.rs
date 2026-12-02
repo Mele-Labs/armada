@@ -6,7 +6,7 @@
 //! not take, so a field Fleet adds reaches the phone without a change here.
 
 use axum::body::Bytes;
-use axum::extract::State;
+use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -33,6 +33,7 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/message"),
     (Method::POST, "/api/sessions/begin"),
     (Method::POST, "/api/sessions/stop"),
+    (Method::POST, "/api/sessions/stop_running"),
     (Method::POST, "/api/sessions/pause"),
     (Method::POST, "/api/sessions/resume"),
     (Method::POST, "/api/sessions/close"),
@@ -41,22 +42,27 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::POST, "/api/sessions/waiting/dismiss"),
     (Method::POST, "/api/sessions/change_waiting"),
     (Method::POST, "/api/sessions/start_waiting"),
+    (Method::POST, "/api/sessions/change_places"),
     // A Job's artifacts, drawn and answered on the phone. The page is sealed `text/html`, and `forward` hands its type back.
     (Method::GET, "/api/sessions/artifacts"),
     (Method::GET, "/api/sessions/artifacts/page"),
+    // A prototype the Mac drew as a PNG a state: whether it is drawn, then each picture, its `image/png` handed back as it came.
+    (Method::GET, "/api/sessions/artifacts/prototype"),
+    (Method::GET, "/api/sessions/artifacts/prototype/picture"),
     (Method::POST, "/api/sessions/artifacts/part/answer"),
     (Method::POST, "/api/sessions/artifacts/press"),
     (Method::POST, "/api/sessions/artifacts/vote"),
     (Method::POST, "/api/sessions/artifacts/seen"),
     (Method::GET, "/api/sessions/thread"),
+    (Method::GET, "/api/sessions/job_map"),
     (Method::GET, "/api/sessions/repository_file"),
     (Method::POST, "/api/sessions/ready_to_try/answer"),
     // To review: every Job's asks in one list, and the two answers no other phone route carries.
     (Method::GET, "/api/sessions/to_review"),
     (Method::POST, "/api/sessions/items/answer"),
     (Method::POST, "/api/sessions/waiting/done"),
-    // An Operator's card in that list, answered by the option he chose.
-    (Method::POST, "/api/operator/page/answer"),
+    // A pick on one of Fleet's own asks in To review, which no Job holds.
+    (Method::POST, "/api/sessions/fleet_asks/answer"),
     // The Judge on demand: a press, a note sent or dismissed, a reading opened, and the judge types a press offers.
     (Method::POST, "/api/sessions/judge"),
     (Method::POST, "/api/sessions/judge/send"),
@@ -70,12 +76,16 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/fleet/build/offers"),
     // Bridge's model list reads Fleet's `/models` too, so the path maps as it is.
     (Method::GET, "/api/models"),
+    // A project's features, which a Job's message box offers on `@`.
+    (Method::GET, "/api/features"),
 ];
 
 /// [`FORWARDED`], each to [`forward`].
 pub(crate) fn routes() -> Router<Gateway> {
     FORWARDED.iter().fold(Router::new(), |router, (method, path)| {
-        let handler = if *method == Method::GET { get(forward) } else { post(forward) };
+        // A message and an answer carry the pictures attached to them, past axum's 2 MB default, as far as the signing reads.
+        let handler = (if *method == Method::GET { get(forward) } else { post(forward) })
+            .layer(DefaultBodyLimit::max(crate::signing::BODY_LIMIT));
         router.route(path, handler)
     })
 }

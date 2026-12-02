@@ -39,6 +39,8 @@ impl Group {
 pub enum Body {
     /// settings.json sections drawn from Fleet's schema, by section id (`limits`, `token-use`).
     Schema(&'static [&'static str]),
+    /// Every number and flag no other page places, as tiles (`tuning.rs`, `placed.rs`).
+    Tuning,
     /// The Features section, then the folders a Job's card always allows or blocks (`ReachFoldersSettings`).
     Features,
     /// One switch per repository for the connectors on his account (`tokens.connectorsOff`).
@@ -53,6 +55,8 @@ pub enum Body {
     Theme,
     /// Every workflow Fleet runs, by where it is kept, each with its switch (`WorkflowManager`).
     Workflows,
+    /// The lifecycle lanes and the rules of no workflow, for every Job in the project picked (`lifecycles.rs`).
+    Lifecycles,
     /// The models the harness offers and the model each run starts on (`KitModels`).
     Models,
     /// Each panel and place a layout arranges, with its switch, then the layout mods (`LayoutSettings`, `layout_choices`).
@@ -94,7 +98,7 @@ pub enum Side {
 /// A page goes under the project picked where a project layer can set anything it holds: a value of
 /// `ValuesSet`, the project's share switch, or a workflow (a project's own workflows come with #3505).
 pub fn side(entry: &Entry) -> Side {
-    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Workflows | Body::Store);
+    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Lifecycles | Body::Workflows | Body::Store);
     if project {
         Side::Project
     } else {
@@ -157,8 +161,8 @@ pub const SECTIONS: &[Section] = &[
         words: &["Ways of working", "read", "look", "listen", "type", "talk", "buttons", "answer", "take in", "voice", "aloud", "sample", "pictures", "microphone", "whisper", "first run"],
     },
     Section { id: "spacing", label: "Spacing", palette: "Spacing", words: &["Spacing", "density", "compact", "default", "roomy", "room", "dense"] },
-    Section { id: "pull-requests", label: "Pull requests", palette: "Pull requests", words: &["How work lands", "delivery", "auto land", "draft", "ready", "merging", "merge", "review model", "reviews", "plans", "walks", "review tools", "offer", "project"] },
-    Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "operator", "tracker", "issues", "linear", "beads", "project"] },
+    Section { id: "pull-requests", label: "Pull requests", palette: "Pull requests", words: &["How work lands", "delivery", "auto land", "draft", "ready", "merging", "merge", "review model", "reviews", "review tools", "offer", "project"] },
+    Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "linear", "beads", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },
 ];
@@ -170,12 +174,14 @@ pub const ENTRIES: &[Entry] = &[
     page("values:look", "Look", Group::Project, Body::Values(super::project::Page::Look), "layers", REVIEW),
     page("project:claims-store", "Claims store", Group::Project, Body::Store, "database", DELIVERY),
     page("project:shared", "Other Macs", Group::Project, Body::Shared, "globe", RUNNING),
+    page("kit:lifecycles", "Lifecycles", Group::Kit, Body::Lifecycles, "rows-3", DELIVERY),
     page("kit:workflows", "Workflows", Group::Kit, Body::Workflows, "git-branch", DELIVERY),
     page("kit:models", "Models", Group::Kit, Body::Models, "bot", ESCALATED),
     page("kit:prompts", "Prompts", Group::Kit, Body::Schema(&["prompts"]), "message-square", REVIEW),
     page("kit:judges", "Judges", Group::Kit, Body::Judges, "scale", REVIEW),
     page("kit:harness", "Harness", Group::Kit, Body::Schema(&["harness"]), "cpu", ESCALATED),
     page("fleet:limits", "Limits", Group::Fleet, Body::Schema(&["limits"]), "gauge", FAILED),
+    page("fleet:tuning", "Tuning", Group::Fleet, Body::Tuning, "sliders-horizontal", ESCALATED),
     page("fleet:timeouts", "Timeouts", Group::Fleet, Body::Schema(&["timeouts"]), "hourglass", FAILED),
     page("fleet:retention", "Retention", Group::Fleet, Body::Schema(&["retention"]), "archive", DELIVERY),
     page("fleet:plan", "Plan", Group::Fleet, Body::Schema(&["plan"]), "calendar", REVIEW),
@@ -231,16 +237,14 @@ pub fn section_id(section: &str) -> String {
     id.trim_matches('-').to_string()
 }
 
-/// A setting the generic form draws: a Json value is drawn by a pane of its own, and the Operator's models and
-/// pause are drawn on their own pages (`drawn`, `sections.ts`). The Operator's switch is a plain Features switch.
+/// A setting the generic form draws: a Json value is drawn by a pane of its own (`drawn`, `sections.ts`).
 pub fn drawn(setting: &Setting) -> bool {
-    let operators = setting.key != "features.operator" && setting.key.split_once('.').is_some_and(|(_, rest)| rest.starts_with("operator"));
-    !matches!(setting.kind, SettingKind::Json) && !operators
+    !matches!(setting.kind, SettingKind::Json)
 }
 
-/// The settings one schema section holds, in Fleet's order.
+/// The settings one schema section holds, in Fleet's order, less those Tuning draws.
 pub fn settings_in<'a>(list: &'a SettingsList, section: &str) -> Vec<&'a Setting> {
-    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section).collect()
+    list.settings.iter().filter(|one| drawn(one) && section_id(&one.section) == section && !super::placed::tuning_holds(one)).collect()
 }
 
 /// Whether `words` hold every word of `query`, case aside (`holds`, `kit-rows.ts`).
@@ -270,11 +274,16 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Ways => &["ways"],
         Body::Judges => &["judges"],
         Body::Values(page) => &[page.section()],
-        Body::Repository | Body::Keyboard | Body::Workflows => &[],
+        Body::Repository | Body::Keyboard | Body::Lifecycles | Body::Workflows | Body::Tuning => &[],
     };
     let mut words = vec![entry.label.to_string()];
     if let Body::Keyboard = entry.body {
         words.push(super::keyboard::all_words());
+    }
+    if let (Body::Tuning, Some(list)) = (entry.body, list) {
+        for one in super::tuning::held(list) {
+            words.extend([one.title.clone(), one.key.clone(), one.description.clone(), one.section.clone()]);
+        }
     }
     for id in sections {
         if let Some(section) = SECTIONS.iter().find(|one| one.id == *id) {
@@ -335,7 +344,7 @@ mod tests {
     fn a_search_finds_an_entry_by_its_name_its_words_or_a_setting_it_holds() {
         let list = list();
         let ids = |query: &str| visible(query, Some(&list)).iter().map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids("timeouts"), ["fleet:timeouts"]);
+        assert_eq!(ids("timeouts"), ["fleet:tuning", "fleet:timeouts"], "Tuning holds timeouts keys no page places");
         assert!(ids("drones").contains(&"fleet:limits"), "a setting's title finds its entry");
         assert!(ids("limits.memorySparePercent").contains(&"fleet:limits"), "a key finds it too");
         assert!(ids("ghostty").contains(&"bridge:terminal"), "a section's own words");
@@ -347,12 +356,12 @@ mod tests {
     #[test]
     fn the_projects_pages_are_those_a_project_layer_sets_and_this_mac_holds_the_rest_in_order() {
         let ids = |side_of: Side| ENTRIES.iter().filter(|one| side(one) == side_of).map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:claims-store", "project:shared", "kit:workflows"]);
+        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:claims-store", "project:shared", "kit:lifecycles", "kit:workflows"]);
         let mac = ids(Side::Mac);
         assert_eq!(
             mac,
             [
-                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
+                "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:tuning", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
                 "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
                 "bridge:terminal", "bridge:links",
             ],
@@ -360,6 +369,14 @@ mod tests {
         );
         let all: Vec<&str> = ENTRIES.iter().map(|one| one.id).collect();
         assert_eq!(drawn_order(&ENTRIES.iter().collect::<Vec<_>>()).iter().map(|one| one.id).collect::<Vec<_>>().len(), all.len(), "no page is dropped");
+    }
+
+    #[test]
+    fn the_lifecycles_page_is_listed_before_workflows_in_for_armada() {
+        let at = |id: &str| ENTRIES.iter().position(|one| one.id == id).expect("listed");
+        assert_eq!(ENTRIES[at("kit:lifecycles")].group, Group::Kit);
+        assert_eq!(at("kit:lifecycles") + 1, at("kit:workflows"), "right before Workflows");
+        assert!(visible("Lifecycles", None).iter().any(|one| one.id == "kit:lifecycles"), "a search finds it by name");
     }
 
     #[test]
@@ -379,20 +396,9 @@ mod tests {
     }
 
     #[test]
-    fn json_and_the_operators_settings_are_not_drawn_by_the_form() {
+    fn json_settings_are_not_drawn_by_the_form() {
         let list = list();
         assert!(list.settings.iter().any(|one| !drawn(one)), "the mock holds one the form leaves out");
         assert!(settings_in(&list, "limits").iter().all(|one| drawn(one)));
-    }
-
-    #[test]
-    fn features_lists_the_operator_switch_with_fleets_own_words() {
-        let list = list();
-        let features = settings_in(&list, "features");
-        let operator = features.iter().find(|one| one.key == "features.operator").expect("Features lists the Operator");
-        assert_eq!(operator.title, "Operator");
-        assert!(matches!(operator.kind, SettingKind::Boolean));
-        assert!(operator.description.starts_with("The Operator rules on the work that arrives"));
-        assert!(drawn(operator));
     }
 }

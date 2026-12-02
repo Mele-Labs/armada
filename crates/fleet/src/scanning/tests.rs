@@ -9,7 +9,7 @@ use adapters::ActionsWorkflows;
 use ipc::{CiCommand, EvidenceStrength, RepositoryScan, ScannedWorkspace};
 
 use super::{compose, manifested, scan, Checkout};
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 /// A checkout holding these files, parents made.
 fn checkout(files: &[(&str, &str)]) -> TempDir {
@@ -403,14 +403,15 @@ fn a_manifested_workspace_is_found_three_directories_down_and_not_four() {
     assert_eq!(found, ["one/two/three"]);
 }
 
+/// armada-1027: the file alone makes a workspace Armada's.
 #[test]
-fn an_armada_yml_with_no_package_file_beside_it_is_not_a_workspace() {
+fn an_armada_yml_with_no_package_file_beside_it_is_still_manifested() {
     let found = manifested_in(&[
         ("tools/armada.yml", MANIFEST),
         ("lib/armada.yml", MANIFEST),
         ("lib/Cargo.toml", ""),
     ]);
-    assert_eq!(found, ["lib"]);
+    assert_eq!(found, ["lib", "tools"]);
 }
 
 #[test]

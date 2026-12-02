@@ -30,6 +30,7 @@ use ipc::{
 /// A method returning `Vec<JobSummary>` would let the transport layer be the
 /// place a partial failure is quietly completed — the v1 bug that lost
 /// twenty-one Jobs, one layer further out.
+#[api_twin::twin]
 pub trait Queries: Send + Sync + 'static {
 
     /// The Manifest every answer to this caller is given inside.
@@ -478,6 +479,7 @@ pub trait Queries: Send + Sync + 'static {
         manifest_id: Option<ManifestId>,
         folders: bool,
         root: Option<String>,
+        session_id: Option<ipc::SessionId>,
     ) -> impl Future<Output = Result<FilesFound, Refusal>> + Send;
 
     /// `get_tests_reaching` — the tests the repository's test map says reach each of `paths`,

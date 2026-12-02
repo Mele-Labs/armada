@@ -346,6 +346,22 @@ approximations.
   — where a CI test shard's compile goes: 278 s, 212 of it `fleet`'s test harness, so neither sccache
   nor a nextest archive shortens a landing; `test_compile` never restored `main`'s cache, and restoring
   it saved no time; the push, plan and queue times either side of #3308 and #3310.
+- [`spikes/core-cap.md`](spikes/core-cap.md)
+  — what holds runnable work to one six-core cluster under load: a machine-wide cap of about 7 to 11
+  of 18 cores at loads of 15 to 30, all 18 on a quiet Mac, Fleet's coalition getting 2.4 to 4.6 times
+  less of it, and the cluster-power test not run.
+- [`spikes/shared-builds-duplicate-compiles.md`](spikes/shared-builds-duplicate-compiles.md)
+  — how often two Jobs compile the same crate at the same state, over a 9-hour night: 1% of compile CPU
+  across slots, 38% rebuilt inside a slot, most of it a check-only `cargo check` before `armada check`'s
+  full build; a median of 7.6 of 18 cores busy at a load of 27.
+- [`spikes/shared-builds-combined-runs.md`](spikes/shared-builds-combined-runs.md)
+  — one build and test of several Jobs' branches merged, against each alone: 2.2 times less CPU for 8
+  merged pull requests and 6.8 times less for 6 live branches; a queue attempt red 26% of the time, and
+  a bisect that took 7 runs.
+- [`spikes/shared-builds-warm-base.md`](spikes/shared-builds-warm-base.md)
+  — whether a slot can reuse a warm build of `main` at another worktree path: yes once `ipc`'s and
+  `store`'s build scripts watch relative paths; a one-crate edit then costs 22% less CPU than the slot's
+  own stale target, inside the spread; sccache hits no workspace crate.
 - [`spikes/native-bridge-chrome.md`](spikes/native-bridge-chrome.md)
   — whether Chrome (CEF 156) can draw inside a gpui window: yes, windowless into gpui's `surface`, so no
   glued window; the price is a 4:2:0 conversion that muddies small coloured text, no VoiceOver until
