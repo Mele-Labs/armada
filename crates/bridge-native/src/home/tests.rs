@@ -128,8 +128,8 @@ fn on_a_repository_in_no_project_the_block_keeps_its_jobs_that_are_in_no_project
         one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", facts.as_bytes()).expect("the facts decode"));
         records.push(one);
     }
-    assert_eq!(ids(&needing(&records, Some(&projects), None, Some("sample-docs"))), ["docs-01"], "the one started for Armada is Armada's");
-    assert!(needing(&records, Some(&projects), None, Some("sample-api")).is_empty(), "a repository a project holds has its Jobs in that project");
+    assert_eq!(ids(&needing(&records, Some(&projects), None, Some(crate::jobs::Loose::Repository("sample-docs")))), ["docs-01"], "the one started for Armada is Armada's");
+    assert!(needing(&records, Some(&projects), None, Some(crate::jobs::Loose::Repository("sample-api"))).is_empty(), "a repository a project holds has its Jobs in that project");
 }
 
 #[test]
@@ -374,8 +374,8 @@ fn fleets_asks_stand_oldest_first_and_follow_the_window() {
     let mut docs = all[0].clone();
     (docs.row.id, docs.manifest, docs.project) = ("red:sample-docs".into(), "sample-docs".into(), None);
     lone.push(docs);
-    assert_eq!(ids(&super::needs::asked(&lone, None, Some("sample-docs"))), ["red:sample-docs"]);
-    assert!(super::needs::asked(&lone, None, Some("armada")).is_empty(), "Armada's asks are in its project");
+    assert_eq!(ids(&super::needs::asked(&lone, None, Some(crate::jobs::Loose::Repository("sample-docs")))), ["red:sample-docs"]);
+    assert!(super::needs::asked(&lone, None, Some(crate::jobs::Loose::Repository("armada"))).is_empty(), "Armada's asks are in its project");
 }
 
 #[gpui::test]
