@@ -37,6 +37,8 @@ fn plan(id: &SessionId, walk: Option<&str>) -> RecordPlan {
             own_job: false,
             gate: Default::default(),
             tasks: vec![PlanTaskInput { id: None, title: "Add the table".into() }],
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
         sketch: None,
         walk: walk.map(String::from),

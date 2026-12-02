@@ -170,6 +170,8 @@ pub fn plan(id: &SessionId) -> RecordPlan {
             own_job: false,
             gate: Default::default(),
             tasks: vec![PlanTaskInput { id: None, title: "Stop at the end".into() }],
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
         sketch: None,
         walk: None,

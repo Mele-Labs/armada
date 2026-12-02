@@ -344,6 +344,8 @@ fn pending_plan() -> ipc::SessionPlan {
                 changed_at: None,
             }],
             worked_at: None,
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
         changes: None,
         sketch: None,

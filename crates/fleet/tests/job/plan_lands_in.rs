@@ -24,6 +24,8 @@ fn group(title: &str, lands_in: Option<&str>) -> PlanGroupInput {
         own_job: false,
         gate: Default::default(),
         tasks: vec![PlanTaskInput { id: None, title: format!("Do {title}") }],
+        questions: Vec::new(),
+        decisions: Vec::new(),
     }
 }
 

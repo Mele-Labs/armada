@@ -75,6 +75,8 @@ fn theirs(template: &SessionRecord) -> SessionRecord {
             gate: Default::default(),
             gate_closed: None,
             gate_checks: None,
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
         changes: None,
         sketch: None,
