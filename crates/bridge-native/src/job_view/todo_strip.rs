@@ -49,6 +49,8 @@ impl JobView {
                     .flex_none()
                     .flex()
                     .flex_col()
+                    // The composer reaches a bleed past the thread's words each side; the strip stands as wide as the thread's cards.
+                    .when(!self.band_narrow(look), |strip| strip.mx(super::bleed(look)))
                     .gap(look.length(token::SPACE_2))
                     .p(look.length(token::SPACE_2))
                     .rounded(look.length(token::RADIUS_LG))

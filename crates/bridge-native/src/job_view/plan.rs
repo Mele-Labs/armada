@@ -183,7 +183,8 @@ impl JobView {
                 .track_focus(&spot.focus)
                 .key_context("plan")
                 .on_action(cx.listener(move |this, act: &Act, window, cx| this.plan_act(act, ix, &act_key, version, live, window, cx)))
-                .mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1)))
+                // An approved plan's line stands as wide as the thread's other cards, reaching past the words only where they do.
+                .when(!approved || self.band_narrow(look), |card| card.mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1))))
                 // An approved plan is one bordered line, and that line is its own frame: nothing is drawn round it.
                 .when(!approved, |card| {
                     card.p(look.length(token::SPACE_3))

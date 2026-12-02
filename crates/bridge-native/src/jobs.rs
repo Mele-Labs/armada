@@ -3492,7 +3492,9 @@ impl JobsList {
                     // A Job with a plan draws its plan's mini track where the workflow's bars and step words stand, the step's
                     // cause on its ring's hover.
                     if let Some(mini) = &row.plan {
-                        return line.child(chip(format!("flow-chip-{}", row.id), name, said.clone())).child(crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, cause.as_deref()));
+                        // The mini track stands alone at the line's start; the workflow's name rides on it as its tooltip and name.
+                        let track = crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, cause.as_deref());
+                        return line.child(labelled(div().id(SharedString::from(format!("flow-name-{}", row.id))).flex_none().tooltip(tip(said.clone())).child(track), Role::Group, said.clone()));
                     }
                     let steps = row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said));
                     line.child(chip(format!("flow-chip-{}", row.id), name, said.clone()))
@@ -6195,7 +6197,7 @@ mod tests {
     }
 
     /// The Jobs screen on one of the mock scenarios, as `cockpit` has it on the many Jobs.
-    fn cockpit_of(cx: &mut gpui::TestAppContext, scenario: &str) -> &mut gpui::VisualTestContext {
+    fn cockpit_of<'a>(cx: &'a mut gpui::TestAppContext, scenario: &str) -> &'a mut gpui::VisualTestContext {
         cx.update(crate::init_app);
         let all = crate::mock::jobs(scenario).expect("the fixture decodes");
         let (_, cx) = cx.add_window_view(|window, cx| {
