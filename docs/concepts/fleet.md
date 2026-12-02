@@ -741,14 +741,25 @@ A Job that could not be told is asked again on the next reading.
 `withdraw_preview` takes it back, and with it every Ready to try card of the branch the owner has not answered.
 It does so for a branch that merged and left the list too, and Fleet withdraws such a card itself once its offer is gone.
 Without a `branch`, the call names the one branch the Job holds a slot on.
-It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, a `look` or `steps` that do not read (below), and a repository with no `scripts/preview`.
-Only this repository has one.
+It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, and a `look` or `steps` that do not read (below).
+
+**A repository with no `scripts/preview` tries in the Job's own slot.** Only this repository has a preview, so a Job of any other offers into the slot it works in: its tip and its distance from its repository's own base (the Manifest's `base:`, else `main`) are read in its own checkout, nothing merges or compiles the branch, and the offer is `ready` as it is made.
+It is never on the preview list or the Refresh row, the sweep reads it in the Job's checkout against that base, and its Ready to try card says `in_slot`.
+His answer on such a card goes from either Mac, since there is no build to hold its branch: only Try it is off on the Mac that does not hold the Job.
+Where the holder cannot be read and this Mac can tell the repository has no preview, the answer is queued and the holder gates it; for any other card it is refused at once, as it always was.
+A `request` step sends with the `server:<name>` environment of the last `server` step above it on the card.
+The card's Try it runs the steps there (`try_ready_to_try`): one press runs every step in order, stops at the first that fails, and the next press starts from the failed step.
+A `run` line is typed into a new terminal tab of the Job, followed by a `printf` of a marker with `$?`, since a Job's terminal is an interactive shell with no exit status of its own; Fleet reads the code from what the terminal printed.
+Where each step stands is kept in memory against the card, so a restart of Fleet forgets it.
 
 **An offer also says what the owner should look at and how to get there.**
 `look` is one line of at most 300 characters.
 `steps` are at most 9, because Bridge binds the keys 1 to 9, each a `say` of one line and at most 120 characters and an `act` where one takes him there.
 An `act` is an id in `crates/core-model/domain/actions.toml` as the offered tip holds it, since that is the tree his preview build runs, so an act the branch adds counts; Fleet falls back to the copy built in where the tip's cannot be read.
 A step that names an act the registry lacks is refused (`fleet.preview_look_invalid`, `fleet.preview_steps_invalid`, `fleet.preview_step_act_unknown`).
+**A step does at most one thing besides its `say`**: an `act`, or a `run` line of at most 500 characters, an `open` address or file in the slot, a Manifest `server`, or a saved `request` named `Collection / Name`.
+Each is checked as it will be used, and a step in a try that runs in the slot may carry no `act`.
+`feature` names the slugs of the features the try serves, kept with the note.
 An offer kept with no `look` is told so in its Job's thread, as `build_moved`, and asked to offer again with one.
 A re-offer that leaves `look` or `steps` out keeps the ones it had, an empty `look` clears it and an empty list clears the steps.
 

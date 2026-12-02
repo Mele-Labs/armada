@@ -4,7 +4,10 @@ import type { ArtifactForm } from "./artifact";
 import type { Instant } from "./ids";
 import type { SessionId } from "./sessions";
 
-/** One step of a preview note: what the owner does, and the act that takes him there. */
+/**
+ * One step of a preview note: what the owner does, and at most one thing that takes him there. A step with
+ * none of `act`, `run`, `open`, `server` and `request` is instructions only.
+ */
 export type PreviewStep = {
   /** What he does, as he reads it: "Press Projects", "Look at the toast pile". */
   say: string;
@@ -13,6 +16,14 @@ export type PreviewStep = {
    * Go runs it. Absent for a step that goes nowhere.
    */
   act?: string;
+  /** A shell line, run in a Job terminal tab in the Job's slot. Since 30 Nov 2026. */
+  run?: string;
+  /** A URL or a file path to open. Since 30 Nov 2026. */
+  open?: string;
+  /** A Manifest server's name, started on the Job's slot. Since 30 Nov 2026. */
+  server?: string;
+  /** A saved request, named `Collection / Name`. Since 30 Nov 2026. */
+  request?: string;
 };
 
 /** Where Fleet's check of an offer stands. */
@@ -118,6 +129,16 @@ export type ThreadReadyToTry = {
   words?: string;
   /** The build he runs is the preview, and holds this branch at this tip. */
   in_build: boolean;
+  /**
+   * The try runs in the Job's own slot with no preview, so the answers are live at once and the card has
+   * no Refresh keys. Since 30 Nov 2026.
+   */
+  in_slot?: boolean;
+  /**
+   * Where each of `steps` stands as Try it runs them, in the same order. Empty until one runs. Since
+   * 30 Nov 2026.
+   */
+  step_states?: TryStepState[];
   state: ReadyState;
   /** What he said, on an `answered` card. The build note's verdict, so a mark from the notes answers it too. */
   verdict?: NoteVerdict;
@@ -129,6 +150,19 @@ export type ThreadReadyToTry = {
   /** When it comes back, on a `later` card. */
   later_until?: Instant;
 };
+
+/** Where one step of a Ready to try card stands, and Fleet's one line on why where it failed. */
+export type TryStepState = {
+  state: TryStep;
+  why?: string;
+};
+
+/** Where a step of a try stands. */
+export type TryStep =
+  | "waiting"
+  | "running"
+  | "done"
+  | "failed";
 
 /** The artifact a Ready to try card sets beside the build: what he approved, at the revision he approved. */
 export type ReadyApproved = {

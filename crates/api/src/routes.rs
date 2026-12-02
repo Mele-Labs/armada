@@ -34,7 +34,7 @@ use crate::fleetwide::{get_events_since, get_health, get_manifest};
 use crate::building::{
     change_fleet_build, get_fleet_build, get_preview_offers, keep_fleet_build, pick_fleet_build_job, revert_fleet_build, update_mac,
     skip_preview_refresh, swap_fleet_build, get_build_notes, mark_build_note_looked_at, send_build_note_feedback,
-    answer_ready_to_try,
+    answer_ready_to_try, try_ready_to_try,
 };
 use crate::limiting::{change_limit, clean_disk, get_limits, get_vitals, save_limits};
 use crate::preferring::{get_home_layout, get_preferences, save_home_layout, save_preferences};
@@ -932,6 +932,7 @@ fn surface(served: Served) -> Router {
         .route("/fleet/build/notes/looked_at", post(mark_build_note_looked_at))
         .route("/fleet/build/notes/feedback", post(send_build_note_feedback))
         .route("/sessions/ready_to_try/answer", post(answer_ready_to_try))
+        .route("/sessions/ready_to_try/try", post(try_ready_to_try))
         .route("/limits", get(get_limits))
         .route("/limits/save", post(save_limits))
         .route("/limits/change", post(change_limit))

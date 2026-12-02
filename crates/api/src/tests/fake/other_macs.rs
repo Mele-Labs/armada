@@ -85,7 +85,11 @@ impl OtherMacs for FakeDaemon {
         None
     }
 
-    fn ready_in_this_build(&self, _asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
+    async fn ready_in_this_build(&self, _mac: &str, _asked: &ipc::AnswerReadyToTry) -> Result<bool, Refusal> {
+        Ok(false)
+    }
+
+    async fn ready_tried_in_slot(&self, _asked: &ipc::AnswerReadyToTry) -> Result<(), Refusal> {
         Ok(())
     }
 

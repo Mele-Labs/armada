@@ -16,6 +16,7 @@
 internal! {
 mod driven;
 mod ended;
+pub(crate) mod job_line;
 mod job_shell;
 mod job_terminals;
 mod kept_terminals;

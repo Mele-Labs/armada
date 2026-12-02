@@ -40,6 +40,8 @@ pub struct KeptCard {
     /// Paths, as Fleet resolved them.
     pub pictures: Vec<String>,
     pub words: Option<String>,
+    /// The slugs of the features the try serves, as the offer named them.
+    pub features: Vec<String>,
 }
 
 /// The artifact he approved, as it read when the Job offered.
@@ -54,7 +56,7 @@ pub struct KeptApproved {
 }
 
 const COLUMNS: &str = "branch, tip, session_id, about, look, steps, offered_at, looked_at, verdict, \
-    approved_artifact, approved_title, approved_form, approved_revision, approved_at, pictures, words, later_until, back_at, withdrawn_at";
+    approved_artifact, approved_title, approved_form, approved_revision, approved_at, pictures, words, later_until, back_at, withdrawn_at, features";
 
 fn pictures_read(text: &str) -> Vec<String> {
     serde_json::from_str(text).unwrap_or_default()
@@ -78,6 +80,7 @@ fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptBuildNote> {
             },
             pictures: pictures_read(&row.get::<_, String>(14)?),
             words: row.get(15)?,
+            features: pictures_read(&row.get::<_, String>(19)?),
         },
         later_until: row.get(16)?,
         back_at: row.get(17)?,
@@ -139,10 +142,11 @@ impl Store {
     pub fn keep_build_note_card(&mut self, branch: &str, tip: &str, card: &KeptCard) -> Result<bool, WriteError> {
         let approved = card.approved.as_ref();
         let pictures = serde_json::to_string(&card.pictures).unwrap_or_else(|_| String::from("[]"));
+        let features = serde_json::to_string(&card.features).unwrap_or_else(|_| String::from("[]"));
         self.conn
             .execute(
                 "UPDATE build_notes SET approved_artifact = ?3, approved_title = ?4, approved_form = ?5, approved_revision = ?6, approved_at = ?7, \
-                 pictures = ?8, words = ?9, withdrawn_at = NULL WHERE branch = ?1 AND tip = ?2",
+                 pictures = ?8, words = ?9, features = ?10, withdrawn_at = NULL WHERE branch = ?1 AND tip = ?2",
                 params![
                     branch,
                     tip,
@@ -153,6 +157,7 @@ impl Store {
                     approved.and_then(|one| one.approved_at.as_ref()),
                     pictures,
                     card.words,
+                    features,
                 ],
             )
             .map(|touched| touched > 0)
