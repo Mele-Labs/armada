@@ -1697,7 +1697,8 @@ The latest run of a Job is one `session_gate_checks` row, replaced by the next r
 
 ## A held `all_done`: `gate_closed`, `gate_hold`, `WaitingSource::Gate`, `SessionPlan.held`
 
-Since 8 Nov 2026; since 1 Dec 2026 `all_done` holds no new call, and an open gate is a row of the done card ([A done claim put to him](protocol/a-done-claim-put-to-him.md)). `crates/ipc/src/session_plan.rs`, `crates/ipc/src/notices.rs`, `crates/fleet/src/gate_holding.rs`, `crates/store/migrations/20261109T0000Z-session_gate_holds.table.sql`.
+Since 1 Dec 2026 `all_done` holds no new call, and an open gate is a row of the done card ([A done claim put to him](protocol/a-done-claim-put-to-him.md)).
+Since 8 Nov 2026. `crates/ipc/src/session_plan.rs`, `crates/ipc/src/notices.rs`, `crates/fleet/src/gate_holding.rs`, `crates/store/migrations/20261109T0000Z-session_gate_holds.table.sql`.
 **Two notice words, one source, one optional field and one receipt field**: no operation, route, event kind or error.
 Bridge's half is `gate_closed` and `gate_hold` in `classic-final:packages/protocol/src/notices.ts`, `gate` in `WaitingSource` and `GateHeld` and `held` in `classic-final:packages/protocol/src/session-plan.ts`, written by hand.
 
