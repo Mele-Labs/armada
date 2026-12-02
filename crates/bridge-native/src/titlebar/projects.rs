@@ -114,7 +114,7 @@ pub fn hold_in_no_project(any: bool, cx: &mut App) {
 }
 
 /// Until a Jobs list has said, No project is listed.
-pub(super) fn in_no_project(cx: &App) -> bool {
+pub fn in_no_project(cx: &App) -> bool {
     cx.try_global::<InNoProject>().is_none_or(|held| held.0)
 }
 
@@ -886,5 +886,25 @@ mod tests {
         assert_eq!(rows[2].value.as_deref(), Some("from another Mac"), "the copy says its Mac as the picker does");
         bar.update(cx, |bar, cx| bar.scope_to(Some(2), None, cx));
         assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped_project().map(str::to_string)), Some("pricing-pro".to_string()));
+    }
+
+    #[gpui::test]
+    fn the_palette_lists_no_project_while_a_job_is_in_none_and_its_row_moves_the_window_onto_it(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));
+        let served = served();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &read_with_a_copy(), cx);
+        });
+        let no_project = |cx: &mut gpui::VisualTestContext| cx.update(|_, cx| crate::palette::project_entries(cx)).into_iter().find(|row| row.id == "nav:no-project");
+        cx.update(|_, cx| hold_in_no_project(true, cx));
+        let row = no_project(cx).expect("listed while a Job is in no project");
+        assert_eq!((&*row.label, row.icon, row.typed_only), ("No project", Some("git-branch"), true));
+        cx.update(|_, cx| hold_in_no_project(false, cx));
+        assert!(no_project(cx).is_none(), "not listed while every Job is in a project");
+        bar.update(cx, |bar, cx| bar.show_no_project(cx));
+        assert!(bar.read_with(cx, |bar, _| bar.face.no_project()), "the row's act puts the window on No project");
+        assert!(no_project(cx).is_some(), "listed while the window is on it");
     }
 }

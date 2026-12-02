@@ -46,11 +46,11 @@ use gpui::{
 use ipc::{BuildSource, ClearBlocked, ModelDownshift};
 
 pub use face::{copies_of, from_said, place_of, projects_of, repositories_of, Connection, Face, LiveLink, Member, Project, ProjectCopy, Remedy, Repository, RestartWhy, Restarting};
-pub use face::{refreshing, restarting, stage_word, Refreshing};
+pub use face::{refreshing, restarting, stage_word, Refreshing, NO_PROJECT};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
 pub use link_layer::StandIn;
-pub use projects::{hold_in_no_project, hold_needing};
+pub use projects::{hold_in_no_project, hold_needing, in_no_project};
 /// A place on the strip.
 pub use face::Place;
 pub use face::RunsPlaceKind;
@@ -878,12 +878,7 @@ impl TitleBar {
             }
             (MenuKind::Account, "no-project") => {
                 self.give_keys_back(window, cx);
-                self.answer(|face| {
-                    face.scoped = None;
-                    face.chosen = None;
-                    face.no_project = true;
-                }, cx);
-                cx.emit(Asked::NoProject);
+                self.show_no_project(cx);
             }
             (MenuKind::Account, id) if REPO.contains(&id) => {
                 if let Some(at) = REPO.iter().position(|one| *one == id) {
@@ -939,6 +934,19 @@ impl TitleBar {
             cx,
         );
         cx.emit(asked);
+    }
+
+    /// Move the window onto No project, as its row in the switcher, the menu and the palette does.
+    pub fn show_no_project(&mut self, cx: &mut Context<Self>) {
+        self.answer(
+            |face| {
+                face.scoped = None;
+                face.chosen = None;
+                face.no_project = true;
+            },
+            cx,
+        );
+        cx.emit(Asked::NoProject);
     }
 
     fn choose_repository(&mut self, at: usize, window: &mut Window, cx: &mut Context<Self>) {
