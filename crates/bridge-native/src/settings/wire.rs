@@ -716,6 +716,23 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| crate::judge_types::list(port, manifest, project, cx))
     }
 
+    /// `GET /manifest/files`: the files, and with `folders=true` the folders, of a repository whose paths fuzzy-match `query`,
+    /// the two answers laid in one.
+    pub fn files_found(&mut self, manifest: &str, query: &str, cx: &App) -> Task<Result<ipc::FilesFound, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.files_found(query));
+        }
+        let base = format!("/manifest/files?q={}&manifest_id={}", crate::link::percent_encoded(query), crate::link::percent_encoded(manifest));
+        let files = self.port(cx).map(|port| request::<ipc::FilesFound>(port, Ask::Get(base.clone()), "FilesFound", cx));
+        let folders = self.port(cx).map(|port| request::<ipc::FilesFound>(port, Ask::Get(format!("{base}&folders=true")), "FilesFound", cx));
+        let (Some(files), Some(folders)) = (files, folders) else { return unreachable() };
+        cx.background_spawn(async move {
+            let mut found = files.await?;
+            found.folders = folders.await.map(|read| read.folders).unwrap_or_default();
+            Ok(found)
+        })
+    }
+
     /// `POST /judge_types/:repository`: Kit's copy of a type, or the repository's.
     pub fn save_judge_type(&mut self, manifest: &str, save: ipc::SaveJudgeType, cx: &App) -> Task<Result<(), Refused>> {
         if let Wire::Mock(mock) = self {

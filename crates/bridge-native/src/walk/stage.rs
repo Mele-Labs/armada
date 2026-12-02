@@ -196,6 +196,9 @@ impl Stage {
                 if walk.name == crate::settings::walk::REVIEW_RULE {
                     over.update(cx, |over, cx| over.with_review_rule(cx));
                 }
+                if walk.name == crate::settings::walk::JUDGE_RULES {
+                    over.update(cx, |over, cx| over.with_judge_rules(cx));
+                }
                 if walk.name == crate::settings::walk::MERGE_PROJECT {
                     over.update(cx, |over, cx| over.with_mergeable_projects(cx));
                 }

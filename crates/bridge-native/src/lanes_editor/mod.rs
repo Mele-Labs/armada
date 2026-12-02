@@ -381,6 +381,10 @@ pub struct LanesEditor {
     workflows: Vec<(String, String)>,
     /// The review tools a rule may run, `(id, name)`.
     review_tools: Vec<(String, String)>,
+    /// The judge types a rule may run, `(id, name)`.
+    judges: Vec<(String, String)>,
+    /// The repository's files and folders as last read, which the files picker lists and its "Would match" list picks from.
+    repo_files: ipc::FilesFound,
     /// The rule opened as a sentence where it stands.
     sentence: Option<sentence::Sentence>,
     /// A rule the host asked to have open once the rules are read.
@@ -472,6 +476,8 @@ impl LanesEditor {
             defaults: Vec::new(),
             recipes: Vec::new(),
             review_tools: Vec::new(),
+            judges: Vec::new(),
+            repo_files: ipc::FilesFound::default(),
             want_rule: None,
             workflows: Vec::new(),
             sentence: None,
@@ -632,6 +638,9 @@ impl LanesEditor {
             // Without them a state is read and not renamed, and a rule is read and not opened.
             let (rules, defaults, recipes, tools) = cx.update(|app| (wire.lifecycle_rules(&subject.repository, app), wire.autonomy_defaults(&subject.repository, app), wire.watch_recipes(app), wire.review_tools(&subject.repository, app)));
             let review_tools: Vec<(String, String)> = tools.await.map(|read| read.tools.into_iter().filter(|one| one.kind == ipc::ReviewToolKind::Tool).map(|one| (one.id, one.name)).collect()).unwrap_or_default();
+            let (judges, files) = cx.update(|app| (wire.judge_types(&subject.repository, app), wire.files(&subject.repository, "", app)));
+            let judges: Vec<(String, String)> = judges.await.map(|read| read.into_iter().map(|one| (one.id, one.name)).collect()).unwrap_or_default();
+            let repo_files: ipc::FilesFound = files.await.unwrap_or_default();
             let rules = rules.await.map(|read| read.rules).unwrap_or_default();
             let defaults = defaults.await.map(|read| autonomy_laid(read)).unwrap_or_default();
             let workflows = cx.update(|app| wire.workflow_names(app));
@@ -673,6 +682,8 @@ impl LanesEditor {
                 this.recipes = recipes;
                 this.workflows = workflows;
                 this.review_tools = review_tools;
+                this.judges = judges;
+                this.repo_files = repo_files;
                 this.loaded(lanes, definition.map(|read| read.definition).ok(), draft, pieces, cx)
             });
         }));

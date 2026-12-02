@@ -3912,6 +3912,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::REVIEW_RULE_STEPS,
     },
     Walk {
+        name: crate::settings::walk::JUDGE_RULES,
+        title: "Judges that read a pull request, and the files they wait for",
+        screen: Screen::Settings,
+        scenario: "pr-checks",
+        steps: crate::settings::walk::JUDGE_RULES_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::LEARNED_LINKS,
         title: "A learned setting links to its setting",
         screen: Screen::Settings,
