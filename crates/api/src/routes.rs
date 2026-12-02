@@ -724,6 +724,10 @@ fn surface(served: Served) -> Router {
             post(crate::hosted_sessions::press_page_action),
         )
         .route(
+            "/sessions/artifacts/script_error",
+            post(crate::hosted_sessions::report_page_error),
+        )
+        .route(
             "/sessions/artifacts/vote",
             post(crate::hosted_sessions::cast_page_vote),
         )

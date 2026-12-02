@@ -410,6 +410,13 @@ pub trait HostedSessions: Send + Sync + 'static {
         press: ipc::PressPageAction,
     ) -> impl Future<Output = Result<ipc::PagePress, Refusal>> + Send;
 
+    /// `report_page_error`: a script a page wrote threw as Bridge read it, told to the Job once an error and at most
+    /// three a revision. Answers whether it was told. [`Refusal::Unacceptable`] for a page not held or a revision not kept.
+    fn report_page_error(
+        self: Arc<Self>,
+        report: ipc::ReportPageError,
+    ) -> impl Future<Output = Result<ipc::PageErrorTold, Refusal>> + Send;
+
     /// `cast_page_vote`: his vote on a vote a page's kept revision declares, sent to the Job with every note and
     /// kept. Answers with the cast. [`Refusal::Unacceptable`] for a vote the revision does not hold, a result of
     /// another form, a take or part the vote does not hold, or a page archived or not held.

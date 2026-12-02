@@ -23,6 +23,26 @@
     if (his(event)) act(event);
   };
   const post = (message) => send({ armada: 1, ...message, artifact, revision });
+
+  // The page's own uncaught errors, handed over by the native Bridge's script in the page's world, go to its Job: three
+  // different ones a load at most. Classic and Pocket run no page script, so nothing is handed there.
+  if (handler) {
+    const told = new Set();
+    // A page script can dispatch this event too and forge a report: it reaches only its own Job, and Fleet caps it.
+    document.addEventListener("armada-script-error", (event) => {
+      let error;
+      try {
+        error = JSON.parse(event.detail);
+      } catch (_) {
+        return;
+      }
+      if (typeof error?.message !== "string" || told.has(error.message) || told.size >= 3) return;
+      told.add(error.message);
+      const at = (name) => (Number.isInteger(error[name]) && error[name] > 0 ? { [name]: error[name] } : {});
+      post({ kind: "script_error", message: error.message, ...at("line"), ...at("column") });
+    });
+    document.dispatchEvent(new CustomEvent("armada-kit-listening"));
+  }
   const said = (element, name) => (element.getAttribute(name) || "").trim();
   const make = (name, attributes = {}, text) => {
     const element = document.createElement(name);

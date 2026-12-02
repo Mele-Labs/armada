@@ -512,12 +512,18 @@ impl JobView {
         self.get(path, window, cx, done);
     }
 
-    /// A press or a vote the kit posted, carried to Fleet, and Fleet's answer handed back to the kit.
+    /// A press, a vote or a script error the kit posted, carried to Fleet, and Fleet's answer handed back to the kit where it
+    /// draws one.
     fn carry(&mut self, tab: Entity<PageTab>, posted: PageToHost, window: &mut Window, cx: &mut Context<Self>) {
         let job = tab.read(cx).job().clone();
         if self.fleet.is_none() {
+            if let PageToHost::ScriptError { message, line, .. } = &posted {
+                // The mock stands in for Fleet, which tells the Job: the walk check reads this line.
+                crate::log::Note::info("a page's own script threw").field("message", message.as_str()).field("line", line.unwrap_or_default()).emit();
+                return;
+            }
             let answer = crate::mock::page_answer(&posted);
-            let reply = kit::reply(&posted, answer.as_deref().map_err(Clone::clone));
+            let Some(reply) = kit::reply(&posted, answer.as_deref().map_err(Clone::clone)) else { return };
             let page = tab.read(cx).page().to_string();
             self.row_tabs.entry(job.clone()).or_default().mock_kept.entry(page).or_default().keep(&reply);
             self.answered(&tab, &reply, cx);
@@ -526,8 +532,9 @@ impl JobView {
         let (route, body) = kit::call(&job, &posted);
         let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
             let code = this.refused_code.clone();
-            let reply = kit::reply(&posted, answer.as_deref().map_err(|why| (why.clone(), code)));
-            this.answered(&tab, &reply, cx);
+            if let Some(reply) = kit::reply(&posted, answer.as_deref().map_err(|why| (why.clone(), code))) {
+                this.answered(&tab, &reply, cx);
+            }
         });
         self.post(route.into(), body, window, cx, done);
     }
@@ -573,12 +580,12 @@ mod tests {
         for action in ["discuss-dark-mode", "drop-checkout"] {
             let posted = press(action);
             let answer = crate::mock::page_answer(&posted);
-            kept.keep(&kit::reply(&posted, answer.as_deref().map_err(Clone::clone)));
+            kept.keep(&kit::reply(&posted, answer.as_deref().map_err(Clone::clone)).unwrap());
         }
         let pick = |take: &str| PageToHost::Vote { artifact: "design".into(), revision: 2, vote: "mark".into(), result: ipc::VoteResult::Pick { take: take.into(), notes: Default::default() } };
         for take in ["chip", "fade"] {
             let posted = pick(take);
-            kept.keep(&kit::reply(&posted, crate::mock::page_answer(&posted).as_deref().map_err(Clone::clone)));
+            kept.keep(&kit::reply(&posted, crate::mock::page_answer(&posted).as_deref().map_err(Clone::clone)).unwrap());
         }
         assert_eq!(kept.presses.iter().map(|one| one.action.as_str()).collect::<Vec<_>>(), ["discuss-dark-mode"], "a refused press keeps nothing");
         assert_eq!(kept.votes.len(), 1, "a recast replaces the earlier cast");

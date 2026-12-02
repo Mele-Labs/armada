@@ -257,6 +257,8 @@ pub struct Fleet {
     item_vectors: Arc<crate::session_host::dedup::Vectors>,
     /// The Usage page's waste and adjustments, kept five minutes — `crate::usage_memo`. Held in memory only.
     usage_memo: crate::usage_memo::Memo,
+    /// The script errors each Job's pages were told of — `crate::session_host::page_errors`. Held in memory only.
+    page_errors_told: crate::session_host::page_errors::ToldErrors,
     /// The last print of each Job's For you — `crate::session_host::for_you`. Held in memory only.
     for_you_prints: std::sync::Mutex<std::collections::HashMap<String, u64>>,
     /// The model's reads of each sentence of a reply's close — `crate::session_host::extracting`.

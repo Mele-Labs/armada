@@ -181,6 +181,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/artifacts/press",
     },
     Route {
+        operation: "report_page_error",
+        method: "POST",
+        path: "/sessions/artifacts/script_error",
+    },
+    Route {
         operation: "cast_page_vote",
         method: "POST",
         path: "/sessions/artifacts/vote",

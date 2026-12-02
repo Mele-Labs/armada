@@ -35,5 +35,23 @@
   });
 })();
 </script>
+<script>
+Promise.reject(new Error("The feed was not read"));
+// What the page can reach and keep, said as a rejection, which is how the walk hears it.
+(async () => {
+  const late = (promise) => Promise.race([promise, new Promise((done) => setTimeout(() => done("no answer"), 3000))]);
+  const reach = (address) => late(fetch(address).then(() => "reached", () => "refused"));
+  const found = (store) => { try { return store().length ? "holding" : "empty"; } catch (_) { return "throws"; } };
+  const listed = () => { try { return late(indexedDB.databases().then((all) => (all.length ? "holding" : "empty"), () => "refused")); } catch (_) { return "throws"; } };
+  const keep = (store) => { try { store().setItem("a", "1"); return store().getItem("a") === "1" ? "kept" : "dropped"; } catch (_) { return "throws"; } };
+  const cookie = () => { try { document.cookie = "a=1"; return document.cookie.includes("a=1") ? "kept" : "dropped"; } catch (_) { return "throws"; } };
+  const opens = () => { try { const asked = indexedDB.open("a"); return late(new Promise((done) => { asked.onsuccess = () => done("opens"); asked.onerror = () => done("refused"); })); } catch (_) { return "throws"; } };
+  const before = [`localStorage ${found(() => localStorage)}`, `sessionStorage ${found(() => sessionStorage)}`, `indexedDB ${await listed()}`];
+  const reached = [`own scheme ${await reach(`${location.href}other`)}`, `web ${await reach("https://example.com")}`, `data ${await reach("data:text/plain,a")}`, `cookie ${cookie()}`];
+  const wrote = [`localStorage ${keep(() => localStorage)}`, `sessionStorage ${keep(() => sessionStorage)}`, `indexedDB ${await opens()}`];
+  throw new Error(`Seal: ${location.protocol}//${location.host} ${reached.join(", ")}; found ${before.join(", ")}; wrote ${wrote.join(", ")}`);
+})();
+document.getElementById("chart").dataset.drawn = "yes";
+</script>
 </body>
 </html>

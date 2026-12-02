@@ -89,6 +89,29 @@ pub struct PressPageAction {
     pub words: Option<String>,
 }
 
+/// `report_page_error`: a script the page itself wrote threw, uncaught, as the host read it. Bridge only.
+/// `crates/ipc/operations/report_page_error.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReportPageError {
+    pub session_id: SessionId,
+    /// The page's artifact id: its path.
+    pub artifact: String,
+    /// The kept revision that was open when it threw.
+    pub revision: u32,
+    /// The error's own message.
+    pub message: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub column: Option<u32>,
+}
+
+/// The answer to `report_page_error`: whether the Job was told. False where Fleet kept it from the Job.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PageErrorTold {
+    pub told: bool,
+}
+
 /// One press of a page's action, as Fleet kept it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PagePress {
@@ -277,7 +300,7 @@ impl<'de> Deserialize<'de> for PageMessages {
 
 /// One message between a sealed page and its host, as it crosses: `armada: 1` beside the message's own `kind` and
 /// fields. **Not a route body, so it has no operation file**: the page posts it to its host, and the host's call
-/// to Fleet is `press_page_action` or `cast_page_vote`. `docs/practices/protocol/a-pages-sealed-serving.md`.
+/// to Fleet is `press_page_action`, `cast_page_vote` or `report_page_error`. `docs/practices/protocol/a-pages-sealed-serving.md`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PageMessage<T> {
     pub armada: PageMessages,
@@ -305,6 +328,16 @@ pub enum PageToHost {
     },
     /// His vote: `cast_page_vote`'s body without the `session_id`.
     Vote { artifact: String, revision: u32, vote: String, result: VoteResult },
+    /// A script of the page's own threw, uncaught: `report_page_error`'s body without the `session_id`.
+    ScriptError {
+        artifact: String,
+        revision: u32,
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        line: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column: Option<u32>,
+    },
 }
 
 /// What the host sends back to the sealed page for it to draw, tagged by `kind`: Fleet's answer, or its refusal.

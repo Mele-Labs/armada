@@ -6,6 +6,7 @@ Since 14 Nov 2026. One kept revision of a Job's page as one HTML answer a client
 **Additive only**: one operation, one route and one refusal code.
 No event kind, no body and no field on an existing type.
 `host_kit`, added on 19 Nov 2026, is an optional query field that is `false` where it is left out.
+`report_page_error`, added on 1 Dec 2026, is one more operation and route with a body and an answer of its own, and `script_error` is one more `PageToHost` kind.
 Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways. Classic does not call it, and native and Pocket host the page later.
 
 | Where | Side | Carries |
@@ -68,7 +69,10 @@ The same file opens with the house style, a calm default for every page under it
 ## The messages
 
 Every message is an object with `armada: 1`.
-Nothing in one is secret, and the page's origin is opaque.
+Nothing in one is secret.
+In Classic the page's origin is opaque.
+The native Bridge loads the page at a fresh private address each load, `armada-page://` and a random host no handler serves, so its own scripts' errors carry their text and line.
+What the page stores lasts that one load, in memory.
 
 | Way | Channel | Reads it |
 | --- | --- | --- |
@@ -81,7 +85,7 @@ The page picks its way to the host once, at load, and both ways in run one handl
 A message whose `armada` is not `1` is ignored by the page and refused by `ipc`.
 
 **The Rust types** are in `crates/ipc/src/artifact.rs`: `PageToHost` and `HostToPage`, each an enum tagged by `kind`, and `PageMessage<T>`, which writes `armada: 1` beside the message and refuses any other number when it reads one.
-They are not route bodies and have no operation file: the host's call to Fleet is `press_page_action` or `cast_page_vote`.
+They are not route bodies and have no operation file: the host's call to Fleet is `press_page_action`, `cast_page_vote` or `report_page_error`.
 `PageToHost` and `HostToPage` in `classic-final:packages/protocol/src/job-artifacts.ts` mirror them, and `crates/ipc/src/tests/page_messages.rs` reads that file.
 `apps/pocket/src/pageKit.test.ts` runs the kit's script against a fake DOM and holds which channel it picks.
 
@@ -89,12 +93,18 @@ They are not route bodies and have no operation file: the host's call to Fleet i
 | --- | --- | --- | --- |
 | Page to host | `press` | `artifact, revision, action, words?` | The host calls `press_page_action` with the Job's `session_id` and these fields |
 | Page to host | `vote` | `artifact, revision, vote, result`, `result` exactly a `VoteResult` | The host calls `cast_page_vote` with the Job's `session_id` and these fields |
+| Page to host | `script_error` | `artifact, revision, message, line?, column?`, a script the page wrote that threw, uncaught | The host calls `report_page_error` (`POST /sessions/artifacts/script_error`, `agent_access = "Bridge only"`) with the Job's `session_id` and these fields, and draws nothing back |
 | Host to page | `pressed` | `press`, the `PagePress` Fleet answered | The row turns green with a 3px success edge and reads `Sent to the Job: <label>`, then `, started Job <8 characters>` or `, answered`. Its buttons stay |
 | Host to page | `voted` | `cast`, the `VoteCast` Fleet answered | The vote shows the result and reads `Sent to the Job` beside Send, or in its own status line where the page has Send picks |
 | Host to page | `refused` | `action?` or `vote?`, `code`, `message`, the refusal's | The row's line, or the vote's, shows `message`, and its button can be pressed again |
 
 A `message` act opens a words field under its row, sent with Send or ⌘↵, which is `words`.
 A `start` or `answer` act posts at once.
+
+`report_page_error` answers `PageErrorTold { told }`, and tells the Job in the `document_sketch` notice.
+`told` is false where Fleet kept it from the Job: the same error on the same revision told already, or three told on that revision.
+Its refusals are those of `get_artifact_page`.
+`crates/ipc/operations/report_page_error.toml` is the contract.
 
 ## The event stream
 

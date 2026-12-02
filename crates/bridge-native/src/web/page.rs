@@ -408,7 +408,7 @@ impl WebPage {
         match (&self.native, &source) {
             (Some(native), Source::Url(url)) => native.load_url(url),
             (Some(native), Source::File(path)) => native.load_file(path),
-            (Some(native), Source::Sealed(html)) => native.load_html(&no_prefetch(html)),
+            (Some(native), Source::Sealed(html)) => native.load_sealed(&no_prefetch(html)),
             (None, _) => {}
         }
         self.status = if self.native.is_some() { Status::Loading } else { Status::Absent };

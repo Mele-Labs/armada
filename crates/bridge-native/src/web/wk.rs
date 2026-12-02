@@ -73,6 +73,37 @@ const NO_PEERS: &str = r#"(() => {
   }
 })();"#;
 
+/// Run in the page's own world of a page with a kit, before any script of its: each uncaught error or rejection of the page's
+/// own scripts is handed to the kit's world through the DOM they share, as the JSON text of `{message, line, column}`, since
+/// a string crosses worlds and an object may not. Errors from before the kit listens are held until it says it does.
+const PAGE_ERRORS: &str = r##"(() => {
+  const held = [];
+  let heard = false;
+  const hand = (detail) => document.dispatchEvent(new CustomEvent("armada-script-error", { detail }));
+  const tell = (message, line, column) => {
+    const detail = JSON.stringify({ message: String(message), line: line || undefined, column: column || undefined });
+    if (heard) hand(detail);
+    else held.push(detail);
+  };
+  document.addEventListener("armada-kit-listening", () => {
+    heard = true;
+    held.splice(0).forEach(hand);
+  }, { once: true });
+  const page = location.href.split("#")[0];
+  window.addEventListener("error", (event) => {
+    // An image or a stylesheet that fails is not a script that threw; neither is a script from anywhere but the page.
+    if (event.target !== window || (event.filename && event.filename.split("#")[0] !== page)) return;
+    tell(event.message || "Script error", event.lineno, event.colno);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    tell(`Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+})();"##;
+
+/// The scheme a sealed page's address is on (`Native::load_sealed`). No handler is registered for it.
+const SEALED_SCHEME: &str = "armada-page";
+
 /// What a page tells whoever holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Nav {
@@ -247,6 +278,9 @@ struct NavState {
     reach: Option<Reach>,
     /// A popup's: it counts for no load the page's holder waits on.
     quiet: bool,
+    /// A sealed page's own address, `load_sealed`'s base URL: the one navigation it is let make besides `about:`, once, so a
+    /// reload of its own is refused and what it stored lasts the one load.
+    home: RefCell<Option<String>>,
 }
 
 define_class!(
@@ -289,7 +323,12 @@ define_class!(
             // SAFETY: `action` is the live action WebKit passed this call, read on the main thread.
             let (kind, is_blank) = unsafe {
                 let url = action.request().URL().map(|url| url.absoluteString().map(|text| text.to_string()).unwrap_or_default());
-                (action.navigationType(), url.as_deref().is_none_or(|url| url.is_empty() || url.starts_with("about:")))
+                let mut home = self.ivars().home.borrow_mut();
+                let at_home = url.is_some() && *home == url;
+                if at_home {
+                    home.take();
+                }
+                (action.navigationType(), at_home || url.as_deref().is_none_or(|url| url.is_empty() || url.starts_with("about:")))
             };
             if let Some(reach) = &self.ivars().reach {
                 // SAFETY: the live action WebKit passed this call, read on the main thread.
@@ -421,7 +460,7 @@ fn failure(error: &NSError) -> Nav {
 
 impl Navigation {
     fn new(events: async_channel::Sender<Nav>, sealed: bool, reach: Option<Reach>, quiet: bool, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = mtm.alloc::<Self>().set_ivars(NavState { events, sealed, reach, quiet });
+        let this = mtm.alloc::<Self>().set_ivars(NavState { events, sealed, reach, quiet, home: RefCell::new(None) });
         // SAFETY: `NSObject`'s `init` takes no arguments and the ivars are set.
         unsafe { msg_send![super(this), init] }
     }
@@ -772,7 +811,7 @@ fn drop_rules(controller: &WKUserContentController, old: (Retained<WKContentRule
 pub struct Native {
     view: Retained<WKWebView>,
     ring: Retained<RingView>,
-    _navigation: Retained<Navigation>,
+    navigation: Retained<Navigation>,
     /// The kit's handler, which the page's content controller holds until `Drop` takes it off.
     kit: Option<Retained<KitPosts>>,
     /// A Job browser's page's own say on what it asks for, which its view holds only weakly.
@@ -837,7 +876,7 @@ impl Native {
         let (view, navigation, kit, ui_delegate, site) = unsafe {
             let config = WKWebViewConfiguration::new(mtm);
             // The kit and its handler are in a world of Bridge's own, and never the page's: there a page script could post a
-            // press with no click of his. The page's world loses WebRTC before its own scripts run.
+            // press with no click of his. The page's world loses WebRTC before its own scripts run, and its errors go to the kit.
             let kit = options.kit.clone().map(|posts| {
                 let controller = config.userContentController();
                 let world = WKContentWorld::worldWithName(&NSString::from_str(KIT_WORLD), mtm);
@@ -847,6 +886,8 @@ impl Native {
                 controller.addUserScript(&script);
                 let peers = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(mtm.alloc(), &NSString::from_str(NO_PEERS), WKUserScriptInjectionTime::AtDocumentStart, false);
                 controller.addUserScript(&peers);
+                let errors = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(mtm.alloc(), &NSString::from_str(PAGE_ERRORS), WKUserScriptInjectionTime::AtDocumentStart, true);
+                controller.addUserScript(&errors);
                 (kit, world)
             });
             match options.store {
@@ -912,7 +953,7 @@ impl Native {
         if let Some(made) = made {
             let _ = made.try_send(Request::Made);
         }
-        Some(Native { view, ring, _navigation: navigation, kit, _ui: ui_delegate, site, gate, serial, ui, watching: RefCell::new(None), worlds: RefCell::new(worlds), mtm })
+        Some(Native { view, ring, navigation, kit, _ui: ui_delegate, site, gate, serial, ui, watching: RefCell::new(None), worlds: RefCell::new(worlds), mtm })
     }
 
     pub fn load_url(&self, url: &str) {
@@ -960,6 +1001,22 @@ impl Native {
         // SAFETY: a file URL and the folder it sits in, as WebKit documents `loadFileURL:allowingReadAccessToURL:`.
         unsafe {
             self.view.loadFileURL_allowingReadAccessToURL(&url, folder.as_deref().unwrap_or(&url));
+        }
+    }
+
+    /// A sealed page's text, at an address of its own on a scheme nothing serves, with a host made for this load alone: the
+    /// page has an origin, so WebKit tells its own scripts' errors in full, and shares it with no other page or load.
+    pub fn load_sealed(&self, html: &str) {
+        // SAFETY: the view's own configuration and store, read on the main thread.
+        debug_assert!(!unsafe { self.view.configuration().websiteDataStore().isPersistent() }, "a sealed page keeps nothing on disk");
+        pending_up();
+        // A version 4 UUID, which Foundation draws from the system's secure random source: a new host each load, never guessed.
+        let home = format!("{SEALED_SCHEME}://{}/", NSUUID::UUID().UUIDString().to_string().replace('-', "").to_lowercase());
+        let url = NSURL::URLWithString(&NSString::from_str(&home));
+        *self.navigation.ivars().home.borrow_mut() = Some(home);
+        // SAFETY: a string and a base URL on a scheme with no handler, so nothing loads from it.
+        unsafe {
+            self.view.loadHTMLString_baseURL(&NSString::from_str(html), url.as_deref());
         }
     }
 

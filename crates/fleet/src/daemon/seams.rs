@@ -441,6 +441,10 @@ impl Fleet {
     pub fn usage_memo(&self) -> &crate::usage_memo::Memo {
         &self.usage_memo
     }
+    /// The script errors each Job's pages were told of, so each is told once.
+    pub fn page_errors_told(&self) -> &crate::session_host::page_errors::ToldErrors {
+        &self.page_errors_told
+    }
     /// The last print of each Job's For you, so `session.for_you` goes only where it moved.
     pub fn for_you_prints(&self) -> &std::sync::Mutex<std::collections::HashMap<String, u64>> {
         &self.for_you_prints
