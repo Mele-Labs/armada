@@ -72,7 +72,7 @@ import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { QuizForm } from "./QuizForm";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
-import { JobMapLine, JobStarterLine } from "./JobMap";
+import { JobFamilyLine, JobMapLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
 import { asks, ofParts, opensAsk, partsOf, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
@@ -1135,14 +1135,21 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             </div>
           ) : (
             <div className="armada-session-frame__centre">
-              <JobMapLine
-                machine={machine}
-                id={id}
-                title={session.title ?? "This Job"}
-                openJob={openJob}
-              />
-              {starter === undefined ? null : (
-                <JobStarterLine machine={machine} id={id} from={starter} openJob={openJob} />
+              {starter === undefined ? (
+                <JobMapLine
+                  machine={machine}
+                  id={id}
+                  title={session.title ?? "This Job"}
+                  openJob={openJob}
+                />
+              ) : (
+                <JobFamilyLine
+                  machine={machine}
+                  id={id}
+                  title={session.title ?? "This Job"}
+                  from={starter}
+                  openJob={openJob}
+                />
               )}
               <WithKeptStyles machine={machine}>
                 <SessionThread

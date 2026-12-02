@@ -159,7 +159,7 @@ impl HostedSessions for Fleet {
         if let Some(from) = start.fork.take() {
             return self.start_forked(start, from).await;
         }
-        let start = self.start_in_its_only_project(start);
+        let start = self.start_in_its_only_project(start).await;
         self.started_hosted(start, Marked::Plain).await
     }
 
