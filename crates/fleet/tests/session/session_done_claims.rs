@@ -97,6 +97,28 @@ async fn a_done_claim_asks_for_a_retro_and_the_agent_asked_for_it_leaves_the_cla
     assert!(read(&rig, &id).await.done_since.is_some(), "asking the agent took nothing back");
 }
 
+/// The retro starts with the claim and nobody's press, and a claim made again after his words asks again.
+#[tokio::test]
+async fn each_claim_starts_a_retro_of_its_own_unasked() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let _tap = fleet::done_claims::keep_the_done_claims(Arc::clone(&rig.fleet));
+    let asked = || async { rig.stand_in.process(0).sent.lock().unwrap().iter().filter(|line| line.contains(RETRO_ASKED)).count() };
+    for claim in 1..=2 {
+        worked(&rig, &id).await;
+        claimed(&rig, &id).await;
+        eventually(|| async { asked().await == claim }).await;
+        rig.stand_in.finishes(0, "nothing");
+        // A turn that ends between two reads of the ask is waited on for five seconds, which is all `eventually` gives.
+        let settled = async {
+            while !matches!(retro(&rig, &id).await, Some(ClaimRetro::Written | ClaimRetro::Failed)) {
+                tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+            }
+        };
+        tokio::time::timeout(std::time::Duration::from_secs(30), settled).await.expect("the retro settles");
+    }
+}
+
 #[tokio::test]
 async fn yes_ends_the_job_and_writes_no_retro() {
     let rig = rig_placing(None);
