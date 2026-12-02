@@ -75,6 +75,9 @@ impl Fleet {
             review: None,
         };
         self.store().lock().await.keep_dispute(&kept).map_err(|why| self.ledger_fault(why))?;
+        if let Some(word) = notice_word(rows, disputing.notice_row) {
+            self.pull_notice_disputed(disputing.session, word, disputing.notice).await;
+        }
         let settled = {
             let _settling = SETTLING.lock().await;
             let settled = self.review_settled(&kept, rows).await;
@@ -123,6 +126,14 @@ fn disputed_notice<'a>(rows: &'a [SessionRow], words: Option<&str>) -> Option<(&
     let words = words.map(plain).filter(|words| !words.is_empty());
     let named = words.and_then(|words| fleets(rows).find(|(_, text)| plain(text).contains(&words)));
     named.or_else(|| fleets(rows).next())
+}
+
+/// The notice word the row `id` was sent as, where it was a notice.
+fn notice_word<'a>(rows: &'a [SessionRow], id: &str) -> Option<&'a str> {
+    rows.iter().find_map(|row| match row {
+        SessionRow::Message { id: row_id, notice, .. } if row_id == id => notice.as_deref(),
+        _ => None,
+    })
 }
 
 /// The messages in Fleet's voice, newest first: each row id and its words.

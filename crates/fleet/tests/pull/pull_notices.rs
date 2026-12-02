@@ -108,6 +108,32 @@ async fn a_rerun_that_fails_another_check_at_the_same_commit_is_told() {
 }
 
 #[tokio::test]
+async fn a_notice_the_job_disputed_is_not_told_it_again_for_that_pull_request() {
+    let rig = a_rig();
+    let session = rig.a_hosted_session_on(7).await;
+    let forge = &rig.fleet.fake_vcs().main_ci;
+    forge.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    let dispute = ipc::DisputeFleet {
+        why: "The checks passed on the forge.".into(),
+        notice_words: Some("#7 failed its checks".into()),
+        session_id: Some(SessionId::carried(&session)),
+    };
+    Arc::clone(&rig.fleet).dispute_fleet(None, dispute).await.expect("disputed");
+
+    let mut pushed = failing(7);
+    pushed.head = Some("2".repeat(40));
+    pushed.conflicting = true;
+    forge.followed_are(Some(vec![pushed]));
+    rig.reads().await;
+
+    let sent = rig.runs_sent_to_the_session();
+    let failed = sent.iter().filter(|line| line.contains("#7 failed its checks")).count();
+    assert_eq!(failed, 1, "not told again after the dispute, at any commit: {sent:?}");
+    assert!(sent.iter().any(|line| line.contains("#7 conflicts with")), "another notice still is: {sent:?}");
+}
+
+#[tokio::test]
 async fn a_failure_kept_before_its_checks_names_were_is_not_told_again() {
     let rig = a_rig();
     let session = rig.a_hosted_session_on(7).await;

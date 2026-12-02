@@ -70,6 +70,17 @@ enum Cause {
 }
 
 impl Cause {
+    const ALL: [Cause; 8] = [
+        Cause::ChecksFailing,
+        Cause::ChecksFailed,
+        Cause::Conflicts,
+        Cause::Dropped,
+        Cause::Unmergeable,
+        Cause::Merged,
+        Cause::AutoMerge,
+        Cause::ReadyToMerge,
+    ];
+
     fn key(self) -> &'static str {
         match self {
             Cause::ChecksFailing => "checks_failing",
@@ -162,6 +173,20 @@ fn said(about: &About<'_>, cause: Cause, detail: &str) -> String {
         out.push_str(detail);
     }
     out
+}
+
+/// The row a notice a Job disputed is kept under, at no commit: it is not told that Job again for
+/// that pull request, whatever commit it is at.
+fn disputed_key(notice: ipc::Notice) -> String {
+    format!("disputed:{}", notice.word())
+}
+
+/// The pull request a notice names: the first `#` and its number.
+fn pull_named(text: &str) -> Option<u64> {
+    text.split('#').skip(1).find_map(|rest| {
+        let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+        digits.parse().ok()
+    })
 }
 
 pub fn short(commit: &str) -> &str {
@@ -669,6 +694,25 @@ impl Fleet {
         }
     }
 
+    /// A Job disputed Fleet's notice `text`, sent as the notice `word`. **Where it was a pull
+    /// request's, that notice is not told the Job again for that pull request.** Anything else is
+    /// the dispute's alone.
+    pub async fn pull_notice_disputed(&self, session: &str, word: &str, text: &str) {
+        let Some(cause) = Cause::ALL.into_iter().find(|cause| cause.notice().word() == word) else {
+            return;
+        };
+        let Some(number) = pull_named(text) else {
+            return;
+        };
+        let manifest = self.store().lock().await.hosting(session).ok().flatten().map(|it| it.manifest_id);
+        let Some(served) = manifest.and_then(|id| self.repositories().serving(&id)) else {
+            return;
+        };
+        let (now, recipient) = (self.now(), Owner::Session(session.to_string()).key());
+        let key = disputed_key(cause.notice());
+        let _ = self.store().lock().await.keep_pull_notice(served.root(), number, "", &key, &recipient, &now);
+    }
+
     /// Tell one owner, unless it was told. **True where it is settled**: told now, told before,
     /// or nothing to be done for it. `detail` is read once for all the owners of a pull request.
     async fn told<F, Fut>(
@@ -688,6 +732,10 @@ impl Fleet {
         let (keys, recipient) = (cause.keys(about.failed), owner.key());
         let kept = {
             let mut store = self.store().lock().await;
+            let disputed = disputed_key(cause.notice());
+            if store.pull_notice_kept(&root, about.number, "", &disputed, &recipient).unwrap_or(false) {
+                return true;
+            }
             let held: Vec<bool> = keys
                 .iter()
                 .map(|key| store.pull_notice_kept(&root, about.number, about.head, key, &recipient).unwrap_or(true))
