@@ -77,6 +77,10 @@ const CARRIED: [(&str, &str); 9] = [
         include_str!("../../../.armada/workflows/orchestrate.json"),
     ),
     (
+        "plan.json",
+        include_str!("../../../.armada/workflows/plan.json"),
+    ),
+    (
         "prototype.json",
         include_str!("../../../.armada/workflows/prototype.json"),
     ),

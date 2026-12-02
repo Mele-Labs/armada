@@ -271,6 +271,20 @@ notes = """
 No sample under workflow-samples/: the definition was written straight to `.armada/workflows/orchestrate.json`, which is what Armada carries, with no designed form before it. `epic`, deleted in 06ef7552e6, was the shape this replaces.
 """
 
+[workflows.plan]
+name = "Plan"
+workflow_id = "plan"
+version = 1
+status = "Designed"
+steps = 4
+gate_profile = "Idea, Refine and Implement each stop for his Approve, and the next phase's Jobs start only on it. Land holds until every Job the plan started has landed or ended. Nothing merges of its own."
+what_it_exercises = "A plan whose groups are phases run as Jobs: a phase's Start held shut until the phase before it closed on his Approve."
+notes = """
+**The owner's, 1 Dec 2026** (design rev 29 and its prototype): Idea, Refine, Implement, Land, each a plan group in the orchestrator Job's Plan tab. It sits beside Orchestrate and sets `orchestrates` as Orchestrate does.
+
+No sample under workflow-samples/: the definition was written straight to `.armada/workflows/plan.json`, which is what Armada carries.
+"""
+
 [workflows.uat]
 name = "UAT"
 workflow_id = "uat"

@@ -125,8 +125,8 @@ fn five_shipped_workflows_send_their_work_out_and_four_do_not() {
     );
     assert_eq!(
         silent,
-        vec!["design_plan", "orchestrate", "prototype", "uat"],
-        "and the four that produce something read, or written to a sheet, rather than merged deliver nothing",
+        vec!["design_plan", "orchestrate", "plan", "prototype", "uat"],
+        "and the five that produce something read, or written to a sheet, rather than merged deliver nothing",
     );
 }
 
@@ -137,6 +137,7 @@ fn each_shipped_step_reads_in_its_phase() {
     use core_model::StepPhase::{Delivery, Work};
     let declared = [
         ("orchestrate", "summarise"),
+        ("plan", "land"),
         ("uat", "review"),
         ("uat", "writeback"),
     ];
@@ -184,6 +185,7 @@ fn each_shipped_workflow_lands_in_what_it_is_for() {
             ("design_plan", Document),
             ("feature", PullRequest),
             ("orchestrate", Report),
+            ("plan", Report),
             ("prototype", Spike),
             ("refactor", PullRequest),
             ("revert", PullRequest),
@@ -331,12 +333,13 @@ fn bug_and_feature_each_end_in_a_deliver_step() {
 #[test]
 fn each_shipped_workflow_runs_the_steps_the_owner_settled() {
     use core_model::StepGate::{self, DocumentApproved, JobsEnded, Merged, PlanApproved, YouApproved};
-    let expected: [(&str, Vec<(&str, StepGate)>); 9] = [
+    let expected: [(&str, Vec<(&str, StepGate)>); 10] = [
         ("bug", vec![("find_the_cause", PlanApproved), ("fix", YouApproved), ("deliver", Merged)]),
         ("create-workflow", vec![("quiz", PlanApproved), ("propose", YouApproved), ("build", Merged)]),
         ("design-plan", vec![("draft", DocumentApproved)]),
         ("feature", vec![("propose", PlanApproved), ("try", YouApproved), ("deliver", Merged)]),
         ("orchestrate", vec![("plan", PlanApproved), ("oversee", JobsEnded), ("summarise", DocumentApproved)]),
+        ("plan", vec![("idea", YouApproved), ("refine", YouApproved), ("implement", YouApproved), ("land", JobsEnded)]),
         ("prototype", vec![("frame", PlanApproved), ("build", YouApproved), ("write_up", DocumentApproved)]),
         ("refactor", vec![("plan", PlanApproved), ("implement", DocumentApproved), ("handoff", Merged)]),
         ("revert", vec![("plan", PlanApproved), ("handoff", Merged)]),

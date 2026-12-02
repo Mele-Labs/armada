@@ -1,0 +1,63 @@
+# Plan, as the owner settled it on 1 Dec 2026: Idea, Refine, Implement, Land. A Job that holds a plan
+# whose phases run as Jobs. Each step is a plan group, so each phase is one, and `gate` names the fact
+# Fleet sees for itself that ends it. `bug.json` beside this file says where the schema lives.
+#
+# **No phase moves on without his Approve.** Idea, Refine and Implement end on `you_approved`, and the
+# next phase's Start these Jobs opens only on that Approve (`SessionPlan::start_held_by`).
+#
+# **`land` ends on `jobs_ended`**: nothing follows it to approve. Whether the goal was met is the
+# Closing step's, not this workflow's.
+#
+# **`orchestrates: true`** makes it a sub project's orchestrator from its start, as Orchestrate is
+# (agreed with Feature Catalog, 1 Dec 2026). It sits beside Orchestrate and does not replace it.
+{
+  "version": 1,
+  "workflow_id": "plan",
+  "name": "Plan",
+  "for_requests": "An idea to take from a first thought to landed work in phases: settled with whoever asked, refined into pieces, built by Jobs and landed, each phase moving on only when they approve it. A pile of work that is already settled is Orchestrate; one change one Job can land is a feature.",
+  "lands": "report",
+  "orchestrates": true,
+  "steps": [
+    {
+      "id": "idea",
+      "label": "Idea",
+      "tabs": ["artifacts"],
+      "about": "Works out what you want and why, with you, and records it as the plan's first phase. Ends when you approve it.",
+      "instructions": "Read what you were handed and every link in it. Talk it through with the person until the goal, what is in and what is out are clear.\nRecord the plan with record_plan: these four phases as its groups, in order, each with its gate. Put under Idea the questions the work must answer and the decisions already made.\nWhen the idea is settled, ask the person to approve it. Start no Job before then. Edit nothing.",
+      "gate": "you_approved",
+      "delivers": false,
+      "advance_gate": "human_always"
+    },
+    {
+      "id": "refine",
+      "label": "Refine",
+      "tabs": ["artifacts", "jobs"],
+      "about": "Splits the idea into pieces one Job can each land, and starts Jobs to answer what is still open. Ends when you approve the pieces.",
+      "instructions": "Check the idea against main: what is done, partial or missing, with a path.\nWhere a question is still open, start a Job with Start these Jobs to answer it, and record what it found on the plan.\nUnder Implement, list one task per piece one Job can land as one pull request, each saying what it gives and which piece it waits on.\nWhen the pieces are settled, ask the person to approve them. Edit nothing.",
+      "gate": "you_approved",
+      "delivers": false,
+      "advance_gate": "human_always"
+    },
+    {
+      "id": "implement",
+      "label": "Implement",
+      "tabs": ["jobs", "pulls"],
+      "about": "Starts a Job for each piece, two at a time, and follows them until each has opened its pull request. Ends when you approve what they built.",
+      "instructions": "Start the pieces with Start these Jobs. It starts two at a time, each one that waits after the one it waits on.\nFleet tells you when a Job you started ends, merges or asks you something. End your turn between notices; never poll. Answer a stuck Job in its thread, and end it and start another only when it cannot recover.\nWhen every piece is built, ask the person to approve what they built. Edit nothing and open no pull request yourself.",
+      "gate": "you_approved",
+      "delivers": false,
+      "advance_gate": "human_always"
+    },
+    {
+      "id": "land",
+      "label": "Land",
+      "tabs": ["jobs", "pulls"],
+      "about": "Sees every Job's pull request through to main. Ends when every Job this plan started has merged or been ended.",
+      "instructions": "Follow each Job until its pull request merges. Fleet tells you when one merges, fails or conflicts; end your turn between notices.\nWhen a Job cannot land, say in your thread which one and why, once, and ask the person whether to end it or start another.\nEdit nothing and open no pull request yourself.",
+      "gate": "jobs_ended",
+      "phase": "delivery",
+      "delivers": false,
+      "advance_gate": "auto"
+    }
+  ]
+}

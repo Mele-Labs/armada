@@ -500,6 +500,7 @@ fn a_repository_with_no_workflows_of_its_own_runs_on_what_armada_carries() {
             "design_plan",
             "feature",
             "orchestrate",
+            "plan",
             "prototype",
             "refactor",
             "revert",
