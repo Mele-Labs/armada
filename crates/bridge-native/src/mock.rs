@@ -2083,6 +2083,18 @@ pub fn judge_types(project: Option<&str>) -> Vec<ipc::JudgeType> {
 
 #[cfg(test)]
 mod tests {
+    /// The walk's page holds a calculator and a canvas chart, and the policy it runs under still reaches nothing.
+    #[test]
+    fn the_scripted_page_holds_controls_and_a_canvas_under_walls_that_reach_nothing() {
+        let page = super::SCRIPTED_PAGE;
+        for tag in ["<input id=\"calc-a\"", "<select id=\"calc-op\"", "<textarea id=\"chart-data\"", "<button id=\"chart-go\"", "<canvas id=\"chart\"", "src=\"data:image/png;base64,"] {
+            assert!(page.contains(tag), "{tag} is on the page");
+        }
+        for wall in ["default-src 'none'", "img-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"] {
+            assert!(page.contains(wall), "{wall} stands");
+        }
+    }
+
     #[test]
     fn each_question_of_an_open_card_waits_as_fleet_names_it() {
         let jobs = super::jobs("job-view").expect("decodes");
