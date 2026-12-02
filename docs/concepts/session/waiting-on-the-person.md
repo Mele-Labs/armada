@@ -32,6 +32,9 @@ Only the act says it; the item's words are never read for a Mac.
 Fleet refuses a name that is neither this Mac nor a paired one (`fleet.session_waiting_mac`), naming the Macs it knows.
 **It refuses an item that repeats a question that lapsed** (`fleet.session_waiting_asked`): a question nobody answered inside the hold, or one kept for a walk, stays in his Needs you whole and his answer comes to the agent as a message.
 The reply to a timed-out question says so, and tells the agent not to ask it again or list it; one that does anyway is refused when its option labels are the question's or its text is the question's, and an item kept before the rule is left off every read while the question stands (`lapsed_asks.rs`).
+**The other way round, an `AskUserQuestion` that repeats an open item of the agent's own is refused**, by the same rule, naming the item: it is asked already, held for the Job above included.
+On 2 Dec 2026 a Job read its kept item as dropped, asked it again on a card in other words with the same options, and he got two cards for one question.
+**The `waiting_for` receipt lists an item held for the Job above as kept**, with `with_parent: true`, so a kept question never reads as dropped.
 **Fleet lists each question that lapsed as a `lapsed_ask` item**, `lapsed:<ask row>#<n>`, read from the thread's ask rows on every read and never kept, with the ask's options.
 So every list that reads `waiting_for` has it: To review on his phone, For you and notices on the Mac.
 On 29 Nov 2026 three sign-in questions a Job asked timed out, and he did not find them in Pocket, which lists only items.
