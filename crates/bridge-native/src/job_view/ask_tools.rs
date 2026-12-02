@@ -282,10 +282,10 @@ mod tests {
     fn a_tool_whose_part_is_switched_off_is_not_offered_and_the_heading_stays_on_the_first() {
         crate::switches::hold_feature(crate::switches::QUIZZES, false);
         crate::switches::hold_feature(crate::switches::FEATURE_CATALOG, false);
-        let rows = rows();
-        let names: Vec<&str> = rows.iter().map(|row| row.name.as_str()).collect();
+        let offered = rows();
+        let names: Vec<&str> = offered.iter().map(|row| row.name.as_str()).collect();
         assert_eq!(names, ["Sketch", "Prototype", "Diagram", "Graph", "Takes", "Document", "Browser", "Terminal", "API Client"]);
-        assert_eq!(rows[0].group, Some("Ask the agent for"));
+        assert_eq!(offered[0].group, Some("Ask the agent for"));
         crate::switches::hold_feature(crate::switches::QUIZZES, true);
         crate::switches::hold_feature(crate::switches::FEATURE_CATALOG, true);
         assert_eq!(rows().len(), 11);
