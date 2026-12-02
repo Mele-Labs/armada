@@ -79,7 +79,7 @@ A walk is a tab of the job and can stay open for hours, so a job that could not 
 | | |
 |---|---|
 | A walk opens | At `show_window`: the newest `window` row on the thread opens as a tab of the job, beside its thread, named after its page. The job's row and the tab pulse until it has been seen. No window opens and nothing takes focus or switches the page. Each walk has its own tab. A Bridge that was not connected opens the tabs when it connects |
-| A walk ends | The person approves the page (`Approved: <url>`, or of several takes `Approved B, Needs you first: <url>`), Bridge says the tab closed (`window_closed`), or a newer `show_window` replaces it. The row gets `ended_at` and is published again. Only his Approve settles the `walk:` waiting item, or a newer window that shows one of its pages, compared without the port. Approving closes its tab |
+| A walk ends | The person approves the page (`Approved: <url>`, or of several takes `Approved B, Needs you first: <url>`), Bridge says the tab of a page closed (`window_closed`), or a newer `show_window` replaces it. The row gets `ended_at` and is published again. Only his Approve settles the `walk:` waiting item, or a newer window that shows one of its pages, compared without the port. Approving closes its tab |
 | × on the tab | The walk is still owed. The row keeps pulsing, and pressing it brings the tab back |
 | A note on the page | Ends nothing and settles nothing: the `walk:` waiting item stays until his Approve. It is held on the job and sent with Send notes |
 | The window cannot show the page | Ends nothing. Bridge says so (`window_failed`) and Fleet tells the job in its own voice, with the address and what went wrong: a failed load, a status of 400 or more, a crashed page, Vite's error overlay or a page with nothing drawn. Not while the page is still changing, and once until it is seen working. A failed load, where nothing answered on the address, also spends the window's artifact, so its `walk:` item leaves Needs you until the job shows it again; a page that answered broken still waits |
@@ -102,18 +102,25 @@ What follows is read as those commands, and the native Bridge is one declaration
 Each variation is another native walk's address.
 **Fleet builds the native Bridge from the Job's own commit**, so a new screen needs no preview refresh first.
 It takes the commit the Job's slot stands on, so only committed work is built.
-The Job's own warm tree is checked out at that commit, with its `target` cloned from the preview checkout's the first time, so a fix compiles only what the Job changed.
+The Job's own warm tree is checked out at that commit, so a fix compiles only what the Job changed.
+**Every Job's tree builds into one `target` the repository's trees share**, cloned from the preview checkout's the first time, so each dependency compiles once.
 The trees used last are kept, as many as `limits.walkBuildsKept` says, and one build runs at a time across Fleet.
 A newer commit of the same walk replaces a queued older one.
 Each build is kept by commit, as many to a repository as `limits.walkBuildsKept` says, so a walk that is running is never overwritten.
 **A build or tree an open walk still points at is never pruned**, whatever its age, so his walk still opens however many Jobs built after it.
 **The window row carries where the build stands**: Building, Ready or Failed, with the commit.
-While it is Building or Failed the walk raises no Needs you item, so he is asked only once a build opens.
+A walk still Building reaches him at once, marked Building, with Open greyed until it is Ready; a Failed one is the Job's, never his.
+**A Ready build carries a picture of each step and its line**, taken by playing the walk headless with `walks.shots`, so his card shows the walk before he opens it.
+They are paths on his Mac beside the kept build, gone when it is pruned, and none reaches the Job.
+**His notes on a walk stay on its build**, with the commit he wrote them on.
+From the moment they reach the Job until its turn ends, the walk reads as being changed and asks him nothing.
+After it, a Ready build of another commit holds his changes, and the same commit means the Job made none.
 It is Ready when the built app names the walk and each take in its `walks.list`, which for the native Bridge is `--list-walks`.
 A failed build is told to the Job in Fleet's own voice, with the last lines of the build or the walk it does not play, and is never his.
 A Job that holds no slot has no commit to build, and its row reads Failed.
 **A commit the Job makes afterwards is built again** where its turn ends and where a build ends, with no call from the Job, and the row goes back to Building.
 One press on the row opens the walk from the build that is Ready, and a newer commit's build replaces the app that is running.
+**Closing a native walk's window only puts it out of sight**: its app goes, the walk stays open, and his next Open brings it back, until his Approve, Ship it or notes end it.
 A row written before walks were built from a Job's branch carries no build and runs from the build he keeps.
 **The bar has two presses.**
 Approve says the look is right, and the Job wires it and then offers a preview.

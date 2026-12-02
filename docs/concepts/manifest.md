@@ -925,7 +925,7 @@ walks:
 - **`shots`** plays a walk with no window and writes a picture a step into `${shots}`.
 - **`against`** does the same and compares with the pictures in `${against}`, writing `report.json` (`ipc::LookReport`) into `${out}`.
   Exit 0 is the same, 1 is a drift, and any other code is a walk that could not be compared.
-- **`seed`** is optional: a folder under the tree that a first build starts from, cloned from the same folder of the repository's preview checkout.
+- **`seed`** is optional: the folder under the tree a build writes into, which every Job's tree shares, cloned from the same folder of the repository's preview checkout the first time.
 - **A command that names a `${...}` it is not given, or leaves out one it needs, is refused at load**, naming the key.
   Every key but `take` and `seed` is required, and an unknown key is refused as anywhere else.
 - **No `walks:` is a repository that cannot show a native walk.**
