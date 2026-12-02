@@ -81,5 +81,7 @@ fn every_notice_carries_the_word_it_is_spelt_as_on_the_wire() {
         RedStreak, ReviewChecks, SecretCommands, AccountSignIn, UatAsks,
     ] {
         assert_eq!(encode(&notice).unwrap(), format!("\"{}\"", notice.word()));
+        assert_eq!(Notice::of_word(notice.word()), Some(notice), "read back from its word");
     }
+    assert_eq!(Notice::of_word("no_such_notice"), None);
 }
