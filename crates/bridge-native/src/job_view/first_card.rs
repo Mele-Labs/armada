@@ -216,7 +216,7 @@ impl JobView {
                 let waiting = record.waiting_for.iter().find(|one| one.id == first.id)?;
                 padded(self.question_body(ix, waiting, &first.name, page, look, cx))
             }
-            Kind::Artifact => self.parts_inside(ix, artifact_in(&first)?, page, look, cx)?,
+            Kind::Artifact => self.parts_inside(ix, artifact_in(&first)?, None, page, look, cx)?,
             // The builds to try stand in this card, the Refresh keys and a row for each, and no card of their own beside it.
             Kind::Build => self.ready_inside(ix, page, look, cx)?,
             // The plan itself, as its own card draws it, above its answers; Read it still opens it whole in the sheet.

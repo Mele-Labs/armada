@@ -10,13 +10,16 @@ use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 
 impl JobView {
-    /// The Job's open To do items in Fleet's order, which is the order the agent listed them in.
+    /// The Job's open To do items in Fleet's order, which is the order the agent listed them in. An item naming an artifact
+    /// is that artifact's ask, which the Needs you card holds alone, though Fleet's view gives it Done as it does any agent
+    /// item with no options.
     pub(super) fn todos<'a>(&'a self, id: &str, cx: &'a gpui::App) -> Vec<&'a NeedsYouRow> {
         let hidden = self.dock_of(id).map(|dock| &dock.hidden);
+        let asks = |row: &NeedsYouRow| self.record(id, cx).is_some_and(|record| record.waiting_for.iter().any(|item| item.id == row.id && item.artifact.is_some()));
         self.needs_of(id, cx)
             .into_iter()
             .flat_map(|view| view.sections.iter().flat_map(|section| &section.rows))
-            .filter(|row| is_todo(row) && !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .filter(|row| is_todo(row) && !hidden.is_some_and(|hidden| hidden.contains(&row.id)) && !asks(row))
             .collect()
     }
 

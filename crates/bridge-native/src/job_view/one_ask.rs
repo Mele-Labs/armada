@@ -146,12 +146,23 @@ impl JobView {
         );
         let from = now.from.as_ref().map(|(_, title)| {
             labelled(
+                // A long title gives way before the age and Open in sheet do.
                 div()
                     .id("ask-from")
-                    .flex_none()
                     .min_w_0()
-                    .tooltip(tip("Asked by a Job this Job started"))
-                    .child(chip(title.clone(), look.color(token::FG_DEFAULT), look.color(token::BG_HOVER), look).child(glyph(look, "corner-down-right", Size::Small, look.color(token::FG_MUTED)))),
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .h(look.length(token::H_BADGE))
+                    .px(look.length(token::SPACE_2))
+                    .rounded_full()
+                    .bg(look.color(token::BG_HOVER))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .tooltip(tip(format!("Asked by {title}, a Job this Job started")))
+                    .child(div().min_w_0().truncate().child(SharedString::from(title.clone())))
+                    .child(div().flex_none().child(glyph(look, "corner-down-right", Size::Small, look.color(token::FG_MUTED)))),
                 Role::Label,
                 format!("From {title}"),
             )
@@ -234,7 +245,7 @@ impl JobView {
         let page = self.pages.get(id)?;
         match item.kind {
             Kind::Question => Some(self.option_buttons(now, look, cx)),
-            Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, page, look, cx),
+            Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
                 let record = self.record(id, cx)?;

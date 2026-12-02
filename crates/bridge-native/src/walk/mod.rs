@@ -3341,7 +3341,7 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "one-ask",
         steps: &[
-            press_on("Quiz tool for Jobs waits on five asks. Up the thread each is a quiet line where it was raised, and no card asks", "row", "Quiz tool for Jobs", "button", "Which round layout reads better?"),
+            press_on("Quiz tool for Jobs waits on five asks. Up the thread each is a quiet line where it was raised, and no card asks", "row", "Quiz tool for Jobs", "button", "Approve the plan for the quiz tool?"),
             step("Over the box, the card holds the first ask whole: its kind, the question, why it is first, the plan's track and its answers", Verb::Look, "article", "Plan: Approve the plan for the quiz tool?"),
             step("Next and Then name the two after it, and the band's dots stand for each", Verb::Look, "button", "Next: Which round layout reads better?"),
             step("Approve answers the plan, and the takes step up", Verb::PressWithin("article", "Plan: Approve the plan for the quiz tool?", "Approve"), "article", "Takes: Which round layout reads better?"),
