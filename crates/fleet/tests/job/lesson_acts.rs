@@ -4,10 +4,10 @@
 use std::sync::Arc;
 
 use adapter_traits::Tracker;
-use api::{HostedSessions, Logbook, Refusal, Retros, Sessions};
+use api::{HostedSessions, Logbook, Refusal, Retros};
 use core_model::{LandsIn, LessonReader, Timestamp, Whose};
-use ipc::{AttachmentReport, LessonState, SessionFact, SessionId, SessionRecord, SessionReport};
-use store::RetroLine;
+use ipc::{LessonState, SessionId, SessionRecord};
+use store::{AttachmentState, Holder, KeptAttachment, RetroLine};
 use testkit::{FakeBeads, FakeBeadsRemote};
 
 use fleet_retro::serving::session_lesson_id;
@@ -153,11 +153,18 @@ async fn a_retros_record_has_the_brief_the_pull_requests_and_the_later_items() {
     let job = rig.start().await;
     rig.send(&job, "Fix the base and update the page.").await;
     later(&rig, &job).await;
-    // Opened by the Job itself, so it is kept with no slot behind it.
-    let detail = [("state", "merged"), ("created", "true")].into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
-    let fact = SessionFact::Attached { attachment: AttachmentReport { kind: "pr".into(), target: "812".into(), detail } };
-    let harness = read(&rig, &job).await.harness;
-    rig.fleet.report_session(SessionReport { harness, session_id: job.clone(), fact }).await.expect("reported");
+    let now = rig.fleet.now().as_str().to_string();
+    let pull = KeptAttachment {
+        holder: Holder::session(job.as_str()),
+        kind: fleet::pull_requesting::PR.into(),
+        manifest_id: rig.manifest.as_str().to_string(),
+        target: "812".to_string(),
+        state: AttachmentState::Spent,
+        detail: [("state".to_string(), "merged".to_string())].into(),
+        since: now.clone(),
+        changed_at: now,
+    };
+    rig.fleet.store().lock().await.attach(&pull, false).expect("attached");
 
     let record = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read").record;
     assert_eq!(record.brief.expect("the brief").said, "Fix the base and update the page.");
