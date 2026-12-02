@@ -66,7 +66,8 @@ A right press on a tab offers Hide, which writes the owner's own choice for the 
 
 A right press on the merge queue offers Hide too, for `merge-line`.
 Settings › Hidden and off lists each entry his own choice hides, with Show.
-It lists the parts of a Job's row he switched off and the Cockpit home's blocks he took off too, and the quizzes, Job story, feature catalog and Fleet notices switched off.
+It lists Step and Needs you and the quick replies he hid for every Job, the parts of a Job's row he switched off and the Cockpit home's blocks he took off too.
+It lists the quizzes, Job story, feature catalog and Fleet notices switched off.
 A part or a block that ships off is not listed: only what the shipped screen draws and his choice does not.
 An entry a layout mod hides is not listed there: the mod's row in Settings › Layout says so.
 

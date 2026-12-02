@@ -173,6 +173,8 @@ pub use mods_made::OpenMod;
 pub use review::{open_over, walk_scene};
 pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};
 pub use teach::notice_name;
+pub(crate) use column_bands::{band_hidden, show_band};
+pub(crate) use quick::quick_on_in_all_jobs;
 mod runs;
 pub(crate) mod talk;
 mod tool_icons;
@@ -637,6 +639,10 @@ impl JobView {
             runs::start_mock_clock(threads);
         }
         let remember = list.read(cx).remembers();
+        if remember {
+            let me = cx.entity().downgrade();
+            column_bands::keeping(me, cx);
+        }
         let (mut composer, mut subscriptions) = composer::build(remember, window, cx);
         if let Some(models) = crate::mock::models() {
             composer.catalog.models = Some(models);

@@ -1,7 +1,8 @@
 //! Settings › Hidden and off: each panel, place and tab he hid, each part of a Job's row he switched off, each block he
-//! took off the Cockpit's home, and each part of Armada he switched off, with the press that brings it back. It keeps
-//! nothing of its own: it reads his layout, the row's View, the home's kept layout, the feature switches and the notices
-//! no Job is sent, so a Hide from a right press shows here at once.
+//! took off the Cockpit's home, Step and Needs you and the quick replies he hid for every Job, and each part of Armada he
+//! switched off, with the press that brings it back. It keeps nothing of its own: it reads his layout, the row's View, the
+//! home's kept layout, the Job views, `thread.look`, the feature switches and the notices no Job is sent, so a Hide from a
+//! right press shows here at once.
 
 use gpui::{div, prelude::*, svg, AnyElement, App, Context, FocusHandle, KeyDownEvent, Pixels, Role, SharedString, Window};
 use ipc::SettingValue;
@@ -22,6 +23,10 @@ enum Off {
     Card(&'static str),
     /// A block of the Cockpit's home.
     Block(HomeBlockKind),
+    /// Step and Needs you, hidden for every Job.
+    Band,
+    /// The quick replies, hidden for all Jobs.
+    Quick,
     Feature(&'static str),
     Notice(String),
 }
@@ -80,6 +85,8 @@ impl Line {
             Off::Layout { region, id } => format!("hidden:layout:{region}:{id}"),
             Off::Card(id) => format!("hidden:card:{id}"),
             Off::Block(kind) => format!("hidden:block:{}", kind.slug()),
+            Off::Band => "hidden:band:column".to_string(),
+            Off::Quick => "hidden:quick".to_string(),
             Off::Feature(key) => format!("hidden:feature:{key}"),
             Off::Notice(word) => format!("hidden:notice:{word}"),
         }
@@ -100,9 +107,17 @@ struct Group {
     lines: Vec<Line>,
 }
 
-/// What his own layout hides, region by region, in the registry's order, then the parts of a Job's row and the home's
-/// blocks he took off. A group with nothing hidden is left out.
-fn hidden_groups(cx: &App) -> Vec<Group> {
+/// What his own layout hides, region by region, in the registry's order, then what he hid in every Job, the parts of a
+/// Job's row and the home's blocks he took off. A group with nothing hidden is left out. `quick_off` is `thread.look`'s
+/// `quickOff`, which the overlay's list holds.
+fn hidden_groups(quick_off: bool, cx: &App) -> Vec<Group> {
+    let mut every = Vec::new();
+    if crate::job_view::band_hidden(cx) {
+        every.push(Line { off: Off::Band, state: State::Hidden, label: "Step and Needs you".to_string(), icon: "milestone" });
+    }
+    if quick_off {
+        every.push(Line { off: Off::Quick, state: State::Hidden, label: "Quick replies".to_string(), icon: "message-square-quote" });
+    }
     let card = crate::jobs::card_parts_off(cx)
         .into_iter()
         .map(|(id, label)| Line { off: Off::Card(id), state: State::Hidden, label: label.to_string(), icon: "sliders-horizontal" })
@@ -124,7 +139,7 @@ fn hidden_groups(cx: &App) -> Vec<Group> {
         })
         .collect::<Vec<_>>();
     laid.into_iter()
-        .chain([Group { caption: "Job rows", lines: card }, Group { caption: "Cockpit home", lines: home }])
+        .chain([Group { caption: "Every Job", lines: every }, Group { caption: "Job rows", lines: card }, Group { caption: "Cockpit home", lines: home }])
         .filter(|group| !group.lines.is_empty())
         .collect()
 }
@@ -149,16 +164,29 @@ fn act_wide(look: &Look) -> Pixels {
 }
 
 impl SettingsOverlay {
+    /// `thread.look` as the overlay's list holds it.
+    fn thread_look(&self) -> Option<std::collections::BTreeMap<String, SettingValue>> {
+        match self.setting("thread.look").map(|one| &one.value) {
+            Some(SettingValue::Map(map)) => Some(map.clone()),
+            _ => None,
+        }
+    }
+
+    /// Whether the quick replies are hidden for all Jobs.
+    fn quick_off(&self) -> bool {
+        self.thread_look().is_some_and(|look| matches!(look.get("quickOff"), Some(SettingValue::Bool(true))))
+    }
+
     /// Keys for each row drawn now, made before it is drawn. A row hidden later keeps its key.
     pub(super) fn hidden_keys(&mut self, cx: &mut Context<Self>) {
-        for line in hidden_groups(cx).into_iter().chain(off_groups()).flat_map(|group| group.lines) {
+        for line in hidden_groups(self.quick_off(), cx).into_iter().chain(off_groups()).flat_map(|group| group.lines) {
             self.prefs.keys.entry(line.key()).or_insert_with(|| cx.focus_handle().tab_stop(true));
         }
     }
 
     /// The page's stops, in the order it draws them.
     pub(super) fn hidden_stops(&self, cx: &App) -> Vec<FocusHandle> {
-        hidden_groups(cx).into_iter().chain(off_groups()).flat_map(|group| group.lines).filter_map(|line| self.prefs.keys.get(&line.key()).cloned()).collect()
+        hidden_groups(self.quick_off(), cx).into_iter().chain(off_groups()).flat_map(|group| group.lines).filter_map(|line| self.prefs.keys.get(&line.key()).cloned()).collect()
     }
 
     /// Bring one row back. The keys go to the row after it, or the one before where it was last, as the row leaves.
@@ -176,6 +204,15 @@ impl SettingsOverlay {
             }
             Off::Card(id) => crate::jobs::card_part_on(id, cx),
             Off::Block(kind) => crate::home::show_block(kind, cx),
+            // Every open Job view takes it back and draws again.
+            Off::Band => crate::job_view::show_band(cx),
+            Off::Quick => {
+                if let Some(mut look) = self.thread_look() {
+                    look.insert("quickOff".into(), SettingValue::Bool(false));
+                    self.save("thread.look".to_string(), Some(SettingValue::Map(look)), window, cx);
+                }
+                crate::job_view::quick_on_in_all_jobs(cx);
+            }
             Off::Feature(key) => self.save(key.to_string(), Some(SettingValue::Bool(true)), window, cx),
             Off::Notice(word) => crate::hiding::set_notice(&word, true, cx),
         }
@@ -184,7 +221,7 @@ impl SettingsOverlay {
     }
 
     pub(super) fn render_hidden(&self, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
-        let hidden = hidden_groups(cx);
+        let hidden = hidden_groups(self.quick_off(), cx);
         let off = off_groups();
         let body = |groups: Vec<Group>, none: &'static str, id: &'static str| -> Vec<AnyElement> {
             if groups.is_empty() {
@@ -255,14 +292,14 @@ mod tests {
         super::super::layout::hold(r#"{"version":1,"rail":{"hidden":["kit","overview"]},"job.tabs":{"hidden":["story"]}}"#);
         crate::switches::hold_feature(crate::switches::QUIZZES, false);
         crate::switches::hold_notices(vec!["pr_merged".into()]);
-        let hidden: Vec<(&str, Vec<String>)> = cx.update(|cx| hidden_groups(cx)).into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
+        let hidden: Vec<(&str, Vec<String>)> = cx.update(|cx| hidden_groups(false, cx)).into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
         assert_eq!(hidden, [("Job tabs", vec!["Story".to_string()]), ("Places", vec!["Kit".to_string()])], "the Cockpit cannot be hidden, so it is no row");
         let off: Vec<(&str, Vec<String>)> = off_groups().into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
         assert_eq!(off, [("Features", vec!["Quizzes".to_string()]), ("Fleet notices", vec![crate::job_view::notice_name("pr_merged")])]);
         super::super::layout::hold("");
         crate::switches::hold_feature(crate::switches::QUIZZES, true);
         crate::switches::hold_notices(Vec::new());
-        assert!(cx.update(|cx| hidden_groups(cx)).is_empty() && off_groups().is_empty());
+        assert!(cx.update(|cx| hidden_groups(false, cx)).is_empty() && off_groups().is_empty());
     }
 
     fn opened(cx: &mut TestAppContext) -> (Entity<SettingsOverlay>, &mut VisualTestContext) {
@@ -334,5 +371,17 @@ mod tests {
         press(&overlay, "hidden:feature:features.quizzes", cx);
         assert!(crate::switches::quizzes(), "Fleet's answer switches it on");
         assert!(drawn(cx, Role::Label, "Nothing is switched off."));
+
+        // The quick bar's x, for all Jobs, writes `quickOff` into `thread.look`.
+        overlay.update(cx, |this, _| {
+            let look = this.list.as_mut().and_then(|list| list.settings.iter_mut().find(|one| one.key == "thread.look")).expect("the mock lists thread.look");
+            look.value = SettingValue::Map([("quickOff".to_string(), SettingValue::Bool(true))].into_iter().collect());
+        });
+        draw(cx);
+        draw(cx);
+        assert!(drawn(cx, Role::Button, "Show Quick replies"));
+        press(&overlay, "hidden:quick", cx);
+        assert!(!drawn(cx, Role::Button, "Show Quick replies"), "Fleet's answer holds quickOff false");
+        assert!(drawn(cx, Role::Label, "Nothing is hidden."));
     }
 }

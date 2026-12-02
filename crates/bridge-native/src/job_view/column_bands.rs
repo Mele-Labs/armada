@@ -1,7 +1,8 @@
 //! The band over a Job's right column: one card that holds the step line (`column_strip.rs`) and, under a hairline, Needs you.
 //! A band is not a tab. Its x, on the step line, hides it for every Job, and + lists it hidden under Bands to bring it back as
-//! Step and Needs you. The hide is one preference of the machine, kept in a file beside the Jobs list's own
-//! (`native-column-bands`) and read once when the view is made; a machine that hid the strip or Needs you before hides the band.
+//! Step and Needs you, as Settings › Hidden and off does for every open Job view at once. The hide is one preference of the
+//! machine, kept in a file beside the Jobs list's own (`native-column-bands`) and read once when the view is made; a machine
+//! that hid the strip or Needs you before hides the band.
 //! The two halves are drawn by `strip_parts` and `needs_parts`, apart, and joined only in `column_bands`.
 //!
 //! Needs you is one list under three chips. Open is what Fleet's Needs you holds for the Job, Done what he closed from it
@@ -107,6 +108,37 @@ pub(super) fn write_hidden_to(path: &Path, hidden: &Hidden) {
 /// The bands he hid on earlier runs: none where nothing is kept.
 pub(super) fn read_hidden() -> Hidden {
     bands_file().map(|path| read_hidden_from(&path)).unwrap_or_default()
+}
+
+/// The Job views on a live Fleet, so Settings › Hidden and off reads the band's choice and the quick bar's, and its
+/// presses reach every one.
+#[derive(Default)]
+struct Keeping(Vec<gpui::WeakEntity<JobView>>);
+
+impl gpui::Global for Keeping {}
+
+/// A Job view made on a live Fleet.
+pub(super) fn keeping(view: gpui::WeakEntity<JobView>, cx: &mut gpui::App) {
+    let kept = &mut cx.default_global::<Keeping>().0;
+    kept.retain(|one| one.upgrade().is_some());
+    kept.push(view);
+}
+
+/// The Job views that keep his choices, those still open.
+pub(super) fn kept_views(cx: &gpui::App) -> Vec<gpui::Entity<JobView>> {
+    cx.try_global::<Keeping>().map(|kept| kept.0.iter().filter_map(|one| one.upgrade()).collect()).unwrap_or_default()
+}
+
+/// Whether Step and Needs you is hidden for every Job, as the open Job views hold it.
+pub(crate) fn band_hidden(cx: &gpui::App) -> bool {
+    kept_views(cx).iter().any(|view| view.read(cx).bands.has(Band::Column))
+}
+
+/// Show Step and Needs you again in every Job view, which keeps it so and draws again.
+pub(crate) fn show_band(cx: &mut gpui::App) {
+    for view in kept_views(cx) {
+        view.update(cx, |view, cx| view.set_band(Band::Column, false, cx));
+    }
 }
 
 /// One of Needs you's three lists.
