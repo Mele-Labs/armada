@@ -5947,6 +5947,9 @@ mod tests {
     fn a_wait_on_a_selection_reaches_each_job_in_it_and_clear_drops_each(cx: &mut gpui::TestAppContext) {
         let all = crate::mock::jobs("job-waits").expect("the fixture decodes");
         let list = cx.new(|cx| JobsList::mock(&all, cx));
+        list.update(cx, |list, cx| list.pick_view("project", cx));
+        let drawn = drawn_ids(&list, cx);
+        assert!(["mock-03", "mock-06"].iter().all(|id| drawn.iter().any(|one| one == id)), "both Jobs are drawn to be selected: {drawn:?}");
         let waits = |list: &Entity<JobsList>, cx: &mut gpui::TestAppContext| {
             list.read_with(cx, |list, _| ["mock-03", "mock-06"].map(|id| list.record(id).and_then(|job| job.live_wait.as_ref()).map(|wait| wait.on.id.as_str().to_string())))
         };
