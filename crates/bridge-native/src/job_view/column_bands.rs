@@ -272,8 +272,15 @@ impl JobView {
             return None;
         }
         let strip = self.strip_for(job, cx);
-        let steps = strip.as_ref().map(|strip| self.strip_parts(job, strip, look, cx));
-        // The x stands on the step line; with none, it stands on Needs you's head.
+        let mut steps = strip.as_ref().map(|strip| self.strip_parts(job, strip, look, cx));
+        // What the Job waits on is a line under the step line; a Job with no step line carries the x on it.
+        let waits = self.live_wait_line(job, steps.is_none(), look, cx);
+        match (steps.as_mut(), waits) {
+            (Some(parts), Some(line)) => parts.insert(1, line),
+            (None, Some(line)) => steps = Some(vec![line]),
+            (_, None) => {}
+        }
+        // The x stands on the step line, or on the wait's line; with neither, it stands on Needs you's head.
         let needs = self.needs_parts(job, steps.is_none(), look, cx);
         if steps.is_none() && needs.is_none() {
             return None;

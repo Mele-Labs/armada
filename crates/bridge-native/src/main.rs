@@ -68,6 +68,7 @@ mod lanes_canvas;
 mod lanes_editor;
 mod link;
 mod listen;
+mod live_wait;
 mod log;
 // A screen reads only some of what `look` offers so far.
 #[allow(dead_code)]

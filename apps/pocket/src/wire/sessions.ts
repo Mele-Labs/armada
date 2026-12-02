@@ -11,6 +11,7 @@ import type { JobLanesView } from "./job-lanes";
 import type { JobMark } from "./job-mark";
 import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
+import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
 import type { PullRequestDraft } from "./pull-requests";
 import type { RingBand } from "./ring-band";
@@ -991,6 +992,11 @@ export type SessionRecord = {
    * these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
    */
   also_waits?: SessionWait[];
+  /**
+   * A live Job's wait on another Job: it pauses when its turn ends and is resumed when the condition holds.
+   * Absent on a Job with no such wait. Since 1 Dec 2026.
+   */
+  live_wait?: LiveWait;
   /**
    * A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
    * the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
