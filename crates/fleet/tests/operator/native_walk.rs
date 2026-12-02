@@ -3,7 +3,7 @@
 //! walk is. `crates/fleet/src/native_walks.rs`, `crates/fleet/src/walk_builds.rs`.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use api::Sessions;
@@ -233,7 +233,7 @@ async fn a_walk_his_running_build_holds_at_the_jobs_commit_is_ready_at_once_and_
     std::fs::write(root.join("scripts/restart-build"), "#!/bin/sh\n").expect("the wrapper");
     git(root, &["init", "--quiet"]);
     git(root, &["fetch", "--quiet", slot.to_str().expect("a path"), "HEAD"]);
-    let support = crate::runtime::support_dir(&rig.fleet.host().home);
+    let support = fleet::runtime::support_dir(&rig.fleet.host().home);
     std::fs::create_dir_all(&support).expect("support");
     std::fs::write(support.join("restart-source"), format!("{}/.armada/preview", rig.root)).expect("source");
     std::fs::write(support.join("restart-commit"), &head).expect("commit");
@@ -321,15 +321,15 @@ async fn a_row_written_before_walks_were_built_runs_from_the_build_he_keeps() {
 }
 
 #[tokio::test]
-async fn opening_a_native_walk_that_is_closed_withdrawn_or_never_shown_is_refused() {
+async fn a_native_walk_he_closed_opens_again_and_one_withdrawn_or_never_shown_is_refused() {
     let (rig, id) = walking().await;
     assert!(rig.fleet.open_native_walk(press(&id, OTHER)).await.is_err(), "never shown");
     assert!(rig.fleet.open_native_walk(press(&id, "http://localhost:5173/x")).await.is_err(), "not a native walk's address");
 
     rig.fleet.window_closed(WindowClosed { session_id: id.clone(), url: URL.into() }).await.expect("closed");
-    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_err(), "closed");
+    assert_eq!(rig.fleet.walk_open(id.as_str()).await.as_deref(), Some(URL), "closing it is not the end of the walk");
+    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_ok(), "his next Open opens it");
 
-    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown again");
     rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
     assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_err(), "withdrawn");
 

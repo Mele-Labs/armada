@@ -989,7 +989,14 @@ impl Sessions for Fleet {
         if !known {
             return Err(self.ledger_unnamed("a job Fleet knows"));
         }
-        self.walk_ended(&id, closed.url.trim()).await;
+        let url = closed.url.trim();
+        // **A native walk he closes is only out of sight**: its app goes, and the walk stays open
+        // for his next Open, until his Approve, Ship it or notes end it.
+        if url.starts_with(crate::native_walks::PREFIX) {
+            self.native_walks().stopped_for_walk(&id, url);
+        } else {
+            self.walk_ended(&id, url).await;
+        }
         let store = self.store().lock().await;
         let session = store
             .session(&id)
