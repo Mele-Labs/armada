@@ -2,7 +2,7 @@
 //! `docs/concepts/session/snoozing-a-job.md`). Fleet takes the instant; the presets are worked out here, in
 //! local time, by [`instant`].
 //!
-//! Every door asks through [`crate::dispatch::screen::snooze_ask`]: the Jobs list's menu, the Job head's More
+//! Every door asks through [`crate::screens::snooze_ask`]: the Jobs list's menu, the Job head's More
 //! menu, the palette's panel and `z`. The answer is [`Snooze`], which the dispatch screen draws over the
 //! window: a menu of the four presets, and for Custom a sheet with a date and a time. A wake needs no
 //! choice, so each door posts it at once through [`crate::jobs::JobsList::snooze`].

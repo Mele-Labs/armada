@@ -1919,6 +1919,7 @@ mod review_tests {
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
             crate::titlebar::bind(cx);
             at_rest(cx);
+            crate::hand_in_screens(cx);
         });
     }
 

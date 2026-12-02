@@ -21,7 +21,7 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::refusal::Failed;
 use crate::look::{token, ActiveLook, Look};
-pub use crate::job_parts::words::notice_name;
+use crate::job_parts::words::notice_name;
 
 /// The most of a thing's text a source carries: Fleet refuses more than 200 characters.
 const MOST_TEXT: usize = 200;

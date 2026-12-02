@@ -22,7 +22,6 @@ use ipc::{JobGroup, JobLamp, JobMark, JobState, SessionRecord, SessionState, Wai
 use crate::assets::icon_path;
 use crate::dropdown::{under, Dropdown, Entry, Picked, Row as MenuRow};
 use crate::fleet::{BuildAct, FleetConnection};
-use crate::job_view::JobView;
 use crate::keymap::Act;
 use crate::labels::labelled;
 use crate::log::Note;
@@ -1580,7 +1579,7 @@ pub struct JobsList {
     focused: Option<SharedString>,
     /// The Job opened with Enter or a press.
     opened: Option<SharedString>,
-    /// The Job that was open when the last run ended, opened once Fleet lists it (`job_view::place`).
+    /// The Job that was open when the last run ended, opened once Fleet lists it (`job_parts::place`).
     resume: Option<String>,
     /// Counts each pick of a Job, the open one again too, so the view puts the keys in its box.
     picks: u64,
@@ -1713,7 +1712,7 @@ impl JobsList {
                 let asked = fleet.read(cx).held().reviews_unopened();
                 let moved = bar.update(cx, |bar, cx| bar.set_build_notes(notes.as_ref(), cx));
                 if let (true, Some(notes)) = (moved, notes) {
-                    crate::dispatch::screen::hold_build_notes(notes, cx);
+                    crate::screens::hold_build_notes(notes, cx);
                 }
                 bar.update(cx, |bar, cx| {
                     bar.set_fleet(&link, cx);
@@ -1817,7 +1816,7 @@ impl JobsList {
             remember,
             focused: None,
             opened: None,
-            resume: if remember { crate::job_view::place_kept_open() } else { None },
+            resume: if remember { crate::job_parts::place::kept_open() } else { None },
             picks: 0,
             cockpit: false,
             made: Vec::new(),
@@ -2723,7 +2722,7 @@ impl JobsList {
         } else if act.is("open_focused") {
             // An idea's row starts it: ↵ is the press with no pointer (`QueuedRow`).
             if let Some(idea) = self.focused_idea() {
-                crate::dispatch::start_queued(idea, cx);
+                crate::screens::start_queued(idea, cx);
             } else if let Some(lead) = self.focused_lead() {
                 self.open_board(lead, window, cx);
             } else if let Some((mac, open)) = self.focused_shelf() {
@@ -2805,7 +2804,7 @@ impl JobsList {
             self.snooze(&row.id, None, cx);
         } else {
             let at = self.bounds.borrow().get(&row.id).copied().map(under);
-            crate::dispatch::screen::snooze_ask(row.id, row.title, at, cx);
+            crate::screens::snooze_ask(row.id, row.title, at, cx);
         }
         true
     }
@@ -3113,7 +3112,7 @@ impl JobsList {
                 "pause" => send(port, "/sessions/pause", encoded(ipc::encode(&ipc::PauseSession { session_id })), cx),
                 "resume" => send(port, "/sessions/resume", encoded(ipc::encode(&ipc::ResumeSession { session_id })), cx),
                 "prioritise" => send(port, "/sessions/prioritise", encoded(ipc::encode(&ipc::PrioritiseSession { session_id })), cx),
-                "snooze" => crate::dispatch::screen::snooze_ask(job.clone(), title.clone(), Some(at), cx),
+                "snooze" => crate::screens::snooze_ask(job.clone(), title.clone(), Some(at), cx),
                 "wake" => this.snooze(&job, None, cx),
                 "move" => this.move_to_mac(&job, cx),
                 // After this menu has shut, which would otherwise take the picker's place as it goes.
@@ -3133,7 +3132,7 @@ impl JobsList {
                 }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
-                "teach" => crate::dispatch::screen::teach_row(title.to_string(), cx),
+                "teach" => crate::screens::teach_row(title.to_string(), cx),
                 "try" => {
                     let pick = BuildAct::Pick(ipc::PickFleetBuildJob { branch: None, session_id: Some(job.to_string()), picked: true });
                     match this.fleet() {
@@ -3401,7 +3400,7 @@ impl JobsList {
                 "Start",
                 format!("Start {}", row.title),
                 starting,
-                Box::new(move |cx| crate::dispatch::start_queued(start.clone(), cx)),
+                Box::new(move |cx| crate::screens::start_queued(start.clone(), cx)),
             ))
             .child(act(
                 format!("queued-remove-{}", idea.id),
@@ -4257,8 +4256,8 @@ impl Render for DeckHandle {
 /// A handle on the list's inner edge drags it wider or narrower, as Electron's `DockHandle` does.
 pub struct JobsScreen {
     pub list: Entity<JobsList>,
-    /// The open Job, in the middle.
-    view: Entity<JobView>,
+    /// The open Job, in the middle: the Job view's, through its door, so none where it handed none in.
+    area: Option<Rc<dyn crate::screens::JobArea>>,
     /// The list's width as dragged; absent, it rests at Electron's width.
     left: Option<f32>,
     handle: FocusHandle,
@@ -4283,7 +4282,7 @@ impl JobsScreen {
         cx: &mut Context<Self>,
     ) -> Self {
         let remember = list.read(cx).remember;
-        let view = cx.new(|cx| JobView::new(list.clone(), threads, window, cx));
+        let area = crate::screens::job_area(list.clone(), threads, window, cx);
         let left = remember
             .then(|| columns_file().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| text.trim().parse::<f32>().ok()))
             .flatten();
@@ -4380,16 +4379,16 @@ impl JobsScreen {
             }
             // The switcher's In this build: the sheet of the running build's notes opens over the window.
             if *asked == crate::titlebar::Asked::BuildNotes {
-                crate::dispatch::screen::open_build_notes(cx);
+                crate::screens::open_build_notes(cx);
                 return;
             }
             // The switcher's New project: its sheet opens over the window.
             if *asked == crate::titlebar::Asked::NewProject {
-                crate::dispatch::screen::open_new_project(cx);
+                crate::screens::open_new_project(cx);
                 return;
             }
             if let crate::titlebar::Asked::ProjectMembers(at) = asked {
-                crate::dispatch::screen::open_project_members(*at, cx);
+                crate::screens::open_project_members(*at, cx);
                 return;
             }
             if *asked != crate::titlebar::Asked::Palette {
@@ -4402,12 +4401,16 @@ impl JobsScreen {
                 }
             });
         })));
-        let drawn = view.read(cx).drawn();
+        let drawn = area.as_ref().map(|area| area.drawn(cx)).unwrap_or_default();
         // What moves this screen moves the open Job, which is otherwise drawn from its cache.
-        let drawn_with = cx.observe_self(|this, cx| this.view.update(cx, |_, cx| cx.notify()));
+        let drawn_with = cx.observe_self(|this, cx| {
+            if let Some(area) = this.area.clone() {
+                area.redraw(cx);
+            }
+        });
         JobsScreen {
             list,
-            view,
+            area,
             left,
             handle: cx.focus_handle(),
             within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, _drawn_with: drawn_with }
@@ -4420,11 +4423,12 @@ impl JobsScreen {
     /// The open Job, drawn from gpui's cache so a pulse on a list row does not draw it again each frame.
     /// While an overlay stands it is drawn whole, since the cache cannot put an overlay's labels back.
     fn job_area(&self, window: &Window, cx: &App) -> gpui::AnyElement {
+        let Some(view) = self.area.as_ref().map(|area| area.view()) else { return gpui::Empty.into_any_element() };
         let overlaid = cx.try_global::<crate::labels::LabelBook>().is_some_and(|book| book.overlaid(window.window_handle().window_id()));
         if overlaid {
-            return self.view.clone().into_any_element();
+            return view.into_any_element();
         }
-        crate::labels::kept(self.view.clone().cached(gpui::StyleRefinement::default().size_full()), self.kept.clone(), self.drawn.clone()).into_any_element()
+        crate::labels::kept(view.cached(gpui::StyleRefinement::default().size_full()), self.kept.clone(), self.drawn.clone()).into_any_element()
     }
 
     /// The home of blocks becomes the right side while no Job is open: this screen is the Cockpit.
@@ -4460,13 +4464,14 @@ impl JobsScreen {
 
     /// The right side where no Job is open: the home, with the Job view under it unseen where the Review panel needs it.
     fn home_area(&self, home: Entity<crate::home::HomeScreen>, cx: &App) -> gpui::AnyElement {
-        let hosts = self.list.read(cx).opened.is_some() || self.view.read(cx).review_up();
+        let area = self.area.as_ref();
+        let hosts = self.list.read(cx).opened.is_some() || area.is_some_and(|area| area.review_up(cx));
         div()
             .size_full()
             .relative()
             .flex()
             .flex_col()
-            .children(hosts.then(|| div().absolute().size_full().invisible().child(self.view.clone())))
+            .children(area.filter(|_| hosts).map(|area| div().absolute().size_full().invisible().child(area.view())))
             .child(div().flex_1().min_h_0().child(home))
             .into_any_element()
     }
@@ -4477,8 +4482,8 @@ impl JobsScreen {
     }
 
     /// The Job view, for the screen this one sits in to draw under its own while the Review panel it holds is up there.
-    pub(crate) fn view(&self) -> &Entity<JobView> {
-        &self.view
+    pub(crate) fn area(&self) -> Option<&Rc<dyn crate::screens::JobArea>> {
+        self.area.as_ref()
     }
 
     /// The room the three columns share: the window less its padding and the gaps between them.
@@ -4522,7 +4527,9 @@ impl JobsScreen {
 
     /// Teach from a list row: the open Job's Teach box, holding what the row said.
     pub(crate) fn teach_row(&mut self, text: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.view.update(cx, |view, cx| view.teach_row(text, window, cx));
+        if let Some(area) = self.area.clone() {
+            area.teach_row(text, window, cx);
+        }
     }
 
     /// `l` puts the keys in the list (`deck_panel`'s first slot), `c` on the first Job that needs
@@ -4532,27 +4539,31 @@ impl JobsScreen {
     fn on_act(&mut self, act: &Act, window: &mut Window, cx: &mut Context<Self>) {
         if act.is("deck_panel") && act.slot == 0 {
             // The review panel is over the list: it shuts first, so the keys land where they are drawn.
-            self.view.update(cx, |view, cx| view.close_review(window, cx));
+            if let Some(area) = self.area.clone() {
+                area.close_review(window, cx);
+            }
             let focus = self.list.read(cx).focus_handle().clone();
             window.focus(&focus, cx);
         } else if act.is("deck_panel") && act.slot == 2 {
             self.list.update(cx, |list, cx| list.to_first_needing(window, cx));
         } else if act.is("deck_panel") && act.slot == 6 {
-            crate::dispatch::screen::open_dispatch(cx);
+            crate::screens::open_dispatch(cx);
         } else if act.is("deck_search") {
             self.list.update(cx, |list, cx| list.to_search(window, cx));
         } else if act.is("command_palette") {
             self.palette.update(cx, |palette, cx| palette.open(window, cx));
         } else if act.is("message_job") {
             // ⌥M from anywhere on the deck puts the caret in the open Job's box.
-            self.view.update(cx, |view, cx| view.to_composer(window, cx));
+            if let Some(area) = self.area.clone() {
+                area.to_composer(window, cx);
+            }
         } else if self.palette.read(cx).is_open() {
             cx.propagate();
         } else if act.is("side_chat") && self.home.is_some() && self.list.read(cx).at_home() {
             // ⌘J on the Cockpit with no Job open does nothing.
-        } else if self.view.update(cx, |view, cx| view.side_chat_act(act, window, cx)) {
+        } else if self.area.clone().is_some_and(|area| area.side_chat_act(act, window, cx)) {
             // ⌘J with a Job open is that Job's side chat.
-        } else if self.view.update(cx, |view, cx| view.pane_act(act, window, cx)) {
+        } else if self.area.clone().is_some_and(|area| area.pane_act(act, window, cx)) {
             // A key that arranges the open Job's panes, from wherever on the deck the keys are.
         } else {
             cx.propagate();
@@ -4773,7 +4784,7 @@ impl Render for JobsScreen {
                     || this.list.update(cx, |list, cx| list.pause_key(event, window, cx))
                     || this.list.update(cx, |list, cx| list.snooze_key(event, window, cx))
                     || this.list.update(cx, |list, cx| list.select_key(event, window, cx))
-                    || this.view.update(cx, |view, cx| view.tile_key(event, window, cx))
+                    || this.area.clone().is_some_and(|area| area.tile_key(event, window, cx))
                     || crate::keymap::traverse(event, window, cx)
                 {
                     cx.stop_propagation();

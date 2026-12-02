@@ -82,7 +82,7 @@ impl MergeStrip {
             Asked::DispatchFix { root, request } | Asked::TakeOver { root, request } => {
                 let repository = held.repositories.as_deref().unwrap_or_default().iter().find(|one| one.root == root).map(name_of);
                 self.fixing = None;
-                crate::dispatch::screen::open_drafted(request, repository, cx);
+                crate::screens::open_drafted(request, repository, cx);
                 cx.notify();
             }
             Asked::SendBack { root, session, message } => {

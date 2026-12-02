@@ -826,7 +826,7 @@ impl SettingsOverlay {
                 // His sheet for a new one opens over the app, where Settings was.
                 "new-project" => {
                     this.close(window, cx);
-                    crate::dispatch::screen::open_new_project(cx);
+                    crate::screens::open_new_project(cx);
                     return;
                 }
                 id if super::project::row_act(id).is_some() => {
@@ -1122,7 +1122,7 @@ impl SettingsOverlay {
         }
         // A mod's panel beside the page takes its own keys; Esc outside it puts it away.
         if let Some(opened) = &self.mods.panel {
-            if key.key == "escape" && !opened.view.focus_handle(cx).contains_focused(window, cx) {
+            if key.key == "escape" && !opened.focus.contains_focused(window, cx) {
                 self.close_panel(window, cx);
                 return true;
             }

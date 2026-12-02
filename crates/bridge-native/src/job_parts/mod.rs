@@ -11,11 +11,13 @@
 //! | A message box's kept drafts | `drafts.rs` |
 //! | Where he left off, kept between runs | `place.rs` |
 //! | A canvas's rail of presses | `rails.rs` |
+//! | The mods Fleet lists | `mods.rs` |
 //! | What the sheet offers, and its ask to Fleet | `start.rs` |
 
 pub(crate) mod confirm;
 pub(crate) mod drafts;
 pub(crate) mod glyphs;
+pub(crate) mod mods;
 pub(crate) mod place;
 pub(crate) mod pulls;
 pub(crate) mod rails;

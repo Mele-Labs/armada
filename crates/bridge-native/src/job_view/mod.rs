@@ -109,6 +109,7 @@ mod lanes_copy;
 mod ledger;
 mod mods_made;
 mod mod_panel;
+mod doors;
 #[cfg(test)]
 mod test_stage;
 mod report;
@@ -168,8 +169,6 @@ pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffe
 pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
 pub use review::{open_over, walk_scene};
-pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};
-pub use teach::notice_name;
 mod runs;
 pub(crate) mod talk;
 mod tool_icons;
@@ -220,6 +219,12 @@ pub fn bind(cx: &mut App) {
     story::init(cx);
     job_browser::bind(cx);
     terminal_tabs::init(cx);
+    hand_in(cx);
+}
+
+/// The Job view's doors, for the screens below it (`crate::screens`).
+pub(crate) fn hand_in(cx: &mut App) {
+    doors::hand_in(cx);
 }
 
 /// A Job's terminals follow Fleet's news of its shells: one opened gets its tab, one brought forward comes to the front.
@@ -425,22 +430,12 @@ fn echoed(items: &[ThreadItem], text: &str) -> usize {
     items.iter().filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if said.trim() == text)).count()
 }
 
-/// The Job kept open at the last run, for the list to open once Fleet lists it.
-pub(crate) fn place_kept_open() -> Option<String> {
-    place::Kept::read().open
-}
-
 /// What a walk's reopen builds the next screen from: where the Job view stands now.
 pub(crate) fn hand_over_place(cx: &mut App) {
     if let Some(view) = JobView::live(cx) {
         let kept = view.update(cx, |view, cx| view.place_now(cx));
         cx.set_global(place::Reopened(kept));
     }
-}
-
-/// The Job a walk's reopen left open, for the screen it builds to open again.
-pub(crate) fn reopened_job(cx: &App) -> Option<String> {
-    place::reopened(cx).and_then(|kept| kept.open)
 }
 
 /// Tell Fleet a Job's view is on screen or off it (`view_session`).
@@ -1643,8 +1638,3 @@ mod tests {
         assert!(!edit_read(&items, "c", "first try"), "a row not in the thread reads nothing");
     }
 }
-
-/// The thread's age of a time.
-pub(crate) use rows::age;
-pub(crate) use page_tab::page_in_front;
-pub(crate) use bar::plain_of;

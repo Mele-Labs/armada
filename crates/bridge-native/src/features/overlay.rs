@@ -5,12 +5,14 @@
 //! A feature page opened from a Story tab is the first layer. A page's Story link puts that Job's Story on the stack, and a Story's
 //! Filed under row puts a page on it, as many times as he follows them; Esc undoes one at a time.
 
-use gpui::{div, prelude::*, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render, Role, SharedString, Subscription, Window};
+use std::rc::Rc;
+
+use gpui::{div, prelude::*, AnyView, Context, Entity, EventEmitter, FocusHandle, Focusable, KeyDownEvent, Render, Role, SharedString, Subscription, Window};
 use ipc::SessionId;
 
 use super::page::{FeaturePageEvent, FeaturePageView};
 use crate::fleet::FleetConnection;
-use crate::job_view::story::{StoryEvent, StoryTab};
+use crate::screens::StoryEvent;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 use crate::settings::view::{ghost_with, small};
@@ -26,7 +28,8 @@ pub enum Source {
 /// What a layer holds.
 pub enum Content {
     Page(Entity<FeaturePageView>),
-    Story(Entity<StoryTab>),
+    /// A Job's Story, made by the Job view: drawn, and where its keys go.
+    Story(AnyView, FocusHandle),
 }
 
 /// What the overlay tells whoever opened it.
@@ -125,23 +128,28 @@ impl FeatureOverlay {
         let from = self.here();
         let name = match &self.source {
             Source::Live(fleet) => fleet.read(cx).held().jobs.iter().find(|one| one.id == job).and_then(|one| one.title.clone()),
-            Source::Mock => crate::job_view::story::mock::titles().get(job.as_str()).cloned(),
+            Source::Mock => super::mock::story_titles().get(job.as_str()).cloned(),
         };
         let title = format!("Story of {}", name.unwrap_or_else(|| "this Job".into()));
         let id = job.as_str().to_string();
-        let story = match &self.source {
-            Source::Live(fleet) => cx.new(|cx| StoryTab::live(fleet, id, true, window, cx)),
-            Source::Mock => cx.new(|cx| StoryTab::mock(id, true, window, cx)),
+        let fleet = match &self.source {
+            Source::Live(fleet) => Some(fleet.clone()),
+            Source::Mock => None,
         };
-        story.update(cx, |story, cx| story.put_ask(ask_id, cx));
-        let sub = cx.subscribe_in(&story, window, |this, _, event: &StoryEvent, window, cx| match event {
-            StoryEvent::Escape => this.back(window, cx),
-            StoryEvent::Feature { slug, title } => this.push_page(slug.clone(), title.clone(), window, cx),
-            // A Job's pull requests and Jobs open from its own view, which this overlay is not in.
-            StoryEvent::ReadPull { .. } | StoryEvent::OpenPull { .. } | StoryEvent::OpenJob(_) => {}
+        let me = cx.entity().downgrade();
+        let heard = Rc::new(move |event: &StoryEvent, window: &mut Window, cx: &mut gpui::App| {
+            let Some(me) = me.upgrade() else { return };
+            me.update(cx, |this, cx| match event {
+                StoryEvent::Escape => this.back(window, cx),
+                StoryEvent::Feature { slug, title } => this.push_page(slug.clone(), title.clone(), window, cx),
+                // A Job's pull requests and Jobs open from its own view, which this overlay is not in.
+                StoryEvent::ReadPull { .. } | StoryEvent::OpenPull { .. } | StoryEvent::OpenJob(_) => {}
+            });
         });
-        let focus = story.read(cx).focus_handle(cx);
-        self.stack.push(Layer { title, from, content: Content::Story(story), _sub: sub });
+        // The Story is the Job view's: with none handed in, nothing is put on the stack.
+        let Some(story) = crate::screens::story(fleet, id, ask_id, heard, window, cx) else { return };
+        let focus = story.focus.clone();
+        self.stack.push(Layer { title, from, content: Content::Story(story.view, story.focus), _sub: story.heard });
         window.focus(&focus, cx);
         cx.notify();
     }
@@ -178,8 +186,8 @@ impl FeatureOverlay {
                 let rail = page.read(cx).focus_handle(cx);
                 window.focus(&rail, cx);
             }
-            Some(Layer { content: Content::Story(story), .. }) => {
-                let focus = story.read(cx).focus_handle(cx);
+            Some(Layer { content: Content::Story(_, focus), .. }) => {
+                let focus = focus.clone();
                 window.focus(&focus, cx);
             }
             None => {}
@@ -201,9 +209,9 @@ impl Render for FeatureOverlay {
         let (title, from) = top.map(|layer| (layer.title.clone(), layer.from.clone())).unwrap_or_default();
         let body = top.map(|layer| match &layer.content {
             Content::Page(page) => div().size_full().child(page.clone()).into_any_element(),
-            Content::Story(story) => div().size_full().child(story.clone()).into_any_element(),
+            Content::Story(story, _) => div().size_full().child(story.clone()).into_any_element(),
         });
-        let story = matches!(top.map(|layer| &layer.content), Some(Content::Story(_)));
+        let story = matches!(top.map(|layer| &layer.content), Some(Content::Story(..)));
         let back = labelled(ghost_with(&look, "overlay-back", Some("arrow-left"), "Back", false).on_click(cx.listener(|this, _, window, cx| this.back(window, cx))), Role::Button, "Back");
         let strip = div()
             .id("overlay-strip")
