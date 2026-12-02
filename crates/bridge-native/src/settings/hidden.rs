@@ -302,13 +302,24 @@ mod tests {
         assert!(cx.update(|cx| hidden_groups(false, cx)).is_empty() && off_groups().is_empty());
     }
 
+    /// The window's outermost element, which clears the book of what was drawn each frame, as the app's
+    /// own root does. Without it a row drawn before its press is still found after it.
+    struct Rooted(Entity<SettingsOverlay>);
+
+    impl Render for Rooted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            crate::labels::label_root(div().size_full().child(self.0.clone()))
+        }
+    }
+
     fn opened(cx: &mut TestAppContext) -> (Entity<SettingsOverlay>, &mut VisualTestContext) {
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
         });
-        let (overlay, cx) = cx.add_window_view(|window, cx| SettingsOverlay::new(Wire::Mock(Box::new(MockFleet::new())), window, cx));
+        let (root, cx) = cx.add_window_view(|window, cx| Rooted(cx.new(|cx| SettingsOverlay::new(Wire::Mock(Box::new(MockFleet::new())), window, cx))));
+        let overlay = cx.update(|_, cx| root.read(cx).0.clone());
         cx.update(|window, cx| {
             overlay.update(cx, |this, cx| {
                 this.show(None, false, window, cx);
