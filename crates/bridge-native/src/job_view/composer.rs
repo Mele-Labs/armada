@@ -942,10 +942,15 @@ impl JobView {
     }
 
     /// He is told in a toast, as Electron's `askToTell`; the box takes nothing back.
-    fn tell_not_sent(&self, id: &SharedString, why: SharedString, cx: &mut Context<Self>) {
+    fn tell_not_sent(&mut self, id: &SharedString, why: SharedString, cx: &mut Context<Self>) {
         let title = self.title_of(id, cx).unwrap_or_else(|| "the Job".into());
-        let sentence = format!("Message to {title} not sent. {why}");
-        cx.defer(move |cx| crate::toasts::tell(sentence, cx));
+        match self.refused.take() {
+            Some(refusal) => cx.defer(move |cx| crate::toasts::tell_refused(format!("Message to {title} not sent"), refusal, cx)),
+            None => {
+                let sentence = format!("Message to {title} not sent. {why}");
+                cx.defer(move |cx| crate::toasts::tell(sentence, cx));
+            }
+        }
     }
 
     /// Retry: the same message again, as it first went (`outgoing.ts` `retry`).
