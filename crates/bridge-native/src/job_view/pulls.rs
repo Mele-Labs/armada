@@ -25,6 +25,36 @@ pub(super) enum PullState {
     Closed,
 }
 
+/// The filter bar above the Pull Requests list: which of the pull requests it draws.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub(super) enum PullFilter {
+    #[default]
+    Open,
+    Merged,
+    Closed,
+}
+
+impl PullFilter {
+    const ALL: [PullFilter; 3] = [PullFilter::Open, PullFilter::Merged, PullFilter::Closed];
+
+    fn word(self) -> &'static str {
+        match self {
+            PullFilter::Open => "Open",
+            PullFilter::Merged => "Merged",
+            PullFilter::Closed => "Closed",
+        }
+    }
+
+    /// A draft is open until it merges or closes.
+    fn holds(self, state: PullState) -> bool {
+        match self {
+            PullFilter::Open => matches!(state, PullState::Open | PullState::Draft),
+            PullFilter::Merged => state == PullState::Merged,
+            PullFilter::Closed => state == PullState::Closed,
+        }
+    }
+}
+
 /// Its Checks, as the row's mark reads them (`checksOf`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PullChecks {
@@ -591,13 +621,49 @@ impl JobView {
         true
     }
 
-    /// Pull Requests: every row as the Ledger draws it. None, and nothing is drawn.
+    /// Pull Requests: a filter bar, then every row of the chosen state as the Ledger draws it. None, and nothing is drawn.
     pub(super) fn pane_pulls(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let lines: Vec<Line> = self.pulls_of(id, cx).into_iter().map(pull_line).collect();
-        if lines.is_empty() {
+        let all = self.pulls_of(id, cx);
+        if all.is_empty() {
             return None;
         }
-        Some(labelled(div().id("pane-pulls").flex().flex_col().children(self.ledger_rows(lines, "pull_request", look, cx)), Role::List, "Pull requests").into_any_element())
+        let filter = self.pull_filter;
+        let (accent, strong) = (look.color(token::ACCENT), look.color(token::FG_DEFAULT));
+        let bar = labelled(
+            div().id("pulls-filter").flex().items_center().gap(look.length(token::SPACE_2)).pb(look.length(token::SPACE_2)).children(PullFilter::ALL.into_iter().map(|one| {
+                let front = one == filter;
+                let count = all.iter().filter(|pull| one.holds(pull.state)).count();
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("pulls-filter:{}", one.word())))
+                        .px(look.length(token::SPACE_3))
+                        .py(look.length(token::SPACE_2))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(if front { accent } else { look.color(token::BORDER_SUBTLE) })
+                        .text_size(look.length(token::TEXT_SM))
+                        .text_color(if front { strong } else { look.color(token::FG_MUTED) })
+                        .cursor_pointer()
+                        .hover(move |style| style.text_color(strong))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            this.pull_filter = one;
+                            cx.notify();
+                        }))
+                        .child(format!("{} {count}", one.word())),
+                    Role::Tab,
+                    one.word(),
+                )
+            })),
+            Role::TabList,
+            "Pull request state",
+        );
+        let lines: Vec<Line> = all.into_iter().filter(|pull| filter.holds(pull.state)).map(pull_line).collect();
+        let rows: AnyElement = if lines.is_empty() {
+            div().id("pulls-none").text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(format!("No {} pull requests.", filter.word().to_lowercase())).into_any_element()
+        } else {
+            labelled(div().id("pane-pulls").flex().flex_col().children(self.ledger_rows(lines, "pull_request", look, cx)), Role::List, "Pull requests").into_any_element()
+        };
+        Some(div().flex().flex_col().child(bar).child(rows).into_any_element())
     }
 
     /// The row (`PullRow`): framed in its hue, its lead glyph says merged or open, its number in the hue
