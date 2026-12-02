@@ -184,6 +184,10 @@ impl JobView {
         let head = labelled(head, Role::Button, "In the background");
         let off = self.off_to(id, STOP_RUNNING, cx);
         let ink = look.color(if off.is_some() { token::FG_SUBTLE } else { token::STATUS_COMPLETED_FAILED });
+        // Open, five rows stand in sight and the rest scroll inside the section, so a long run of work never pushes the thread away.
+        const ROWS_IN_SIGHT: usize = 5;
+        let overflows = count > ROWS_IN_SIGHT;
+        let rows_high = look.length(token::H_CONTROL) * ROWS_IN_SIGHT as f32 + look.length(token::SPACE_2) * (ROWS_IN_SIGHT - 1) as f32;
         let rows = behind.into_iter().map(|one| {
             let key = one.id.clone();
             let stop = labelled(
@@ -231,6 +235,7 @@ impl JobView {
             );
             div()
                 .id(SharedString::from(format!("background-row:{}", one.id)))
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
@@ -275,7 +280,20 @@ impl JobView {
                         }
                     }))
                     .child(head)
-                    .when(open, |section| section.child(div().flex().flex_col().gap(look.length(token::SPACE_2)).min_w_0().children(rows))),
+                    .when(open, |section| {
+                        let rows = div()
+                            .id("background-rows")
+                            .flex()
+                            .flex_col()
+                            .gap(look.length(token::SPACE_2))
+                            .min_w_0()
+                            .max_h(rows_high)
+                            .overflow_y_scroll()
+                            // While the rows scroll, the wheel over them moves them alone and leaves the thread where it is.
+                            .when(overflows, |rows| rows.on_scroll_wheel(|_, _, cx| cx.stop_propagation()))
+                            .children(rows);
+                        section.child(labelled(rows, Role::List, "Work in the background"))
+                    }),
                 Role::Region,
                 "In the background",
             )

@@ -300,6 +300,25 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             }
         }
     }
+    // Brief a reviewer left ten things running past its turn, subagents and commands mixed, so the open section scrolls its rows.
+    if scenario == "subagent" {
+        let raw = br#"[
+            {"kind":"subagent","id":"agent-contrast","what":"Check the stale chip's contrast","since":"2026-11-10T22:04:00Z"},
+            {"kind":"background_task","id":"task-dev","what":"npm run dev","since":"2026-11-10T21:41:10Z"},
+            {"kind":"subagent","id":"agent-uses","what":"Find every use of the stale token","since":"2026-11-10T21:52:30Z"},
+            {"kind":"background_task","id":"task-storybook","what":"pnpm storybook","since":"2026-11-10T21:44:00Z"},
+            {"kind":"subagent","id":"agent-classic","what":"Compare the chip with Classic","since":"2026-11-10T21:58:20Z"},
+            {"kind":"background_task","id":"task-build","what":"cargo build","since":"2026-11-10T21:46:40Z"},
+            {"kind":"subagent","id":"agent-tooltips","what":"List the tooltips that name a state","since":"2026-11-10T22:00:10Z"},
+            {"kind":"background_task","id":"task-watch","what":"make watch","since":"2026-11-10T21:49:05Z"},
+            {"kind":"subagent","id":"agent-rules","what":"Read the contrast rules in the design system","since":"2026-11-10T22:01:45Z"},
+            {"kind":"background_task","id":"task-api","what":"go run ./cmd/api","since":"2026-11-10T21:55:00Z"}
+        ]"#;
+        let running = ipc::decode::<Vec<ipc::RunningWork>>("RunningWork", raw).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-agent") {
+            one.running = running;
+        }
+    }
     // Now's figures count from now, so the scenario's clock is moved to the run's.
     if matches!(scenario, "job-now" | "job-open" | "job-watching" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks") {
         for one in &mut sessions {
