@@ -105,6 +105,7 @@ mod scene;
 mod settings;
 mod since_looked;
 mod sketch;
+mod switches;
 mod slot_wait;
 mod snooze;
 mod sketch_png;

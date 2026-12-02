@@ -416,6 +416,10 @@ impl JobView {
                 }));
             }
         }
+        // Quizzes switched off: a round Fleet sent before the switch moved draws no card.
+        if !crate::switches::quizzes() {
+            things.retain(|thing| !matches!(thing, Thing::Row(row) if row.source == WaitingSource::Quiz));
+        }
         (things, review)
     }
 
