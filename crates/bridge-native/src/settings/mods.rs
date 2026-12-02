@@ -606,13 +606,14 @@ impl SettingsOverlay {
             let _ = this.update(cx, |this, cx| {
                 if let Err(why) = answer {
                     this.mods.switched.remove(&name);
+                    let what = if on { "The mod was not enabled" } else { "The mod was not disabled" };
                     if is_taught(kind) {
-                        cx.defer(move |cx| crate::toasts::tell(why.said, cx));
+                        cx.defer(move |cx| why.tell(what, cx));
                     } else {
                         // Taken from outside the overlay, the refusal is said where he is.
                         if !this.open {
-                            let said = why.said.clone();
-                            cx.defer(move |cx| crate::toasts::tell(said, cx));
+                            let told = why.clone();
+                            cx.defer(move |cx| told.tell(what, cx));
                         }
                         this.mods.refused.insert(name, why.said);
                     }
@@ -644,7 +645,7 @@ impl SettingsOverlay {
                             window.focus(&keys[SWITCH], cx);
                         }
                     }
-                    Err(why) if is_taught(kind) => cx.defer(move |cx| crate::toasts::tell(why.said, cx)),
+                    Err(why) if is_taught(kind) => cx.defer(move |cx| why.tell("The mod was not promoted", cx)),
                     Err(why) => {
                         this.mods.refused.insert(name, why.said);
                     }
@@ -666,7 +667,7 @@ impl SettingsOverlay {
                     Ok(tried) => {
                         this.mods.tried.insert(name, tried);
                     }
-                    Err(why) => cx.defer(move |cx| crate::toasts::tell(why.said, cx)),
+                    Err(why) => cx.defer(move |cx| why.tell("The tracker mod was not tried", cx)),
                 }
                 cx.notify();
             });
@@ -687,7 +688,10 @@ impl SettingsOverlay {
                     }
                     this.close(window, cx);
                 }
-                Err(why) => cx.defer(move |cx| crate::toasts::tell(format!("Mod Job not started: {}", why.said), cx)),
+                Err(why) => cx.defer(move |cx| match why.refusal {
+                    Some(_) => why.tell("Mod Job not started", cx),
+                    None => crate::toasts::tell(format!("Mod Job not started: {}", why.said), cx),
+                }),
             });
         })
         .detach();

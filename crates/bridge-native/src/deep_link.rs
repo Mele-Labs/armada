@@ -119,7 +119,8 @@ fn link_through_fleet(link: PullLink, cx: &mut App) {
             Some(manifest) => cx.update(|cx| crate::cockpit::open_asked(Some(asked(&link, &manifest)), cx)),
             None => cx.update(|cx| crate::toasts::tell(format!("Armada could not read {}/{}.", link.owner, link.name), cx)),
         },
-        Err(said) => cx.update(|cx| crate::toasts::tell(said, cx)),
+        Err(crate::refusal::Failed::Refused(refusal)) => cx.update(|cx| crate::toasts::tell_refused(format!("{}/{} was not linked", link.owner, link.name), refusal, cx)),
+        Err(crate::refusal::Failed::Unanswered(said)) => cx.update(|cx| crate::toasts::tell(said, cx)),
     })
     .detach();
 }

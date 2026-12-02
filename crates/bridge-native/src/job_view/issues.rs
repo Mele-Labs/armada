@@ -295,7 +295,7 @@ impl JobView {
             cx,
             Box::new(move |this, answer, window, cx| match answer {
                 Ok(_) => this.read_tickets(key, window, cx),
-                Err(why) => cx.defer(move |cx| crate::toasts::tell(why, cx)),
+                Err(why) => this.tell_failed("The ticket word was not taught", why, cx),
             }),
         );
     }

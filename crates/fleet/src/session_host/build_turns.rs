@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use adapters::leasing::Holder;
 
-use crate::build_turns::{send, Contender, LISTING, TURN};
+use crate::build_turns::{send, Contender, FLEETS_OWN_ENV, LISTING, TURN};
 use crate::daemon::Fleet;
 
 /// What a Job whose builds run again is told.
@@ -56,7 +56,8 @@ impl Fleet {
             };
             let peers = Arc::clone(fleet.peers());
             let mut turns = fleet.build_turns().lock().unwrap_or_else(std::sync::PoisonError::into_inner);
-            let held_before = turns.jobs_held();
+            let fleets_own = |pid| peers.carries(pid, FLEETS_OWN_ENV, "1");
+            let held_before = turns.jobs_told(fleets_own);
             let now = Instant::now();
             let loaded = turns.loaded(short, now);
             let why = match short {
@@ -74,7 +75,7 @@ impl Fleet {
             );
             send(&signals);
             let leader = turns.leader().map(str::to_string);
-            Some((held_before, turns.jobs_held(), leader, why))
+            Some((held_before, turns.jobs_told(fleets_own), leader, why))
         })
         .await;
         let Ok(Some((before, after, leader, why))) = looked else {

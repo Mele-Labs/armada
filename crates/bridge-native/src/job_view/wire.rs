@@ -4,10 +4,11 @@
 //! right what it drew first (`optimistic`) with the reason Fleet gave. With no Fleet, as on mock
 //! data, the act is answered at once, as a Fleet that took it would.
 
-use gpui::{Context, Window};
+use gpui::{Context, SharedString, Window};
 
 use super::JobView;
 pub(crate) use crate::job_parts::words::encoded;
+use crate::refusal::Failed;
 
 pub(super) type Answer = Result<Vec<u8>, String>;
 
@@ -34,6 +35,16 @@ enum Verb {
 impl JobView {
     pub(super) fn port(&self, cx: &gpui::App) -> Option<u16> {
         self.fleet.as_ref().and_then(|fleet| fleet.read(cx).held().port())
+    }
+
+    /// Raise why an act did not take, from inside the `done` or `failed` that answers it: the failure toast under
+    /// `what` where Fleet refused the call, else `why` alone, as before.
+    pub(super) fn tell_failed(&mut self, what: impl Into<String>, why: impl Into<SharedString>, cx: &mut Context<Self>) {
+        let (what, why) = (what.into(), why.into());
+        match self.refused.take() {
+            Some(refusal) => cx.defer(move |cx| crate::toasts::tell_refused(what, refusal, cx)),
+            None => cx.defer(move |cx| crate::toasts::tell(why, cx)),
+        }
     }
 
     /// POST a body to `path`.
@@ -94,7 +105,7 @@ impl JobView {
                         Verb::Post => ("POST", Some(body.as_deref().map_or(0, str::len))),
                         Verb::PostBare => ("POST", None),
                     };
-                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| (why.to_string(), None))?;
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| Failed::Unanswered(why.to_string()))?;
                     let (status, bytes) = runtime
                         .block_on(async {
                             match verb {
@@ -103,16 +114,21 @@ impl JobView {
                                 Verb::PostBare => crate::transport::post_bare(port, &path).await,
                             }
                         })
-                        .map_err(|why| (why, None))?;
-                    crate::refusal::answered(method, &path, sent, status, bytes).map_err(|refusal| (refusal.to_string(), refusal.code))
+                        .map_err(Failed::Unanswered)?;
+                    crate::refusal::answered(method, &path, sent, status, bytes).map_err(Failed::Refused)
                 })
                 .await;
             let _ = this.update_in(cx, |this, window, cx| {
-                let answer = answer.map_err(|(why, code)| {
-                    this.refused_code = code;
+                let answer = answer.map_err(|failed| {
+                    let why = failed.to_string();
+                    if let Failed::Refused(refusal) = failed {
+                        this.refused_code = refusal.code.clone();
+                        this.refused = Some(refusal);
+                    }
                     why
                 });
                 done(this, answer, window, cx);
+                this.refused = None;
             });
         })
         .detach();

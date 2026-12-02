@@ -9,7 +9,7 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 use crate::move_to_mac::moving_to;
-pub(crate) use crate::move_to_mac::{moving_said, name_of};
+use crate::move_to_mac::{moving_said, name_of};
 
 /// One of a move's three steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

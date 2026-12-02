@@ -11,8 +11,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    canvas, point, px, App, Bounds, Context, Corners, Entity, EventEmitter, Global, Hitbox, HitboxBehavior, IntoElement, Pixels,
-    RenderImage, Styled, Task, WeakEntity, Window, WindowId,
+    canvas, point, px, App, Bounds, Context, Corners, CursorStyle, Entity, EventEmitter, Global, Hitbox, HitboxBehavior, IntoElement,
+    Pixels, RenderImage, Styled, Task, WeakEntity, Window, WindowId,
 };
 
 use super::finder::Place;
@@ -88,6 +88,10 @@ pub struct WebPage {
     shell: bool,
     drawn: bool,
     mode: Mode,
+    /// The picture is to be drawn, and the view hidden only on the frame after the first that draws it (`settle_hold`).
+    parking: bool,
+    /// The pointer is over something the page presses as a button, so gpui shows the hand there (`set_pointing`).
+    pointing: bool,
     ring: Option<Place>,
     /// A snapshot is on its way, so none is asked for twice; `again` says the page changed since it was asked.
     pictured: bool,
@@ -167,6 +171,8 @@ impl WebPage {
             shell: false,
             drawn: false,
             mode: Mode::Parked,
+            parking: false,
+            pointing: false,
             ring: None,
             pictured: false,
             again: false,
@@ -519,14 +525,31 @@ impl WebPage {
         self.deciding = Some(decode);
     }
 
-    /// A held page hides its view once its picture is in, so the layer over it is not covered meanwhile.
+    /// A held page draws its picture once it is in, and hides its view on the frame after that (`park_under_picture`): a view
+    /// hidden before a frame has drawn the picture under it leaves the page blank for that frame.
     fn settle_hold(&mut self, cx: &mut Context<Self>) {
         if self.held && self.mode == Mode::Live {
+            self.parking = self.native.is_some();
+            self.mode = Mode::Picture;
+            cx.emit(WebPageEvent::Shown);
+            cx.notify();
+        }
+    }
+
+    /// The frame that drew the picture is up: the view over it is hidden, where the page is still held.
+    fn park_under_picture(&mut self) {
+        if std::mem::take(&mut self.parking) && self.held && self.mode == Mode::Picture {
             if let Some(native) = &self.native {
                 native.park();
             }
-            self.mode = Mode::Picture;
-            cx.emit(WebPageEvent::Shown);
+        }
+    }
+
+    /// The page says whether the pointer is over a button of its own, so gpui, which sets the window's cursor on every frame,
+    /// shows the hand there as the page asks.
+    pub fn set_pointing(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.pointing != on {
+            self.pointing = on;
             cx.notify();
         }
     }
@@ -589,12 +612,19 @@ impl WebPage {
         if covered != self.held {
             self.held = covered;
             if covered {
+                // A picture of what the page showed before is not the page now: the live view stays until a fresh one is in.
+                if self.mode == Mode::Live {
+                    if let Some(old) = self.picture.take() {
+                        super::render::let_go(old, cx);
+                    }
+                }
                 // Its picture is taken before the view goes, so the layer over it is not left over a blank.
                 self.take_picture(cx);
                 if self.picture.is_some() {
                     self.settle_hold(cx);
                 }
             } else if self.mode == Mode::Picture && wk::parent_of(window).is_some() {
+                self.parking = false;
                 self.mode = Mode::Parked;
             }
             window.refresh();
@@ -725,12 +755,21 @@ pub fn web_pane(page: &Entity<WebPage>) -> impl IntoElement + Styled {
             (window.insert_hitbox(bounds, HitboxBehavior::Normal), visible)
         },
         move |bounds, (hitbox, visible), window, cx| {
-            let picture = page.update(cx, |page, cx| {
-                page.painted(bounds, visible, hitbox, window, cx);
-                (page.mode == Mode::Picture).then(|| page.picture.clone()).flatten()
+            let (picture, parking, pointing) = page.update(cx, |page, cx| {
+                page.painted(bounds, visible, hitbox.clone(), window, cx);
+                ((page.mode == Mode::Picture).then(|| page.picture.clone()).flatten(), page.parking, page.pointing && page.mode == Mode::Live)
             });
+            if pointing {
+                window.set_cursor_style(CursorStyle::PointingHand, &hitbox);
+            }
             if let Some(picture) = picture {
                 window.paint_image(bounds, bounds, Corners::default(), picture, 0, false).ok();
+                if parking {
+                    let page = page.downgrade();
+                    window.on_next_frame(move |_, cx| {
+                        page.update(cx, |page, _| page.park_under_picture()).ok();
+                    });
+                }
             }
         },
     )

@@ -425,6 +425,22 @@ mod tests {
         assert!(!bare.contains(".card{color:red}") && !bare.contains("<link"), "with none kept, every link is dropped");
     }
 
+    /// A page may hold controls, a canvas and a picture from a `data:` address: sealing keeps each tag as written, takes a
+    /// relative `src` off an image, and leaves the walls where they were, so nothing submits, navigates or fetches.
+    #[test]
+    fn a_page_keeps_its_controls_canvas_and_data_images_behind_the_same_walls() {
+        let source = "<html><head></head><body><form id=f><input type=number value=6><select><option>a</option></select><textarea>1 2</textarea><button type=submit>Go</button></form><canvas id=c width=9></canvas><img alt=m src=\"data:image/png;base64,AAAA\"><img alt=r src=\"chart.png\"></body></html>";
+        let (page, policy) = hosted(source, "{}", None);
+        for kept in ["<input type=number value=6>", "<select>", "<textarea>1 2</textarea>", "<button type=submit>Go</button>", "<canvas id=c width=9>", "src=\"data:image/png;base64,AAAA\""] {
+            assert!(page.contains(kept), "{kept} is kept: {page}");
+        }
+        assert!(page.contains("<img alt=r >") || page.contains("<img alt=r>"), "a relative src is taken off: {page}");
+        assert!(!page.contains("chart.png"), "{page}");
+        for wall in ["default-src 'none'", "img-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"] {
+            assert!(policy.contains(wall), "{wall} stands: {policy}");
+        }
+    }
+
     /// **The native mock's pages are sealed by this code, never written by hand**, as the native Bridge asks for them
     /// (`host_kit`), so a native walk runs the page's scripts under the policy Fleet ships and draws the kit itself.
     /// `ARMADA_WRITE_NATIVE_PAGE=1` writes them again; without it, each must be today's.

@@ -2865,24 +2865,16 @@ impl JobsList {
         let id = id.to_string();
         cx.spawn(async move |this, cx| {
             let answer = match body {
-                Ok(body) => {
-                    cx.background_executor()
-                        .spawn(async move {
-                            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                            runtime.block_on(crate::transport::post(port, "/sessions/close", body))
-                        })
-                        .await
-                }
-                Err(why) => Err(format!("{why:?}")),
+                Ok(body) => cx.background_executor().spawn(async move { crate::refusal::post(port, "/sessions/close", body) }).await,
+                Err(why) => Err(crate::refusal::Failed::Unanswered(format!("{why:?}"))),
             };
-            let said = match answer {
-                Ok((status, _)) if (200..300).contains(&status) => return,
-                Ok((status, bytes)) => crate::snooze::refusal_said(status, &bytes),
-                Err(why) => why,
-            };
+            let Err(failed) = answer else { return };
             let _ = this.update(cx, |this, cx| {
                 this.unend(&id, cx);
-                crate::toasts::tell(said, cx);
+                match failed {
+                    crate::refusal::Failed::Refused(refusal) => crate::toasts::tell_refused("The Job was not closed", refusal, cx),
+                    crate::refusal::Failed::Unanswered(why) => crate::toasts::tell(why, cx),
+                }
             });
         })
         .detach();

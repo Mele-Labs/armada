@@ -125,3 +125,10 @@ pub fn notice_name(word: &str) -> String {
     let mut chars = name.chars();
     chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
+
+/// A page's file name under `.armada/documents/`, as Fleet cuts it (`page_name`). A round of margin talk names its page
+/// so (`ThreadMargin::page`), where the page itself is named by Fleet's copy of it, a path.
+pub(crate) fn page_file(page: &str) -> &str {
+    const DOCUMENTS: &str = "/.armada/documents/";
+    page.rsplit_once(DOCUMENTS).map(|(_, under)| under).or_else(|| page.strip_prefix(DOCUMENTS.trim_start_matches('/'))).unwrap_or(page)
+}
