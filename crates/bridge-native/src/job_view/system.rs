@@ -20,6 +20,7 @@ use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
+use crate::refusal::Failed;
 
 /// How often a tab in front reads again (`POLL_MS`).
 const EVERY: Duration = Duration::from_secs(5);
@@ -268,12 +269,10 @@ impl JobView {
             let answer = cx
                 .background_executor()
                 .spawn(async move {
-                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| Failed::from(why.to_string()))?;
                     let (status, bytes) = runtime.block_on(crate::transport::get(port, &path))?;
-                    if !(200..300).contains(&status) {
-                        return Err(super::wire::reason(status, &bytes));
-                    }
-                    ipc::decode::<SessionSystem>("SessionSystem", &bytes).map_err(|why| why.to_string())
+                    let bytes = crate::refusal::answered("GET", &path, None, status, bytes)?;
+                    ipc::decode::<SessionSystem>("SessionSystem", &bytes).map_err(|why| Failed::from(why.to_string()))
                 })
                 .await;
             let still = this.update(cx, |this, cx| {
@@ -295,7 +294,7 @@ impl JobView {
     }
 
     /// An answer: the reading and the graphs' next points, or a refusal said once.
-    fn take_system(&mut self, job: &SharedString, answer: Result<SessionSystem, String>, cx: &mut Context<Self>) {
+    fn take_system(&mut self, job: &SharedString, answer: Result<SessionSystem, Failed>, cx: &mut Context<Self>) {
         let held = self.panes.systems.held.entry(job.clone()).or_default();
         match answer {
             Ok(system) => {
@@ -321,7 +320,10 @@ impl JobView {
                 held.read_at = None;
                 held.refused = true;
                 if first {
-                    cx.defer(move |cx| crate::toasts::tell(why, cx));
+                    cx.defer(move |cx| match why {
+                        Failed::Refused(refusal) => crate::toasts::tell_refused("The Job's system was not read", refusal, cx),
+                        Failed::Unanswered(why) => crate::toasts::tell(why, cx),
+                    });
                 }
             }
         }
@@ -341,7 +343,7 @@ impl JobView {
             cx.background_executor().timer(wait).await;
             let _ = this.update(cx, |this, cx| {
                 let answer = match (seed.system, seed.refused) {
-                    (_, Some(why)) => Err(why),
+                    (_, Some(why)) => Err(Failed::Unanswered(why)),
                     (Some(system), None) => Ok(system),
                     (None, None) => return,
                 };
@@ -405,7 +407,7 @@ impl JobView {
             cx,
             Box::new(move |this, answer, _, cx| match answer {
                 Ok(_) => stopped(this, cx),
-                Err(why) => cx.defer(move |cx| crate::toasts::tell(why, cx)),
+                Err(why) => this.tell_failed("The process was not stopped", why, cx),
             }),
         );
     }

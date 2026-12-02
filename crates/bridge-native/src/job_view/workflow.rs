@@ -427,7 +427,7 @@ impl JobView {
                     page.side.flow_pick = None;
                 }
                 cx.notify();
-                cx.defer(move |cx| crate::toasts::tell(why, cx));
+                this.tell_failed("The workflow was not changed", why, cx);
             },
             window,
             cx,
@@ -455,7 +455,7 @@ impl JobView {
                     page.side.skips.remove(&step);
                 }
                 cx.notify();
-                cx.defer(move |cx| crate::toasts::tell(why, cx));
+                this.tell_failed("The step was not skipped", why, cx);
             },
             window,
             cx,
@@ -482,7 +482,7 @@ impl JobView {
                     page.side.jumped = None;
                 }
                 cx.notify();
-                cx.defer(move |cx| crate::toasts::tell(why, cx));
+                this.tell_failed("The step was not jumped to", why, cx);
             },
             window,
             cx,
@@ -515,7 +515,7 @@ impl JobView {
             |this, why, cx| {
                 this.open_group_set = None;
                 cx.notify();
-                cx.defer(move |cx| crate::toasts::tell(why, cx));
+                this.tell_failed("The setting was not saved", why, cx);
             },
             window,
             cx,
