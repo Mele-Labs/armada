@@ -258,11 +258,19 @@ export function partActs(machine: Machine, id: string, artifact: JobArtifact, re
   };
 }
 
+/** What the phone takes from a page: it runs no page scripts, so a page's script error never reaches it. */
+export type PageAct = Extract<
+  PageToHost,
+  {
+    kind: "press" | "vote";
+  }
+>;
+
 /** A press or a vote a sealed page posted, made as Fleet's call, and what goes back to the page. */
 export async function pageAct(
   machine: Machine,
   id: string,
-  said: PageMessage<PageToHost>,
+  said: PageMessage<PageAct>,
   reread: () => void,
 ): Promise<PageMessage<HostToPage>> {
   try {
