@@ -488,6 +488,17 @@ destructive = false
 confirms = false
 notes = "Groups the Jobs under the keys under a name he gives: the row's own Job, or every Job selected where the row is among them. Opens the naming sheet in the project picker's place, with the features those Jobs write to now under Comes with; Enter sends Fleet's `start_sub_project`, Esc leaves. The sub project heads the list in every grouping, and a live Job that writes to one of its features joins it there. Native only. Shifted as Move to project is: the Jobs list's bare keys are its own and carry no row, so a row act takes a capital. Taken 26 Nov 2026."
 
+[actions.promote_job]
+kind = "Action"
+tier = "Contextual"
+verb = "Promote to a plan"
+icon = "boxes"
+shortcut = "O"
+scope = "list"
+destructive = false
+confirms = false
+notes = "Makes the Job under the keys the orchestrator of a new sub project, through Fleet's `turn_into_orchestrator`. Opens the naming sheet asking his goal, prefilled with the Job's title; Enter sends it, Esc leaves. Its open branch and pull requests move to a new first child Job, and the Job itself is sent its orchestrator brief. One Job only: a selection of more than one is left as it is. Native only. Shifted as Start a sub project is. Taken 1 Dec 2026."
+
 [actions.deck_select]
 kind = "Action"
 tier = "Contextual"
