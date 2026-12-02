@@ -8,9 +8,9 @@ use std::rc::Rc;
 use gpui::{App, AppContext, ClipboardItem, Entity, Focusable, SharedString, Window};
 use ipc::TagKind;
 
-use super::pane::{Phase, TerminalPane};
-use super::shells::{self, Which};
-use crate::job_view::{offer_tab, on_job_shown, JobView, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
+use crate::terminal::pane::{Phase, TerminalPane};
+use crate::terminal::shells::{self, Which};
+use super::{offer_tab, on_job_shown, JobView, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
 
 /// The glyph of a terminal's tab and of + Terminal, as Electron's pane kinds draw a Terminal (`kinds.ts`).
 const GLYPH: &str = "square-terminal";
@@ -98,7 +98,7 @@ pub fn follow(fleet: &Entity<crate::fleet::FleetConnection>, cx: &mut App) {
 /// of the pane whose + was pressed.
 pub fn open_new(job: String, pane: ViewPane, window: &mut Window, cx: &mut App) {
     let Some(shells) = shells::of(cx) else { return };
-    let opening = shells.open(&job, Which::New, super::start::size(cx), cx);
+    let opening = shells.open(&job, Which::New, crate::terminal::start::size(cx), cx);
     window
         .spawn(cx, async move |cx| {
             let Ok(underway) = opening.await else { return };

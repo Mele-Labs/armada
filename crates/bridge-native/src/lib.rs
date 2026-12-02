@@ -41,7 +41,6 @@ mod drafts;
 // No screen opens a file yet; the first one that does calls it.
 #[allow(dead_code)]
 mod editor;
-mod api_client;
 mod features;
 mod first_run;
 mod fleet;
@@ -491,6 +490,7 @@ pub fn run() -> ExitCode {
                 .open_window(options("Armada".into()), |window, cx| {
                     ui_sounds::allow();
                     let fleet = cx.new(FleetConnection::new);
+                    job_view::follow_shells(&fleet, cx);
                     terminal::shells::hold_live(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
