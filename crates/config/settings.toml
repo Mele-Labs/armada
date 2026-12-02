@@ -501,6 +501,74 @@ Live: read when a dispute is settled, when a notice is sent and at each pass of 
 **The value lives in settings.json under `features.disputeReviews`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.quizzes]
+name = "Quizzes"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner): he can switch off parts of Armada that are half built or noisy, and find them again on one Settings page.
+
+**Off means two things and no more.** `quiz` is refused with `fleet.quizzes_off` and a sentence saying quizzes are switched off, so the Job asks in its reply; and Bridge draws no question card and no Quiz in the ask tools. Nothing is deleted: a round kept while it was on stays kept, and is drawn again once it is on.
+
+Live: read when `quiz` is called and when Bridge draws. **The value lives in settings.json under `features.quizzes`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.job-story-switch]
+name = "Job story"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**Off means Fleet builds no story.** A message of his is not queued to be sorted and none waiting is read; no question is marked due or read; no ask moves to built or handed; and a note left on a screen is not filed as an ask. Bridge draws no Story tab. Nothing is deleted: what was sorted stays, and sorting starts again with the next message once it is on.
+
+Live: read on each pass of the notice loop and as each message is delivered. **The value lives in settings.json under `features.jobStory`** (live), `docs/concepts/job-story.md`.
+"""
+
+[settings.feature-catalog-switch]
+name = "Feature catalog"
+scope = "Machine"
+default = "on"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**Off means Fleet keeps and hands no catalog.** `hand_over_features` answers empty text, so no Job is handed a page; the librarian does not run, by itself or on a press; no project or glossary is seeded and no Job's writes are filed under features; and `all_done` does not wait for a Job's feature sections. Bridge draws no Project place and no Features ask tool. Nothing is deleted: the library stays as it was, and is kept again once it is on.
+
+Live: read on each pass of the notice loop and when a call is made. **The value lives in settings.json under `features.featureCatalog`** (live), `docs/concepts/feature-catalog.md`.
+"""
+
+[settings.notices-switched-off]
+name = "Notices switched off"
+scope = "Machine"
+default = "none"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+DECIDED 2 Dec 2026 (owner), with `quizzes`.
+
+**One notice off for every Job.** A notice whose word is in the list is sent to no Job, as a mute holds it back: the slot it skipped is not marked told, so switching it on again resumes it. A mute (`set_notice_mute`) still turns one off for a Job, a repository or an hour.
+
+**The value lives in settings.json under `features.noticesOff`** (live), a list of the words of `crates/ipc/src/notices.rs`, such as `["pr_checks_failed"]`. A word that is no notice is ignored, and a value that is not a list reads as none off.
+"""
+
 [settings.librarian]
 name = "Librarian"
 scope = "Machine"

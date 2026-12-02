@@ -1187,7 +1187,8 @@ impl Fleet {
         let later = self.later_open_text(store, id)?;
         let unshown = self.picture_owed_text(store, id)?;
         let flying = if gated { None } else { self.lifecycles_hold_text(store, id) };
-        let owed = crate::feature_library::sections_owed_text(store, id).map_err(|why| self.ledger_fault(why))?;
+        // A Job owes no feature sections while `features.featureCatalog` is off.
+        let owed = if self.feature_catalog_on() { crate::feature_library::sections_owed_text(store, id).map_err(|why| self.ledger_fault(why))? } else { None };
         let tasks = if gated { crate::gate_holding::tasks_open_text(store, id) } else { None };
         // A task still open is the reason a merge has not closed the gate, so it is said alone.
         let unopened = if gated && tasks.is_none() { crate::gate_holding::merge_unopened_text(store, id) } else { None };

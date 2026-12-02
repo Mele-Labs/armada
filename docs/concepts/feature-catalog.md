@@ -11,6 +11,8 @@ A Job is started on "Voting on takes".
 Before it has searched the code, it holds a page of about a thousand tokens: the files to open first, the command that tests it, the bugs open on it, and which sections are stale.
 When the Job has pushed, `all_done` waits for the Job to say how each feature its commits name tests, runs, is observed and what debt it carries.
 
+**The catalog has a switch, `features.featureCatalog`.** Off, no page is handed, the librarian does not run, nothing is seeded or filed, `all_done` waits for no sections, and Bridge draws no Project place (`crates/config/settings.toml`, *Feature catalog*).
+
 ## What a feature holds
 
 | Part | Where it comes from |

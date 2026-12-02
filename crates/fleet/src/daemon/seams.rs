@@ -167,6 +167,27 @@ impl Fleet {
         self.tuned(|dials| dials.reads_replies)
     }
 
+    /// Whether a Job may run a quiz: `features.quizzes`.
+    pub fn quizzes_on(&self) -> bool {
+        self.tuned(|dials| dials.quizzes)
+    }
+
+    /// Whether his messages are sorted and each Job's story kept: `features.jobStory`.
+    pub fn job_story_on(&self) -> bool {
+        self.tuned(|dials| dials.job_story)
+    }
+
+    /// Whether each project's feature catalog is kept and handed to Jobs: `features.featureCatalog`.
+    pub fn feature_catalog_on(&self) -> bool {
+        self.tuned(|dials| dials.feature_catalog)
+    }
+
+    /// Whether `notice` is switched off for every Job in Settings (`features.noticesOff`). **Read where a notice is
+    /// sent, beside the mutes**: off, it is held back as a mute holds it, so switching it on again resumes it.
+    pub fn notice_switched_off(&self, notice: ipc::Notice) -> bool {
+        self.tuned(|dials| dials.notices_off.iter().any(|word| word == notice.word()))
+    }
+
     /// How far this machine lets a Job on your words act rather than only read. **The one
     /// place `settings.action-authority-tier-1-redirect-enabled-vs-read-only` is resolved to a
     /// value** — `crate::on_your_words` is the one place it is asked, and the door follows that

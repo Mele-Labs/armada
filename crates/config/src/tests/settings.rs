@@ -230,6 +230,9 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::OPEN_GUIDES_FIRST_TIME,
         s::WORKFLOWS,
         s::DISPUTE_REVIEWS,
+        s::QUIZZES,
+        s::JOB_STORY,
+        s::FEATURE_CATALOG,
         s::READ_REPLIES_FOR_NEEDS,
         s::NOTIFICATIONS,
         s::UI_SOUNDS,
@@ -305,6 +308,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::THREAD_LOOK,
         s::REACH_FOLDERS,
         s::WORKFLOWS_OFF,
+        s::NOTICES_OFF,
         s::SKILLS_OFF,
         s::CONNECTORS_OFF,
     ] {

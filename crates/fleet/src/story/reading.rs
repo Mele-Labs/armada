@@ -26,6 +26,10 @@ const AT_ONCE: u32 = 3;
 impl Fleet {
     /// A message of his was delivered to `session`: queued to be sorted. **One quick write and nothing awaited on the model.**
     pub async fn message_arrived(&self, session: &str, row_id: &str, words: &str) {
+        // `features.jobStory` off: nothing is queued, so nothing is read later either.
+        if !self.job_story_on() {
+            return;
+        }
         let at = self.now().as_str().to_string();
         let message = KeptMessage {
             session_id: session.to_string(),
@@ -44,6 +48,9 @@ impl Fleet {
 
     /// One pass of the notice loop: the messages waiting are read, each on its own task, and none is awaited.
     pub async fn messages_sorting(self: &Arc<Self>) {
+        if !self.job_story_on() {
+            return;
+        }
         drop(self.messages_taken_to_sort().await);
     }
 
