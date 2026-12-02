@@ -1982,6 +1982,14 @@
           "state": "standing",
           "since": "2026-11-09T09:00:00Z",
           "changed_at": "2026-11-09T09:00:00Z"
+        },
+        {
+          "kind": "started_to",
+          "manifest_id": "armada",
+          "target": "mock-32",
+          "state": "standing",
+          "since": "2026-11-09T09:05:00Z",
+          "changed_at": "2026-11-09T09:05:00Z"
         }
       ],
       "standing": "working"
@@ -2076,6 +2084,96 @@
           "state": "spent",
           "since": "2026-11-09T09:00:00Z",
           "changed_at": "2026-11-09T09:00:00Z"
+        }
+      ],
+      "standing": "working"
+    },
+    {
+      "id": "mock-32",
+      "mark": {
+        "state": "running",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Keymap source",
+      "workflow": "feature",
+      "workflow_step": 2,
+      "workflow_copy": {
+        "id": "feature",
+        "name": "Feature",
+        "version": 1,
+        "manifest_id": "armada",
+        "lands": "pull_request",
+        "steps": [
+          {
+            "step_id": "propose",
+            "label": "Propose",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "walk",
+            "label": "Walk",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "build-and-deliver",
+            "label": "Build and deliver",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          }
+        ]
+      },
+      "workflow_visits": [
+        {
+          "step": 0,
+          "since": "2026-11-09T09:25:00Z"
+        },
+        {
+          "step": 1,
+          "since": "2026-11-09T10:05:00Z"
+        },
+        {
+          "step": 2,
+          "since": "2026-11-09T11:50:00Z"
+        }
+      ],
+      "workflow_waiting_on": [
+        "Waiting on Rebind in Settings: Ended"
+      ],
+      "workflow_strip": {
+        "tabs": [
+          "now",
+          "plan"
+        ],
+        "usual_secs": 3600,
+        "ends_when": [
+          "you approve the plan"
+        ]
+      },
+      "state": "live",
+      "started_at": "2026-11-09T09:35:00Z",
+      "last_seen_at": "2026-11-09T14:40:00Z",
+      "usage": {},
+      "attachments": [
+        {
+          "kind": "started_by",
+          "manifest_id": "armada",
+          "target": "mock-30",
+          "state": "spent",
+          "since": "2026-11-09T09:05:00Z",
+          "changed_at": "2026-11-09T09:05:00Z"
         }
       ],
       "standing": "working"

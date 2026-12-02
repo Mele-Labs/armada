@@ -76,6 +76,32 @@ pub(super) fn shape(map: &JobMap) -> Shape<'_> {
     shape
 }
 
+impl<'a> Shape<'a> {
+    /// Take the Job the thread is of out of the bands, to draw it first in its own: the node, wherever it stood.
+    pub fn take(&mut self, job: &str) -> Option<&'a JobMapNode> {
+        let is = |node: &JobMapNode| node.session_id.as_ref().is_some_and(|own| own.as_str() == job);
+        if let Some(at) = self.now.iter().position(|boxed| is(boxed.node)) {
+            return Some(self.now.remove(at).node);
+        }
+        for list in [&mut self.next, &mut self.later, &mut self.done] {
+            if let Some(at) = list.iter().position(|node| is(node)) {
+                return Some(list.remove(at));
+            }
+        }
+        None
+    }
+}
+
+/// The Jobs a map's own Job started itself, in band order: what the tree draws inside that Job's box. A Job those started stands
+/// under its own starter in the map's own card, not here.
+pub(super) fn started_here(map: &JobMap) -> Vec<&JobMapNode> {
+    let root = map.session_id.as_str();
+    in_band_order(map).into_iter().filter(|node| node.parent.as_str() == root).collect()
+}
+
+/// The most of a Job's own done Jobs the tree keeps a row for each; past it they fold into one row.
+pub(super) const MOST_DONE_ROWS: usize = 3;
+
 /// Every node in band order, which is the order of the dots of the folded line.
 pub(super) fn in_band_order(map: &JobMap) -> Vec<&JobMapNode> {
     let rank = |band: JobMapBand| match band {
@@ -233,6 +259,8 @@ pub(crate) mod fixture {
     /// A Job that started sixty, and one of them: the line folds them into twelve dots, an ellipsis and one done mark.
     pub(crate) const REBUILD: &str = "mock-30";
     pub(crate) const REBUILD_CHILD: &str = "mock-31";
+    /// A Job of the sixty that has Jobs of its own: the tree.
+    pub(crate) const REBUILD_TREE: &str = "mock-32";
 
     /// The Jobs whose cards a mock scenario opens.
     pub(crate) fn open() -> std::collections::HashSet<String> {
@@ -241,7 +269,7 @@ pub(crate) mod fixture {
 
     /// Every map the mock scenario carries.
     pub(crate) fn maps() -> Vec<JobMap> {
-        vec![map(), trouble(), capped(), all_done(), rebuild_map()]
+        vec![map(), trouble(), capped(), all_done(), rebuild_map(), tree_map()]
     }
 
     fn merged(id: &str, parent: &str, title: &str, number: u64) -> JobMapNode {
@@ -303,7 +331,7 @@ pub(crate) mod fixture {
         let mut nodes = vec![
             working(REBUILD_CHILD, REBUILD, "Fold the job map line", "Folding the dots into one mark", 4, 4150),
             working("rail-job", REBUILD, "Rail tab", "Narrowing the rail", 12, 4151),
-            working("keys-job", REBUILD, "Keymap source", "Reading actions.toml", 7, 4152),
+            working(REBUILD_TREE, REBUILD, "Keymap source", "Reading actions.toml", 7, 4152),
         ];
         let mut asking = node("overlay-job", REBUILD, "Settings overlay", JobMapBand::Now, JobMapState::Asking);
         asking.track = Some(JobMapTrack { steps: steps(), current: Some(1) });
@@ -325,6 +353,18 @@ pub(crate) mod fixture {
             nodes.push(if at % 5 == 0 { node(&format!("done-{at}"), REBUILD, &title, JobMapBand::Done, JobMapState::Ended) } else { merged(&format!("done-{at}"), REBUILD, &title, 4000 + at as u64) });
         }
         JobMap { session_id: SessionId::carried(REBUILD), places: 3, nodes, edges: Vec::new() }
+    }
+
+    /// What `REBUILD_TREE` started: one working, one stuck, one queued and two done.
+    fn tree_map() -> JobMap {
+        let mut reading = working("keys-read", REBUILD_TREE, "Read the action table", "Reading actions.toml", 5, 4160);
+        reading.pull = None;
+        let mut stuck = node("keys-bind", REBUILD_TREE, "Bind the palette keys", JobMapBand::Now, JobMapState::Stuck);
+        stuck.activity = Some(JobMapActivity { text: "No output for 9m, the keymap test has not returned".into(), since: Some(ago(9)) });
+        let mut queued = node("keys-settings", REBUILD_TREE, "Rebind in Settings", JobMapBand::Next, JobMapState::Queued);
+        queued.order = Some(1);
+        let nodes = vec![reading, stuck, queued, merged("keys-done-0", REBUILD_TREE, "Declare the actions", 4140), merged("keys-done-1", REBUILD_TREE, "Load the keymap source", 4141)];
+        JobMap { session_id: SessionId::carried(REBUILD_TREE), places: 2, nodes, edges: vec![edge("keys-read", "keys-settings", StartCondition::PrLands, false, false)] }
     }
 
     fn steps() -> Vec<String> {
