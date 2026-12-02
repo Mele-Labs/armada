@@ -5,9 +5,9 @@
 //! replaces the old Session judge (concerns in `waiting_for`) and the plan's adversarial review (findings
 //! on `SessionPlan`): a result is a note, whatever was read.
 //!
-//! A Job's readings ride on [`SessionRecord::judge_readings`](crate::SessionRecord), one per artifact with
-//! the latest replacing the one before, so they arrive with every `session.changed` and no event of
-//! their own is needed.
+//! A Job's readings ride on [`SessionRecord::judge_readings`](crate::SessionRecord), one per artifact and
+//! judge type with the latest replacing the one before, so they arrive with every `session.changed` and
+//! no event of their own is needed.
 
 use serde::{Deserialize, Serialize};
 
