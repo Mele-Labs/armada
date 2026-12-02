@@ -1,0 +1,26 @@
+[package]
+name = "fleet-autopilot"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Fleet's autopilot: its caps and states, the two questions it asks a model and how it reads the
+# answers, the decisions it keeps, and the reads and writes over the store. What publishes, starts
+# Sessions or reaches the repositories, the trackers and the forge stays in fleet as glue.
+# armada-b6yr.3, `docs/concepts/autopilot.md`.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
+store = { path = "../store" }
+config = { path = "../config" }
+ipc = { path = "../ipc" }
+api = { path = "../api" }
+fleet-context = { path = "../fleet-context" }

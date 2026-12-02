@@ -4,6 +4,7 @@
 
 import { Box, Eye } from "lucide-react";
 
+import { FleetAskRow } from "./FleetAskRow";
 import { useFleet } from "./fleet";
 import { MacRow } from "./JobList";
 import { Notch } from "./Notch";
@@ -58,7 +59,7 @@ function Head({ group }: { group: Group }) {
 
 export function ToReview() {
   const fleet = useFleet();
-  const { groups: read, several, loaded, troubled } = useToReview();
+  const { groups: read, fleet: asked, several, loaded, troubled } = useToReview();
   // One preview build holds every offered branch, so every Job ready to try is one card, ahead of the groups.
   const trying = read.flatMap((group) =>
     group.entries.filter(({ item }) => item.kind === "ready_to_try"),
@@ -97,9 +98,20 @@ export function ToReview() {
           />
         ))}
         {trying.length === 0 ? null : <ReadyToTryAll entries={trying} several={several} />}
-        {!loaded && read.length === 0 ? (
+        {asked.length === 0 ? null : (
+          <ul className="pk-rv-list" aria-label="Fleet">
+            {asked.map((entry) => (
+              <FleetAskRow
+                key={`${entry.mac.machine.origin} ${entry.ask.row.id}`}
+                entry={entry}
+                several={several}
+              />
+            ))}
+          </ul>
+        )}
+        {!loaded && read.length === 0 && asked.length === 0 ? (
           <Loading />
-        ) : read.length === 0 ? (
+        ) : read.length === 0 && asked.length === 0 ? (
           <p className="pk-fact">Nothing waits on you.</p>
         ) : (
           groups.map((group) => (

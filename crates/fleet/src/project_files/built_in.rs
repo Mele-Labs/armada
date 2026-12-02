@@ -5,7 +5,6 @@
 //! deletes or renames is never made again. A repository some project already holds is recorded as made
 //! and nothing is made. It never asks him.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{DeliverySetting, ManifestId, Member, Project, ScopeId, Title, Ulid, Values};
 
 use crate::daemon::Fleet;
@@ -15,19 +14,10 @@ const ARMADA: &str = "armada";
 /// What the project is called.
 const NAME: &str = "Armada";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Make Armada's project if this Mac serves the repository and has not made it before, and hold it.
     /// **Never stops Fleet**: what cannot be made is not recorded, so the next start tries again.
-    pub(crate) async fn built_in_projects_made(&self) -> Result<(), String> {
+    pub async fn built_in_projects_made(&self) -> Result<(), String> {
         if !self.repositories().served().iter().any(|one| one.manifest().id().as_str() == ARMADA) {
             return Ok(());
         }

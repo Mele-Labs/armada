@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Event, SessionRecord, TimelineKind};
 use store::{KeptHosting, KeptSession};
 use tokio::sync::mpsc;
@@ -29,16 +28,7 @@ struct Seen {
 
 /// Start reacting to a hosted Session's published row. Production starts it beside the timeline's, and
 /// a test starts it itself.
-pub fn keep_the_rail<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_rail(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
@@ -55,16 +45,7 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     async fn rail_moved(self: &Arc<Self>, record: SessionRecord, seen: &mut HashMap<String, Seen>) {
         let id = record.id.as_str().to_string();
         let (Some(manifest), Some(workflow)) = (record.manifest_id.as_ref(), record.workflow.as_deref()) else {
@@ -177,7 +158,7 @@ where
     /// a step that asks how the work is delivered, the question where `text` names no delivery, or the
     /// choice the start card made. The steps the person skipped are said after it. `None` where there
     /// is nothing to carry.
-    pub(crate) async fn first_step_kept(&self, id: &str, hosting: &KeptHosting, text: &str) -> Option<String> {
+    pub async fn first_step_kept(&self, id: &str, hosting: &KeptHosting, text: &str) -> Option<String> {
         let said = self.first_step_said(id, hosting, text).await;
         if hosting.ran {
             return said;
@@ -236,7 +217,7 @@ where
         card_choice(&rows).filter(|_| step.asks_delivery).map(chosen_words)
     }
 
-    pub(crate) fn workflow_name(&self, manifest: &str, workflow: &str) -> String {
+    pub fn workflow_name(&self, manifest: &str, workflow: &str) -> String {
         self.repositories()
             .serving(manifest)
             .and_then(|served| {

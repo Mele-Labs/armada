@@ -12,7 +12,6 @@ use std::future::Future;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 
-use adapter_traits::{Delivery, Vcs, WorkProduct, AgentHarness};
 use adapters::leasing::disk::{inventory, mark_landed, prune_repository, reclaim, reclaim_anyway, shed_free_slots, Policy, PruneMemory, Pruned, Reclaimed};
 use adapters::leasing::{sweep_repository, Trim, Trimmed};
 use tokio::task::JoinHandle;
@@ -35,7 +34,7 @@ pub struct Reach {
 const NEXT_KEPT: usize = 10;
 
 /// What one look did and found.
-pub(crate) struct Looked {
+pub struct Looked {
     /// What was removed whole, and what a pass came to, each as a line.
     pub lines: Vec<String>,
     /// Each root's disk after the look.
@@ -43,7 +42,7 @@ pub(crate) struct Looked {
 }
 
 /// One root's disk after a look.
-pub(crate) struct Seen {
+pub struct Seen {
     pub root: PathBuf,
     /// Free bytes after any reclaim. `None` where the volume would not answer.
     pub free: Option<u64>,
@@ -57,7 +56,7 @@ pub(crate) struct Seen {
 /// What the last looks left for the wire: the last pass that dropped anything, and what the one
 /// after it would drop. Set by the sweep, read by `get_health`.
 #[derive(Default)]
-pub(crate) struct DiskState {
+pub struct DiskState {
     pub last_pass: Option<(String, u64)>,
     pub next: Vec<PathBuf>,
 }
@@ -106,7 +105,7 @@ pub fn pruned_line(root: &Path, pruned: Pruned) -> Option<String> {
 /// One look. `free_at` reads the free bytes on the volume holding a path. **Dead object files are
 /// removed first** where the trim is due or the disk is under the floor, before the pass under
 /// pressure, since it may be all the room that was needed. `pruned` is what the last prune saw.
-pub(crate) fn look(reach: &Reach, trim_due: bool, trim: Trim, pruned: &mut PruneMemory, free_at: &dyn Fn(&Path) -> Option<u64>) -> Looked {
+pub fn look(reach: &Reach, trim_due: bool, trim: Trim, pruned: &mut PruneMemory, free_at: &dyn Fn(&Path) -> Option<u64>) -> Looked {
     let mut lines = Vec::new();
     let mut seen = Vec::new();
     for (root, base) in &reach.roots {
@@ -176,16 +175,7 @@ fn keep_sweeping<F: Future<Output = ()> + Send>(
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Sweep every served repository, as the module says. **The floor, the interval and the trim's age and ceiling
     /// are read live**, each look, from settings.json as Fleet holds it, so a save applies within a minute.
     pub fn keep_sweeping(self: &Arc<Self>, said: impl Fn(&str) + Send + 'static) -> JoinHandle<()> {
@@ -205,7 +195,7 @@ where
     /// `clean_disk`: every served repository's dead object files removed, then the pass under pressure
     /// run whatever the free space, as [`clean_root`] says. What it freed is the first served
     /// repository's volume, before and after, the one `get_health` reads.
-    pub(crate) async fn disk_cleaned(&self) -> Result<ipc::DiskCleanup, api::Refusal> {
+    pub async fn disk_cleaned(&self) -> Result<ipc::DiskCleanup, api::Refusal> {
         let reach = self.sweep_reach();
         let machine = Arc::clone(self.machine());
         let first = reach.roots.first().map(|(root, _)| root.clone());
@@ -236,9 +226,8 @@ where
         })
     }
 
-    /// What a look found: kept for `get_health`, and, where a repository's disk is under the hold
-    /// floor, said once in Your turn (`crate::operator`'s disk card).
-    pub(crate) async fn disk_looked(self: &Arc<Self>, looked: &Looked) {
+    /// What a look found: kept for `get_health`.
+    pub async fn disk_looked(self: &Arc<Self>, looked: &Looked) {
         let first = self.repositories().served().first().map(|served| PathBuf::from(served.root()));
         if let Some(seen) = first.and_then(|root| looked.seen.iter().find(|seen| seen.root == root)) {
             let mut state = self.disk_state().lock().expect("the disk lock is not poisoned");
@@ -247,20 +236,18 @@ where
             }
             state.next = seen.next.clone();
         }
-        for seen in &looked.seen {
-            self.disk_card_for(seen).await;
-        }
+        self.disk_asks_kept(looked).await;
     }
 
     /// `limits.diskReclaimFloorGib` in bytes, as settings.json holds it now. Zero is off.
-    pub(crate) fn reclaim_floor(&self) -> u64 {
+    pub fn reclaim_floor(&self) -> u64 {
         let floor = self.machine_settings().now().get(config::settings::DISK_RECLAIM_FLOOR_GIB);
         Bytes::gibibytes(u64::try_from(floor).unwrap_or(0)).count()
     }
 
     /// The margin a pass stops at and the ages a free or held slot's build goes at, as settings.json holds
     /// them now: `limits.diskReclaimMarginGib` and the three `retention` hours.
-    pub(crate) fn disk_policy(&self) -> Policy {
+    pub fn disk_policy(&self) -> Policy {
         let settings = self.machine_settings().now();
         let whole = |n: i64| u64::try_from(n).unwrap_or(0);
         let hours = |key: config::settings::Integer| Duration::from_secs(whole(settings.get(key)) * 60 * 60);
@@ -273,7 +260,7 @@ where
     }
 
     /// How often the sweep trims, and the age and size it trims to, as settings.json holds them now.
-    pub(crate) fn sweep_tuned(&self) -> (Duration, Trim) {
+    pub fn sweep_tuned(&self) -> (Duration, Trim) {
         let settings = self.machine_settings().now();
         let whole = |n: i64| u64::try_from(n).unwrap_or(0);
         let trim = Trim {

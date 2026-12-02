@@ -7,7 +7,7 @@ description = "Keep his Not this feature or Doesn't go together as a rule of a p
 notes = """
 `POST /features/reject`, body `RejectInCatalog` `{ project, reject, features?, areas?, paths?, why? }`. `reject` is `not_this_feature` or `not_together`. Answers `CatalogRuleKept` `{ project, rule }`, the `CatalogRule` kept.
 
-**It keeps a rule and changes nothing else** in the catalog: no feature moves, merges or goes. The librarian and the Operator are given the rule whenever they shape the catalog, so what he rejected is not proposed again.
+**It keeps a rule and changes nothing else** in the catalog: no feature moves, merges or goes. The librarian is given the rule whenever it shapes the catalog, so what he rejected is not proposed again.
 
 **`not_this_feature` names a feature or an area that is not one**, or `paths` and the one feature they are not part of. **`not_together` names two things or more** across `features`, `areas` and `paths`. A feature may be named by a slug it was known by, and is kept by the slug it has now. Paths are kept as written.
 

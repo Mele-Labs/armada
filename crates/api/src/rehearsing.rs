@@ -14,7 +14,6 @@ use ipc::{NamedRun, StartCheckoutRun};
 use serde::Deserialize;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Queries, Rehearsing};
 use crate::scoped::InCheckout;
 use crate::served::Served;
 
@@ -40,13 +39,13 @@ pub(crate) struct Ran {
 // reason that one is — a Fleet serves one repository, and this reads it before
 // any Job exists to read one from instead.
 
-pub(crate) async fn get_checkout_run_sheet<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_checkout_run_sheet(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_sheet(manifest_id, repository)
         .await
     {
@@ -55,13 +54,13 @@ pub(crate) async fn get_checkout_run_sheet<D: Queries>(
     }
 }
 
-pub(crate) async fn list_checkout_runs<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_checkout_runs(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .list_checkout_runs(manifest_id, repository)
         .await
     {
@@ -70,14 +69,14 @@ pub(crate) async fn list_checkout_runs<D: Queries>(
     }
 }
 
-pub(crate) async fn get_checkout_run_output<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_checkout_run_output(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     Path(Ran { run_id }): Path<Ran>,
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_output(run_id, manifest_id, repository)
         .await
     {
@@ -88,14 +87,14 @@ pub(crate) async fn get_checkout_run_output<D: Queries>(
 
 /// What one checkout run changed, against its own snapshot. A read: nothing in
 /// the checkout is written, staged or committed.
-pub(crate) async fn get_checkout_run_diff<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_checkout_run_diff(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     Path(Ran { run_id }): Path<Ran>,
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .get_checkout_run_diff(run_id, manifest_id, repository)
         .await
     {
@@ -106,15 +105,15 @@ pub(crate) async fn get_checkout_run_diff<D: Queries>(
 
 /// One checkout run's output, as it prints — `observe_run`'s socket, one
 /// owner over.
-pub(crate) async fn observe_checkout_run<D: Queries>(
-    State(served): State<Served<D>>,
+pub(crate) async fn observe_checkout_run(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     Path(Ran { run_id }): Path<Ran>,
     upgrade: WebSocketUpgrade,
 ) -> Response {
     let (manifest_id, repository) = scope.scope();
     match served
-        .daemon()
+        .queries()
         .observe_checkout_run(run_id, manifest_id, repository)
         .await
     {
@@ -126,8 +125,8 @@ pub(crate) async fn observe_checkout_run<D: Queries>(
 }
 
 /// 202: the run is underway and has not finished.
-pub(crate) async fn start_checkout_run<D: Rehearsing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_checkout_run(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     body: Bytes,
 ) -> Response {
@@ -137,7 +136,7 @@ pub(crate) async fn start_checkout_run<D: Rehearsing>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .shared()
+        .rehearsing_shared()
         .start_checkout_run(asked, manifest_id, repository)
         .await
     {
@@ -148,8 +147,8 @@ pub(crate) async fn start_checkout_run<D: Rehearsing>(
 
 /// 202: the Verify is underway, its first step out. **The body is optional**:
 /// empty runs the root's Manifest, and `workspace` names one below it.
-pub(crate) async fn start_checkout_verify<D: Rehearsing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_checkout_verify(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     body: Bytes,
 ) -> Response {
@@ -164,7 +163,7 @@ pub(crate) async fn start_checkout_verify<D: Rehearsing>(
         }
     };
     match served
-        .shared()
+        .rehearsing_shared()
         .start_checkout_verify(asked, manifest_id, repository)
         .await
     {
@@ -173,8 +172,8 @@ pub(crate) async fn start_checkout_verify<D: Rehearsing>(
     }
 }
 
-pub(crate) async fn stop_checkout_run<D: Rehearsing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_checkout_run(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     body: Bytes,
 ) -> Response {
@@ -184,7 +183,7 @@ pub(crate) async fn stop_checkout_run<D: Rehearsing>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .rehearsing()
         .stop_checkout_run(named, manifest_id, repository)
         .await
     {
@@ -193,8 +192,8 @@ pub(crate) async fn stop_checkout_run<D: Rehearsing>(
     }
 }
 
-pub(crate) async fn undo_checkout_run<D: Rehearsing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn undo_checkout_run(
+    State(served): State<Served>,
     Query(scope): Query<InCheckout>,
     body: Bytes,
 ) -> Response {
@@ -204,7 +203,7 @@ pub(crate) async fn undo_checkout_run<D: Rehearsing>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served
-        .daemon()
+        .rehearsing()
         .undo_checkout_run(named, manifest_id, repository)
         .await
     {

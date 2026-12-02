@@ -97,7 +97,7 @@ SUPERSEDED = 75
 # notes the owner pins from the Bridge he runs here, which the annotation layer
 # writes under the checkout.
 KEEP = ("/target", "node_modules", "/crates/bridge-native/target",
-        "/apps/pocket/dist", "/crates/fleet/src/tests/mods.inc", "/.armada/annotations")
+        "/apps/pocket/dist", "/crates/fleet/tests/*/mods.inc", "/.armada/annotations")
 
 
 def git(cwd, *args, check=True):

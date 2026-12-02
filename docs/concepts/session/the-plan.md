@@ -82,7 +82,7 @@ The item offers `Approve` and `Skip this group`, each with a line saying it clos
 `Approve` on a `plan_approved` gate approves the plan, and on any other closes the gate on his word.
 `Skip this group` closes it as skipped.
 
-**A Job's lifecycle rules hear its step moments from the gate rows, never from the rail** (`crates/fleet/src/lifecycles/ruling.rs`, owner, 8 Nov 2026).
+**A Job's lifecycle rules hear its step moments from the gate rows, never from the rail** (`crates/fleet/src/lifecycles/ruling.rs` and `crates/fleet-lifecycles/src/ruling.rs`, owner, 8 Nov 2026).
 The rail's derived step slid backwards after a merge and moved a merged Job's ticket back, so `step_starts` and `step_ends` no longer follow it.
 A stretch is the groups after the previous gated group, up to and including the next one, and its steps are the groups' ids.
 A close that writes a row ends every group of its stretch, then closes its kind, then starts every group of the next stretch.

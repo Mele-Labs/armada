@@ -14,6 +14,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Retros: Send + Sync + 'static {
 
     /// `get_session_retro`: retro number `retro` of a Session, or its newest, `pending` with its

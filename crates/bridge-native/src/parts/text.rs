@@ -1,7 +1,7 @@
 //! A line of words in one of the app's six type styles.
 //!
 //! Each style is read off the helper that used it most: `Body` and `Heading` from a settings row's
-//! title (`settings/rows.rs`, `split_row`), `Title` from a card's head (`operator/card.rs`,
+//! title (`settings/rows.rs`, `split_row`), `Title` from a card's head (`card/mod.rs`,
 //! `card_head`), `Muted` from a row's description (`settings/rows.rs`, `says`), `Small` from the
 //! chips' size, `Mono` from a section's heading (`job_view/system.rs`, `section`).
 

@@ -24,6 +24,7 @@ use std::error::Error;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
+use adapter_traits::AdapterError;
 use adapter_traits::{
     BranchWork, Change, Changed, ChangedFile, Counted, CountedFile, Footprint, LineCount, Patch,
     WorkProduct, Worktree,
@@ -346,10 +347,9 @@ impl FakeWorkProduct {
     }
 }
 
-impl WorkProduct for FakeWorkProduct {
-    type Error = FakeDiffRefused;
-
-    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, Self::Error> {
+/// The answers with this adapter's own errors, which a caller matches on. The trait boxes them.
+impl FakeWorkProduct {
+    pub fn changed_files(&self, worktree: &Worktree) -> Result<Changed, FakeDiffRefused> {
         self.listed
             .lock()
             .expect("not poisoned")
@@ -362,7 +362,7 @@ impl WorkProduct for FakeWorkProduct {
         ))
     }
 
-    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, Self::Error> {
+    pub fn counted_files(&self, worktree: &Worktree) -> Result<Counted, FakeDiffRefused> {
         self.counted
             .lock()
             .expect("not poisoned")
@@ -375,7 +375,7 @@ impl WorkProduct for FakeWorkProduct {
         ))
     }
 
-    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, Self::Error> {
+    pub fn footprint(&self, worktree: &Worktree) -> Result<Footprint, FakeDiffRefused> {
         self.asked
             .lock()
             .expect("not poisoned")
@@ -410,21 +410,21 @@ impl WorkProduct for FakeWorkProduct {
         ))
     }
 
-    fn unmerged_paths(&self, _worktree: &Worktree) -> Result<Vec<String>, Self::Error> {
+    pub fn unmerged_paths(&self, _worktree: &Worktree) -> Result<Vec<String>, FakeDiffRefused> {
         Ok(match &*self.unmerged.lock().expect("not poisoned") {
             Some((flag, paths)) if flag.exists() => paths.clone(),
             _ => Vec::new(),
         })
     }
 
-    fn patch(&self, worktree: &Worktree) -> Result<Patch, Self::Error> {
+    pub fn patch(&self, worktree: &Worktree) -> Result<Patch, FakeDiffRefused> {
         self.read(worktree)?;
         Ok(Patch::of(self.patch.lock().expect("not poisoned").clone()))
     }
 
     /// The patch scripted for the commit, or a refusal for a hash the fake was
     /// not told of.
-    fn commit_work(&self, _repository: &str, sha: &str) -> Result<BranchWork, Self::Error> {
+    pub fn commit_work(&self, _repository: &str, sha: &str) -> Result<BranchWork, FakeDiffRefused> {
         match self.commits.lock().expect("not poisoned").get(sha.trim()) {
             Some(patch) => Ok(BranchWork {
                 changed: Changed::of(Vec::new()),
@@ -437,12 +437,12 @@ impl WorkProduct for FakeWorkProduct {
     }
 
     /// The scripted files and patch, whichever branches are named.
-    fn branch_work(
+    pub fn branch_work(
         &self,
         repository: &str,
         _base: &str,
         _branch: &str,
-    ) -> Result<BranchWork, Self::Error> {
+    ) -> Result<BranchWork, FakeDiffRefused> {
         let wrote = self.read(&Worktree::at(repository, ""))?;
         Ok(BranchWork {
             changed: Changed::of(
@@ -454,4 +454,35 @@ impl WorkProduct for FakeWorkProduct {
             patch: Patch::of(self.patch.lock().expect("not poisoned").clone()),
         })
     }
+}
+
+impl WorkProduct for FakeWorkProduct {
+    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, AdapterError> {
+        FakeWorkProduct::changed_files(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, AdapterError> {
+        FakeWorkProduct::counted_files(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, AdapterError> {
+        FakeWorkProduct::footprint(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn unmerged_paths(&self, _worktree: &Worktree) -> Result<Vec<String>, AdapterError> {
+        FakeWorkProduct::unmerged_paths(self, _worktree).map_err(AdapterError::new)
+    }
+
+    fn patch(&self, worktree: &Worktree) -> Result<Patch, AdapterError> {
+        FakeWorkProduct::patch(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn commit_work(&self, _repository: &str, sha: &str) -> Result<BranchWork, AdapterError> {
+        FakeWorkProduct::commit_work(self, _repository, sha).map_err(AdapterError::new)
+    }
+
+    fn branch_work(&self, repository: &str, _base: &str, _branch: &str) -> Result<BranchWork, AdapterError> {
+        FakeWorkProduct::branch_work(self, repository, _base, _branch).map_err(AdapterError::new)
+    }
+
 }

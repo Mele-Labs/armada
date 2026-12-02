@@ -1,0 +1,28 @@
+[package]
+name = "fleet-retro"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# Fleet's retros: what a retro's record is made of, the question a model is asked over it, and a
+# person's answers to its items, over the store. What reaches a hosted Session stays in fleet as
+# glue. armada-b6yr.3, `docs/concepts/retro.md`.
+
+[lib]
+doctest = false
+
+[lints]
+workspace = true
+
+[dependencies]
+core-model = { path = "../core-model" }
+adapter-traits = { path = "../adapter-traits" }
+store = { path = "../store" }
+config = { path = "../config" }
+ipc = { path = "../ipc" }
+api = { path = "../api" }
+fleet-context = { path = "../fleet-context" }
+# `live`'s clock for when a row was last sent.
+tokio = { version = "1", features = ["time"] }
+serde = { version = "1", features = ["derive"] }

@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Mods, Refusal};
 use ipc::{
     Event, Instant, ModChecked, ModKind, ModList, ModPromoted, ModScaffolded, ModSummary, PromoteMod, ScaffoldMod,
@@ -38,26 +37,17 @@ pub(super) enum Named {
     BuiltIn(BuiltIn),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn mods_dir(&self) -> PathBuf {
+impl Fleet {
+    pub fn mods_dir(&self) -> PathBuf {
         PathBuf::from(&self.host().mods_dir)
     }
 
-    pub(crate) fn mod_fault(&self, said: String) -> Refusal {
+    pub fn mod_fault(&self, said: String) -> Refusal {
         Refusal::Fault(WireError::raised(MOD_NOT_WRITTEN, said, self.run_id()))
     }
 
     /// This machine's switches, by mod name.
-    pub(crate) async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
+    pub async fn mod_switches_read(&self) -> Result<std::collections::BTreeMap<String, bool>, Refusal> {
         self.store()
             .lock()
             .await
@@ -82,7 +72,7 @@ where
 
     /// Say the list now, because something here just changed it. The rescan
     /// would find it in a moment; this is for the Bridge that is waiting.
-    pub(crate) async fn mods_announced(&self) -> Result<ModList, Refusal> {
+    pub async fn mods_announced(&self) -> Result<ModList, Refusal> {
         let list = self.mods_listed().await?;
         self.mods().published(&list);
         self.publish(Event::ModsChanged(list.clone()));
@@ -113,16 +103,7 @@ where
     }
 }
 
-impl<H, V, W> Mods for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Mods for Fleet {
     async fn list_mods(&self) -> Result<ModList, Refusal> {
         self.mods_listed().await
     }
@@ -263,16 +244,7 @@ where
 /// Rescan the folder every `every` and publish `mods.changed` when the list
 /// moved. **At most one event a scan and only on a change**, so a quiet folder
 /// publishes nothing and the shared drop-oldest backlog is still the only queue.
-pub fn keep_reading<H, V, W>(fleet: Arc<Fleet<H, V, W>>, every: Duration) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_reading(fleet: Arc<Fleet>, every: Duration) -> JoinHandle<()> {
     tokio::spawn(async move {
         let mut ticker = tokio::time::interval(every);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);

@@ -12,6 +12,9 @@ workspace = true
 # No `core-model`, and no `fleet`. This crate speaks the wire vocabulary only —
 # a domain type it cannot name is a domain type it cannot leak.
 ipc = { path = "../ipc" }
+# `#[twin]`: each daemon trait's object-safe twin, so the router holds the daemon as a `dyn`
+# and every route compiles here, once. `docs/spikes/ci-test-compile.md`, *The router over a trait object*.
+api-twin = { path = "twin" }
 axum = { version = "0.7", features = ["ws"] }
 # `tower`: the agent's door calls the HTTP surface as the service axum already
 # builds it into, so a tool call and a Bridge request take the same route and

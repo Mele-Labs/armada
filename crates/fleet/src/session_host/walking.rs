@@ -4,7 +4,6 @@
 //! first message after the window opened, and a note taken in the window is such a message, so
 //! the walk would read as over at his first note.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, SessionRecord, SessionRow, SessionVoice, WithdrawWindow};
 
@@ -23,14 +22,14 @@ const SHIPPED: &str = "Shipped";
 
 /// Which button on the walk bar he pressed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Pressed {
+pub enum Pressed {
     Approve,
     ShipIt,
 }
 
 /// What the Job is told beside his words where the press was on a native walk: what each means for
 /// what it does next.
-pub(crate) fn pressed_told(pressed: Pressed, address: &str) -> Option<&'static str> {
+pub fn pressed_told(pressed: Pressed, address: &str) -> Option<&'static str> {
     if !address.starts_with(crate::native_walks::PREFIX) {
         return None;
     }
@@ -43,7 +42,7 @@ pub(crate) fn pressed_told(pressed: Pressed, address: &str) -> Option<&'static s
 /// The address a walk press answers and which button it was, or `None` where the text is anything
 /// else. Exactly the two shapes Bridge sends, so a person's own sentence that begins with the word is
 /// not one. Read off the first line, so his notes under an approval leave it one.
-pub(crate) fn walk_pressed(text: &str) -> Option<(Pressed, &str)> {
+pub fn walk_pressed(text: &str) -> Option<(Pressed, &str)> {
     let line = text.trim().lines().next()?;
     [(APPROVED, Pressed::Approve), (SHIPPED, Pressed::ShipIt)].into_iter().find_map(|(word, pressed)| {
         let rest = line.strip_prefix(word)?;
@@ -59,7 +58,7 @@ pub(crate) fn walk_pressed(text: &str) -> Option<(Pressed, &str)> {
 
 /// The take a walk press names, as its letter and the name the bar gave it: `Approved B, Needs you first: <address>`
 /// gives `('B', "Needs you first")`. `None` for a walk with no takes.
-pub(crate) fn take_pressed(text: &str) -> Option<(char, &str)> {
+pub fn take_pressed(text: &str) -> Option<(char, &str)> {
     let line = text.trim().lines().next()?;
     let rest = [APPROVED, SHIPPED].into_iter().find_map(|word| line.strip_prefix(word))?;
     let take = rest.strip_prefix(' ')?;
@@ -70,12 +69,12 @@ pub(crate) fn take_pressed(text: &str) -> Option<(char, &str)> {
 }
 
 /// The address an Approve or a Ship it answers: either closes the walk.
-pub(crate) fn approved_address(text: &str) -> Option<&str> {
+pub fn approved_address(text: &str) -> Option<&str> {
     walk_pressed(text).map(|(_, address)| address)
 }
 
 /// The windows the Job showed that still stand: one artifact per page.
-pub(crate) fn walk_windows(attachments: &[ipc::Attachment]) -> impl Iterator<Item = &ipc::Attachment> {
+pub fn walk_windows(attachments: &[ipc::Attachment]) -> impl Iterator<Item = &ipc::Attachment> {
     attachments.iter().filter(|one| {
         one.kind == "artifact"
             && one.detail.get("form").map(String::as_str) == Some("window")
@@ -84,18 +83,18 @@ pub(crate) fn walk_windows(attachments: &[ipc::Attachment]) -> impl Iterator<Ite
 }
 
 /// Whether the Job is changing the page now (`readiness.rs`).
-pub(crate) fn is_working(window: &ipc::Attachment) -> bool {
+pub fn is_working(window: &ipc::Attachment) -> bool {
     window.detail.get(super::readiness::WORKING).map(String::as_str) == Some("true")
 }
 
 /// Whether the page was changed after it was shown and has not been shown again. **Ready does not
 /// clear it**; only showing the page again does (`readiness.rs`).
-pub(crate) fn is_changed(window: &ipc::Attachment) -> bool {
+pub fn is_changed(window: &ipc::Attachment) -> bool {
     window.detail.get(super::readiness::CHANGED).map(String::as_str) == Some("true")
 }
 
 /// When the newest window row showing `walk` went out, or `None` for a page never shown.
-pub(crate) fn walk_shown_at<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a Instant> {
+pub fn walk_shown_at<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a Instant> {
     rows.iter().rev().find_map(|row| match row {
         SessionRow::Window { at, url, variations, .. } if url == walk || variations.iter().any(|take| take.url == walk) => Some(at),
         _ => None,
@@ -105,7 +104,7 @@ pub(crate) fn walk_shown_at<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'
 /// When the person approved the walk on `walk`, or `None` while he has not. **Only an Approve at or
 /// after the newest window row showing it counts**, so a page shown again must be approved again. A
 /// take's Approve is the window's, as it is for the walk item. A page never shown is not approved.
-pub(crate) fn walk_approval<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a Instant> {
+pub fn walk_approval<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a Instant> {
     let (shown, url, takes) = rows.iter().rev().find_map(|row| match row {
         SessionRow::Window { at, url, variations, .. }
             if url == walk || variations.iter().any(|take| take.url == walk) =>
@@ -140,7 +139,7 @@ fn page_of(address: &str) -> String {
 /// Whether a newer window replaced the one on `walk`: a later `window` row on another address shows
 /// one of its pages, page or take, compared by [`page_of`]. **Only the same page replaces**: a newer
 /// window of another page leaves this one waiting until his Approve.
-pub(crate) fn replaced(rows: &[SessionRow], walk: &str) -> bool {
+pub fn replaced(rows: &[SessionRow], walk: &str) -> bool {
     let pages = |url: &str, takes: &[ipc::WindowTake]| -> Vec<String> {
         std::iter::once(url).chain(takes.iter().map(|take| take.url.as_str())).map(page_of).collect()
     };
@@ -159,7 +158,7 @@ pub(crate) fn replaced(rows: &[SessionRow], walk: &str) -> bool {
 
 /// Whether the window on `walk` may ask him: **a native walk still building, or one that did not build,
 /// asks nothing**. A page, and a walk shown before walks were built from a Job's commit, carry no build.
-pub(crate) fn build_ready(rows: &[SessionRow], walk: &str) -> bool {
+pub fn build_ready(rows: &[SessionRow], walk: &str) -> bool {
     let build = rows.iter().rev().find_map(|row| match row {
         SessionRow::Window { url, variations, build, .. } if url == walk || variations.iter().any(|take| take.url == walk) => Some(build),
         _ => None,
@@ -168,7 +167,7 @@ pub(crate) fn build_ready(rows: &[SessionRow], walk: &str) -> bool {
 }
 
 /// The window on `walk`, page or take: the address it was shown on, from its newest row.
-pub(crate) fn window_of<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a str> {
+pub fn window_of<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a str> {
     rows.iter().rev().find_map(|row| match row {
         SessionRow::Window { url, variations, .. } if url == walk || variations.iter().any(|take| take.url == walk) => {
             Some(url.as_str())
@@ -180,38 +179,29 @@ pub(crate) fn window_of<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a st
 /// Whether what Bridge said of a window is that nothing answered on its address: Chromium's own
 /// error (`ERR_CONNECTION_REFUSED`) or a code it gave no name, as `capture/failed.ts` words a failed
 /// load. A page that answered broken (`HTTP 500`, the error overlay) is still to be walked once fixed.
-pub(crate) fn could_not_load(why: &str) -> bool {
+pub fn could_not_load(why: &str) -> bool {
     let why = why.trim();
     why.starts_with("ERR_") || why.starts_with("load failed")
 }
 
 /// The address of the walk open on this thread: the newest `window` row, unless it has ended.
-pub(crate) fn open_walk(rows: &[SessionRow]) -> Option<&str> {
+pub fn open_walk(rows: &[SessionRow]) -> Option<&str> {
     rows.iter().rev().find_map(|row| match row {
         SessionRow::Window { url, ended_at, .. } => Some(ended_at.is_none().then_some(url.as_str())),
         _ => None,
     })?
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The address of the session's open walk. **A thread that will not read is no walk.**
-    pub(crate) async fn walk_open(&self, session: &str) -> Option<String> {
+    pub async fn walk_open(&self, session: &str) -> Option<String> {
         let rows = self.rows_of(session).await.ok()?;
         open_walk(&rows).map(str::to_string)
     }
 
     /// End the newest walk on `url` that is still open, whether `url` is its page or one of its
     /// takes: its row gets `ended_at` and is published again. Where none is open, nothing happens.
-    pub(crate) async fn walk_ended(&self, session: &str, url: &str) {
+    pub async fn walk_ended(&self, session: &str, url: &str) {
         // A native walk's app is the walk's: it goes when the walk does.
         self.native_walks().stopped_for_walk(session, url);
         let Ok(rows) = self.rows_of(session).await else {
@@ -234,7 +224,7 @@ where
     /// leaves his list and holds no plan, and its walk ends, so the job's questions are not refused
     /// for it. Showing the page again lifts the dismissal (`show_window`). **Only a window this job
     /// showed**, placed by the connection as `show_window` places it.
-    pub(crate) async fn window_withdrawn(
+    pub async fn window_withdrawn(
         &self,
         caller: Option<api::Caller>,
         withdraw: WithdrawWindow,

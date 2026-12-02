@@ -8,7 +8,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
 use ipc::{
@@ -37,7 +36,7 @@ const SKILL_FILE: &str = "SKILL.md";
 
 /// What the caller was doing, for the refusal's words.
 #[derive(Clone, Copy)]
-pub(crate) enum Doing {
+pub enum Doing {
     Read,
     Save,
     Open,
@@ -67,18 +66,18 @@ fn words_of(kind: KitOpenKind) -> (&'static str, &'static str, &'static str) {
 
 /// The one row an inventory names for a piece.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) struct Piece {
+pub struct Piece {
     /// What the row's `source` names: a skill's folder, a plugin's install path, otherwise the file.
-    pub(crate) place: PathBuf,
+    pub place: PathBuf,
     /// What an editor opens and what is read and saved: a skill's `SKILL.md`, otherwise `place`.
-    pub(crate) file: PathBuf,
+    pub file: PathBuf,
     /// The plugin that brought it, which a save is refused for.
-    pub(crate) plugin: Option<String>,
+    pub plugin: Option<String>,
 }
 
 /// Why an inventory does not name one piece with a file.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Unnamed {
+pub enum Unnamed {
     NotListed,
     Several(usize),
     /// A built in output style and Armada's own rules: a row with nowhere on disk.
@@ -103,7 +102,7 @@ fn brought_by(item: &ipc::SetupItem) -> Option<String> {
 }
 
 /// The piece `name` of `kind`, from an inventory read for the call.
-pub(crate) fn piece_named(
+pub fn piece_named(
     inventory: &KitInventory,
     kind: KitOpenKind,
     name: &str,
@@ -127,16 +126,7 @@ pub(crate) fn piece_named(
     Ok(Piece { place, file, plugin })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The piece an inventory, read again for this call, names once.
     async fn kit_piece_found(
         &self,
@@ -165,7 +155,7 @@ where
     }
 
     /// `get_kit_file`: the file whole, as it is on disk.
-    pub(crate) async fn kit_file_read(&self, asked: GetKitFile) -> Result<KitFile, Refusal> {
+    pub async fn kit_file_read(&self, asked: GetKitFile) -> Result<KitFile, Refusal> {
         let piece = self.kit_piece_found(asked.kind.into(), &asked.name, asked.plugin.as_deref(), Doing::Read).await?;
         let file = piece.file.clone();
         let text = tokio::task::spawn_blocking(move || fs::read_to_string(&file).map_err(|cause| (file, cause)))
@@ -183,7 +173,7 @@ where
     /// `save_kit_file`: the bytes sent, on disk, **only where the file is still what was read** and
     /// the piece is the person's own. A plugin's update overwrites its pieces, so an edit there
     /// would be lost without a word.
-    pub(crate) async fn kit_file_saved(&self, asked: SaveKitFile) -> Result<KitFile, Refusal> {
+    pub async fn kit_file_saved(&self, asked: SaveKitFile) -> Result<KitFile, Refusal> {
         let piece = self.kit_piece_found(asked.kind.into(), &asked.name, asked.plugin.as_deref(), Doing::Save).await?;
         if let Some(plugin) = &piece.plugin {
             return Err(self.kit_file_refusal(
@@ -228,7 +218,7 @@ where
     }
 
     /// `open_kit_piece`: the piece in the person's editor, or shown in Finder.
-    pub(crate) async fn kit_piece_opened(&self, asked: OpenKitPiece) -> Result<KitPieceOpened, Refusal> {
+    pub async fn kit_piece_opened(&self, asked: OpenKitPiece) -> Result<KitPieceOpened, Refusal> {
         let piece = self.kit_piece_found(asked.kind, &asked.name, asked.plugin.as_deref(), Doing::Open).await?;
         let launch = match asked.place {
             KitPlace::Finder => kit_open::in_finder(&piece.place.display().to_string()),

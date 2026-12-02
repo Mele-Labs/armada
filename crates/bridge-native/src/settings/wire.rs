@@ -175,6 +175,17 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
     }
 
+    /// `GET /lifecycles/lanes`: the lanes at a level with no workflow lane, holding only the rules that run on every Job, with a
+    /// workflow or without. A Manifest id left empty is the repository Fleet serves first.
+    pub fn lifecycle_lanes(&mut self, scope: &str, manifest: &str, cx: &App) -> Task<Result<ipc::JobLanesView, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.lifecycle_lanes(scope));
+        }
+        let route = format!("/lifecycles/lanes?scope={}", crate::link::percent_encoded(scope));
+        let path = if manifest.is_empty() { route } else { scoped(&route, manifest) };
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "JobLanesView", cx))
+    }
+
     /// `GET /workflows/definition`: the file's text, as `save_workflow` takes it back.
     pub fn workflow_definition(&mut self, id: &str, source: &str, manifest: &str, cx: &App) -> Task<Result<ipc::WorkflowDefinition, Refused>> {
         if let Wire::Mock(mock) = self {
@@ -815,24 +826,6 @@ impl Wire {
         let path = format!("/projects/project/{}/store/deploy", crate::link::percent_encoded(project));
         let said = body(&deploy);
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "StoreDeployed", cx))
-    }
-
-    /// `GET /operator/settings`: every project's Operator, the output styles he may pick and what each role puts at the
-    /// top of the prompt.
-    pub fn operator_settings(&mut self, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
-        if let Wire::Mock(mock) = self {
-            return Task::ready(if mock.connected { Ok(mock.operator.list()) } else { Err(Refused::said("Fleet is not connected")) });
-        }
-        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get("/operator/settings".into()), "OperatorSettingsList", cx))
-    }
-
-    /// `POST /operator/settings`: what he sets for one project's Operator, and the values he gives back to their defaults.
-    pub fn set_operator_settings(&mut self, change: ipc::SetOperatorSettings, cx: &App) -> Task<Result<ipc::OperatorSettingsList, Refused>> {
-        if let Wire::Mock(mock) = self {
-            return Task::ready(mock.operator.set(change));
-        }
-        let said = body(&change);
-        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/operator/settings".into(), said), "OperatorSettingsList", cx))
     }
 
     /// `POST /accounts/sign_in_app`, no body: the page that carries the app's manifest to GitHub, which Bridge opens.

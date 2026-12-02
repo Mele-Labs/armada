@@ -16,7 +16,7 @@ const LAPSED_PREFIX: &str = "lapsed:";
 
 /// One question that lapsed, with the ask row it was asked in and its place in that ask.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct LapsedOne {
+pub struct LapsedOne {
     pub row: String,
     pub at: usize,
     pub asked: AskedQuestion,
@@ -26,13 +26,13 @@ pub(crate) struct LapsedOne {
 
 impl LapsedOne {
     /// Its item id in his Needs you.
-    pub(crate) fn item_id(&self) -> String {
+    pub fn item_id(&self) -> String {
         format!("{LAPSED_PREFIX}{}#{}", self.row, self.at)
     }
 
     /// Its item in his Needs you, as an open card's question is one (`ask_cards::card_items`), so every list that
     /// reads `waiting_for` lists it with its options: To review on his phone, For you on the Mac.
-    pub(crate) fn item(&self) -> WaitingItem {
+    pub fn item(&self) -> WaitingItem {
         WaitingItem {
             order: 0,
             why: String::new(),
@@ -58,7 +58,6 @@ impl LapsedOne {
             holders: Vec::new(),
             creating_since: None,
             create_refused: None,
-            operator_read: None,
             artifact: None,
             goal_met: None,
         }
@@ -66,7 +65,7 @@ impl LapsedOne {
 }
 
 /// What the Job is sent for his answer to the lapsed `question`: the line the Job page's deck sends, which clears it.
-pub(crate) fn answer_line(question: &str, answer: &str) -> String {
+pub fn answer_line(question: &str, answer: &str) -> String {
     format!("{ANSWERED_LATER} \"{question}\": {answer}")
 }
 
@@ -85,7 +84,7 @@ fn answers(text: &str, question: &str) -> bool {
 /// refused or unanswered one is cleared by anything he says after it, and a question asked again later is left to
 /// the later ask. Pocket's `lapsedOf` (`apps/pocket/src/kit/screens/sessions-wire.ts`) is the same rule: keep the
 /// two in step.
-pub(crate) fn lapsed_asks(rows: &[SessionRow]) -> Vec<LapsedOne> {
+pub fn lapsed_asks(rows: &[SessionRow]) -> Vec<LapsedOne> {
     let mut said = false;
     let mut later = BTreeSet::new();
     let mut answered: Vec<&str> = Vec::new();
@@ -116,7 +115,7 @@ pub(crate) fn lapsed_asks(rows: &[SessionRow]) -> Vec<LapsedOne> {
 
 /// Whether an item repeats one of `questions`: the same set of at least two option labels, or the
 /// question's own words as its text.
-pub(crate) fn repeats_lapsed(text: &str, labels: &[&str], questions: &[AskedQuestion]) -> bool {
+pub fn repeats_lapsed(text: &str, labels: &[&str], questions: &[AskedQuestion]) -> bool {
     let labels: BTreeSet<&str> = labels.iter().map(|label| label.trim()).collect();
     questions.iter().any(|asked| {
         let offered: BTreeSet<&str> = asked.options.iter().map(|option| option.label.trim()).collect();
@@ -125,7 +124,7 @@ pub(crate) fn repeats_lapsed(text: &str, labels: &[&str], questions: &[AskedQues
 }
 
 /// What the agent reads when its list is refused for repeating a question that lapsed.
-pub(crate) fn lapsed_item_refusal(id: &str) -> String {
+pub fn lapsed_item_refusal(id: &str) -> String {
     format!(
         "Refused: item \"{id}\" repeats the question you asked with AskUserQuestion that nobody \
          answered in time. It is already in his Needs you, kept from that call, and his answer comes \

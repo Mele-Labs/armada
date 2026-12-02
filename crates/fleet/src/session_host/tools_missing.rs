@@ -8,7 +8,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, HarnessReading, Vcs, WorkProduct};
+use adapter_traits::HarnessReading;
 use api::Refusal;
 use ipc::{SessionRecord, SessionTurn, ToolMissing, ToolsMissing};
 
@@ -16,9 +16,9 @@ use super::Runtime;
 use crate::daemon::Fleet;
 
 /// A job that runs in a terminal, whose process Fleet does not host. A 422.
-pub(crate) const SESSION_TOOLS_UNMENDABLE: &str = "fleet.session_tools_unmendable";
+pub const SESSION_TOOLS_UNMENDABLE: &str = "fleet.session_tools_unmendable";
 /// Fleet's copy of the mod could not be filled, so a restart would come up without it. A 422.
-pub(crate) const SESSION_MOD_NOT_FILLED: &str = "fleet.session_mod_not_filled";
+pub const SESSION_MOD_NOT_FILLED: &str = "fleet.session_mod_not_filled";
 
 /// What a process with nothing unfinished to send again is told, so the restart has a turn to carry it.
 const MENDED: &str = "Fleet restarted your process with the armada mod. Nothing is asked of you.";
@@ -33,7 +33,7 @@ pub(super) enum Restart<'a> {
 }
 
 /// What `reading` lacks, in the wire's order. Empty is nothing missing.
-pub(crate) fn missing_of(reading: &HarnessReading) -> Vec<ToolMissing> {
+pub fn missing_of(reading: &HarnessReading) -> Vec<ToolMissing> {
     [
         (!reading.mod_loaded, ToolMissing::Mod),
         (!reading.door_connected, ToolMissing::Door),
@@ -44,16 +44,7 @@ pub(crate) fn missing_of(reading: &HarnessReading) -> Vec<ToolMissing> {
     .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether a launch passes `--plugin-dir` now: the test `process.rs` makes when it builds one.
     fn launch_loads_mod(&self) -> bool {
         crate::runtime::mod_dir(&self.host().home)
@@ -68,7 +59,7 @@ where
     /// **The restart is once per process Fleet started for it.** The replacement is marked by its
     /// generation, so its own failure keeps the mark and does not loop, and a process started later
     /// for any other reason is mended again.
-    pub(crate) async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading) -> bool {
+    pub async fn tools_healed(self: &Arc<Self>, id: &str, runtime: &Arc<Runtime>, reading: &HarnessReading) -> bool {
         let missing = missing_of(reading);
         let mendable = missing.contains(&ToolMissing::Door)
             || (missing.contains(&ToolMissing::Mod) && self.launch_loads_mod());
@@ -103,7 +94,7 @@ where
     /// with no once-guard since a person asked. A Job with none has no turn to carry the restart, so
     /// the replacement is started by a word of Fleet's. **A Job waiting to be moved into a slot, or
     /// paused, is left as it is**: the move and the resume start a process, which loads the filled copy.
-    pub(crate) async fn tools_mended(self: &Arc<Self>, asked: ipc::MendSessionTools) -> Result<SessionRecord, Refusal> {
+    pub async fn tools_mended(self: &Arc<Self>, asked: ipc::MendSessionTools) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str();
         if self.terminal_session(id).await?.is_some() {
             return Err(self.hosted_refusal(

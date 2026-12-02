@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{JobTerminal, JobTerminals, ListTerminals, ListedTerminal, RenameTerminal, ShowTerminal};
 use store::KeptJobTerminal;
@@ -16,12 +15,12 @@ use super::{refusal, SessionRuns};
 use crate::daemon::Fleet;
 
 /// `t2` for the Job's second terminal.
-pub(crate) fn terminal_id(number: u32) -> String {
+pub fn terminal_id(number: u32) -> String {
     format!("t{number}")
 }
 
 /// The number in `id`, where it is spelled as [`terminal_id`] spells it.
-pub(crate) fn terminal_number(id: &str) -> Option<u32> {
+pub fn terminal_number(id: &str) -> Option<u32> {
     let number = id.strip_prefix('t')?.parse().ok()?;
     (terminal_id(number) == id).then_some(number)
 }
@@ -48,19 +47,10 @@ impl SessionRuns {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The person's open: terminal `named`, a `new` one, or neither, as [`Opening`] says. The
     /// terminal's ID and its run id.
-    pub(crate) async fn open_job_terminal(
+    pub async fn open_job_terminal(
         self: Arc<Self>,
         session_id: &str,
         named: Option<&str>,
@@ -139,7 +129,7 @@ where
 
     /// The terminal a read or a watch with none named means: the agent's last used where it is
     /// open, else the lowest-numbered open one.
-    pub(crate) async fn terminal_read_by_default(&self, session: &str) -> Option<u32> {
+    pub async fn terminal_read_by_default(&self, session: &str) -> Option<u32> {
         if let Some(last) = self.terminal_last_used(session).await.filter(|last| self.session_runs().shell_open(session, *last).is_some()) {
             return Some(last);
         }
@@ -148,7 +138,7 @@ where
 
     /// The terminal a terminal watch listens to, fixed when it starts: the one `named`, else
     /// [`Self::terminal_read_by_default`]. `None` where it is not open.
-    pub(crate) async fn terminal_watched(&self, session: &str, named: Option<&str>) -> Option<u32> {
+    pub async fn terminal_watched(&self, session: &str, named: Option<&str>) -> Option<u32> {
         match named {
             Some(named) => self.terminal_named_open(session, named).ok().map(|(number, _)| number),
             None => self.terminal_read_by_default(session).await,
@@ -168,7 +158,7 @@ where
     }
 
     /// The Job's open terminals, the lowest number first.
-    pub(crate) async fn job_terminals_listed(
+    pub async fn job_terminals_listed(
         &self,
         caller: Option<api::Caller>,
         asked: ListTerminals,
@@ -185,7 +175,7 @@ where
     }
 
     /// Name the Job's open terminal; a blank name restores `Terminal N`. The terminal as it stands.
-    pub(crate) async fn job_terminal_renamed(&self, rename: RenameTerminal) -> Result<ListedTerminal, Refusal> {
+    pub async fn job_terminal_renamed(&self, rename: RenameTerminal) -> Result<ListedTerminal, Refusal> {
         let session = rename.session_id.as_str().trim();
         let (number, run_id) = self.terminal_named_open(session, &rename.terminal)?;
         let mut store = self.store().lock().await;
@@ -196,7 +186,7 @@ where
 
     /// The agent's ask that Bridge bring a terminal to the front, `terminal.shown`. The terminal as
     /// it stands. Not a use: the agent's last used stays where it was.
-    pub(crate) async fn job_terminal_shown(
+    pub async fn job_terminal_shown(
         &self,
         caller: Option<api::Caller>,
         asked: ShowTerminal,
@@ -236,7 +226,7 @@ where
     }
 
     /// A Job that ended takes its shells with it.
-    pub(crate) fn job_shell_wound_up(&self, session: &str) {
+    pub fn job_shell_wound_up(&self, session: &str) {
         self.session_runs().stop_shells(session);
     }
 

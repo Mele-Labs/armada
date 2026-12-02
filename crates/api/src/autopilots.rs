@@ -8,7 +8,7 @@ use axum::response::Response;
 use ipc::ManifestId;
 
 use crate::answers::{answer, refused, undecodable};
-use crate::daemon::{Autopilots, Refusal};
+use crate::daemon::Refusal;
 use crate::served::Served;
 
 fn answered<T: serde::Serialize>(
@@ -22,8 +22,8 @@ fn answered<T: serde::Serialize>(
     }
 }
 
-pub(crate) async fn propose_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn propose_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -32,15 +32,15 @@ pub(crate) async fn propose_autopilot<D: Autopilots>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     let read = served
-        .daemon()
+        .autopilots()
         .propose_autopilot(ManifestId::carried(repository), propose)
         .await;
     answered(StatusCode::OK, read, served.run_id())
 }
 
 /// 201 with the Autopilot, which is picking from the next interval.
-pub(crate) async fn start_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn start_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -49,15 +49,15 @@ pub(crate) async fn start_autopilot<D: Autopilots>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     let started = served
-        .daemon()
+        .autopilots()
         .start_autopilot(ManifestId::carried(repository), settings)
         .await;
     answered(StatusCode::CREATED, started, served.run_id())
 }
 
 /// New settings for one running or paused. 200 with the Autopilot, in the state it was in.
-pub(crate) async fn update_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn update_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
     body: Bytes,
 ) -> Response {
@@ -66,103 +66,103 @@ pub(crate) async fn update_autopilot<D: Autopilots>(
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     let updated = served
-        .daemon()
+        .autopilots()
         .update_autopilot(ManifestId::carried(repository), settings)
         .await;
     answered(StatusCode::OK, updated, served.run_id())
 }
 
-pub(crate) async fn pause_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn pause_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let paused = served
-        .daemon()
+        .autopilots()
         .pause_autopilot(ManifestId::carried(repository))
         .await;
     answered(StatusCode::OK, paused, served.run_id())
 }
 
-pub(crate) async fn resume_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn resume_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let resumed = served
-        .daemon()
+        .autopilots()
         .resume_autopilot(ManifestId::carried(repository))
         .await;
     answered(StatusCode::OK, resumed, served.run_id())
 }
 
-pub(crate) async fn stop_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn stop_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let stopped = served
-        .daemon()
+        .autopilots()
         .stop_autopilot(ManifestId::carried(repository))
         .await;
     answered(StatusCode::OK, stopped, served.run_id())
 }
 
-pub(crate) async fn list_autopilots<D: Autopilots>(State(served): State<Served<D>>) -> Response {
-    let listed = served.daemon().list_autopilots().await;
+pub(crate) async fn list_autopilots(State(served): State<Served>) -> Response {
+    let listed = served.autopilots().list_autopilots().await;
     answered(StatusCode::OK, listed, served.run_id())
 }
 
-pub(crate) async fn get_autopilot<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_autopilot(
+    State(served): State<Served>,
     Path(repository): Path<String>,
 ) -> Response {
     let held = served
-        .daemon()
+        .autopilots()
         .get_autopilot(ManifestId::carried(repository))
         .await;
     answered(StatusCode::OK, held, served.run_id())
 }
 
-pub(crate) async fn dispatch_set_aside<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dispatch_set_aside(
+    State(served): State<Served>,
     Path((repository, pick_id)): Path<(String, String)>,
 ) -> Response {
     let dispatched = served
-        .shared()
+        .autopilots_shared()
         .dispatch_set_aside(ManifestId::carried(repository), pick_id)
         .await;
     answered(StatusCode::OK, dispatched, served.run_id())
 }
 
-pub(crate) async fn dismiss_set_aside<D: Autopilots>(
-    State(served): State<Served<D>>,
+pub(crate) async fn dismiss_set_aside(
+    State(served): State<Served>,
     Path((repository, pick_id)): Path<(String, String)>,
 ) -> Response {
     let dismissed = served
-        .daemon()
+        .autopilots()
         .dismiss_set_aside(ManifestId::carried(repository), pick_id)
         .await;
     answered(StatusCode::OK, dismissed, served.run_id())
 }
 
 /// The answers not yet reviewed, for every repository.
-pub(crate) async fn get_autopilot_decisions<D: Autopilots>(State(served): State<Served<D>>) -> Response {
-    let held = served.daemon().get_autopilot_decisions().await;
+pub(crate) async fn get_autopilot_decisions(State(served): State<Served>) -> Response {
+    let held = served.autopilots().get_autopilot_decisions().await;
     answered(StatusCode::OK, held, served.run_id())
 }
 
-pub(crate) async fn review_autopilot_decision<D: Autopilots>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn review_autopilot_decision(State(served): State<Served>, body: Bytes) -> Response {
     let review: ipc::ReviewAutopilotDecision = match ipc::decode_body("a kept Autopilot decision", &body) {
         Ok(review) => review,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    let kept = served.daemon().review_autopilot_decision(review).await;
+    let kept = served.autopilots().review_autopilot_decision(review).await;
     answered(StatusCode::OK, kept, served.run_id())
 }
 
-pub(crate) async fn override_autopilot_decision<D: Autopilots>(State(served): State<Served<D>>, body: Bytes) -> Response {
+pub(crate) async fn override_autopilot_decision(State(served): State<Served>, body: Bytes) -> Response {
     let over: ipc::OverrideAutopilotDecision = match ipc::decode_body("a correction of an Autopilot decision", &body) {
         Ok(over) => over,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    let corrected = served.shared().override_autopilot_decision(over).await;
+    let corrected = served.autopilots_shared().override_autopilot_decision(over).await;
     answered(StatusCode::OK, corrected, served.run_id())
 }

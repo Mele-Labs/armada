@@ -8,7 +8,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Requests, RunsAsked};
 use ipc::{
     DeleteRequestEnvironment, RequestBy, RequestEnvironment, RequestRun, RequestRuns, RequestSaved, RequestSent, RequestVariable, Requests as RequestsRead,
@@ -47,16 +46,7 @@ pub(super) fn unallowed_words(environment: &str, commands: &[String], asked: boo
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job a call is about: the hosted one holding the connection, else the one named.
     pub(super) fn requesting_job(&self, caller: Option<api::Caller>, named: Option<&SessionId>) -> Option<String> {
         caller
@@ -84,6 +74,7 @@ where
             Unsent::Refused(why) => Refusal::Unacceptable(WireError::raised(REQUEST_REFUSED, why, self.run_id())),
             Unsent::Unkept(why) => Refusal::Fault(WireError::raised(SECRET_UNKEPT, why, self.run_id())),
             Unsent::Unallowed { environment, commands } => self.unallowed(job, repository, &environment, &commands).await,
+            Unsent::WriteUnallowed { round, environment, write } => self.uat_write_asked(job, &round, &environment, &write).await,
         }
     }
 
@@ -182,16 +173,7 @@ where
     }
 }
 
-impl<H, V, W> Requests for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Requests for Fleet {
     async fn send_request(
         self: Arc<Self>,
         caller: Option<api::Caller>,
@@ -232,6 +214,11 @@ where
         if let Some(why) = self.run_kept(root.as_deref(), job.as_deref(), &done).await {
             done.noted(&why);
         }
+        if let (Some(job), Some((round, write))) = (job.as_deref(), done.write.take()) {
+            if let Some(said) = self.uat_write_kept(job, &round, &write).await {
+                done.noted(&said);
+            }
+        }
         if let (Some(job), Some(id)) = (job, id) {
             self.request_kept(&job, id, &done).await;
         }
@@ -259,10 +246,19 @@ where
                 files.push((stem, text));
             }
             let items = batching::expanded(&send, &files).map_err(Unsent::Refused)?;
-            batching::run(&items, &*requests.sender, &*requests.secrets, &filling, &Bounds::shipped(), &send, &folder)
+            Ok(batching::run_writing(&items, &*requests.sender, &*requests.secrets, &filling, &Bounds::shipped(), &send, &folder))
         })
         .await
         .map_err(|why| Refusal::Fault(WireError::raised(REQUEST_UNSENT, why.to_string(), self.run_id())))?;
+        let sent = match sent {
+            Ok((sent, writes)) => {
+                for (round, write) in writes {
+                    self.uat_write_kept(&job, &round, &write).await;
+                }
+                sent
+            }
+            Err(unsent) => Err(unsent),
+        };
         match sent {
             Ok(sent) => Ok(sent),
             Err(unsent) => Err(self.unsent(unsent, Some(&job), repository.as_deref()).await),

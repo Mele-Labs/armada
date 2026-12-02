@@ -359,7 +359,7 @@ class Preview(unittest.TestCase):
         os.makedirs(os.path.join(self.wt, "target"))
         os.makedirs(os.path.join(self.wt, "node_modules"))
         # Each holds a stamp or a generated file the next restart compares or rewrites.
-        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/src/tests/mods.inc")
+        kept = ("crates/bridge-native/target/stamp", "apps/pocket/dist/stamp", "crates/fleet/tests/session/mods.inc")
         for stray in ("target/warm", "node_modules/warm", "stray.txt", *kept):
             os.makedirs(os.path.dirname(os.path.join(self.wt, stray)), exist_ok=True)
             with open(os.path.join(self.wt, stray), "w") as f:

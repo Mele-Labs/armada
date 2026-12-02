@@ -1,7 +1,7 @@
 //! `editing::create` against a real directory, which is its whole subject.
 
 use crate::editing::{create, NotCreated};
-use crate::tests::tmp::TempDir;
+use crate::test_support::tmp::TempDir;
 
 const TEXT: &str = "version: 1\nid: storefront\n";
 

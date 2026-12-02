@@ -11,6 +11,7 @@ use crate::build_record::{
     current_pull, derived, landed_since, merged, reached, seeded, taken, usual_road, Observed, Read, FORECAST_WINDOW,
     NEVER,
 };
+use crate::plan_overlap::{shared_plans, SharedPlan};
 
 /// Keep one thing heard of the Session's work. Answers whether the row shows it.
 ///
@@ -21,7 +22,7 @@ use crate::build_record::{
 /// **A row with no first edit is filled from the timeline first**, in one bounded read of that
 /// Session's own entries: what Fleet heard before this run started, or before the row was made, is
 /// there and not in the row.
-pub(crate) fn build_heard(store: &mut Store, id: &str, heard: &Observed, now: &str) -> Result<bool, WriteError> {
+pub fn build_heard(store: &mut Store, id: &str, heard: &Observed, now: &str) -> Result<bool, WriteError> {
     let mut build = store.session_build(id)?;
     let mut tasks = store.session_build_tasks(id)?;
     if heard.begins_work() {
@@ -65,7 +66,7 @@ fn work_from(store: &Store, id: &str) -> Result<String, WriteError> {
 
 /// What a row's build is derived from, taken from the store.
 #[derive(Default)]
-pub(crate) struct BuildReads {
+pub struct BuildReads {
     kept: Option<(KeptBuild, Vec<KeptTask>)>,
     road: RoadTimes,
     pull_since: Option<String>,
@@ -75,24 +76,33 @@ pub(crate) struct BuildReads {
 
 /// Each repository's forecast, read once for every row a caller draws from one hold of the lock.
 /// It is a reading of the repository's recent landings and says nothing of the Session, yet costs
-/// twenty road reads, so a list of every Session paid it once per row.
+/// twenty road reads, so a list of every Session paid it once per row. The plans his other Macs share
+/// are read once the same way: each planned row weighed against them read every row they share.
 #[derive(Default)]
-pub(crate) struct Forecasts(HashMap<String, Vec<BuildStopId>>);
+pub struct Forecasts {
+    landings: HashMap<String, Vec<BuildStopId>>,
+    shared_plans: Option<Vec<SharedPlan>>,
+}
 
 impl Forecasts {
     fn of(&mut self, store: &Store, manifest: &str) -> Result<Vec<BuildStopId>, WriteError> {
-        if let Some(read) = self.0.get(manifest) {
+        if let Some(read) = self.landings.get(manifest) {
             return Ok(read.clone());
         }
         let read = forecast_of(store, manifest)?;
-        self.0.insert(manifest.to_string(), read.clone());
+        self.landings.insert(manifest.to_string(), read.clone());
         Ok(read)
+    }
+
+    /// The plans his other Macs share at `now`, in seconds, read on the first call.
+    pub fn shared_plans(&mut self, store: &Store, now: i64) -> &[SharedPlan] {
+        self.shared_plans.get_or_insert_with(|| shared_plans(store, now))
     }
 }
 
 /// Read what the build is derived from. A Session with no kept build reads nothing more. A caller
 /// reading several rows under one hold of the lock shares `forecasts` between them.
-pub(crate) fn build_read(
+pub fn build_read(
     store: &Store,
     session: &KeptSession,
     held: &[KeptAttachment],
@@ -126,7 +136,7 @@ pub(crate) fn build_read(
 
 /// The stops a repository's last [`FORECAST_WINDOW`] landed pull requests (those a Session held)
 /// usually reached. Each is read over the stretch from the Session's previous landing to its own.
-pub(crate) fn forecast_of(store: &Store, manifest: &str) -> Result<Vec<BuildStopId>, WriteError> {
+pub fn forecast_of(store: &Store, manifest: &str) -> Result<Vec<BuildStopId>, WriteError> {
     let mut history = Vec::new();
     for landed in store.landed_pulls(manifest, FORECAST_WINDOW)? {
         let from = store.previous_landing(&landed.session, manifest, &landed.merged_at)?.unwrap_or_default();
@@ -145,7 +155,7 @@ pub(crate) fn forecast_of(store: &Store, manifest: &str) -> Result<Vec<BuildStop
 
 impl BuildReads {
     /// The record, absent where nothing was observed of the Session's work.
-    pub(crate) fn record(&self, stuck: bool, workers: Vec<String>) -> Option<SessionBuild> {
+    pub fn record(&self, stuck: bool, workers: Vec<String>) -> Option<SessionBuild> {
         let (build, tasks) = self.kept.as_ref()?;
         Some(derived(&Read {
             build,

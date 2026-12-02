@@ -7,7 +7,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::rule::ReviewToolPick;
 use ipc::{ManifestId, ReviewRunKind, StartReviewRun};
 use store::KeptRuleAct;
@@ -24,18 +23,9 @@ fn number_of(row: &KeptRuleAct, held: &[String]) -> Option<u64> {
         .or_else(|| held.iter().rev().find_map(|target| target.parse::<u64>().ok()))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start the runs and keep the set. `Ok` says what was started, `Err` why nothing was.
-    pub(crate) async fn rule_review_tools_run(self: &Arc<Self>, row: &KeptRuleAct, picks: &[ReviewToolPick]) -> Result<String, String> {
+    pub async fn rule_review_tools_run(self: &Arc<Self>, row: &KeptRuleAct, picks: &[ReviewToolPick]) -> Result<String, String> {
         let job = row.session_id.as_str();
         let (manifest, workflow, held) = {
             let store = self.store().lock().await;
@@ -54,12 +44,12 @@ where
         let served = self.repositories().serving(&manifest).ok_or("the Job is in no repository this Fleet serves")?;
         let root = served.root().to_string();
         let diff = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.pull_request_diff(root, &number.to_string()))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &number.to_string()))
             .await
             .ok_or_else(|| format!("the forge would not give the files of pull request {number}"))?;
         // What a narrowing by feature reads is the library's, and only read where one asks.
         let features = match picks.iter().any(|pick| !pick.only.features.is_empty()) {
-            true => self.feature_slugs_of_paths(job, &manifest, &diff.files).await,
+            true => self.feature_library().feature_slugs_of_paths(job, &manifest, &diff.files, &self.projects_held()).await,
             false => Vec::new(),
         };
         let paths: Vec<&str> = diff.files.iter().map(String::as_str).collect();

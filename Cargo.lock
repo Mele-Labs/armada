@@ -126,6 +126,7 @@ checksum = "330a5ed07fa54e4702c9d6c4174f74427fc0ef6e214bbd677ae50a5099946470"
 name = "api"
 version = "0.0.0"
 dependencies = [
+ "api-twin",
  "axum",
  "futures-util",
  "http-body-util",
@@ -136,6 +137,15 @@ dependencies = [
  "tokio",
  "tokio-tungstenite",
  "tower",
+]
+
+[[package]]
+name = "api-twin"
+version = "0.0.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -840,6 +850,15 @@ dependencies = [
  "config",
  "core-model",
  "crypto-common",
+ "fleet",
+ "fleet-autopilot",
+ "fleet-context",
+ "fleet-feature-library",
+ "fleet-lifecycles",
+ "fleet-logbook",
+ "fleet-retro",
+ "fleet-support",
+ "fleet-system-map",
  "futures-util",
  "hmac",
  "http-body-util",
@@ -861,6 +880,142 @@ dependencies = [
  "tower",
  "tower-http",
  "verification",
+]
+
+[[package]]
+name = "fleet-autopilot"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "store",
+]
+
+[[package]]
+name = "fleet-context"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "verification",
+]
+
+[[package]]
+name = "fleet-feature-library"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "fleet-system-map",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "fleet-lifecycles"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "store",
+ "tokio",
+]
+
+[[package]]
+name = "fleet-logbook"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "fleet-retro",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
+]
+
+[[package]]
+name = "fleet-retro"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "api",
+ "config",
+ "core-model",
+ "fleet-context",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+]
+
+[[package]]
+name = "fleet-router"
+version = "0.0.0"
+dependencies = [
+ "api",
+ "axum",
+ "fleet",
+ "ipc",
+]
+
+[[package]]
+name = "fleet-support"
+version = "0.0.0"
+dependencies = [
+ "adapter-traits",
+ "adapters",
+ "api",
+ "axum",
+ "checks-runner",
+ "config",
+ "core-model",
+ "fleet",
+ "fleet-router",
+ "http-body-util",
+ "ipc",
+ "serde",
+ "store",
+ "testkit",
+ "tokio",
+ "tower",
+]
+
+[[package]]
+name = "fleet-system-map"
+version = "0.0.0"
+dependencies = [
+ "api",
+ "fleet-context",
+ "ipc",
+ "serde",
+ "store",
+ "tokio",
+ "toml",
 ]
 
 [[package]]

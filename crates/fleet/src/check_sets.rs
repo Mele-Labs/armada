@@ -15,7 +15,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{
     FindingMark, Instant, ManifestId, Notice, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState, ReviewResult, ReviewRunState,
     SessionRow,
@@ -27,12 +26,12 @@ use crate::review_runs::{run_of, short};
 use crate::session_host::serving::Told;
 
 /// The id a finding has for the Job: its tool's id and its place in the tool's list, from 1.
-pub(crate) fn finding_id(tool: &str, index: usize) -> String {
+pub fn finding_id(tool: &str, index: usize) -> String {
     format!("{tool}-{}", index + 1)
 }
 
 /// What a set comes to, read from the runs and the marks.
-pub(crate) struct SetView {
+pub struct SetView {
     pub row: SessionRow,
     pub tools: Vec<PrCheckTool>,
     /// Every tool is done or failed.
@@ -59,7 +58,7 @@ fn place_said(place: &ipc::ReviewPlace) -> String {
 
 /// What the Job is told when the last tool of a set ends: every finding by tool, each with the id
 /// `mark_check_finding` takes, and the tools that failed with Fleet's reason.
-pub(crate) fn check_set_said(number: u64, head: &str, tools: &[PrCheckTool], details: &BTreeMap<String, String>) -> String {
+pub fn check_set_said(number: u64, head: &str, tools: &[PrCheckTool], details: &BTreeMap<String, String>) -> String {
     let found: usize = tools.iter().map(|tool| tool.findings.len()).sum();
     let mut text = format!("The review tools finished on #{number} at {}.\n", short(head));
     for tool in tools {
@@ -93,18 +92,9 @@ pub(crate) fn check_set_said(number: u64, head: &str, tools: &[PrCheckTool], det
     text
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The set as the thread draws it, and the word the Job is told, from the runs kept now.
-    pub(crate) async fn check_set_view(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
+    pub async fn check_set_view(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
         let (runs, marks) = {
             let store = self.store().lock().await;
             (
@@ -156,7 +146,7 @@ where
     }
 
     /// Draw the set on the Job's thread, and the Job again.
-    pub(crate) async fn check_set_drawn(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
+    pub async fn check_set_drawn(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
         let (view, details) = self.check_set_view(set).await;
         self.row_put(&set.session_id, view.row.clone()).await;
         let _ = self.published_hosted(&set.session_id).await;
@@ -164,7 +154,7 @@ where
     }
 
     /// A tool run moved: draw each set it is in. **Never tells**; the telling is [`Self::check_sets_settled_by`]'s.
-    pub(crate) async fn check_sets_drawn_for(&self, run: &ipc::ReviewRun) {
+    pub async fn check_sets_drawn_for(&self, run: &ipc::ReviewRun) {
         if run.kind != ipc::ReviewRunKind::Tool {
             return;
         }
@@ -175,7 +165,7 @@ where
     }
 
     /// A tool run ended: tell the Job of each set it was the last of.
-    pub(crate) async fn check_sets_settled_by(self: &Arc<Self>, run: &ipc::ReviewRun) {
+    pub async fn check_sets_settled_by(self: &Arc<Self>, run: &ipc::ReviewRun) {
         if run.kind != ipc::ReviewRunKind::Tool {
             return;
         }
@@ -186,7 +176,7 @@ where
     }
 
     /// Draw the set, and tell the Job once if every tool has ended.
-    pub(crate) async fn check_set_settled(self: &Arc<Self>, id: i64) {
+    pub async fn check_set_settled(self: &Arc<Self>, id: i64) {
         let Some(set) = self.store().lock().await.check_set(id).ok().flatten() else { return };
         let (view, details) = self.check_set_drawn(&set).await;
         if !view.finished || set.told_at.is_some() {

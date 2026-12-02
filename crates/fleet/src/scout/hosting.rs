@@ -28,17 +28,17 @@ use crate::detach::Detached;
 use crate::drone::{environment, HostPaths};
 
 /// How long a stopped scout has to end its turn before its group is ended.
-pub(crate) const GRACE: Duration = Duration::from_secs(10);
+pub const GRACE: Duration = Duration::from_secs(10);
 
 /// The server file a scout is started against, beside a Drone's own.
 const SERVERS_FILE: &str = "scout-mcp.json";
 
 /// How much of the agent's own complaint a failure carries.
-pub(crate) const COMPLAINT: u64 = 2048;
+pub const COMPLAINT: u64 = 2048;
 
 /// One turn, as the harness reads it: a JSON object on a line of its own.
 #[derive(serde::Serialize)]
-pub(crate) struct Turn {
+pub struct Turn {
     #[serde(rename = "type")]
     kind: &'static str,
     message: Message,
@@ -51,7 +51,7 @@ struct Message {
 }
 
 impl Turn {
-    pub(crate) fn of(prompt: &str) -> Turn {
+    pub fn of(prompt: &str) -> Turn {
         Turn {
             kind: "user",
             message: Message {
@@ -95,7 +95,7 @@ impl ScoutHost {
     }
 
     /// The CLI and the model a hosted Job's host runs, for `ProcessHost`'s reasons.
-    pub(crate) fn on_this_machine(host: &Host, width: checks_runner::CheckWidth) -> ScoutHost {
+    pub fn on_this_machine(host: &Host, width: checks_runner::CheckWidth) -> ScoutHost {
         ScoutHost::new(
             HeadlessAgent::at(host.agent_binary.clone()),
             HeadlessAgent::default_model(),
@@ -110,13 +110,13 @@ impl ScoutHost {
     }
 
     /// Start one scout in `directory`, told `told` on its only turn.
-    pub(crate) async fn start(&self, directory: &str, told: &str) -> Result<Started, String> {
+    pub async fn start(&self, directory: &str, told: &str) -> Result<Started, String> {
         self.start_reading(&self.model, directory, &[], None, told).await
     }
 
     /// Start one scout on `model` in `directory`, let read the `also` folders as well and take at most
     /// `turns` turns where given.
-    pub(crate) async fn start_reading(
+    pub async fn start_reading(
         &self,
         model: &str,
         directory: &str,
@@ -166,7 +166,7 @@ impl ScoutHost {
 
     /// Read a started scout to its end, sending each thing it read as it is
     /// answered, and answer what it said last and how it ended.
-    pub(crate) async fn read(
+    pub async fn read(
         &self,
         started: Started,
         running: &Running,
@@ -319,7 +319,7 @@ fn domain(looked: Looked) -> ScoutLook {
 }
 
 /// A scout's process, started and not yet read.
-pub(crate) struct Started {
+pub struct Started {
     child: Child,
     pid: Option<NonZeroU32>,
     directory: String,
@@ -327,7 +327,7 @@ pub(crate) struct Started {
 
 /// One scout running, as its stop reaches it.
 #[derive(Default)]
-pub(crate) struct Running {
+pub struct Running {
     stop: Notify,
     stopping: AtomicBool,
 }
@@ -360,12 +360,12 @@ impl Scouts {
         }
     }
 
-    pub(crate) fn host(&self) -> Arc<ScoutHost> {
+    pub fn host(&self) -> Arc<ScoutHost> {
         Arc::clone(&self.host)
     }
 
     /// Listed as running, until [`Scouts::ended`].
-    pub(crate) fn listed(&self, node: &str) -> Arc<Running> {
+    pub fn listed(&self, node: &str) -> Arc<Running> {
         let running = Arc::new(Running::default());
         self.running
             .lock()
@@ -374,7 +374,7 @@ impl Scouts {
         running
     }
 
-    pub(crate) fn ended(&self, node: &str) {
+    pub fn ended(&self, node: &str) {
         self.running
             .lock()
             .expect("the scouts are not held across a panic")
@@ -382,7 +382,7 @@ impl Scouts {
     }
 
     /// Stop the scout reading for `node`. `false` where none is.
-    pub(crate) fn stop(&self, node: &str) -> bool {
+    pub fn stop(&self, node: &str) -> bool {
         let running = self
             .running
             .lock()

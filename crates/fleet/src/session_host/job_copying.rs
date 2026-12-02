@@ -13,7 +13,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::{EditFault, NewStep, ResolvedWorkflow, StepEdit};
 use core_model::{Ulid, WorkflowId};
@@ -30,52 +29,57 @@ use crate::rail::{self, RailStep};
 use crate::repositories::Served;
 
 /// A call through the door that no Job holds the connection of, or a request that names none. A 422.
-pub(crate) const JOB_COPY_UNPLACED: &str = "fleet.job_copy_unplaced";
+pub const JOB_COPY_UNPLACED: &str = "fleet.job_copy_unplaced";
 /// An edit the loader refuses, or a check the repository would refuse the result for. A 422.
-pub(crate) const JOB_WORKFLOW_UNFIT: &str = "fleet.job_workflow_unfit";
+pub const JOB_WORKFLOW_UNFIT: &str = "fleet.job_workflow_unfit";
 /// A step that is not there, one already there, a blank label, or the step that delivers. A 422.
-pub(crate) const JOB_COPY_STEP_REFUSED: &str = "fleet.job_copy_step_refused";
+pub const JOB_COPY_STEP_REFUSED: &str = "fleet.job_copy_step_refused";
 /// A workflow Fleet holds no file for, so there is no text to copy. A 422.
-pub(crate) const WORKFLOW_NOT_COPYABLE: &str = "fleet.workflow_not_copyable";
+pub const WORKFLOW_NOT_COPYABLE: &str = "fleet.workflow_not_copyable";
 /// A lifecycle or a rule the copy cannot take: it does not read, it is not the id named, or it is not there to
 /// drop. A 422.
-pub(crate) const JOB_COPY_PIECE_REFUSED: &str = "fleet.job_copy_piece_refused";
+pub const JOB_COPY_PIECE_REFUSED: &str = "fleet.job_copy_piece_refused";
 /// A Job that froze no copy of its lifecycles and rules, which is a Job that began before copies existed and a
 /// Job of no repository. A 422.
-pub(crate) const JOB_HOLDS_NO_COPY: &str = "fleet.job_holds_no_copy";
+pub const JOB_HOLDS_NO_COPY: &str = "fleet.job_holds_no_copy";
 
 /// The lane a step's mark is on.
-pub(crate) const WORKFLOW_LANE: &str = "workflow";
+pub const WORKFLOW_LANE: &str = "workflow";
 /// The lane a rule's mark is on.
-pub(crate) const RULE_LANE: &str = "rule";
+pub const RULE_LANE: &str = "rule";
 
 /// How a change is kept in a mark, and read back.
-pub(crate) fn who_kept(by: ChangedBy) -> &'static str {
+pub fn who_kept(by: &ChangedBy) -> String {
     match by {
-        ChangedBy::Job => "job",
-        ChangedBy::You => "you",
+        ChangedBy::Job => "job".into(),
+        ChangedBy::You => "you".into(),
+        ChangedBy::Parent { id, .. } => format!("{PARENT_MARK}{id}"),
     }
 }
 
-pub(crate) fn who_read(kept: &str) -> ChangedBy {
-    if kept == "job" {
-        ChangedBy::Job
-    } else {
-        ChangedBy::You
+/// A mark kept for a Job above reads back with its id and no title, which only the timeline line carries.
+pub fn who_read(kept: &str) -> ChangedBy {
+    match kept.strip_prefix(PARENT_MARK) {
+        _ if kept == "job" => ChangedBy::Job,
+        Some(id) => ChangedBy::Parent { id: id.to_string(), title: String::new() },
+        None => ChangedBy::You,
     }
 }
+
+const PARENT_MARK: &str = "parent:";
 
 /// Who made a change, as a person reads it.
-fn who_said(by: ChangedBy) -> &'static str {
+fn who_said(by: &ChangedBy) -> String {
     match by {
-        ChangedBy::Job => "the Job",
-        ChangedBy::You => "you",
+        ChangedBy::Job => "the Job".into(),
+        ChangedBy::You => "you".into(),
+        ChangedBy::Parent { id, title } => format!("Job \"{title}\" ({id})"),
     }
 }
 
 /// A mark as the wire carries it. **A piece's mark is `dropped` once the copy no longer holds the piece**, which is
 /// how the Job's lanes know there is nothing of it to keep.
-pub(crate) fn mark_wire(kept: &KeptCopyMark, held: &[KeptPiece]) -> JobCopyChange {
+pub fn mark_wire(kept: &KeptCopyMark, held: &[KeptPiece]) -> JobCopyChange {
     let holds = |kind, id: &str| held.iter().any(|one| one.kind == kind && one.piece_id == id);
     let dropped = match kept.lane.as_str() {
         WORKFLOW_LANE => false,
@@ -139,20 +143,11 @@ fn steps_wire(steps: &[RailStep], skipped: &[u32]) -> Vec<JobCopyStep> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job a call is about and who is making the change. **Through the door the Job is the one whose
     /// process holds the connection**, whatever the body names; every other door is the person's, and names
     /// the Job.
-    pub(crate) fn copy_placed(&self, named: Option<&SessionId>) -> Result<(String, ChangedBy), Refusal> {
+    pub fn copy_placed(&self, named: Option<&SessionId>) -> Result<(String, ChangedBy), Refusal> {
         if api::via().is_some_and(|via| via.as_wire() == "door") {
             return api::asking()
                 .and_then(|caller| self.session_holding(&caller))
@@ -184,7 +179,7 @@ where
     }
 
     /// A workflow's text read as a repository would load it. The sentence is the loader's own.
-    pub(crate) fn text_resolved(&self, served: &Served, text: &str) -> Result<ResolvedWorkflow, String> {
+    pub fn text_resolved(&self, served: &Served, text: &str) -> Result<ResolvedWorkflow, String> {
         let roster = config::Roster::of(self.models_on());
         let def = config::WorkflowDef::parse(Path::new("workflow.json"), text, &roster).map_err(|why| why.to_string())?;
         ResolvedWorkflow::resolve(&def, served.manifest()).map_err(|why| why.to_string())
@@ -192,14 +187,14 @@ where
 
     /// The workflow the Job's copy holds, read against its repository. Absent where the repository is not
     /// served or the copy no longer reads.
-    pub(crate) fn own_resolved(&self, manifest: &str, own: &KeptWorkflowCopy) -> Option<ResolvedWorkflow> {
+    pub fn own_resolved(&self, manifest: &str, own: &KeptWorkflowCopy) -> Option<ResolvedWorkflow> {
         let served = self.repositories().serving(manifest)?;
         self.text_resolved(&served, &own.text).ok()
     }
 
     /// The steps `workflow` has for a Job: those of its own copy where it holds one of this workflow, else the
     /// repository's. **Every reader of a Job's steps asks here or at [`Self::job_rail_steps`].**
-    pub(crate) fn steps_with(&self, manifest: &str, workflow: &str, own: Option<&KeptWorkflowCopy>) -> Option<Vec<RailStep>> {
+    pub fn steps_with(&self, manifest: &str, workflow: &str, own: Option<&KeptWorkflowCopy>) -> Option<Vec<RailStep>> {
         own.filter(|own| own.workflow_id == workflow)
             .and_then(|own| self.own_resolved(manifest, own))
             .map(|found| rail::steps_of(&found))
@@ -207,13 +202,13 @@ where
     }
 
     /// [`Self::steps_with`] for `session`, reading its copy. **Never call it with the store held.**
-    pub(crate) async fn job_rail_steps(&self, session: &str, manifest: &str, workflow: &str) -> Option<Vec<RailStep>> {
+    pub async fn job_rail_steps(&self, session: &str, manifest: &str, workflow: &str) -> Option<Vec<RailStep>> {
         let own = self.store().lock().await.job_workflow_copy(session).ok().flatten();
         self.steps_with(manifest, workflow, own.as_ref())
     }
 
     /// The file `workflow` is read from for a repository: the winning one, which a Job's copy starts as.
-    pub(crate) fn workflow_file(&self, served: &Served, workflow: &str) -> Result<(String, String), Refusal> {
+    pub fn workflow_file(&self, served: &Served, workflow: &str) -> Result<(String, String), Refusal> {
         let held = served.workflows();
         let source = held
             .get(&WorkflowId::carried(Ulid::carried(workflow)))
@@ -247,16 +242,17 @@ where
     }
 
     /// An entry on the Job's timeline that says who made it.
-    pub(crate) fn copy_noted(&self, session: &KeptSession, kind: TimelineKind, says: String, by: ChangedBy) {
+    pub fn copy_noted(&self, session: &KeptSession, kind: TimelineKind, says: String, by: &ChangedBy) {
         let detail = match by {
-            ChangedBy::Job => "by the Job",
-            ChangedBy::You => "by you",
+            ChangedBy::Job => "by the Job".to_string(),
+            ChangedBy::You => "by you".to_string(),
+            ChangedBy::Parent { .. } => format!("by {}", who_said(by)),
         };
-        self.session_noted_with(session, kind, says, Some(detail.to_string()));
+        self.session_noted_with(session, kind, says, Some(detail));
     }
 
     /// `change_session_steps`: a step added, moved, reworded or dropped in the Job's copy of its workflow.
-    pub(crate) async fn steps_changed(self: &Arc<Self>, change: ChangeSessionSteps) -> Result<JobCopy, Refusal> {
+    pub async fn steps_changed(self: &Arc<Self>, change: ChangeSessionSteps) -> Result<JobCopy, Refusal> {
         let (id, by) = self.copy_placed(Some(&change.session_id))?;
         let (session, hosting) = self.copy_hosted(&id).await?;
         let Some(workflow) = hosting.workflow.clone() else {
@@ -281,7 +277,7 @@ where
             .map_err(|refusal| self.hosted_refusal(JOB_WORKFLOW_UNFIT, &refusal.error().message.clone()))?;
         let label_of = |steps: &[RailStep], step: &str| steps.iter().find(|one| one.id == step).map(|one| one.label.clone()).unwrap_or_else(|| step.to_string());
         let after_said = |after: &Option<String>| after.as_deref().map_or_else(|| String::from("first"), |after| format!("after {}", label_of(&new, after)));
-        let who = who_said(by);
+        let who = who_said(&by);
         let (noted, mark) = match &change.change {
             StepChange::Add { after, .. } => (
                 format!("step added: {}", label_of(&new, &edited.step)),
@@ -301,10 +297,10 @@ where
                 .keep_job_workflow_copy(&id, &KeptWorkflowCopy { workflow_id: workflow.clone(), path: base.path, text: edited.text, pinned: false })
                 .map_err(|why| self.ledger_fault(why))?;
             store
-                .keep_job_copy_mark(&id, &KeptCopyMark { lane: WORKFLOW_LANE.into(), item: edited.step.clone(), text: mark, by: who_kept(by).into(), at })
+                .keep_job_copy_mark(&id, &KeptCopyMark { lane: WORKFLOW_LANE.into(), item: edited.step.clone(), text: mark, by: who_kept(&by), at })
                 .map_err(|why| self.ledger_fault(why))?;
         }
-        self.copy_noted(&session, TimelineKind::SessionCopy, noted.clone(), by);
+        self.copy_noted(&session, TimelineKind::SessionCopy, noted.clone(), &by);
         // The person's change reaches a Job that has run; the Job's own does not need telling.
         if by == ChangedBy::You && hosting.ran {
             let words = format!(
@@ -320,13 +316,13 @@ where
     }
 
     /// Tell Bridge what changed: the row, which carries the rail and the copy's workflow, and the lanes.
-    pub(crate) async fn copy_published(&self, id: &str) {
+    pub async fn copy_published(&self, id: &str) {
         let _ = self.published_hosted(id).await;
         self.job_lifecycles_published(id).await;
     }
 
     /// `change_job_copy`: a lifecycle or a rule put in the Job's copy, or taken out of it.
-    pub(crate) async fn piece_changed(self: &Arc<Self>, change: ChangeJobCopy) -> Result<JobCopy, Refusal> {
+    pub async fn piece_changed(self: &Arc<Self>, change: ChangeJobCopy) -> Result<JobCopy, Refusal> {
         let (id, by) = self.copy_placed(Some(&change.session_id))?;
         let (session, _) = self.copy_hosted(&id).await?;
         let (kind, said) = match change.kind {
@@ -377,7 +373,7 @@ where
                 self.store().lock().await.keep_job_copy_piece(&id, &kept).map_err(|why| self.ledger_fault(why))?;
                 (
                     format!("{said} {}: {piece_id}", if existing.is_some() { "changed" } else { "added" }),
-                    format!("{} by {}", if existing.is_some() { "Changed" } else { "Added" }, who_said(by)),
+                    format!("{} by {}", if existing.is_some() { "Changed" } else { "Added" }, who_said(&by)),
                 )
             }
             None => {
@@ -385,21 +381,21 @@ where
                     return Err(self.hosted_refusal(JOB_COPY_PIECE_REFUSED, &format!("the copy holds no {said} named `{piece_id}` to drop")));
                 }
                 self.store().lock().await.drop_job_copy_piece(&id, kind, &piece_id).map_err(|why| self.ledger_fault(why))?;
-                (format!("{said} dropped: {piece_id}"), format!("Dropped by {}", who_said(by)))
+                (format!("{said} dropped: {piece_id}"), format!("Dropped by {}", who_said(&by)))
             }
         };
         self.store()
             .lock()
             .await
-            .keep_job_copy_mark(&id, &KeptCopyMark { lane, item, text: mark, by: who_kept(by).into(), at })
+            .keep_job_copy_mark(&id, &KeptCopyMark { lane, item, text: mark, by: who_kept(&by), at })
             .map_err(|why| self.ledger_fault(why))?;
-        self.copy_noted(&session, TimelineKind::SessionCopy, noted, by);
+        self.copy_noted(&session, TimelineKind::SessionCopy, noted, &by);
         self.copy_published(&id).await;
         self.job_copy_read(&id).await
     }
 
     /// What the Job holds of its workflow, lifecycles and rules, and what was changed in it.
-    pub(crate) async fn job_copy_read(&self, id: &str) -> Result<JobCopy, Refusal> {
+    pub async fn job_copy_read(&self, id: &str) -> Result<JobCopy, Refusal> {
         let (session, hosting) = self.session_and_hosting(id).await?;
         let (own, pieces, marks) = {
             let store = self.store().lock().await;
@@ -436,7 +432,7 @@ where
     }
 
     /// `get_job_copy`: the Job the connection places, else the one named.
-    pub(crate) async fn job_copy_asked(&self, named: Option<SessionId>) -> Result<JobCopy, Refusal> {
+    pub async fn job_copy_asked(&self, named: Option<SessionId>) -> Result<JobCopy, Refusal> {
         let placed = api::asking().and_then(|caller| self.session_holding(&caller));
         let id = placed
             .or_else(|| named.map(|id| id.as_str().trim().to_string()).filter(|id| !id.is_empty()))
@@ -446,7 +442,7 @@ where
 
     /// `keep_job_workflow`: the Job's copy of its workflow proposed for every Job, as a change that waits on the
     /// owner's Approve. **Nothing is written until he approves it.**
-    pub(crate) async fn job_workflow_kept(self: &Arc<Self>, keep: KeepJobWorkflow) -> Result<WorkflowChange, Refusal> {
+    pub async fn job_workflow_kept(self: &Arc<Self>, keep: KeepJobWorkflow) -> Result<WorkflowChange, Refusal> {
         let id = keep.session_id.as_str().trim().to_string();
         let (_, hosting) = self.copy_hosted(&id).await?;
         let own = self.store().lock().await.job_workflow_copy(&id).map_err(|why| self.ledger_fault(why))?;

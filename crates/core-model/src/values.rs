@@ -10,6 +10,13 @@ use alloc::string::String;
 use crate::policy::AutoMerge;
 use crate::workflow::PrMode;
 
+/// The fewest Jobs a Job may run at once below it.
+pub const FEWEST_JOBS_AT_ONCE: u8 = 1;
+/// The most Jobs a Job may run at once below it.
+pub const MOST_JOBS_AT_ONCE: u8 = 8;
+/// How many run at once where no layer says: the owner's number of 30 Nov 2026.
+pub const SHIPPED_JOBS_AT_ONCE: u8 = 2;
+
 /// The values one layer sets. `None` is that layer saying nothing.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Values {
@@ -26,6 +33,9 @@ pub struct Values {
     pub reviews: ReviewsNamed,
     /// Whether a Job that a Job or the Operator starts begins at once or waits on the person's start card.
     pub agent_starts: Option<AgentStarts>,
+    /// How many of the Jobs one Job started run at once. **A layer that sets it is a number from
+    /// [`FEWEST_JOBS_AT_ONCE`] to [`MOST_JOBS_AT_ONCE`]**; a Job's own, set with `change_places`, is read ahead of every layer.
+    pub jobs_at_once: Option<u8>,
     /// How a Job in the Project lands its work. **Unset at every layer is the delivery question**, put to the person
     /// once and kept as the Project's value.
     pub delivery: Option<DeliverySetting>,

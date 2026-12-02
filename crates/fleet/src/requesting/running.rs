@@ -7,7 +7,6 @@
 //! **Through the agent's door a run is cut as an agent's own answer is**: no `set-cookie`, and a
 //! body at [`AGENT_ANSWER_CAP`], whoever sent the run.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, RunsAsked};
 use ipc::{
     RequestBy, RequestHeader, RequestRun, RequestRunAnswer, RequestRunJob, RequestRunSent, RequestRunStatus,
@@ -55,16 +54,7 @@ fn summary_of(body: Option<&str>) -> String {
     cut(&line, SUMMARY).0
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep the run `done` came to, where it was a saved request's and a repository is placed.
     /// **The answer is the caller's whether or not the store took the run**: a store that would
     /// not answers the sentence for the send's `note`, so the caller is told the run is missing.

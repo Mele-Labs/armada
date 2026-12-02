@@ -5,117 +5,38 @@
 //! are the note's; the Jobs on them are the ones `list_features` names. One Job alone on them is given the note at once. Unclaimed after [`UNCLAIMED_AFTER`], a
 //! note goes to the Job that last wrote one of the paths, else to the first it was sent to. With no Job live on the
 //! features, or none of those it was sent to live when the wait is over, Fleet starts one with his words.
+//!
+//! **Fleet's half.** `fleet_feature_library::note_claims` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
+//! a repository or a project's session.
 
 use std::sync::Arc;
 use std::time::Duration;
-
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
-use ipc::{ClaimNote, DispatchJob, DispatchThen, FeatureJob, ManifestId, NoteClaimed, NotesRouted, SendNotesToFeatures, SendSessionNotes, SessionId, SessionNote, StartSession, WireError};
+use ipc::{ClaimNote, DispatchJob, DispatchThen, FeatureJob, ManifestId, NoteClaimed, NotesRouted, SendNotesToFeatures, SendSessionNotes, SessionId, SessionNote, StartSession};
 use store::KeptNoteClaim;
-
 use super::mapping::owns;
 use super::reading::Loaded;
 use crate::clock::elapsed;
 use crate::daemon::Fleet;
 
-/// How long a note sent to several Jobs waits for a claim before Fleet gives it to one. Long enough for a Job mid turn
-/// to read it and answer; short enough that he does not wonder where it went. Chosen, not measured.
-pub(crate) const UNCLAIMED_AFTER: Duration = Duration::from_secs(3 * 60);
+pub use fleet_feature_library::note_claims::*;
 
-/// The paths map to no feature: Bridge offers its picker instead. A 422.
-const NO_FEATURE: &str = "fleet.notes_no_feature";
-/// A note with no id cannot be claimed. A 422.
-const UNNAMED: &str = "fleet.notes_unnamed";
-/// Notes sent with none among them. A 422.
-const EMPTY: &str = "fleet.notes_empty";
-/// A claim of a note Fleet did not send to several Jobs. A 404.
-const UNKNOWN: &str = "fleet.note_unknown";
-/// A claim from a Job the note was not sent to. A 422.
-const NOT_OFFERED: &str = "fleet.note_not_offered";
-/// A claim of a note another Job holds. A 409.
-const TAKEN: &str = "fleet.note_taken";
-
-/// How a Job came to hold a note Fleet gave it.
-enum Given {
-    LastWrote,
-    FirstSent,
-}
-
-/// The most of his words a Job started for his notes is titled with, as Bridge titles one it starts.
-const TITLE_CHARS: usize = 60;
-
-/// A Job's title from his words: their first line that says anything, cut to [`TITLE_CHARS`].
-fn titled(words: &str) -> String {
-    let line = words.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default();
-    line.chars().take(TITLE_CHARS).collect()
-}
-
-/// Names in a row: "a", "a and b", "a, b and c".
-fn listed(names: &[&str]) -> String {
-    match names {
-        [] => String::new(),
-        [one] => one.to_string(),
-        [rest @ .., last] => format!("{} and {last}", rest.join(", ")),
-    }
-}
-
-/// The claim row of each of `sent`'s notes, sent to `offered` at `at` and held by `holder` where Fleet gave it one.
-fn kept_rows(sent: &SendNotesToFeatures, project: &str, offered: &[String], holder: Option<&str>, at: &str) -> Vec<KeptNoteClaim> {
-    sent.notes
-        .iter()
-        .map(|note| KeptNoteClaim {
-            note_id: note.note_id.clone().unwrap_or_default(),
-            manifest_id: sent.manifest_id.as_str().to_string(),
-            paths: sent.paths.clone(),
-            offered: offered.to_vec(),
-            sent_at: at.to_string(),
-            claimed_by: holder.unwrap_or_default().to_string(),
-            claimed_at: holder.map(|_| at.to_string()).unwrap_or_default(),
-            given: holder.is_some(),
-            project: project.to_string(),
-            words: sent.words.clone(),
-            note: ipc::encode(note).unwrap_or_default(),
-        })
-        .collect()
-}
-
-/// The line each Job reads under a note it was sent with other Jobs.
-fn offer_line(note_id: &str, features: &[String], others: &[FeatureJob]) -> String {
-    let on = listed(&features.iter().map(String::as_str).collect::<Vec<_>>());
-    let sent = std::iter::once("you").chain(others.iter().map(|job| job.title.as_str())).collect::<Vec<_>>();
-    format!("Fleet sent this note to the Jobs on {on}: {}. If its change is yours, call claim_note with note_id {note_id}. The first claim takes it.", listed(&sent))
-}
-
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    fn note_refusal(&self, code: &'static str, why: String) -> WireError {
-        WireError::raised(code, why, self.run_id())
-    }
-
+impl Fleet {
     /// `send_notes_to_features`.
-    pub(crate) async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
+    pub async fn notes_to_features(self: &Arc<Self>, sent: SendNotesToFeatures) -> Result<NotesRouted, Refusal> {
         if sent.notes.is_empty() {
-            return Err(Refusal::Unacceptable(self.note_refusal(EMPTY, "the notes sent hold no note: send at least one".into())));
+            return Err(Refusal::Unacceptable(self.feature_library().note_refusal(EMPTY, "the notes sent hold no note: send at least one".into())));
         }
         if let Some(at) = sent.notes.iter().position(|note| note.note_id.as_deref().is_none_or(|id| !ipc::annotations::is_note_id(id))) {
-            return Err(Refusal::Unacceptable(self.note_refusal(UNNAMED, format!("note {} has no note id, so no Job could claim it", at + 1))));
+            return Err(Refusal::Unacceptable(self.feature_library().note_refusal(UNNAMED, format!("note {} has no note id, so no Job could claim it", at + 1))));
         }
         self.feature_writes_filed().await;
         let (project, features, jobs) = {
             let store = self.store().lock().await;
             let mut found: Option<(String, Vec<String>, Vec<FeatureJob>)> = None;
-            for one in self.projects_asked(&store, None, sent.project.as_deref())? {
+            for one in self.feature_library().projects_asked(&store, sent.project.as_deref(), &self.projects_held(), || None)? {
                 let loaded = Loaded::read(&store, &one).map_err(|why| self.ledger_fault(why))?;
-                let on = self.jobs_on_features(&store, &loaded.project)?;
+                let on = self.feature_library().jobs_on_features(&store, &loaded.project)?;
                 let (mut titles, mut ids, mut jobs): (Vec<String>, Vec<String>, Vec<FeatureJob>) = (Vec::new(), Vec::new(), Vec::new());
                 // The features the screen showed, by slug, then those its files map to.
                 let named = sent.features.iter().filter_map(|slug| loaded.feature_named(slug.trim()));
@@ -142,7 +63,7 @@ where
                     break;
                 }
             }
-            found.ok_or_else(|| Refusal::Unacceptable(self.note_refusal(NO_FEATURE, format!("no feature owns {}", sent.paths.join(", ")))))?
+            found.ok_or_else(|| Refusal::Unacceptable(self.feature_library().note_refusal(NO_FEATURE, format!("no feature owns {}", sent.paths.join(", ")))))?
         };
         let at = self.now().as_str().to_string();
         let ids: Vec<String> = jobs.iter().map(|job| job.session_id.as_str().to_string()).collect();
@@ -211,7 +132,7 @@ where
     }
 
     /// `claim_note`.
-    pub(crate) async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
+    pub async fn note_claimed(self: &Arc<Self>, caller: Option<api::Caller>, claim: ClaimNote) -> Result<NoteClaimed, Refusal> {
         let id = self.waiting_session(caller, claim.session_id.as_ref())?;
         let at = self.now().as_str().to_string();
         let (kept, took) = {
@@ -219,9 +140,9 @@ where
             let kept = store
                 .note_claim(&claim.note_id)
                 .map_err(|why| self.ledger_fault(why))?
-                .ok_or_else(|| Refusal::NotFound(self.note_refusal(UNKNOWN, format!("no note {} was sent to several jobs", claim.note_id))))?;
+                .ok_or_else(|| Refusal::NotFound(self.feature_library().note_refusal(UNKNOWN, format!("no note {} was sent to several jobs", claim.note_id))))?;
             if kept.claimed_by.is_empty() && !kept.offered.contains(&id) {
-                return Err(Refusal::Unacceptable(self.note_refusal(NOT_OFFERED, format!("note {} was not sent to this job", claim.note_id))));
+                return Err(Refusal::Unacceptable(self.feature_library().note_refusal(NOT_OFFERED, format!("note {} was not sent to this job", claim.note_id))));
             }
             let took = kept.claimed_by.is_empty() && store.take_note(&claim.note_id, &id, &at, false).map_err(|why| self.ledger_fault(why))?;
             let kept = if took { kept } else { store.note_claim(&claim.note_id).map_err(|why| self.ledger_fault(why))?.unwrap_or(kept) };
@@ -234,7 +155,7 @@ where
                 return Ok(NoteClaimed { note_id: claim.note_id, session_id: SessionId::carried(&id), title, given: kept.given });
             }
             let how = if kept.given { "Fleet gave it to" } else { "it was claimed by" };
-            return Err(Refusal::IllegalMove(self.note_refusal(TAKEN, format!("note {} is taken: {how} {title}", claim.note_id))));
+            return Err(Refusal::IllegalMove(self.feature_library().note_refusal(TAKEN, format!("note {} is taken: {how} {title}", claim.note_id))));
         }
         let title = title_of(&*self.store().lock().await, &id);
         Ok(self.note_taken(&kept, &id, &title, None).await)
@@ -266,13 +187,13 @@ where
     }
 
     /// Each note no Job claimed within [`UNCLAIMED_AFTER`], given to one.
-    pub(crate) async fn notes_given_away(self: &Arc<Self>) {
+    pub async fn notes_given_away(self: &Arc<Self>) {
         self.notes_unclaimed_given(UNCLAIMED_AFTER).await;
     }
 
     /// Each note no Job claimed within `after`, given to the live Job that last wrote one of its paths, else to the first
     /// live one it was sent to. Notes none of them is live to take start a Job, one for the notes sent together.
-    pub(crate) async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
+    pub async fn notes_unclaimed_given(self: &Arc<Self>, after: Duration) {
         let now = self.now();
         let waiting = match self.store().lock().await.notes_unclaimed() {
             Ok(waiting) => waiting,
@@ -350,17 +271,5 @@ where
                 self.publish(ipc::Event::NoteClaimed(NoteClaimed { note_id: kept.note_id.clone(), session_id: started.session_id.clone(), title: started.title.clone(), given: true }));
             }
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_line_names_the_other_jobs_and_how_to_claim() {
-        let job = |title: &str| FeatureJob { session_id: SessionId::carried(title), title: title.to_string() };
-        let line = offer_line("mfz1-abc", &["Feature catalog".to_string()], &[job("Fix the rail"), job("Audit docs")]);
-        assert_eq!(line, "Fleet sent this note to the Jobs on Feature catalog: you, Fix the rail and Audit docs. If its change is yours, call claim_note with note_id mfz1-abc. The first claim takes it.");
     }
 }

@@ -3,7 +3,6 @@
 //! `docs/concepts/session.md`, *The build record*. The rules are `build_record`'s, the store glue
 //! `build_keeping`'s; this is the ledger's side of them.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use std::collections::BTreeMap;
 
 use ipc::{AttachmentState, ReportedTask, SessionFact, TimelineKind, TimelineTone};
@@ -21,7 +20,7 @@ fn worker_label(detail: &BTreeMap<String, String>) -> String {
 }
 
 /// The subagents a Session has running, each as `Type: what it was asked`.
-pub(crate) fn workers_of(attachments: &[ipc::Attachment]) -> Vec<String> {
+pub fn workers_of(attachments: &[ipc::Attachment]) -> Vec<String> {
     attachments
         .iter()
         .filter(|one| one.kind == "subagent" && one.state == AttachmentState::Standing)
@@ -45,19 +44,10 @@ fn labelled(mut tasks: Vec<ReportedTask>, held: &[KeptAttachment]) -> Vec<Report
     tasks
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Session's plan or road fact, heard. Answers whether the row shows it. A commit or a push is
     /// entered on the timeline first, so the road is there when the row is next built.
-    pub(crate) fn build_told(&self, store: &mut Store, session: &KeptSession, fact: SessionFact, now: &str) -> Result<bool, WriteError> {
+    pub fn build_told(&self, store: &mut Store, session: &KeptSession, fact: SessionFact, now: &str) -> Result<bool, WriteError> {
         let heard = match fact {
             SessionFact::Tasks { tasks } => {
                 Observed::Tasks(labelled(tasks, &store.attachments_of(&Holder::session(&session.id))?))
@@ -91,7 +81,7 @@ where
 
     /// A Session showed a page. The road reads a walk off the timeline: the `walk` item on its list is
     /// not entered there.
-    pub(crate) fn walk_noted(&self, id: &str, record: &ipc::SessionRecord, page: &str) {
+    pub fn walk_noted(&self, id: &str, record: &ipc::SessionRecord, page: &str) {
         self.timeline().note(
             Fact::new(self.timeline().now(), TimelineKind::SessionWalked, Subject::Session(id.to_string()), TimelineTone::Idle, "Walk shown")
                 .titled(record.title.clone())

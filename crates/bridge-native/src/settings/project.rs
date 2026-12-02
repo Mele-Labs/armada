@@ -33,7 +33,8 @@ pub enum Page {
 impl Page {
     pub fn keys(self) -> &'static [Key] {
         match self {
-            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools],
+            // Plans, Pull requests and Walks are on no page: their values stay in the files and on the wire, unshown.
+            Page::PullRequests => &[Key::Delivery, Key::PrMode, Key::AutoMerge, Key::ReviewModel, Key::ReviewOnNewPr, Key::RunReviewTools],
             Page::StartingJobs => &[Key::AgentStarts, Key::Tracker],
             Page::Look => &[Key::Theme, Key::Layout, Key::Density],
         }
@@ -110,7 +111,7 @@ impl Key {
             Key::ReviewModel => "Review model",
             Key::ReviewOnNewPr => "Offer review tools on a new pull request",
             Key::RunReviewTools => "Review tools",
-            Key::AgentStarts => "Jobs a Job or the Operator starts",
+            Key::AgentStarts => "Jobs a Job starts",
             Key::Tracker => "Tracker",
             Key::Theme => "Theme",
             Key::Layout => "Layout",
@@ -124,13 +125,13 @@ impl Key {
             Key::Delivery => "What a Job does with its branch when the work is done. Your first answer in a project is kept.",
             Key::PrMode => "Whether a new pull request starts as a draft or ready for review.",
             Key::AutoMerge => "When Fleet merges a pull request a Job opened.",
-            Key::Plans => "How the Operator reviews a plan before you do.",
-            Key::PullRequests => "How the Operator reviews a pull request before you do.",
-            Key::Walks => "How the Operator reviews a walk before you do.",
-            Key::ReviewModel => "The model an Operator review runs on.",
+            Key::Plans => "How a plan is reviewed before you do.",
+            Key::PullRequests => "How a pull request is reviewed before you do.",
+            Key::Walks => "How a walk is reviewed before you do.",
+            Key::ReviewModel => "The model a review runs on.",
             Key::ReviewOnNewPr => "The review tools Armada offers to run when a pull request opens in this project. None on offers nothing.",
             Key::RunReviewTools => "The review tools that run on every pull request a Job of this project opens.",
-            Key::AgentStarts => "Whether Jobs that a Job or the Operator starts begin at once or wait on your start card.",
+            Key::AgentStarts => "Whether Jobs that a Job starts begin at once or wait on your start card.",
             Key::Tracker => "The issue tracker this project's Jobs read from. It is set for this project only.",
             Key::Theme => "The colours Bridge is drawn in.",
             Key::Layout => "The layout mod Bridge arranges its panels by.",
@@ -959,9 +960,11 @@ mod tests {
     #[test]
     fn every_value_a_project_sets_is_on_one_page_under_the_project() {
         // Every key `ValuesSet` has, named so a key added to it fails here until a page holds it. `workflows_off` is
-        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on the Pull requests page, a project's alone.
-        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, delivery: _, workflows_off: _, review_on_new_pr: _ } = ValuesSet::default();
+        // switched a row at a time on the Workflows page, through `set_project_workflow`, and is on no values page. `review_on_new_pr` is on the Pull requests page, a project's alone. `jobs_at_once` is a number, which no page here edits yet: a project's file or Kit's `values.yml` sets it, and a save carries it through unchanged.
+        let ValuesSet { pr_mode: _, auto_merge: _, review_model: _, look: _, tracker: _, reviews: _, agent_starts: _, jobs_at_once: _, delivery: _, workflows_off: _, review_on_new_pr: _ } = ValuesSet::default();
         let keys: Vec<Key> = [Body::Values(Page::PullRequests), Body::Values(Page::StartingJobs), Body::Values(Page::Look), Body::Shared].into_iter().flat_map(|body| keys_of(body).iter().copied()).collect();
+        // The review kinds are held and not shown.
+        let keys: Vec<Key> = keys.into_iter().chain([Key::Plans, Key::PullRequests, Key::Walks]).collect();
         let mut sorted = keys.clone();
         sorted.sort();
         sorted.dedup();

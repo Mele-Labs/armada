@@ -543,7 +543,7 @@ honest output and reads as one.
 ## The Helm reply is retired
 
 The Helm reply surface went with Helm, and nothing here governs a reply written in real time to the person.
-Its samples and rules are at `git show a78c90d93c:docs/contracts/agent-copy.md`, under *Helm reply*, and what governs the [Operator](../concepts/operator.md)'s read and reasons is not written yet.
+Its samples and rules are at `git show a78c90d93c:docs/contracts/agent-copy.md`, under *Helm reply*.
 
 ---
 

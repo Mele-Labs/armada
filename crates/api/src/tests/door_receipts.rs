@@ -44,7 +44,6 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -88,6 +87,7 @@ fn long_lived() -> SessionRecord {
         mod_version: None,
         tools_missing: None,
         running: Vec::new(),
+        with_parent: Vec::new(),
         waiting_for: vec![
             WaitingItem {
                 act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Run, target: "scripts/restart".into(), on: None }),
@@ -142,6 +142,8 @@ fn long_lived() -> SessionRecord {
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,

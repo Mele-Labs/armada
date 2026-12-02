@@ -1,0 +1,65 @@
+//! The fixtures `fleet`'s test programs share, out of the modules that held them.
+//!
+//! Each module here is named for the test module its helpers came from, whose tests stay in its
+//! program under `crates/fleet/tests/`.
+
+pub mod agent_starts;
+pub mod app_runs;
+pub mod auto_land;
+pub mod autopilot_decisions;
+pub mod autopilot_decisions_repository;
+pub mod backlog;
+pub mod daemon;
+pub mod delivery_gate;
+pub mod document_answers;
+pub mod feature_library;
+pub mod feature_pictures;
+pub mod feature_reads;
+pub mod headroom;
+pub mod http;
+pub mod job_copy;
+pub mod librarian;
+pub mod main_ci;
+pub mod main_fix;
+pub mod native_walk;
+pub mod other_mac_projects;
+pub mod page_actions;
+pub mod peer;
+pub mod picture_keeping;
+pub mod planted;
+pub mod project_session;
+pub mod projects;
+pub mod projects_kept;
+pub mod pull_notices;
+pub mod pull_requesting;
+pub mod red_claim;
+pub mod repairing;
+pub mod repositories;
+pub mod repository_profiles;
+pub mod requesting;
+pub mod rescuing;
+pub mod rule_acting;
+pub mod servers;
+pub mod session_dispute;
+pub mod session_gate;
+pub mod session_handoff;
+pub mod session_host;
+pub mod session_issues;
+pub mod session_notes;
+pub mod session_plan;
+pub mod session_queue;
+pub mod session_rail;
+pub mod session_running;
+pub mod session_stops;
+pub mod session_waiting;
+pub mod settings_json;
+pub mod share;
+pub mod signing_in;
+pub mod slot_leases;
+pub mod store_deploy;
+pub mod subagent_cache_ttl;
+pub mod timeline;
+pub mod uat_set_up;
+pub mod ways;
+pub mod workflow_off;
+pub mod workflow_page;

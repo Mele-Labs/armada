@@ -13,6 +13,7 @@ use ipc::{ManifestId, PullRequestState};
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait PullRequests: Send + Sync + 'static {
     /// `get_pull_request` — what the forge shows now, and the same read
     /// refreshed into every Session's `pr` row for it. [`Refusal::Fault`] where

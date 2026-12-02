@@ -7,11 +7,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AttachmentState, Event, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull,
-    JobMapPullState, JobMapState, JobMapTrack, PlanTaskState, SessionId, SessionPlan, SessionRecord, SessionState, SessionStanding,
+    JobMapPullState, JobMapState, JobMapTrack, PlanTaskState, SessionId, SessionPlan, SessionPlanGroup, SessionRecord, SessionState, SessionStanding,
     StartCondition, WaitingSource,
 };
 use tokio::sync::mpsc;
@@ -19,9 +18,6 @@ use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 use crate::started_jobs::{STARTED_BY, STARTED_TO};
-
-/// How many Jobs run at once under a parent. A per-parent cap replaces it.
-pub const PLACES: u8 = 2;
 
 /// One Job below the map's own, as the builder reads it.
 pub struct Below {
@@ -64,7 +60,7 @@ pub fn map_of(root: &SessionRecord, below: &[Below], places: u8) -> JobMap {
             ask: ask_of(record),
             pull: pull_of(record),
         });
-        if let Some(wait) = record.waits.as_ref().filter(|_| record.state == SessionState::Live) {
+        for wait in record.all_waits().filter(|_| record.state == SessionState::Live) {
             if let Some(upstream) = records.get(wait.on.id.as_str()) {
                 edges.push(JobMapEdge {
                     from: wait.on.id.clone(),
@@ -78,9 +74,17 @@ pub fn map_of(root: &SessionRecord, below: &[Below], places: u8) -> JobMap {
         }
     }
     for starter in std::iter::once(root).chain(below.iter().map(|one| &one.record)) {
-        nodes.extend(planned_of(starter));
+        let started: Vec<&SessionRecord> = below.iter().filter(|one| one.started_by == starter.id.as_str()).map(|one| &one.record).collect();
+        nodes.extend(planned_of(starter, &started));
     }
     JobMap { session_id: root.id.clone(), places, nodes, edges }
+}
+
+/// Whether the Job takes one of its starter's places: it has begun, it is not paused, and it is not done.
+/// **The one rule the map's Now band and Fleet's queue both read**, so a node is drawn running exactly
+/// while Fleet counts it.
+pub fn takes_a_place(record: &SessionRecord) -> bool {
+    matches!(stand_of(record), (JobMapBand::Now, state) if state != JobMapState::Paused)
 }
 
 /// Where a Job stands: its band and its state.
@@ -93,7 +97,7 @@ fn stand_of(record: &SessionRecord) -> (JobMapBand, JobMapState) {
     if pull_of(record).is_some_and(|pull| pull.state == JobMapPullState::Merged) {
         return (JobMapBand::Done, JobMapState::Merged);
     }
-    if record.waits.is_some() {
+    if record.waits.is_some() || record.queued_for_place {
         return (JobMapBand::Next, JobMapState::Queued);
     }
     if held_on_card(record) {
@@ -176,8 +180,27 @@ fn met(condition: &StartCondition, upstream: &SessionRecord) -> bool {
     }
 }
 
-/// The groups of `starter`'s approved plan written for a Job of their own that no Job was started for.
-fn planned_of(starter: &SessionRecord) -> Vec<JobMapNode> {
+/// Words as a comparison reads them: lower case, runs of letters and digits joined by one space.
+fn plain(words: &str) -> String {
+    words.split(|one: char| !one.is_alphanumeric()).filter(|word| !word.is_empty()).map(str::to_lowercase).collect::<Vec<_>>().join(" ")
+}
+
+/// A Job `starter` started covers a plan group it was not told the group of when the group's title is
+/// its title, or sits inside its title or the brief it waits on. **Whatever its state**: a Job that ended
+/// did the group's work as a running one does.
+fn covers(group: &SessionPlanGroup, started: &[&SessionRecord]) -> bool {
+    let title = plain(&group.title);
+    !title.is_empty()
+        && started.iter().any(|job| {
+            let named = job.title.as_deref().map(plain).unwrap_or_default();
+            let brief = job.waits.as_ref().map(|wait| plain(&wait.brief)).unwrap_or_default();
+            named == title || named.contains(&title) || brief.contains(&title)
+        })
+}
+
+/// The groups of `starter`'s approved plan written for a Job of their own that no Job covers: none was
+/// handed the group, and none of `started`, the Jobs `starter` started, does its work under another name.
+fn planned_of(starter: &SessionRecord, started: &[&SessionRecord]) -> Vec<JobMapNode> {
     let Some(plan): Option<&SessionPlan> = starter.plan.as_ref().filter(|plan| plan.approved && plan.set_aside_at.is_none()) else {
         return Vec::new();
     };
@@ -192,7 +215,7 @@ fn planned_of(starter: &SessionRecord) -> Vec<JobMapNode> {
         .collect();
     plan.groups
         .iter()
-        .filter(|group| group.own_job && !handed.contains(&group.id.as_str()))
+        .filter(|group| group.own_job && !handed.contains(&group.id.as_str()) && !covers(group, started))
         .map(|group| JobMapNode {
             id: format!("plan:{}:{}", starter.id.as_str(), group.id),
             session_id: None,
@@ -210,18 +233,9 @@ fn planned_of(starter: &SessionRecord) -> Vec<JobMapNode> {
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_job_map`.
-    pub(crate) async fn job_map_read(&self, session: &SessionId) -> Result<JobMap, Refusal> {
+    pub async fn job_map_read(&self, session: &SessionId) -> Result<JobMap, Refusal> {
         let id = session.as_str();
         let root = {
             let store = self.store().lock().await;
@@ -251,7 +265,7 @@ where
             };
             below.push(Below { record, started_by, steps });
         }
-        Ok(map_of(&root, &below, PLACES))
+        Ok(map_of(&root, &below, self.places_of(id).await))
     }
 
     /// The Jobs above `id`, nearest first, from each one's `started_by` row. A Job met twice ends the walk.
@@ -278,16 +292,7 @@ where
 
 /// Start telling clients that a map moved: for each Job above one whose row changed, and for a Job that
 /// holds children or plans a group for one. Production starts it beside the linked Jobs', a test starts it itself.
-pub fn keep_the_job_maps<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_job_maps(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<(String, bool, bool)>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
