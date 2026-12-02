@@ -249,15 +249,16 @@ pub static LAYOUT_TIME_STEPS: &[Step] = &[
 pub const HIDDEN: &str = "native-hidden-and-off";
 
 pub static HIDDEN_STEPS: &[Step] = &[
+    // The merge queue is drawn under the Jobs list, so it is hidden before a Job is opened.
+    step("A right press on the merge queue offers Hide merge queue", Verb::RightOpen("region", "Merge queue"), "menuitem", "Hide merge queue"),
+    press_on("Hide takes it from the foot of the window", "menuitem", "Hide merge queue", "row", "Fix the merge line freshness chip"),
+    step("The merge queue is gone", Verb::Absent("region", "Merge queue"), "row", "Fix the merge line freshness chip"),
     press_on("A Job with a workflow", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
     press_on("Its column's + offers Workflow", "button", "Add tab: Done", "menuitem", "Workflow"),
     press_on("Workflow opens as a tab", "menuitem", "Workflow", "tab", "Job column: Workflow"),
     step("A right press on the tab offers Hide Workflow", Verb::RightOpen("tab", "Job column: Workflow"), "menuitem", "Hide Workflow"),
     press_on("Hide takes Workflow off every Job's panes", "menuitem", "Hide Workflow", "button", "Add tab: Done"),
     step("Its tab is gone", Verb::Absent("tab", "Job column: Workflow"), "button", "Add tab: Done"),
-    step("A right press on the merge queue offers Hide merge queue", Verb::RightOpen("region", "Merge queue"), "menuitem", "Hide merge queue"),
-    press_on("Hide takes it from the foot of the window", "menuitem", "Hide merge queue", "button", "Add tab: Done"),
-    step("The merge queue is gone", Verb::Absent("region", "Merge queue"), "button", "Add tab: Done"),
     step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
     press_on("Features", "button", "Features", "switch", "Quizzes"),
     press_on("Quizzes off", "switch", "Quizzes", "switch", "Quizzes"),
@@ -268,7 +269,8 @@ pub static HIDDEN_STEPS: &[Step] = &[
     press_on("Show brings Workflow back", "button", "Show Workflow", "button", "Show Merge queue"),
     press_on("Show brings the merge queue back", "button", "Show Merge queue", "label", "Nothing is hidden."),
     press_on("Switch on brings Quizzes back", "button", "Switch on Quizzes", "label", "Nothing is switched off."),
-    step("Esc closes Settings, and the merge queue is at the foot again", Verb::Key("escape"), "region", "Merge queue"),
+    step("Esc closes Settings", Verb::Key("escape"), "button", "Add tab: Done"),
+    press_on("The column's + offers Workflow again", "button", "Add tab: Done", "menuitem", "Workflow"),
 ];
 
 /// `native-ways`: the first-run screen played by keys, then Settings › Ways of working with each way picked in turn.
