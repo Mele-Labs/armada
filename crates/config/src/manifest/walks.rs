@@ -85,9 +85,8 @@ impl Walks {
         &self.against
     }
 
-    /// The folder under the tree a build writes into, **one folder every Job's tree shares**, cloned
-    /// from the same folder of the repository's preview checkout where it has one. `None` builds
-    /// each tree cold the first time.
+    /// A folder under the tree a first build starts from, **cloned from the same folder of the
+    /// repository's preview checkout** where it has one. `None` builds cold the first time.
     pub fn seed(&self) -> Option<&str> {
         self.seed.as_deref()
     }

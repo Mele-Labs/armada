@@ -193,9 +193,11 @@ pub fn head_of(slot: &Path) -> Result<String, String> {
 /// The Job's own tree at `commit`, made as a worktree the first time. **One tree per Job**, the
 /// `kept` used last: one tree shared by every Job compiled the whole difference between two Jobs'
 /// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
-/// seconds to 6 minutes. **Every tree's `walks.seed` folder is one folder the repository's trees
-/// share**, an APFS clone of the preview checkout's the first time: six trees each with a target of
-/// their own held 48 GB on 1 Dec 2026, and each new Job compiled every dependency again.
+/// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
+/// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
+/// It is never shared between trees: cargo fingerprints a workspace crate by its path within the
+/// workspace and its files' times, so a target shared by two trees took one Job's crate as built
+/// for the other's (measured 1 Dec 2026).
 fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize, held: &HashSet<String>) -> Result<PathBuf, String> {
     let trees = root.join("trees");
     let tree = trees.join(key_of(job));
@@ -203,7 +205,6 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize, hel
         git(&tree, &["checkout", "--detach", "--force", "--quiet", commit])?;
         // Its age is when it was used last, which is what pruning reads.
         let _ = std::fs::File::open(&tree).and_then(|dir| dir.set_modified(std::time::SystemTime::now()));
-        shared_seed(root, place, &tree);
         return Ok(tree);
     }
     std::fs::create_dir_all(&trees).map_err(|why| format!("{} could not be made: {why}", trees.display()))?;
@@ -214,34 +215,17 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize, hel
     let made = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
     git(&place.slot, &["worktree", "add", "--detach", "--force", &made, commit])?;
-    shared_seed(root, place, &tree);
-    Ok(tree)
-}
-
-/// The tree's `walks.seed` folder made a link to the one its repository's trees share, which is
-/// cloned from the preview checkout's where it is first made. A tree's own folder, from before
-/// they were shared, is removed. Builds run one at a time, so no two write the shared folder at once.
-fn shared_seed(root: &Path, place: &Place, tree: &Path) {
-    let Some(folder) = place.walks.seed() else { return };
-    let shared = root.join("shared").join(folder);
-    if !shared.is_dir() {
-        let seed = place.preview.join(folder);
-        let _ = std::fs::create_dir_all(shared.parent().expect("inside the root"));
-        if seed.is_dir() {
-            // macOS clones with `-c`; GNU cp, as on CI, clones where it can with `--reflink=auto`.
-            let clone = if cfg!(target_os = "macos") { "-c" } else { "--reflink=auto" };
-            let _ = checks_runner::Priority::Low.spawning("cp").args([clone, "-R"]).arg(&seed).arg(&shared).status();
-        }
-        // A volume that cannot clone leaves the folder to build cold, which is slow and not wrong.
-        let _ = std::fs::create_dir_all(&shared);
-    }
+    let Some(folder) = place.walks.seed() else { return Ok(tree) };
+    let seed = place.preview.join(folder);
     let into = tree.join(folder);
-    if std::fs::symlink_metadata(&into).is_ok_and(|meta| meta.file_type().is_symlink()) {
-        return;
+    if seed.is_dir() && !into.exists() {
+        // A volume that cannot clone leaves the tree to build cold, which is slow and not wrong.
+        let _ = std::fs::create_dir_all(into.parent().expect("inside the tree"));
+        // macOS clones with `-c`; GNU cp, as on CI, clones where it can with `--reflink=auto`.
+        let clone = if cfg!(target_os = "macos") { "-c" } else { "--reflink=auto" };
+        let _ = checks_runner::Priority::Low.spawning("cp").args([clone, "-R"]).arg(&seed).arg(&into).status();
     }
-    let _ = std::fs::remove_dir_all(&into);
-    let _ = std::fs::create_dir_all(into.parent().expect("inside the tree"));
-    let _ = std::os::unix::fs::symlink(&shared, &into);
+    Ok(tree)
 }
 
 /// [`tree_at`] for a test of it.

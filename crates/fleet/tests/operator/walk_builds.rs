@@ -59,35 +59,6 @@ fn a_new_tree_is_a_worktree_at_the_commit_with_its_target_cloned_from_the_previe
     assert!(tree.join("crates/bridge-native/target/release/seed").is_file(), "the warm target stays");
 }
 
-/// Six trees each with a target of their own held 48 GB on 1 Dec 2026, and each new Job compiled
-/// every dependency again.
-#[test]
-fn every_jobs_tree_builds_into_one_shared_target_and_a_tree_with_its_own_gives_it_up() {
-    let scratch = fleet::test_support::tmp::TempDir::new();
-    let slot = scratch.path().join("slot");
-    let first = repository(&slot);
-    let preview = scratch.path().join("preview");
-    std::fs::create_dir_all(preview.join("crates/bridge-native/target/release")).expect("a target");
-    std::fs::write(preview.join("crates/bridge-native/target/release/seed"), "built").expect("a seed");
-    let place = Place { key: "armada".into(), slot: slot.clone(), preview, walks: walks() };
-    let root = scratch.path().join("walk-builds/armada");
-
-    let one = tree_at_for_test(&root, &place, "job-1", &first).expect("made");
-    std::fs::write(one.join("crates/bridge-native/target/release/dep"), "compiled once").expect("a build's output");
-    let two = tree_at_for_test(&root, &place, "job-2", &first).expect("made");
-
-    assert_eq!(std::fs::read_to_string(two.join("crates/bridge-native/target/release/dep")).ok().as_deref(), Some("compiled once"), "the second Job's tree reads what the first built");
-
-    let own = two.join("crates/bridge-native/target");
-    std::fs::remove_file(&own).expect("the link");
-    std::fs::create_dir_all(own.join("release")).expect("a target of its own");
-    std::fs::write(own.join("release/old"), "8 GB").expect("its output");
-    tree_at_for_test(&root, &place, "job-2", &first).expect("used again");
-
-    assert!(std::fs::symlink_metadata(&own).expect("there").file_type().is_symlink(), "it builds into the shared target again");
-    assert!(!root.join("shared/crates/bridge-native/target/release/old").exists(), "and what it held alone is gone");
-}
-
 fn committed(slot: &Path, name: &str) -> String {
     std::fs::write(slot.join(format!("{name}.txt")), name).expect("a file");
     git(slot, &["add", "."]);
@@ -134,8 +105,7 @@ fn a_repository_with_no_preview_to_seed_from_builds_from_a_cold_target() {
 
     let tree = tree_at_for_test(&scratch.path().join("walk-builds/armada"), &place, "job-1", &first).expect("made");
 
-    let target = tree.join("crates/bridge-native/target");
-    assert_eq!(std::fs::read_dir(&target).map(|dir| dir.count()).ok(), Some(0), "the shared target starts empty");
+    assert!(!tree.join("crates/bridge-native/target").exists());
 }
 
 #[test]

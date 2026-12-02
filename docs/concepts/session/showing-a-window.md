@@ -102,8 +102,8 @@ What follows is read as those commands, and the native Bridge is one declaration
 Each variation is another native walk's address.
 **Fleet builds the native Bridge from the Job's own commit**, so a new screen needs no preview refresh first.
 It takes the commit the Job's slot stands on, so only committed work is built.
-The Job's own warm tree is checked out at that commit, so a fix compiles only what the Job changed.
-**Every Job's tree builds into one `target` the repository's trees share**, cloned from the preview checkout's the first time, so each dependency compiles once.
+The Job's own warm tree is checked out at that commit, with its `target` cloned from the preview checkout's the first time, so a fix compiles only what the Job changed.
+A tree's `target` is never shared with another tree's: cargo would take one Job's crate as built for the other's.
 The trees used last are kept, as many as `limits.walkBuildsKept` says, and one build runs at a time across Fleet.
 A newer commit of the same walk replaces a queued older one.
 Each build is kept by commit, as many to a repository as `limits.walkBuildsKept` says, so a walk that is running is never overwritten.
