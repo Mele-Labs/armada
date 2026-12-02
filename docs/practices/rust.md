@@ -486,6 +486,8 @@ debug = "line-tables-only"
 which cuts debug info to what a backtrace needs, and shortens linking.
 
 **Today the owner's Mac runs `sccache`**, set in its own `~/.cargo/config.toml` as `build.rustc-wrapper`, so it is machine-local and nothing in this repository sets it.
+Its cache holds 40 GiB, set as `size` under `[cache.disk]` in `~/Library/Application Support/Mozilla.sccache/config`, and read when the server starts.
+At the default 10 GiB it sat full and evicting on 1 Dec 2026, with 57% of Rust compiles hitting.
 CI has no compiler cache of its own: `docs/practices/ci.md`, *Where each Check runs*.
 
 **The cause v1 named was self-inflicted, and it is already gone here.** The cold

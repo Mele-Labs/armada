@@ -1,0 +1,22 @@
+[operations.try_ready_to_try]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Run the steps of a Ready to try card that runs in the Job's own slot: Try it on the card"
+notes = """
+`POST /sessions/ready_to_try/try`, body `TryReadyToTry {session_id, branch, tip}`, the `session_id`, `branch` and `tip` of a `ready_to_try` item of the Job's thread (`get_job_thread`). Answered 200 with `ReadyTryStarted {started: true}` **as soon as the run has begun**: the steps go on in a task of Fleet's, and where each stands arrives as the card's `step_states`, which move the thread as `job_thread.tail`.
+
+**A try in the Job's slot is an offer from a repository with no preview** (`offer_preview`): its card is `in_slot`, ready at once, with no merge-and-compile check and no Refresh row. Try it is that card's key.
+
+**One press runs every step in order**, each as its own kind says, and stops at the first that fails. The next press starts from the failed step, or from the first step that is not `done`; steps before it are not run again. A step with only a `say` is skipped. A step is:
+
+- `run`: the line is typed into a terminal tab of the Job, shared by its `run` steps and by later presses while its shell lives, and opened new only where it has ended, so he sees it live. `done` where the line exits 0, `failed` otherwise, with one line on why: the line, its exit code and the last line it printed, such as `pnpm seed:declined exited 1: no such column`. Fleet reads the exit code from a marker it has the shell print on a line of its own after it, so the shell is bash or zsh. A line still running after ten minutes is `failed`, and one whose terminal closed first is `failed` with `terminal 1 closed before the line finished`. A `server` step that was `done` and no longer serves is started again by the next press, and a step does not begin once the card is answered, withdrawn or replaced: the rest wait.
+- `server`: a server the repository's Manifest declares, started on the Job's slot as `start_server` starts one. `done` where it reports `serving`, `failed` where it ends first.
+- `request`: a saved request, `Collection / Name`, sent as `send_request` sends one, from the Job as the owner's. `done` once it gets an answer, **whatever the HTTP status**; `failed` only where it could not be sent.
+- `open`: a URL, shown as `show_window` shows one, or a file in the slot, shown as `show_file` shows one: a tab of the Job. `done` once it is opened.
+- `act`: never run here. An `in_slot` offer refuses an `act` step, since acts are Bridge's and only Armada has them.
+
+**The route is served only by the Fleet that holds the Job.** Refused 404 `fleet.ready_to_try_unknown` where the Job's thread holds no card for that (branch, tip); 409 `fleet.ready_to_try_settled` where the card is not `open`, `fleet.ready_to_try_not_in_slot` where it is not an `in_slot` card, and `fleet.ready_to_try_running` where its steps are running now. Nothing changes on a refusal.
+
+`agent_access` is `No`, and from inside a Job the route is a 403 `api.the_persons_own`: the press is his.
+"""

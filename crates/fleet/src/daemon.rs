@@ -173,6 +173,9 @@ pub struct Fleet {
     /// Each repository's `when_base_moves:` runs, one at a time. Never written down, for
     /// `sweeping`'s reason — `crate::base_moves`.
     base_moves: crate::base_moves::BaseMoves,
+    /// Each repository's warm build of the base, one at a time on the machine. Never written down,
+    /// for `sweeping`'s reason — `crate::warm_builds`.
+    warm_builds: crate::warm_builds::WarmBuilds,
     /// The Checks that close a plan's `checks_green` gates, queued by repository. Never written down —
     /// `crate::gate_checks`.
     gate_runs: crate::gate_checks::GateRuns,
