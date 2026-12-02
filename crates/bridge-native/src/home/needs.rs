@@ -9,7 +9,7 @@ use ipc::{FleetAsk, JobLamp, Projects, SessionRecord, SessionState, WaitingSourc
 
 use crate::card::press::pressed;
 use crate::grid::View;
-use crate::jobs::JobsList;
+use crate::jobs::{JobsList, Loose};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
 use crate::settings::view::{bone, ring_colour};
@@ -59,8 +59,9 @@ fn waits_on_him(job: &SessionRecord) -> bool {
 }
 
 /// The Jobs waiting on him, longest first. `selected` narrows to the window's project; `lone`, a repository in no project the
-/// window is on by the id a Job names it by, narrows to that repository's Jobs that are in no project, as the Jobs list does.
-pub fn needing(jobs: &[SessionRecord], projects: Option<&Projects>, selected: Option<&str>, lone: Option<&str>) -> Vec<NeedCard> {
+/// window is on by the id a Job names it by, narrows to that repository's Jobs that are in no project, as the Jobs list does,
+/// and No project to every Job started for none.
+pub fn needing(jobs: &[SessionRecord], projects: Option<&Projects>, selected: Option<&str>, lone: Option<Loose<'_>>) -> Vec<NeedCard> {
     let mut cards: Vec<NeedCard> = jobs
         .iter()
         .filter(|job| waits_on_him(job))
@@ -69,8 +70,11 @@ pub fn needing(jobs: &[SessionRecord], projects: Option<&Projects>, selected: Op
             if selected.is_some_and(|id| project.map(|one| one.id.as_str()) != Some(id)) {
                 return None;
             }
-            if lone.is_some_and(|id| project.is_some() || job.manifest_id.as_ref().map(|at| at.as_str()) != Some(id)) {
-                return None;
+            match lone {
+                Some(Loose::Repository(id)) if project.is_some() || job.manifest_id.as_ref().map(|at| at.as_str()) != Some(id) => return None,
+                // As the Jobs list has it: a Job Fleet started for no project, whichever project holds its repository.
+                Some(Loose::Every) if job.hosted.as_ref().and_then(|hosted| hosted.project.as_deref()).is_some() => return None,
+                _ => {}
             }
             let open: Vec<&ipc::WaitingItem> = job.waiting_for.iter().filter(|item| item.source != WaitingSource::Done).collect();
             Some(NeedCard {
@@ -107,12 +111,16 @@ pub fn projects_needing(jobs: &[SessionRecord], projects: Option<&Projects>) -> 
 
 /// What Fleet asks him itself that the window draws, oldest first. Fleet names the project each is asked in, else the first that
 /// holds its repository. On a project the block keeps that project's asks; on a repository in no project, the asks about it
-/// in no project; on neither, every one.
-pub fn asked(asks: &[FleetAsk], selected: Option<&str>, lone: Option<&str>) -> Vec<FleetAsk> {
+/// in no project; on No project, every ask in no project; on none of these, every one.
+pub fn asked(asks: &[FleetAsk], selected: Option<&str>, lone: Option<Loose<'_>>) -> Vec<FleetAsk> {
     let mut kept: Vec<FleetAsk> = asks
         .iter()
         .filter(|ask| selected.is_none_or(|id| ask.project.as_deref() == Some(id)))
-        .filter(|ask| lone.is_none_or(|id| ask.project.is_none() && ask.manifest == id))
+        .filter(|ask| match lone {
+            Some(Loose::Repository(id)) => ask.project.is_none() && ask.manifest == id,
+            Some(Loose::Every) => ask.project.is_none(),
+            None => true,
+        })
         .cloned()
         .collect();
     kept.sort_by(|a, b| a.row.since.as_str().cmp(b.row.since.as_str()));
@@ -148,6 +156,8 @@ pub struct NeedsCards {
     selected: Option<String>,
     /// The repository in no project the title bar is on instead, by the id a Job names it by.
     lone: Option<String>,
+    /// The title bar is on No project instead.
+    no_project: bool,
     cards: Vec<NeedCard>,
     /// What Fleet asks him itself, in no Job, oldest first, as the window keeps it.
     asks: Vec<FleetAsk>,
@@ -172,7 +182,7 @@ impl NeedsCards {
         if let Some(bar) = crate::titlebar::live(cx) {
             subs.push(cx.observe(&bar, |this, _, cx| this.refresh(cx)));
         }
-        let mut this = NeedsCards { list, selected: None, lone: None, cards: Vec::new(), asks: Vec::new(), picks: Default::default(), started: Default::default(), reading: false, view: View::Cards, _subs: subs };
+        let mut this = NeedsCards { list, selected: None, lone: None, no_project: false, cards: Vec::new(), asks: Vec::new(), picks: Default::default(), started: Default::default(), reading: false, view: View::Cards, _subs: subs };
         this.refresh(cx);
         this
     }
@@ -210,6 +220,7 @@ impl NeedsCards {
             let face = &bar.read(cx).face;
             self.selected = face.scoped_project().map(str::to_string);
             self.lone = face.lone_repository().map(str::to_string);
+            self.no_project = face.no_project();
         }
         let list = self.list.read(cx);
         let (projects, reading) = match list.fleet() {
@@ -219,7 +230,7 @@ impl NeedsCards {
             }
             None => (Some(crate::mock::projects()), false),
         };
-        let cards = needing(list.records(), projects.as_ref(), self.selected.as_deref(), self.lone.as_deref());
+        let cards = needing(list.records(), projects.as_ref(), self.selected.as_deref(), self.loose());
         let moved = cards != self.cards || reading != self.reading;
         self.cards = cards;
         self.reading = reading;
@@ -243,13 +254,21 @@ impl NeedsCards {
             Some(fleet) => fleet.read(cx).held().fleet_asks.clone().unwrap_or_default(),
             None => crate::mock::fleet_asks(),
         };
-        let asks = asked(&held, self.selected.as_deref(), self.lone.as_deref());
+        let asks = asked(&held, self.selected.as_deref(), self.loose());
         self.picks.retain(|id, _| held.iter().any(|ask| ask.row.id == *id));
         if asks == self.asks {
             return false;
         }
         self.asks = asks;
         true
+    }
+
+    /// The Jobs in no project the block keeps to, where the bar is off every project.
+    fn loose(&self) -> Option<Loose<'_>> {
+        if self.no_project {
+            return Some(Loose::Every);
+        }
+        self.lone.as_deref().map(Loose::Repository)
     }
 
     /// The port of the Fleet this block answers on, where one is connected.

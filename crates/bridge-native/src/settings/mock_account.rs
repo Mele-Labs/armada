@@ -72,7 +72,7 @@ impl MockAccounts {
     pub fn start_sign_in(&mut self) -> Result<Accounts, Refused> {
         self.calls.push(AccountCall::StartSignIn);
         if let Some(said) = self.start_refusal.clone() {
-            return Err(Refused { key: None, said, code: Some("fleet.sign_in_not_begun".into()) });
+            return Err(Refused { refusal: None, key: None, said, code: Some("fleet.sign_in_not_begun".into()) });
         }
         self.waiting();
         Ok(self.accounts.clone())
@@ -81,7 +81,7 @@ impl MockAccounts {
     pub fn sign_out(&mut self, account_id: u64) -> Result<SignedOut, Refused> {
         self.calls.push(AccountCall::SignOut(account_id));
         if !self.accounts.profiles.iter().any(|one| one.account_id == account_id) {
-            return Err(Refused { key: None, said: "This Mac has not joined that account.".into(), code: Some("fleet.no_such_account".into()) });
+            return Err(Refused { refusal: None, key: None, said: "This Mac has not joined that account.".into(), code: Some("fleet.no_such_account".into()) });
         }
         self.accounts.profiles.retain(|one| one.account_id != account_id);
         Ok(SignedOut { accounts: self.accounts.clone(), store_row_remains: false, said: None })
@@ -92,7 +92,7 @@ impl MockAccounts {
     pub fn set_repository(&mut self, root: &str, account_id: Option<u64>) -> Result<Accounts, Refused> {
         self.calls.push(AccountCall::SetRepository { root: root.into(), account_id });
         if account_id.is_some_and(|id| !self.accounts.profiles.iter().any(|one| one.account_id == id)) {
-            return Err(Refused { key: None, said: "This Mac has not joined that account.".into(), code: Some("fleet.no_such_account".into()) });
+            return Err(Refused { refusal: None, key: None, said: "This Mac has not joined that account.".into(), code: Some("fleet.no_such_account".into()) });
         }
         let name = root.rsplit('/').next().unwrap_or(root).to_string();
         for one in &mut self.accounts.profiles {

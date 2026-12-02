@@ -549,6 +549,8 @@ impl Fleet {
             ("HOME".to_string(), home),
             // What a loaded machine reads to hold this Job's compilers in their turn.
             (Holder::SESSION_ENV.to_string(), ask.session.clone()),
+            // ...and keeps the Job from being told of it: Fleet started it, not the Job.
+            (crate::build_turns::FLEETS_OWN_ENV.to_string(), "1".to_string()),
         ];
         let attempt = checks_runner::run_words(
             program,
