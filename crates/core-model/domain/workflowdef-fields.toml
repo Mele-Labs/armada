@@ -722,6 +722,19 @@ Not frozen onto the Job, for `lands`'s reason: `ResolvedWorkflow` holds it besid
 """
 why = "A UAT Job runs scenarios against an environment and writes results to a sheet, so a worktree slot and a pull request are things it can only wait on."
 
+[fields.orchestrates]
+type = "bool"
+concern = "Structure"
+purpose = "Whether a Job on this workflow orchestrates other Jobs from its start. Optional, and absent is `false`."
+notes = """
+**A Job on a workflow declaring it is a sub project's orchestrator from its start.** When it starts on the workflow, or is moved onto it, and orchestrates no open sub project, Fleet keeps one in its project: named with its title, its goal the first lines of its first message, and no Jobs. Every Job it starts afterwards joins it. It is sent no orchestrator brief, since the workflow's own steps already say how to coordinate.
+
+**A property, not a workflow id**, so any workflow whose Job plans and dispatches other Jobs may declare it. Orchestrate does.
+
+Not frozen onto the Job, for `carries_no_code`'s reason: `ResolvedWorkflow` holds it beside the frozen copy, and Fleet reads it off the definition it serves.
+"""
+why = "A Job that plans and dispatches other Jobs is an orchestrator, so its Jobs should group under it without the owner picking them."
+
 [fields."steps[]"]
 type = "array[step]"
 concern = "Structure"

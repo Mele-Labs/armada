@@ -317,6 +317,18 @@ fn a_declared_landing_is_read_and_survives_resolution() {
     assert_eq!(resolved.lands(), core_model::Lands::Spike);
 }
 
+/// **A workflow that says nothing of orchestrating does not**, and one that
+/// declares `orchestrates: true` keeps it through resolution, the copy Fleet
+/// serves.
+#[test]
+fn orchestrates_is_absent_false_and_survives_resolution() {
+    assert!(!parse(BUG).expect("the worked example declares none").orchestrates());
+    let def = parse(&BUG.replace("name: bug\n", "name: bug\norchestrates: true\n")).expect("the key is legal");
+    assert!(def.orchestrates());
+    let resolved = crate::ResolvedWorkflow::resolve(&def, &manifest()).expect("it resolves");
+    assert!(resolved.orchestrates());
+}
+
 /// A word outside the four is refused at its key, never drawn as the
 /// fallback would draw it.
 #[test]

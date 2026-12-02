@@ -428,6 +428,21 @@ fn only_uat_carries_no_code_and_none_of_its_steps_deliver() {
     assert_eq!(carrying_none, vec!["uat"]);
 }
 
+/// **Orchestrate orchestrates from its start**: a Job on it is kept as a sub project's orchestrator, which
+/// `orchestrates: true` says, not its id.
+#[test]
+fn orchestrate_declares_it_orchestrates() {
+    let mut orchestrating: Vec<String> = Vec::new();
+    for (path, text) in shipped() {
+        let def = config::WorkflowDef::parse(&path, &text, &roster())
+            .unwrap_or_else(|why| panic!("{} is refused:\n{why}", path.display()));
+        if def.orchestrates() {
+            orchestrating.push(def.id().as_str().to_string());
+        }
+    }
+    assert!(orchestrating.contains(&"orchestrate".to_string()), "{orchestrating:?}");
+}
+
 /// **Every step of every shipped workflow lists the tabs it opens**, each one a tab the column has
 /// (`core_model::STEP_TABS`, which the load already holds it to), so no step opens an empty column.
 #[test]

@@ -268,6 +268,8 @@ what_it_exercises = "A Job whose work is other Jobs: a step that ends on what Jo
 notes = """
 **The owner's, 29 Oct 2026**: Assess, Plan, Dispatch, Oversee, Summarise. It may start more Jobs while it oversees, and the report ends with follow-up work, each item filed or dispatched as he picks.
 
+**`orchestrates: true`, 1 Dec 2026**: a Job on it is a sub project's orchestrator from its start, keyed on the property and not the id, so a Plan workflow may declare it too.
+
 No sample under workflow-samples/: the definition was written straight to `.armada/workflows/orchestrate.json`, which is what Armada carries, with no designed form before it. `epic`, deleted in 06ef7552e6, was the shape this replaces.
 """
 

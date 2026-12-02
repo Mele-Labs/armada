@@ -49,7 +49,7 @@ use crate::roster::Roster;
 use crate::yaml::{self, Table};
 
 /// The keys M1 reads at the top level of a WorkflowDef.
-const TOP_LEVEL: &[&str] = &["version", "workflow_id", "name", "for_requests", "lands", "carries_no_code", "steps"];
+const TOP_LEVEL: &[&str] = &["version", "workflow_id", "name", "for_requests", "lands", "carries_no_code", "orchestrates", "steps"];
 
 /// `lands`'s words, all carried.
 const LANDS_CARRIED: &[(&str, Lands)] = &[
@@ -75,6 +75,7 @@ pub struct WorkflowDef {
     for_requests: Option<String>,
     lands: Option<Lands>,
     carries_no_code: bool,
+    orchestrates: bool,
     steps: Vec<Step>,
 }
 
@@ -170,6 +171,13 @@ impl WorkflowDef {
         self.carries_no_code
     }
 
+    /// Whether a Job on this workflow orchestrates other Jobs from its start: Fleet keeps a sub project for it, with
+    /// it as the orchestrator, and every Job it starts joins. **Absent is `false`.** Orchestrate declares it, and any
+    /// workflow whose Job plans and dispatches other Jobs may.
+    pub fn orchestrates(&self) -> bool {
+        self.orchestrates
+    }
+
     /// The steps, in file order. **Order is the semantics** — there is no
     /// `order` field, because an array already has one and two statements of
     /// the same thing can disagree.
@@ -221,6 +229,11 @@ fn read(path: &Path, root: &Value, roster: &Roster, out: &mut Vec<Refusal>) -> O
     let carries_no_code = match top.optional("carries_no_code") {
         None => Some(false),
         Some(value) => yaml::flag(&no_code_key, value, out),
+    };
+    let orchestrates_key = top.at("orchestrates");
+    let orchestrates = match top.optional("orchestrates") {
+        None => Some(false),
+        Some(value) => yaml::flag(&orchestrates_key, value, out),
     };
 
     let items = top
@@ -377,6 +390,7 @@ fn read(path: &Path, root: &Value, roster: &Roster, out: &mut Vec<Refusal>) -> O
         for_requests,
         lands,
         carries_no_code: carries_no_code?,
+        orchestrates: orchestrates?,
         steps,
     })
 }
