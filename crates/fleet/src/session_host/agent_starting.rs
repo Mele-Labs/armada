@@ -345,6 +345,7 @@ impl Fleet {
             .unwrap_or_default();
         if !fork {
             self.started_linked(caller, &new, &manifest, group, yields).await?;
+            self.orchestrated_joined(caller, &new).await;
         }
         self.row_put(
             caller,

@@ -140,6 +140,19 @@ impl Store {
         Ok(())
     }
 
+    /// `session` joins the open sub project `id`, after its Jobs. False where it is one already, or the sub project is
+    /// folded away or not kept.
+    pub fn join_sub_project(&mut self, id: &str, session: &str) -> Result<bool, WriteError> {
+        let Some(mut kept) = self.sub_project(id)?.filter(|one| one.ended_at.is_none()) else { return Ok(false) };
+        if kept.jobs.iter().any(|job| job == session) {
+            return Ok(false);
+        }
+        kept.jobs.push(session.to_string());
+        let doing = "joining a Job to a sub project";
+        self.conn.execute("UPDATE sub_projects SET jobs = ?2 WHERE id = ?1", params![id, json(&kept.jobs)]).map_err(failed(doing))?;
+        Ok(true)
+    }
+
     /// His Not yet on the open sub project `id`. False where it is folded away or not kept.
     pub fn sub_project_not_yet(&mut self, id: &str, at: &str) -> Result<bool, WriteError> {
         let doing = "keeping a Not yet on a sub project";

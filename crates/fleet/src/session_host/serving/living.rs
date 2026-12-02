@@ -363,6 +363,8 @@ impl Fleet {
             kept.ran = true;
             let _ = self.store().lock().await.keep_hosting(&kept);
             self.started_kept(id, hosting).await;
+            // Where it first runs, so its title and first message are what its sub project is named and aimed with.
+            self.orchestration_kept(id).await;
         }
         tokio::spawn(Self::listening(
             Arc::clone(self),
