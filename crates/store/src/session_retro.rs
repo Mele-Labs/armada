@@ -40,7 +40,24 @@ pub struct KeptSessionLesson {
     /// The Session started for it.
     pub session_proposed: Option<String>,
     pub session_send_failed: Option<String>,
+    /// The issue filed for it.
+    pub issue_filed: Option<String>,
+    /// The Logbook entry it was kept as.
+    pub logbook_entry: Option<String>,
+    /// The earlier item `line.repeats` names, where its row is still held.
+    pub reopened: Option<KeptReopened>,
     pub applied: bool,
+}
+
+/// The earlier item an item brings back, with what it was resolved with.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptReopened {
+    pub session_id: String,
+    pub retro_id: i64,
+    pub ordinal: u32,
+    pub session_proposed: Option<String>,
+    pub issue_filed: Option<String>,
+    pub logbook_entry: Option<String>,
 }
 
 /// A process of a Session's coming back.
@@ -54,7 +71,13 @@ pub struct KeptRestart {
 const COLUMNS: &str = "r.session_id, i.retro_id, i.ordinal, r.at, i.whose, i.said, i.evidence, \
      i.lands_in, i.title, i.what, i.fix, i.state, i.change_kind, \
      i.change_command, i.applied, i.session_proposed, \
-     i.session_send_failed";
+     i.session_send_failed, i.reader, i.repeats_retro, i.repeats_ordinal, i.issue_filed, i.logbook_entry, \
+     was_in.session_id, was.session_proposed, was.issue_filed, was.logbook_entry";
+
+/// An item, the retro it is in, and the earlier item it brings back.
+const FROM: &str = "session_retro_items AS i JOIN session_retros AS r ON r.retro_id = i.retro_id \
+     LEFT JOIN session_retro_items AS was ON was.retro_id = i.repeats_retro AND was.ordinal = i.repeats_ordinal \
+     LEFT JOIN session_retros AS was_in ON was_in.retro_id = was.retro_id";
 
 impl Store {
     /// Keep a written retro and say its number.
@@ -85,8 +108,8 @@ impl Store {
             tx.execute(
                 "INSERT INTO session_retro_items \
                  (retro_id, ordinal, whose, said, evidence, lands_in, title, what, fix, \
-                  change_kind, change_command) \
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
+                  change_kind, change_command, reader, repeats_retro, repeats_ordinal) \
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
                 params![
                     retro_id,
                     ordinal as i64,
@@ -101,6 +124,9 @@ impl Store {
                     item.change.as_ref().map(|change| match change {
                         core_model::Change::AllowCommand { command } => command.as_str(),
                     }),
+                    item.reader.map(|reader| reader.as_wire()),
+                    item.repeats.map(|(retro, _)| retro),
+                    item.repeats.map(|(_, ordinal)| i64::from(ordinal)),
                 ],
             )
             .map_err(fault("keeping a job retro's item"))
@@ -189,7 +215,7 @@ impl Store {
         retro_id: i64,
     ) -> Result<Vec<KeptSessionLesson>, RowError> {
         self.session_lessons_where(
-            &format!("SELECT {COLUMNS} FROM session_retro_items AS i JOIN session_retros AS r ON r.retro_id = i.retro_id WHERE i.retro_id = ?1 ORDER BY i.ordinal"),
+            &format!("SELECT {COLUMNS} FROM {FROM} WHERE i.retro_id = ?1 ORDER BY i.ordinal"),
             params![retro_id],
         )
     }
@@ -204,8 +230,7 @@ impl Store {
     ) -> Result<Vec<KeptSessionLesson>, RowError> {
         self.session_lessons_where(
             &format!(
-                "SELECT {COLUMNS} FROM session_retro_items AS i \
-                 JOIN session_retros AS r ON r.retro_id = i.retro_id \
+                "SELECT {COLUMNS} FROM {FROM} \
                  WHERE (?2 IS NULL OR i.lands_in = ?2) AND (?3 IS NULL OR i.state = ?3) \
                  ORDER BY r.at DESC, i.retro_id DESC, i.ordinal LIMIT ?1"
             ),
@@ -225,24 +250,49 @@ impl Store {
     ) -> Result<Option<KeptSessionLesson>, RowError> {
         Ok(self
             .session_lessons_where(
-                &format!("SELECT {COLUMNS} FROM session_retro_items AS i JOIN session_retros AS r ON r.retro_id = i.retro_id WHERE i.retro_id = ?1 AND i.ordinal = ?2"),
+                &format!("SELECT {COLUMNS} FROM {FROM} WHERE i.retro_id = ?1 AND i.ordinal = ?2"),
                 params![retro_id, i64::from(ordinal)],
             )?
             .into_iter()
             .next())
     }
 
-    /// `answer_lesson`'s rule for a Session's item: the write is the claim.
-    pub fn answer_session_lesson(
-        &mut self,
-        retro_id: i64,
-        ordinal: u32,
-        to: LessonState,
-    ) -> Result<bool, WriteError> {
+    /// Up to `most` items a person resolved, agreed or kept, `before` a moment, off every Session's retros but
+    /// `but`'s, newest first: what friction that comes back is matched against. A repository's own fix is read for
+    /// that repository alone, and one answered before `settled_at` was kept is left out.
+    pub fn resolved_session_lessons(
+        &self,
+        but: &str,
+        manifest_id: Option<&str>,
+        before: &str,
+        most: u32,
+    ) -> Result<Vec<KeptSessionLesson>, RowError> {
+        self.session_lessons_where(
+            &format!(
+                "SELECT {COLUMNS} FROM {FROM} LEFT JOIN sessions AS s ON s.id = r.session_id \
+                 WHERE i.state IN ('agreed', 'accepted') AND r.session_id <> ?1 \
+                 AND (i.lands_in <> 'manifest' OR s.manifest_id = ?2) AND i.settled_at < ?3 \
+                 ORDER BY r.at DESC, i.retro_id DESC, i.ordinal LIMIT ?4"
+            ),
+            params![but, manifest_id, before, i64::from(most)],
+        )
+    }
+
+    /// Agree to an open Session item: the write is the claim.
+    pub fn agree_session_lesson(&mut self, retro_id: i64, ordinal: u32, at: &Timestamp) -> Result<bool, WriteError> {
         self.session_item_write(
-            "UPDATE session_retro_items SET state = ?3 \
+            "UPDATE session_retro_items SET state = 'agreed', settled_at = ?3 \
              WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
-            params![retro_id, i64::from(ordinal), to.as_wire()],
+            params![retro_id, i64::from(ordinal), at.as_str()],
+        )
+    }
+
+    /// Drop an open Session item.
+    pub fn discard_session_lesson(&mut self, retro_id: i64, ordinal: u32) -> Result<bool, WriteError> {
+        self.session_item_write(
+            "UPDATE session_retro_items SET state = 'discarded' \
+             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
+            params![retro_id, i64::from(ordinal)],
         )
     }
 
@@ -289,11 +339,37 @@ impl Store {
         .map(|_| ())
     }
 
-    /// Give an agreed Session item back to `open` where no Session came of it.
+    /// Keep the issue filed for an agreed Session item.
+    pub fn keep_session_lesson_issue(&mut self, retro_id: i64, ordinal: u32, issue: &str) -> Result<(), WriteError> {
+        self.session_item_write(
+            "UPDATE session_retro_items SET issue_filed = ?3 \
+             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'agreed'",
+            params![retro_id, i64::from(ordinal), issue],
+        )
+        .map(|_| ())
+    }
+
+    /// Keep an open Session item's line, with the Logbook entry that holds it where one does.
+    pub fn accept_session_lesson(
+        &mut self,
+        retro_id: i64,
+        ordinal: u32,
+        entry: Option<&str>,
+        at: &Timestamp,
+    ) -> Result<bool, WriteError> {
+        self.session_item_write(
+            "UPDATE session_retro_items SET state = 'accepted', logbook_entry = ?3, settled_at = ?4 \
+             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
+            params![retro_id, i64::from(ordinal), entry, at.as_str()],
+        )
+    }
+
+    /// Give an agreed Session item back to `open` where no Session and no issue came of it.
     pub fn reopen_session_lesson(&mut self, retro_id: i64, ordinal: u32) -> Result<(), WriteError> {
         self.session_item_write(
-            "UPDATE session_retro_items SET state = 'open' \
-             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'agreed' AND session_proposed IS NULL",
+            "UPDATE session_retro_items SET state = 'open', settled_at = NULL \
+             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'agreed' AND session_proposed IS NULL \
+             AND issue_filed IS NULL",
             params![retro_id, i64::from(ordinal)],
         )
         .map(|_| ())
@@ -413,12 +489,31 @@ impl Store {
             let optional = |at: usize, name: &'static str| -> Result<Option<String>, RowError> {
                 row.get(at).map_err(column("session_retro_items", name))
             };
+            let number = |at: usize, name: &'static str| -> Result<Option<i64>, RowError> {
+                row.get(at).map_err(column("session_retro_items", name))
+            };
             let texts = Texts {
                 title: optional(8, "title")?,
                 what: optional(9, "what")?,
                 fix: optional(10, "fix")?,
                 change_kind: optional(12, "change_kind")?,
                 change_command: optional(13, "change_command")?,
+                reader: optional(17, "reader")?,
+                repeats: match (number(18, "repeats_retro")?, number(19, "repeats_ordinal")?) {
+                    (Some(retro), Some(ordinal)) => Some((retro, u32::try_from(ordinal).unwrap_or(0))),
+                    _ => None,
+                },
+            };
+            let reopened = match (texts.repeats, optional(22, "repeats_retro")?) {
+                (Some((retro_id, ordinal)), Some(session_id)) => Some(KeptReopened {
+                    session_id,
+                    retro_id,
+                    ordinal,
+                    session_proposed: optional(23, "session_proposed")?,
+                    issue_filed: optional(24, "issue_filed")?,
+                    logbook_entry: optional(25, "logbook_entry")?,
+                }),
+                _ => None,
             };
             let lands_in = optional(7, "lands_in")?;
             let state = text(11, "state")?;
@@ -447,6 +542,9 @@ impl Store {
                 )?,
                 session_proposed: optional(15, "session_proposed")?,
                 session_send_failed: optional(16, "session_send_failed")?,
+                issue_filed: optional(20, "issue_filed")?,
+                logbook_entry: optional(21, "logbook_entry")?,
+                reopened,
                 applied: row
                     .get::<_, i64>(14)
                     .map_err(column("session_retro_items", "applied"))?

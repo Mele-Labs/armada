@@ -41,6 +41,8 @@ mod dock;
 mod stuck_row;
 mod needs_card;
 mod done;
+mod goal_card;
+mod retro_pane;
 mod now;
 mod open;
 mod deferred;
@@ -1079,6 +1081,7 @@ impl JobView {
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
         self.want_looks(id, cx);
+        self.want_retro(id, cx);
         self.want_watches(id, cx);
         self.want_graphs(id, cx);
         self.want_job_map(id, cx);

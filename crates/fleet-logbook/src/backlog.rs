@@ -31,11 +31,6 @@ const BATCH: usize = 20;
 /// The most entries a call is shown, so a fact already held is worded the same way again.
 const MOST_OFFERED: usize = 80;
 
-/// What a lesson is closed as. **Not `Accepted`**: the Retros page lists those as the Kit items a
-/// person saved, and a few hundred repository facts would bury them. A discarded item is on neither
-/// list, and the Logbook holds what it said.
-const CLOSED_AS: LessonState = LessonState::Discarded;
-
 /// The question as it ships. Run once, so it is not a setting.
 pub const QUESTION: &str = "\
 A person keeps a list of open retro items. Each says what got in the way of a coding agent, whose \
@@ -241,7 +236,9 @@ where
         store.save_logbook_entry(&entries[at]).map_err(|why| why.to_string())?;
     }
     for lesson in moved {
-        store.answer_session_lesson(lesson.retro_id, lesson.ordinal, CLOSED_AS).map_err(|why| why.to_string())?;
+        // **Not accepted**: the Retros page lists those as the Kit items a person saved, and a few hundred repository
+        // facts would bury them. A discarded item is on neither list, and the Logbook holds what it said.
+        store.discard_session_lesson(lesson.retro_id, lesson.ordinal).map_err(|why| why.to_string())?;
     }
     Ok(())
 }
@@ -303,6 +300,8 @@ mod tests {
             evidence: vec!["ran:1".to_string()],
             lands_in: Some(lands_in),
             change: None,
+            reader: None,
+            repeats: None,
         }
     }
 

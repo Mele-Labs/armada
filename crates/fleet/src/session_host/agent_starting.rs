@@ -25,6 +25,8 @@ use super::linking::GROUP;
 use crate::daemon::Fleet;
 
 const AGENT_START_EMPTY: &str = "fleet.agent_start_empty";
+/// A start both apart from the caller and handed a group of its plan, which only a Job below it is.
+const AGENT_START_APART_GROUP: &str = "fleet.agent_start_apart_group";
 const STORY_KIND_UNKNOWN: &str = "fleet.story_kind_unknown";
 
 /// On the new Session, naming the one whose agent started it; and on that one, naming the new.
@@ -74,6 +76,7 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     }
 }
@@ -82,6 +85,13 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
 pub fn repeats_held_child(item: &WaitingItem, held: &[HeldChild]) -> bool {
     item.source == WaitingSource::Agent
         && item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Message && held.iter().any(|child| child.id == act.target))
+}
+
+/// How a Job an agent started is linked under it: the group of its plan it was handed, and whether it lands last.
+/// **None is a Job not below the caller**: a fork, and a start made `apart`.
+pub(super) struct Linked<'a> {
+    pub(super) group: Option<&'a str>,
+    pub(super) yields: bool,
 }
 
 /// The words a call must carry, trimmed.
@@ -131,6 +141,12 @@ impl Fleet {
         start: StartAnotherSession,
     ) -> Result<SessionHeld, Refusal> {
         let mut words = self.agent_words(&start.title, &start.message)?;
+        if start.apart && start.group.as_deref().is_some_and(|group| !group.trim().is_empty()) {
+            return Err(self.hosted_refusal(
+                AGENT_START_APART_GROUP,
+                "a job started apart is not yours, so it takes no group of your plan; leave out apart or group",
+            ));
+        }
         // A workflow named is the Job's whatever its kind says; `started_hosted` checks it as any start's.
         let workflow = match start.workflow {
             Some(named) => Some(named.trim().to_string()),
@@ -214,7 +230,8 @@ impl Fleet {
         if held_by_word && after.is_none() {
             self.held_with(&new, &brief).await?;
         }
-        let mut held = self.held_for_person(&me, made, words, false, group.as_deref(), start.yields).await?;
+        let linked = (!start.apart).then_some(Linked { group: group.as_deref(), yields: start.yields });
+        let mut held = self.held_for_person(&me, made, words, false, linked).await?;
         // A Job that would begin at once waits for a place instead where every one below the caller is taken.
         let queued = after.is_none() && !held_by_word && !self.place_free_for(&new).await;
         // A brief held for the person, for a wait or for a place, is not sent as a message, so the hand is read here.
@@ -327,19 +344,19 @@ impl Fleet {
             state.proposal.stand_in = Some(words.title.clone());
         }
         self.held_with(made.id.as_str(), &words.message).await?;
-        self.held_for_person(&me, made, words, true, None, false).await
+        self.held_for_person(&me, made, words, true, None).await
     }
 
-    /// Link the two ledgers, write the callout in the caller's thread and publish both. **A fork's
-    /// links are the fork's own** (`forked_from`, `forked_to`), written when it was made.
+    /// Link the two ledgers where `linked` says so, write the callout in the caller's thread and publish both. **A
+    /// fork's links are the fork's own** (`forked_from`, `forked_to`), written when it was made, and a Job started apart
+    /// has none.
     pub(super) async fn held_for_person(
         &self,
         caller: &str,
         made: SessionRecord,
         words: Words,
         fork: bool,
-        group: Option<&str>,
-        yields: bool,
+        linked: Option<Linked<'_>>,
     ) -> Result<SessionHeld, Refusal> {
         let new = made.id.as_str().to_string();
         let manifest = made
@@ -347,8 +364,8 @@ impl Fleet {
             .as_ref()
             .map(|id| id.as_str().to_string())
             .unwrap_or_default();
-        if !fork {
-            self.started_linked(caller, &new, &manifest, group, yields).await?;
+        if let Some(linked) = linked {
+            self.started_linked(caller, &new, &manifest, linked.group, linked.yields).await?;
         }
         self.row_put(
             caller,

@@ -1,11 +1,11 @@
 //! The follow-ups an agent keeps for itself: held across its replies, on the row, settled by the
-//! agent or by the person, and a hold on `all_done` while any is open.
+//! agent or by the person, and a row of the done card while any is open.
 
 use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
 use api::Refusal;
-use ipc::{AllDone, DeferLater, LaterHow, SessionId, SessionRecord, SettleLater};
+use ipc::{AllDone, DeferLater, LaterHow, OpenFactKind, SessionId, SessionRecord, SettleLater};
 
 use fleet_support::agent_starts::{caller, rig, Rig};
 
@@ -157,27 +157,23 @@ fn done(id: &SessionId) -> AllDone {
     AllDone { session_id: Some(id.clone()), summary: None }
 }
 
+/// 1 Dec 2026, the owner: "when a job says it's done fleet should ask me if the goal was accomplished instead of
+/// blocking the agent". A follow-up still open was a refusal, and is a row of the card he answers.
 #[tokio::test]
-async fn all_done_is_refused_while_a_followup_is_open_and_names_each() {
+async fn all_done_is_taken_while_a_followup_is_open_and_each_is_a_row_of_the_claim() {
     let rig = rig(None);
     let id = rig.an_agent().await;
     rig.fleet.later_kept(id.as_str(), &said(&[SLOW, DOCS]), FIRST).await;
 
-    let refused = rig.fleet.all_done(caller(), done(&id)).await.expect_err("held by what is open");
-    let Refusal::IllegalMove(why) = refused else { panic!("{refused:?}") };
-    for named in [SLOW, DOCS, "later-1", "later-2", "settle_later", "filed", "dropped", "reason"] {
-        assert!(why.message.contains(named), "{named} in {}", why.message);
-    }
-    assert_eq!(read(&rig, &id).await.done_since, None, "nothing was stamped");
+    let record = rig.fleet.all_done(caller(), done(&id)).await.expect("the claim is taken");
+    assert!(record.done_since.is_some());
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("a claim");
+    assert_eq!(fleet_support::done_claims::rows(&claim, OpenFactKind::Later), [SLOW, DOCS]);
 
-    // Settling the first leaves the refusal naming only the second.
+    // Settled, it is no row: the card reads what is open now.
     rig.fleet.settle_later(caller(), settle(&id, "later-1", LaterHow::Done, None, None)).await.unwrap();
-    let refused = rig.fleet.all_done(caller(), done(&id)).await.expect_err("one is still open");
-    let Refusal::IllegalMove(why) = refused else { panic!("{refused:?}") };
-    assert!(why.message.contains(DOCS) && !why.message.contains(SLOW), "{}", why.message);
-
-    rig.fleet.settle_later(caller(), settle(&id, "later-2", LaterHow::Dropped, None, Some("not needed"))).await.unwrap();
-    assert!(rig.fleet.all_done(caller(), done(&id)).await.unwrap().done_since.is_some());
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("a claim");
+    assert_eq!(fleet_support::done_claims::rows(&claim, OpenFactKind::Later), [DOCS]);
 }
 
 #[tokio::test]
@@ -232,7 +228,9 @@ mod thumbs {
         assert_eq!(open_ids(&read(&rig, &id).await), ["later-1"]);
         assert!(read(&rig, &id).await.later[0].confirmed);
         assert_eq!(rig.fleet.store().lock().await.later_confirmed().unwrap(), [SLOW]);
-        // Still deferred work: it holds all_done.
-        assert!(rig.fleet.all_done(caller(), done(&id)).await.is_err());
+        // Still deferred work: a row of the claim.
+        rig.fleet.all_done(caller(), done(&id)).await.expect("the claim is taken");
+        let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("a claim");
+        assert_eq!(fleet_support::done_claims::rows(&claim, OpenFactKind::Later), [SLOW]);
     }
 }

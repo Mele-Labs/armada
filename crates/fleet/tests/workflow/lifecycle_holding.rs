@@ -1,7 +1,8 @@
-//! A live instance holds its Job open, and ending the Job ends it. **The agent's `all_done` and
-//! `finish_up` are refused while the Job holds one standing in a state that is not an end**, each
-//! named as `Deploy is Rolling out`, and one unread or unmapped holds nothing though End lists it;
-//! the agent refused is told once when the last one is over; ending the
+//! A live instance holds its Job open, and ending the Job ends it. **The agent's `finish_up` is
+//! refused while the Job holds one standing in a state that is not an end**, each named as
+//! `Deploy is Rolling out`, and one unread or unmapped holds nothing though End lists it. **Its
+//! `all_done` is taken, each instance a row of the claim** (owner, 1 Dec 2026). The agent refused
+//! is told once when the last one is over, and one whose claim stands is not; ending the
 //! Job keeps what it still held as ended, stops its watches and raises `job_lifecycles.changed`.
 //! A Job that holds nothing is finished and ended as it always was. **No forge, tracker or process
 //! is reached.**
@@ -11,7 +12,7 @@ use std::time::Duration;
 
 use api::{HostedSessions, Lifecycles, Next, Sessions, Watches};
 use core_model::{ForgeFact, Observed, ReadingState};
-use ipc::{AllDone, CloseSession, Event, FinishUp, SessionId, StartWatch, WatchStarts};
+use ipc::{AllDone, CloseSession, Event, FinishUp, OpenFactKind, SessionId, StartWatch, WatchStarts};
 
 use fleet_support::rule_acting::notices_in;
 use fleet_support::session_host::{rig_placing, Rig};
@@ -48,24 +49,43 @@ async fn ended_at(rig: &Rig, id: &SessionId, lifecycle: &str, key: &str) -> Stri
     kept.into_iter().find(|one| one.lifecycle == lifecycle && one.key == key).expect("held").ended_at
 }
 
+/// The rows of `kind` the claim of `id` holds.
+async fn rows(rig: &Rig, id: &SessionId, kind: OpenFactKind) -> Vec<String> {
+    let claim = fleet_support::done_claims::claim(&rig.fleet, id).await.expect("a claim");
+    fleet_support::done_claims::rows(&claim, kind)
+}
+
 #[tokio::test]
-async fn all_done_and_finish_up_are_refused_while_an_instance_is_in_flight_and_each_one_is_named() {
+async fn all_done_is_taken_with_each_instance_in_flight_a_row_and_finish_up_is_refused_naming_each() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     holding_a_deploy_and_a_pull_request(&rig, &id).await;
 
-    let refused = rig.fleet.all_done(None, done(&id)).await.unwrap_err();
-    assert_eq!((refused.status(), refused.error().code.as_str()), (409, CODE));
-    let said = refused.error().message.clone();
-    assert!(said.starts_with("all_done refused. Still in flight:"), "{said}");
-    assert!(said.contains("- Deploy is Rolling out\n"), "{said}");
-    assert!(said.contains("- PR #812 is Approved\n"), "{said}");
-    let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.expect("a session").session;
-    assert_eq!(record.done_since, None, "nothing is stamped");
+    let record = rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert!(record.done_since.is_some());
+    assert_eq!(rows(&rig, &id, OpenFactKind::Deploy).await, ["Deploy: Rolling out"]);
+    assert_eq!(rows(&rig, &id, OpenFactKind::PullRequest).await, ["PR #812: Approved"]);
 
     let kept = rig.fleet.finish_up(None, finish(&id)).await.unwrap_err();
     assert_eq!((kept.status(), kept.error().code.as_str()), (409, CODE));
-    assert!(kept.error().message.starts_with("finish_up refused. Still in flight:"), "{}", kept.error().message);
+    let said = kept.error().message.clone();
+    assert!(said.starts_with("finish_up refused. Still in flight:"), "{said}");
+    assert!(said.contains("- Deploy is Rolling out\n") && said.contains("- PR #812 is Approved\n"), "{said}");
+}
+
+/// The claim is no refusal, so the agent is not told when what was in flight is over: a word that starts a turn
+/// would take the claim back.
+#[tokio::test]
+async fn a_claim_that_stands_is_not_told_when_the_last_instance_is_over() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    holding_a_deploy_and_a_pull_request(&rig, &id).await;
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+
+    seen(&rig, &id, "deploy", "Deploy", Observed::Watch(ReadingState::Passed)).await;
+    seen(&rig, &id, "pr", "812", Observed::Forge(ForgeFact::Merged)).await;
+    assert!(told(&rig, &id).await.is_empty());
+    assert!(rows(&rig, &id, OpenFactKind::Deploy).await.is_empty() && rows(&rig, &id, OpenFactKind::PullRequest).await.is_empty(), "the rows read what is open now");
 }
 
 #[tokio::test]
@@ -93,7 +113,7 @@ async fn a_job_holding_only_an_unread_ticket_and_a_status_nobody_could_place_is_
 }
 
 #[tokio::test]
-async fn the_refusal_names_what_stands_in_a_state_and_leaves_out_what_is_unread_or_unmapped() {
+async fn the_refusal_names_what_stands_in_a_state_and_the_claim_names_every_instance_in_flight() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     take_on(&rig, &id, "ticket", "ARM-43").await;
@@ -102,18 +122,22 @@ async fn the_refusal_names_what_stands_in_a_state_and_leaves_out_what_is_unread_
     rig.fleet.lifecycle_seen(id.as_str(), "ticket", "ARM-42", Observed::Tracker("Awaiting QA")).await;
     rig.fleet.lifecycle_seen(id.as_str(), "deploy", "Deploy", Observed::Watch(ReadingState::Running)).await;
 
-    let said = rig.fleet.all_done(None, done(&id)).await.unwrap_err().error().message.clone();
+    let said = rig.fleet.finish_up(None, finish(&id)).await.unwrap_err().error().message.clone();
     assert!(said.contains("- Deploy is Rolling out\n"), "{said}");
     assert!(!said.contains("ARM-4"), "{said}");
+
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert_eq!(rows(&rig, &id, OpenFactKind::Ticket).await, ["ARM-43", "ARM-42: Awaiting QA"], "as End lists them");
+    assert_eq!(rows(&rig, &id, OpenFactKind::Deploy).await, ["Deploy: Rolling out"]);
 }
 
 #[tokio::test]
-async fn the_calls_go_through_once_every_instance_is_in_an_end_state() {
+async fn finish_up_goes_through_once_every_instance_is_in_an_end_state() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     holding_a_deploy_and_a_pull_request(&rig, &id).await;
     rig.fleet.lifecycle_seen(id.as_str(), "deploy", "Deploy", Observed::Watch(ReadingState::Passed)).await;
-    assert!(rig.fleet.all_done(None, done(&id)).await.is_err(), "the pull request is only approved");
+    assert!(rig.fleet.finish_up(None, finish(&id)).await.is_err(), "the pull request is only approved");
 
     rig.fleet.lifecycle_seen(id.as_str(), "pr", "812", Observed::Forge(ForgeFact::Merged)).await;
     assert!(rig.fleet.finish_up(None, finish(&id)).await.is_ok());
@@ -139,7 +163,7 @@ async fn the_agent_that_was_refused_is_told_once_when_the_last_instance_is_over_
     let rig = rig_placing(None);
     let id = rig.start().await;
     holding_a_deploy_and_a_pull_request(&rig, &id).await;
-    rig.fleet.all_done(None, done(&id)).await.unwrap_err();
+    rig.fleet.finish_up(None, finish(&id)).await.unwrap_err();
 
     seen(&rig, &id, "deploy", "Deploy", Observed::Watch(ReadingState::Passed)).await;
     assert!(told(&rig, &id).await.is_empty(), "the pull request still holds it");
@@ -165,7 +189,7 @@ async fn the_tap_that_hears_what_a_job_holds_tells_the_agent_when_the_last_insta
     let id = rig.start().await;
     let _tap = fleet::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
     holding_a_deploy_and_a_pull_request(&rig, &id).await;
-    rig.fleet.all_done(None, done(&id)).await.unwrap_err();
+    rig.fleet.finish_up(None, finish(&id)).await.unwrap_err();
 
     rig.fleet.lifecycle_seen(id.as_str(), "deploy", "Deploy", Observed::Watch(ReadingState::Passed)).await;
     rig.fleet.lifecycle_seen(id.as_str(), "pr", "812", Observed::Forge(ForgeFact::Merged)).await;
@@ -239,22 +263,17 @@ async fn ending_a_job_that_holds_nothing_raises_nothing() {
     assert!(lifecycle_events(&mut watching).await.is_empty());
 }
 
-/// A refusal is one answer: an open follow-up and an instance in flight are both named, not one per call.
+/// One claim names an open follow-up and what is in flight together, where both refused it once.
 #[tokio::test]
-async fn one_refusal_names_the_open_followup_and_what_is_in_flight_together() {
+async fn one_claim_names_the_open_followup_and_what_is_in_flight_together() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     holding_a_deploy_and_a_pull_request(&rig, &id).await;
     let sentence = "I will tidy the docs after the merge.".to_string();
     rig.fleet.later_kept(id.as_str(), &[sentence.clone()], "2026-10-21T10:00:00.000Z").await;
 
-    let refused = rig.fleet.all_done(None, done(&id)).await.unwrap_err();
-    let said = refused.error().message.clone();
-    assert_eq!(refused.status(), 409);
-    for named in [&sentence, "Still open under Later", "settle_later", "Still in flight", "- Deploy is Rolling out\n", "- PR #812 is Approved\n"] {
-        assert!(said.contains(named), "{named} in {said}");
-    }
-    assert!(said.starts_with("all_done refused. "), "{said}");
-    let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.expect("a session").session;
-    assert_eq!(record.done_since, None, "nothing is stamped");
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert_eq!(rows(&rig, &id, OpenFactKind::Later).await, [sentence]);
+    assert_eq!(rows(&rig, &id, OpenFactKind::Deploy).await, ["Deploy: Rolling out"]);
+    assert_eq!(rows(&rig, &id, OpenFactKind::PullRequest).await, ["PR #812: Approved"]);
 }

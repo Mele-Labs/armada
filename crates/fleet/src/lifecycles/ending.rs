@@ -34,12 +34,6 @@ impl Fleet {
         self.lifecycle_book().hold(store, session, call, &|store, job, manifest| self.lifecycles_of_job(store, job, manifest))
     }
 
-    /// What `lifecycles_hold` refuses with, for a call that names every reason at once.
-    /// `LifecycleBook::hold_text`.
-    pub fn lifecycles_hold_text(&self, store: &mut Store, session: &str) -> Option<String> {
-        self.lifecycle_book().hold_text(store, session, &|store, job, manifest| self.lifecycles_of_job(store, job, manifest))
-    }
-
     /// Nothing holds `session` open now, and its agent had been refused for what did: it is told so
     /// once, and **kept as told only when it was heard**, since a Job not listening is told again at
     /// the next move. A Job whose agent was never refused is not told, and neither is one still held.

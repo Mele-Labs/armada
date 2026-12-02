@@ -43,6 +43,7 @@ fn a_permission_is_a_read_or_a_write_and_only_where_fleet_can_read_all_of_it() {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     };
     let kind = |card: ipc::CallInFlight| sorted(&item(&card), Some(&card));
@@ -86,6 +87,7 @@ fn everything_but_the_kinds_waits_whatever_is_checked() {
             create_refused: None,
             artifact: None,
             goal_met: None,
+            done: None,
             quiz: None,
         };
         assert_eq!(sorted(&one, None), None, "{source:?}");
@@ -108,6 +110,7 @@ fn everything_but_the_kinds_waits_whatever_is_checked() {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     };
     assert_eq!(sorted(&errand, None), None, "an errand always waits");

@@ -241,6 +241,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: None,
                     goal_met: None,
+                    done: None,
                     quiz: Some(QuizView {
                         round: round.id.clone(),
                         quiz: round.quiz.clone(),

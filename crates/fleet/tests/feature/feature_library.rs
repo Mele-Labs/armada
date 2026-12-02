@@ -1,11 +1,11 @@
 //! The feature library, written before the code: **a Job that changed a feature's files owes that feature's sections
-//! before it ends, and what it owes is named.** Files are mapped by prefix, longest first; a section reads as stale
+//! before it ends, and its done card names what it owes.** Files are mapped by prefix, longest first; a section reads as stale
 //! since the first other Job's merge that changed a file of its feature; a condensed page keeps its head and loses its
 //! tail when over the cap.
 
-use api::{Features, Sessions};
+use api::Features;
 use ipc::{
-    AllDone, FeatureSectionKind, SessionId,
+    FeatureSectionKind, SessionId,
 };
 use store::KeptFeatureMerge;
 
@@ -112,8 +112,9 @@ fn a_page_over_the_cap_loses_its_tail_first_and_never_its_head() {
     assert!(text.ends_with("One full section: get_feature_page feature=voting-on-takes section=<test|runs|observe|debt>."), "the last line stays: {text}");
 }
 
+/// 1 Dec 2026: sections owed refused `all_done`. The claim is taken, and each feature owed is a row of the card.
 #[tokio::test]
-async fn all_done_is_held_while_pushed_work_changed_a_feature_whose_sections_are_not_written_and_names_them() {
+async fn all_done_is_taken_while_pushed_work_owes_a_features_sections_and_the_claim_names_them() {
     let rig = rig(None);
     let project = a_project(&rig).await;
     rig.fleet.upsert_features(None, seeded(&project)).await.expect("seeded");
@@ -122,20 +123,15 @@ async fn all_done_is_held_while_pushed_work_changed_a_feature_whose_sections_are
     named(&rig, &id, VOTING).await;
     pushed(&rig, &id, "812").await;
 
-    let (code, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
-    assert_eq!(code, "fleet.feature_sections_owed");
-    assert!(said.contains("voting-on-takes: test, runs, observe, debt"), "{said}");
-    assert!(!said.contains("page-actions"), "a feature the Job did not change is not owed: {said}");
+    assert_eq!(owed_rows(&rig, &id).await, "voting-on-takes: test, runs, observe, debt", "a feature the Job did not change is not owed");
 
     let written = rig.fleet.write_feature_sections(caller(), write_all(&id, VOTING, &[FeatureSectionKind::Test, FeatureSectionKind::Runs])).await.expect("written");
     assert_eq!(written.owed.len(), 1);
     assert_eq!(written.owed[0].sections, [FeatureSectionKind::Observe, FeatureSectionKind::Debt]);
-    let (_, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
-    assert!(said.contains("voting-on-takes: observe, debt"), "{said}");
+    assert_eq!(owed_rows(&rig, &id).await, "voting-on-takes: observe, debt");
 
     rig.fleet.write_feature_sections(caller(), write_all(&id, VOTING, &[FeatureSectionKind::Observe, FeatureSectionKind::Debt])).await.expect("written");
-    let done = rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.expect("nothing is owed");
-    assert!(done.done_since.is_some());
+    assert_eq!(owed_rows(&rig, &id).await, "", "nothing is owed");
 }
 
 #[tokio::test]
@@ -148,7 +144,7 @@ async fn a_job_that_changed_no_feature_file_is_never_held_and_neither_is_one_tha
     // It wrote only where no feature owns the file, and pushed.
     wrote(&rig, &id, "docs/elsewhere.md").await;
     pushed(&rig, &id, "813").await;
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok());
+    assert_eq!(owed_rows(&rig, &id).await, "");
 }
 
 #[tokio::test]
@@ -159,7 +155,7 @@ async fn work_that_was_never_pushed_holds_nothing_even_where_it_changed_a_featur
     let id = an_agent_for(&rig, &project).await;
     wrote(&rig, &id, "crates/pages/voting/ranks.rs").await;
     named(&rig, &id, VOTING).await;
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok());
+    assert_eq!(owed_rows(&rig, &id).await, "");
 }
 
 #[tokio::test]
@@ -182,13 +178,12 @@ async fn a_job_is_held_only_for_features_that_were_in_the_catalog_when_it_starte
     named(&rig, &id, "early-feature, late-feature").await;
     pushed(&rig, &id, "814").await;
 
-    let (code, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
-    assert_eq!(code, "fleet.feature_sections_owed");
+    let said = owed_rows(&rig, &id).await;
     assert!(said.contains("early-feature: test, runs, observe, debt"), "{said}");
     assert!(!said.contains("late-feature"), "the Job started before it was in the catalog: {said}");
 
     rig.fleet.write_feature_sections(caller(), write_all(&id, "early-feature", &FeatureSectionKind::ALL)).await.expect("written");
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok(), "nothing else is owed");
+    assert_eq!(owed_rows(&rig, &id).await, "", "nothing else is owed");
 }
 
 #[tokio::test]

@@ -183,6 +183,10 @@ fn only_cited(mut record: RetroRecord, cites: &[String]) -> Cited {
     record.corrections.retain(|row| held(&row.cite));
     record.failed_tools.retain(|row| held(&row.cite));
     record.subagents.retain(|row| held(&row.cite));
+    record.brief = record.brief.filter(|row| held(&row.cite));
+    record.landed.retain(|row| held(&row.cite));
+    record.promises.retain(|row| held(&row.cite));
+    record.laters.retain(|row| held(&row.cite));
     Cited { record }
 }
 

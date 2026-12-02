@@ -206,7 +206,7 @@ pub(super) const PROMPTS: &[Entry] = &[
         PromptSection::Retros,
         PROMPT_RETRO_SESSION,
         "The retro of a job",
-        "What the retro of a job is asked. {name} is the job's name, {record} its record, and {where_fixes_land} and {how_to_write} are the two prompts below.",
+        "What the retro of a job is asked. {name} is the job's name, {record} its record with the items already resolved, and {where_fixes_land} and {how_to_write} are the two prompts below.",
         &["name", "record", "where_fixes_land", "how_to_write"],
     ),
     prompt(

@@ -50,8 +50,7 @@ pub trait Retros: Send + Sync + 'static {
 
     /// `start_lesson_session`: agreeing by starting a hosted Session on the
     /// item's repository, and its first message sent at once, so the Session
-    /// runs. A `kit` item is
-    /// [`Refusal::Unacceptable`]. An item already answered answers with the
+    /// runs. A `kit` item's starts where the retro's own Job worked. An item already answered answers with the
     /// Session started for it, and an answered item with none is
     /// [`Refusal::IllegalMove`]. A send that is refused leaves the item agreed
     /// with the Session, and is [`Refusal::Unacceptable`] naming it.
@@ -62,6 +61,22 @@ pub trait Retros: Send + Sync + 'static {
 
     /// `disagree_lesson`. The item is kept, `discarded`.
     fn disagree_lesson(
+        &self,
+        lesson_id: String,
+    ) -> impl Future<Output = Result<Lesson, Refusal>> + Send;
+
+    /// `file_lesson`: file an issue for an item in its repository's tracker. An item
+    /// already filed answers as it stands, and one answered another way is
+    /// [`Refusal::IllegalMove`]. [`Refusal::Unacceptable`] where the repository has
+    /// no tracker; [`Refusal::Fault`] where the tracker refused, and the item is open.
+    fn file_lesson(
+        &self,
+        lesson_id: String,
+    ) -> impl Future<Output = Result<Lesson, Refusal>> + Send;
+
+    /// `keep_lesson`: keep a `future_jobs` item's line in the Logbook, or a
+    /// `first_mate` item. [`Refusal::Unacceptable`] for an `owner` item.
+    fn keep_lesson(
         &self,
         lesson_id: String,
     ) -> impl Future<Output = Result<Lesson, Refusal>> + Send;

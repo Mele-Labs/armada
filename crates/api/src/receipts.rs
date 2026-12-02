@@ -161,6 +161,9 @@ struct Item<'a> {
     steps: &'a [String],
     #[serde(skip_serializing_if = "Option::is_none")]
     artifact: Option<&'a str>,
+    /// Kept, and waiting on the Job that started this one before the person.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    with_parent: bool,
 }
 
 /// One open ask in its place, as `order_waiting` answers it: mine or Fleet's, and why it stands there.
@@ -181,12 +184,15 @@ struct FleetItem<'a> {
 impl<'a> Receipt<'a> {
     /// The agent's own items as Fleet kept them: one of Fleet's that names the same target wins, and
     /// the agent's is then not among them. Fleet's items follow apart, so the count matches Bridge's.
+    /// **One held for the Job above is kept too**, and listed with `with_parent`: left off, a Job read
+    /// its kept question as dropped and asked the person again.
     pub(crate) fn waiting_for(record: &'a SessionRecord) -> Self {
-        let waiting_for = record
-            .waiting_for
-            .iter()
-            .filter(|item| item.source == WaitingSource::Agent)
-            .map(|item| Item {
+        let his = record.waiting_for.iter().map(|item| (item, false));
+        let above = record.with_parent.iter().map(|item| (item, true));
+        let waiting_for = his
+            .chain(above)
+            .filter(|(item, _)| item.source == WaitingSource::Agent)
+            .map(|(item, with_parent)| Item {
                 id: &item.id,
                 text: &item.text,
                 act: item.act.as_ref(),
@@ -194,6 +200,7 @@ impl<'a> Receipt<'a> {
                 approves: item.approves,
                 steps: &item.steps,
                 artifact: item.artifact.as_deref(),
+                with_parent,
             })
             .collect();
         let fleet = record

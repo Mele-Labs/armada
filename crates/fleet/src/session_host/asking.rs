@@ -150,6 +150,9 @@ impl Fleet {
         if asking.tool_name == "Bash" && asking.input.get("command").and_then(|line| line.as_str()).is_some_and(super::job_command::is_one_armada_job) {
             return Ok(RunOrNot::Allow { updated_input: asking.input });
         }
+        if let Some(item) = self.repeats_waiting(id, &asking.questions()).await {
+            return Ok(RunOrNot::Deny { message: super::lapsed_asks::repeated_item_refusal(&item) });
+        }
         let (session, hosting) = self.session_and_hosting(id).await?;
         let served = self.served_named(Some(&ManifestId::carried(&hosting.manifest_id)));
         let (held, root) = match &served {
@@ -347,6 +350,19 @@ impl Fleet {
         self.message_arrived(id, &row_id, &text).await;
     }
 
+    /// The id of an open item on the Job's own list that `questions` ask again, held for the Job above
+    /// included: it is asked already, and a card would put it to him twice.
+    async fn repeats_waiting(&self, id: &str, questions: &[AskedQuestion]) -> Option<String> {
+        if questions.is_empty() {
+            return None;
+        }
+        let (kept, dismissed) = {
+            let store = self.store().lock().await;
+            (store.waiting_for(id).unwrap_or_default(), store.dismissed_waiting(id).unwrap_or_default())
+        };
+        super::lapsed_asks::repeated_item(questions, &kept, &dismissed).map(str::to_string)
+    }
+
     /// A terminal session's `AskUserQuestion`, put to Bridge while its own
     /// prompt is up. **The same ask row a hosted session's question writes**, and
     /// the same table: whichever of Bridge and the terminal answers first wins,
@@ -366,6 +382,9 @@ impl Fleet {
                 &format!("no terminal job is named {id}"),
             )
         })?;
+        if let Some(item) = self.repeats_waiting(id, &asking.questions()).await {
+            return Ok(TerminalAsked::Refused { message: super::lapsed_asks::repeated_item_refusal(&item) });
+        }
         // One at a time: a new question means the last one's prompt is gone.
         self.terminal_ask_closed(id, SessionAskState::Unanswered)
             .await;

@@ -9,7 +9,7 @@ Since 23.12. What the Lessons page lists. `?manifest_id=` narrows it to one repo
 
 **`?lands_in=` narrows it to where each fix lands**, since 23.15: `armada`, `kit` or `manifest`, and absent is all three. Any other value is a 400. An item kept before 23.15 carries no `lands_in` and is listed only where nothing narrows.
 
-**`?state=` narrows it to where each item stands with the person**, since 23.26: `open`, `agreed`, `accepted` or `discarded`, and absent is `open`. Any other value is a 400. A person's saved Kit items are `?state=accepted`. Every row carries its `id` and `state`, and `job_proposed` once agreeing proposed a Job for it. An item written since 23.26 carries `title`, `what` and `fix` beside `statement`; one kept before has `statement` alone.
+**`?state=` narrows it to where each item stands with the person**, since 23.26: `open`, `agreed`, `accepted` or `discarded`, and absent is `open`. Any other value is a 400. Every row carries its `id`, `state` and `reader`, and `session_proposed`, `issue_filed` or `logbook_entry` once it was answered with one. One that brings back an item already resolved carries `reopened`. An item written since 23.26 carries `title`, `what` and `fix` beside `statement`; one kept before has `statement` alone.
 
-**Listing proposes nothing.** It is read. Each item's `evidence` names rows of its own Job's record, which `get_job_retro` serves, and a person's answer is `agree_lesson` or `disagree_lesson`.
+**Listing proposes nothing.** It is read. Each item's `evidence` names rows of its own Job's record, which `get_session_retro` serves, and a person's answer is `start_lesson_session`, `file_lesson`, `keep_lesson` or `disagree_lesson`.
 """

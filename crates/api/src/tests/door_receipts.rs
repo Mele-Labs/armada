@@ -46,6 +46,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     }
 }
@@ -261,6 +262,28 @@ async fn waiting_for_lists_fleets_items_apart_from_the_agents_own() {
     assert!(!own.contains("walk:"), "{said}");
     assert!(fleet.contains(r#"{"id":"walk:http://localhost:5173/","kind":"walk","text":"Walk the page"}"#), "{said}");
     assert!(!fleet.contains(r#""id":"merge""#), "{said}");
+}
+
+/// A Job another Job started asked a question after a Fleet notice: Fleet kept it for the Job above, and the
+/// receipt that read `[]` made the agent ask the person a second time.
+#[tokio::test]
+async fn waiting_for_lists_a_question_held_for_the_job_above_as_kept() {
+    let held = WaitingItem {
+        act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Answer, target: "harbour-key".into(), on: None }),
+        options: vec![
+            ipc::WaitingOption { label: "Yes".into(), description: None, picture: None },
+            ipc::WaitingOption { label: "No".into(), description: None, picture: None },
+        ],
+        ..waiting("harbour-key", "May I open the harbour test site as you?", WaitingSource::Agent, None)
+    };
+    let daemon = FakeDaemon::new(Broadcaster::new());
+    *daemon.session_row.lock().expect("session row") = Some(SessionRecord { waiting_for: Vec::new(), with_parent: vec![held], ..long_lived() });
+    let app = router(Served::by(daemon, run_id(), Broadcaster::new()));
+    let said = through_the_door(&app, "waiting_for", WAIT).await;
+    assert_eq!(
+        said,
+        r#"{"session_id":"session-1","waiting_for":[{"id":"harbour-key","text":"May I open the harbour test site as you?","act":{"kind":"answer","target":"harbour-key"},"options":[{"label":"Yes"},{"label":"No"}],"with_parent":true}]}"#
+    );
 }
 
 #[tokio::test]

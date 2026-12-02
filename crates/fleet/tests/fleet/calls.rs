@@ -49,6 +49,7 @@ fn item(id: &str, text: &str, source: WaitingSource, second: u32) -> WaitingItem
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     }
 }

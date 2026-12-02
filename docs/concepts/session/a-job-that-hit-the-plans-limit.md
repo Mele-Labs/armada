@@ -18,4 +18,9 @@ The row is persisted, so a Fleet that restarts meanwhile still wakes it.
 **A job that took a turn in the meantime is not woken.** The hold goes with a finished turn, with a message from the person, with a hosted turn starting and with the job ending.
 The turn the limit ended is not a finished one: the mod does not report a turn that died on an API error as `turn_completed`.
 
+**A notice to a job that is held waits until it is back (2 Dec 2026).** While the hold stands, any notice Fleet would tell it, `Continue` aside, is kept in `held_notices` instead, after the person's mutes and Fleet rules have spoken, so a muted or quiet one is not kept.
+A batch that falls due meanwhile is kept the same way.
+The tick that lets the hold go, or the first one after a turn let it go, tells the job each kept notice in the order it came, through the same rules again.
+A job that ended meanwhile is told nothing, and what was kept for it goes.
+
 **The mod keeps no timer of its own.** A terminal job is woken by Fleet through the path it already asks on; a mod timer would wake it again after a Fleet restart that had already done so.

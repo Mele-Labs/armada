@@ -547,3 +547,36 @@ async fn a_question_nobody_answered_in_time_is_cleared_by_his_answer_to_an_item_
         .collect();
     assert_eq!(left, ["Which size?"], "the answered question is gone, the other stands");
 }
+
+/// A question already on the agent's own list is not put to him again on a card. On 2 Dec 2026 a Job read its
+/// kept item as dropped and asked it again in other words, with the same options: two cards for one question.
+#[tokio::test]
+async fn a_question_that_repeats_an_open_waiting_item_is_refused_naming_the_item() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let choice = |label: &str| ipc::WaitingOption { label: label.into(), description: None, picture: None };
+    let listed = ipc::WaitingInput {
+        approves: false,
+        id: "pick-size".into(),
+        text: "Which size shall I order for the party?".into(),
+        act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Answer, target: "pick-size".into(), on: None }),
+        options: vec![choice("S"), choice("L")],
+        steps: Vec::new(),
+        artifact: None,
+    };
+    rig.fleet
+        .waiting_for(None, ipc::SetWaitingFor { session_id: Some(id.clone()), items: vec![listed] })
+        .await
+        .unwrap();
+
+    let asked = tokio::time::timeout(std::time::Duration::from_secs(5), rig.fleet.session_permission(id.as_str(), asking())).await;
+    let message = match asked {
+        Ok(Ok(RunOrNot::Deny { message })) => message,
+        Ok(Ok(_)) => panic!("the repeat was let through"),
+        Ok(Err(_)) => panic!("the repeat failed rather than being refused"),
+        Err(_) => panic!("the repeat was put to him and waits on his answer"),
+    };
+    assert!(message.contains("\"pick-size\""), "{message}");
+    let hosted = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.hosted.unwrap();
+    assert!(hosted.asked.is_none(), "no card was raised");
+}

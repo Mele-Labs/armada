@@ -118,3 +118,16 @@ async fn a_sessions_retro_is_read_at_its_own_route() {
     assert_eq!(retro.state, ipc::RetroState::Pending);
     assert_eq!(retro.session.id, "01RETROSESSION");
 }
+
+/// File and Keep answer at their own routes, and say what refused them.
+#[tokio::test]
+async fn filing_and_keeping_an_item_answer_at_their_own_routes() {
+    let (_, app) = a_fleet();
+    for act in ["file", "keep"] {
+        for (lesson, expected) in [(crate::tests::shapes::THE_LESSON, StatusCode::UNPROCESSABLE_ENTITY), ("01NOSUCH-r1-0", StatusCode::NOT_FOUND)] {
+            let request = Request::builder().method("POST").uri(format!("/lessons/{lesson}/{act}"));
+            let (status, body) = sent(&app, request.body(Body::empty()).expect("a well-formed request")).await;
+            assert_eq!(status, expected, "{act} {lesson}: {body}");
+        }
+    }
+}
