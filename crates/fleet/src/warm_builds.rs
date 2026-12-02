@@ -5,9 +5,10 @@
 //! **Off the reading of main**, as `crate::base_moves` is. A warm-up starts where none runs on the
 //! machine and the repository's last one started at least `timeouts.warmBuildMinutes` ago, so the
 //! tips seen while one runs fold into one more run after it, at the tip then current. It waits for
-//! a place behind every Check (`Asking::SeedWarmup`), and the checkout is marked ready only after
-//! every `setup.seed.warm` command succeeded. A failure is said on Fleet's console and is not tried
-//! again until main moves; meanwhile slots build cold.
+//! a place behind every Check (`Asking::SeedWarmup`), gives each command a walk build's budget,
+//! and the checkout is marked ready only after every `setup.seed.warm` command succeeded. A
+//! failure is said on Fleet's console and is not tried again until main moves; meanwhile slots
+//! build cold.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -133,14 +134,16 @@ impl Fleet {
             Ok(Err(why)) => return self.warm_build_failed(&id, "moving the warm checkout", &why),
             Err(joined) => return self.warm_build_failed(&id, "moving the warm checkout", &joined.to_string()),
         };
-        // At a Check's width and utility priority: a whole build after every move of main.
+        // At a Check's width and utility priority, and a walk build's budget: each is a whole build.
+        let minutes = self.machine_settings().now().get(config::settings::WALK_BUILD_MINUTES);
+        let budget = Duration::from_secs(60 * u64::try_from(minutes).unwrap_or(0));
         let width = self.places_width();
         let env: Vec<(String, String)> = checks_runner::build_cap(width).into_iter().collect();
         for command in seed.warmed_by() {
             let attempt = checks_runner::run_until(
                 &checks_runner::resolve_width(command.run(), width),
                 &at,
-                self.budget().duration(),
+                budget,
                 Writing::Nowhere,
                 &env,
                 std::future::pending(),

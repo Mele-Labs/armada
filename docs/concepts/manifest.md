@@ -192,7 +192,8 @@ A warm-up starts at most once every `timeouts.warmBuildMinutes` (30 by default) 
 The checkout is ready only once every Command succeeded; a failure is said on Fleet's console and is tried again when main next moves.
 
 - **A lease clones each seed path the slot lacks**, after its branch is checked out, and only from a ready warm build.
-  It then writes the time of now on every file that differs from the warm build's commit and on every untracked file, so cargo rebuilds exactly those and never keeps the base's build of a file the branch changed.
+  It then stamps every file that differs from the warm build's commit, and every untracked one, with the time of now, so cargo never keeps the base's build of a file the branch changed.
+  Every other tracked file, and each directory holding no difference, is stamped a day after 1970, older than any build, so even a slot made that minute rebuilds only what differs.
 - **A release moves each seed path out of the slot** while a warm build is ready, so the next Job starts from the base's build and not the last Job's.
   The folders are deleted off the release, and one a cargo build holds stays.
 - **With no warm build ready, nothing is cloned or moved**: a slot keeps its own build and builds cold the first time.

@@ -157,3 +157,21 @@ fn a_file_that_differs_from_the_warm_commit_is_newer_than_the_clone_after_a_leas
     assert_eq!(lease.seeded_from(), Some(commit.as_str()));
     assert!(modified(&slot.join("src/lib.rs")) > modified(&slot.join("target/debug/built")));
 }
+
+/// A new slot's checkout is written after the warm build, so without its stamp every crate in the
+/// workspace would read as changed and rebuild.
+#[test]
+fn a_file_identical_to_the_warm_commit_is_older_than_the_clone_after_a_lease() {
+    let repo = a_repository();
+    let commit = repo.head_str();
+    warm_build(&repo, &commit, true);
+    let pool = pool(&repo);
+
+    let lease = took(pool.try_lease("topic", &here(), 0, &copied));
+    let slot = lease.path().to_path_buf();
+
+    let cloned = modified(&slot.join("target/debug/built"));
+    assert!(modified(&slot.join("src/lib.rs")) < cloned);
+    assert!(modified(&slot.join("src")) < cloned, "and the directory holding it");
+    pool.release(&slot).expect("the stamps leave the slot clean");
+}

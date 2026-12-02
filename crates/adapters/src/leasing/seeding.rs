@@ -2,12 +2,13 @@
 //! at each release, so every Job starts from main's build and none from the last Job's.
 //! The warm checkout is [`super::warm`]'s.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use super::git::read;
+use super::git::{git, read};
 use super::trim::locks;
 use super::{warm, Pool, Seed};
 
@@ -18,6 +19,10 @@ const TRASH: &str = ".armada/trash";
 /// Kept across leases with the rest of `WARM` and never reset, even where a seed names them:
 /// they are no build of the base.
 const NEVER_RESET: &[&str] = &["node_modules", ".gitnexus"];
+
+/// A day after the epoch: older than any build output, so cargo reads a file stamped with it as
+/// already built.
+const AS_OLD_AS_THE_WARM_BUILD: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// Tells apart two folders trashed in the same nanosecond.
 static TRASHED: AtomicUsize = AtomicUsize::new(0);
@@ -45,9 +50,9 @@ impl Pool {
         if cloned.is_empty() {
             return None;
         }
-        // Cargo trusts mtimes: a file the slot has and the warm commit has not, written before the
-        // clone was built, would read as built. A slot that cannot be guarded builds cold.
-        if touched_since(slot, &commit).is_err() {
+        // Cargo decides by mtime alone, so the slot's files are stamped against the clone's. A slot
+        // that cannot be stamped builds cold.
+        if stamped(slot, &commit).is_err() {
             for target in &cloned {
                 self.trashed(target);
             }
@@ -106,23 +111,59 @@ fn emptied(trash: PathBuf) {
     });
 }
 
-/// Every file in `slot` that differs from `commit`, committed or untracked and not ignored,
-/// written now, so cargo rebuilds exactly what the warm build did not see.
-fn touched_since(slot: &Path, commit: &str) -> Result<(), String> {
-    let differ = read(slot, &["diff", "--name-only", "--no-renames", "-z", commit, "HEAD"])?;
-    let untracked = read(slot, &["ls-files", "--others", "--exclude-standard", "-z"])?;
-    let now = SystemTime::now();
-    for path in differ.split('\0').chain(untracked.split('\0')).filter(|path| !path.is_empty()) {
-        let file = slot.join(path);
-        // A file the branch deleted is gone, and cargo reads a missing input as changed.
-        if !file.is_file() {
-            continue;
-        }
-        fs::File::options()
-            .write(true)
-            .open(&file)
-            .and_then(|written| written.set_modified(now))
-            .map_err(|why| format!("{}: {why}", file.display()))?;
+/// Every file and directory in `slot` stamped against the warm build of `commit`: what differs
+/// from it, committed, uncommitted or untracked, now, so cargo rebuilds exactly that; everything
+/// else as old as the warm build, so a slot whose checkout was written after it rebuilds nothing more.
+fn stamped(slot: &Path, commit: &str) -> Result<(), String> {
+    let listed = |args: &[&str]| -> Result<Vec<String>, String> {
+        let out = read(slot, args)?;
+        Ok(out.split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect())
+    };
+    let mut differ: HashSet<String> =
+        listed(&["diff", "--name-only", "--no-renames", "-z", commit, "HEAD"])?.into_iter().collect();
+    differ.extend(listed(&["diff", "--name-only", "--no-renames", "-z", "HEAD"])?);
+    differ.extend(listed(&["ls-files", "--others", "--exclude-standard", "-z"])?);
+    let tracked = listed(&["ls-files", "-z"])?;
+    let (now, old) = (SystemTime::now(), UNIX_EPOCH + AS_OLD_AS_THE_WARM_BUILD);
+    // A directory holding anything that differs is new too: cargo reads a watched directory's own
+    // time, and that is all a file the branch deleted leaves behind.
+    let changed: HashSet<PathBuf> = differ.iter().flat_map(|path| parents(path.as_str())).collect();
+    let mut dirs: HashSet<PathBuf> = changed.clone();
+    for path in &differ {
+        stamp(&slot.join(path), now)?;
     }
+    for path in tracked.iter().filter(|path| !differ.contains(*path)) {
+        stamp(&slot.join(path), old)?;
+        dirs.extend(parents(path.as_str()));
+    }
+    for dir in &dirs {
+        stamp(&slot.join(dir), if changed.contains(dir) { now } else { old })?;
+    }
+    // The index's own record of each time, so `git status` does not read every file again.
+    let _ = git(slot, &["update-index", "-q", "--refresh"]);
     Ok(())
+}
+
+/// The directories above the repository-relative `path`, the checkout's own top left out.
+fn parents(path: &str) -> Vec<PathBuf> {
+    Path::new(path)
+        .ancestors()
+        .skip(1)
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .collect()
+}
+
+/// `path` last written `at`. Nothing where it is gone, as a file the branch deleted is, and
+/// nothing through a link, whose target may be outside the slot.
+fn stamp(path: &Path, at: SystemTime) -> Result<(), String> {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return Ok(());
+    };
+    if meta.file_type().is_symlink() {
+        return Ok(());
+    }
+    fs::File::open(path)
+        .and_then(|opened| opened.set_modified(at))
+        .map_err(|why| format!("{}: {why}", path.display()))
 }
