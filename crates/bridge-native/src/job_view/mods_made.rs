@@ -193,7 +193,7 @@ impl JobView {
                 if let Err(why) = answer {
                     this.mod_switch.remove(&name);
                     cx.notify();
-                    cx.defer(move |cx| crate::toasts::tell(why, cx));
+                    this.tell_failed(if on { "The mod was not enabled" } else { "The mod was not disabled" }, why, cx);
                 }
             }),
         );
@@ -217,6 +217,7 @@ impl JobView {
                         this.close_panel(window, cx);
                         this.open_job(id, cx);
                     }
+                    Err(why) if this.refused.is_some() => this.tell_failed("Mod Job not started", why, cx),
                     Err(why) => cx.defer(move |cx| crate::toasts::tell(format!("Mod Job not started: {why}"), cx)),
                 }
             }),

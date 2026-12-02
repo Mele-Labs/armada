@@ -30,6 +30,7 @@ mod claim_waits;
 mod moving;
 mod slot_wait;
 pub(crate) use moving::{moving_said, name_of};
+pub(crate) use margin::page_file;
 mod cards;
 pub(crate) mod composer;
 mod deck;
@@ -95,11 +96,13 @@ mod live_pill;
 mod page_graphs;
 mod page_sketches;
 mod reader;
+mod margin;
 mod reader_draw;
 mod reader_edit;
 mod reader_page;
 mod reader_page_edit;
 mod reader_share;
+mod reader_talk;
 mod web_walk;
 pub(crate) mod rows;
 mod row_views;
@@ -537,6 +540,9 @@ pub struct JobView {
     scroll_keys: bool,
     /// The code Fleet refused the last answered act with (`WireError.code`), read by the `done` that answers it.
     refused_code: Option<String>,
+    /// The call Fleet refused, held only while the `done` or `failed` that answers it runs, for its failure toast
+    /// (`tell_failed`).
+    refused: Option<crate::refusal::Refusal>,
     /// What each web page's last Open that did not draw it came to: a walk's tab, and the live page in Now.
     pages_open: web_pages::PagesOpen,
     /// The dialog a thread key opens to ask which card it goes to.
@@ -787,6 +793,7 @@ impl JobView {
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
             refused_code: None,
+            refused: None,
             pages_open: Default::default(),
             confirm: None,
             bar: bar::Bar::new(),

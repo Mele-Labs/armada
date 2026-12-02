@@ -130,8 +130,8 @@ impl SettingsOverlay {
                     }
                     Err(why) => {
                         if !this.open {
-                            let said = why.said.clone();
-                            cx.defer(move |cx| crate::toasts::tell(said, cx));
+                            let told = why.clone();
+                            cx.defer(move |cx| told.tell("The preference was not saved", cx));
                         }
                         this.prefs.read = Some(Ok(was));
                         this.prefs.refused.insert(name, why.said);

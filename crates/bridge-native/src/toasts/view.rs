@@ -473,6 +473,12 @@ fn unrule(key: u64, cx: &mut App) {
     cx.set_global(Rulings(rulings));
 }
 
+/// What has been told so far, oldest first: each headline, and the refusal its failure toast carries where it is one.
+#[cfg(test)]
+pub fn told_so_far(cx: &App) -> Vec<(String, Option<Refusal>)> {
+    cx.try_global::<Told>().map(|kept| kept.0.iter().map(|one| (one.sentence.to_string(), one.failure.as_ref().map(|failure| failure.refusal.clone()))).collect()).unwrap_or_default()
+}
+
 /// A failure toast that says one sentence, as Electron's `askToTell`: a press Fleet did not take, such as
 /// a message to a Job. It stays until he closes it.
 pub fn tell(sentence: impl Into<SharedString>, cx: &mut App) {

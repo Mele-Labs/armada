@@ -315,3 +315,26 @@ fn enter_on_the_focused_cleanup_button_presses_it(cx: &mut TestAppContext) {
     cx.simulate_keystrokes("enter");
     assert!(asked_for(&asked, &page, cx, |(what, _)| what == "POST /disk/cleanup").is_some(), "Enter on the button asks Fleet to clean the disk");
 }
+
+#[gpui::test]
+fn an_undo_fleet_refused_raises_the_failure_toast_with_its_route_and_status(cx: &mut TestAppContext) {
+    let (page, _fleet, asked, cx) = live(cx, None);
+    answered(&page, cx);
+    while asked.try_recv().is_ok() {}
+    cx.update(|_, cx| crate::toasts::at_rest(cx));
+    // A row Fleet's log does not hold, so Fleet refuses its undo.
+    page.update_in(cx, |page, window, cx| {
+        let mut stray = page.changes.first().cloned().expect("a logged change");
+        stray.id = 99;
+        page.changes.insert(0, stray);
+        page.undo(Some(99), window, cx);
+    });
+    asked_for(&asked, &page, cx, |(what, _)| what == "POST /limits/change").expect("change_limit was sent");
+    until(&page, cx, |page, _| page.undoing.is_none());
+    redraw(cx);
+    let told = cx.update(|_, cx| crate::toasts::told_so_far(cx));
+    let (headline, refusal) = told.last().cloned().expect("a toast was raised");
+    assert_eq!(headline, "The change was not undone: Fleet answered 404");
+    let refusal = refusal.expect("it is the failure toast");
+    assert_eq!((refusal.method, refusal.route.as_str(), refusal.status), ("POST", "/limits/change", 404));
+}

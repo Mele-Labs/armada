@@ -507,6 +507,8 @@ Rules:
 - **Held is `SIGSTOP`, and let go is `SIGCONT`.** Nothing is ended, so no work is lost; a held build picks up where it stopped.
 - **What is held is a Job's `rustc`, `rustdoc` and `clippy-driver`**: those in the agent's process tree, or carrying its `ARMADA_SESSION`.
   A linker or build script they started finishes and waits on its stopped parent, and the `cargo` that started them waits on them.
+- **A build Fleet started for a Job, such as its walk's, is held in the Job's turn, and the Job is not told.**
+  It carries `ARMADA_FLEETS_BUILD=1` beside the Job's `ARMADA_SESSION`. On 1 Dec 2026, Jobs told "Your builds are paused" for their walk's build said they had none running.
 - **`cargo` is never held**, as it holds the package-cache lock while it resolves.
   On 21 Nov 2026 a held `cargo metadata` under an editor's language server kept that lock, and another Job's Check spent its 900 seconds three times on `Blocking waiting for file lock on package cache` at a load of 6.
   A stopped `cargo` in a Job's tree, which only an earlier Fleet stopped, is continued at the next look.

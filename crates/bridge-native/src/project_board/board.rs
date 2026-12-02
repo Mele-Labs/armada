@@ -456,7 +456,7 @@ impl Board {
                             this.unsaved.remove(&asked);
                         }
                     }
-                    Err(why) => crate::toasts::tell(why.said, cx),
+                    Err(why) => why.tell("The board was not saved", cx),
                 });
             }),
         );
@@ -844,7 +844,7 @@ impl Board {
                     match answer {
                         Ok(read) => this.apply_readings(read, cx),
                         Err(why) => {
-                            crate::toasts::tell(why.said, cx);
+                            why.tell("The token was not saved", cx);
                             this.prepare_token_fields(cx);
                         }
                     }
@@ -1186,7 +1186,7 @@ impl Board {
                             }
                         }
                     }
-                    Err(why) => crate::toasts::tell(why.said, cx),
+                    Err(why) => why.tell("The act was not run", cx),
                 }
                 this.read_runs(cx);
                 cx.notify();
@@ -1266,7 +1266,7 @@ impl Board {
             let _ = this.update(cx, |this, cx| {
                 this.acting.remove(&held);
                 if let Err(why) = answer {
-                    crate::toasts::tell(why.said, cx);
+                    why.tell("The command was not run", cx);
                 }
                 cx.notify();
             });
