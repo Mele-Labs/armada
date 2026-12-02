@@ -303,6 +303,25 @@ impl Fleet {
         }
     }
 
+    /// What a Job that takes `old`'s place is told on top of the hand's context, where `old` orchestrates an open sub
+    /// project: the orchestrator brief, so it knows it is the orchestrator once the hand is made.
+    pub(crate) async fn orchestration_handed_brief(&self, old: &str) -> Option<String> {
+        let kept = self.store().lock().await.sub_project_orchestrated_by(old).ok().flatten()?;
+        let (named, _) = self.feature_library().jobs_named(&kept).await.ok()?;
+        Some(orchestrator_brief(&kept, &named))
+    }
+
+    /// `new` took the place of `old` in a hand: it orchestrates the open sub project `old` did. **Called once the old Job
+    /// has ended**, so a hand undone before then moves nothing.
+    pub(crate) async fn orchestration_handed(&self, old: &str, new: &str) {
+        let mut store = self.store().lock().await;
+        let Ok(Some(kept)) = store.sub_project_orchestrated_by(old) else { return };
+        if let Err(why) = store.set_sub_project_orchestrator(&kept.id, new) {
+            drop(store);
+            self.session_warned(new, "the job that took an orchestrator's place does not orchestrate its sub project", format!("{why:?}"));
+        }
+    }
+
     /// `new`, which `caller` started, joins the open sub project `caller` orchestrates, where it orchestrates one.
     pub(crate) async fn orchestrated_joined(&self, caller: &str, new: &str) {
         let mut store = self.store().lock().await;

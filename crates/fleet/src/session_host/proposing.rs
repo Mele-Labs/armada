@@ -754,12 +754,12 @@ impl Fleet {
             ),
             &by,
         );
-        // A Session that has not run is told with its first turn, which is when it starts. A Job that made
-        // the change itself is not told what it did.
         // One that has not run is kept as an orchestrator where it first runs, with its first message.
         if hosting.ran {
             self.orchestration_kept(&id).await;
         }
+        // A Session that has not run is told with its first turn, which is when it starts. A Job that made
+        // the change itself is not told what it did.
         if hosting.ran && by != ipc::ChangedBy::Job {
             if let Some(words) = workflow_words(&held, workflow.as_deref(), true, &ways::plan_block(&self.preferences_in_force())) {
                 if let Err(why) = self.told_by_fleet(&id, &words, ipc::Notice::WorkflowChanged).await {
