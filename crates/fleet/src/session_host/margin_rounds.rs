@@ -135,8 +135,8 @@ fn summary_of(round: &KeptMarginRound, threads: &[&KeptMarginThread], newest: &d
         },
         Some(MarginRoundKind::Rejected) => String::from("You rejected the change"),
         Some(MarginRoundKind::Settled) => match first.and_then(|one| one.outcome.as_deref()) {
-            Some(outcome) => format!("Settled: {outcome}"),
-            None => String::from("Settled"),
+            Some(outcome) => format!("Resolved: {outcome}"),
+            None => String::from("Resolved"),
         },
         Some(MarginRoundKind::SentBack) => String::from("Sent back with your notes"),
         None => String::new(),

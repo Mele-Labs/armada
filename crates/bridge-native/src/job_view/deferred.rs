@@ -182,7 +182,7 @@ impl JobView {
 
     fn later_refused(&mut self, job: &SharedString, later: &str, why: SharedString, cx: &mut Context<Self>) {
         self.later_settle(job, later, false, cx);
-        cx.defer(move |cx| crate::toasts::tell(why, cx));
+        self.tell_failed("The deferred item was not settled", why, cx);
     }
 }
 

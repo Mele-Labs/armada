@@ -624,7 +624,7 @@ impl LanesEditor {
                 // With no workflow there is no definition and no workflow draft to read: only the pieces' drafts are.
                 let (definition, draft) = match subject.workflow {
                     Some(_) => (wire.definition(&subject, app), wire.workflow_draft(&subject, app)),
-                    None => (Task::ready(Err(Refused::said("No workflow"))), Task::ready(Err(Refused { key: None, said: "No workflow".into(), code: Some("fleet.workflow_draft_none".into()) }))),
+                    None => (Task::ready(Err(Refused::said("No workflow"))), Task::ready(Err(Refused { refusal: None, key: None, said: "No workflow".into(), code: Some("fleet.workflow_draft_none".into()) }))),
                 };
                 (wire.lanes(&subject, app), definition, wire.lifecycles(&subject.repository, app), draft)
             });
@@ -1746,7 +1746,7 @@ mod tests {
     }
 
     fn refused(code: &str, said: &str) -> Refused {
-        Refused { key: None, said: said.into(), code: Some(code.into()) }
+        Refused { refusal: None, key: None, said: said.into(), code: Some(code.into()) }
     }
 
     /// The Ticket as Armada carries it, and a copy of it Kit keeps for every repository.

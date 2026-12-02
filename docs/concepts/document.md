@@ -172,6 +172,12 @@ A page served sealed draws them where the first such link stood, after the kit's
 
 ## Sealing
 
+**Rule.** A page the native Bridge reads is served sealed (`a-pages-sealed-serving.md`) and is not rebuilt from the list below.
+Every element stays as written, so a page may hold `input`, `select`, `textarea`, `button`, `canvas` and an `img` whose `src` is a `data:` address, and its own inline script reads and draws them.
+Nothing leaves the page: the policy is `default-src 'none'` with `connect-src 'none'` and `form-action 'none'`, so a form submits nowhere, and the web view refuses every navigation after the first.
+A relative address is taken off its tag, and an `img` that names any other address draws nothing, since only `data:` images load.
+`crates/bridge-native/fixtures/page-scripts-source.html` proves it with a calculator and a canvas chart.
+
 **Rule.** A page is read with `DOMParser`, which runs no script and loads nothing, and rebuilt element by element from an allow list.
 Why: the page is drawn inside Bridge's own page. The code is `classic-final:packages/screens/src/document-page.ts`, which Bridge and the phone both read a page with.
 
@@ -258,7 +264,7 @@ The Job's thread keeps his words and the passages. The agent reads the page's pa
 **Rule.** Make this change asks the agent for an edit. The agent's `suggest_edit` is drawn struck and added, with Accept and Reject, and only Accept writes the page.
 Accept writes it through the path his Edit takes, as the page's next revision, and tells the Job which revision holds it.
 
-**Rule.** Settle closes the thread and asks the agent to add its outcome to the page's Decisions section.
+**Rule.** Resolve closes the thread and asks the agent to add its outcome to the page's Decisions section.
 
 **Rule.** A revision that no longer holds a thread's quote marks the thread gone, and the thread keeps its quote.
 A later revision that holds it again clears the mark.

@@ -1690,7 +1690,8 @@ impl JobView {
         if !self.review_open() {
             return false;
         }
-        // ⌘↵ reaches the sheet as Send: in the bar's box it sends his words, and anywhere else the ask's own answer.
+        // ⌘↵ reaches the sheet as Send: in the bar's box or a margin box it sends his words, and anywhere else the ask's own
+        // answer.
         if act.is("send_message") {
             if self.review_editing(window, cx) {
                 self.review_send_edit(window, cx);
@@ -1699,7 +1700,7 @@ impl JobView {
             } else if let Some(key) = self.focused_card_box(window, cx) {
                 // A part's Ask for changes box in the panel sends as its Send does.
                 self.commit_box(&key, window, cx);
-            } else {
+            } else if !self.margin_send_typing(window, cx) {
                 self.review_primary(window, cx);
             }
             return true;
@@ -1750,11 +1751,13 @@ impl JobView {
             // One Esc leaves from any depth, and the keys go back to what opened the sheet. The picture zoomer, drawn over it
             // with its own focus, hears its Esc first.
             "escape" => {
-                // A list open over the bar's words goes first, then the box, then the sheet.
+                // A list open over the bar's words goes first, then the panel over the page, then the Comment button over his
+                // selection, then the box, then the sheet.
                 if self.review_note_offering(cx) {
                     if let Some(note) = self.review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()) {
                         note.update(cx, |note, cx| note.close_offer(cx));
                     }
+                } else if self.margin_close_in_sheet(window, cx) || self.margin_toolbar_off_in_sheet(cx) {
                 } else if !self.review_close_box(window, cx) {
                     self.close_review(window, cx);
                 }
@@ -1762,6 +1765,10 @@ impl JobView {
             "tab" => self.review_tab(event.keystroke.modifiers.shift, window, cx),
             _ => {
                 let noting = self.review_noting(window, cx);
+                if !noting && self.margin_sheet_key(event, window, cx) {
+                    cx.stop_propagation();
+                    return;
+                }
                 if self.review_zoom_key(event, noting, window, cx) {
                     cx.stop_propagation();
                 }
@@ -2344,6 +2351,7 @@ impl JobView {
                         .gap(look.length(token::SPACE_2))
                         .mb(look.length(token::SPACE_2))
                         .child(from.unwrap_or_else(|| div().flex_1()))
+                        .children(self.sheet_reader(cx).filter(|(job, _)| job.as_ref() == item.job).map(|(job, name)| self.margin_resolved_button(&job, &name, look, cx)))
                         .child(close),
                 )
                 .child(

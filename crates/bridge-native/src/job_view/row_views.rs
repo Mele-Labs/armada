@@ -90,6 +90,11 @@ impl JobView {
         AnyView::from(view).into_any_element()
     }
 
+    /// The view `own_frames` made under `key`, for a draw that cannot make one.
+    pub(super) fn kept_frames(&self, key: &str) -> Option<AnyElement> {
+        self.rows.frames.borrow().get(key).map(|view| AnyView::from(view.clone()).into_any_element())
+    }
+
     /// The list's row at `ix`: whole on a frame where the view changed, else from its row view's cache.
     pub(super) fn thread_row(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         // An overlay's labels cannot be put back from a cache (`JobsScreen::job_area`).
