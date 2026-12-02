@@ -65,10 +65,10 @@ pub fn questions() -> Option<ipc::JobQuestions> {
 
 /// The Jobs Job `job` started whose asks join its own, each with the place Fleet gives them in its order, as Fleet will send
 /// them on each needs row's `from` (`{session_id, title}`) and `order`. Fixture only: on `one-ask` Quiz tool for Jobs started
-/// Quiz page in Pocket, whose question stands fourth, before the build to try.
+/// Quiz page in Pocket, whose question stands fifth, after the Job's own asks and the build to try among them.
 pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     if scenario_is("one-ask") && job == "mock-01" {
-        &[("mock-02", 4)]
+        &[("mock-02", 5)]
     } else {
         &[]
     }
