@@ -146,6 +146,10 @@ impl Stage {
             }
             Screen::Settings => {
                 super::strip_marks::leave(cx);
+                // This walk hides the merge queue from a right press, so it needs the strip drawn.
+                if walk.name == crate::settings::walk::HIDDEN {
+                    crate::merge_strip::begin(cx);
+                }
                 crate::titlebar::scenes::begin(cx);
                 let jobs = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
