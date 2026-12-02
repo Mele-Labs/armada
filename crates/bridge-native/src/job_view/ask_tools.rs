@@ -183,10 +183,10 @@ impl JobView {
     fn want_requests(&mut self, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let read: Task<Result<Requests, String>> = if self.fleet.is_none() {
-            Task::ready(Ok(crate::api_client::mock_read(&job)))
+            Task::ready(Ok(crate::job_view::api_client::mock_read(&job)))
         } else {
             match self.port(cx) {
-                Some(port) => crate::api_client::read(port, &job, cx),
+                Some(port) => crate::job_view::api_client::read(port, &job, cx),
                 None => Task::ready(Err("Fleet is not connected".to_string())),
             }
         };

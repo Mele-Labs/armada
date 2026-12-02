@@ -2,7 +2,7 @@
 //! Fleet keeps each one and sends it when that Mac speaks again (`docs/concepts/pocket.md`, *Acting across Macs*).
 //!
 //! The window holds Fleet's list whole (`crate::fleet::Held::queued`); a Job's thread draws its own as the Waits
-//! for card (`crate::job_view`), whose rows say what each send is in [`said_of`].
+//! for card in the Job view, whose rows say what each send is in [`said_of`].
 
 use ipc::{JobAct, Queued, QueuedList, SketchHow, WaitingItem};
 

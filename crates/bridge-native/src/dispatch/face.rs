@@ -6,6 +6,8 @@
 
 use gpui::SharedString;
 
+pub use crate::job_parts::start::{InProject, Offered};
+
 /// What a dispatch starts.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -36,14 +38,6 @@ pub enum Mark {
     Read,
     /// The one the request goes to: filled.
     Chosen,
-}
-
-/// One of his projects, as a row of the picker carries it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct InProject {
-    /// Fleet's id, which the start sends.
-    pub id: SharedString,
-    pub name: SharedString,
 }
 
 /// A row of the picker: a project once, or a repository in no project.
@@ -169,13 +163,6 @@ impl Cycle {
             None => self.clone(),
         }
     }
-}
-
-/// A Job the brief can wait on.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Offered {
-    pub id: SharedString,
-    pub title: SharedString,
 }
 
 /// The sentence over the request: `Starts when [Job]'s [PR lands] · from [main] · needs [..]`.

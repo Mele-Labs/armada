@@ -28,6 +28,9 @@ pub struct Focus {
 /// written against the list grouped by project, where each Job they press stands in view.
 const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
 
+/// Why a walk on the sheet's screen has no screen: the sheet handed in no door to make it.
+const NO_SHEET: &str = "no Start-a-Job sheet is handed in";
+
 impl Stage {
     pub fn new(walk: &Walk, window: &mut Window, cx: &mut App) -> Result<Stage, String> {
         crate::terminal::shells::hold_walk(cx);
@@ -46,10 +49,10 @@ impl Stage {
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
                 let keys = list.read(cx).focus_handle().clone();
                 let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, None, window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
+                Ok(Stage { view: screen, focus })
             }
             Screen::Jobs => {
                 super::strip_marks::leave(cx);
@@ -59,7 +62,7 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = crate::mock::threads(walk.scenario)?;
                 // A reopen opens the Job that was open, as a restart does; its tabs and place are read by the Job view.
-                let reopened = crate::job_view::reopened_job(cx);
+                let reopened = crate::job_parts::place::reopened_job(cx);
                 let opens = list.clone();
                 let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
                 if let Some(job) = reopened {
@@ -79,10 +82,10 @@ impl Stage {
                 let keys = list.read(cx).focus_handle().clone();
                 let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
                 let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, None, window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 window.focus(&focus.keys, cx);
-                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(screen.into(), cx));
+                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(screen, cx));
                 Ok(Stage { view: stood.into(), focus })
             }
             Screen::JobsInApp => {
@@ -137,10 +140,10 @@ impl Stage {
                 let threads = crate::mock::threads(walk.scenario)?;
                 let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
                 let held: gpui::AnyView = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(jobs.clone(), window, cx)).into();
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx).over(held));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
+                let (screen, within) = crate::screens::dispatch_screen(jobs, &records, Some(held), window, cx).ok_or(NO_SHEET)?;
+                let focus = Focus { keys, within };
                 // Settings over the whole, as main.rs stacks it, so ⌘, opens it and a note can be made on it.
-                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen.into(), window, cx));
+                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen, window, cx));
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
@@ -234,10 +237,10 @@ impl Stage {
                 let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen.clone(), window, cx));
                 // The stuck queue's Repair Job opens the dispatch sheet, so that walk has the sheet's screen over the Jobs.
                 if walk.name == "queue-stuck" {
-                    let sheet = cx.new(|cx| crate::dispatch::DispatchScreen::new(screen, &jobs, window, cx).over(held.into()));
-                    let focus = Focus { keys, within: sheet.read(cx).within.clone() };
+                    let (sheet, within) = crate::screens::dispatch_screen(screen, &jobs, Some(held.into()), window, cx).ok_or(NO_SHEET)?;
+                    let focus = Focus { keys, within };
                     window.focus(&focus.keys, cx);
-                    let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(sheet.into(), cx));
+                    let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(sheet, cx));
                     return Ok(Stage { view: stood.into(), focus });
                 }
                 let focus = Focus { keys, within: held.read(cx).within.clone() };
@@ -647,7 +650,7 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             press(MouseButton::Left, at, window, cx);
             Ok(())
         }
-        Verb::Listen(name) => crate::job_view::listen_scene(name, cx).map_err(Missed),
+        Verb::Listen(name) => crate::screens::listen_scene(name, cx).map_err(Missed),
         Verb::Marks(name) => {
             // A scene is a jump: the keys go back to the screen first, so a chip or a card the scene
             // takes away does not leave them on nothing.
@@ -734,19 +737,16 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Answer(name) if name.starts_with("toasts-") => super::toasts::scene(&name["toasts-".len()..], cx).map_err(Missed),
         // What Fleet says of a Ready to try card's steps once Try it was pressed.
-        Verb::Answer(name) if name.starts_with("try-") => crate::job_view::try_scene(name, cx).map_err(Missed),
+        Verb::Answer(name) if name.starts_with("try-") => crate::screens::try_scene(name, cx).map_err(Missed),
         // A picture pasted into the sheet's open box, or a settled artifact opened in the sheet.
-        Verb::Answer(name) if name.starts_with("sheet-") => crate::job_view::walk_scene(name, window, cx).map_err(Missed),
+        Verb::Answer(name) if name.starts_with("sheet-") => crate::screens::walk_scene(name, window, cx).map_err(Missed),
         // The review sheet opened from the Jobs list, on the Features vote: every Job's asks, grouped by Job.
         Verb::Answer("review-all") => {
             let item = ipc::ItemRef { session_id: ipc::SessionId::carried(crate::mock_parts::FEATURES_JOB.to_string()), item: "agent-place".to_string() };
-            crate::job_view::open_over(window, cx, item);
+            crate::screens::open_over(window, cx, item);
             Ok(())
         }
-        Verb::Answer(name) => {
-            let screen = crate::dispatch::screen::live(cx).ok_or_else(|| Missed("no dispatch screen is drawn yet".into()))?;
-            screen.update(cx, |screen, cx| screen.scene(name, window, cx)).map_err(Missed)
-        }
+        Verb::Answer(name) => crate::screens::sheet_scene(name, window, cx).map_err(Missed),
         Verb::Typed(text) => {
             for ch in text.chars() {
                 let key = if ch == ' ' { "space".to_string() } else { ch.to_string() };

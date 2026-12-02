@@ -21,12 +21,11 @@ use gpui::{
     Context, DismissEvent, Entity, ExternalPaths, FocusHandle, Focusable, FontWeight, Image, ImageFormat, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, PathPromptOptions,
     Role, SharedString, Subscription, Task, Window,
 };
-use gpui_component::input::{Backspace, Enter, Escape, IndentInline, InlineToken, InputContent, InputEvent, MoveDown, MoveLeft, MoveRight, MoveUp, Textarea, TextareaState};
+use gpui_component::input::{Backspace, Enter, Escape, IndentInline, InputEvent, MoveDown, MoveLeft, MoveRight, MoveUp, Textarea, TextareaState};
 use ipc::{
     ModelChoices, SendSessionMessage, SendSessionMessageBody, SentFile, SessionMode, SessionRow, SessionTag, SessionUpload,
     SessionVoice, ThreadItem, TuneSession,
 };
-use serde::{Deserialize, Serialize};
 
 use super::head::{drawn, icon_button, tip, Confirm};
 use super::keys;
@@ -41,6 +40,8 @@ use crate::dropdown::{Dropdown, Entry, Picked};
 use crate::labels::labelled;
 use crate::log::Note;
 use crate::look::{token, ActiveLook, Look};
+use crate::job_parts::drafts::{drafts_file, read_drafts_file};
+pub(crate) use crate::job_parts::drafts::{Kept, KeptTag};
 
 /// A text paste this long, at four characters a token and 8000 tokens, becomes a file (`large-paste.ts`).
 pub(crate) const LARGE_PASTE: usize = 8000 * 4;
@@ -50,57 +51,11 @@ pub(super) const MESSAGE: &str = "/sessions/message";
 
 // ---- the draft ---------------------------------------------------------------------------------
 
-/// A chip in a draft: its place in the text, and what it names.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-pub(crate) struct KeptTag {
-    pub start: usize,
-    pub end: usize,
-    pub id: String,
-    pub label: String,
-}
-
-/// What a box held: its words and the chips among them. Files are never kept (`keep.ts`).
-#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
-pub(crate) struct Kept {
-    pub text: String,
-    #[serde(default)]
-    pub tags: Vec<KeptTag>,
-}
-
-impl Kept {
-    /// The words and chips as the box takes them back.
-    pub(crate) fn content(&self) -> InputContent {
-        let mut content = InputContent::new(self.text.clone());
-        for tag in &self.tags {
-            let Some(shown) = self.text.get(tag.start..tag.end) else { continue };
-            let token = InlineToken::new(tag.id.clone(), shown.to_string()).with_label(tag.label.clone());
-            if let Ok(next) = content.clone().with_token(tag.start..tag.end, token) {
-                content = next;
-            }
-        }
-        content
-    }
-}
-
-fn drafts_file() -> Option<PathBuf> {
-    crate::jobs::deck_file().map(|deck| deck.with_file_name("native-drafts"))
-}
-
 /// The drafts left in Jobs' boxes, by Job id. Kept between runs as Electron keeps each box under
 /// `keep` key `session:<id>`, except on mock data.
 pub(super) struct Drafts {
     by_job: HashMap<String, Kept>,
     remember: bool,
-}
-
-/// The drafts a file holds, none where it is missing or not understood.
-fn read_drafts(path: &std::path::Path) -> HashMap<String, Kept> {
-    std::fs::read(path).ok().and_then(|bytes| ipc::decode::<HashMap<String, Kept>>("drafts", &bytes).ok()).unwrap_or_default()
-}
-
-/// What the live app's file holds now.
-pub(crate) fn read_drafts_file() -> HashMap<String, Kept> {
-    drafts_file().map(|path| read_drafts(&path)).unwrap_or_default()
 }
 
 impl Drafts {
@@ -1602,6 +1557,7 @@ fn lands_line(id: &str, look: &Look, cx: &App) -> Option<AnyElement> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::job_parts::drafts::read_drafts;
 
     #[test]
     fn a_pasted_pictures_tile_takes_the_pictures_shape_within_its_bounds() {

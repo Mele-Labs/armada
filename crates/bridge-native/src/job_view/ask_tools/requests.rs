@@ -132,7 +132,7 @@ mod tests {
 
     /// The Job's saved requests as the mock Fleet reads them: Health and List users (GET) and Create user (POST), in the Service collection.
     fn saved() -> Within {
-        Within::of(&crate::api_client::mock_read("mock-01"))
+        Within::of(&crate::job_view::api_client::mock_read("mock-01"))
     }
 
     fn names(rows: &[Row]) -> Vec<&str> {

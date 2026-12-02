@@ -220,7 +220,7 @@ impl Notifier {
         let ask = self.jobs.upgrade().and_then(|jobs| jobs.read(cx).record(session_id).and_then(|record| ask_to_open(&record.waiting_for, told.as_deref())));
         if let (true, Some(item)) = (opened, ask) {
             let item = ipc::ItemRef { session_id: ipc::SessionId::carried(session_id.to_string()), item };
-            let _ = self.window.update(cx, |_, window, cx| crate::job_view::open_over(window, cx, item));
+            let _ = self.window.update(cx, |_, window, cx| crate::screens::open_over(window, cx, item));
         }
     }
 }

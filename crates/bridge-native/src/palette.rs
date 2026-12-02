@@ -1428,7 +1428,7 @@ impl Palette {
             return;
         }
         self.close(window, cx);
-        crate::dispatch::screen::start_with(words, cx);
+        crate::screens::start_with(words, cx);
     }
 
     fn run_act(&mut self, act: RowAct, window: &mut Window, cx: &mut Context<Self>) {
@@ -1493,7 +1493,7 @@ impl Palette {
                 self.keep(cx);
                 self.close(window, cx);
                 // After the palette has given the keys back, so the menu takes them from where they went.
-                cx.defer_in(window, |_, window, cx| crate::job_view::choose_to_judge(window, cx));
+                cx.defer_in(window, |_, window, cx| crate::screens::choose_to_judge(window, cx));
             }
             ("run", None) if entry.id == "cmd:move-project" => {
                 self.memory.used(&entry.id);
@@ -1632,7 +1632,7 @@ impl Palette {
                 self.memory.used(&entry.id);
                 self.keep(cx);
                 self.close(window, cx);
-                crate::dispatch::screen::snooze_ask(job.into(), entry.label.clone().into(), None, cx);
+                crate::screens::snooze_ask(job.into(), entry.label.clone().into(), None, cx);
             }
             ("wake", Some(job)) => {
                 self.memory.used(&entry.id);
