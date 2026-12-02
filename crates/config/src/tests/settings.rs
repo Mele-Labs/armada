@@ -164,6 +164,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::PULL_SAFETY_READ_MINUTES,
         s::COMPACT_AFTER_MINUTES,
         s::WALK_BUILD_MINUTES,
+        s::WARM_BUILD_MINUTES,
         s::FORGE_BACKOFF_MAX_MINUTES,
         s::BANNER_BATCH_MS,
         s::MERGE_CLAIM_STALE_MINUTES,

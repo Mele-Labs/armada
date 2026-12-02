@@ -400,12 +400,15 @@ commands:
     # Exits non-zero on purpose, which is why it is not a Check.
     run: cargo xtask verify-foundations
 
-  # What `setup.seed` warms the base checkout with: the same build the `build`
-  # Check compiles, and every test binary without running one.
+  # What `setup.seed` warms Fleet's checkout of main with: the same build the
+  # `build` Check compiles, every test binary without running one, and the
+  # native app, which is a workspace of its own.
   warm_build:
     run: cargo build --workspace --locked
   warm_tests:
     run: cargo nextest run --workspace --no-run --locked
+  warm_native:
+    run: cargo build --locked --manifest-path crates/bridge-native/Cargo.toml
 
   # The code graph every Job queries, built into this checkout's `.gitnexus/`.
   # docs/practices/code-graph.md.
@@ -455,15 +458,20 @@ standing_rules: docs/instructions/every-change.md
 setup:
   requires:
     - bootstrap
-  # What a new worktree's `target/` starts from: a copy-on-write clone of the
-  # base checkout's, warmed by the two Commands above. Measured 14 Sep 2026: a
-  # seeded worktree's build recompiled only this workspace's own 14 crates.
+  # What a slot's build folders start from at each lease: a copy-on-write clone
+  # of Fleet's warm build of main at `.armada/warm`, built by the Commands
+  # above each time main moves and at most every `timeouts.warmBuildMinutes`.
+  # A release drops them, so no Job starts from the last one's build. With no
+  # warm build ready a slot keeps its own and builds cold the first time.
+  # docs/spikes/shared-builds-warm-base.md has what a clone saves.
   seed:
     paths:
       - target
+      - crates/bridge-native/target
     warm:
       - warm_build
       - warm_tests
+      - warm_native
 
 auto_merge: checks-pass
 

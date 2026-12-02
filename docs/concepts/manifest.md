@@ -185,8 +185,19 @@ checks:
 
 ### Seeding a worktree's build
 
-**`setup.seed.paths` names the build directories a new slot is cloned with**, copy-on-write.
-A slot on a volume that cannot clone starts cold and says why — a seed is never copied in full, and never shared.
+**`setup.seed.paths` names the build directories a slot is cloned with at each lease**, copy-on-write, from Fleet's one warm build of the base on this Mac.
+**`setup.seed.warm` names the Commands that build it**, in a detached checkout at `.armada/warm`.
+When main moves Fleet moves that checkout to the new tip and runs each Command there in order, one warm-up at a time on the machine and behind every Check.
+A warm-up starts at most once every `timeouts.warmBuildMinutes` (30 by default) per repository, so moves during one fold into one more run after it.
+The checkout is ready only once every Command succeeded; a failure is said on Fleet's console and is tried again when main next moves.
+
+- **A lease clones each seed path the slot lacks**, after its branch is checked out, and only from a ready warm build.
+  It then writes the time of now on every file that differs from the warm build's commit and on every untracked file, so cargo rebuilds exactly those and never keeps the base's build of a file the branch changed.
+- **A release moves each seed path out of the slot** while a warm build is ready, so the next Job starts from the base's build and not the last Job's.
+  The folders are deleted off the release, and one a cargo build holds stays.
+- **With no warm build ready, nothing is cloned or moved**: a slot keeps its own build and builds cold the first time.
+- A slot on a volume that cannot clone starts cold — a seed is never copied in full, and never shared.
+
 A repository that declares no seed gets none.
 
 ### How many worktrees a repository leases
