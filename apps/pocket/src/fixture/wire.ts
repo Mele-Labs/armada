@@ -2,6 +2,7 @@
 // acceptance test. Times are counted back from `now`, so the ages read the same whenever it is opened.
 
 import type {
+  FleetAsk,
   JobArtifact,
   JobMap,
   KeptStyles,
@@ -12,7 +13,6 @@ import type {
   SessionRow,
   SessionThread,
   ThreadReadyToTry,
-  ToReviewItem,
   WaitingSource,
 } from "../wire";
 
@@ -27,10 +27,10 @@ import {
   UAT_SCENE,
   uatRound,
 } from "./artifacts";
-import { childMap, phoneMap } from "./jobMap";
-import { operatorCards, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
+import { bigMap, childMap, phoneMap } from "./jobMap";
+import { fleetAsksAt, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { FeaturesBody, PhoneSession, QueuedAct } from "../gateway";
+import type { FeaturesBody, PhoneSession } from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -60,8 +60,6 @@ export type FixtureMac = {
       detail: Record<string, string>;
     }
   >;
-  /** The Operator's cards To review lists, which `operator_answer` takes off. */
-  cards?: ToReviewItem[];
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
   /**
@@ -69,6 +67,8 @@ export type FixtureMac = {
    * and the last one stands. `/api/sessions/artifacts/prototype`.
    */
   prototypes?: Record<string, PrototypePictures[]>;
+  /** What Fleet asks itself, in `/api/sessions/to_review`'s `fleet`: a pick takes its row off, and a red main's starts `a1`. */
+  fleetAsks?: FleetAsk[];
   /** The Ready to try cards `/api/sessions/thread` serves, by session. */
   tries?: Record<string, ThreadReadyToTry[]>;
   /** Where Fleet's check of each offered branch stands, by branch: absent is ready. `/api/fleet/build/offers`. */
@@ -78,12 +78,6 @@ export type FixtureMac = {
   repositories: string[];
   /** What `/api/features` serves, by project id. */
   features?: Record<string, FeaturesBody>;
-  /** The Macs this one cannot reach: a dispatch naming one is kept (202), as Fleet keeps it. */
-  asleep?: string[];
-  /** A dispatch naming another Mac is refused as in no shared project (409). */
-  unshared?: boolean;
-  /** What waits for a Mac in `asleep`, oldest first. */
-  queued?: QueuedAct[];
   usage: PlanUsage;
   models: ModelChoices;
 };
@@ -955,6 +949,10 @@ export function fixtureMacs(
     working: false,
     started_at: ago(now, 7),
     waiting_since: ago(now, 1),
+    from: {
+      id: "big",
+      title: "Move every slot to the new pool",
+    },
   });
   const closing = phone({
     id: "o1",
@@ -1406,10 +1404,6 @@ export function fixtureMacs(
               label: "Keep open",
             },
           ],
-          operator_read: {
-            read: "Every task in the tracker mod's plan is ticked, and its pull request merged.",
-            pick: "Mark done",
-          },
         },
         {
           id: "rule_act:41",
@@ -2264,7 +2258,6 @@ ${Array.from(
       },
       usage: usageAt(now, 2, 42, 61),
       models: MODELS,
-      cards: operatorCards(),
       artifacts: {
         rv: rvArtifacts(),
       },
@@ -2274,6 +2267,7 @@ ${Array.from(
       maps: {
         p1: phoneMap(now),
         c1: childMap(now),
+        big: bigMap(now),
       },
       shown: {
         a2: {
@@ -2301,6 +2295,7 @@ ${Array.from(
       repositories: [
         "armada",
       ],
+      fleetAsks: fleetAsksAt(now),
       features: {
         armada: ARMADA_FEATURES,
       },
@@ -2482,6 +2477,132 @@ export function markedJobs(now: number): PhoneSession[] {
  * A Job whose artifact holds one part of every kind and still asks, one it answered, and a build ready to try. Added to
  * the studio Mac by the fixture server, and by the tests that read it, so the list the other tests count is unchanged.
  */
+/**
+ * A Job waiting on a round of a quiz, as the native mock's `needs-quiz` draws it. Served only by `pnpm fixture`, beside
+ * the Jobs of `partsJob` and `artifactsJob`, so the lists the tests read stay as they were.
+ */
+export function quizJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+} {
+  const listed = phone({
+    id: "q1",
+    title: "Quiz the first mate",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 18),
+    waiting_since: ago(now, 4),
+    context_tokens: 41_300,
+    context_window: WINDOW,
+  });
+  // The second round of a quiz about the first mate, as the native mock's `needs-quiz` draws it: three questions, one
+  // a several-pick and one with a talk, and two topics left.
+  const thread: SessionThread = {
+    session: record(now, "q1", listed.title!, 18, {
+      usage: {
+        context_tokens: 41_300,
+        context_window: WINDOW,
+      },
+      waiting_for: [
+        {
+          id: "quiz:first-mate-2",
+          text: "Quiz: First mate, round 2",
+          since: ago(now, 4),
+          source: "quiz",
+          quiz: {
+            round: "first-mate-2",
+            quiz: "First mate",
+            number: 2,
+            page: ".armada/documents/quiz-first-mate.html",
+            left: [
+              "Where errands run",
+              "What a switch asks",
+            ],
+            wrap_pick: false,
+            questions: [
+              {
+                id: "verbs",
+                question: "Which verbs should the first mate have?",
+                header: "Verbs",
+                multi: true,
+                talk: [],
+                options: [
+                  {
+                    label: "Start a Job",
+                    cost: "One press from the Operator, and it runs at once.",
+                  },
+                  {
+                    label: "Message a Job",
+                    cost: "Any Job can be reached, so a wrong target costs a note.",
+                  },
+                  {
+                    label: "Land a pull request",
+                    cost: "Never without his go, so it is a proposal.",
+                  },
+                ],
+              },
+              {
+                id: "wait",
+                question: "How long does Fleet wait on an errand?",
+                header: "Waiting",
+                multi: false,
+                talk: [
+                  {
+                    by: "you",
+                    text: "Does a long errand block the others?",
+                  },
+                  {
+                    by: "agent",
+                    text: "No. Each errand waits on its own, and Fleet holds the queue.",
+                  },
+                ],
+                options: [
+                  {
+                    label: "Until it ends",
+                    cost: "Nothing is cut short, and a stuck errand waits for ever.",
+                  },
+                  {
+                    label: "Ten minutes, then ask",
+                    cost: "A slow errand comes back to him once.",
+                  },
+                ],
+              },
+              {
+                id: "switch",
+                question: "Who flips a switch?",
+                header: "Switches",
+                multi: false,
+                talk: [],
+                options: [
+                  {
+                    label: "Only he does",
+                    cost: "Nothing changes behind his back.",
+                  },
+                  {
+                    label: "The first mate, with a card",
+                    cost: "One more card for him each time.",
+                  },
+                ],
+              },
+            ],
+          },
+        },
+      ],
+    }),
+    rows: [
+      message("q1-1", ago(now, 18), "you", "Work out what the first mate may do."),
+      message("q1-2", ago(now, 4), "agent", "Round 2 of the quiz is ready: three questions."),
+    ],
+  };
+
+  return {
+    listed,
+    thread,
+  };
+}
+
 export function partsJob(now: number): {
   listed: PhoneSession;
   thread: SessionThread;

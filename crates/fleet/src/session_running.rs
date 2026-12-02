@@ -13,6 +13,7 @@
 //! under, so a viewer loses no output and reads none twice. **A character a read ends inside waits
 //! for the read that finishes it**, so no message splits one.
 
+internal! {
 mod driven;
 mod ended;
 pub(crate) mod job_line;
@@ -21,6 +22,7 @@ mod job_terminals;
 mod kept_terminals;
 mod side_job;
 pub(crate) mod plain;
+}
 
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -30,7 +32,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{ObservedSessionRun, Refusal, SessionRunEnd, SessionRunEvent, SESSION_RUN_BACKLOG};
 use ipc::{
     ResizeSessionRun, SessionRunUnderway, StartSessionRun, StopSessionRun, WireError,
@@ -45,8 +46,8 @@ use crate::mint::{Mint, UlidMint};
 use crate::terminal_keeping::{Files, Starting};
 
 use driven::{kept_driven, local_driven, Driven, Kept, Terminal, Waited};
-pub(crate) use ended::{fenced, Ended};
-pub(crate) use job_terminals::{terminal_id, terminal_number};
+pub use ended::{fenced, Ended};
+pub use job_terminals::{terminal_id, terminal_number};
 
 /// Bytes of output a run keeps.
 const RING: usize = 256 * 1024;
@@ -156,7 +157,7 @@ impl Run {
 
 /// Every run Fleet holds, in flight or lately ended. Never written down.
 #[derive(Default)]
-pub(crate) struct SessionRuns {
+pub struct SessionRuns {
     held: Arc<Mutex<BTreeMap<String, Arc<Run>>>>,
     minted: UlidMint,
     /// Each Job's shells, by the Job's id and then the terminal's number.
@@ -188,7 +189,7 @@ fn refusal(why: impl Into<String>, run_id: ipc::RunId) -> Refusal {
     Refusal::Unacceptable(WireError::raised(REFUSED, why, run_id))
 }
 
-pub(crate) fn shell() -> String {
+pub fn shell() -> String {
     std::env::var("SHELL")
         .ok()
         .filter(|shell| !shell.trim().is_empty())
@@ -209,7 +210,7 @@ impl SessionRuns {
     }
 
     /// The Job run `run_id` runs in, where it is a Job's. **None for a run this Fleet does not hold.**
-    pub(crate) fn job_of(&self, run_id: &str) -> Option<String> {
+    pub fn job_of(&self, run_id: &str) -> Option<String> {
         self.get(run_id).and_then(|run| run.session.clone())
     }
 
@@ -387,7 +388,7 @@ fn read_output(mut reader: Box<dyn Read + Send>, run: &Run) {
 
 /// Take the text off the front of `pending`, leaving a character that is not yet whole. A byte
 /// that can never begin one is replaced.
-pub(crate) fn whole_characters(pending: &mut Vec<u8>) -> String {
+pub fn whole_characters(pending: &mut Vec<u8>) -> String {
     let mut text = String::new();
     loop {
         match std::str::from_utf8(pending) {
@@ -414,17 +415,8 @@ pub(crate) fn whole_characters(pending: &mut Vec<u8>) -> String {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn begin_session_run(
+impl Fleet {
+    pub async fn begin_session_run(
         self: Arc<Self>,
         start: StartSessionRun,
     ) -> Result<SessionRunUnderway, Refusal> {
@@ -457,7 +449,7 @@ where
     }
 
     /// A command the person runs in `start.dir` with no Job behind it: nothing is told how it ended.
-    pub(crate) async fn begin_terminal_run(
+    pub async fn begin_terminal_run(
         self: Arc<Self>,
         start: ipc::StartTerminalRun,
     ) -> Result<SessionRunUnderway, Refusal> {
@@ -523,7 +515,7 @@ where
         })
     }
 
-    pub(crate) fn end_session_run(
+    pub fn end_session_run(
         &self,
         stop: StopSessionRun,
     ) -> Result<SessionRunUnderway, Refusal> {
@@ -534,7 +526,7 @@ where
         }
     }
 
-    pub(crate) async fn type_into_session_run(
+    pub async fn type_into_session_run(
         &self,
         write: WriteSessionRun,
     ) -> Result<SessionRunUnderway, Refusal> {
@@ -545,7 +537,7 @@ where
         }
     }
 
-    pub(crate) fn resize_session_run_terminal(
+    pub fn resize_session_run_terminal(
         &self,
         resize: ResizeSessionRun,
     ) -> Result<SessionRunUnderway, Refusal> {
@@ -559,7 +551,7 @@ where
         }
     }
 
-    pub(crate) fn watch_session_run(&self, run_id: &str) -> Result<ObservedSessionRun, Refusal> {
+    pub fn watch_session_run(&self, run_id: &str) -> Result<ObservedSessionRun, Refusal> {
         self.session_runs()
             .watch(run_id)
             .ok_or_else(|| refusal("Fleet holds no such run", self.run_id()))

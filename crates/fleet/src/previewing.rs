@@ -12,7 +12,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::preview_check::{self, Broke, Compiler, Verdict, CONFLICTS};
 use api::Refusal;
 use ipc::{
@@ -36,21 +35,21 @@ use crate::repositories::Served;
 const OFFERED: &str = "preview-offered";
 
 /// What every offer is merged onto and measured against.
-pub(crate) const MAIN: &str = "origin/main";
+pub const MAIN: &str = "origin/main";
 
 const CHECKING: &str = "checking";
 pub(crate) const READY: &str = "ready";
 const FAILED: &str = "failed";
 
 /// The check's single flight and what Fleet last said of the offers. In memory: the offers are in the store.
-pub(crate) struct Previewing {
+pub struct Previewing {
     running: AtomicBool,
     again: AtomicBool,
     compiler: Mutex<Arc<dyn Compiler>>,
     /// The answer last published, so only a change goes out.
     sent: Mutex<Option<PreviewOffers>>,
     /// The notes last published, so only a change goes out.
-    pub(crate) notes_sent: Mutex<Option<ipc::BuildNotes>>,
+    pub notes_sent: Mutex<Option<ipc::BuildNotes>>,
     /// The main commit the last check ran against, so a move of main asks for another.
     main_seen: Mutex<Option<String>>,
     /// What the merges of the last build commit read said it holds, so git is asked once per build.
@@ -58,7 +57,7 @@ pub(crate) struct Previewing {
     /// Whether each tip asked about is under the last build commit, so git is asked once per build and tip.
     reached: Mutex<(String, BTreeMap<String, bool>)>,
     /// What this Mac holds across checks of the offers of its other Macs: `preview_macs`.
-    pub(crate) macs: crate::preview_macs::Macs,
+    pub macs: crate::preview_macs::Macs,
     /// Where each step of a card that runs in the Job's slot stands, from the press of Try it.
     pub(crate) tries: crate::try_running::Tries,
 }
@@ -82,19 +81,19 @@ impl Default for Previewing {
 
 impl Previewing {
     /// What compiles, from here on. A test plants one; Fleet runs the shipped tools.
-    #[cfg(test)]
-    pub(crate) fn compiling_with(&self, compiler: Arc<dyn Compiler>) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn compiling_with(&self, compiler: Arc<dyn Compiler>) {
         *self.compiler.lock().expect("not poisoned") = compiler;
     }
 
     /// No check is running or owed.
-    #[cfg(test)]
-    pub(crate) fn idle(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn idle(&self) -> bool {
         !self.running.load(Ordering::SeqCst) && !self.again.load(Ordering::SeqCst)
     }
 
     /// Whether the answer last published named a Mac left out.
-    pub(crate) fn sent_left_out(&self) -> bool {
+    pub fn sent_left_out(&self) -> bool {
         self.sent.lock().expect("not poisoned").as_ref().is_some_and(|sent| !sent.left_out.is_empty())
     }
 
@@ -104,7 +103,7 @@ impl Previewing {
 }
 
 /// Told with a ready offer: a reply that says it waits on the card is read as a new ask, and lists the Job under Needs you.
-pub(crate) const CARD_ASKS: &str = "The Ready to try card asks him itself, so end your turn without saying you wait for his Looks good, his try or the preview.";
+pub const CARD_ASKS: &str = "The Ready to try card asks him itself, so end your turn without saying you wait for his Looks good, his try or the preview.";
 
 /// What the Job is told of an offer, once a (tip, state).
 fn told_text(offer: &KeptPreviewOffered) -> Option<String> {
@@ -158,18 +157,9 @@ fn refresh_id(ready: &[(&str, &str)]) -> String {
     format!("{:x}", hash.finalize()).chars().take(16).collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The checkout the preview is built from, the repository it is served as, where `scripts/preview` is.
-    pub(crate) fn preview_place(&self) -> Option<(PathBuf, Served)> {
+    pub fn preview_place(&self) -> Option<(PathBuf, Served)> {
         let checkout = self.build_checkout()?;
         let root = checkout.to_string_lossy().into_owned();
         let served = self.repositories().served().into_iter().find(|one| one.root() == root)?;
@@ -193,7 +183,7 @@ where
     }
 
     /// Ask for a check. **One runs at a time**: asked while one runs, it runs once more after it.
-    pub(crate) fn preview_check_wanted(self: &Arc<Self>) {
+    pub fn preview_check_wanted(self: &Arc<Self>) {
         let held = self.previewing();
         held.again.store(true, Ordering::SeqCst);
         if held.running.swap(true, Ordering::SeqCst) {
@@ -363,7 +353,7 @@ where
     }
 
     /// The sweep's part: drop what is over, and ask for a check where main moved or one never finished.
-    pub(crate) async fn previews_watched(self: &Arc<Self>) {
+    pub async fn previews_watched(self: &Arc<Self>) {
         let went = self.preview_offers_swept().await;
         // A card whose offer is no longer on the list has nothing to try, so Fleet withdraws it and no Job need.
         let at = self.now().as_str().to_string();
@@ -394,7 +384,7 @@ where
     }
 
     /// The offers and the Refresh row as Bridge draws them.
-    pub(crate) async fn preview_offers_read(&self) -> PreviewOffers {
+    pub async fn preview_offers_read(&self) -> PreviewOffers {
         let partners = self.partners_read().await;
         self.preview_offers_read_with(&partners).await
     }
@@ -449,7 +439,7 @@ where
     }
 
     /// `skip_preview_refresh`: keep the id skipped, so the row is hidden until the ready set changes.
-    pub(crate) async fn preview_refresh_skipped_now(&self, asked: SkipPreviewRefresh) -> Result<PreviewRefreshSkipped, Refusal> {
+    pub async fn preview_refresh_skipped_now(&self, asked: SkipPreviewRefresh) -> Result<PreviewRefreshSkipped, Refusal> {
         let at = self.now().as_str().to_string();
         self.store().lock().await.keep_preview_refresh_skipped(&asked.id, &at).map_err(|why| self.ledger_fault(why))?;
         self.preview_moved().await;
@@ -458,7 +448,7 @@ where
 
     /// Whether the running preview `build` holds `branch` at `tip`: it merged it, or `tip` is already under its
     /// commit, as where the branch landed on the main the build was cut from. `None` is no preview, which holds nothing.
-    pub(crate) fn build_holds(&self, build: Option<&(String, BTreeMap<String, String>)>, branch: &str, tip: &str) -> bool {
+    pub fn build_holds(&self, build: Option<&(String, BTreeMap<String, String>)>, branch: &str, tip: &str) -> bool {
         let Some((commit, tips)) = build else { return false };
         tips.get(branch).is_some_and(|held| held == tip) || self.tip_under_build(commit, tip)
     }
@@ -480,7 +470,7 @@ where
 
     /// The running build's commit and what it holds, where the build is the preview. `None` off it, and while
     /// a restart is under way.
-    pub(crate) fn preview_build(&self) -> Option<(String, BTreeMap<String, String>)> {
+    pub fn preview_build(&self) -> Option<(String, BTreeMap<String, String>)> {
         let support = crate::runtime::support_dir(&self.host().home);
         if restarting_in(&support, SystemTime::now()) || !matches!(source_in(&support), Ok(BuildSource::Preview)) {
             return None;
@@ -492,7 +482,7 @@ where
 
     /// What the preview build at `commit` holds: its own merges, where it has any, else `preview-held`.
     /// The merges are read from git once per build commit.
-    pub(crate) fn preview_held(&self, support: &std::path::Path, commit: &str) -> Option<Held> {
+    pub fn preview_held(&self, support: &std::path::Path, commit: &str) -> Option<Held> {
         let mut walked = self.previewing().walked.lock().expect("not poisoned");
         if walked.as_ref().map(|(seen, _)| seen.as_str()) != Some(commit) {
             let root = self.build_checkout().map(|checkout| checkout.to_string_lossy().into_owned());
@@ -503,7 +493,7 @@ where
 
     /// The set of offers moved: write what `scripts/preview` reads and publish the answer, each only where
     /// it differs from what was last written or sent.
-    pub(crate) async fn preview_moved(&self) {
+    pub async fn preview_moved(&self) {
         let partners = self.partners_read().await;
         self.preview_moved_with(&partners).await;
     }

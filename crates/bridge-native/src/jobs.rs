@@ -218,6 +218,8 @@ struct Row {
     snoozed: Option<chrono::DateTime<chrono::Local>>,
     /// Waiting for a worktree slot, as its glyph's tooltip says it (`slot_wait`).
     slot_wait: Option<SharedString>,
+    /// Waits on another Job, as Fleet says it (`live_wait`).
+    live_wait: Option<crate::live_wait::Mark>,
     ended: bool,
     /// Asked to carry on in a new Job and told yes: a turning ring until the new one is up.
     handing_off: bool,
@@ -569,6 +571,15 @@ fn stand_in(job: &SessionRecord, builds: &built::Builds) -> Stand {
         return Stand::Ended;
     }
     let Some(mark) = mark_of(job) else { return Stand::Idle };
+    // A Job with an offer stands on the Preview card whatever group Fleet files it in, so the strip lists every offer the
+    // Fleet panel lists. A Job whose work is done goes to the Done card, as before.
+    if mark.state != JobState::Done {
+        match builds.get(job.id.as_str()) {
+            Some(built::Built::In) => return Stand::InPreview,
+            Some(_) => return Stand::NotInPreview,
+            None => {}
+        }
+    }
     let open = || job.waiting_for.iter().filter(|item| item.source != WaitingSource::Done);
     // Fleet marks a Job whose every owed item is built work for him to look at Ready; an older Fleet marks it Needs, and
     // the items say the same.
@@ -712,6 +723,13 @@ enum Line {
 /// The repository a Job runs in, by the id it carries: the key its repository's group is held by.
 fn repository_of(job: &SessionRecord) -> String {
     job.manifest_id.as_ref().map_or_else(|| job.cwd.clone(), |id| id.as_str().to_string())
+}
+
+/// Which Jobs in no project a window off every project draws: one repository's, by the id its Jobs carry, or every one's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loose<'a> {
+    Repository(&'a str),
+    Every,
 }
 
 /// What the list calls a group: his projects by id (`list_projects`), and each repository Fleet serves by
@@ -924,12 +942,13 @@ fn lines_grouped(
     group: Group,
     hide_done: bool,
 ) -> Vec<Line> {
-    lines_led(jobs, ideas, scope, query, order, names, project, asleep, group, hide_done, &leads::Leads::default(), &built::Builds::default())
+    lines_led(jobs, ideas, scope, query, order, names, project, None, asleep, group, hide_done, &leads::Leads::default(), &built::Builds::default())
 }
 
 /// [`lines_grouped`] with the sub projects: by feature a Job stands under each feature its row's `features` names, by area
 /// once under each area, and a Job under none stands under No feature, last. `builds` says where each Job's offered build
-/// stands against the running preview.
+/// stands against the running preview. `lone` keeps the Jobs in no project: a repository's, which is what a window on a
+/// repository in none draws, or every one's, which No project draws, each repository under its own heading.
 #[allow(clippy::too_many_arguments)]
 fn lines_led(
     jobs: &[SessionRecord],
@@ -939,6 +958,7 @@ fn lines_led(
     order: &[String],
     names: &Names,
     project: Option<&str>,
+    lone: Option<Loose<'_>>,
     asleep: &[crate::pairing::Unreachable],
     group: Group,
     hide_done: bool,
@@ -948,7 +968,14 @@ fn lines_led(
     let asleep_on = |job: &SessionRecord| job.mac.as_deref().and_then(|id| asleep.iter().find(|one| one.id == id));
     // A copy of another Mac's project the window is scoped to stands for this Mac's project of its name, where it has one.
     let project = project.map(|id| names.same.get(id).map_or(id, String::as_str));
-    let of_project = |job: &&SessionRecord| project.is_none_or(|id| names.project_of(job) == Some(id));
+    let of_lone = |job: &SessionRecord| {
+        names.project_of(job).is_none()
+            && match lone {
+                Some(Loose::Repository(id)) => job.manifest_id.as_ref().is_some_and(|at| at.as_str() == id),
+                Some(Loose::Every) | None => true,
+            }
+    };
+    let of_project = |job: &&SessionRecord| project.is_none_or(|id| names.project_of(job) == Some(id)) && (lone.is_none() || of_lone(job));
     let paused = |job: &SessionRecord| job.hosted.as_ref().is_some_and(|hosted| hosted.paused.is_some());
     let quiet = |job: &SessionRecord| job.mark.is_some_and(|mark| mark.state == JobState::Quiet);
     // Fleet clears `snoozed_until` when the snooze runs out, so one that is set is still ahead (`Held::snoozed`).
@@ -1087,7 +1114,15 @@ fn lines_led(
     let idea_group = |idea: &crate::queued::QueuedIdea| {
         jobs.iter().find(|job| job.cwd == idea.root).map_or_else(|| (idea.repository.clone(), idea.repository.clone()), |job| group_of(job, names))
     };
-    let mut waiting: Vec<&crate::queued::QueuedIdea> = waiting.into_iter().filter(|idea| project.is_none_or(|id| idea_group(idea).0 == format!("project:{id}"))).collect();
+    // On a repository in no project, an idea stands where it was saved in no project, at that repository.
+    let idea_lone = |idea: &crate::queued::QueuedIdea, id: &str| {
+        idea.project.is_none() && jobs.iter().find(|job| job.cwd == idea.root).map_or(idea.repository == id, |job| job.manifest_id.as_ref().is_some_and(|at| at.as_str() == id))
+    };
+    let mut waiting: Vec<&crate::queued::QueuedIdea> =
+        waiting.into_iter().filter(|idea| project.is_none_or(|id| idea_group(idea).0 == format!("project:{id}")) && lone.is_none_or(|lone| match lone {
+            Loose::Repository(id) => idea_lone(idea, id),
+            Loose::Every => idea.project.is_none(),
+        })).collect();
     if group == Group::List {
         waiting.sort_by_cached_key(|idea| idea.title().to_string().to_lowercase());
     }
@@ -1128,6 +1163,7 @@ fn lines_led(
         prioritised: job.prioritised && job.state != SessionState::Ended,
         snoozed: job.snoozed_until.as_ref().and_then(crate::snooze::local_of),
         slot_wait: job.slot_wait.as_ref().map(|wait| crate::slot_wait::said(wait).into()),
+        live_wait: job.live_wait.as_ref().map(crate::live_wait::mark),
         ended: job.state == SessionState::Ended,
         handing_off: handing_off(job),
         kids: None,
@@ -1249,6 +1285,7 @@ fn lines_led(
                 prioritised: false,
                 snoozed: None,
                 slot_wait: None,
+                live_wait: None,
                 ended: false,
                 handing_off: false,
                 kids: None,
@@ -1535,8 +1572,6 @@ impl gpui::EventEmitter<Left> for JobsList {}
 
 pub struct JobsList {
     jobs: Vec<SessionRecord>,
-    /// The Operator's own session, which is never a row: the Operator's page opens it as a Job's view does.
-    operator: Option<SessionRecord>,
     lines: Vec<Line>,
     scope: Scope,
     /// How the Jobs are grouped: by state, by project, or in one list.
@@ -1562,11 +1597,8 @@ pub struct JobsList {
     resume: Option<String>,
     /// Counts each pick of a Job, the open one again too, so the view puts the keys in its box.
     picks: u64,
-    /// The Cockpit draws the Operator's page where no Job is open, so a Job can be left and has a home to leave to.
+    /// The Cockpit draws its home where no Job is open, so a Job can be left and has a home to leave to.
     cockpit: bool,
-    /// The Job the page opened without a pick, for a card it draws from the Job view: it is open but is no Job the person opened.
-    /// Held with the picks as they stood, so a pick of that very row since is a real open.
-    lent: Option<(SharedString, u64)>,
     /// The Jobs a walk's stand-in for Fleet started: their threads are empty, as Fleet answers for a Job with nothing in it.
     made: Vec<String>,
     focus: FocusHandle,
@@ -1605,6 +1637,11 @@ pub struct JobsList {
     /// The project the title bar is scoped to, by Fleet's id, as it said at its last pick: the list draws only
     /// that project's Jobs. The bar's face holds the scope; this is read from it by [`Self::follow_scope`] and set nowhere else.
     project: Option<String>,
+    /// The repository in no project the title bar is on, by the id a Job names it by: the list draws only its Jobs that
+    /// are in no project. Set beside [`Self::project`], and never with it.
+    lone: Option<String>,
+    /// The title bar is on No project: the list draws every Job in no project. Never with [`Self::project`] or [`Self::lone`].
+    no_project: bool,
     /// Jobs `session.removed` took away that the open Job's screen has not let go of yet.
     gone: Vec<SharedString>,
     _removed: Option<Subscription>,
@@ -1712,15 +1749,14 @@ impl JobsList {
                     }
                 });
             }
-            // A project Fleet no longer lists takes the bar back to All, which the list follows.
+            // A project Fleet no longer lists puts the bar on the first project, which the list follows.
             this.follow_scope(cx);
             let held = fleet.read(cx).held();
             let names = Names::of(held.repositories.as_deref().unwrap_or_default(), held.projects.as_ref()).with_flows(held.workflows.as_deref());
-            // The Operator's own session is never a Job in the list: its page is the Operator's. Compared before it is
+            // A session Fleet marks as the Operator's is never a Job in the list. Compared before it is
             // cloned: Fleet moves several times a second and the list holds hundreds of Jobs.
             let unmoved = names == this.names && this.holds_already(held.jobs.iter().filter(|job| !job.operator));
             let mut jobs: Vec<SessionRecord> = if unmoved { Vec::new() } else { held.jobs.iter().filter(|job| !job.operator).cloned().collect() };
-            let operator = crate::operator::session_of(&held.jobs).cloned();
             if unmoved {
                 // A rename Fleet now serves is let go, as the hold below lets it go.
                 this.asked.retain(|id, (was, _)| held.jobs.iter().any(|job| job.id.as_str() == id && job.title == *was));
@@ -1738,13 +1774,6 @@ impl JobsList {
             } else if builds != this.builds {
                 this.builds = builds;
                 this.relist(cx);
-            }
-            if operator != this.operator {
-                this.operator = operator;
-                // Only the Operator's session opened over the Jobs screen has anything drawn from this record.
-                if this.operator.as_ref().is_some_and(|record| this.opened.as_deref() == Some(record.id.as_str())) {
-                    cx.notify();
-                }
             }
             if this.resume_open() {
                 cx.notify();
@@ -1804,8 +1833,6 @@ impl JobsList {
             resume: if remember { crate::job_view::place_kept_open() } else { None },
             picks: 0,
             cockpit: false,
-            lent: None,
-            operator: None,
             made: Vec::new(),
             focus: cx.focus_handle(),
             within: cx.focus_handle(),
@@ -1826,6 +1853,8 @@ impl JobsList {
             ideas: crate::queued::ideas(cx),
             names,
             project: None,
+            lone: None,
+            no_project: false,
             gone: Vec::new(),
             _removed: None,
             selected: Vec::new(),
@@ -2093,32 +2122,17 @@ impl JobsList {
     }
 
     pub fn record(&self, id: &str) -> Option<&SessionRecord> {
-        self.jobs.iter().find(|job| job.id.as_str() == id).or_else(|| self.operator.as_ref().filter(|job| job.id.as_str() == id))
+        self.jobs.iter().find(|job| job.id.as_str() == id)
     }
 
-    /// The Operator's session as the Operator's page read it, held so its Job view has a record to draw. A live Fleet's own
-    /// record replaces it as it changes; the walk's has none.
-    pub fn hold_operator(&mut self, record: SessionRecord) {
-        self.operator = Some(record);
-    }
-
-    /// The Operator's own session, which the list holds apart from its Jobs.
-    pub fn operator_record(&self) -> Option<&SessionRecord> {
-        self.operator.as_ref()
-    }
-
-    /// The Cockpit has the Operator's page for a home: the Job area draws it where no Job is open.
+    /// The Cockpit has a home: the Job area draws it where no Job is open.
     pub fn set_cockpit(&mut self, on: bool) {
         self.cockpit = on;
     }
 
-    /// Whether the Cockpit draws its page and no Job: none is open, or the open one is only lent to the page for a card.
+    /// Whether the Cockpit draws its home and no Job: none is open.
     pub fn at_home(&self) -> bool {
-        self.cockpit
-            && match &self.opened {
-                None => true,
-                Some(open) => self.lent.as_ref().is_some_and(|(lent, picks)| lent == open && *picks == self.picks),
-            }
+        self.cockpit && self.opened.is_none()
     }
 
     /// Whether Esc and a second press on the open row have a Job to leave.
@@ -2126,14 +2140,13 @@ impl JobsList {
         self.cockpit && self.opened.is_some() && !self.at_home()
     }
 
-    /// Leave the open Job for the Cockpit's page. Says so to whoever follows the list, which puts the keys and the page's cards right.
+    /// Leave the open Job for the Cockpit's home. Says so to whoever follows the list, which puts the keys right.
     pub fn close_job(&mut self, cx: &mut Context<Self>) -> bool {
         if !self.closable() {
             return false;
         }
         self.opened = None;
         self.card = None;
-        self.lent = None;
         cx.emit(Left);
         cx.notify();
         true
@@ -2144,17 +2157,7 @@ impl JobsList {
         self.opened = id.clone();
         self.focused = id;
         self.card = None;
-        // The Review panel opens the Job it was lent, quietly again: that stays a loan.
-        if self.lent.as_ref().map(|(lent, _)| lent) != self.opened.as_ref() {
-            self.lent = None;
-        }
         cx.notify();
-    }
-
-    /// A Job opens quietly and is lent: in the Cockpit the page stays in front of it.
-    pub fn lend(&mut self, id: SharedString, cx: &mut Context<Self>) {
-        self.open_quietly(Some(id.clone()), cx);
-        self.lent = Some((id, self.picks));
     }
 
     /// A test's stand-in for a Fleet read that changes one record.
@@ -2226,20 +2229,6 @@ impl JobsList {
         }
     }
 
-    /// A walk's stand-in for the Operator starting the Job a dispatch became: it stands in its repository's group,
-    /// working, and does not open. Its id and its title.
-    pub fn operator_started(&mut self, words: &str, repository: &str, cx: &mut Context<Self>) -> Option<(String, String)> {
-        let title = words.lines().find(|line| !line.trim().is_empty()).map_or("", str::trim).to_string();
-        let mark = ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Running, group: ipc::JobGroup::Working };
-        let id = self.stand_new("started-by-operator".to_string(), title.clone(), repository, Some(mark), cx)?;
-        Some((id.to_string(), title))
-    }
-
-    /// The title of a Job the list holds.
-    pub fn title_of(&self, id: &str) -> Option<String> {
-        self.record(id).and_then(|job| job.title.clone())
-    }
-
     /// A Job stands in the list in its repository's group, as a start's record would, and is not opened.
     fn stand_new(&mut self, id: String, title: String, repository: &str, mark: Option<ipc::JobMark>, cx: &mut Context<Self>) -> Option<SharedString> {
         let like = self.jobs.iter().find(|job| repository_of(job) == repository).or_else(|| self.jobs.first());
@@ -2280,7 +2269,7 @@ impl JobsList {
     }
 
     fn lines_now(&self) -> Vec<Line> {
-        let mut lines = lines_led(&self.jobs, &self.ideas, self.scope, &self.query, &self.order, &self.names, self.project.as_deref(), &self.asleep, self.group, self.folds.hide_done, &self.leads, &self.builds);
+        let mut lines = lines_led(&self.jobs, &self.ideas, self.scope, &self.query, &self.order, &self.names, self.project.as_deref(), self.loose(), &self.asleep, self.group, self.folds.hide_done, &self.leads, &self.builds);
         if !self.ending.is_empty() {
             for line in lines.iter_mut() {
                 if let Line::Job(row) = line {
@@ -2291,14 +2280,39 @@ impl JobsList {
         lines
     }
 
-    /// The title bar was scoped to a project, or back to All or a repository: the list takes the project the
-    /// bar's face names and draws only its Jobs. The scope of the list (Active, Needs you and the rest) holds within it.
+    /// The title bar was scoped to a project, to a repository in none, or to No project: the list takes what the bar's
+    /// face names and draws only the project's Jobs, only the repository's Jobs that are in no project, or every Job in no
+    /// project. The scope of the list (Active, Needs you and the rest) holds within it.
     pub fn follow_scope(&mut self, cx: &mut Context<Self>) {
-        let project = crate::titlebar::live(cx).and_then(|bar| bar.read(cx).face.scoped_project().map(str::to_string));
-        if project != self.project {
+        let (project, lone, no_project) = crate::titlebar::live(cx)
+            .map(|bar| {
+                let face = &bar.read(cx).face;
+                (face.scoped_project().map(str::to_string), face.lone_repository().map(str::to_string), face.no_project())
+            })
+            .unwrap_or_default();
+        self.keep_within(project, lone, no_project, cx);
+    }
+
+    /// Draw only the Jobs of the project with this id, or every project's with none.
+    pub fn keep_to_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
+        self.keep_within(project, None, false, cx);
+    }
+
+    fn keep_within(&mut self, project: Option<String>, lone: Option<String>, no_project: bool, cx: &mut Context<Self>) {
+        if project != self.project || lone != self.lone || no_project != self.no_project {
             self.project = project;
+            self.lone = lone;
+            self.no_project = no_project;
             self.relist(cx);
         }
+    }
+
+    /// The Jobs in no project the list keeps to, where the bar is off every project.
+    fn loose(&self) -> Option<Loose<'_>> {
+        if self.no_project {
+            return Some(Loose::Every);
+        }
+        self.lone.as_deref().map(Loose::Repository)
     }
 
     /// The keys on the first Job that needs him, as the deck's `c` puts them (`keys-model.ts`, the
@@ -2330,6 +2344,13 @@ impl JobsList {
 
     /// Draw the list again from the Jobs, the scope, the search and the order.
     fn relist(&mut self, cx: &mut Context<Self>) {
+        // The switcher marks each project with a Job that needs him, as Home's Needs you reads them.
+        let needing = match &self.fleet {
+            Some(fleet) => crate::home::projects_needing(&self.jobs, fleet.read(cx).held().projects.as_ref()),
+            None => crate::home::projects_needing(&self.jobs, Some(&crate::mock::projects())),
+        };
+        crate::titlebar::hold_needing(needing, cx);
+        crate::titlebar::hold_in_no_project(self.jobs.iter().any(|job| self.names.project_of(job).is_none()), cx);
         let lines = self.folded(self.lines_now());
         if lines != self.lines {
             self.lines = lines;
@@ -2739,6 +2760,21 @@ impl JobsList {
                 Some(id) => self.pick_project(&id, None, window, cx),
                 None => cx.propagate(),
             }
+        } else if act.is("wait_on_job") {
+            // `w` on the row under the keys, as the menu's Wait on a Job.
+            match self.focused.clone().filter(|id| self.wait_offer(id, cx).is_some()) {
+                Some(id) => {
+                    let at = self.row_under(&id);
+                    self.pick_wait(&id, at, true, window, cx);
+                }
+                None => cx.propagate(),
+            }
+        } else if act.is("clear_wait") {
+            // `⇧W` on the row under the keys, or on the selection where that row is in it, as the menu's Clear the wait.
+            match self.focused.clone().map(|id| self.reached_by(&id)).filter(|ids| ids.iter().any(|id| self.record(id).is_some_and(|job| job.live_wait.is_some()))) {
+                Some(ids) => self.clear_waits(&ids, cx),
+                None => cx.propagate(),
+            }
         } else if act.is("deck_select") {
             // Space or `x` selects the row under the keys, or takes it out of the selection.
             match (self.focused.clone().filter(|id| self.selectable(id)), self.focused_shelf(), self.focused_group()) {
@@ -2858,24 +2894,16 @@ impl JobsList {
         let id = id.to_string();
         cx.spawn(async move |this, cx| {
             let answer = match body {
-                Ok(body) => {
-                    cx.background_executor()
-                        .spawn(async move {
-                            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                            runtime.block_on(crate::transport::post(port, "/sessions/close", body))
-                        })
-                        .await
-                }
-                Err(why) => Err(format!("{why:?}")),
+                Ok(body) => cx.background_executor().spawn(async move { crate::refusal::post(port, "/sessions/close", body) }).await,
+                Err(why) => Err(crate::refusal::Failed::Unanswered(format!("{why:?}"))),
             };
-            let said = match answer {
-                Ok((status, _)) if (200..300).contains(&status) => return,
-                Ok((status, bytes)) => crate::snooze::refusal_said(status, &bytes),
-                Err(why) => why,
-            };
+            let Err(failed) = answer else { return };
             let _ = this.update(cx, |this, cx| {
                 this.unend(&id, cx);
-                crate::toasts::tell(said, cx);
+                match failed {
+                    crate::refusal::Failed::Refused(refusal) => crate::toasts::tell_refused("The Job was not closed", refusal, cx),
+                    crate::refusal::Failed::Unanswered(why) => crate::toasts::tell(why, cx),
+                }
             });
         })
         .detach();
@@ -2910,6 +2938,166 @@ impl JobsList {
             }
         }
         self.relist(cx);
+        cx.notify();
+    }
+
+    /// What this Job's menus offer of waits, or none for a Job that cannot wait: one that has ended or that Fleet does not host.
+    pub fn wait_offer(&self, id: &str, cx: &App) -> Option<crate::live_wait::Offer> {
+        let job = self.record(id).filter(|job| crate::live_wait::offered(job))?;
+        let wait_off = crate::pairing::refusal_to(job, crate::live_wait::WAIT_ROUTE, cx).or_else(|| crate::live_wait::others(&self.jobs, id).is_empty().then(|| crate::live_wait::NO_OTHER.to_string()));
+        let clear = job.live_wait.is_some().then(|| crate::pairing::refusal_to(job, crate::live_wait::CLEAR_ROUTE, cx).map(SharedString::from));
+        Some(crate::live_wait::Offer { wait_off: wait_off.map(SharedString::from), clear })
+    }
+
+    /// Make a Job wait on another. A live Fleet is asked, and the rows follow the record it publishes; a refusal is said in a
+    /// toast in Fleet's words. On mock data there is no Fleet, so the record the list holds takes a wait in Fleet's words, as a
+    /// walk's stand-in for its yes.
+    pub fn wait_on(&mut self, waiting: &str, on: &str, condition: ipc::StartCondition, cx: &mut Context<Self>) {
+        if self.fleet.is_some() {
+            crate::live_wait::post(self.port(cx), crate::live_wait::WAIT_ROUTE, crate::live_wait::wait_body(waiting, on, condition), cx);
+            return;
+        }
+        let Some(target) = self.record(on).cloned() else { return };
+        let wait = crate::live_wait::stand_in(&target, &title_of(&target), condition);
+        if let Some(job) = self.jobs.iter_mut().find(|job| job.id.as_str() == waiting) {
+            job.live_wait = Some(wait);
+        }
+        self.relist(cx);
+        cx.notify();
+    }
+
+    /// Drop a Job's wait. A live Fleet is asked, and resumes a Job the wait paused; on mock data the record the list holds lets
+    /// go of the wait, and of the pause it made.
+    pub fn clear_wait(&mut self, id: &str, cx: &mut Context<Self>) {
+        if let Some(why) = self.record(id).and_then(|job| crate::pairing::refusal_to(job, crate::live_wait::CLEAR_ROUTE, cx)) {
+            crate::toasts::tell(why, cx);
+            return;
+        }
+        if self.fleet.is_some() {
+            crate::live_wait::post(self.port(cx), crate::live_wait::CLEAR_ROUTE, crate::live_wait::clear_body(id), cx);
+            return;
+        }
+        if let Some(job) = self.jobs.iter_mut().find(|job| job.id.as_str() == id) {
+            let paused_by_it = job.live_wait.take().is_some_and(|wait| wait.standing == ipc::LiveWaitStanding::Paused);
+            if let Some(hosted) = job.hosted.as_mut().filter(|_| paused_by_it) {
+                hosted.paused = None;
+                job.mark = job.mark.map(|_| JobMark { state: JobState::Idle, lamp: JobLamp::Idle, group: JobGroup::Done });
+            }
+        }
+        self.relist(cx);
+        cx.notify();
+    }
+
+    /// Give each of these Jobs the one wait the picker chose. Several sent let go of the selection, as a move does.
+    pub fn wait_all(&mut self, waiting: &[SharedString], on: &str, condition: ipc::StartCondition, cx: &mut Context<Self>) {
+        for one in waiting {
+            self.wait_on(one, on, condition.clone(), cx);
+        }
+        if waiting.len() > 1 {
+            self.clear_selection(cx);
+        }
+    }
+
+    /// Drop the wait of each of these Jobs that has one: Clear the wait on a selection.
+    pub fn clear_waits(&mut self, ids: &[SharedString], cx: &mut Context<Self>) {
+        let waits: Vec<SharedString> = ids.iter().filter(|id| self.record(id).is_some_and(|job| job.live_wait.is_some())).cloned().collect();
+        for id in &waits {
+            self.clear_wait(id, cx);
+        }
+    }
+
+    /// The picker that sets a Job's wait, under its row or at `at`: first the other live Jobs this Mac hosts, found as it is typed
+    /// in; then, for the one chosen, what the wait lasts until. Enter on a Job goes on, Enter on a condition sends it, and Esc
+    /// goes back a step, then shuts. A Job Fleet refuses, or one with no other to wait on, says why in a toast and opens nothing.
+    pub fn open_wait_picker(&mut self, id: &str, at: Option<Point<Pixels>>, from_keys: bool, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_wait_step(vec![id.to_string().into()], None, at, from_keys, back, window, cx);
+    }
+
+    /// The same picker for the Jobs an act on this row reaches: the whole selection where the row is in it. Each Job that can
+    /// wait is given the wait chosen, and the picker lists none of them as a Job to wait on.
+    pub fn pick_wait(&mut self, id: &str, at: Option<Point<Pixels>>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_wait_step(self.reached_by(id), None, at, from_keys, None, window, cx);
+    }
+
+    /// One step of [`Self::open_wait_picker`]: the Jobs where `on` is none, else the conditions on that Job. Of `waiting`, the
+    /// Jobs that cannot wait, or that Fleet refuses, are left out; where none is left, the first one's refusal is said.
+    fn open_wait_step(&mut self, waiting: Vec<SharedString>, on: Option<SharedString>, at: Option<Point<Pixels>>, from_keys: bool, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
+        let refused = |this: &Self, id: &SharedString, cx: &App| this.record(id).filter(|job| crate::live_wait::offered(job)).map(|job| crate::pairing::refusal_to(job, crate::live_wait::WAIT_ROUTE, cx));
+        let first = waiting.first().cloned();
+        let waiting: Vec<SharedString> = waiting.into_iter().filter(|id| matches!(refused(self, id, cx), Some(None))).collect();
+        if waiting.is_empty() {
+            if let Some(Some(why)) = first.and_then(|id| refused(self, &id, cx)) {
+                crate::toasts::tell(why, cx);
+            }
+            return;
+        }
+        let entries = match &on {
+            None => {
+                let choices: Vec<crate::live_wait::Choice> = crate::live_wait::others(&self.jobs, &waiting[0])
+                    .into_iter()
+                    .filter(|one| !waiting.iter().any(|id| id.as_ref() == one.id.as_str()))
+                    .map(|one| crate::live_wait::Choice { id: one.id.as_str().to_string(), title: title_of(one).to_string(), under: one.manifest_id.as_ref().map(|manifest| manifest.as_str().to_string()) })
+                    .collect();
+                if choices.is_empty() {
+                    crate::toasts::tell(crate::live_wait::NO_OTHER, cx);
+                    return;
+                }
+                crate::live_wait::job_entries(&choices)
+            }
+            Some(on) => {
+                let Some(target) = self.record(on) else { return };
+                crate::live_wait::condition_entries(target, &title_of(target))
+            }
+        };
+        let (place, corner) = match at {
+            Some(at) => (at, Anchor::TopLeft),
+            None => {
+                let window_size = window.viewport_size();
+                (point(window_size.width / 2., window_size.height / 4.), Anchor::TopCenter)
+            }
+        };
+        self.card = None;
+        let second = on.is_some();
+        let menu = cx.new(|cx| {
+            let menu = Dropdown::new(if second { "Wait until" } else { "Wait on" }, entries, place, corner, from_keys, cx);
+            if second { menu.back_on_escape(crate::live_wait::BACK) } else { menu }
+        });
+        let picked = cx.subscribe_in(&menu, window, {
+            let (waiting, on, back) = (waiting.clone(), on.clone(), back.clone());
+            move |this, _, picked: &Picked, window, cx| {
+                let Picked::Entry { id: row, .. } = picked;
+                let (waiting, back) = (waiting.clone(), back.clone());
+                match (&on, *row) {
+                    (None, row) => {
+                        let Some(chosen) = crate::live_wait::job_of(row) else { return };
+                        let chosen: SharedString = chosen.to_string().into();
+                        cx.defer_in(window, move |this, window, cx| this.open_wait_step(waiting, Some(chosen), at, true, back, window, cx));
+                    }
+                    (Some(_), crate::live_wait::BACK) => {
+                        cx.defer_in(window, move |this, window, cx| this.open_wait_step(waiting, None, at, true, back, window, cx));
+                    }
+                    (Some(chosen), row) => {
+                        if let Some(condition) = crate::live_wait::condition_of(row) {
+                            this.wait_all(&waiting, chosen, condition, cx);
+                        }
+                    }
+                }
+            }
+        });
+        let dismissed = cx.subscribe_in(&menu, window, move |this, shut, _: &DismissEvent, window, cx| {
+            // Only the step that shut gives the keys back: the next step may have opened as this one was picked.
+            if this.menu.as_ref().is_some_and(|open| open.menu == *shut) {
+                this.menu = None;
+            }
+            match &back {
+                Some(handle) => window.focus(handle, cx),
+                None => window.focus(&this.focus, cx),
+            }
+            cx.notify();
+        });
+        let keys = menu.read(cx).focus_handle(cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.menu = Some(Open { menu, _picked: picked, _dismissed: dismissed });
         cx.notify();
     }
 
@@ -3083,6 +3271,17 @@ impl JobsList {
             entries.insert(after, Entry::Item { id: "move_project", label: "Move to project".into(), icon: Some("folder-input"), danger: false, key: Some("\u{21e7}P".into()), off });
             after += 1;
         }
+        // Wait on a Job, and where a Job it reaches has a wait, Clear the wait, after the moves: like them, they reach the
+        // whole selection where this row is in it.
+        if let Some(offer) = self.wait_offer(&id, cx) {
+            entries.insert(after, Entry::Item { id: "wait_on", label: "Wait on a Job".into(), icon: Some("clock"), danger: false, key: Some("W".into()), off: offer.wait_off });
+            after += 1;
+            let clear = offer.clear.or_else(|| self.reached_by(&id).iter().filter_map(|one| self.wait_offer(one, cx)).find_map(|other| other.clear));
+            if let Some(off) = clear {
+                entries.insert(after, Entry::Item { id: "clear_wait", label: "Clear the wait".into(), icon: Some("x"), danger: false, key: Some("\u{21e7}W".into()), off });
+                after += 1;
+            }
+        }
         // Start a sub project, after Move to project: it groups the whole selection where this row is in it.
         entries.insert(after, Entry::Item { id: "sub_project", label: "Start a sub project".into(), icon: Some("boxes"), danger: false, key: Some("\u{21e7}S".into()), off: None });
         // The View group comes after the Job's own acts, then Mod and Report, as in `RowMenu.tsx`.
@@ -3122,6 +3321,14 @@ impl JobsList {
                         let ids = this.reached_by(&job);
                         this.open_name_sheet(ids, Some(at), window, cx);
                     });
+                }
+                "wait_on" => {
+                    let job = job.clone();
+                    cx.defer_in(window, move |this, window, cx| this.pick_wait(&job, Some(at), from_keys, window, cx));
+                }
+                "clear_wait" => {
+                    let ids = this.reached_by(&job);
+                    this.clear_waits(&ids, cx);
                 }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
@@ -3636,6 +3843,25 @@ impl JobsList {
                 said,
             )
         });
+        // A Job that waits on another wears a clock with Fleet's sentence. Where the wait paused it, the clock stands for the pause
+        // mark; otherwise it sits beside the state.
+        let wait_mark = row.live_wait.clone().map(|wait| {
+            let (said, hue, in_place) = (wait.said.clone(), wait.hue(), wait.stands_for_pause());
+            let mark = labelled(
+                div()
+                    .id(SharedString::from(format!("live-wait-{}", row.id)))
+                    .child(svg().path(icon_path("clock")).size(mark_glyph).text_color(look.color(hue)))
+                    .tooltip(tip(said.clone())),
+                Role::Image,
+                said,
+            );
+            (mark, in_place)
+        });
+        let (wait_in_place, wait_beside) = match wait_mark {
+            Some((mark, true)) => (Some(mark), None),
+            Some((mark, false)) => (None, Some(mark)),
+            None => (None, None),
+        };
         let status_on = view.on("view:status");
         // Once a second Mac is listed, a row wears a dot in the colour of the Mac it runs on, right before its state glyph.
         let dotted = crate::pairing::shows_chips(crate::pairing::macs(cx));
@@ -3728,7 +3954,7 @@ impl JobsList {
                         Role::Image,
                         "Prioritised",
                     ))
-                }).children(quiet).children(slot_wait).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
+                }).children(quiet).children(slot_wait).children(wait_beside).children(earlier_mark.take()).children(mac_dot.take()).children(state.map(|((glyph, said), hue)| {
                     let said = moved_said.clone().unwrap_or(said);
                     labelled(
                         div()
@@ -3738,7 +3964,7 @@ impl JobsList {
                         Role::Image,
                         said,
                     )
-                })).when(row.paused && row.snoozed.is_none(), |slot| {
+                })).when(row.paused && row.snoozed.is_none() && wait_in_place.is_none(), |slot| {
                     slot.child(labelled(
                         div()
                             .id(SharedString::from(format!("paused-{}", row.id)))
@@ -3747,7 +3973,7 @@ impl JobsList {
                         Role::Image,
                         "Paused",
                     ))
-                }))
+                }).children(wait_in_place))
             });
         // A top row of a live Job is dragged to a new place in its project, as Electron's deck does.
         let lit = crate::clash_mark::lit(cx) == Some(row.id.as_ref());
@@ -3844,7 +4070,7 @@ impl JobsList {
                         } else if keys.shift {
                             this.select_range(&pressed, cx);
                         } else if this.closable() && this.opened.as_ref() == Some(&pressed) {
-                            // The Cockpit: the open Job's row pressed again puts the Operator back.
+                            // The Cockpit: the open Job's row pressed again puts the home back.
                             this.clear_selection(cx);
                             this.anchor = Some(pressed.clone());
                             this.close_job(cx);
@@ -4262,10 +4488,8 @@ pub struct JobsScreen {
     /// The open Job is drawn from gpui's cache (`job_area`): what it wrote when last drawn whole, and its count of draws.
     kept: Rc<RefCell<crate::labels::KeptView>>,
     drawn: Rc<std::cell::Cell<u64>>,
-    /// The Cockpit's home: the Operator's page, drawn on the right while no Job is open.
-    home: Option<Entity<crate::operator::page::OperatorPageView>>,
-    /// The home that stands in the page's place while the Operator is off, and the redraw it asks for when that changes.
-    home_blocks: Option<(Entity<crate::home::HomeScreen>, Subscription)>,
+    /// The Cockpit's home of blocks, drawn on the right while no Job is open.
+    home: Option<Entity<crate::home::HomeScreen>>,
     _drawn_with: Subscription,
 }
 
@@ -4289,7 +4513,7 @@ impl JobsScreen {
         cx.set_global(crate::titlebar::AskedSink(Rc::new(move |asked: &crate::titlebar::Asked, cx: &mut App| {
             // A project or a repository picked: the list follows the scope the bar now holds. The bar is being updated
             // while it hands this on, so the list reads it once that is done.
-            if matches!(asked, crate::titlebar::Asked::Project(_) | crate::titlebar::Asked::Repository(_)) {
+            if matches!(asked, crate::titlebar::Asked::Project(_) | crate::titlebar::Asked::Repository(_) | crate::titlebar::Asked::NoProject) {
                 if let Some(list) = fleet_of.upgrade() {
                     cx.defer(move |cx| list.update(cx, |list, cx| list.follow_scope(cx)));
                 }
@@ -4404,7 +4628,7 @@ impl JobsScreen {
             view,
             left,
             handle: cx.focus_handle(),
-            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, home_blocks: None, _drawn_with: drawn_with }
+            within: cx.focus_handle(), remember, palette, kept: Rc::default(), drawn, home: None, _drawn_with: drawn_with }
     }
 
     pub fn within(&self) -> &FocusHandle {
@@ -4421,45 +4645,23 @@ impl JobsScreen {
         crate::labels::kept(self.view.clone().cached(gpui::StyleRefinement::default().size_full()), self.kept.clone(), self.drawn.clone()).into_any_element()
     }
 
-    /// The Operator's page becomes the right side while no Job is open: this screen is the Cockpit.
-    pub(crate) fn set_home(&mut self, page: Entity<crate::operator::page::OperatorPageView>, cx: &mut Context<Self>) {
-        self.home = Some(page);
+    /// The home of blocks becomes the right side while no Job is open: this screen is the Cockpit.
+    pub(crate) fn set_home(&mut self, blocks: Entity<crate::home::HomeScreen>, cx: &mut Context<Self>) {
+        self.home = Some(blocks);
         self.list.update(cx, |list, _| list.set_cockpit(true));
         cx.notify();
     }
 
-    /// The home of blocks stands where the page does while the Operator is off.
-    pub(crate) fn set_home_blocks(&mut self, blocks: Entity<crate::home::HomeScreen>, cx: &mut Context<Self>) {
-        let sub = cx.subscribe(&blocks, |_, _, event: &crate::home::HomeEvent, cx| {
-            if matches!(event, crate::home::HomeEvent::Moved) {
-                cx.notify();
-            }
-        });
-        self.home_blocks = Some((blocks, sub));
-        cx.notify();
-    }
-
-    /// Leave the open Job for the Operator's page, with the keys on the page. False where no Job is open or there is no page to go to.
+    /// Leave the open Job for the home, with the keys on the home. False where no Job is open or there is no home to go to.
     pub(crate) fn leave_job(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if !self.list.update(cx, |list, cx| list.close_job(cx)) {
             return false;
         }
         if let Some(home) = &self.home {
-            let keys = home.read(cx).focus.clone();
+            let keys = home.read(cx).keys().clone();
             window.focus(&keys, cx);
         }
         true
-    }
-
-    /// ⌘J: on the page the caret goes to the Operator's box; with a Job open it is that Job's chat, as ever.
-    pub(crate) fn operator_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        match self.home.clone().filter(|_| self.list.read(cx).at_home()) {
-            Some(home) => home.update(cx, |page, cx| page.focus_box(window, cx)),
-            None => {
-                let act = Act { id: "operator", slot: 0, digit: None };
-                self.view.update(cx, |view, cx| view.side_chat_act(&act, window, cx));
-            }
-        }
     }
 
     /// Esc, where nothing in a Job's view, a menu or a text box took it, leaves the Job.
@@ -4474,8 +4676,8 @@ impl JobsScreen {
         self.leave_job(window, cx)
     }
 
-    /// The right side where no Job is open: the page, with the Job view under it unseen where a card or the Review panel needs it.
-    fn home_area(&self, page: Entity<crate::operator::page::OperatorPageView>, cx: &App) -> gpui::AnyElement {
+    /// The right side where no Job is open: the home, with the Job view under it unseen where the Review panel needs it.
+    fn home_area(&self, home: Entity<crate::home::HomeScreen>, cx: &App) -> gpui::AnyElement {
         let hosts = self.list.read(cx).opened.is_some() || self.view.read(cx).review_up();
         div()
             .size_full()
@@ -4483,10 +4685,7 @@ impl JobsScreen {
             .flex()
             .flex_col()
             .children(hosts.then(|| div().absolute().size_full().invisible().child(self.view.clone())))
-            .child(match self.home_blocks.as_ref().filter(|(blocks, _)| blocks.read(cx).is_up(cx)) {
-                Some((blocks, _)) => div().flex_1().min_h_0().child(blocks.clone()),
-                None => div().flex_1().min_h_0().child(page),
-            })
+            .child(div().flex_1().min_h_0().child(home))
             .into_any_element()
     }
 
@@ -4567,11 +4766,10 @@ impl JobsScreen {
             self.view.update(cx, |view, cx| view.to_composer(window, cx));
         } else if self.palette.read(cx).is_open() {
             cx.propagate();
-        } else if act.is("operator") && self.home.is_some() && self.list.read(cx).at_home() {
-            // ⌘J on the Cockpit with no Job open puts the caret in the Operator's box.
-            self.operator_key(window, cx);
+        } else if act.is("side_chat") && self.home.is_some() && self.list.read(cx).at_home() {
+            // ⌘J on the Cockpit with no Job open does nothing.
         } else if self.view.update(cx, |view, cx| view.side_chat_act(act, window, cx)) {
-            // ⌘J with a Job open is that Job's side chat; with none it is the Operator's, as the registry has it.
+            // ⌘J with a Job open is that Job's side chat.
         } else if self.view.update(cx, |view, cx| view.pane_act(act, window, cx)) {
             // A key that arranges the open Job's panes, from wherever on the deck the keys are.
         } else {
@@ -4837,7 +5035,7 @@ impl Render for JobsScreen {
                                 .child(match (self.list.read(cx).board(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
                                     // A feature's or a sub project's board stands where a Job opens.
                                     (Some(board), _) => board.into_any_element(),
-                                    (None, Some(page)) => self.home_area(page, cx),
+                                    (None, Some(home)) => self.home_area(home, cx),
                                     (None, None) => self.job_area(window, cx),
                                 }),
                         ),
@@ -5077,9 +5275,79 @@ mod tests {
         assert_eq!(ids_of(Some("storefront")), ["mock-07", "mock-08", "mock-09", "mock-10"], "alone in its project");
     }
 
+    /// The projects' Jobs and two of `sample-docs`, a repository in no project: one in no project, and one started for Armada.
+    fn with_docs() -> (Vec<SessionRecord>, Names) {
+        let (mut all, names) = in_projects();
+        let base = all.iter().find(|job| job.id.as_str() == "mock-02").expect("a working Armada Job").clone();
+        for (id, project) in [("docs-01", None), ("docs-02", Some("armada"))] {
+            let mut one = base.clone();
+            one.id = ipc::SessionId::carried(id);
+            one.title = Some(format!("Docs Job {id}"));
+            one.manifest_id = Some(ipc::ManifestId::carried("sample-docs"));
+            one.attachments.clear();
+            let started = project.map(|id| format!(r#","project":"{id}""#)).unwrap_or_default();
+            let facts = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false{started}}}"#);
+            one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", facts.as_bytes()).expect("the facts decode"));
+            all.push(one);
+        }
+        (all, names)
+    }
+
+    #[test]
+    fn a_repository_in_no_project_keeps_its_jobs_that_are_in_no_project_and_nothing_else() {
+        let (all, names) = with_docs();
+        let within = |scope, lone: Option<&str>| ids(&lines_led(&all, &[], scope, "", &[], &names, None, lone.map(Loose::Repository), &[], Group::Project, false, &leads::Leads::default(), &built::Builds::default()));
+        assert_eq!(within(Scope::All, Some("sample-docs")), ["docs-01"], "the one started for Armada is Armada's, not the repository's");
+        assert!(within(Scope::Active, Some("sample-docs")).contains(&"docs-01".to_string()));
+        assert!(within(Scope::All, Some("sample-ledger")).is_empty(), "a repository with no Job draws none");
+        let every = within(Scope::All, None);
+        assert!(every.contains(&"docs-01".to_string()) && every.contains(&"mock-01".to_string()), "with no repository named nothing is narrowed");
+        let armada = ids(&lines_within(&all, &[], Scope::All, "", &[], &names, Some("armada")));
+        assert!(armada.contains(&"docs-02".to_string()) && !armada.contains(&"docs-01".to_string()));
+    }
+
+    /// The lines No project draws: every Job in no project, whatever its repository.
+    fn on_no_project(all: &[SessionRecord], names: &Names) -> Vec<Line> {
+        lines_led(all, &[], Scope::All, "", &[], names, None, Some(Loose::Every), &[], Group::Project, false, &leads::Leads::default(), &built::Builds::default())
+    }
+
+    #[test]
+    fn a_job_in_no_project_whose_repository_a_project_holds_is_listed_on_no_project_and_on_no_project_scope() {
+        let (all, names) = in_projects();
+        // sample-api is Storefront's, and its Jobs were started for no project.
+        assert!(ids(&on_no_project(&all, &names)).contains(&"mock-11".to_string()), "No project lists it");
+        for project in ["storefront", "armada"] {
+            assert!(!ids(&lines_within(&all, &[], Scope::All, "", &[], &names, Some(project))).contains(&"mock-11".to_string()), "{project} does not");
+        }
+    }
+
+    #[test]
+    fn no_project_lists_the_jobs_in_no_project_of_every_repository_each_under_its_repository() {
+        let (all, names) = with_docs();
+        let lines = on_no_project(&all, &names);
+        assert_eq!(ids(&lines), ["docs-01", "mock-11", "mock-12", "mock-13", "mock-14"], "docs-02 is Armada's, and no Job in a project is listed");
+        // In the order drawn: each repository's heading over its own Jobs. A Job on the Done card stands on the card.
+        let drawn: Vec<String> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Group(head) => Some(format!("# {}", head.name)),
+                Line::Job(row) if row.pin.is_none() => Some(format!("{} {}", row.project, row.id)),
+                _ => None,
+            })
+            .collect();
+        let mut under = String::new();
+        for line in &drawn {
+            match line.strip_prefix("# ") {
+                Some(heading) => under = heading.to_string(),
+                None => assert!(line.starts_with(&format!("{under} ")), "{line} stands under {under}: {drawn:?}"),
+            }
+        }
+        assert_eq!(headings(&lines), ["sample-api", "sample-docs"]);
+    }
+
     #[gpui::test]
     fn the_list_follows_the_scope_the_title_bar_holds(cx: &mut gpui::TestAppContext) {
-        let (all, _) = in_projects();
+        let (all, _) = with_docs();
         cx.update(crate::init_app);
         let (bar, cx) = cx.add_window_view(|window, cx| crate::titlebar::TitleBar::new(window, cx));
         let list = cx.update(|_, cx| cx.new(|cx| JobsList::mock(&all, cx)));
@@ -5087,23 +5355,34 @@ mod tests {
         list.update(cx, |list, cx| [Stand::Held, Stand::Idle].iter().for_each(|stand| list.set_group_fold(&stand.key(), false, cx)));
         let shown = |list: &Entity<JobsList>, cx: &mut gpui::VisualTestContext| list.read_with(cx, |list, _| ids(&list.lines));
         let on_all = shown(&list, cx);
-        assert!(on_all.contains(&"mock-01".to_string()) && on_all.contains(&"mock-07".to_string()), "a bar at rest scoped to a project filters nothing until a pick");
+        assert!(on_all.contains(&"mock-01".to_string()) && on_all.contains(&"mock-07".to_string()), "a list that has not followed the bar yet filters nothing");
         // Picking Storefront: the bar's face says so and the list follows when asked.
         let mut face = crate::titlebar::scenes::rest();
         face.scoped = Some(1);
         bar.update(cx, |bar, _| bar.reset(face.clone()));
         list.update(cx, |list, cx| list.follow_scope(cx));
         assert_eq!(shown(&list, cx), ["mock-07", "mock-08", "mock-09", "mock-10"]);
-        // Back to All.
-        face.scoped = None;
+        // Back to Armada: its Jobs only.
+        face.scoped = Some(0);
         bar.update(cx, |bar, _| bar.reset(face.clone()));
         list.update(cx, |list, cx| list.follow_scope(cx));
-        assert_eq!(shown(&list, cx), on_all);
-        // One repository is no project.
-        face.chosen = Some(1);
+        let armada = shown(&list, cx);
+        assert!(armada.contains(&"mock-01".to_string()) && !armada.contains(&"mock-07".to_string()), "Armada's Jobs and not Storefront's");
+        // A repository in no project: its Jobs that are in no project, and no other.
+        face.scoped = None;
+        face.chosen = Some(3);
+        assert_eq!(face.lone_repository(), Some("sample-docs"));
+        bar.update(cx, |bar, _| bar.reset(face.clone()));
+        list.update(cx, |list, cx| list.follow_scope(cx));
+        assert_eq!(shown(&list, cx), ["docs-01"]);
+        // No project: every Job in no project, sample-api's too though Storefront holds sample-api.
+        face.chosen = None;
+        face.no_project = true;
         bar.update(cx, |bar, _| bar.reset(face));
         list.update(cx, |list, cx| list.follow_scope(cx));
-        assert_eq!(shown(&list, cx), on_all);
+        let loose = shown(&list, cx);
+        assert!(loose.contains(&"docs-01".to_string()) && loose.contains(&"mock-11".to_string()), "{loose:?}");
+        assert!(!loose.contains(&"docs-02".to_string()) && !loose.contains(&"mock-01".to_string()), "no Job in a project: {loose:?}");
     }
 
     #[gpui::test]
@@ -5209,6 +5488,20 @@ mod tests {
         snoozed.sort();
         ids.sort();
         assert_eq!(snoozed, ids);
+    }
+
+    #[test]
+    fn a_job_that_waits_on_another_has_its_row_carry_fleets_sentence_for_the_clock() {
+        let all = crate::mock::jobs("job-waits").expect("the fixture decodes");
+        let lines = lines_of(&all, &[], Scope::All, "", &[], &Names::default());
+        let row = |id: &str| lines.iter().find_map(|line| match line { Line::Job(row) if row.id == id => Some(row.clone()), _ => None }).expect("the Job is listed");
+        let due = row("mock-01").live_wait.expect("the first Job waits");
+        assert_eq!((due.said.as_ref(), due.stands_for_pause()), ("Pauses when this turn ends, until Audit the docs index merges", false));
+        let paused = row("mock-02").live_wait.expect("the wait paused the second");
+        assert_eq!((paused.said.as_ref(), paused.stands_for_pause()), ("Paused until Fix the merge line freshness chip finishes Chip reads the stale state", true));
+        let his = row("mock-05").live_wait.expect("he paused the fifth");
+        assert!(!his.stands_for_pause(), "his pause stays beside the clock");
+        assert!(row("mock-04").live_wait.is_none(), "a Job that waits on nothing wears no clock");
     }
 
     #[test]
@@ -5727,6 +6020,30 @@ mod tests {
         assert_eq!(heading(&list, "mock-02", cx).as_deref(), Some("Storefront"));
     }
 
+    #[gpui::test]
+    fn a_wait_on_a_selection_reaches_each_job_in_it_and_clear_drops_each(cx: &mut gpui::TestAppContext) {
+        let all = crate::mock::jobs("job-waits").expect("the fixture decodes");
+        let list = cx.new(|cx| JobsList::mock(&all, cx));
+        list.update(cx, |list, cx| list.pick_view("project", cx));
+        let drawn = drawn_ids(&list, cx);
+        assert!(["mock-03", "mock-06"].iter().all(|id| drawn.iter().any(|one| one == id)), "both Jobs are drawn to be selected: {drawn:?}");
+        let waits = |list: &Entity<JobsList>, cx: &mut gpui::TestAppContext| {
+            list.read_with(cx, |list, _| ["mock-03", "mock-06"].map(|id| list.record(id).and_then(|job| job.live_wait.as_ref()).map(|wait| wait.on.id.as_str().to_string())))
+        };
+        assert_eq!(waits(&list, cx), [None, None]);
+        list.update(cx, |list, cx| {
+            list.toggle_selected("mock-03", cx);
+            list.toggle_selected("mock-06", cx);
+            let ids = list.reached_by("mock-06");
+            assert_eq!(ids.len(), 2, "the row is in the selection, so the whole selection waits");
+            list.wait_all(&ids, "mock-01", ipc::StartCondition::Ends, cx);
+        });
+        assert_eq!(waits(&list, cx), [Some("mock-01".to_string()), Some("mock-01".to_string())]);
+        assert!(selected(&list, cx).is_empty(), "a wait sent on several lets go of the selection");
+        list.update(cx, |list, cx| list.clear_waits(&["mock-03".into(), "mock-06".into(), "mock-04".into()], cx));
+        assert_eq!(waits(&list, cx), [None, None], "Clear drops each wait, and passes over a Job with none");
+    }
+
     /// The Jobs the list draws, in order.
     fn drawn_ids(list: &Entity<JobsList>, cx: &mut gpui::TestAppContext) -> Vec<String> {
         list.read_with(cx, |list, _| list.rows().map(|row| row.id.to_string()).collect())
@@ -6119,13 +6436,13 @@ mod tests {
         assert_eq!(parse_deck("active\ngroup=no-such-group").1, Group::State, "a group this build does not know opens by state");
     }
 
-    // -- the Cockpit: a Job left for the Operator's page -------------------------------------------------------
+    // -- the Cockpit: a Job left for the home -------------------------------------------------------
 
     /// Counts the Jobs the list says were left.
     struct Leaves(usize);
 
     #[gpui::test]
-    fn a_job_can_be_left_in_the_cockpit_and_a_lent_one_is_no_job_the_person_opened(cx: &mut gpui::TestAppContext) {
+    fn a_job_can_be_left_in_the_cockpit(cx: &mut gpui::TestAppContext) {
         let all = jobs();
         let (first, second) = (all[0].id.as_str().to_string(), all[1].id.as_str().to_string());
         let list = cx.new(|cx| JobsList::mock(&all, cx));
@@ -6138,11 +6455,9 @@ mod tests {
             list.set_cockpit(true);
             assert!(list.closable() && !list.at_home());
             list.open_quietly(None, cx);
-            assert!(list.at_home(), "no Job open is the page's");
-            list.lend(second.clone().into(), cx);
-            assert!(list.at_home() && !list.closable(), "a Job lent to the page for a card leaves the page in front");
+            assert!(list.at_home() && !list.closable(), "no Job open is the home's");
             list.open_job(&second, cx);
-            assert!(!list.at_home() && list.closable(), "a pick of the very row lent is a real open");
+            assert!(!list.at_home() && list.closable());
         });
         assert!(list.update(cx, |list, cx| list.close_job(cx)));
         cx.run_until_parked();
@@ -6151,14 +6466,15 @@ mod tests {
         assert!(!list.update(cx, |list, cx| list.close_job(cx)), "with none open there is nothing to leave");
     }
 
-    /// The Jobs screen as the Cockpit has it: the Operator's page at the right until a Job is opened.
+    /// The Jobs screen as the Cockpit has it: the home at the right until a Job is opened.
     fn cockpit(cx: &mut gpui::TestAppContext) -> (Entity<JobsScreen>, &mut gpui::VisualTestContext) {
         cx.update(crate::init_app);
         let (screen, cx) = cx.add_window_view(|window, cx| {
             let list = cx.new(|cx| JobsList::mock(&jobs(), cx));
-            let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+            let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+            let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
             let mut screen = JobsScreen::new(list, None, window, cx);
-            screen.set_home(page, cx);
+            screen.set_home(home, cx);
             screen
         });
         redraw(cx);
@@ -6184,9 +6500,9 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_row_pressed_opens_its_job_over_the_page_and_pressed_again_brings_the_page_back(cx: &mut gpui::TestAppContext) {
+    fn a_row_pressed_opens_its_job_over_the_home_and_pressed_again_brings_the_home_back(cx: &mut gpui::TestAppContext) {
         let (screen, cx) = cockpit(cx);
-        assert!(at_home(&screen, cx), "no Job is open: the page is at the right");
+        assert!(at_home(&screen, cx), "no Job is open: the home is at the right");
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
@@ -6195,13 +6511,13 @@ mod tests {
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
         redraw(cx);
-        assert!(at_home(&screen, cx), "the same row again puts the Operator back");
+        assert!(at_home(&screen, cx), "the same row again puts the home back");
         let list = screen.read_with(cx, |screen, _| screen.list.clone());
         assert!(list.read_with(cx, |list, _| list.opened.is_none()));
     }
 
     #[gpui::test]
-    fn escape_leaves_an_open_job_for_the_page_and_the_page_has_the_keys(cx: &mut gpui::TestAppContext) {
+    fn escape_leaves_an_open_job_for_the_home_and_the_home_has_the_keys(cx: &mut gpui::TestAppContext) {
         let (screen, cx) = cockpit(cx);
         let at = row_at(cx, FIRST);
         cx.simulate_click(at, gpui::Modifiers::default());
@@ -6215,8 +6531,8 @@ mod tests {
             presses += 1;
         }
         assert_eq!(presses, 2, "Esc puts the box's keys on the list and Esc again leaves");
-        let keys = screen.read_with(cx, |screen, cx| screen.home.as_ref().expect("a home").read(cx).focus.clone());
-        assert!(cx.update(|window, _| keys.is_focused(window)), "the keys are on the page");
+        let keys = screen.read_with(cx, |screen, cx| screen.home.as_ref().expect("a home").read(cx).keys().clone());
+        assert!(cx.update(|window, _| keys.is_focused(window)), "the keys are on the home");
     }
 
     #[gpui::test]

@@ -7,7 +7,7 @@
 
 use std::path::Path;
 
-use adapter_traits::{BaseSpec, Vcs};
+use adapter_traits::BaseSpec;
 use git2::BranchType;
 
 use super::repo::TempRepo;

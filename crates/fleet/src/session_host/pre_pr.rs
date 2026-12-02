@@ -13,7 +13,6 @@
 use std::path::Path;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
 use checks_runner::{Attempt, CheckWidth};
@@ -29,14 +28,14 @@ const PRE_PR_UNNAMED: &str = "fleet.pre_pr_unnamed";
 /// last lines of its output the agent is told. `timeouts.prePrCheckSeconds` and `limits.prePrTailLines`
 /// say them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Bounds {
-    pub(crate) budget: Duration,
-    pub(crate) tail_lines: usize,
+pub struct Bounds {
+    pub budget: Duration,
+    pub tail_lines: usize,
 }
 
 impl Bounds {
     /// What the two settings are on this machine now.
-    pub(crate) fn now(settings: &config::settings::Resolved) -> Bounds {
+    pub fn now(settings: &config::settings::Resolved) -> Bounds {
         Bounds {
             budget: settings.get(keys::PRE_PR_CHECK_SECONDS),
             tail_lines: usize::try_from(settings.get(keys::PRE_PR_TAIL_LINES)).unwrap_or(0),
@@ -44,13 +43,13 @@ impl Bounds {
     }
 
     /// The values the settings ship with, for a test.
-    #[cfg(test)]
-    pub(crate) const SHIPPED: Bounds = Bounds { budget: Duration::from_secs(4 * 60), tail_lines: 40 };
+    #[cfg(any(test, feature = "test-support"))]
+    pub const SHIPPED: Bounds = Bounds { budget: Duration::from_secs(4 * 60), tail_lines: 40 };
 }
 
 /// One Check to run: its key, its command, the directory it runs in, the exit it expects and the
 /// width its `${width}` is filled with, as at a gate.
-pub(crate) struct ToRun {
+pub struct ToRun {
     pub name: String,
     pub run: String,
     pub dir: std::path::PathBuf,
@@ -60,7 +59,7 @@ pub(crate) struct ToRun {
 
 /// Run each in turn, and say what they came to. **Every Check runs, so a second failure is in the
 /// same answer as the first** and the agent fixes both before it asks again.
-pub(crate) async fn ran(checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
+pub async fn ran(checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
     let mut ran: Vec<PrePrCheckRan> = Vec::new();
     for check in checks {
         let run = checks_runner::resolve_width(&check.run, check.width);
@@ -82,7 +81,7 @@ const DIRTY_LISTED: usize = 10;
 /// So a slot with any uncommitted change that git does not ignore (untracked files too, since a new
 /// file left out of the commit is left out of the pull request) answers `passed: false` and runs
 /// nothing. `None` where the slot is clean or git will not say, so the Checks run as before.
-pub(crate) fn commit_first(slot: &Path) -> Option<PrePrChecked> {
+pub fn commit_first(slot: &Path) -> Option<PrePrChecked> {
     let out = std::process::Command::new("git")
         .arg("-C")
         .arg(slot)
@@ -119,7 +118,7 @@ pub(crate) fn commit_first(slot: &Path) -> Option<PrePrChecked> {
 }
 
 /// `ran`, once the slot's changes are committed. No Check to run asks nothing of the slot.
-pub(crate) async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
+pub async fn ran_in(slot: std::path::PathBuf, checks: Vec<ToRun>, bounds: Bounds) -> PrePrChecked {
     if checks.is_empty() {
         return ran(checks, bounds).await;
     }
@@ -164,19 +163,10 @@ fn says(ran: &[PrePrCheckRan]) -> String {
     out
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `check_before_pr`: the pre-PR Checks the Job's changes reach, run in its slot. **The Job is
     /// placed by the connection** where Fleet hosts it, else by the body, as `show_window`'s is.
-    pub(crate) async fn pre_pr_checked(
+    pub async fn pre_pr_checked(
         &self,
         caller: Option<api::Caller>,
         asked: CheckBeforePr,

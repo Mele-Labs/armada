@@ -10,7 +10,6 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Requests, Sessions};
 use ipc::{
     PreviewStep, ReadyState, ReadyTryStarted, RequestBy, RequestToSend, SavedRequestNamed, SendRequest, SessionId, ShowFile, ShowWindow, StartedBy,
@@ -172,16 +171,7 @@ fn said(refusal: &Refusal) -> String {
     refusal.error().message.lines().next().unwrap_or_default().to_string()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where the Job works, which is where a try in its slot is read and run: the slot it leased, else its repository's
     /// root, else the folder it was started in.
     pub(crate) async fn job_dir(&self, id: &str) -> Option<String> {

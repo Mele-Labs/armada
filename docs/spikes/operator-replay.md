@@ -13,7 +13,7 @@ On the three overlapping Jobs of 3 Nov it named the right Job at plan time but s
 **Sonnet, because Fleet's rules would have refused 14 of Haiku's rulings against 4 of Sonnet's, and Haiku held or delegated 5 Jobs the owner started, against Sonnet's 2.**
 
 Measured on 4 Nov 2026 against the design in the Operator page, revision 28, *Order of the build*, step 1.
-The call stands on Autopilot's decision call in `crates/fleet/src/autopilot/deciding.rs`.
+The call stands on Autopilot's decision call in `crates/fleet-autopilot/src/deciding.rs`.
 The arrivals and the owner's choices come from Fleet's store and stay outside the repository, and so does the replay script, since it reads them by path.
 
 ## The data

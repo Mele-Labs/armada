@@ -1,14 +1,12 @@
-//! Where the home's blocks stand when Fleet kept no layout, and how a Needs block's scope rides in the one it did keep.
+//! Where the home's blocks stand when Fleet kept no layout, and how a Needs block's old scope word is read from the one it did.
 //!
-//! **The scope is held in the block's `view` word**, as `<view>:<scope>`, such as `cards:all`; `selected`, the scope a block
-//! has unless told otherwise, is left off, so a block never moved off it is saved as plainly as any other. The wire's block is
-//! `{ kind, x, y, w, h, view }` and `view` is text Fleet keeps as written, so this crosses with no wire change. A kind of its
-//! own (`needs-cards:all`) would make a build that did not read the suffix treat the block as a stranger and draw none; the
-//! word on `view` is, to such a build, a view it does not draw, which `Layout::from_wire` swaps for the kind's first.
+//! **A Needs block saved before 1 Dec 2026 may carry a scope in its `view` word**, as `<view>:<scope>`, such as `cards:all`.
+//! The block has no scope now (the owner: the window is always on one project), so the word is dropped as the layout is read
+//! and the block shows the window's project; the next save writes the view alone.
 
 use ipc::BoardLayout;
 
-use super::{HomeBlockKind, NeedsScope};
+use super::HomeBlockKind;
 use crate::grid::{Layout, Placed, View};
 
 pub type HomeLayout = Layout<HomeBlockKind>;
@@ -29,30 +27,14 @@ pub fn preset() -> HomeLayout {
     layout
 }
 
-/// The layout Fleet kept with the scope taken off each Needs block's `view`, and the scope it named: the first Needs block's.
-/// Words this build does not read stay as written, so `Layout::from_wire` treats them as it treats any.
-pub fn split(kept: &BoardLayout) -> (BoardLayout, NeedsScope) {
-    let mut scope = NeedsScope::default();
-    let mut found = false;
+/// The layout Fleet kept with any scope word taken off each Needs block's `view`. Other words stay as written, so
+/// `Layout::from_wire` treats them as it treats any.
+pub fn plain(kept: &BoardLayout) -> BoardLayout {
     let mut plain = kept.clone();
     for block in plain.blocks.iter_mut().filter(|block| block.kind == HomeBlockKind::NeedsCards.slug()) {
-        if let Some((view, word)) = block.view.split_once(':') {
-            if !found {
-                scope = NeedsScope::from_slug(word).unwrap_or_default();
-                found = true;
-            }
+        if let Some((view, _)) = block.view.split_once(':') {
             block.view = view.to_string();
         }
     }
-    (plain, scope)
-}
-
-/// What Fleet keeps: the layout as the grid writes it, with a scope that is not the default put on the Needs block's `view`.
-pub fn join(mut wire: BoardLayout, scope: NeedsScope) -> BoardLayout {
-    if scope != NeedsScope::default() {
-        for block in wire.blocks.iter_mut().filter(|block| block.kind == HomeBlockKind::NeedsCards.slug()) {
-            block.view = format!("{}:{}", block.view, scope.slug());
-        }
-    }
-    wire
+    plain
 }

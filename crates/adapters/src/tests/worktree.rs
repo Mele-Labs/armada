@@ -1,6 +1,6 @@
 //! Worktree creation, against real git.
 
-use adapter_traits::{Vcs, WorktreeSpec};
+use adapter_traits::WorktreeSpec;
 use git2::BranchType;
 
 use super::repo::TempRepo;

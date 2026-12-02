@@ -14,6 +14,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Projects: Send + Sync + 'static {
     /// `list_projects` — each project in order with its rows, and the loose rows, an issue row's state and title read
     /// from its repository's tracker. A tracker that cannot be read leaves them absent and refuses nothing.

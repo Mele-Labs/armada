@@ -137,7 +137,7 @@ pub fn router(gateway: Gateway) -> Router {
                 .post(session_routes::dispatch)
                 .layer(DefaultBodyLimit::max(signing::BODY_LIMIT)),
         )
-        .route("/api/sessions/dispatch", post(session_routes::operator_dispatch))
+        .route("/api/sessions/dispatch", post(session_routes::phone_dispatch))
         .route("/api/repositories", get(session_routes::repository_labels))
         .route("/api/sessions/answer", post(session_routes::answer))
         .route("/api/machine", get(machine::machine))

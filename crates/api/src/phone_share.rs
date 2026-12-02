@@ -11,13 +11,12 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerItems, DispatchOn, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
+use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
 use crate::acting::{CALLER_HEADER, PHONE};
 use crate::answers::{answer, refused};
-use crate::daemon::{OtherMacs, Sessions};
 use crate::served::Served;
 
 /// An id no Job has, asked in place of a Job the phone does not see.
@@ -43,8 +42,10 @@ enum Ruling {
     ProjectInQuery,
     /// The Jobs list, cut to the Jobs it sees.
     Jobs,
-    /// Every Job's asks, cut to the Jobs it sees.
+    /// Every Job's asks, cut to the Jobs it sees, and Fleet's own to the projects it sees.
     ToReview,
+    /// A pick on one of Fleet's own asks, the body's `id`: one the phone does not see is asked as one that does not stand.
+    FleetAskInBody,
     /// The branches offered for the preview, cut to the Jobs it sees, and the Refresh row to what is left.
     Offers,
     /// Verdicts on items of several Jobs, each item's Job its `session_id`.
@@ -61,6 +62,8 @@ enum Ruling {
 const ACTS: &[&str] = &[
     "/sessions/ask/answer",
     "/sessions/waiting/answer",
+    "/sessions/quiz/answer",
+    "/sessions/quiz/discuss",
     "/sessions/plan/approve",
     "/sessions/plan/changes",
     "/sessions/sketch/answer",
@@ -77,6 +80,7 @@ const ACTS: &[&str] = &[
     "/sessions/waiting/dismiss",
     "/sessions/change_waiting",
     "/sessions/start_waiting",
+    "/sessions/change_places",
     "/sessions/artifacts/part/answer",
     "/sessions/artifacts/press",
     "/sessions/artifacts/vote",
@@ -109,8 +113,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/sessions/to_review" if get => Some(Ruling::ToReview),
         "/fleet/build/offers" if get => Some(Ruling::Offers),
         "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
-        // An Operator's card names no Job of its own: the To review list is already cut to the Jobs the phone sees.
-        "/operator/page/answer" if post => Some(Ruling::Passes),
+        "/sessions/fleet_asks/answer" if post => Some(Ruling::FleetAskInBody),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
         "/features" if get => Some(Ruling::ProjectInQuery),
@@ -153,8 +156,23 @@ impl NamesAJob {
     }
 }
 
+/// Fleet's own asks the phone sees: those of a repository in a project he shares, or in none.
+async fn fleet_for_phone(served: &Served, asks: Vec<FleetAsk>) -> Vec<FleetAsk> {
+    let mut seen = Vec::with_capacity(asks.len());
+    for ask in asks {
+        let shared = match &ask.project {
+            Some(project) => served.other_macs().project_for_phone(project).await,
+            None => true,
+        };
+        if shared {
+            seen.push(ask);
+        }
+    }
+    seen
+}
+
 /// The layer: a call the Gateway makes as the phone goes on as its route's ruling says, and every other passes.
-pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<Served<D>>, request: Request, next: Next) -> Response {
+pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request, next: Next) -> Response {
     let phone = request.headers().get(CALLER_HEADER).is_some_and(|said| said.as_bytes() == PHONE.as_bytes());
     if !phone {
         return next.run(request).await;
@@ -168,7 +186,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
         Ruling::JobInQuery => {
             let job = query_job(request.uri());
             match job {
-                Some(job) if !served.daemon().job_for_phone(&job).await => {
+                Some(job) if !served.other_macs().job_for_phone(&job).await => {
                     let (mut parts, body) = request.into_parts();
                     parts.uri = without_job(&parts.uri);
                     as_no_job(next.run(Request::from_parts(parts, body)).await, &job).await
@@ -179,7 +197,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
         Ruling::ProjectInQuery => {
             let project = axum::extract::Query::<NamesAProject>::try_from_uri(request.uri()).ok().and_then(|query| query.0.project);
             let seen = match &project {
-                Some(project) => served.daemon().project_for_phone(project).await,
+                Some(project) => served.other_macs().project_for_phone(project).await,
                 // Without a project the route reads the caller's Job's, and the phone is no Job.
                 None => false,
             };
@@ -197,7 +215,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             };
             let job = ipc::decode::<NamesAJob>("an act's Job", &bytes).ok().and_then(NamesAJob::job);
             match job {
-                Some(job) if !served.daemon().job_for_phone(&job).await => {
+                Some(job) if !served.other_macs().job_for_phone(&job).await => {
                     let asked = String::from_utf8_lossy(&bytes).replace(&format!("\"{job}\""), &format!("\"{NO_JOB}\""));
                     // A Job named some other way than the text replaced is not asked about at all.
                     if ipc::decode::<NamesAJob>("an act's Job", asked.as_bytes()).ok().and_then(NamesAJob::job).as_deref() != Some(NO_JOB) {
@@ -208,15 +226,31 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 _ => next.run(Request::from_parts(parts, Body::from(bytes))).await,
             }
         }
+        Ruling::FleetAskInBody => {
+            let (parts, body) = request.into_parts();
+            let Ok(bytes) = to_bytes(body, MOST_READ).await else {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            };
+            // A body that does not read goes on, and the route refuses it as it refuses anyone's.
+            let Ok(mut said) = ipc::decode_body::<AnswerFleetAsk>("a pick on one of Fleet's asks", &bytes) else {
+                return next.run(Request::from_parts(parts, Body::from(bytes))).await;
+            };
+            let listed = served.sessions().list_to_review(None).await.map(|list| list.fleet).unwrap_or_default();
+            if !fleet_for_phone(&served, listed).await.iter().any(|ask| ask.row.id == said.id) {
+                said.id = String::new();
+            }
+            let Ok(asked) = ipc::encode(&said) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+            next.run(Request::from_parts(parts, Body::from(asked))).await
+        }
         Ruling::RunInPath => {
             // `/sessions/run/<run>/observe`: the run is the third segment.
             let run = request.uri().path().split('/').nth(3).unwrap_or_default().to_string();
-            if run.is_empty() || served.daemon().run_for_phone(&run).await {
+            if run.is_empty() || served.other_macs().run_for_phone(&run).await {
                 return next.run(request).await;
             }
             // The route has read the run from the path already, so a new path would not reach it: the run is
             // answered here, as the route answers one Fleet does not hold.
-            let answered = match served.daemon().observe_session_run(NO_JOB.to_string()).await {
+            let answered = match served.sessions().observe_session_run(NO_JOB.to_string()).await {
                 Err(refusal) => refused(refusal),
                 Ok(_) => StatusCode::NOT_FOUND.into_response(),
             };
@@ -229,7 +263,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             };
             let run = ipc::decode::<NamesARun>("a keystroke's run", &bytes).ok().map(|named| named.run_id);
             match run {
-                Some(run) if !served.daemon().run_for_phone(&run).await => {
+                Some(run) if !served.other_macs().run_for_phone(&run).await => {
                     let asked = String::from_utf8_lossy(&bytes).replace(&format!("\"{run}\""), &format!("\"{NO_JOB}\""));
                     if ipc::decode::<NamesARun>("a keystroke's run", asked.as_bytes()).ok().map(|named| named.run_id).as_deref() != Some(NO_JOB) {
                         return StatusCode::NOT_FOUND.into_response();
@@ -250,7 +284,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             };
             let mut sessions = Vec::with_capacity(list.sessions.len());
             for record in list.sessions {
-                if served.daemon().job_for_phone(record.id.as_str()).await {
+                if served.other_macs().job_for_phone(record.id.as_str()).await {
                     sessions.push(record);
                 }
             }
@@ -261,13 +295,14 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 for group in &mut list.groups {
                     let mut items = Vec::with_capacity(group.items.len());
                     for item in std::mem::take(&mut group.items) {
-                        if served.daemon().job_for_phone(item.job.id.as_str()).await {
+                        if served.other_macs().job_for_phone(item.job.id.as_str()).await {
                             items.push(item);
                         }
                     }
                     group.items = items;
                 }
                 list.groups.retain(|group| !group.items.is_empty());
+                list.fleet = fleet_for_phone(&served, std::mem::take(&mut list.fleet)).await;
                 answer(StatusCode::OK, &list, served.run_id())
             }
             Some(Err(as_said)) => as_said,
@@ -278,7 +313,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 let mut offers = Vec::with_capacity(list.offers.len());
                 // Another Mac's offer is what that Mac shared, so it stays.
                 for offer in std::mem::take(&mut list.offers) {
-                    if offer.mac.is_some() || served.daemon().job_for_phone(offer.session_id.as_str()).await {
+                    if offer.mac.is_some() || served.other_macs().job_for_phone(offer.session_id.as_str()).await {
                         offers.push(offer);
                     }
                 }
@@ -308,7 +343,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             let mut hidden: Vec<String> = Vec::new();
             for one in &said.items {
                 let job = one.session_id.as_str().to_string();
-                if !hidden.contains(&job) && !served.daemon().job_for_phone(&job).await {
+                if !hidden.contains(&job) && !served.other_macs().job_for_phone(&job).await {
                     hidden.push(job);
                 }
             }
@@ -334,12 +369,12 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             answered
         }
         Ruling::Manifests => match read::<Vec<ManifestSummary>>(next.run(request).await).await {
-            Some(Ok(list)) => answer(StatusCode::OK, &served.daemon().manifests_for_phone(list).await, served.run_id()),
+            Some(Ok(list)) => answer(StatusCode::OK, &served.other_macs().manifests_for_phone(list).await, served.run_id()),
             Some(Err(as_said)) => as_said,
             None => StatusCode::BAD_GATEWAY.into_response(),
         },
         Ruling::Projects => match read::<Projects>(next.run(request).await).await {
-            Some(Ok(projects)) => answer(StatusCode::OK, &served.daemon().projects_for_phone(projects).await, served.run_id()),
+            Some(Ok(projects)) => answer(StatusCode::OK, &served.other_macs().projects_for_phone(projects).await, served.run_id()),
             Some(Err(as_said)) => as_said,
             None => StatusCode::BAD_GATEWAY.into_response(),
         },
@@ -354,7 +389,7 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
                 _ => ipc::decode_body::<DispatchOn>("a dispatch", &bytes).ok().filter(|on| on.mac.is_none()).map(|on| on.job.start),
             };
             if let Some(start) = start {
-                if let Err(refusal) = served.daemon().start_from_phone(&start).await {
+                if let Err(refusal) = served.other_macs().start_from_phone(&start).await {
                     return refused(refusal);
                 }
             }
@@ -364,11 +399,10 @@ pub(crate) async fn to_the_phone<D: OtherMacs + Sessions>(State(served): State<S
             }
             match read::<JobDispatched>(answered).await {
                 Some(Ok(mut done)) => {
-                    // The Operator may hand the words to a live Job the phone does not see: it is told nothing of it.
+                    // A Job the phone does not see is told nothing of.
                     if let Some(job) = done.session.as_ref().map(|record| record.id.as_str().to_string()) {
-                        if !served.daemon().job_for_phone(&job).await {
+                        if !served.other_macs().job_for_phone(&job).await {
                             done.session = None;
-                            done.operator = None;
                         }
                     }
                     answer(StatusCode::OK, &done, served.run_id())
@@ -445,7 +479,7 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
         assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
-        assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
+        assert_eq!(ruling(&Method::POST, "/sessions/fleet_asks/answer"), Some(Ruling::FleetAskInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");

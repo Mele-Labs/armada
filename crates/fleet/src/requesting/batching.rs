@@ -11,10 +11,10 @@ use std::sync::Mutex;
 use adapter_traits::{RequestSecrets, RequestSender};
 use ipc::{RequestBy, RequestHeader, RequestLine, RequestToSend, RequestsSent, SendRequest, SendRequests};
 
-use super::{sent, Bounds, Filling, Unsent};
+use super::{sent, Bounds, Filling, RoundWrite, Unsent};
 
 /// The most requests one call sends.
-pub(crate) const MOST: usize = 1000;
+pub const MOST: usize = 1000;
 const CONCURRENCY: u32 = 5;
 const MOST_CONCURRENCY: u32 = 10;
 const STOP_AFTER: u32 = 5;
@@ -22,7 +22,7 @@ const STOP_AFTER: u32 = 5;
 const ERROR_CAP: usize = 160;
 
 /// One request of the batch and the file name its answer is saved under.
-pub(crate) struct Item {
+pub struct Item {
     pub name: String,
     pub send: SendRequest,
 }
@@ -56,7 +56,7 @@ fn as_file_name(text: &str) -> String {
 }
 
 /// Every request of `batch`: one for each of `files` (a stem and its text) and each value.
-pub(crate) fn expanded(batch: &SendRequests, files: &[(String, String)]) -> Result<Vec<Item>, String> {
+pub fn expanded(batch: &SendRequests, files: &[(String, String)]) -> Result<Vec<Item>, String> {
     let values: Vec<Option<&str>> = match &batch.vary {
         Some(vary) if !vary.values.is_empty() => vary.values.iter().map(|value| Some(value.as_str())).collect(),
         Some(_) => return Err("`vary` names no values".to_string()),
@@ -136,7 +136,9 @@ struct Progress {
 
 /// Send `items` with at most `concurrency` in flight, saving each answer under `folder`, and
 /// stop starting new ones after `stop_after` failures in a row. **A secret's value is in no line.**
-pub(crate) fn run(
+/// Fleet calls [`run_writing`], which also answers the writes; this is a test's.
+#[cfg(any(test, feature = "test-support"))]
+pub fn run(
     items: &[Item],
     sender: &(dyn RequestSender + Send + Sync),
     secrets: &(dyn RequestSecrets + Send + Sync),
@@ -145,11 +147,26 @@ pub(crate) fn run(
     batch: &SendRequests,
     folder: &Path,
 ) -> Result<RequestsSent, Unsent> {
+    run_writing(items, sender, secrets, filling, bounds, batch, folder).0
+}
+
+/// [`run`], and each write a UAT session sent its round's environment, by round, for the round to log: those sent
+/// before a stop too.
+pub fn run_writing(
+    items: &[Item],
+    sender: &(dyn RequestSender + Send + Sync),
+    secrets: &(dyn RequestSecrets + Send + Sync),
+    filling: &Filling,
+    bounds: &Bounds,
+    batch: &SendRequests,
+    folder: &Path,
+) -> (Result<RequestsSent, Unsent>, Vec<(String, RoundWrite)>) {
     let concurrency = batch.concurrency.unwrap_or(CONCURRENCY).clamp(1, MOST_CONCURRENCY) as usize;
     let stop_after = batch.stop_after.unwrap_or(STOP_AFTER).max(1);
     let progress = Mutex::new(Progress::default());
     let lines: Vec<Mutex<Option<RequestLine>>> = items.iter().map(|_| Mutex::new(None)).collect();
     let notes = Mutex::new(BTreeSet::new());
+    let writes = Mutex::new(Vec::new());
     std::thread::scope(|scope| {
         for _ in 0..concurrency.min(items.len()) {
             scope.spawn(|| loop {
@@ -166,6 +183,9 @@ pub(crate) fn run(
                 let line = match sent(sender, secrets, RequestBy::Agent, &item.send, filling, bounds) {
                     Ok(mut done) => {
                         done.save_body(folder, &item.name);
+                        if let Some(write) = done.write.take() {
+                            writes.lock().expect("no worker panics holding it").push(write);
+                        }
                         if let Some(note) = &done.answer.note {
                             notes.lock().expect("no worker panics holding it").insert(note.clone());
                         }
@@ -191,7 +211,7 @@ pub(crate) fn run(
                         error: Some(super::cut(&why, ERROR_CAP).0),
                         skipped: false,
                     },
-                    Err(stop @ (Unsent::Unkept(_) | Unsent::Unallowed { .. })) => {
+                    Err(stop @ (Unsent::Unkept(_) | Unsent::Unallowed { .. } | Unsent::WriteUnallowed { .. })) => {
                         let mut now = progress.lock().expect("no worker panics holding it");
                         now.stopped = true;
                         now.unkept.get_or_insert(stop);
@@ -209,8 +229,9 @@ pub(crate) fn run(
         }
     });
     let progress = progress.into_inner().expect("no worker panics holding it");
+    let writes = writes.into_inner().expect("no worker panics holding it");
     if let Some(stop) = progress.unkept {
-        return Err(stop);
+        return (Err(stop), writes);
     }
     let lines: Vec<RequestLine> = lines
         .into_iter()
@@ -235,9 +256,10 @@ pub(crate) fn run(
         ));
     }
     said.extend(notes.into_inner().expect("no worker panics holding it").into_iter().take(5));
-    Ok(RequestsSent {
+    let sent = RequestsSent {
         folder: folder.join("requests").to_string_lossy().into_owned(),
         lines,
         note: (!said.is_empty()).then(|| said.join(" ")),
-    })
+    };
+    (Ok(sent), writes)
 }

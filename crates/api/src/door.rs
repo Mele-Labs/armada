@@ -24,7 +24,7 @@ use ipc::door::{self, Answer, Answered, Asked, Reachable, Shape};
 use ipc::ManifestId;
 use tower::ServiceExt;
 
-use crate::daemon::{offerable, Admitting, Queries};
+use crate::daemon::offerable;
 use crate::placed::Placed;
 use crate::routes::SERVED;
 use crate::scoped::InManifest;
@@ -183,6 +183,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "archive_artifact",
     "restore_artifact",
     "add_part",
+    "quiz",
     "show_prototype",
     "show_sketch",
     "show_graph",
@@ -212,6 +213,9 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "settle_clash",
     // A message to another Job, which a Job in a repository with no `armada.yml` may send too.
     "message_job",
+    // A wait on another Job, set and cleared by the Job on itself.
+    "wait_on_job",
+    "clear_wait",
     // The feature library a Job reads before it searches and writes into before it ends.
     "get_features_of_path",
     "get_feature_brief",
@@ -359,16 +363,16 @@ impl Scoped {
 /// is merged into — a router holding itself is not a value that exists. It is
 /// the same table built twice, which costs a clone of a route list at start
 /// and nothing afterwards.
-pub struct Doorway<D> {
-    served: Served<D>,
+pub struct Doorway {
+    served: Served,
     surface: Router,
 }
 
 /// Cloned per request like every other state on this listener. **Written out
 /// rather than derived**, because `#[derive(Clone)]` would demand `D: Clone`
 /// and the daemon is held by `Arc` precisely so it is not.
-impl<D> Clone for Doorway<D> {
-    fn clone(&self) -> Doorway<D> {
+impl Clone for Doorway {
+    fn clone(&self) -> Doorway {
         Doorway {
             served: self.served.clone(),
             surface: self.surface.clone(),
@@ -376,11 +380,11 @@ impl<D> Clone for Doorway<D> {
     }
 }
 
-pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Router {
+pub fn mounted(served: Served, surface: Router) -> Router {
     Router::new()
         .route(
             DOOR_PATH,
-            post(called::<D>).get(no_stream).delete(no_stream),
+            post(called).get(no_stream).delete(no_stream),
         )
         .layer(axum::extract::DefaultBodyLimit::max(MOST_A_CALL_MAY_BE))
         .with_state(Doorway { served, surface })
@@ -390,8 +394,8 @@ pub fn mounted<D: Queries + Admitting>(served: Served<D>, surface: Router) -> Ro
 ///
 /// A notification is acknowledged with 202 and no body, for
 /// JSON-RPC forbids answering one.
-async fn called<D: Queries + Admitting>(
-    State(doorway): State<Doorway<D>>,
+async fn called(
+    State(doorway): State<Doorway>,
     request: axum::extract::Request,
 ) -> Response {
     let (parts, body) = request.into_parts();
@@ -399,7 +403,7 @@ async fn called<D: Queries + Admitting>(
         .ok()
         .and_then(|Query(scope)| scope.manifest());
     let caller = crate::mcp::who_called(&parts);
-    let placed = Placed::of(doorway.served.daemon(), caller).await;
+    let placed = Placed::of(doorway.served.admitting(), caller).await;
     let body = match axum::body::to_bytes(body, MOST_A_CALL_MAY_BE).await {
         Ok(body) => body,
         // Answered as unreadable bytes.
@@ -426,7 +430,7 @@ async fn called<D: Queries + Admitting>(
         Asked::Tools { id } => Answered::Tools {
             id,
             shapes: within(shapes, &placed),
-            always_loads: doorway.served.daemon().always_loads(),
+            always_loads: doorway.served.admitting().always_loads(),
         },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
@@ -475,8 +479,8 @@ struct Relayed {
 /// **Only a hosted session is answered**, because what is offered is that
 /// session's own acts and nothing else here has any. Anyone else is told so at
 /// the handshake and listed nothing.
-async fn without_a_manifest<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn without_a_manifest(
+    doorway: &Doorway,
     body: &[u8],
     placed: &Placed,
     caller: crate::mcp::Caller,
@@ -495,7 +499,7 @@ async fn without_a_manifest<D: Queries + Admitting>(
     Some(match door::read(body, &shapes) {
         Asked::Nothing => return None,
         Asked::Ping { id } => Answered::Ping { id },
-        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.daemon().always_loads() },
+        Asked::Tools { id } => Answered::Tools { id, shapes: shapes.into_iter().filter(|shape| !placed.is_withheld(shape.operation)).collect(), always_loads: doorway.served.admitting().always_loads() },
         Asked::NoSuchMethod { id, named } => Answered::NoSuchMethod { id, named },
         Asked::Unreadable { why } => Answered::Unreadable { why },
         Asked::Handshake { id, revision } if session => {
@@ -531,8 +535,8 @@ async fn without_a_manifest<D: Queries + Admitting>(
 
 /// Why the Operator's call is refused before the surface sees it: its project switched the act off, it is open only
 /// while he has said so lately, or it names something outside its project. `None` for any other caller.
-async fn operator_held<D: Queries + Admitting>(
-    doorway: &Doorway<D>,
+async fn operator_held(
+    doorway: &Doorway,
     placed: &Placed,
     call: &door::Call,
     caller: crate::mcp::Caller,
@@ -543,7 +547,7 @@ async fn operator_held<D: Queries + Admitting>(
     if let Some(why) = placed.held_back(call.operation) {
         return Some(why);
     }
-    doorway.served.daemon().call_held(caller, call).await
+    doorway.served.admitting().call_held(caller, call).await
 }
 
 const NO_SESSION_HERE: &str = "this directory has no armada.yml, and this connection is not a \
@@ -572,14 +576,14 @@ fn within(shapes: Vec<Shape>, placed: &Placed) -> Vec<Shape> {
         .collect()
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// The Manifest this session is answered inside.
     ///
     /// **Asked per call rather than held.** A session that outlived a
     /// Manifest reload would be answering inside one Fleet no longer serves,
     /// and the read is a field on a struct.
     async fn scope(&self, named: Option<ManifestId>) -> Result<Scope, String> {
-        match self.served.daemon().scope(named).await {
+        match self.served.queries().scope(named).await {
             Ok(manifest_id) => Ok(Scope::of(manifest_id.as_str())),
             Err(refusal) => Err(format!(
                 "this Fleet could not say which Manifest your job is inside, so nothing \
@@ -673,11 +677,11 @@ fn within_scope(call: &door::Call, scope: &Scope) -> Result<door::Call, String> 
     Ok(call.clone())
 }
 
-impl<D: Queries> Doorway<D> {
+impl Doorway {
     /// Why a call naming a server by id is not the session's to make:
     /// another repository owns it. `None` lets the route answer, a miss included.
     async fn elsewhere(&self, call: &door::Call, scope: &Scope) -> Option<String> {
-        let daemon = self.served.daemon();
+        let daemon = self.served.queries();
         let within = ManifestId::carried(scope.named());
         let (what, id) = match call.operation {
             "stop_server" => {

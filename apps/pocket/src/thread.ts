@@ -13,6 +13,7 @@ import type { Scene } from "./kit/components/compositions/SketchScene/scene";
 import type { SketchSettled } from "./kit/components/compositions/SessionThread/sketch-answer";
 import type {
   JobArtifact,
+  QuizView,
   SessionThread as WireThread,
   WaitingItem,
   WaitingOption,
@@ -465,7 +466,6 @@ const CHOICE_ONLY: readonly WaitingSource[] = [
   "slot_choice",
   "task_done",
   "rule_act",
-  "operator_suggestion",
   "browser_ask",
 ];
 /** The sources answered beside the thread. The rest are answered from their own cards, or on the Mac. */
@@ -484,6 +484,26 @@ export const asksOf = (session: Session): readonly WaitingItem[] =>
   session.dead === undefined
     ? (session.waitingFor ?? []).filter(
         (one) => ASKS.includes(one.source) && one.act?.kind !== "run",
+      )
+    : [];
+
+/** The rounds of a quiz the Job waits on, each with the round it carries, answered from its own card. */
+export const quizzesOf = (
+  session: Session,
+): readonly {
+  item: WaitingItem;
+  view: QuizView;
+}[] =>
+  session.dead === undefined
+    ? (session.waitingFor ?? []).flatMap((one) =>
+        one.source === "quiz" && one.quiz !== undefined
+          ? [
+              {
+                item: one,
+                view: one.quiz,
+              },
+            ]
+          : [],
       )
     : [];
 
@@ -602,6 +622,7 @@ export type AskKind =
   | "plan"
   | "drawing"
   | "draft"
+  | "quiz"
   | "run";
 
 /** A step's words, Bridge's own for each kind. A question with options is a pick, as takes are. */
@@ -615,6 +636,7 @@ export function stepWords(kind: AskKind, item: WaitingItem): string {
     plan: "Approve the plan",
     drawing: "Approve a drawing",
     draft: "Approve a draft",
+    quiz: "Answer a quiz",
     run: "Run",
   }[kind];
 }

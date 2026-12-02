@@ -5,10 +5,13 @@
 import type {
   AnswerItems,
   AnswerPart,
+  AnswerQuizRound,
   AnswerReadyToTry,
   AnswerWaiting,
   JobArtifact,
+  ChangePlaces,
   ChangeWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   SessionRecord,
   SessionRow,
@@ -16,9 +19,9 @@ import type {
   TuneSession,
 } from "../wire";
 
-import type { OperatorBody, PhoneSession, QueuedAct } from "../gateway";
+import type { LiveChange, PhoneSession } from "../gateway";
+import type { AnswerFleetAsk, FleetAskAnswered } from "../wire";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
-import { decide } from "./operator";
 import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";
 
@@ -109,10 +112,6 @@ export function answer(
         });
       case "/api/repositories":
         return json(mac.repositories);
-      case "/api/queued":
-        return json({
-          queued: mac.queued ?? [],
-        });
       case "/api/plan_usage":
         return json(mac.usage);
       case "/api/models":
@@ -272,12 +271,10 @@ export function answer(
       path,
       body: sent,
     });
-    if (path === "/api/sessions/dispatch") return dispatched(mac, sent as unknown as OperatorBody);
+    if (path === "/api/sessions/fleet_asks/answer")
+      return fleetAsked(mac, sent as unknown as AnswerFleetAsk);
     if (path === "/api/sessions/items/answer")
       return itemsAnswered(mac, sent as unknown as AnswerItems);
-    if (path === "/api/operator/page/answer")
-      return operatorAnswered(mac, String(sent?.["id"] ?? ""));
-    if (path === "/api/queued/take_back") return tookBack(mac, String(sent?.["id"] ?? ""));
     if (path === "/api/sessions")
       return json(
         {
@@ -293,77 +290,6 @@ export function answer(
     );
   }
   return said(405, "Not allowed.");
-}
-
-/** The Operator's way with a send: a Mac asleep keeps it (202), any other holds it and says what it did a moment later. */
-let sentOn = 0;
-function dispatched(mac: FixtureMac, send: OperatorBody): Answered {
-  sentOn += 1;
-  const on = send.mac ?? mac.name;
-  if (send.mac === undefined && !mac.repositories.includes(send.repository))
-    return said(400, "Armada does not know that repository. Pick one from the list.");
-  if (send.mac !== undefined && mac.unshared)
-    return said(
-      409,
-      "That repository is not in a project shared between your Macs, so a Job cannot start there from here.",
-    );
-  if (send.mac !== undefined && (mac.asleep ?? []).includes(send.mac)) {
-    const queued: QueuedAct = {
-      id: `q${sentOn}`,
-      mac: send.mac,
-      act: {
-        kind: "dispatch",
-        body: {
-          request: send.text,
-          ...(send.kind === undefined
-            ? {}
-            : {
-                kind: send.kind,
-              }),
-          then: [
-            {
-              message: {
-                text: send.text,
-              },
-            },
-          ],
-        },
-      },
-      since: Date.now(),
-    };
-    (mac.queued ??= []).push(queued);
-    return json(queued, 202);
-  }
-  const id = `d${sentOn}`;
-  return {
-    ...json({
-      operator: id,
-    }),
-    then: {
-      after: 700,
-      change: {
-        change: "operator",
-        dispatched: decide(on, id, send),
-      },
-    },
-  };
-}
-
-/** `POST /api/queued/take_back`, as Fleet answers it: the list that is left, or 404 for an id nothing waits under. */
-function tookBack(mac: FixtureMac, id: string): Answered {
-  const queued = mac.queued ?? [];
-  if (!queued.some((one) => one.id === id))
-    return json(
-      {
-        code: "fleet.queued_not_found",
-        message: "Nothing waits under that id. It may have been sent already.",
-      },
-      404,
-    );
-  mac.queued = queued.filter((one) => one.id !== id);
-  return json({
-    queued: mac.queued,
-  });
 }
 
 const now = () => new Date().toISOString();
@@ -408,25 +334,6 @@ const drop = (record: SessionRecord, item: string) =>
 const push = (thread: SessionThread, row: SessionRow) => thread.rows.push(row);
 
 /** `answer_items`: each item taken off its Job's list, or refused as Fleet refuses one it no longer waits on. */
-/** `operator_answer`: the card is settled and leaves the list. */
-function operatorAnswered(mac: FixtureMac, id: string): Answered {
-  const left = (mac.cards ?? []).filter(
-    (one) => one.answer.op !== "operator_answer" || one.answer.id !== id,
-  );
-  if (left.length === (mac.cards ?? []).length)
-    return json(
-      {
-        code: "fleet.operator_not_found",
-        message: "No open item has that id.",
-      },
-      404,
-    );
-  mac.cards = left;
-  return json({
-    page: {},
-  });
-}
-
 function itemsAnswered(mac: FixtureMac, sent: AnswerItems): Answered {
   return json({
     outcomes: sent.items.map((one) => {
@@ -476,6 +383,45 @@ function itemsAnswered(mac: FixtureMac, sent: AnswerItems): Answered {
   });
 }
 
+/** `answer_fleet_ask`: the row leaves, and a red main's `Start a fix` starts a Job, as Fleet answers it. */
+function fleetAsked(mac: FixtureMac, sent: AnswerFleetAsk): Answered {
+  const at = (mac.fleetAsks ?? []).findIndex((one) => one.row.id === sent.id);
+  if (at < 0)
+    return json(
+      {
+        code: "fleet.fleet_ask_unheld",
+        message: "That is not asked any more.",
+      },
+      409,
+    );
+  const ask = mac.fleetAsks![at]!;
+  if (ask.row.act.kind !== "answer" || sent.choice >= ask.row.act.options.length)
+    return json(
+      {
+        code: "fleet.fleet_ask_not_offered",
+        message: "That is not one of the choices.",
+      },
+      422,
+    );
+  mac.fleetAsks!.splice(at, 1);
+  const done: FleetAskAnswered =
+    ask.kind === "red_main"
+      ? {
+          started: "a1",
+        }
+      : {};
+  const change: LiveChange = {
+    change: "to_review",
+  };
+  return {
+    ...json(done),
+    then: {
+      after: 0,
+      change,
+    },
+  };
+}
+
 /** What each Job act does to the fixture, as Fleet would. Answers undefined for 204 with no body. */
 function act(mac: FixtureMac, path: string, sent: Record<string, unknown>): Answered | undefined {
   const id = String(sent["session_id"] ?? sent["waiting_session"] ?? "");
@@ -513,6 +459,23 @@ function act(mac: FixtureMac, path: string, sent: Record<string, unknown>): Answ
         text: message,
       });
       return answered();
+    }
+    case "/api/sessions/change_places": {
+      const { places } = sent as unknown as ChangePlaces;
+      if (!Number.isInteger(places) || places < 1 || places > 8)
+        return json(
+          {
+            code: "fleet.places_out_of_range",
+            message: "Jobs run from 1 to 8 at a time.",
+          },
+          400,
+        );
+      const map = mac.maps?.[id];
+      if (map !== undefined) map.places = places;
+      return json({
+        session_id: id,
+        places,
+      });
     }
     case "/api/sessions/change_waiting": {
       if (record.waits === undefined) return said(409, `job ${id} does not wait.`);
@@ -744,6 +707,39 @@ function act(mac: FixtureMac, path: string, sent: Record<string, unknown>): Answ
     case "/api/sessions/waiting/done":
       drop(record, String(sent["item_id"] ?? ""));
       return answered();
+    case "/api/sessions/quiz/answer":
+    case "/api/sessions/quiz/discuss": {
+      const given = sent as unknown as AnswerQuizRound & DiscussQuizQuestion;
+      const item = (record.waiting_for ?? []).find((one) => one.id === `quiz:${given.round}`);
+      if (item?.quiz === undefined)
+        return json(
+          {
+            code: "fleet.quiz_unknown",
+            message: "the Job has no such round",
+          },
+          404,
+        );
+      if (path.endsWith("/answer")) {
+        drop(record, item.id);
+        job.turn = {
+          state: "working",
+        };
+        return answered();
+      }
+      // The agent's reply comes back into the question's talk, as Fleet puts it there.
+      const talked = item.quiz.questions.find((one) => one.id === given.question);
+      talked?.talk.push(
+        {
+          by: "you",
+          text: given.text,
+        },
+        {
+          by: "agent",
+          text: "Noted. It changes the cost of the second option, not the first.",
+        },
+      );
+      return answered();
+    }
     case "/api/sessions/waiting/answer":
     case "/api/sessions/waiting/dismiss": {
       const given = sent as AnswerWaiting & DismissWaiting;

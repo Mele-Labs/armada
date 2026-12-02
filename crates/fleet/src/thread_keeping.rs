@@ -7,7 +7,6 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{
     Event, JobThread, JobThreadChanged, JobThreadRead, JobThreadTail, SessionId, SessionRecord, SessionRow,
     SessionState, SessionThread, ThreadHead, ThreadItem, ThreadMargin, ThreadReadyToTry, TimelineEvent, TimelineKind, TimelineSubject,
@@ -19,7 +18,7 @@ use crate::daemon::Fleet;
 use crate::thread_view::{cut_after, folded_cut, folded_with, revision_paths, tail_of, window, Revisions};
 
 /// How many Jobs are held at once: the ones read most recently.
-pub(crate) const HELD_MOST: usize = 32;
+pub const HELD_MOST: usize = 32;
 
 /// A `before` no item of the thread holds. A 422.
 const THREAD_ITEM_UNKNOWN: &str = "fleet.thread_item_unknown";
@@ -28,7 +27,7 @@ const THREAD_ITEM_UNKNOWN: &str = "fleet.thread_item_unknown";
 const CHANGES: [TimelineKind; 3] = [TimelineKind::SessionWorkflow, TimelineKind::SessionModel, TimelineKind::SessionEffort];
 
 /// One thing Fleet heard of a held Job.
-pub(crate) enum Change {
+pub enum Change {
     Row(SessionRow),
     Record(Box<SessionRecord>),
     Timeline(TimelineEvent),
@@ -65,14 +64,14 @@ struct Entries {
 
 /// The held threads.
 #[derive(Default)]
-pub(crate) struct Held {
+pub struct Held {
     /// The ids in `entries`, kept apart so the event tap, which must not wait, never waits on a fold.
     watched: Mutex<HashSet<String>>,
     entries: tokio::sync::Mutex<Entries>,
 }
 
 impl Held {
-    pub(crate) fn is_watched(&self, id: &str) -> bool {
+    pub fn is_watched(&self, id: &str) -> bool {
         self.watched.lock().map(|watched| watched.contains(id)).unwrap_or(false)
     }
 
@@ -93,7 +92,7 @@ impl Held {
     }
 
     /// A client's read of `id` is about to be made: what is heard until [`Held::read_through`] is applied to it.
-    pub(crate) async fn begin(&self, id: &str) {
+    pub async fn begin(&self, id: &str) {
         let mut entries = self.entries.lock().await;
         entries.recent.retain(|one| one != id);
         entries.recent.push_back(id.to_string());
@@ -108,7 +107,7 @@ impl Held {
     }
 
     /// The read failed, so nothing is held for it.
-    pub(crate) async fn abandon(&self, id: &str) {
+    pub async fn abandon(&self, id: &str) {
         let mut entries = self.entries.lock().await;
         if entries.map.get(id).is_some_and(|entry| entry.reading.is_none()) {
             self.forget(&mut entries, id);
@@ -119,7 +118,7 @@ impl Held {
 
     /// The read is made: apply what was heard since [`Held::begin`], hold the thread unless the Job ended, and
     /// answer its head and all its items.
-    pub(crate) async fn read_through(
+    pub async fn read_through(
         &self,
         id: &str,
         mut thread: SessionThread,
@@ -144,14 +143,14 @@ impl Held {
     }
 
     /// Whether the held Job runs in a terminal, whose rows are read off its transcript and not heard.
-    pub(crate) async fn in_a_terminal(&self, id: &str) -> bool {
+    pub async fn in_a_terminal(&self, id: &str) -> bool {
         let entries = self.entries.lock().await;
         let held = entries.map.get(id).and_then(|entry| entry.reading.as_ref());
         held.is_some_and(|reading| reading.thread.session.terminal.is_some())
     }
 
     /// What Fleet heard of a held Job, and the events that carry it. The Job is let go if it ended.
-    pub(crate) async fn changed(&self, id: &str, changes: Vec<Change>) -> Vec<Event> {
+    pub async fn changed(&self, id: &str, changes: Vec<Change>) -> Vec<Event> {
         let mut entries = self.entries.lock().await;
         let Some(entry) = entries.map.get_mut(id) else { return Vec::new() };
         if let Some(buffer) = entry.buffer.as_mut() {
@@ -171,7 +170,7 @@ impl Held {
     }
 
     /// A terminal Job read again, which is how a change to one is found.
-    pub(crate) async fn reread(&self, id: &str, thread: SessionThread, timeline: Vec<TimelineEvent>) -> Vec<Event> {
+    pub async fn reread(&self, id: &str, thread: SessionThread, timeline: Vec<TimelineEvent>) -> Vec<Event> {
         let mut entries = self.entries.lock().await;
         let Some(entry) = entries.map.get_mut(id) else { return Vec::new() };
         if entry.buffer.is_some() {
@@ -239,7 +238,7 @@ fn apply(thread: &mut SessionThread, timeline: &mut Vec<TimelineEvent>, cards: (
 
 /// What moved between two foldings of a thread: the tail from the first item that differs, or only the mark
 /// where that is more than [`ipc::THREAD_TAIL_MOST`] items back, and the head where only it changed.
-pub(crate) fn events_of(
+pub fn events_of(
     session: &SessionId,
     before: (&ThreadHead, &[ThreadItem]),
     after: (&ThreadHead, &[ThreadItem]),
@@ -264,16 +263,7 @@ fn tail(session: &SessionId, from: Option<String>, items: Vec<ThreadItem>, head:
 
 /// Start following the threads clients read. Production starts it beside the other keepers, and a test
 /// calls [`Fleet::job_thread_changed`] itself.
-pub fn keep_the_threads<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_threads(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<(String, Change)>();
     let held = Arc::clone(&fleet.hosts().threads);
     fleet.events().tap(move |event| {
@@ -307,18 +297,9 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job's thread and the timeline entries that make its change items: what [`folded`] takes.
-    pub(crate) async fn thread_read(
+    pub async fn thread_read(
         self: &Arc<Self>,
         id: &SessionId,
     ) -> Result<(SessionThread, Vec<TimelineEvent>), api::Refusal> {
@@ -331,7 +312,7 @@ where
     }
 
     /// `get_job_thread`: fold the Job's thread, answer the window asked for, and follow the Job.
-    pub(crate) async fn job_thread_served(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, api::Refusal> {
+    pub async fn job_thread_served(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, api::Refusal> {
         if let Some(upto) = read.upto.as_deref() {
             return self.job_thread_cut(&read, upto).await;
         }
@@ -377,7 +358,7 @@ where
     }
 
     /// Apply what was heard of a held Job and publish what moved.
-    pub(crate) async fn job_thread_changed(self: &Arc<Self>, id: &str, changes: Vec<Change>) {
+    pub async fn job_thread_changed(self: &Arc<Self>, id: &str, changes: Vec<Change>) {
         let threads = Arc::clone(&self.hosts().threads);
         let reread = threads.in_a_terminal(id).await && changes.iter().any(|one| matches!(one, Change::Record(_)));
         let events = if reread {
@@ -395,15 +376,6 @@ where
 }
 
 /// `get_session`, which hosted and terminal Jobs both answer.
-async fn ipc_get_session<H, V, W>(fleet: &Arc<Fleet<H, V, W>>, id: &SessionId) -> Result<SessionThread, api::Refusal>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+async fn ipc_get_session(fleet: &Arc<Fleet>, id: &SessionId) -> Result<SessionThread, api::Refusal> {
     api::HostedSessions::get_session(Arc::clone(fleet), id.clone()).await
 }

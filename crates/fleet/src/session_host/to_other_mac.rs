@@ -14,7 +14,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Pushed, Vcs, Worktree, WorkProduct};
+use adapter_traits::{Pushed, Worktree};
 use api::{Refusal, CONVERSATION_PIECE};
 use ipc::{
     ArrivingJob, CarriedConversation, CloseSession, JobAct, MacAct, ManifestId, MoveJobToMac, MoveSettled, PauseSession,
@@ -37,7 +37,7 @@ const MOVE_UNNAMED: &str = "fleet.move_names_no_mac";
 /// A Job arriving that this Mac holds live already. A 409.
 const ALREADY_HERE: &str = "fleet.moved_job_already_here";
 /// The `end_reason` of a Job that moved to another Mac. **Its row there stands in for it here.**
-pub(crate) const MOVED_TO_MAC: &str = "moved_to_mac";
+pub const MOVED_TO_MAC: &str = "moved_to_mac";
 
 /// What a moved Job is told when it is resumed on the Mac it went to.
 fn moved_note(from: &str) -> String {
@@ -53,16 +53,7 @@ fn stayed_note(to: &str, why: &str) -> String {
     format!("You were to move to {to}, and stay here. {why} Carry on with what you were doing.")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn not_movable(&self, said: String) -> Refusal {
         Refusal::IllegalMove(WireError::raised(SESSION_NOT_MOVABLE, said, self.run_id()))
     }
@@ -80,7 +71,7 @@ where
     // ---- the person's press -------------------------------------------------------------------------------
 
     /// `move_job_to_mac`. A Job held from another Mac is asked of that Mac, to come here.
-    pub(crate) async fn job_moved_to_mac(self: &Arc<Self>, asked: MoveJobToMac) -> Result<SessionRecord, Refusal> {
+    pub async fn job_moved_to_mac(self: &Arc<Self>, asked: MoveJobToMac) -> Result<SessionRecord, Refusal> {
         let id = asked.session_id.as_str().to_string();
         if let Some(holder) = self.mac_holding_for_act(&id).await {
             return self.move_asked_of(holder, asked.session_id).await;
@@ -110,7 +101,7 @@ where
     }
 
     /// `act_from_mac`'s `move`: Mac `mac` asks for Job `job`.
-    pub(crate) async fn job_moved_from_mac(self: &Arc<Self>, mac: String, job: SessionId) -> Result<SessionRecord, Refusal> {
+    pub async fn job_moved_from_mac(self: &Arc<Self>, mac: String, job: SessionId) -> Result<SessionRecord, Refusal> {
         self.move_begun(job.as_str(), mac).await
     }
 
@@ -172,7 +163,7 @@ where
     // ---- the Mac it leaves --------------------------------------------------------------------------------
 
     /// The hand-over, on a task of its own: the turn's end and the act that marked it go on.
-    pub(crate) fn carried_to_mac_apart(self: &Arc<Self>, id: &str, mac: String) {
+    pub fn carried_to_mac_apart(self: &Arc<Self>, id: &str, mac: String) {
         let (fleet, id) = (Arc::clone(self), id.to_string());
         tokio::spawn(async move {
             // Boxed: the resume of a move that failed starts a process, and its future outgrows a worker's stack.
@@ -250,7 +241,7 @@ where
 
     /// `act_from_mac`'s `move_settled`. **A Job paused here that the Mac took is ended even when the mark is
     /// gone**, as after a restart: it runs there now.
-    pub(crate) async fn move_settled_from(self: &Arc<Self>, mac: String, settled: MoveSettled) -> Result<(), Refusal> {
+    pub async fn move_settled_from(self: &Arc<Self>, mac: String, settled: MoveSettled) -> Result<(), Refusal> {
         let id = settled.session_id.as_str().to_string();
         let marked = self.hosts().of(&id).state().to_mac.clone();
         let (session, hosting) = self.session_and_hosting(&id).await?;
@@ -311,7 +302,7 @@ where
     }
 
     /// `share_job_conversation`: a piece of Job `job`'s conversation for Mac `mac`, which it is moving to.
-    pub(crate) async fn conversation_shared(&self, mac: String, job: SessionId, from: u64) -> Result<Vec<u8>, Refusal> {
+    pub async fn conversation_shared(&self, mac: String, job: SessionId, from: u64) -> Result<Vec<u8>, Refusal> {
         let moving = {
             let runtime = self.hosts().of(job.as_str());
             let state = runtime.state();
@@ -333,7 +324,7 @@ where
     // ---- the Mac it goes to -------------------------------------------------------------------------------
 
     /// `act_from_mac`'s `arrive`, checked and answered. **The share filter has passed it** (`act_from_mac_begun`).
-    pub(crate) async fn arrived_from(self: &Arc<Self>, mac: String, job: ArrivingJob) -> Result<SessionRecord, Refusal> {
+    pub async fn arrived_from(self: &Arc<Self>, mac: String, job: ArrivingJob) -> Result<SessionRecord, Refusal> {
         let id = job.record.id.as_str().to_string();
         let live = self.store().lock().await.session(&id).map_err(|why| self.ledger_fault(why))?;
         if live.is_some_and(|one| one.state != store::SessionState::Ended) {

@@ -137,42 +137,6 @@ pub(crate) fn numbers_for(mut numbered: Vec<(bool, String, String, Option<String
         .collect()
 }
 
-/// The issues of every project's tracker the query names, newest first, at most six, each row naming its project.
-pub(crate) fn project_numbers(held: &[(&str, &[ipc::TrackedIssue])], query: &str) -> Vec<Row> {
-    let query = query.to_lowercase();
-    let mut found: Vec<(&str, &ipc::TrackedIssue)> = held
-        .iter()
-        .flat_map(|(project, issues)| issues.iter().map(move |issue| (*project, issue)))
-        .filter(|(_, issue)| {
-            query.is_empty()
-                || issue.reference.trim_start_matches('#').starts_with(&query)
-                || issue.reference.to_lowercase().contains(&query)
-                || issue.title.to_lowercase().contains(&query)
-        })
-        .collect();
-    found.sort_by(|(_, a), (_, b)| b.updated_at.cmp(&a.updated_at));
-    found.truncate(6);
-    found
-        .into_iter()
-        .map(|(project, issue)| {
-            let id = issue.reference.trim_start_matches('#').to_string();
-            Row {
-                group: None,
-                glyph: "ticket",
-                name: issue.reference.clone(),
-                says: issue.title.clone(),
-                project: Some(project.to_string()),
-                pick: Pick::Tag { kind: TagKind::Issue, id, title: format!("{} {}", issue.reference, issue.title), url: Some(issue.url.clone()) },
-            }
-        })
-        .collect()
-}
-
-/// The key a project's issues are held under in the catalog: no manifest id holds a unit separator, so it clashes with none.
-fn project_key(project: &str) -> String {
-    format!("\u{1f}project\u{1f}{project}")
-}
-
 /// A tag as the text holds it: `@<title>`, with the kind and id kept in the chip's own id.
 pub(crate) fn chip_of(kind: TagKind, id: &str, title: &str, url: Option<&str>) -> InlineToken {
     let kind = match kind {
@@ -225,7 +189,7 @@ pub(crate) struct Featured {
     pub named: Option<String>,
 }
 
-/// The features of `library` that `@` offers, in its order. A feature the Operator has yet to bring to him is none of the catalog.
+/// The features of `library` that `@` offers, in its order.
 pub(crate) fn featured_of(project: &str, library: &ipc::FeatureLibrary) -> Vec<Featured> {
     library
         .areas
@@ -336,9 +300,7 @@ impl JobView {
             // A report's box offers no commands and no Jobs to tag, as `ReportBox` passes none.
             '/' if self.reporting.is_some() => ("Skills and commands", Vec::new()),
             '/' => {
-                // The Operator's commands are its own record's alone: it has no Loadout for `/mcp` to open.
-                let beside = self.is_beside(&id);
-                let commands = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).map(|hosted| if beside { hosted.commands.clone() } else { super::loadout_tab::with_mcp(&hosted.commands) }).unwrap_or_default();
+                let commands = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).map(|hosted| super::loadout_tab::with_mcp(&hosted.commands)).unwrap_or_default();
                 ("Skills and commands", commands_for(&commands, &query))
             }
             '#' => {
@@ -357,17 +319,7 @@ impl JobView {
                     }
                 }
                 self.want_issues(&id, cx);
-                let mut rows = numbers_for(numbered, &query);
-                // The Operator has no repository: it reads the issues of every project's tracker, each row naming its project.
-                if self.is_beside(&id) {
-                    let projects = self.own_projects(cx);
-                    self.want_project_issues(&projects, window, cx);
-                    let kept: Vec<_> = projects.iter().filter_map(|(project, name)| Some((name.as_str(), self.composer.catalog.issues.get(&project_key(project))?.as_slice()))).collect();
-                    let mut issues = project_numbers(&kept, &query);
-                    issues.append(&mut rows);
-                    rows = issues;
-                }
-                ("Tag an issue or pull request", rows)
+                ("Tag an issue or pull request", numbers_for(numbered, &query))
             }
             _ => {
                 let jobs: Vec<(String, String)> = self
@@ -378,18 +330,11 @@ impl JobView {
                     .filter(|job| self.reporting.is_none() && job.id.as_str() != id.as_str() && job.state != ipc::SessionState::Ended)
                     .filter_map(|job| job.title.as_ref().map(|title| (job.id.as_str().to_string(), title.clone())))
                     .collect();
-                // The Operator offers the features of every project of his, each row naming its project; a Job its own project's.
-                let projects: Vec<(String, String)> = if self.is_beside(&id) {
-                    self.own_projects(cx)
-                } else {
-                    self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).filter(|project| !project.trim().is_empty()).map(|project| (project.clone(), project)).into_iter().collect()
-                };
-                let beside = self.is_beside(&id);
+                // A Job offers its own project's features.
+                let projects: Vec<(String, String)> =
+                    self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).filter(|project| !project.trim().is_empty()).map(|project| (project.clone(), project)).into_iter().collect();
                 self.want_features(&projects, window, cx);
-                let features: Vec<Featured> = projects
-                    .iter()
-                    .flat_map(|(project, name)| self.composer.catalog.features.get(project).into_iter().flatten().map(move |one| Featured { named: beside.then(|| name.clone()), ..one.clone() }))
-                    .collect();
+                let features: Vec<Featured> = projects.iter().flat_map(|(project, _)| self.composer.catalog.features.get(project).into_iter().flatten().map(|one| Featured { named: None, ..one.clone() })).collect();
                 let files = self.composer.catalog.files.as_ref().filter(|(asked, _)| *asked == query).map(|(_, paths)| paths.clone());
                 loading = files.is_none();
                 let stale = files.or_else(|| self.composer.catalog.files.as_ref().map(|(_, paths)| paths.clone())).unwrap_or_default();
@@ -492,53 +437,12 @@ impl JobView {
                         Ok(library) => {
                             this.composer.catalog.features.insert(project.clone(), featured_of(&project, &library));
                             // The list the person is looking at takes the rows that came in.
-                            if this.beside_has_keys(window, cx) {
-                                this.on_beside(|this| this.refresh_offer(window, cx));
-                            } else if this.composer.offer.is_some() {
+                            if this.composer.offer.is_some() {
                                 this.refresh_offer(window, cx);
                             }
                         }
                         Err(_) => {
                             this.composer.catalog.features_asked.remove(&project);
-                        }
-                    }
-                    cx.notify();
-                });
-            })
-            .detach();
-        }
-    }
-
-    /// Read each project's issues once, for the Operator's `#`: the tracker the project names, as `list_project_issues` answers.
-    fn want_project_issues(&mut self, projects: &[(String, String)], window: &mut Window, cx: &mut Context<Self>) {
-        if self.fleet.is_none() {
-            return;
-        }
-        let Some(port) = self.port(cx) else { return };
-        for (project, _) in projects {
-            let key = project_key(project);
-            if !self.composer.catalog.issues_asked.insert(key.clone()) {
-                continue;
-            }
-            let path = format!("/projects/project/{}/issues", super::wire::encoded(project));
-            cx.spawn_in(window, async move |this, cx| {
-                let answer = cx
-                    .background_executor()
-                    .spawn(async move {
-                        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                        let (status, bytes) = runtime.block_on(crate::transport::get(port, &path))?;
-                        if !(200..300).contains(&status) {
-                            return Err(super::wire::reason(status, &bytes));
-                        }
-                        ipc::decode::<ipc::ProjectIssueList>("ProjectIssueList", &bytes).map_err(|why| why.to_string())
-                    })
-                    .await;
-                let _ = this.update_in(cx, |this, window, cx| {
-                    if let Ok(list) = answer {
-                        this.composer.catalog.issues.insert(key, list.issues);
-                        // The list the person is looking at takes the rows that came in.
-                        if this.beside_has_keys(window, cx) {
-                            this.on_beside(|this| this.refresh_offer(window, cx));
                         }
                     }
                     cx.notify();
@@ -824,45 +728,6 @@ mod tests {
         let rows = numbers_for(numbered, "");
         assert_eq!(rows.len(), 6);
         assert_eq!(rows[0].name, "#3309");
-    }
-
-    fn tracked(reference: &str, title: &str, updated: &str) -> ipc::TrackedIssue {
-        ipc::TrackedIssue {
-            reference: reference.into(),
-            title: title.into(),
-            url: format!("https://forge/{}", reference.trim_start_matches('#')),
-            labels: Vec::new(),
-            assignees: Vec::new(),
-            updated_at: ipc::Instant::carried(updated),
-            excerpt: String::new(),
-            linked_pull_request: false,
-            author: None,
-            state: ipc::IssueState::Open,
-            fields: Vec::new(),
-            holders: Vec::new(),
-        }
-    }
-
-    #[test]
-    fn project_numbers_are_newest_first_at_most_six_and_name_their_project() {
-        let armada = [tracked("#1", "One", "2026-11-01T09:00:00Z"), tracked("#2", "Two", "2026-11-05T09:00:00Z"), tracked("#3", "Three", "2026-11-09T09:00:00Z")];
-        let pocket = [
-            tracked("#4", "Four", "2026-11-02T09:00:00Z"),
-            tracked("#5", "Five", "2026-11-06T09:00:00Z"),
-            tracked("#6", "Six", "2026-11-10T09:00:00Z"),
-            tracked("#7", "Seven", "2026-11-03T09:00:00Z"),
-            tracked("#8", "Eight", "2026-11-07T09:00:00Z"),
-        ];
-        let rows = project_numbers(&[("Armada", armada.as_slice()), ("Pocket", pocket.as_slice())], "");
-        let named: Vec<(&str, Option<&str>)> = rows.iter().map(|row| (row.name.as_str(), row.project.as_deref())).collect();
-        assert_eq!(
-            named,
-            [("#6", Some("Pocket")), ("#3", Some("Armada")), ("#8", Some("Pocket")), ("#5", Some("Pocket")), ("#2", Some("Armada")), ("#7", Some("Pocket"))],
-            "the six newest of both trackers, newest first, each naming where it is from"
-        );
-        assert!(matches!(&rows[0].pick, Pick::Tag { kind: TagKind::Issue, id, title, url } if id == "6" && title == "#6 Six" && url.as_deref() == Some("https://forge/6")));
-        let narrowed: Vec<_> = project_numbers(&[("Armada", armada.as_slice()), ("Pocket", pocket.as_slice())], "thr").into_iter().map(|row| row.name).collect();
-        assert_eq!(narrowed, ["#3"], "the query narrows by title");
     }
 
     #[test]

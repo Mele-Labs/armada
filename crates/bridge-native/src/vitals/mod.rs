@@ -6,8 +6,8 @@
 //!
 //! It reads `get_vitals` for the span the switch names (`wire.rs`) when it is entered and when the span changes, and adds each
 //! `vitals.changed` reading the connection folds; a gap in the stream reads it again. The mock scenarios answer the same calls from
-//! the fixtures (`mock.rs`), so mock and live share one path. Like Usage it is a place of the Operator's screen
-//! (`operator/screen.rs`), reached by name from the palette or by `open_vitals`.
+//! the fixtures (`mock.rs`), so mock and live share one path. Like Usage it is a place of the Cockpit's screen
+//! (`cockpit.rs`), reached by name from the palette or by `open_vitals`.
 
 mod mock;
 pub mod model;
@@ -452,12 +452,12 @@ impl VitalsScreen {
                         this.limits.update(cx, |limits, cx| limits.set_list(list, window, cx));
                     }
                     Err(refused) => {
-                        let said = refused.said.clone();
+                        let told = refused.clone();
                         this.limits.update(cx, |limits, cx| {
                             limits.refused.insert(key.clone(), refused.said);
                             cx.notify();
                         });
-                        cx.defer(move |cx| crate::toasts::tell(said, cx));
+                        cx.defer(move |cx| told.tell("The change was not undone", cx));
                     }
                 }
                 this.settle(cx);

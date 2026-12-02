@@ -83,7 +83,7 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
                 ipc::MarginAct::MakeChange => "Make this change",
                 ipc::MarginAct::Accept => "Accept",
                 ipc::MarginAct::Reject => "Reject",
-                ipc::MarginAct::Settle { .. } => "Settle",
+                ipc::MarginAct::Settle { .. } => "Resolve",
             },
             None,
         ),

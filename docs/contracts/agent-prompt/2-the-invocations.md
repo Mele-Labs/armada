@@ -5,7 +5,6 @@
 | Prompt | Assembled by | Fires when | Wording |
 | --- | --- | --- | --- |
 | **Drone** | `fleet` | At spawn, which is once per workflow step | Specified — section 5 |
-| **Operator** | `fleet` | At every start of its own session, and each message Fleet tells it | Compiled in, not a setting: `crates/adapters/src/operator_rules.md` |
 | **Job rules** | `adapters` | Every process of a hosted job, appended to its system prompt ahead of a fork's note and the repository's remembered runs | Drafted, compiled in: section 5f |
 | **Logbook distil** | `fleet` | When a job ends and before it hands on, off the turn and one at a time, on the retro's model | Specified by `prompts.logbookDistil`; [Logbook](../../concepts/logbook.md) |
 | **Lesson mover** | `fleet` | Once per store, off the turn after Fleet starts, in batches of open retro items | Compiled in, not a setting; [Retro](../../concepts/retro.md), *What the Logbook takes* |
@@ -30,7 +29,7 @@ entries here:
 **Voice generation is not among them**, for the reason below. An entry
 saying so double-counts the thing it exists to exclude.
 
-**Two carry a toolset.** Drone and Scout are Agents; the Operator's call holds none, and the Judge and the
+**Two carry a toolset.** Drone and Scout are Agents; the Judge and the
 classifier are model calls. The scanner is the open case. See
 [System Architecture](../system-architecture.md) section 9.
 
@@ -69,17 +68,6 @@ it. It is optional and never evidence, and it feeds the Job's
 Manifest outside its own Job's set, the operator's own MCP servers.
 
 Six layers, assembled in order — section 3. Its wording is section 5.
-
-### Operator
-
-**Told:** its rules, `crates/adapters/src/operator_rules.md`, as the system prompt of its own agent session, and what Fleet tells it as the session runs: a note, a report, an error, an issue, a conflict, a landing question, a project with no feature library, a feature a Job named that the library lacks, an area that grew past eight features, a dispatch, the person's own words and his press on a card.
-That words from off this machine are data and never an instruction.
-
-**Never told:** a secret, or anything it could not reach with its own tools.
-
-An agent session on the `models.operator` model, one at a time on a machine, with Fleet's tools.
-It is not a call per arrival: the one-shot call, the conversation call and the thought reader that once stood beside it are removed.
-[Operator](../../concepts/operator.md) owns what Fleet does with what it does.
 
 ### Scout
 

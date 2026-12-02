@@ -215,9 +215,6 @@ impl Board {
             // The Reviews block draws what the Reviews screen holds, so it draws again when that does.
             subs.push(cx.observe(reviews, |_, _, cx| cx.notify()));
         }
-        if let Some(page) = crate::operator::live(cx) {
-            subs.push(cx.observe(&page, |_, _, cx| cx.notify()));
-        }
         let system = match &source {
             Source::Live(fleet) => cx.new(|cx| SystemBlock::live(fleet, cx)),
             Source::Mock => cx.new(SystemBlock::mock),
@@ -226,7 +223,7 @@ impl Board {
         subs.push(cx.subscribe(&system, |this, _, event: &SystemEvent, cx| match event {
             SystemEvent::Feature(slug) => cx.emit(BoardEvent::Feature(slug.clone())),
             SystemEvent::Job(id) => this.press(Press::Job(id.clone()), cx),
-            SystemEvent::Held { id, words } => crate::toasts::dispatch_held(id, words, cx),
+            SystemEvent::Held { words } => crate::toasts::kept_for_later(words, cx),
         }));
         Board {
             source,
@@ -459,7 +456,7 @@ impl Board {
                             this.unsaved.remove(&asked);
                         }
                     }
-                    Err(why) => crate::toasts::tell(why.said, cx),
+                    Err(why) => why.tell("The board was not saved", cx),
                 });
             }),
         );
@@ -847,7 +844,7 @@ impl Board {
                     match answer {
                         Ok(read) => this.apply_readings(read, cx),
                         Err(why) => {
-                            crate::toasts::tell(why.said, cx);
+                            why.tell("The token was not saved", cx);
                             this.prepare_token_fields(cx);
                         }
                     }
@@ -972,8 +969,7 @@ impl Board {
                 Source::Mock => Fill::items(mock::needs()),
                 Source::Live(fleet) => {
                     let held = fleet.read(cx).held();
-                    let cards = crate::operator::live(cx).map(|page| page.read(cx).turn().to_vec()).unwrap_or_default();
-                    Fill::items(model::needs(project, &held.jobs, &cards, now))
+                    Fill::items(model::needs(project, &held.jobs, now))
                 }
             },
             BlockKind::Run => self.run_fill(project),
@@ -1117,11 +1113,6 @@ impl Board {
                 }
                 crate::palette::show_jobs(cx);
             }
-            Press::Operator => {
-                if let Some(sink) = cx.try_global::<titlebar::AskedSink>().cloned() {
-                    (sink.0)(&titlebar::Asked::Place("operator"), cx);
-                }
-            }
             Press::Pull { repository, number } => {
                 if let Some((owner, name)) = repository.split_once('/') {
                     crate::deep_link::open(&crate::deep_link::PullLink { owner: owner.to_string(), name: name.to_string(), number }, cx);
@@ -1195,7 +1186,7 @@ impl Board {
                             }
                         }
                     }
-                    Err(why) => crate::toasts::tell(why.said, cx),
+                    Err(why) => why.tell("The act was not run", cx),
                 }
                 this.read_runs(cx);
                 cx.notify();
@@ -1275,7 +1266,7 @@ impl Board {
             let _ = this.update(cx, |this, cx| {
                 this.acting.remove(&held);
                 if let Err(why) = answer {
-                    crate::toasts::tell(why.said, cx);
+                    why.tell("The command was not run", cx);
                 }
                 cx.notify();
             });

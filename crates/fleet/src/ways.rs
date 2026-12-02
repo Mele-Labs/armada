@@ -9,11 +9,11 @@
 use ipc::{AnswerWith, LookQuestions, LookResults, Preferences, ReadResults, TakeIn};
 
 /// The first line of the note.
-pub(crate) const HEADER: &str = "How the owner works with Jobs, from his Settings. Fleet checks it.";
+pub const HEADER: &str = "How the owner works with Jobs, from his Settings. Fleet checks it.";
 
 /// The note: the header, one line for how he takes work in, one for how he answers. **At every
 /// default it is the header and the read line**, which is what a Fleet with nothing saved says.
-pub(crate) fn note(prefs: &Preferences) -> String {
+pub fn note(prefs: &Preferences) -> String {
     let mut lines = vec![HEADER, take_in_line(prefs)];
     if prefs.take_in == TakeIn::Look {
         lines.push(look_questions_line(prefs.look_questions));
@@ -27,7 +27,7 @@ const OPERATOR_HEADER: &str = "How the owner takes things in, from his Settings.
 
 /// The note the Operator starts with and is told again on a change: the Job's lines **without a Job's
 /// own acts**, since the Operator has no `all_done`, no done card and no `waiting_for` to send back.
-pub(crate) fn operator_note(prefs: &Preferences) -> String {
+pub fn operator_note(prefs: &Preferences) -> String {
     let results = match prefs.take_in {
         TakeIn::Read => take_in_line(prefs),
         TakeIn::Look => match prefs.look_results {
@@ -82,7 +82,7 @@ fn answer_line(answer: AnswerWith) -> Option<&'static str> {
 /// What a step that settles a plan or approach with him is told to do, by how he takes work in, and the
 /// Buttons line where he answers by buttons. **Empty at every default**, and where reading him means
 /// the thread alone, since a page first would be a page he said he does not want.
-pub(crate) fn plan_block(prefs: &Preferences) -> String {
+pub fn plan_block(prefs: &Preferences) -> String {
     if prefs.take_in == TakeIn::Read && prefs.answer_with == AnswerWith::Type {
         return String::new();
     }
@@ -93,23 +93,23 @@ pub(crate) fn plan_block(prefs: &Preferences) -> String {
         TakeIn::Listen => Some("Open with a short version he can hear: two or three plain sentences in your reply before any detail."),
     };
     let buttons = (prefs.answer_with == AnswerWith::Buttons).then_some(
-        "Settle this with him as a quiz: one decision a question through AskUserQuestion, two to four options, your pick first, a cost on each, until the shape is agreed.",
+        "Settle this with him as a quiz through the quiz act: rounds of one to four questions, one decision a question, two to four options, your pick first, a cost on each. End your turn after each round and go on from his answers until the shape is agreed.",
     );
     take_in.into_iter().chain(buttons).collect::<Vec<_>>().join(" ")
 }
 
 /// Whether he wants every question asked with options, so Fleet sends one back that has none.
-pub(crate) fn buttons(prefs: &Preferences) -> bool {
+pub fn buttons(prefs: &Preferences) -> bool {
     prefs.answer_with == AnswerWith::Buttons
 }
 
 /// Whether `all_done` is refused until the Job has shown a picture: he looks, and not only at screens.
-pub(crate) fn picture_owed(prefs: &Preferences) -> bool {
+pub fn picture_owed(prefs: &Preferences) -> bool {
     prefs.take_in == TakeIn::Look && prefs.look_results != LookResults::PictureScreens
 }
 
 /// What the agent reads when `waiting_for` is refused for a question with no options, or too many.
-pub(crate) fn options_refusal(id: &str, options: usize) -> String {
+pub fn options_refusal(id: &str, options: usize) -> String {
     let found = match options {
         0 => "has no options".to_string(),
         many => format!("has {many} options"),
@@ -121,5 +121,5 @@ pub(crate) fn options_refusal(id: &str, options: usize) -> String {
 }
 
 /// What the agent reads when `all_done` is refused for a Job that has shown no picture.
-pub(crate) const PICTURE_REFUSAL: &str =
+pub const PICTURE_REFUSAL: &str =
     "The owner looks at results and this Job has shown no picture. Lead the result with a picture: show_sketch, show_window or show_file with an image. It rides on the done card and asks no approval of its own. Then call all_done again.";

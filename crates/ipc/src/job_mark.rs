@@ -104,20 +104,22 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
         | WaitingSource::Gate
-        | WaitingSource::OperatorUndone
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
         | WaitingSource::SecretCommands
-        | WaitingSource::AccountSignIn => OwedKind::Needs,
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => OwedKind::Needs,
     }
 }

@@ -1,15 +1,13 @@
 // The bar over every screen, as native's title bar draws it narrow (`crates/bridge-native/src/titlebar/mod.rs`): the mark,
 // a notch holding the place and search, then the plan's rings, the Fleet dot and the menu. On the narrow bar native's
-// project chip, Operator and dispatch move into the menu, and so they do here.
+// project chip and dispatch move into the menu, and so they do here.
 
 import { Fragment, useEffect, useState, type ReactNode } from "react";
 import {
-  Bot,
   Box,
   ChevronLeft,
   Eye,
   FileText,
-  Globe,
   Layers,
   Menu,
   Plus,
@@ -176,11 +174,15 @@ export type Notched = {
    * takes him back to the Jobs list. */
   place: "review" | "jobs" | "job";
   onSearch?: () => void;
-  /** The projects the list groups under, and the one it shows; absent off the list. */
+  /** The projects, then the repositories whose Jobs are in none, which the list can show one of; absent off the list. */
   projects?: {
-    names: readonly string[];
+    rows: readonly {
+      value: string;
+      name: string;
+      lone: boolean;
+    }[];
     shown: string | undefined;
-    onShow: (name: string | undefined) => void;
+    onShow: (value: string) => void;
     onDrafts: () => void;
   };
 };
@@ -301,27 +303,36 @@ export function Notch({ macs, at, place, onSearch, projects }: Notched) {
             >
               Pair a Mac
             </Item>
-            {projects === undefined || projects.names.length < 2 ? null : (
+            {projects === undefined || projects.rows.length < 2 ? null : (
               <>
                 <hr className="pk-menu__rule" />
-                <p className="pk-menu__head">Projects</p>
-                <Item
-                  icon={<Globe size={16} aria-hidden="true" />}
-                  on={projects.shown === undefined}
-                  onPress={press(() => projects.onShow(undefined))}
-                >
-                  All
-                </Item>
-                {projects.names.map((one) => (
-                  <Item
-                    key={one}
-                    icon={<Layers size={16} aria-hidden="true" />}
-                    on={projects.shown === one}
-                    onPress={press(() => projects.onShow(one))}
-                  >
-                    {one}
-                  </Item>
-                ))}
+                {[
+                  {
+                    head: "Projects",
+                    lone: false,
+                  },
+                  {
+                    head: "Not in a project",
+                    lone: true,
+                  },
+                ].map(({ head, lone }) => {
+                  const rows = projects.rows.filter((one) => one.lone === lone);
+                  return rows.length === 0 ? null : (
+                    <Fragment key={head}>
+                      <p className="pk-menu__head">{head}</p>
+                      {rows.map((one) => (
+                        <Item
+                          key={one.value}
+                          icon={<Layers size={16} aria-hidden="true" />}
+                          on={projects.shown === one.value}
+                          onPress={press(() => projects.onShow(one.value))}
+                        >
+                          {one.name}
+                        </Item>
+                      ))}
+                    </Fragment>
+                  );
+                })}
               </>
             )}
             <hr className="pk-menu__rule" />
@@ -330,12 +341,6 @@ export function Notch({ macs, at, place, onSearch, projects }: Notched) {
               onPress={press(() => go("/dispatch"))}
             >
               New Job
-            </Item>
-            <Item
-              icon={<Bot size={16} aria-hidden="true" />}
-              onPress={press(() => go("/operator"))}
-            >
-              Operator
             </Item>
             {projects === undefined ? null : (
               <Item

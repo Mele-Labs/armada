@@ -62,8 +62,6 @@ pub struct MockFleet {
     pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
-    /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
-    pub operator: super::mock_operator::MockOperator,
 }
 
 /// What Fleet runs on All, as Classic's Workflows page is walked on (`mock/workflows-managed.ts`): Armada's four,
@@ -97,8 +95,6 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         ("models.proposer", "models.retro", "Retro model", "The model a Job's retro is written on, once the Job ends.", "sonnet"),
         ("models.proposer", "models.secondOpinion", "Second opinion model", "The model a judged gaming flag is read a second time on.", "opus"),
         ("effort.judge", "effort.proposer", "Job proposer effort", "How hard the Job proposer thinks reading a request.", "harness default"),
-        ("models.proposer", "models.operator", "Operator model", "The model the Operator rules on what arrives: who does the work, and what reaches you.", "sonnet"),
-        ("effort.judge", "effort.operator", "Operator effort", "How hard the Operator thinks, from the next time its session starts.", "harness default"),
     ];
     for (from, key, title, description, value) in added {
         if like(&list, key).is_some() {
@@ -173,7 +169,6 @@ impl MockFleet {
             job_projects: vec![("mock-02", "armada")],
             lanes_from_text: false,
             stores: super::mock_store::MockStores::new(),
-            operator: super::mock_operator::MockOperator::new(),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
             mods: crate::mock::mods(),
@@ -205,11 +200,11 @@ impl MockFleet {
         }
         for (key, value) in changes {
             let Some(one) = self.list.settings.iter().find(|one| &one.key == key) else {
-                return Err(Refused { key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
+                return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
             };
             if let Some(value) = value {
                 if let Some(why) = fault(&one.kind, value) {
-                    return Err(Refused { key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
+                    return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
                 }
             }
         }
@@ -246,7 +241,6 @@ impl MockFleet {
             "listen_end_summary" => held.listen_end_summary = on,
             "listen_needs_you" => held.listen_needs_you = on,
             "listen_progress" => held.listen_progress = on,
-            "listen_operator" => held.listen_operator = on,
             "buttons_words" => held.buttons_words = on,
             other => return Err(Refused::said(format!("there is no preference {other}"))),
         }
@@ -259,7 +253,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let unacceptable = |text: &str| Refused { key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
+        let unacceptable = |text: &str| Refused { refusal: None, key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
         if self.refuses.contains(&text) {
             return Err(unacceptable(&text));
         }
@@ -356,6 +350,7 @@ impl MockFleet {
         let served = self.repositories.iter().filter_map(|one| one.manifest.as_ref()).any(|manifest| manifest.id.as_str() == scope);
         if scope != "default" && !served {
             return Err(Refused {
+                refusal: None,
                 key: None,
                 said: format!("`{scope}` is not a level of this repository's lanes: the default's, a Workspace that holds it, or a repository read with it"),
                 code: Some("fleet.no_such_lanes_level".into()),
@@ -396,6 +391,18 @@ impl MockFleet {
                 open.differs = vec!["sample-web".into()];
             }
         }
+        Ok(lanes)
+    }
+
+    /// `GET /lifecycles/lanes`: the mock lanes with the workflow's lane taken out, and the rules that run between its steps.
+    /// A project's level is a Workspace's, which the mock does not keep: it reads the default's.
+    pub fn lifecycle_lanes(&self, scope: &str) -> Result<ipc::JobLanesView, Refused> {
+        let level = if scope.starts_with("workspace:") { "default" } else { scope };
+        let mut lanes = self.workflow_lanes("feature", level)?;
+        let steps: Vec<String> = lanes.lanes.iter().filter(|lane| lane.kind == ipc::LaneKind::Workflow).flat_map(|lane| lane.nodes.iter().map(|node| node.id.clone())).collect();
+        lanes.lanes.retain(|lane| lane.kind != ipc::LaneKind::Workflow);
+        lanes.rules.retain(|edge| !steps.contains(&edge.from) && !steps.contains(&edge.to));
+        lanes.workflow.clear();
         Ok(lanes)
     }
 
@@ -591,6 +598,7 @@ impl MockFleet {
             tracker: Some(ipc::ResolvedTracker { from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default }, value: tracker }),
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
+            jobs_at_once: None,
             // The first project's word is the one Fleet learned from his first answer, until he changes it.
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),
@@ -623,7 +631,7 @@ impl MockFleet {
         let replaces = self.judge_types.iter().find(|one| one.id == id && one.source == ipc::ReviewToolSource::Armada).map(|_| ipc::ReviewToolSource::Armada);
         let held = self.judge_types.iter().position(|one| one.id == id && one.source == source && one.project == project);
         match held {
-            Some(_) if !save.overwrite => return Err(Refused { key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
+            Some(_) if !save.overwrite => return Err(Refused { refusal: None, key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
             Some(at) => {
                 self.judge_types[at].name = save.name.trim().to_string();
                 self.judge_types[at].prompt = save.prompt;
@@ -748,7 +756,7 @@ impl MockFleet {
     /// `merge_projects`: the gone project's tasks, repositories and values come into the kept one, a held task open, and
     /// the gone project goes. Refused as Fleet refuses it.
     pub fn merge_projects(&mut self, merge: ipc::MergeProjects) -> Result<Projects, Refused> {
-        let refused = |code: &str, said: &str| Refused { key: None, said: said.into(), code: Some(code.into()) };
+        let refused = |code: &str, said: &str| Refused { refusal: None, key: None, said: said.into(), code: Some(code.into()) };
         let find = |id: &str| self.projects.projects.iter().position(|one| one.id == id).ok_or_else(|| refused("fleet.no_such_project", &format!("There is no project {id}")));
         let (kept_at, gone_at) = (find(&merge.kept)?, find(&merge.gone)?);
         let (kept, gone) = (&self.projects.projects[kept_at], &self.projects.projects[gone_at]);

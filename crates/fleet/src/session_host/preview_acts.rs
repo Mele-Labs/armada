@@ -5,7 +5,6 @@ use std::collections::BTreeSet;
 use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep, PreviewWithdrawn, WireError, WithdrawPreview, PICTURES_AT_MOST};
 use store::{Holder, KeptApproved, KeptCard, KeptStep};
@@ -94,23 +93,14 @@ pub(crate) fn opens_in(cwd: &str, target: &str) -> bool {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `offer_preview`: keep the Job's offer of a branch at the tip it stands at, and ask for a check.
     /// **The answer is that the check has begun**: what it found reaches the Job as a notice.
     ///
     /// **A Job of another repository than the one whose preview this Fleet builds offers into its own slot**: the
     /// tip is read in its checkout, there is no registry of acts to read, and the offer is `ready` at once, with
     /// no check and no Refresh. Its steps may carry no `act`.
-    pub(crate) async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
+    pub async fn preview_offered(self: &Arc<Self>, caller: Option<api::Caller>, offer: OfferPreview) -> Result<PreviewOffered, Refusal> {
         let id = self.waiting_session(caller, offer.session_id.as_ref())?;
         let manifest = self.store().lock().await.session(&id).ok().flatten().and_then(|session| session.manifest_id);
         let in_slot = self.runs_in_slot(manifest.as_deref());
@@ -194,7 +184,7 @@ where
     }
 
     /// `withdraw_preview`: take the Job's offer of a branch away and check the rest again.
-    pub(crate) async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
+    pub async fn preview_withdrawn(self: &Arc<Self>, caller: Option<api::Caller>, withdraw: WithdrawPreview) -> Result<PreviewWithdrawn, Refusal> {
         let id = self.waiting_session(caller, withdraw.session_id.as_ref())?;
         let manifest = self.store().lock().await.session(&id).ok().flatten().and_then(|session| session.manifest_id);
         let served = manifest.as_deref().and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());

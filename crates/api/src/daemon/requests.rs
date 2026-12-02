@@ -30,6 +30,7 @@ pub struct RunsAsked {
     pub limit: Option<usize>,
 }
 
+#[api_twin::twin]
 pub trait Requests: Send + Sync + 'static {
     /// `send_request` — send it and answer how it went. `caller` places a hosted Job as
     /// `waiting_for`'s does; `by` is who sent it, which decides what the answer may carry and

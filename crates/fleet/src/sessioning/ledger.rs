@@ -8,7 +8,7 @@ use crate::tree_paths::Tree;
 
 /// Where a directory is, as far as Fleet can tell.
 #[derive(Debug, Default, PartialEq, Eq)]
-pub(crate) struct Placed {
+pub struct Placed {
     pub manifest: Option<String>,
     pub slot: Option<u32>,
 }
@@ -16,7 +16,7 @@ pub(crate) struct Placed {
 /// The repository and pool slot `cwd` stands in, over `roots` of
 /// `(manifest, repository root)`. **The deepest root wins**, so a repository
 /// nested in another is its own.
-pub(crate) fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
+pub fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
     let mut best: Option<(usize, &str, &str)> = None;
     for (manifest, root) in roots {
         let root = root.trim_end_matches('/');
@@ -47,17 +47,8 @@ pub(crate) fn placed(cwd: &str, roots: &[(String, String)]) -> Placed {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn ledger_roots(&self) -> Vec<(String, String)> {
+impl Fleet {
+    pub fn ledger_roots(&self) -> Vec<(String, String)> {
         self.repositories()
             .hosted()
             .iter()
@@ -72,7 +63,7 @@ where
 
     /// The worktree `cwd` stands in: the pool slot's folder where it is in one, else `cwd` itself.
     /// The one place Fleet can tell where the tree starts, which a Job's touches are named from.
-    pub(crate) fn worktree_of(&self, cwd: &str) -> String {
+    pub fn worktree_of(&self, cwd: &str) -> String {
         let roots = self.ledger_roots();
         let place = placed(cwd, &roots);
         match (place.manifest, place.slot) {
@@ -89,7 +80,7 @@ where
     /// `cwd` is in. **A Job still being moved into its slot edits there while its `cwd` names the checkout
     /// it came from**, and rooted at that checkout every edit read `.armada/slots/slot-N/...`, under no
     /// group's paths (spike 47).
-    pub(crate) fn worktree_of_touch(&self, cwd: &str, path: &str) -> String {
+    pub fn worktree_of_touch(&self, cwd: &str, path: &str) -> String {
         if path.starts_with('/') {
             let held = self.worktree_of(path);
             if held != path {
@@ -99,7 +90,7 @@ where
         self.worktree_of(cwd)
     }
 
-    pub(crate) fn ledger_unnamed(&self, what: &str) -> Refusal {
+    pub fn ledger_unnamed(&self, what: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(
             SESSION_UNNAMED,
             format!("a job report needs {what}"),
@@ -107,14 +98,14 @@ where
         ))
     }
 
-    pub(crate) fn ledger_fault(&self, why: store::WriteError) -> Refusal {
+    pub fn ledger_fault(&self, why: store::WriteError) -> Refusal {
         self.refusal(Adrift::Writing(why))
     }
 
     /// The reading the store kept, for a Fleet no session has reported to since it started: the
     /// windows not yet reset, taken as the one held so the next report is judged against it. Nothing
     /// is published or judged for it; only a session's own report does that.
-    pub(crate) async fn plan_usage_restored(&self) -> ipc::PlanUsage {
+    pub async fn plan_usage_restored(&self) -> ipc::PlanUsage {
         let Ok(Some(kept)) = self.store().lock().await.plan_reading() else {
             return self.hosts().plan_usage();
         };
@@ -133,7 +124,7 @@ where
     }
 
     /// The row, with everything its holder holds, as the wire carries it.
-    pub(crate) fn ledger_row(
+    pub fn ledger_row(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -143,7 +134,7 @@ where
 
     /// Everything [`ledger_built`](Self::ledger_built) needs from the store, and nothing else:
     /// a caller that holds the lock takes this and lets go before the row is drawn.
-    pub(crate) fn ledger_reads(
+    pub fn ledger_reads(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -152,7 +143,7 @@ where
     }
 
     /// [`ledger_reads`](Self::ledger_reads) for many rows under one hold of the lock, which share `forecasts`.
-    pub(crate) fn ledger_reads_with(
+    pub fn ledger_reads_with(
         &self,
         store: &Store,
         session: &KeptSession,
@@ -201,9 +192,10 @@ where
                 None => ipc::SessionStarted { by, ..Default::default() },
             }),
         };
-        let wait = store
-            .wait_of(&session.id)
+        let wait: Vec<_> = store
+            .waits_of(&session.id)
             .map_err(fault)?
+            .into_iter()
             .filter(|one| one.started_at.is_none())
             .map(|one| {
                 let title = store.session(&one.on_session).ok().flatten().and_then(|on| on.title);
@@ -212,12 +204,25 @@ where
                     .flatten()
                     .and_then(|plan| crate::session_host::after::plan_part_title(&crate::plan_record::wire(&plan), &one.part));
                 (one, title, part)
-            });
+            })
+            .collect();
+        let live_wait = store.live_wait(&session.id).map_err(fault)?.map(|one| {
+            let title = store.session(&one.on_session).ok().flatten().and_then(|on| on.title);
+            let part = (!one.part.is_empty())
+                .then(|| store.session_plan(&one.on_session).ok().flatten())
+                .flatten()
+                .and_then(|plan| crate::session_host::after::plan_part_title(&crate::plan_record::wire(&plan), &one.part));
+            (one, title, part)
+        });
         let plan = store.session_plan(&session.id).map_err(fault)?;
         let other_macs = match (&plan, &hosting) {
             (Some(plan), Some(hosting)) if session.state == store::SessionState::Live => {
                 let paths: Vec<String> = plan.groups.iter().flat_map(|group| group.paths.iter().cloned()).collect();
-                crate::operator::plan_overlap(store, &hosting.manifest_id, &paths, self.unix_seconds())
+                if paths.is_empty() {
+                    Vec::new()
+                } else {
+                    crate::plan_overlap::plan_overlap(forecasts.shared_plans(store, self.unix_seconds()), &hosting.manifest_id, &paths)
+                }
             }
             _ => Vec::new(),
         };
@@ -240,9 +245,24 @@ where
         } else {
             Vec::new()
         };
+        // What a started Job asks goes to its starter first while that Job can answer it: live and not paused.
+        let parent_first = match held.iter().find(|one| one.kind == crate::started_jobs::STARTED_BY) {
+            Some(link) if session.state == store::SessionState::Live => {
+                let live = store.session(&link.target).map_err(fault)?.is_some_and(|parent| parent.state == store::SessionState::Live);
+                let paused = store.hosting(&link.target).map_err(fault)?.is_some_and(|parent| parent.paused_at.is_some());
+                match live && !paused {
+                    true => Some(store.linked_told_keys(&session.id, crate::linked_following::PASSED_UP).map_err(fault)?),
+                    false => None,
+                }
+            }
+            _ => None,
+        };
         Ok(LedgerReads {
+            parent_first,
             values,
             wait,
+            live_wait,
+            queued: store.started_queued(&session.id).map_err(fault)?.is_some(),
             rail,
             held,
             build,
@@ -283,24 +303,26 @@ where
     /// What the session waits on, off what [`ledger_reads`](Self::ledger_reads) took, for a caller that
     /// wants no more of the row than that. **The row's own list**, drawn whole, so the wait a step
     /// raises is answered and dismissed as any other item is.
-    pub(crate) fn ledger_waiting(
+    pub fn ledger_waiting(
         &self,
         session: &KeptSession,
         reads: LedgerReads,
     ) -> Vec<ipc::WaitingItem> {
         let (record, held) = self.ledger_parts(session, reads);
-        crate::session_host::sketching::answerable(record.waiting_for, held)
+        // What waits on the Job above is answered as any item is, by it or by the person on the Job's own thread.
+        let waiting = record.waiting_for.into_iter().chain(record.with_parent).collect();
+        crate::session_host::sketching::answerable(waiting, held)
     }
 
     /// The row off what [`ledger_reads`](Self::ledger_reads) took: the disk is read here, not
     /// under the store lock.
-    pub(crate) fn ledger_built(&self, session: &KeptSession, reads: LedgerReads) -> SessionRecord {
+    pub fn ledger_built(&self, session: &KeptSession, reads: LedgerReads) -> SessionRecord {
         self.ledger_parts(session, reads).0
     }
 
     /// The row, and the sketches drawn in the turn still running that it does not raise yet, off the one look at
     /// the turn its items took, so an answer finds what the row held back.
-    pub(crate) fn ledger_parts(&self, session: &KeptSession, reads: LedgerReads) -> (SessionRecord, Vec<ipc::WaitingItem>) {
+    pub fn ledger_parts(&self, session: &KeptSession, reads: LedgerReads) -> (SessionRecord, Vec<ipc::WaitingItem>) {
         let mut record = session_wire(session, &reads.held);
         record.clashes = reads.waiting.clashes.iter().map(crate::session_host::clash_order::clash_wire).collect();
         if session.state == store::SessionState::Live {
@@ -353,6 +375,7 @@ where
             record.proposal = (reading || !picked.is_empty())
                 .then_some(ipc::SessionProposal { reading, picked });
         }
+        let paused_kept = reads.hosting.as_ref().and_then(|hosting| hosting.paused_at.clone());
         let picks = reads.hosting.as_ref().map(|hosting| (hosting.workflow.clone(), hosting.model.clone(), hosting.effort.clone()));
         record.hosted = reads
             .hosting
@@ -380,6 +403,16 @@ where
         // Whether the Job that owns a failure has been told of it is read by the calls, which hear the row next.
         self.hosts().calls.told_noted(&session.id, waited.told.as_deref());
         record.waiting_for = waited.items;
+        if let Some(passed_up) = reads.parent_first.as_deref() {
+            // Its first message is the brief the Job above wrote, kept in his voice when he pressed Start on its card.
+            let mut incoming = waited.incoming.clone();
+            if let Some(brief) = incoming.first_mut() {
+                brief.1 = false;
+            }
+            let (his, theirs) = crate::started_jobs::parent_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming);
+            record.waiting_for = his;
+            record.with_parent = theirs;
+        }
         // Waiting for a slot is no question to him: the record says so, and the Job is moved in when one frees.
         record.slot_wait = self.hosts().slot_queue().slot_wait(&session.id);
         // A call held at a gate only the person can close is his to settle.
@@ -393,7 +426,10 @@ where
         let spoke = waited.spoke;
         let died_saying = waited.died_saying;
         let plan_held = waited.plan_held;
-        let lapsed = waited.lapsed;
+        // A question that lapsed waits on him only while one of them is his, not held for the Job above.
+        let lapsed = waited.lapsed
+            && !(record.with_parent.iter().any(|one| one.source == ipc::WaitingSource::LapsedAsk)
+                && !record.waiting_for.iter().any(|one| one.source == ipc::WaitingSource::LapsedAsk));
         let resting = waited.resting;
         record.standing = (session.state == store::SessionState::Live).then_some(waited.standing);
         record.build = reads.build.record(record.standing == Some(ipc::SessionStanding::Stuck), workers_of(&record.attachments));
@@ -426,14 +462,18 @@ where
             .map(|one| ipc::SessionLater { id: one.id, sentence: one.sentence, said_at: wire_instant(&one.said_at), confirmed: one.confirmed })
             .collect();
         // A Session still waiting on another carries the wait until it starts.
-        record.waits = reads
-            .wait
+        let mut waits = reads.wait.into_iter().filter(|_| session.state == store::SessionState::Live).map(|(wait, title, part)| {
+            let mut wire = crate::session_host::after::wait_wire(&wait, title, part);
+            (wire.workflow, wire.model, wire.effort) = picks.clone().unwrap_or_default();
+            wire
+        });
+        record.waits = waits.next();
+        record.also_waits = waits.collect();
+        record.queued_for_place = reads.queued && session.state == store::SessionState::Live;
+        record.live_wait = reads
+            .live_wait
             .filter(|_| session.state == store::SessionState::Live)
-            .map(|(wait, title, part)| {
-                let mut wire = crate::session_host::after::wait_wire(&wait, title, part);
-                (wire.workflow, wire.model, wire.effort) = picks.unwrap_or_default();
-                wire
-            });
+            .map(|(wait, title, part)| crate::session_host::live_waits::live_wait_wire(&wait, title, part, paused_kept.as_deref()));
         record.started = reads.started;
         self.rail_drawn(session, &reads.rail, reply_owed_since.as_deref(), &mut record);
         self.lanes_drawn(session, reads.lanes, &mut record);

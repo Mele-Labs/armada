@@ -7,7 +7,6 @@
 //! stylesheets**: Fleet keeps them when it keeps the page (`page_styles`), and the first such `<link>` becomes a
 //! `<style>` of their rules, their fonts carried as `data:` addresses, since the sealed page may fetch nothing.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, SealedPage};
 use base64::Engine as _;
 use ipc::{ArtifactForm, KeptStyles, PagePress, VoteCast};
@@ -48,7 +47,7 @@ const ADDRESSED: &[&str] = &["src", "href", "srcset", "poster", "action", "forma
 const SCRIPT_ADDRESSED: &[&str] = &["src", "href", "xlink:href"];
 
 /// The page's policy, its one script source the nonce.
-pub(crate) fn policy(nonce: &str) -> String {
+pub fn policy(nonce: &str) -> String {
     policy_allowing(&format!("'nonce-{nonce}'"))
 }
 
@@ -83,7 +82,7 @@ struct PageRecord<'a> {
 /// where it was linked, the first link to a repository stylesheet replaced by the rules of `repo`, every other link,
 /// `<base>` and `http-equiv` dropped, every relative address and every `nonce` the page wrote taken off its tag, and
 /// the record and the kit's script, both with `nonce`, closing the body.
-pub(crate) fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptStyles>) -> String {
+pub fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptStyles>) -> String {
     let page = rewritten(html, None, repo);
     let record = format!("<script type=\"application/json\" id=\"armada-page-record\" nonce=\"{nonce}\">{}</script>", escaped(record));
     closed(&page, &policy(nonce), &format!("{record}<script nonce=\"{nonce}\">{KIT_SCRIPT}</script>"))
@@ -92,7 +91,7 @@ pub(crate) fn sealed(html: &str, nonce: &str, record: &str, repo: Option<&KeptSt
 /// `html` sealed for a host that draws the kit itself, with its policy: as [`sealed`], but each inline script the page
 /// wrote is allowed by its hash and the kit's script is left out. **No nonce anywhere**, since a page script that read
 /// one could give it to a `<script src>` of its own and fetch. The record is data, so it needs none.
-pub(crate) fn hosted(html: &str, record: &str, repo: Option<&KeptStyles>) -> (String, String) {
+pub fn hosted(html: &str, record: &str, repo: Option<&KeptStyles>) -> (String, String) {
     let mut hashes = Vec::new();
     let page = rewritten(html, Some(&mut hashes), repo);
     let scripts = match hashes.is_empty() {
@@ -291,16 +290,7 @@ fn nonce() -> String {
     base64::engine::general_purpose::STANDARD.encode(bytes)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_artifact_page`: revision `revision` of the page, the newest where none is named, sealed, with what he
     /// pressed and voted on that revision. **Archived or not**: reading changes nothing.
     async fn page_revision(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<(ipc::JobArtifact, u32, String), Refusal> {
@@ -326,16 +316,16 @@ where
 
     /// `get_artifact_page_source`: revision `revision` of the page exactly as the Job wrote it, the newest where none is
     /// named, so a client that edits its words keeps the markup and `save_artifact_edit` can check them against it.
-    pub(crate) async fn artifact_page_source(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<String, Refusal> {
+    pub async fn artifact_page_source(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<String, Refusal> {
         Ok(self.page_revision(id.trim(), artifact, revision).await?.2)
     }
 
-    pub(crate) async fn artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
+    pub async fn artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
         self.artifact_page_as(id, artifact, revision, false).await
     }
 
     /// `get_artifact_page` with `host_kit`: the page for a host that draws the kit itself ([`hosted`]).
-    pub(crate) async fn hosted_artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
+    pub async fn hosted_artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {
         self.artifact_page_as(id, artifact, revision, true).await
     }
 
@@ -433,6 +423,22 @@ mod tests {
         assert!(html.find("li::marker").unwrap() < html.find("@font-face").unwrap(), "after the kit's rules");
         let (bare, _) = hosted(page, "{}", None);
         assert!(!bare.contains(".card{color:red}") && !bare.contains("<link"), "with none kept, every link is dropped");
+    }
+
+    /// A page may hold controls, a canvas and a picture from a `data:` address: sealing keeps each tag as written, takes a
+    /// relative `src` off an image, and leaves the walls where they were, so nothing submits, navigates or fetches.
+    #[test]
+    fn a_page_keeps_its_controls_canvas_and_data_images_behind_the_same_walls() {
+        let source = "<html><head></head><body><form id=f><input type=number value=6><select><option>a</option></select><textarea>1 2</textarea><button type=submit>Go</button></form><canvas id=c width=9></canvas><img alt=m src=\"data:image/png;base64,AAAA\"><img alt=r src=\"chart.png\"></body></html>";
+        let (page, policy) = hosted(source, "{}", None);
+        for kept in ["<input type=number value=6>", "<select>", "<textarea>1 2</textarea>", "<button type=submit>Go</button>", "<canvas id=c width=9>", "src=\"data:image/png;base64,AAAA\""] {
+            assert!(page.contains(kept), "{kept} is kept: {page}");
+        }
+        assert!(page.contains("<img alt=r >") || page.contains("<img alt=r>"), "a relative src is taken off: {page}");
+        assert!(!page.contains("chart.png"), "{page}");
+        for wall in ["default-src 'none'", "img-src data:", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"] {
+            assert!(policy.contains(wall), "{wall} stands: {policy}");
+        }
     }
 
     /// **The native mock's pages are sealed by this code, never written by hand**, as the native Bridge asks for them

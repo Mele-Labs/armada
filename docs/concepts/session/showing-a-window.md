@@ -103,9 +103,10 @@ Each variation is another native walk's address.
 **Fleet builds the native Bridge from the Job's own commit**, so a new screen needs no preview refresh first.
 It takes the commit the Job's slot stands on, so only committed work is built.
 The Job's own warm tree is checked out at that commit, with its `target` cloned from the preview checkout's the first time, so a fix compiles only what the Job changed.
-The three trees used last are kept, and one build runs at a time across Fleet.
+The trees used last are kept, as many as `limits.walkBuildsKept` says, and one build runs at a time across Fleet.
 A newer commit of the same walk replaces a queued older one.
-Each build is kept by commit, three to a repository, so a walk that is running is never overwritten.
+Each build is kept by commit, as many to a repository as `limits.walkBuildsKept` says, so a walk that is running is never overwritten.
+**A build or tree an open walk still points at is never pruned**, whatever its age, so his walk still opens however many Jobs built after it.
 **The window row carries where the build stands**: Building, Ready or Failed, with the commit.
 While it is Building or Failed the walk raises no Needs you item, so he is asked only once a build opens.
 It is Ready when the built app names the walk and each take in its `walks.list`, which for the native Bridge is `--list-walks`.

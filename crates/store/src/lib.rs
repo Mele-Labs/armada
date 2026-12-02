@@ -41,6 +41,7 @@ mod session_limit;
 mod session_priority;
 mod kept_looks;
 mod session_snooze;
+mod live_waits;
 mod session_open_turn;
 mod session_loadout;
 mod fleet_builds;
@@ -120,6 +121,8 @@ mod artifact_seen;
 mod margin_threads;
 /// A Job's page moved to its own id, with everything kept by the old one.
 mod page_moves;
+/// The rounds of the quizzes a Job runs through Fleet.
+mod quizzes;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
 /// The order a Job set on its open asks, and why each stands there.
@@ -165,23 +168,11 @@ mod session_waiting;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
-mod operator_dispatches;
 mod parked_ideas;
 /// What his other Macs share with this one, kept whole.
 mod other_macs;
 /// Acts across his Macs: what waits for one that cannot be reached, and what this Mac ran for one.
 mod mac_acts;
-/// The Operator's Log of rulings. `armada-ehhu`.
-mod operator_rulings;
-mod operator_orders;
-mod operator_switches;
-mod operator_feed;
-mod operator_turn;
-/// The person's own answers to a Job's questions, which the Operator may follow.
-mod operator_answer;
-mod operator_suggestions;
-/// The pairs of Jobs the Operator keeps in touch. `armada-ehhu`.
-mod operator_in_touch;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
@@ -232,6 +223,9 @@ mod job_shells;
 /// A Session dispatched to wait on another, until its condition is met.
 mod run_memory;
 mod session_waits;
+/// How many Jobs run at once below a Job that started Jobs, where it set its own number.
+mod started_places;
+mod started_queue;
 /// What Fleet learnt from every Session of a repository.
 mod logbook;
 /// What Fleet told the owner of a pull request, so it is told once.
@@ -288,6 +282,7 @@ pub use logbook::{
 };
 pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
+pub use live_waits::KeptLiveWait;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};
@@ -339,6 +334,7 @@ pub use artifact_owner_revisions::KeptOwnerRevision;
 pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
+pub use quizzes::KeptQuizRound;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;
@@ -376,17 +372,9 @@ pub use test_map::{StaleTest, TestsReaching};
 pub use model_downshift::KeptDownshift;
 pub use autopilot::{KeptAutopilot, KeptPick};
 pub use autopilot_decisions::KeptDecision;
-pub use operator_dispatches::KeptDispatch;
 pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
-pub use operator_rulings::KeptRuling;
-pub use operator_orders::{KeptOrder, KeptTalk};
-pub use operator_switches::KeptSwitch;
-pub use operator_feed::KeptFeed;
-pub use operator_turn::{KeptPage, KeptTurn};
-pub use operator_answer::KeptAnswer;
-pub use operator_suggestions::KeptSuggestion;
 pub use slot_line::KeptInLine;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};
@@ -424,6 +412,13 @@ mod feature_pictures;
 pub use feature_pictures::{picture_by, KeptPicture};
 mod test_cases;
 pub use test_cases::{case_source, KeptCaseStep, KeptCaseVersion, KeptTestCase};
+mod uat_rounds;
+pub use uat_rounds::{KeptCaseRun, KeptEnvironmentChange, KeptRound, KeptRoundCase, KeptRoundSession, KeptSetUp};
+mod uat_asks;
+pub use uat_asks::{uat_ask_standing, KeptUatAsk, NewUatAsk};
+/// What Fleet asks the person itself, in no Job's list.
+mod fleet_asks;
+pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
 pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};

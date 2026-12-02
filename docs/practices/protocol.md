@@ -148,7 +148,6 @@ If your change touches `crates/ipc`, the route table in
 | [A waiting item's steps](protocol/a-waiting-items-steps.md) |
 | [A Job moves to another repository](protocol/a-job-moves-to-another-repository.md) |
 | [A Job hands off to a new one](protocol/a-job-hands-off-to-a-new-one.md) |
-| [A dispatch the Operator holds](protocol/a-dispatch-the-operator-holds.md) |
 | [An issue is named by its tracker's reference](protocol/an-issue-is-named-by-its-trackers-reference.md) |
 | [Saved issue queries and the query writer](protocol/saved-issue-queries-and-the-query-writer.md) |
 | [A Job's kept follow-ups, and settling one](protocol/a-jobs-kept-follow-ups-and-settling-one.md) |
@@ -221,18 +220,16 @@ If your change touches `crates/ipc`, the route table in
 | [Sleep leaves the wire](protocol/sleep-leaves-the-wire.md) |
 | [A Job's several terminals: `terminal` and `new`, `list_terminals`, `rename_terminal`](protocol/a-jobs-several-terminals.md) |
 | [How he works with Jobs, and a question offered as pictures: twelve preferences, `picture` on an option, `answer_waiting_parts`](protocol/how-he-works-with-jobs-and-a-question-offered-as-pictures.md) |
-| [The Operator takes Helm's place](protocol/the-operator-takes-helms-place.md) |
 | [A Job's thread, folded by Fleet](protocol/a-jobs-thread-fleet-folds.md) |
 | [The merge line, read by Fleet](protocol/the-merge-line-fleet-reads.md) |
 | [A Job's in-flight list: `SessionRecord.in_flight`](protocol/a-jobs-in-flight-list.md) |
 | [A Job's row mark: `SessionRecord.mark`](protocol/a-jobs-row-mark.md) |
-| [A Job's lanes, worked out by Fleet: `SessionRecord.lanes`, and a workflow's for its editor: `get_workflow_lanes`](protocol/a-jobs-lanes-fleet-works-out.md) |
+| [A Job's lanes, worked out by Fleet: `SessionRecord.lanes`, and a workflow's for its editor: `get_workflow_lanes`, and the lifecycles' with none: `get_lifecycle_lanes`](protocol/a-jobs-lanes-fleet-works-out.md) |
 | [The repair under way, on a Job's card: `SessionRecord.repairing`](protocol/a-jobs-repairing-line.md) |
 | [A draft names the pull request it describes: `SessionRecord.pull_request_drafts`, `PullRequestPage.draft`](protocol/a-draft-names-the-pull-request-it-describes.md) |
 | [A Job's wait on a held item: `SessionRecord.claim_waits`, `claims_unsent`](protocol/a-jobs-wait-on-a-held-item.md) |
 | [What calls the person: `get_calls`, `calls.changed`, `open_call`](protocol/a-jobs-calls.md) |
 | [The title bar's views, read by Fleet](protocol/the-title-bars-views-fleet-reads.md) |
-| [The Operator's page, kept by Fleet: `operator_page`, the card acts and `operator.page_changed`](protocol/the-operators-page-fleet-keeps.md) |
 | [A Job's artifacts as one record: `get_job_artifacts`](protocol/a-jobs-artifacts-as-one-record.md) |
 | [Archiving a Job's artifact: `archive_artifact` and `restore_artifact`](protocol/archiving-a-jobs-artifact.md) |
 | [What an artifact is for: `for_line` and `ArtifactFor`](protocol/what-an-artifact-is-for.md) |
@@ -256,9 +253,11 @@ If your change touches `crates/ipc`, the route table in
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
 | [A feature's pictures: `add_feature_picture`, `remove_feature_picture`, `get_feature_picture`, `pictures` and `cover`](protocol/a-features-pictures.md) |
 | [A feature's test cases: `draft_test_cases`, `import_test_cases`, `list_test_cases`, `get_test_case`, `write_test_case` and `confirm_test_case`](protocol/a-features-test-cases.md) |
+| [UAT rounds: `start_uat_round`, `get_uat_round`, `list_uat_rounds`, `trim_round_case`, `start_uat_session`, `record_case_result`, `waive_round_case`, `sign_off_uat_round`, `set_up_uat_round`, `run_allowed_command` and `record_environment_change`](protocol/uat-rounds.md) |
 | [The owner groups Jobs into a sub project: `start_sub_project`, `list_sub_projects` and `ungroup_sub_project`](protocol/the-owner-groups-jobs-into-a-sub-project.md) |
 | [Two Jobs settle a clash: `settle_clash`, `SessionRecord.clashes` and `WaitingSource::ClashOrder`](protocol/two-jobs-settle-a-clash.md) |
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
+| [Fleet's own asks in To review: `answer_fleet_ask`](protocol/fleet-asks-in-to-review.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
@@ -809,18 +808,17 @@ Whether he has read one is Bridge's own and is not on the wire.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** `bug_reports.changed` is a new kind; a Bridge that missed one reads `list_bug_reports` on the resync that follows a `Missed`.
 
-## A Job's two asks of the Operator: `raise_conflict` and `ask_held`
+## A Job's two asks: `raise_conflict` and `ask_held`
 
 Since 14 Nov 2026. `crates/ipc/src/job_asks.rs`.
-**Additive only**: two operations, two routes, the `job_asks` table, two `WaitingSource` values (`job_conflict`, `job_held`) and two optional fields, `conflict` and `held`, on `OperatorTurnItem`.
+**Additive only**: two operations, two routes, the `job_asks` table and two `WaitingSource` values (`job_conflict`, `job_held`).
 
 | Where | Side | Carries |
 | --- | --- | --- |
 | `raise_conflict` (`POST /sessions/raise_conflict`, `agent_access = "Yes"`) | An agent sends, Fleet answers 200 | `RaiseConflict` `{ with, files, wire, mine, theirs, breaks, session_id? }`; answers `ConflictRaised` `{ id, folded }`. Refused with `fleet.conflict_refused` and a sentence naming the part |
 | `ask_held` (`POST /sessions/ask_held`, `agent_access = "Yes"`) | An agent sends, Fleet answers 200 | `AskHeld` `{ pull? or branch?, session_id? }`; answers `HeldAsked` `{ id, answer? }`. Refused with `fleet.held_refused` and a sentence naming the part |
 | `withdraw_held` (`POST /sessions/withdraw_held`, `agent_access = "Yes"`), since 16 Nov 2026 | An agent sends, Fleet answers 200 | `WithdrawHeld` `{ pull? or branch?, session_id? }`; answers `HeldWithdrawn` `{ id }`. Settles the Job's own open landing question with no answer and sends it nothing. Refused with `fleet.held_refused` and a sentence naming the part, or where the Job holds no open question about it |
-| `job_conflict`, `job_held` (`WaitingSource`) | Bridge reads | The sending Job's Needs you item while the Operator is off. Choices: `Tell <sender> to change`, `Tell <other>`, `Hold both`; `Land it`, `Hold it`. Answered by `answer_waiting` with a `choice`. A `job_conflict` is never dismissed. A `job_held` is dismissed with `dismiss_waiting` (`dismiss` is `plain`), which settles it with no answer and sends the Job `held? <pull or branch>: He dismissed it with no answer.`; its text reads `Should "<title>" (#N) land? Asked by <Job>` |
-| `OperatorTurnItem::conflict`, `::held` | Bridge reads | `OperatorConflict` `{ raised_by, with, files, wire, mine, theirs, breaks }` and `OperatorHeld` `{ pull?, branch?, title?, checks?, asked_by }`, each Job an `OperatorAskJob` `{ session_id, address, title }`. `also_raised_by` carries the folded asks |
+| `job_conflict`, `job_held` (`WaitingSource`) | Bridge reads | The sending Job's Needs you item. Choices: `Tell <sender> to change`, `Tell <other>`, `Hold both`; `Land it`, `Hold it`. Answered by `answer_waiting` with a `choice`. A `job_conflict` is never dismissed. A `job_held` is dismissed with `dismiss_waiting` (`dismiss` is `plain`), which settles it with no answer and sends the Job `held? <pull or branch>: He dismissed it with no answer.`; its text reads `Should "<title>" (#N) land? Asked by <Job>` |
 
 **Fleet answers a landing question with no call where the forge shows the pull request merged or closed**, and the same words are sent to the Job as a Fleet message.
 **Nothing is written to a forge.**
@@ -1657,7 +1655,7 @@ Naming these rather than deciding them, per this document's brief:
 
 ## Organize the Logbook, and an entry's topic: `organize_logbook`, `apply_organize_logbook`, `topic` on `LogbookEntry`
 
-Since 30 Oct 2026. `crates/ipc/operations/organize_logbook.toml`, `crates/ipc/operations/apply_organize_logbook.toml`, `crates/fleet/src/logbook/organizing.rs`, `crates/fleet/src/logbook/sorting.rs`.
+Since 30 Oct 2026. `crates/ipc/operations/organize_logbook.toml`, `crates/ipc/operations/apply_organize_logbook.toml`, `crates/fleet-logbook/src/organizing.rs`, `crates/fleet-logbook/src/sorting.rs`.
 **Additive only**: two operations and routes, one optional field and new types. `tidy_logbook` stays.
 The protocol ID moves with `crates/ipc/src`, the operation files, the route table and `classic-final:packages/protocol/src`.
 Bridge's half is written by hand in `classic-final:packages/protocol/src/logbook.ts`.
@@ -1671,79 +1669,6 @@ Bridge's half is written by hand in `classic-final:packages/protocol/src/logbook
 | `apply_organize_logbook` (`POST /logbook/organize/apply`, `agent_access = "No"`) | Bridge sends, Fleet answers 200 | `ApplyOrganizeLogbook` `{ action, proposals }`; answers `AppliedOrganizeLogbook` `{ action, applied, reported }`. `bugs` writes nothing and answers the proposals as `reported` |
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-
-## What the Operator would do: `operator_suggestion` and `operator_read`
-
-**A record of what was.** Fleet keeps no suggestion now: the Operator rules nothing, and no row is raised with `WaitingSource::OperatorSuggestion` except Fleet's own red main and disk hold on the Operator's page.
-Pressing an old one is refused with `fleet.session_waiting_empty`.
-`WaitingItem.operator_read` is never set.
-
-An act the Operator would take, with no kept rule to cover it, is kept as a suggestion, and it reaches Bridge in two shapes, neither of them a new route.
-
-- **A row of its own**, `WaitingSource::OperatorSuggestion`: id `suggestion:<n>`, an `answer` act, `Do it` (choice 0) and `Skip` (choice 1), answered with `answer_waiting`.
-  Dismissing it is Skip.
-  Words sent on it with no choice are never refused: they go to the Operator as `talk_to_operator` with `about` set to the suggestion's arrival id, the row stays, and the reply lands in the Operator's conversation.
-  It is drawn as any answer item until the panel's look lands, armada-ehhu.10.
-- **On the question it would settle**, `WaitingItem.operator_read`, `{read, pick}`: Bridge selects `pick`, and his press on that option is the press he would make anyway, so there is nothing to route.
-  `OperatorRead` in `classic-final:packages/protocol/src/sessions.ts` is its type.
-
-A suggestion on a report with no Job behind it, or on a note the person left on Bridge, has no list to stand on. It is kept in the store for the panel.
-A note's is kept whenever the Operator is on, and no route presses it yet: the panel Job owns that.
-
-## Talking to the Operator: `talk_to_operator`, `operator_talk` and the holds
-
-**What stands now.** `talk_to_operator` delivers his words to the Operator's own session and answers an empty `OperatorSaid`; it is refused with `fleet.operator_session_not_running` while none runs.
-`operator_talk` reads the old conversation back and nothing writes to it.
-The call that read his words, `cites`, `job`, `started`, `forgot`, `lifted` and the other fields of the answer are gone from what Fleet fills; the holds and `confirm_operator_order` stand as below.
-
-The box at the foot of the Operator panel, and the holds it turns words into. None of these is an agent's: each is the person's own.
-
-- **`talk_to_operator`** answers `OperatorSaid`, and `operator_talk` reads the conversation back, since Fleet keeps it so the next call can be handed it.
-- **`OperatorSaid.order` stands for nothing** until `confirm_operator_order` sends its `form` back. That press is the only way an order stands.
-- **`OperatorOrderForm` is a closed set of one**, `hold_paths`, because an order is a rule Fleet enforces and never prose a call reads.
-  A form this build does not know, `role_off` and `always_raise` among them, reads as none in the store, so it stands for nothing.
-  The TypeScript mirror keeps the two old forms until the Electron Bridge that draws them is torn down.
-- **`OperatorSaid.forgot` and `OperatorSaid.lifted`** are the ids of a rule forgotten and a hold lifted on his words.
-  Each is carried out at once, with no confirm, and only for an id the box was handed: the rules and holds that stand are in each question.
-  A forgotten rule leaves Learned and the item it covered asks again.
-  A lift is a `hold_lifted` row of the Log that says it was lifted on his word.
-- **`remove_operator_order` on a rule** forgets it and publishes `operator.page_changed`, as a lift does.
-- **`operator_orders` lets go** of an order for a day gone by and a hold its Job has released as it reads, so what it answers is what is in force.
-
-Bridge draws none of it yet: the box and the list ride with the panel, armada-ehhu.10.
-
-## The Operator's board: `get_operator_board`, `move_on_operator_board`, `answer_operator_suggestion`, `report_bridge_error` and `operator.board_changed`
-
-**A record of what was**, save `report_bridge_error` and `operator.board_changed`.
-`get_operator_board`, `move_on_operator_board` and `answer_operator_suggestion` are removed with their types, and the router answers 404. `report_bridge_error` now tells the Operator's session, and `operator.board_changed` is published when the switch moves.
-
-The board the Operator page is drawn from: `now`, `next`, `suggestions`, `done` and `on`, read whole.
-
-- **`next` is the Operator's own queue**, the arrivals that came while a call was out.
-  What a call has been handed leads it and cannot be moved; `move_on_operator_board` reorders the rest, and a 404 names an id that is not waiting.
-- **`suggestions` is what the Operator would do with something no Job holds**, such as a note: `{ id, text, options: [{ label }], at }`, oldest first, `[]` when there are none.
-  `id` is the `suggestion:<n>` of the Needs you rows, `options` are `Do it` then `Skip`, `at` is RFC 3339.
-- **`answer_operator_suggestion` is the press**: `POST /operator/suggestions/answer`, `{ id, choice }` with 0 Do it and 1 Skip, no words.
-  It answers the board.
-  An unknown id, or a Job's own suggestion, is a 404 `fleet.operator_suggestion_unknown`; one settled already is the 409 `settled_already`; any other choice is refused.
-  A settled suggestion leaves `suggestions` and is in `done` as `Filed: <issue>`, `Started: <Job title>`, `Handed over: to <Job title>`, `Linked` or `Skipped`.
-- **An end or a merge is a `done` row of its own.** A Job that ends after Fleet started arrives once as `ended`, and a pull request one of its Jobs held that merges as `merged`; neither is replayed, and none arrives while the Operator is off.
-  The row reads `Ended: <first line of the Job's summary>` or `Ended`, and `Merged: #<number> <title>`, unless the Operator did more (`Started`, `Handed over`, `Filed`, `Linked` or `Raised`).
-  An arrival of the Job's own that was waiting or out on a call when it ended is in `done` as `Ended`, and leaves `now` and `next`.
-  A suggestion on an end is kept with no Job, so it is in `suggestions`.
-- **`report_bridge_error` is how Bridge hands an error it showed the person to the Operator**: `POST /operator/errors`, `ReportBridgeError` `{ code, message, fields?: [{ key, value }], chain?, logs?, commit?, job_id?, at }`, answered `BridgeErrorTaken` `{ id, repeated }`.
-  It answers 200 whatever became of the error: while the Operator is off it is let go with `repeated: false`, so Bridge never shows a refusal for it.
-  `id` is `error:<fingerprint>:<local day>`; an error with an id already waiting, out on a call or in the Log answers `repeated: true` and arrives no more.
-  It leads `next` ahead of every waiting item that is not an error, as a `report`.
-  The types are in `classic-final:packages/protocol/src/operator-errors.ts`.
-- **`switched` is the last twenty moves of the master switch**, newest first: `[{ on, at }]` with `at` in RFC 3339, left out while there are none.
-  Fleet keeps one when the `operator` setting changes value, whether by a save or a hand edit of settings.json, and none for a save of the value it already had (`operator_switches`, `20261109T1200Z-operator.switches.sql`).
-  A Bridge without the field reads every board.
-- **`operator.board_changed` carries nothing.** Bridge reads the board again, and Fleet tells it so when the switch moves.
-- **`kind` is closed at five**: a plan is a `start`, and an issue, a review request, a red main, a Later item, a note, an error, a Job's end and a pull request's merge are each a `report`.
-  Bridge renders `outcome` and never branches on it.
-- **`TalkToOperator.about` names a board item or a Needs you item**, and the line keeps it. **`OperatorSaid.moved`** is the item the call put first because the person asked.
-- **The types are in `classic-final:packages/protocol/src/operator-board.ts`**, since `sessions.ts` is past the line the gate refuses.
 
 ## A plan group's gate: `gate` on `PlanGroupInput` and `SessionPlanGroup`
 
@@ -1899,7 +1824,7 @@ The native Bridge reads it.
 | Where | Side | Carries |
 | --- | --- | --- |
 | `get_needs_you` (`GET /sessions/needs_you?session_id=`, `agent_access = "No"`) | Bridge reads | `NeedsYou` `{ session_id, sections[], fold, review_in_band, glyphs[] }`; a section is `{ kind, label, rows[] }`, `kind` one of `questions`, `to_do`, `to_review`, `walks`, `commands`, `pull_requests`, `restart`, `done`, none empty; a row is `{ id, source, text, since, glyph, act, dismiss }` |
-| `NeedsYouGlyph` | Fleet writes | `{ kind, said }`: `kind` one of `question`, `reply`, `read_from_reply`, `walk`, `answer`, `pull_request`, `run`, `message`, `steps`, `waiting`, `linked_job`, `operator`, `todo`, `plan`, `sketch`, `draft`, `document`, `restart`, `done`; `said` its tooltip |
+| `NeedsYouGlyph` | Fleet writes | `{ kind, said }`: `kind` one of `question`, `reply`, `read_from_reply`, `walk`, `answer`, `pull_request`, `run`, `message`, `steps`, `waiting`, `linked_job`, `todo`, `plan`, `sketch`, `draft`, `document`, `restart`, `done`; `said` its tooltip |
 | `NeedsYouAct` | Fleet writes | Tagged by `kind`: `open_plan`, `open_sketch { title }`, `open_document { path }`, `open_draft { row }`, `walk { url }`, `answer { options[], other }`, `reply`, `run { command }`, `steps { steps[], command? }`, `approve_pr { target }`, `open_job { id }`, `message`, `restart { label, build, adopt, command }`, `done { steps? }`, `none` |
 | `NeedsYouRow.dismiss` | Fleet writes | `none`, `plain`, `skip`, `reason` or `not_a_question`. Not `none` means `dismiss_waiting` takes the item; `not_a_question` is sent with `misread` |
 | `done_waiting` (`POST /sessions/waiting/done`, `agent_access = "No"`) | Bridge sends, Fleet answers 200 | `DoneWaiting` `{ session_id, item_id, note? }`; answered with the `SessionRecord`. The item closes as a dismissed one does and the Job is sent `Done: <text>` and the note |
@@ -1988,12 +1913,12 @@ A refusal is never an answer of `RepositoryFile`, so a client that gets a `Repos
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** Untouched: the route is read, not pushed, and a file is read when a client opens it. The open risk below is neither better nor worse.
 
-## A sketch's chip kept on the message, and what a hold names: `SentSketch`, `SendSessionMessage.sketches`, `SessionRow::Message.sketches`, `OperatorHold.paths`, `.job`, `.until`
+## A sketch's chip kept on the message: `SentSketch`, `SendSessionMessage.sketches`, `SessionRow::Message.sketches`
 
-Since 12 Nov 2026. `docs/concepts/session/waiting-on-the-person.md` names neither; the native Bridge's composer and Operator page read them.
-**Additive only**: one type, one optional field on two existing types and three on a third; no operation, route, event kind or error.
+Since 12 Nov 2026. `docs/concepts/session/waiting-on-the-person.md` names neither; the native Bridge's composer reads them.
+**Additive only**: one type, one optional field on two existing types; no operation, route, event kind or error.
 The protocol ID moves with `crates/ipc/src` and `classic-final:packages/protocol/src`, and there is no number to take.
-Bridge's half is `SentSketch` and the fields in `classic-final:packages/protocol/src/hosted-sessions.ts` and `operator-page.ts`, written by hand, field for field.
+Bridge's half is `SentSketch` and the fields in `classic-final:packages/protocol/src/hosted-sessions.ts`, written by hand, field for field.
 Electron draws none of it: it is frozen, and keeps its chip in window memory as it did.
 Every field is optional and defaults empty, so an older answer and an older row read on a Bridge that knows them.
 
@@ -2002,7 +1927,6 @@ Every field is optional and defaults empty, so an older answer and an older row 
 | `SentSketch` | Bridge sends, Fleet writes | `{ id, title }`: the sketch's own id and the title on its chip |
 | `SendSessionMessage.sketches` (`send_session_message`) | Bridge sends | The sketches the composer sent with the words, each still sent as a picture in `attachments`. Absent when none |
 | `message` row `sketches` (`session.row`) | Fleet writes, Bridge reads | The same, kept on the person's row Fleet writes for that send, and on a held Job's first row when Start writes it. Absent on a message with none, and on every row kept before it. **Not on `sent` rows**: Fleet writes no new ones |
-| `OperatorHold.paths`, `.job`, `.until` (`get_operator_page`) | Fleet writes, Bridge reads | The paths the order holds; the Job that alone writes under them (`SessionId`); and what lifts it, `pushes` or `ends`. `job` and `until` are absent, `paths` empty, on an answer from before they were sent |
 
 **A terminal Job keeps none.** Its person rows are read off the transcript, which carries no files either, so the chip would need a table of its own to outlive the window.
 Bridge draws no chip on a terminal Job's rows until that is decided.
@@ -2257,23 +2181,6 @@ A drawing beside takes, and a second ask on one artifact, are refused the same w
 An older Fleet sends no `answers` and no `question`, which a newer Bridge reads as none.
 **The event stream.** The record is carried whole, so it carries `answers`; no new event.
 
-## A talk to the Operator carries files: `attachments` and `mentions` on `TalkToOperator`
-
-Since 26 Nov 2026. `docs/concepts/operator.md`, *The page*.
-The owner ruled it on 25 Nov 2026: the Operator composer has no kind chips, every send is a talk, and the Operator reads the kind from his words.
-**Additive only**: two optional fields on one existing type; no operation, route, event kind or error.
-The protocol ID moves with `crates/ipc/src` and the operation file, and there is no number to take.
-
-| Where | Side | Carries |
-| --- | --- | --- |
-| `TalkToOperator` (`talk_to_operator`) | Bridge writes, Fleet reads | Gains `attachments`, the `SessionUpload`s he sent with the words, and `mentions`, the `SessionTag`s in them; each absent when empty. With `about` or without, they reach the Operator's session as a Job's message's do |
-
-**`dispatch_job` and `DispatchKind` stay**: crash reports, error toasts, Pocket and a kept idea's Start send them.
-Only the Operator composer stopped sending `dispatch_job`.
-
-**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-An older Bridge sends no files, which a newer Fleet reads as none.
-
 ## The features a Job writes to, on its row: `SessionRecord.features`
 
 Since 27 Nov 2026. `crates/ipc/src/sessions.rs`, `crates/fleet/src/sessioning/ledger.rs`, `docs/concepts/feature-catalog.md`.
@@ -2356,3 +2263,19 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 **Why.** No build is known while the Mac restarts, so every offer read as not in the preview the moment he pressed Refresh. Pocket now says Building on those rows.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket reads an older Fleet's answer as no restart.
+
+## A parent settles its children's asks: `with_parent`, `pass_up`, a start's `workflow` and `plan`
+
+Since 1 Dec 2026. `crates/ipc/src/sessions.rs`, `crates/ipc/src/started_jobs.rs`, `crates/ipc/src/session_starts.rs`, `crates/fleet/src/started_jobs.rs`.
+**Additive only**: fields on existing types, one variant of an existing enum and one error code; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionRecord` | Fleet writes, Bridge and Pocket read | Gains `with_parent`, empty and absent by default: what a started Job asks that waits on the Job above it first, never in `waiting_for` |
+| `StartedJob` (`list_started_sessions`, `command_started_sessions`) | Fleet writes, a Job reads | Gains `with_parent`, the same items |
+| `StartedAct` (`command_started_sessions`) | A Job writes, Fleet reads | Gains `pass_up`: the item waits on the person on the Job's own row from then on; refused 422 `fleet.started_not_held` for one not held. `approve` also takes a plan item, `plan:<version>` |
+| `StartAnotherSession`, `StartAnotherSessions` (`start_another_session`) | A Job writes, Fleet reads | Gain `workflow`, the workflow the Job starts on, and `plan`, a `RecordPlan` recorded for it and approved by the caller before its first turn |
+
+**Why.** Children stopped at their plan step overnight waiting on his Approve, and asked him about their own brief; `docs/concepts/session/a-job-that-started-jobs.md`, *A child asks its parent first*.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket and Bridge draw nothing of `with_parent`: an item there is not his.

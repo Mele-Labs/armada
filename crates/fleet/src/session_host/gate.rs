@@ -17,7 +17,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotLeased, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{SlotLeased, WorktreeSpec};
 use ipc::{GateAnswer, ManifestId, SessionGate, SessionMode, SessionRow};
 use store::{AttachmentState, Holder, KeptAttachment, KeptHosting};
 
@@ -79,17 +79,8 @@ fn touch(gate: &SessionGate) -> Touch {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
+impl Fleet {
+    pub async fn gated(self: &Arc<Self>, gate: SessionGate) -> GateAnswer {
         let id = gate.session_id.clone();
         let Ok((session, mut hosting)) = self.session_and_hosting(&id).await else {
             return GateAnswer::pass();
@@ -105,9 +96,9 @@ where
         if let Some(answer) = own_worktree(&gate) {
             return answer;
         }
-        // What the Operator's project switched off or holds, and another project's checkout, are refused before any lease.
+        // Another project's checkout is refused to a project's session before any lease.
         if let (true, Some(project)) = (hosting.operator, hosting.project.as_deref()) {
-            if let Some(answer) = self.operator_gated(&gate, &id, project).await {
+            if let Some(answer) = self.operator_gated(&gate, project) {
                 return answer;
             }
         }
@@ -122,11 +113,6 @@ where
         // Before the write rules: `armada` reads, so a lone check never reaches them.
         if let Some(answer) = in_the_background(&gate, mode_of(&hosting.mode)) {
             return answer;
-        }
-        if let Touch::File(path) = touch(&gate) {
-            if let Some(why) = self.order_holding(&id, &hosting.manifest_id, &absolute(&gate, &path)).await {
-                return GateAnswer::deny(why);
-            }
         }
         // A Mod Job writes its mods without asking him: the mods folder is outside its directory,
         // so Claude Code would otherwise ask about every file of a mod he asked for.
@@ -314,7 +300,7 @@ where
 
     /// Whether the workflow a Job follows declares `carries_no_code`. A Job on no workflow, or one
     /// the repository no longer holds, carries code as it always did.
-    pub(crate) fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
+    pub fn carries_no_code(&self, served: &Served, workflow: Option<&str>) -> bool {
         let Some(workflow) = workflow else { return false };
         served
             .workflows()
@@ -324,7 +310,7 @@ where
 
     /// [`Self::carries_no_code`] for the workflow `session` follows. A session Fleet does not host,
     /// or whose repository is not served, carries code.
-    pub(crate) async fn job_carries_no_code(&self, session: &str) -> bool {
+    pub async fn job_carries_no_code(&self, session: &str) -> bool {
         let hosting = self.store().lock().await.hosting(session).ok().flatten();
         let Some(hosting) = hosting else { return false };
         let Some(served) = self.repositories().serving(&hosting.manifest_id) else { return false };
@@ -376,7 +362,7 @@ where
     /// it. **A resumed session otherwise starts in the main checkout and is moved by whatever its
     /// first tool call is**, which cost it that call and a turn. A full pool, or a line of
     /// sessions already waiting, leaves the hosting as it was and the first write queues as before.
-    pub(crate) async fn leased_for_resume(
+    pub async fn leased_for_resume(
         &self,
         served: &Served,
         hosting: &KeptHosting,

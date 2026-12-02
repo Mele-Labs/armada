@@ -6,7 +6,7 @@ use super::*;
 use crate::look::token;
 
 fn ledger(all: &[SessionRecord], builds: &built::Builds, group: Group, hide_done: bool) -> Vec<Line> {
-    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, &[], group, hide_done, &leads::Leads::default(), builds)
+    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, None, &[], group, hide_done, &leads::Leads::default(), builds)
 }
 
 fn builds_of(rows: &[(&str, &str, bool, Option<&str>)]) -> built::Builds {
@@ -71,7 +71,7 @@ fn a_ready_job_with_an_offer_stands_on_the_preview_card_and_in_no_group_in_every
 
 #[test]
 fn a_ready_job_that_offered_no_build_stays_in_ready_to_try_and_no_card_is_drawn() {
-    for (name, builds) in [("another job's offer", builds_of(&[("mock-09", "ready", true, None)])), ("no offers", built::Builds::default()), ("an empty list", builds_of(&[]))] {
+    for (name, builds) in [("an offer of a Job not in the list", builds_of(&[("mock-77", "ready", true, None)])), ("no offers", built::Builds::default()), ("an empty list", builds_of(&[]))] {
         let lines = ledger(&two(), &builds, Group::State, false);
         assert_eq!(under(&lines, "Ready to try"), ["mock-02"], "{name}");
         assert!(cards(&lines).iter().all(|card| card.kind != CardKind::Preview), "{name}: no Preview card without a row");
@@ -154,13 +154,13 @@ fn the_card_head_wears_the_state_line_and_the_refresh_key_only_while_a_row_is_no
 fn each_build_chip_has_its_glyph_word_and_hue_and_a_not_in_build_reads_building_while_fleet_rebuilds() {
     use built::Built::{Checking, In, NotIn, Off};
     for (built, building, glyph, word, hue) in [
-        (In, false, "circle-check", "In preview", token::STATUS_COMPLETED_SUCCESS),
-        (NotIn, false, "refresh-cw", "Not in", token::STATUS_AWAITING_REVIEW),
+        (In, false, "circle-check", "In build", token::STATUS_COMPLETED_SUCCESS),
+        (NotIn, false, "refresh-cw", "Refresh adds it", token::STATUS_AWAITING_REVIEW),
         (NotIn, true, "loader-circle", "Building", token::STATUS_RUNNING),
         (Checking, false, "loader-circle", "Checking", token::STATUS_RUNNING),
-        (Off(None), false, "circle-x", "Off the list", token::STATUS_COMPLETED_FAILED),
-        (Off(Some("E0308".into())), false, "circle-x", "Off the list", token::STATUS_COMPLETED_FAILED),
-        (In, true, "circle-check", "In preview", token::STATUS_COMPLETED_SUCCESS),
+        (Off(None), false, "circle-x", "Failed", token::STATUS_COMPLETED_FAILED),
+        (Off(Some("E0308".into())), false, "circle-x", "Failed", token::STATUS_COMPLETED_FAILED),
+        (In, true, "circle-check", "In build", token::STATUS_COMPLETED_SUCCESS),
     ] {
         assert_eq!(built.chip(building), (glyph, word, hue), "{built:?} building={building}");
     }
@@ -382,4 +382,34 @@ fn pressing_a_group_fold_hides_and_shows_its_jobs_and_keeps_the_keys_on_the_head
     list.update(cx, |list, cx| list.set_group_fold(&idle, true, cx));
     assert!(!listed(&list, cx).contains(&"mock-09".to_string()));
     list.read_with(cx, |list, _| assert_eq!(list.focused, Some(format!("group:{idle}").into()), "the keys left a row that is gone for its heading"));
+}
+
+// -- one list of what is offered ------------------------------------------------------------------------------
+
+#[test]
+fn a_working_job_with_an_offer_stands_on_the_preview_card_and_a_done_one_does_not() {
+    let mut all = two();
+    let working = all.iter_mut().find(|job| job.id.as_str() == "mock-09").expect("mock-09");
+    working.mark = Some(JobMark { state: JobState::Working, lamp: JobLamp::Running, group: JobGroup::Working });
+    let builds = builds_of(&[("mock-02", "ready", true, None), ("mock-09", "ready", false, None)]);
+    let lines = ledger(&all, &builds, Group::State, false);
+    assert_eq!(pinned(&lines, CardKind::Preview), ["mock-02", "mock-09"], "every Job with an offer is on the card, whatever group it is in");
+    assert_eq!(drawn_times(&lines, "mock-09"), 1);
+    done(&mut all, "mock-09");
+    let lines = ledger(&all, &builds, Group::State, false);
+    assert_eq!(pinned(&lines, CardKind::Preview), ["mock-02"], "a Job whose work is done stands on the Done card");
+}
+
+#[test]
+fn the_strip_and_the_panel_say_the_same_word_for_an_offer() {
+    use crate::titlebar::offers::status_word;
+    use built::Built::{Checking, In, NotIn, Off};
+    use ipc::PreviewState::{Checking as Check, Failed, Ready};
+    for (built, state, in_build) in [(In, Ready, true), (NotIn, Ready, false), (Checking, Check, false), (Off(None), Failed, false)] {
+        for building in [false, true] {
+            assert_eq!(built.chip(building).1, status_word(state, in_build, building), "{built:?} building={building}");
+        }
+    }
+    assert_eq!(status_word(Ready, false, false), "Refresh adds it");
+    assert_eq!(status_word(Ready, false, true), "Building");
 }

@@ -83,6 +83,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         tools_missing: None,
         running: Vec::new(),
         waiting_for: Vec::new(),
+        with_parent: Vec::new(),
         done_since: None,
         done_summary: None,
         so_far: None,
@@ -111,6 +112,9 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         closed: Vec::new(),
         answers: Vec::new(),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -156,9 +160,9 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

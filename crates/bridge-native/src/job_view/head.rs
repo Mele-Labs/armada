@@ -501,6 +501,14 @@ impl JobView {
         if crate::move_to_project::movable(job) {
             acts.push(Entry::Item { id: "move_project", label: "Move to project".into(), icon: None, danger: false, key: None, off: None });
         }
+        if live {
+            if let Some(offer) = self.list.read(cx).wait_offer(id, cx) {
+                acts.push(Entry::Item { id: "wait_on", label: "Wait on a Job".into(), icon: Some("clock"), danger: false, key: None, off: offer.wait_off });
+                if let Some(off) = offer.clear {
+                    acts.push(Entry::Item { id: "clear_wait", label: "Clear the wait".into(), icon: Some("x"), danger: false, key: None, off });
+                }
+            }
+        }
         if live && hosted {
             acts.push(Entry::Toggle { id: "land", label: "Auto land".into(), on: self.auto_land(id, cx) });
             let holds = self.holds(id, cx).is_empty();
@@ -643,6 +651,13 @@ impl JobView {
                 let back = Some(self.head.tab.clone());
                 self.list.update(cx, |list, cx| list.open_project_picker(vec![id.clone()], at, true, back, window, cx));
             }
+            "wait_on" => {
+                // Under the tab, and back to it when the picker shuts, as Move to project does.
+                let at = drawn(window, cx, Role::Row, &self.tab_name(&id, cx)).map(below_left);
+                let back = Some(self.head.tab.clone());
+                self.list.update(cx, |list, cx| list.open_wait_picker(&id, at, true, back, window, cx));
+            }
+            "clear_wait" => self.list.update(cx, |list, cx| list.clear_wait(&id, cx)),
             "wake" => self.list.update(cx, |list, cx| list.snooze(&id, None, cx)),
             "land" => {
                 let on = !self.auto_land(&id, cx);
@@ -1698,6 +1713,8 @@ fn route_of(act: &str) -> Option<&'static str> {
         "rename" => "/sessions/rename",
         "move_mac" => crate::move_to_mac::ROUTE,
         "move_project" => crate::move_to_project::ROUTE,
+        "wait_on" => crate::live_wait::WAIT_ROUTE,
+        "clear_wait" => crate::live_wait::CLEAR_ROUTE,
         _ => return None,
     })
 }

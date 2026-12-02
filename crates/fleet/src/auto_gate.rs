@@ -17,10 +17,12 @@ use self::reading::{
     changes_only_held, command_of, kind_of, queries, reaches_into_owners_files, segment_only_reads, segment_writes, with_variables,
 };
 
+internal! {
 mod folders;
 mod programs;
 mod reading;
 mod shell;
+}
 
 pub use folders::{guarded_in_a_session, pages_opened, Folders, KindAllowed};
 pub(in crate::auto_gate) use folders::{reaches_outside, read_refused};

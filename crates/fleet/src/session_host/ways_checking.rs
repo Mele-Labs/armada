@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{WaitingActKind, WaitingInput};
 use store::Holder;
@@ -52,30 +51,21 @@ pub(super) fn question_owed(item: &WaitingInput) -> Option<String> {
     asks.then_some(why)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The note of how the owner works, as his preferences say it now.
-    pub(crate) fn ways_note(&self) -> String {
+    pub fn ways_note(&self) -> String {
         ways::note(&self.preferences_in_force())
     }
 
     /// The note the Operator starts with: how he takes things in, without a Job's own acts.
-    pub(crate) fn operator_ways_note(&self) -> String {
+    pub fn operator_ways_note(&self) -> String {
         ways::operator_note(&self.preferences_in_force())
     }
 
     /// Tell every session with a running process how he works now, as Fleet's word: a Job `job_note`,
     /// the Operator `operator_note`. **Only one running**: one that is not reads its note as it starts.
     /// News that asks nothing, so a Job's `all_done` stands. A note that did not change is `None`.
-    pub(crate) async fn ways_told(self: &Arc<Self>, job_note: Option<&str>, operator_note: Option<&str>) {
+    pub async fn ways_told(self: &Arc<Self>, job_note: Option<&str>, operator_note: Option<&str>) {
         let live = self.store().lock().await.live_session_ids().unwrap_or_default();
         for id in live {
             let (running, operator) = {

@@ -9,7 +9,6 @@
 
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{BuildSource, ChangeFleetBuild, FleetBuildChanging, UpdateMac, WireError};
 
@@ -34,7 +33,7 @@ fn a_preview_branch(text: &str) -> bool {
 }
 
 /// The branch a Mac's preview is pushed to.
-pub(crate) fn preview_branch(mac: &str) -> String {
+pub fn preview_branch(mac: &str) -> String {
     format!("preview/{mac}")
 }
 
@@ -57,22 +56,13 @@ struct Onto {
     at: Option<(String, String)>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn update_refused(&self, why: impl Into<String>) -> Refusal {
         Refusal::Unacceptable(WireError::raised(UPDATE_UNACCEPTABLE, why.into(), self.run_id()))
     }
 
     /// `update_mac`.
-    pub(crate) async fn mac_updated(&self, asked: UpdateMac) -> Result<FleetBuildChanging, Refusal> {
+    pub async fn mac_updated(&self, asked: UpdateMac) -> Result<FleetBuildChanging, Refusal> {
         let from_a_mac = api::via().is_some_and(|via| via.as_wire() == api::MAC);
         if from_a_mac && (asked.mac.is_some() || asked.like.is_some() || asked.this_mac_too) {
             return Err(self.update_refused("Another Mac can only ask this one to update itself."));
@@ -127,7 +117,7 @@ where
 
     /// `change_fleet_build`: a preview refresh on a Mac with another linked pushes its commit, so an Update on the
     /// other Mac can build the same one.
-    pub(crate) async fn fleet_build_changed(&self, asked: &ChangeFleetBuild) -> Result<FleetBuildChanging, Refusal> {
+    pub async fn fleet_build_changed(&self, asked: &ChangeFleetBuild) -> Result<FleetBuildChanging, Refusal> {
         let extra = match asked.build {
             BuildSource::Preview => self.push_as().await.map(|me| vec![String::from("--push-as"), me]).unwrap_or_default(),
             BuildSource::Main => Vec::new(),

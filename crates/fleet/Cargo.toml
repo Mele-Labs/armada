@@ -23,7 +23,15 @@ doctest = false
 [lints.rust]
 unsafe_code = "deny"
 
+[features]
+# What `fleet`'s test programs under `tests/` reach: every module public, and the `cfg(test)`
+# helpers built. Turned on by `fleet`'s dev-dependency on itself, and by `armada`'s and
+# `acceptance`'s, so every test run builds the one copy of `fleet`. `docs/practices/rust.md`.
+test-support = ["dep:testkit"]
+
 [dependencies]
+# The fakes, for the `test-support` helpers only. Nothing that ships turns it on.
+testkit = { path = "../testkit", optional = true }
 core-model = { path = "../core-model" }
 adapter-traits = { path = "../adapter-traits" }
 store = { path = "../store" }
@@ -36,6 +44,20 @@ adapters = { path = "../adapters" }
 # `cargo tree -p api` names no `fleet`, and a dependency the other way would
 # put the transport under the thing it serves.
 api = { path = "../api" }
+# The store, the clock and the run id a subsystem crate is handed, and what they share. armada-b6yr.3.
+fleet-context = { path = "../fleet-context" }
+# A project's system map, and the module and file reads the feature library shares with it. armada-b6yr.3.
+fleet-system-map = { path = "../fleet-system-map" }
+# Retros: the record, the questions and a person's answers to the items. The glue is `crate::retro`.
+fleet-retro = { path = "../fleet-retro" }
+# The Logbook: distilling, curating, its passes and a person's acts, over the store. The glue is `crate::logbook`.
+fleet-logbook = { path = "../fleet-logbook" }
+# Lifecycles: what a Job holds, standing in the states of its lifecycles, and the rules and writes over them. The glue is `crate::lifecycles`.
+fleet-lifecycles = { path = "../fleet-lifecycles" }
+# Autopilot: its caps, its three questions, the decisions it keeps and what it reads of the store. The glue is `crate::autopilot`.
+fleet-autopilot = { path = "../fleet-autopilot" }
+# A project's feature library over the store. The glue is `crate::feature_library`.
+fleet-feature-library = { path = "../fleet-feature-library" }
 # `fs` is the transcript sink's: a Drone's rows are appended to a file on a
 # task of their own, and a blocking write there would hold a runtime thread.
 tokio = { version = "1", features = ["fs", "io-util", "net", "rt-multi-thread", "macros", "process", "signal", "sync", "time"] }
@@ -76,6 +98,10 @@ toml = "1"
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
 
 [dev-dependencies]
+# Itself, with what its test programs reach.
+fleet = { path = ".", features = ["test-support"] }
+# The fixtures more than one test program uses, built once for all eight.
+fleet-support = { path = "support" }
 # Fixtures and fakes. `testkit` never ships and nothing that ships depends on it.
 testkit = { path = "../testkit" }
 # One test calls `api::router` over a real Fleet, with no socket at all: a

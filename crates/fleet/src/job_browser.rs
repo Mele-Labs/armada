@@ -7,7 +7,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AnswerBrowserRequest, BrowserAct, BrowserAnswer, BrowserAskAnswered, BrowserAskNoted, BrowserError, BrowserRequest, BrowserRequestAnswered, EndBrowserAsk,
@@ -45,17 +44,17 @@ const ASK_REFUSED: &str = "fleet.browser_ask_refused";
 
 /// What `browser_type`'s `secret` comes through the door as: a `type_secret` naming the secret, not
 /// a ticket, which Fleet swaps for one. Any other ticket from the door is refused.
-pub(crate) const AGENT_PASSWORD: &str = "secret:password";
-pub(crate) const AGENT_CODE: &str = "secret:code";
+pub const AGENT_PASSWORD: &str = "secret:password";
+pub const AGENT_CODE: &str = "secret:code";
 /// `browser_type` with both `text` and `secret`.
-pub(crate) const AGENT_BOTH: &str = "secret:both";
+pub const AGENT_BOTH: &str = "secret:both";
 
 /// The front of a page ask's item id, the rest being Bridge's tab id.
-pub(crate) const ASK_ITEM: &str = "browser_ask:";
+pub const ASK_ITEM: &str = "browser_ask:";
 
-pub(crate) const UNANSWERED_SAID: &str = "Bridge did not answer. Is the Job browser open?";
+pub const UNANSWERED_SAID: &str = "Bridge did not answer. Is the Job browser open?";
 
-pub(crate) type Done = Result<BrowserAnswer, BrowserError>;
+pub type Done = Result<BrowserAnswer, BrowserError>;
 
 /// A page's ask for the owner, as Bridge raised it.
 #[derive(Clone)]
@@ -80,7 +79,7 @@ enum Ended {
 }
 
 /// The calls held for Bridge, by request id, and the last ids that ended.
-pub(crate) struct Browsers {
+pub struct Browsers {
     held: Mutex<BTreeMap<String, Held>>,
     ended: Mutex<VecDeque<(String, Ended)>>,
     /// Pages' asks in raise order. Memory only: a restart loses them, and Bridge still has its own.
@@ -89,7 +88,7 @@ pub(crate) struct Browsers {
     stopping: AtomicBool,
     within_ms: AtomicU64,
     /// Secrets held for Bridge to take once, by the ticket a `type_secret` or `set_cookie` names.
-    pub(crate) tickets: crate::account_signing::Tickets,
+    pub tickets: crate::account_signing::Tickets,
     /// Each Job's signed-in test account, whose profile its acts run in. Memory only: after a
     /// restart the agent signs in again.
     signed: Mutex<BTreeMap<String, crate::requesting::SignedAccount>>,
@@ -115,15 +114,15 @@ impl Default for Browsers {
 
 impl Browsers {
     /// Fleet is stopping: every held call is let go, and none is held again.
-    pub(crate) fn all_withdrawn(&self) {
+    pub fn all_withdrawn(&self) {
         if let Ok(mut held) = self.held.lock() {
             self.stopping.store(true, Ordering::SeqCst);
             held.clear();
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn held_within(&self, within: Duration) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn held_within(&self, within: Duration) {
         self.within_ms.store(within.as_millis() as u64, Ordering::SeqCst);
     }
 
@@ -132,24 +131,24 @@ impl Browsers {
     }
 
     /// The test account `session` signed in last, where it has one.
-    pub(crate) fn signed_of(&self, session: &str) -> Option<crate::requesting::SignedAccount> {
+    pub fn signed_of(&self, session: &str) -> Option<crate::requesting::SignedAccount> {
         self.signed.lock().ok()?.get(session).cloned()
     }
 
-    pub(crate) fn sign(&self, session: &str, account: crate::requesting::SignedAccount) {
+    pub fn sign(&self, session: &str, account: crate::requesting::SignedAccount) {
         if let Ok(mut signed) = self.signed.lock() {
             signed.insert(session.to_string(), account);
         }
     }
 
     /// The agent typed the password itself: Fleet looks for an ended session again.
-    pub(crate) fn typed_by_hand(&self, session: &str) {
+    pub fn typed_by_hand(&self, session: &str) {
         if let Some(account) = self.signed.lock().ok().as_mut().and_then(|signed| signed.get_mut(session)) {
             account.by_hand = false;
         }
     }
 
-    pub(crate) fn typing_of(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
+    pub fn typing_of(&self, session: &str) -> Arc<tokio::sync::Mutex<()>> {
         let mut typing = self.typing.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         typing.entry(session.to_string()).or_default().clone()
     }
@@ -223,20 +222,11 @@ enum NotTaken {
     Unfit(String),
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `act` held for Bridge, published as `browser.request`, and answered with what Bridge did.
     /// **In the profile of the test account the Job signed in**, where it signed one in, and looked
     /// at for an ended session after.
-    pub(crate) async fn browser_driven(
+    pub async fn browser_driven(
         &self,
         caller: Option<api::Caller>,
         named: Option<SessionId>,
@@ -292,7 +282,7 @@ where
 
     /// One act in `session`'s browser, in `profile` where named, minted and held for Bridge. The
     /// act's own failure is the inner error; Fleet's, such as no Bridge, the outer.
-    pub(crate) async fn browser_act(&self, session: &str, profile: Option<String>, act: BrowserAct) -> Result<Done, Refusal> {
+    pub async fn browser_act(&self, session: &str, profile: Option<String>, act: BrowserAct) -> Result<Done, Refusal> {
         let id = self.job_browser().minted();
         self.browser_act_as(session, &id, profile, act).await
     }
@@ -372,7 +362,7 @@ where
     }
 
     /// Bridge's answer to one held call.
-    pub(crate) async fn browser_request_answered(&self, said: AnswerBrowserRequest) -> Result<BrowserRequestAnswered, Refusal> {
+    pub async fn browser_request_answered(&self, said: AnswerBrowserRequest) -> Result<BrowserRequestAnswered, Refusal> {
         let raised = |code: &'static str, why: String| WireError::raised(code, why, self.run_id());
         let id = said.request_id.trim().to_string();
         let done: Done = match (said.answer, said.error) {
@@ -415,18 +405,9 @@ where
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `raise_browser_ask`: a page's ask held in the Job's Needs you. The agent is told nothing.
-    pub(crate) async fn browser_ask_raised(&self, ask: RaiseBrowserAsk) -> Result<BrowserAskNoted, Refusal> {
+    pub async fn browser_ask_raised(&self, ask: RaiseBrowserAsk) -> Result<BrowserAskNoted, Refusal> {
         let (id, text) = (ask.ask_id.trim().to_string(), ask.text.trim().to_string());
         if id.is_empty() || text.is_empty() {
             let why = String::from("a page's ask carries the tab's id and the words it asks");
@@ -444,7 +425,7 @@ where
     }
 
     /// `end_browser_ask`: the tab settled it or closed. Nothing is published to the tab.
-    pub(crate) async fn browser_ask_ended(&self, ask: EndBrowserAsk) -> Result<BrowserAskNoted, Refusal> {
+    pub async fn browser_ask_ended(&self, ask: EndBrowserAsk) -> Result<BrowserAskNoted, Refusal> {
         let (session, id) = (ask.session_id.as_str().to_string(), ask.ask_id.trim().to_string());
         if self.job_browser().ask_taken(&session, &id).is_some() {
             self.browser_asks_published(&session).await?;
@@ -454,7 +435,7 @@ where
 
     /// The owner answered `choice`, or `None` dismissed, the ask under `item`. The tab is told, the
     /// item goes, and the agent is told nothing.
-    pub(crate) async fn browser_ask_settled(&self, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
+    pub async fn browser_ask_settled(&self, session: &str, item: &str, choice: Option<u32>) -> Result<ipc::SessionRecord, Refusal> {
         let id = item.strip_prefix(ASK_ITEM).unwrap_or(item);
         if self.job_browser().ask_taken(session, id).is_none() {
             return Err(self.settled_already());
@@ -481,7 +462,7 @@ where
     /// The Job's page asks as Needs you items, while a client holds `/events` open. **With none, the
     /// tabs that raised them are gone, so they are dropped for good** and a Bridge that opens next
     /// starts with none.
-    pub(crate) fn browser_ask_items(&self, session: &str) -> Vec<ipc::WaitingItem> {
+    pub fn browser_ask_items(&self, session: &str) -> Vec<ipc::WaitingItem> {
         self.job_browser().asks_of(session, self.events().watching() > 0).into_iter().map(page_ask_item).collect()
     }
 }
@@ -505,9 +486,9 @@ fn page_ask_item(ask: PageAsk) -> ipc::WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 

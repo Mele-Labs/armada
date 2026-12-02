@@ -26,9 +26,11 @@
 //! The forge and the store are blocking clients, so every call here blocks, and
 //! [`serving`] runs them on a blocking thread.
 
+internal! {
 mod enrolling;
 mod registering;
 mod serving;
+}
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
@@ -38,7 +40,7 @@ use adapter_traits::{Polled, Secret, SignIn, SignInApp, SignInError, StoreError,
 use ipc::{AccountFlow, Accounts, BoundHow, BoundRepository, Profile, ProfileHome, SetUpState, SetUpSteps, SignInEnded, SignInOutcome, SignedOut};
 
 pub use enrolling::{Enrolling, OverHttp};
-pub(crate) use serving::this_machine;
+pub use serving::this_machine;
 
 use crate::clock::Clock;
 use crate::profiles::{Joined, Orgs, Profiles};
@@ -187,7 +189,7 @@ impl SigningIn {
     }
 
     /// Every profile this machine holds.
-    pub(crate) fn joined(&self) -> Result<Vec<Joined>, String> {
+    pub fn joined(&self) -> Result<Vec<Joined>, String> {
         self.inner.profiles.list()
     }
 
@@ -325,7 +327,7 @@ impl SigningIn {
     }
 
     /// The folder of the first profile, in the order they joined this Mac, enrolled with the store at `address`.
-    pub(crate) fn joined_directory(&self, address: &core_model::StoreAddress) -> Option<PathBuf> {
+    pub fn joined_directory(&self, address: &core_model::StoreAddress) -> Option<PathBuf> {
         let profiles = &self.inner.profiles;
         profiles
             .list()
@@ -336,7 +338,7 @@ impl SigningIn {
     }
 
     /// The profiles enrolled with the store at `address`: a device id is kept in the folder it has for it.
-    pub(crate) fn enrolled_at(&self, address: &core_model::StoreAddress) -> Vec<u64> {
+    pub fn enrolled_at(&self, address: &core_model::StoreAddress) -> Vec<u64> {
         let profiles = &self.inner.profiles;
         let listed = profiles.list().unwrap_or_default();
         listed
@@ -384,7 +386,7 @@ impl SigningIn {
     }
 
     /// Profile `account_id` where this machine is signed in to it.
-    pub(crate) fn profile(&self, account_id: u64) -> Option<Bound> {
+    pub fn profile(&self, account_id: u64) -> Option<Bound> {
         let joined = self.inner.profiles.list().ok()?;
         let login = joined.into_iter().find(|one| one.account_id == account_id)?.login;
         Some(Bound { account_id, login, directory: self.inner.profiles.directory_of(account_id) })

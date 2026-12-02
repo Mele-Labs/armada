@@ -18,7 +18,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiState, Delivery, PullQueue, Vcs, FollowedCheck, FollowedPull, WorkProduct,
+    CiState, PullQueue, FollowedCheck, FollowedPull,
 };
 
 use crate::clock::elapsed;
@@ -33,7 +33,7 @@ use crate::repositories::Served;
 const BY_NUMBER_GAP: std::time::Duration = std::time::Duration::from_millis(250);
 
 /// How long to wait before the `asked`th by-number read of a sweep: none before the first.
-pub(crate) fn by_number_gap(asked: usize) -> std::time::Duration {
+pub fn by_number_gap(asked: usize) -> std::time::Duration {
     if asked == 0 {
         std::time::Duration::ZERO
     } else {
@@ -136,7 +136,7 @@ fn said(about: &About<'_>, cause: Cause, detail: &str) -> String {
     out
 }
 
-pub(crate) fn short(commit: &str) -> &str {
+pub fn short(commit: &str) -> &str {
     &commit[..commit.len().min(7)]
 }
 
@@ -152,18 +152,9 @@ fn failing_lines(checks: &[&FollowedCheck]) -> String {
         .join("\n")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every served repository's pull requests, once an interval. Its own gate, beside main's.
-    pub(crate) async fn pulls_told_when_due(self: &Arc<Self>) {
+    pub async fn pulls_told_when_due(self: &Arc<Self>) {
         let now = self.now();
         {
             let mut sweep = self.sweeping().lock().await;
@@ -181,7 +172,7 @@ where
 
     /// Read one repository's pull requests and tell each owner what changed. **Nothing here fails
     /// the turn**, and a forge that will not answer leaves everything as it was.
-    pub(crate) async fn pulls_told(self: &Arc<Self>, served: &Served) {
+    pub async fn pulls_told(self: &Arc<Self>, served: &Served) {
         let began = self.now();
         let base = served.manifest().base().unwrap_or("the base").to_string();
         let root = served.root().to_string();
@@ -190,7 +181,7 @@ where
         let gate = served.manifest().ci_gate().to_string();
         let list_gate = gate.clone();
         let listed = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.pull_list(root, &list_gate)
             })
             .await;
@@ -226,7 +217,7 @@ where
             asked += 1;
             let (gate, number) = (gate.clone(), pull.number);
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -242,7 +233,7 @@ where
             asked += 1;
             let gate = gate.clone();
             let one = self
-                .forge_asked(&root, move |vcs: &V, root: &str| {
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                     vcs.followed_pull(root, &gate, number)
                 })
                 .await;
@@ -291,7 +282,7 @@ where
 
     /// One repository's pull request reading, held while it reads and writes the queue last seen
     /// (`pulls_seen_queued`), **so a refresh and the pull reading never read it at once**.
-    pub(crate) async fn pulls_reading(&self, root: &str) -> tokio::sync::OwnedMutexGuard<()> {
+    pub async fn pulls_reading(&self, root: &str) -> tokio::sync::OwnedMutexGuard<()> {
         let one = Arc::clone(self.sweeping().lock().await.pull_readings.entry(root.to_string()).or_default());
         one.lock_owned().await
     }
@@ -299,7 +290,7 @@ where
     /// One followed pull request of the person's own: the queue's bookkeeping, then its owners
     /// told. `before` is the queue last seen. **True where it stays in the queue last seen**:
     /// queued now, or a drop not yet told to everyone, looked at again next reading.
-    pub(crate) async fn followed_told(
+    pub async fn followed_told(
         self: &Arc<Self>,
         served: &Served,
         base: &str,
@@ -444,7 +435,7 @@ where
         }
         let number = pull.number.to_string();
         let started = self
-            .forge_asked(&root, move |vcs: &V, root: &str| {
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                 vcs.rerun_failed(root, &number)
             })
             .await
@@ -484,7 +475,7 @@ where
                     .collect();
                 let (root, commit) = (served.root().to_string(), head.to_string());
                 let runs = self
-                    .forge_asked(&root, move |vcs: &V, root: &str| {
+                    .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
                         vcs.ci_runs_on(root, &commit)
                     })
                     .await
@@ -508,14 +499,14 @@ where
         };
         let root = served.root().to_string();
         let Some(tested) = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.queue_commit_of(root, &base, number))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.queue_commit_of(root, &base, number))
             .await
         else {
             return (String::new(), Vec::new());
         };
         let asked = tested.clone();
         let runs = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_runs_on(root, &asked))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_runs_on(root, &asked))
             .await
             .unwrap_or_default();
         let failing: Vec<FollowedCheck> = runs
@@ -556,7 +547,7 @@ where
             };
             let run = run.clone();
             let Some(log) = self
-                .forge_asked(&root, move |vcs: &V, root: &str| vcs.ci_log(root, &run))
+                .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.ci_log(root, &run))
                 .await
             else {
                 continue;
@@ -578,7 +569,7 @@ where
     }
 
     /// Pull requests that merged lately, told to the Sessions and Jobs that held them.
-    pub(crate) async fn merges_told(self: &Arc<Self>, served: &Served, base: &str, mine: &Mine) {
+    pub async fn merges_told(self: &Arc<Self>, served: &Served, base: &str, mine: &Mine) {
         let root = served.root().to_string();
         let merged = self
             .sweeping()

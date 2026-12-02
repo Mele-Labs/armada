@@ -8,7 +8,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::{Lifecycle, Observed, StepId};
 use ipc::{AttachmentState, Event, SessionRecord, SessionState};
 use store::KeptRead;
@@ -20,10 +19,7 @@ use super::reading::{fleet_fact, JobSeen};
 use super::taking_on::{holds, landed, opened_pull_request, started_by};
 use crate::daemon::Fleet;
 
-pub(super) const TICKET: &str = "ticket";
-pub(super) const PULL_REQUEST: &str = "pr";
-pub(super) const JOB: &str = "job";
-pub(super) const DEPLOY: &str = "deploy";
+pub(super) use fleet_lifecycles::kinds::{DEPLOY, JOB, PULL_REQUEST, TICKET};
 
 /// What of a row decides whether anything a Job holds moved.
 type Row = (String, String, AttachmentState, String, String);
@@ -51,16 +47,7 @@ fn fingerprint(record: &SessionRecord) -> Fingerprint {
 
 /// Start taking instances on and reading Fleet's own events. Production starts it beside the
 /// rail's, and a test starts it itself.
-pub fn keep_the_lifecycles<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_lifecycles(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     let (clear, mut cleared) = mpsc::unbounded_channel::<String>();
     fleet.events().tap(move |event| match event {
@@ -99,18 +86,9 @@ where
     })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// What a Job's row says it holds now: instances taken on, and a Job it started read.
-    pub(crate) async fn lifecycles_moved(self: &Arc<Self>, record: SessionRecord) {
+    pub async fn lifecycles_moved(self: &Arc<Self>, record: SessionRecord) {
         let id = record.id.as_str().to_string();
         if self.store().lock().await.is_lifecycle_job(&id).unwrap_or(false) {
             self.lifecycles_taken_on(&id, &record).await;
@@ -190,7 +168,7 @@ where
     /// here**, so the Job's instances are rebuilt, read through `observe` and written in one hold of
     /// the store, and two readers cannot both record the same entering of a state. `None` where the
     /// Job does not hold it or it stood there already.
-    pub(crate) async fn lifecycle_seen(
+    pub async fn lifecycle_seen(
         &self,
         session: &str,
         lifecycle: &str,
@@ -203,7 +181,7 @@ where
     /// [`lifecycle_seen`](Self::lifecycle_seen), with the Job's instances rebuilt against `before`, the
     /// lifecycles it read until one was just changed. **Rebuilt against the new ones, a word already
     /// seen stands where they put it**, so reading it again would move nothing and record nothing.
-    pub(crate) async fn lifecycle_seen_since(
+    pub async fn lifecycle_seen_since(
         &self,
         session: &str,
         lifecycle: &str,

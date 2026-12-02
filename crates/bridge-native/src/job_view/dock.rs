@@ -30,7 +30,7 @@ use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{press, Weight};
+use crate::card::press::{press, Weight};
 use crate::ways;
 
 /// What the panel remembers of one Job.
@@ -194,7 +194,6 @@ pub(super) fn icon_of(kind: NeedsYouGlyphKind) -> &'static str {
         NeedsYouGlyphKind::Steps => "list-checks",
         NeedsYouGlyphKind::Waiting => "bell-ring",
         NeedsYouGlyphKind::LinkedJob => "link",
-        NeedsYouGlyphKind::Operator => "bot",
         NeedsYouGlyphKind::Todo => "square-check-big",
         NeedsYouGlyphKind::Plan => "list-checks",
         NeedsYouGlyphKind::Sketch => "pencil-ruler",
@@ -472,6 +471,8 @@ impl JobView {
                     Thing::Lapsed(lapsed) => Some(lapsed.id.clone()),
                     // An open card's question the sheet holds opens the panel once, as the card did.
                     Thing::Sheet(item) if item.kind == super::review::Kind::Question && item.id.starts_with("ask:") => Some(item.id.clone()),
+                    // A round of a quiz opens the panel once, as a question does.
+                    Thing::Row(row) if row.source == WaitingSource::Quiz => Some(row.id.clone()),
                     Thing::Row(_) | Thing::Sheet(_) => None,
                 })
                 .collect()
@@ -908,7 +909,7 @@ impl JobView {
     fn render_panel(&self, id: &SharedString, things: &[Thing], review: &[&NeedsYouRow], room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let hue = look.color(token::STEP_WAITING);
         let detail = self.dock_of(id).and_then(|dock| dock.detail.clone());
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_));
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
         let detail = detail.or_else(|| only.then(|| Self::thing_key(&things[0])));
         let content = match detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)) {
             Some(thing) => self.render_detail(id, thing, only, look, cx),
@@ -918,7 +919,10 @@ impl JobView {
         // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
         let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
         let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
+        // A quiz card grows to fit its question, options, note and buttons: it may take the thread's whole height, with the composer below.
+        let quiz_open = matches!(detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)), Some(Thing::Row(row)) if row.source == WaitingSource::Quiz);
+        let share = if quiz_open { 1.0 } else { 0.95 };
+        let most = if thread > band { thread * share - band } else { room * 0.5 - band };
         let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
         // A run just started from a row shows whole under it, from where it was last drawn.
         if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {
@@ -1893,6 +1897,11 @@ impl JobView {
             Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
             Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
             Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
+            // A round of a quiz is a deck of its own: its questions, a note under each, and the round's end.
+            Thing::Row(row) if row.source == WaitingSource::Quiz => match self.quiz_card(id, &row.id, cx) {
+                Some((card, questions)) => self.deck(id, &row.id, &questions, true, false, super::deck::Source::Quiz(Rc::new(card)), look, cx),
+                None => Pinned::body(div().into_any_element()),
+            },
             // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
             Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
             Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),

@@ -9,7 +9,6 @@ use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Notice, SlotHolding, WorktreeSlot, WorktreesHeld};
 
 use crate::daemon::Fleet;
@@ -18,7 +17,7 @@ use crate::daemon::Fleet;
 /// behind or no Session holds it, so falling behind again is a new notice. A reading that cannot
 /// tell (`unread`) forgets nothing.
 #[derive(Default)]
-pub(crate) struct BehindTold(Mutex<BTreeMap<(String, u32), String>>);
+pub struct BehindTold(Mutex<BTreeMap<(String, u32), String>>);
 
 impl BehindTold {
     fn told(&self, key: &(String, u32), session: &str) -> bool {
@@ -80,21 +79,12 @@ fn said_of(slots: &[(&WorktreeSlot, u32)]) -> String {
     lines.join(" ")
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every Session in `held` whose slot is `limits.slotBehindCommits` or more commits behind, with commits of
     /// its own, and has not been told since it last caught up. Marked told once the message was queued or taken, so a
     /// Session that was not listening is asked again at the next reading. **A mute is not a told
     /// mark**: `told_by_fleet` answers a muted notice as untold, so lifting the mute resumes it.
-    pub(crate) async fn behind_bays_told(self: &Arc<Self>, held: &WorktreesHeld) {
+    pub async fn behind_bays_told(self: &Arc<Self>, held: &WorktreesHeld) {
         let leaving = self.branches_leaving().await;
         let from = u32::try_from(self.machine_settings().now().get(config::settings::SLOT_BEHIND_COMMITS)).unwrap_or(u32::MAX);
         let mut by_session: BTreeMap<&str, Vec<(&WorktreeSlot, u32)>> = BTreeMap::new();

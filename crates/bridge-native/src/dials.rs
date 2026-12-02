@@ -99,7 +99,7 @@ pub fn slot_behind_commits() -> u32 {
     HELD.get().slot_behind_commits
 }
 
-/// The most toasts the history file keeps.
+/// The most toasts the history keeps.
 pub fn toasts_kept() -> usize {
     HELD.get().toasts_kept
 }

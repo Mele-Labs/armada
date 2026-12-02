@@ -131,6 +131,7 @@ impl Projects for FakeDaemon {
             tracker: None,
             reviews: None,
             agent_starts: None,
+            jobs_at_once: None,
             delivery: None,
             autonomy: Vec::new(),
             workflows: Vec::new(),

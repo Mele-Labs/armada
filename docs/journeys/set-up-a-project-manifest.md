@@ -171,13 +171,6 @@ Two identical-looking rows with two different futures, which is why the source c
 A default should be quiet, but a quiet default still has to be findable: a person who later hits an allowlist they never saw needs somewhere to have seen it, and that line is the somewhere.
 The Manifest surface is where it is changed.
 
-### The proposal conversation is the Operator's box
-
-**The sheet has no button for it.** The Operator is the conversational surface, and a second one on this screen would be a second one.
-Nothing serves a conversation scoped to a proposal yet.
-Where one is built, a Job started on your words is scoped to this proposal and returns row edits, which land with their provenance changed to reflect that a person decided them.
-What the box looks like belongs to `armada-ehhu.9`, and what Fleet does with typed words is [Talk to the Operator](talk-to-the-operator.md).
-
 ## Editing in place
 
 **The values are the fields.** At rest an editable value is text with a hairline dashed rule under it; a sheet of bordered inputs would read as a form, and this reads as a file you can type into.
@@ -350,4 +343,4 @@ This journey also shares `drone-secrets-handling` with [Guild Setup & Configurat
 
 ## Related
 
-[Run and edit a Manifest](run-and-edit-a-manifest.md) for drift detection once a Manifest already exists · [Talk to the Operator](talk-to-the-operator.md) for the proposal conversation · [First-run onboarding](first-run-onboarding.md), which never requires this journey.
+[Run and edit a Manifest](run-and-edit-a-manifest.md) for drift detection once a Manifest already exists · [First-run onboarding](first-run-onboarding.md), which never requires this journey.

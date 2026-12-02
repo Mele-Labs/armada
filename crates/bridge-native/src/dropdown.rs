@@ -158,6 +158,8 @@ pub struct Dropdown {
     tips: Vec<(&'static str, SharedString)>,
     /// Two more rows' worth of room, for names that run long, such as a branch's.
     wide: bool,
+    /// The entry Esc picks in place of shutting the menu: a step of a picker that goes back to the one before.
+    back: Option<&'static str>,
 }
 
 impl EventEmitter<Picked> for Dropdown {}
@@ -178,22 +180,22 @@ impl Dropdown {
     /// A menu at `at` named `name`; `cursor_first` puts the keys on its first entry, as a menu
     /// opened from the keyboard does.
     pub fn new(name: impl Into<SharedString>, entries: Vec<Entry>, at: Point<Pixels>, corner: Anchor, cursor_first: bool, cx: &mut Context<Self>) -> Self {
-        let mut this = Dropdown { entries, at, corner, cursor: None, name: name.into(), focus: cx.focus_handle(), query: String::new(), pointed: None, tips: Vec::new(), wide: false };
+        let mut this = Dropdown { entries, at, corner, cursor: None, name: name.into(), focus: cx.focus_handle(), query: String::new(), pointed: None, tips: Vec::new(), wide: false, back: None };
         if cursor_first {
             this.cursor = this.first();
         }
         this
     }
 
-    /// The item `id` says `words` in its tooltip.
-    pub fn tip(mut self, id: &'static str, words: impl Into<SharedString>) -> Self {
-        self.tips.push((id, words.into()));
-        self
-    }
-
     /// Room for names that run long: a branch shows whole where it would have been cut.
     pub fn wide(mut self) -> Self {
         self.wide = true;
+        self
+    }
+
+    /// Esc answers `id` as a picked entry, then shuts: the step of a picker that goes back to the one before.
+    pub fn back_on_escape(mut self, id: &'static str) -> Self {
+        self.back = Some(id);
         self
     }
 
@@ -386,7 +388,12 @@ impl Dropdown {
                 Some(at) => self.pick(at, cx),
                 None => return,
             },
-            "escape" => cx.emit(DismissEvent),
+            "escape" => {
+                if let Some(id) = self.back {
+                    cx.emit(Picked::Entry { id, keep: false });
+                }
+                cx.emit(DismissEvent)
+            }
             _ => return,
         }
         cx.stop_propagation();

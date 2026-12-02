@@ -12,7 +12,6 @@ use adapter_traits::{Environment, Model, OpenIssue};
 use config::ResolvedWorkflow;
 use core_model::{Timestamp, WorkflowId};
 use fleet::autopilot::{Asking, Standing};
-use fleet::prompts::Prompts;
 use fleet::JudgeBudget;
 use testkit::{FakeJudge, FakeTracker};
 
@@ -49,7 +48,7 @@ pub fn asking(replies: &[&str]) -> (Asking, Arc<FakeJudge>) {
         budget: JudgeBudget::of(Duration::from_secs(20)),
         model: Model::named("the-cheap-model").expect("a model name"),
         environment: Environment::nothing(),
-        prompts: Prompts::shipped(),
+        prompts: fleet::prompts::shipped(),
     };
     (asking, model)
 }

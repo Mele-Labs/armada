@@ -703,6 +703,8 @@ impl FleetFace {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Repository {
     pub name: SharedString,
+    /// The id a Job names it by (`SessionRecord::manifest_id`): its Manifest's, else the one Fleet gave a folder with none.
+    pub id: Option<SharedString>,
     /// Carries the detail `Not set up`.
     pub not_set_up: bool,
     /// Where Fleet says this repository's Armada configuration is kept; none until it has said.
@@ -772,7 +774,8 @@ pub fn repositories_of(served: &[RepositorySummary], held: &[Repository]) -> Vec
         .map(|one| {
             let name = one.manifest.as_ref().map_or_else(|| one.root.rsplit('/').find(|part| !part.is_empty()).unwrap_or(&one.root).to_string(), |manifest| manifest.repository.clone());
             let kept = held.iter().find(|one| one.name.as_ref() == name).and_then(|one| one.kept.clone());
-            Repository { name: name.into(), not_set_up: one.manifest.is_none(), kept }
+            let id = one.manifest.as_ref().map(|manifest| &manifest.id).or(one.implicit_id.as_ref()).map(|id| SharedString::from(id.as_str().to_string()));
+            Repository { name: name.into(), id, not_set_up: one.manifest.is_none(), kept }
         })
         .collect()
 }
@@ -897,6 +900,9 @@ pub struct Dropped {
     pub noted: u32,
 }
 
+/// The switcher's row, and the trigger, for every Job in no project.
+pub const NO_PROJECT: &str = "No project";
+
 /// Everything the title bar draws, in one place the scenario fills and the wiring will.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
@@ -907,13 +913,15 @@ pub struct Face {
     /// The notes of the branches the running build holds: the switcher's In this build row shows while there are some.
     pub build_notes: Option<ipc::BuildNotes>,
     pub fleet: FleetFace,
-    /// The repositories the picker lists, and the one chosen; none chosen is All.
+    /// The repositories the picker lists, and the one in no project the window is on, if it is on one.
     pub repositories: Vec<Repository>,
     pub chosen: Option<usize>,
-    /// His own projects, and the one the window is scoped to, if any. `scoped` counts his own projects first and
+    /// His own projects, and the one the window is scoped to. `scoped` counts his own projects first and
     /// then the copies: past the last of his own it names a copy (see [`Face::project_at`]).
     pub projects: Vec<Project>,
     pub scoped: Option<usize>,
+    /// The window is on No project: every Job in no project, whatever its repository. `scoped` and `chosen` are None.
+    pub no_project: bool,
     /// Copies of another Mac's projects, listed after his own.
     pub copies: Vec<ProjectCopy>,
     /// This Mac's projects whose file Fleet could not read, drawn dimmed under the projects.
@@ -946,6 +954,7 @@ impl Face {
             chosen: None,
             projects: Vec::new(),
             scoped: None,
+            no_project: false,
             copies: Vec::new(),
             unread: Vec::new(),
             signed_in: false,
@@ -975,21 +984,36 @@ impl Face {
     }
 
     /// The switcher's trigger: the project and, muted, the repositories it draws on; else the
-    /// repository chosen, else `All`, or the reason none is listed.
+    /// repository chosen. Nothing while Fleet lists neither.
     pub fn chosen_said(&self) -> (SharedString, Option<SharedString>) {
+        if self.no_project {
+            return (NO_PROJECT.into(), None);
+        }
         if let Some(one) = self.scoped_to() {
             return (one.name.clone(), self.members_said(one));
         }
         match self.chosen.and_then(|at| self.repositories.get(at)) {
             Some(one) => (one.name.clone(), None),
-            None if self.repositories.is_empty() => ("No repository read yet".into(), None),
-            None => ("All".into(), None),
+            None => (SharedString::default(), None),
         }
     }
 
-    /// Fleet's id of the project the window is scoped to, which the Jobs list filters by. None on All and on one repository.
+    /// Fleet's id of the project the window is scoped to, which the Jobs list filters by. None on a repository in no project.
     pub fn scoped_project(&self) -> Option<&str> {
         self.scoped_to().map(|one| one.id.as_ref())
+    }
+
+    /// The id of the repository in no project the window is on, as a Job names it (`SessionRecord::manifest_id`). None on a project.
+    pub fn lone_repository(&self) -> Option<&str> {
+        if self.no_project || self.scoped_to().is_some() {
+            return None;
+        }
+        self.chosen.and_then(|at| self.repositories.get(at)).and_then(|one| one.id.as_deref())
+    }
+
+    /// Whether the window is on No project, which holds every Job in no project.
+    pub fn no_project(&self) -> bool {
+        self.no_project
     }
 
     /// The project at a place in the switcher's order: his own, then the copies of another Mac's.

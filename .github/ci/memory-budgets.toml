@@ -1,0 +1,57 @@
+# The most memory, in GB of 10^9 bytes, one compile unit may take in CI before `ci` fails naming it.
+# A unit is `<package> <kind>`, as `rustc-peak.sh` names it: `lib`, `lib test` (the
+# library under cfg(test)), `bin`, `bin test`, or `test <program>` for a program under
+# the package's tests folder. A unit with no line here is measured and never fails.
+# Each budget is the unit's peak on the runner plus 25%. docs/practices/ci.md,
+# *Memory on the runner*, and the figures in docs/spikes/ci-test-compile.md.
+
+# Each line's comment is the unit's highest peak in each of the two runs that set it,
+# 46598667350 and 46601162363 on 1 Dec 2026, four `test` shards and one `native` each.
+# `api`, `armada lib`, `fleet-router lib` and each `fleet-*` crate's tests were set again
+# by 46659948252 and 46659953447 the same day, once the router compiled only in `api`.
+# The budget is the higher of the two plus 25%.
+
+# Peak resident memory on the 16 GB `ubuntu-latest` runner of `test` and `test_compile`.
+# `api`'s router holds the daemon as a `dyn` and compiles once, in `api lib`. Every crate
+# that links `api` for its types links that router too, which is why each `fleet-*` crate's
+# tests read 0.5 to 0.8 GB.
+[linux]
+"api lib" = 3.44  # 2.75, 2.75
+"api lib test" = 4.59  # 3.67, 3.60
+"armada lib" = 2.64  # 2.11, 2.06
+"fleet lib" = 4.88  # 3.84, 3.90
+"fleet lib test" = 4.18  # 3.09, 3.34
+"fleet test feature" = 2.54  # 1.88, 2.03
+"fleet test fleet" = 3.05  # 2.27, 2.44
+"fleet test job" = 3.02  # 2.25, 2.41
+"fleet test operator" = 3.04  # 2.26, 2.43
+"fleet test project" = 3.37  # 2.50, 2.69
+"fleet test pull" = 2.50  # 1.87, 2.00
+"fleet test session" = 2.60  # 1.93, 2.08
+"fleet test workflow" = 3.00  # 2.23, 2.40
+"fleet-autopilot lib" = 0.48  # 0.36, 0.38
+"fleet-autopilot lib test" = 0.99  # 0.79, 0.79
+"fleet-autopilot test deciding" = 1.00  # 0.80, 0.80
+"fleet-autopilot test sorting" = 1.00  # 0.80, 0.80
+"fleet-context lib" = 0.48  # 0.35, 0.38
+"fleet-context lib test" = 0.68  # 0.54, 0.54
+"fleet-feature-library lib" = 0.67  # 0.49, 0.53
+"fleet-feature-library lib test" = 1.03  # 0.82, 0.82
+"fleet-lifecycles lib" = 0.47  # 0.35, 0.37
+"fleet-lifecycles lib test" = 0.59  # 0.47, 0.47
+"fleet-lifecycles test reading" = 0.99  # 0.79, 0.79
+"fleet-lifecycles test saying" = 1.00  # 0.79, 0.80
+"fleet-logbook lib" = 0.55  # 0.41, 0.44
+"fleet-logbook lib test" = 1.04  # 0.83, 0.83
+"fleet-retro lib" = 0.50  # 0.37, 0.40
+"fleet-retro lib test" = 1.02  # 0.81, 0.81
+"fleet-router lib" = 1.99  # 1.58, 1.59
+"fleet-support lib" = 1.17  # 0.87, 0.93
+"fleet-system-map lib" = 0.59  # 0.43, 0.47
+"fleet-system-map lib test" = 0.97  # 0.77, 0.77
+
+# Peak footprint on the `macos-15` runner of `native`, which compiles the native Bridge's
+# library once, as its test harness; the app's own build is not compiled in CI.
+# `lib test` is the budget `bin test` had, carried over while the app moved into its library.
+[macos]
+"bridge-native lib test" = 10.77  # 8.16, 8.61

@@ -456,6 +456,7 @@ mod tests {
                 attachments: vec![ipc::SessionUpload { name: "stale-chip.png".into(), media_type: "image/png".into(), data: String::new() }],
                 mentions: vec![ipc::SessionTag { kind: ipc::TagKind::Branch, id: "chip-colour".into(), title: "chip-colour".into(), url: None }],
             },
+            by_job: None,
             at: ipc::Instant::carried(at),
         }
     }
@@ -725,7 +726,7 @@ mod tests {
         assert!(!view.read_with(cx, |view, _| view.review_open()), "the thread holds its card, so the sheet stays shut");
         let name = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).map(|first| format!("Plan: {}", first.name)).expect("the plan is first");
         let card = bounds(cx, Role::Article, &name);
-        within(cx, Role::Button, "Ask for changes", card);
+        within(cx, Role::Button, "Suggest", card);
         let approve = within(cx, Role::Button, "Approve", card).center();
         cx.simulate_click(approve, gpui::Modifiers::none());
         redraw(cx);

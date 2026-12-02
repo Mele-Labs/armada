@@ -16,7 +16,7 @@ pub(super) fn mod_version_in(home: &str, root: &str) -> Option<String> {
 
 /// The `version` Fleet's own copy of the plugin declares, and nothing of any repository's: the copy
 /// is what a hosted Job's process loads, so it is what that process is older or newer than.
-pub(crate) fn mod_copy_version(home: &str) -> Option<String> {
+pub fn mod_copy_version(home: &str) -> Option<String> {
     declared(&std::fs::read(crate::runtime::mod_dir(home).join(adapters::MOD_INSTALLED_MANIFEST)).ok()?)
 }
 
@@ -30,7 +30,7 @@ fn declared(bytes: &[u8]) -> Option<String> {
 
 /// Whether `reported` is behind `current`. No version reported is behind; a version that does not
 /// read as dotted numbers is behind unless it is the same text.
-pub(crate) fn mod_is_older(reported: Option<&str>, current: &str) -> bool {
+pub fn mod_is_older(reported: Option<&str>, current: &str) -> bool {
     let Some(reported) = reported else {
         return true;
     };
@@ -125,7 +125,7 @@ pub(super) fn held_wire(row: &KeptAttachment, title: Option<String>) -> ipc::Own
 /// How full the context window is, as a ring draws it: the whole percent, rounded half up as the
 /// ring's label is and clamped 0 to 100, with its band. Nothing without both figures or with an
 /// empty window, which draws no ring.
-pub(crate) fn context_reading(tokens: Option<u64>, window: Option<u64>) -> Option<(u8, ipc::RingBand)> {
+pub fn context_reading(tokens: Option<u64>, window: Option<u64>) -> Option<(u8, ipc::RingBand)> {
     let (tokens, window) = (u128::from(tokens?), u128::from(window.filter(|window| *window > 0)?));
     let percent = ((tokens * 200 + window) / (window * 2)).min(100) as u8;
     Some((percent, ipc::RingBand::of(u32::from(percent))))
@@ -173,6 +173,7 @@ pub(super) fn session_wire(session: &KeptSession, held: &[KeptAttachment]) -> Se
         tools_missing: None,
         running: Vec::new(),
         waiting_for: Vec::new(),
+        with_parent: Vec::new(),
         done_since: None,
         done_summary: None,
         so_far: None,
@@ -201,6 +202,9 @@ pub(super) fn session_wire(session: &KeptSession, held: &[KeptAttachment]) -> Se
         closed: Vec::new(),
         answers: answers_of(held),
         waits: None,
+        also_waits: Vec::new(),
+        queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,

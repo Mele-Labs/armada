@@ -6,7 +6,7 @@
 //! each of those, and the guess about untracked directories has already been
 //! wrong once (see [`repo::TempRepo::status_via_the_library`]).
 
-use adapter_traits::{Change, LineCount, Vcs, WorkProduct, WorktreeSpec};
+use adapter_traits::{Change, LineCount, WorktreeSpec};
 
 use crate::tests::repo::TempRepo;
 use crate::worktree::GitVcs;

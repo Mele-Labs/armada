@@ -62,6 +62,19 @@ pub fn lines(offers: &PreviewOffers) -> Option<OfferLines> {
     Some(OfferLines { named, waiting })
 }
 
+/// The one word an offer carries wherever it is drawn, in the Jobs strip and in this panel, saying what Refresh does
+/// with it: it is already in the build, Refresh adds it, it is still being checked, or it failed and is left out. While
+/// a rebuild is under way a branch Refresh adds reads Building.
+pub(crate) fn status_word(state: PreviewState, in_build: bool, building: bool) -> &'static str {
+    match state {
+        _ if in_build => "In build",
+        PreviewState::Checking => "Checking",
+        PreviewState::Failed => "Failed",
+        PreviewState::Ready if building => "Building",
+        PreviewState::Ready => "Refresh adds it",
+    }
+}
+
 /// What a state glyph's tooltip says: the state, and on a failed offer what failed it.
 pub fn state_said(state: PreviewState, why: Option<&str>) -> String {
     match (state, why) {
@@ -94,6 +107,7 @@ impl TitleBar {
         if shown.is_none() && left_out.is_empty() && snapshot.is_none() {
             return None;
         }
+        let restarting = offers.is_some_and(|offers| offers.restarting);
         let offer_row = |at: usize, one: &OfferLine| -> AnyElement {
             let ink = look.color(hue(one.state));
             let mark = match one.state {
@@ -117,7 +131,7 @@ impl TitleBar {
                     name: one.name.clone().into(),
                     hover: (one.name != one.branch).then(|| one.branch.clone().into()),
                     about: one.about.clone().map(Into::into),
-                    word: None,
+                    word: one.state.map(|state| (status_word(state, false, restarting), ink)),
                     end: None,
                 },
             )

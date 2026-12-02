@@ -229,7 +229,6 @@ fn place_entries() -> Vec<Entry> {
         ended: false,
     };
     vec![
-        place("nav:place:operator", "Operator", "bot", Some("⌘J")),
         place("nav:place:jobs", "Jobs", "box", None),
         place("nav:place:reviews", "Reviews", "git-pull-request", None),
         place("nav:place:project", "Project", "layout-dashboard", None),
@@ -279,11 +278,13 @@ pub(crate) fn project_entries(cx: &App) -> Vec<Entry> {
     };
     let projects = face.listed().map(|(at, project, mac)| row(format!("nav:project:{at}"), &project.name, "layers", mac.map(|mac| crate::titlebar::from_said(macs, mac))));
     let lone = face.lone().into_iter().filter_map(|at| face.repositories.get(at).map(|one| row(format!("nav:repository:{at}"), &one.name, "git-branch", None)));
-    projects.chain(lone).collect()
+    // No project stands where the switcher shows it: while a Job is in none, or the window is on it.
+    let loose = (crate::titlebar::in_no_project(cx) || face.no_project()).then(|| row("nav:no-project".into(), crate::titlebar::NO_PROJECT, "git-branch", None));
+    projects.chain(lone).chain(loose).collect()
 }
 
 /// Go to, in the title bar's order: Kit and Vitals are their own acts, and Usage and Vitals are offered only where the app holds them.
-const GO_TO: [&str; 8] = ["nav:place:operator", "nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "nav:settings"];
+const GO_TO: [&str; 7] = ["nav:place:jobs", "nav:place:reviews", "act:open_kit", "nav:place:project", "nav:usage", "act:open_vitals", "nav:settings"];
 
 /// The Jobs list's fold commands, offered where a Job has sub-Jobs. Electron's list does not fold, so the registry
 /// has no row for them. Root Jobs only reads On while the switch is.
@@ -1518,6 +1519,14 @@ impl Palette {
                     bar.update(cx, |bar, cx| bar.scope_to(project.then_some(at), (!project).then_some(at), cx));
                 }
             }
+            ("run", None) if entry.id == "nav:no-project" => {
+                self.memory.used(&entry.id);
+                self.keep(cx);
+                self.close(window, cx);
+                if let Some(bar) = crate::titlebar::live(cx) {
+                    bar.update(cx, |bar, cx| bar.show_no_project(cx));
+                }
+            }
             ("run", None) if entry.id == "nav:usage" => {
                 self.memory.used(&entry.id);
                 self.keep(cx);
@@ -1532,7 +1541,6 @@ impl Palette {
                 self.close(window, cx);
                 let asked = match entry.id.as_str() {
                     "nav:settings" => Some(crate::titlebar::Asked::Settings),
-                    "nav:place:operator" => Some(crate::titlebar::Asked::Place("operator")),
                     "nav:place:jobs" => Some(crate::titlebar::Asked::Place("jobs")),
                     "nav:place:reviews" => Some(crate::titlebar::Asked::Place("reviews")),
                     "nav:place:project" => Some(crate::titlebar::Asked::Place("project")),
@@ -2619,7 +2627,7 @@ mod tests {
         once.sort();
         once.dedup();
         assert_eq!(once.len(), rows.len(), "no row twice: {rows:?}");
-        assert!(at("nav:place:operator").is_some() && at("nav:settings").is_some(), "Go to lists the places: {rows:?}");
+        assert!(at("nav:place:jobs").is_some() && at("nav:settings").is_some(), "Go to lists the places: {rows:?}");
         // Used lately, a Job stands under Recent and not again under Needs you.
         let memory = Memory { recent: vec![waiting.clone()], ..Memory::default() };
         let lines = lines_of(&entries, "", None, Opens::Pinned, &memory);

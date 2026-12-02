@@ -18,7 +18,6 @@ use std::sync::Arc;
 
 use sha2::{Digest, Sha256};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     AnswerSketch, AttachmentReport, SendSessionMessage, SessionFact, SessionId, SessionRecord, SessionReport, SessionRow,
@@ -30,7 +29,7 @@ use super::artifact_for::with_for;
 use super::documents::{keep, one_name, revisions_in};
 use crate::daemon::Fleet;
 
-pub(crate) const SKETCH_REFUSED: &str = "fleet.sketch_refused";
+pub const SKETCH_REFUSED: &str = "fleet.sketch_refused";
 const SKETCH_UNNAMED: &str = "fleet.sketch_unnamed";
 const SKETCH_AGAINST_UNKNOWN: &str = "fleet.sketch_against_unknown";
 const SKETCH_NOT_OPEN: &str = "fleet.sketch_not_open";
@@ -39,24 +38,15 @@ const SKETCH_ANSWER_EMPTY: &str = "fleet.sketch_answer_empty";
 const SKETCH_WITHDRAW_UNNAMED: &str = "fleet.sketch_withdraw_unnamed";
 const SKETCH_WITHDRAW_NOT_SHOWN: &str = "fleet.sketch_withdraw_not_shown";
 const SKETCH_ANSWER_UNNAMED: &str = "fleet.sketch_answer_unnamed";
-pub(crate) const SKETCH_TAKES: &str = "fleet.sketch_takes";
+pub const SKETCH_TAKES: &str = "fleet.sketch_takes";
 /// On a sketch row: the question its drawing puts to him, which titles his item.
-pub(crate) const SKETCH_QUESTION: &str = "question";
+pub const SKETCH_QUESTION: &str = "question";
 
 /// What a sketch's ledger row is keyed by, apart from a file or a page an artifact may be.
-pub(crate) const TARGET_PREFIX: &str = "sketch:";
+pub const TARGET_PREFIX: &str = "sketch:";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) async fn sketch_shown(
+impl Fleet {
+    pub async fn sketch_shown(
         &self,
         caller: Option<api::Caller>,
         show: ShowSketch,
@@ -172,7 +162,7 @@ where
         .await
     }
 
-    pub(crate) async fn sketch_withdrawn(
+    pub async fn sketch_withdrawn(
         &self,
         caller: Option<api::Caller>,
         withdraw: ipc::WithdrawSketch,
@@ -219,7 +209,7 @@ where
     /// `withdraw_sketch` and the person's Withdraw both come here, and `agent` is the job's, which also
     /// writes `withdrawn_by`, so the artifact reads `withdrawn` and his reads `dismissed`. A new drawing of
     /// the title replaces the attachment, so it does not carry the mark. A sketch the job does not hold is left alone.
-    pub(crate) async fn sketch_withdrawn_mark(&self, id: &str, target: &str, agent: bool) {
+    pub async fn sketch_withdrawn_mark(&self, id: &str, target: &str, agent: bool) {
         let Ok((harness, Some(mut sketch))) = self.sketch_held(id, target).await else { return };
         sketch.detail.insert(SKETCH_WITHDRAWN.into(), "true".into());
         if agent {
@@ -257,14 +247,14 @@ fn titled_as(one: &ipc::Attachment, wanted: &str) -> bool {
 
 /// `title` as one folder name. The digest of the exact title keeps "a b" and "a_b" apart, and a title of
 /// `..` out of the parent.
-pub(crate) fn titled_folder(title: &str) -> String {
+pub fn titled_folder(title: &str) -> String {
     let digest: String = Sha256::digest(title.as_bytes()).iter().take(6).map(|byte| format!("{byte:02x}")).collect();
     format!("{}-{digest}", one_name(title))
 }
 
 /// Keep `bytes` as the next revision in `folder` unless the newest holds them, and answer every revision as
 /// the encoded list of paths, oldest first. `None` where keeping failed.
-pub(crate) async fn revisions_kept(folder: PathBuf, bytes: Vec<u8>, ext: &'static str) -> Option<String> {
+pub async fn revisions_kept(folder: PathBuf, bytes: Vec<u8>, ext: &'static str) -> Option<String> {
     let kept = tokio::task::spawn_blocking(move || {
         Ok::<_, std::io::Error>(keep(&folder, &bytes, ext)?.unwrap_or_else(|| revisions_in(&folder, ext)))
     })
@@ -275,10 +265,10 @@ pub(crate) async fn revisions_kept(folder: PathBuf, bytes: Vec<u8>, ext: &'stati
 }
 
 /// The first words of the person's approval, which [`sketch_approved`] reads it back by.
-pub(crate) const APPROVED: &str = "Approved sketch: ";
+pub const APPROVED: &str = "Approved sketch: ";
 
 /// The person's message for each answer to a sketch. Words with an approval go on a line after it.
-pub(crate) fn approved(title: &str, words: Option<&str>) -> String {
+pub fn approved(title: &str, words: Option<&str>) -> String {
     let mut body = format!("{APPROVED}{title}\nGo on from it as drawn.");
     if let Some(words) = words {
         body.push('\n');
@@ -287,13 +277,13 @@ pub(crate) fn approved(title: &str, words: Option<&str>) -> String {
     body
 }
 
-pub(crate) fn sent_back(title: &str, note: &str) -> String {
+pub fn sent_back(title: &str, note: &str) -> String {
     format!("Sent back sketch: {title}\n{note}\nDraw it again with show_sketch under the same title.")
 }
 
 /// His message when his note only picks one of the sketch's takes. It is an approval, so the rail and a
 /// `sketch_approved` gate read it as one.
-pub(crate) fn picked(title: &str, take: &str) -> String {
+pub fn picked(title: &str, take: &str) -> String {
     format!("{APPROVED}{title}\nHe picked take {take}. Go on from take {take} as drawn, and drop the other takes.")
 }
 
@@ -301,7 +291,7 @@ pub(crate) fn picked(title: &str, take: &str) -> String {
 /// `B` or `Take 2`; `None` for any other note. A take is named by the leading words of a mock's, a
 /// screen's or a label's title (`Take B: …`, `B · …`, `A (my pick): …`) or by a mock's or screen's id,
 /// and only a scene of two or more mocks or screens has takes.
-pub(crate) fn take_picked(scene: &str, note: &str) -> Option<String> {
+pub fn take_picked(scene: &str, note: &str) -> Option<String> {
     let scene: ipc::Scene = ipc::decode("a sketch's scene", scene.as_bytes()).ok()?;
     let pictures = |node: &&ipc::SceneNode| is_picture(node);
     if scene.nodes.iter().filter(pictures).count() < 2 {
@@ -357,7 +347,7 @@ const LABEL_REACH: f64 = 200.0;
 /// more mocks or screens are takes** when two of them lead with different take letters (`A · …`, `B: …`), by
 /// their own title or a label's just above them, or one says `(my pick)`. His ruling of 14 Nov: takes are a
 /// vote, so they go in a `takes` part he answers with a pick.
-pub(crate) fn takes_refused(scene: &str) -> Option<String> {
+pub fn takes_refused(scene: &str) -> Option<String> {
     let scene: ipc::Scene = ipc::decode("a sketch's scene", scene.as_bytes()).ok()?;
     let pictures: Vec<&ipc::SceneNode> = scene.nodes.iter().filter(|node| is_picture(node)).collect();
     if pictures.len() < 2 {
@@ -409,7 +399,7 @@ fn take_letter(title: &str) -> Option<char> {
 
 /// When the person last approved any sketch, or `None` while he has not. **Read off the thread**, as
 /// `walk_approval` reads a walk's: his message [`approved`] wrote, which stays when the sketch is redrawn.
-pub(crate) fn sketch_approved(rows: &[SessionRow]) -> Option<&str> {
+pub fn sketch_approved(rows: &[SessionRow]) -> Option<&str> {
     rows.iter()
         .filter_map(|row| match row {
             SessionRow::Message { at, from: SessionVoice::You, text, .. } if text.starts_with(APPROVED) => Some(at),
@@ -419,19 +409,10 @@ pub(crate) fn sketch_approved(rows: &[SessionRow]) -> Option<&str> {
         .map(ipc::Instant::as_str)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_sketch`: the person approves a sketch, or sends it back with a note. The job is told as
     /// his message first, so a failed send leaves the sketch open, then `detail` keeps how it ended.
-    pub(crate) async fn sketch_answered(self: Arc<Self>, said: AnswerSketch) -> Result<SessionRecord, Refusal> {
+    pub async fn sketch_answered(self: Arc<Self>, said: AnswerSketch) -> Result<SessionRecord, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let target = said.sketch.trim().to_string();
         let words = said.words.as_deref().map(str::trim).filter(|words| !words.is_empty());
@@ -512,7 +493,7 @@ where
     }
 
     /// The job's harness, and the sketch it holds as `target`.
-    pub(crate) async fn sketch_held(&self, id: &str, target: &str) -> Result<(String, Option<ipc::Attachment>), Refusal> {
+    pub async fn sketch_held(&self, id: &str, target: &str) -> Result<(String, Option<ipc::Attachment>), Refusal> {
         let store = self.store().lock().await;
         let session = store
             .session(id)
@@ -537,7 +518,7 @@ where
 
 /// A sketch as the ledger keeps it: the artifact a title replaces where it stands. A plan's sketch is
 /// kept the same way, so the scene is on the ledger once and the plan names it.
-pub(crate) fn sketch_attachment(sketch: Sketch) -> AttachmentReport {
+pub fn sketch_attachment(sketch: Sketch) -> AttachmentReport {
     AttachmentReport {
         kind: String::from("artifact"),
         target: format!("{TARGET_PREFIX}{}", sketch.title),
@@ -572,7 +553,7 @@ pub(super) fn drawn_in(detail: &std::collections::BTreeMap<String, String>, chan
 
 /// Whether the sketch `target` was drawn at or after `began`, when the turn still running began. **Such a
 /// sketch waits only once the turn ends**, so the one `all_done` settles in the same turn never shows and goes.
-pub(crate) fn drawn_in_turn(attachments: &[ipc::Attachment], target: &str, began: Option<&str>) -> bool {
+pub fn drawn_in_turn(attachments: &[ipc::Attachment], target: &str, began: Option<&str>) -> bool {
     let Some(began) = began else { return false };
     let digits = |instant: &str| instant.chars().filter(char::is_ascii_digit).collect::<String>();
     let began = digits(began);
@@ -580,7 +561,7 @@ pub(crate) fn drawn_in_turn(attachments: &[ipc::Attachment], target: &str, began
 }
 
 /// The titles of the sketches the record's pending plan names, which wait with the plan and not on their own.
-pub(crate) fn in_pending_plan(record: &SessionRecord) -> Vec<String> {
+pub fn in_pending_plan(record: &SessionRecord) -> Vec<String> {
     record
         .plan
         .as_ref()
@@ -591,7 +572,7 @@ pub(crate) fn in_pending_plan(record: &SessionRecord) -> Vec<String> {
 
 /// The items an answer or a dismissal may name: what waits on him, and each sketch drawn in the turn still
 /// running, `held`. **Such a sketch is not raised until the turn ends, and still takes his answer on its card.**
-pub(crate) fn answerable(mut items: Vec<WaitingItem>, held: Vec<WaitingItem>) -> Vec<WaitingItem> {
+pub fn answerable(mut items: Vec<WaitingItem>, held: Vec<WaitingItem>) -> Vec<WaitingItem> {
     let fresh: Vec<WaitingItem> = held.into_iter().filter(|one| !items.iter().any(|waits| waits.id == one.id)).collect();
     items.extend(fresh);
     items
@@ -604,7 +585,7 @@ fn is_open(sketch: &ipc::Attachment) -> bool {
 }
 
 /// Whether a sketch was put to him and is neither answered nor taken back.
-pub(crate) fn still_asks(sketch: &ipc::Attachment) -> bool {
+pub fn still_asks(sketch: &ipc::Attachment) -> bool {
     is_open(sketch)
 }
 
@@ -612,7 +593,7 @@ pub(crate) fn still_asks(sketch: &ipc::Attachment) -> bool {
 /// artifact's and naming it, text the question its one ask puts to him, opening the Session. **A sketch, draft or page that joined an artifact is a part of it and raises no item of its own.** An
 /// artifact the pending plan names, by `in_plan` titles, is approved with the plan, and an answered one never stays
 /// the thread head's pin. `open_drafts` is the ledger id of each draft whose row is still open.
-pub(crate) fn sketch_items<'a>(
+pub fn sketch_items<'a>(
     attachments: &'a [ipc::Attachment],
     session: &'a str,
     in_plan: &'a [String],
@@ -644,8 +625,8 @@ pub(crate) fn sketch_items<'a>(
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: Some(one.target.clone()),
         goal_met: None,
+        quiz: None,
     })
 }

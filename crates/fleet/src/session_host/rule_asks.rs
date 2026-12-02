@@ -6,7 +6,6 @@
 //! the worker that does acts ([`crate::lifecycles::acting`]), `Skip` records it skipped, and either
 //! leaves the item with nothing to derive.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{Instant, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
 use store::{rule_act_standing as standing, KeptRuleAct};
@@ -15,15 +14,15 @@ use super::waiting::SESSION_WAITING_EMPTY;
 use crate::daemon::Fleet;
 
 /// The id of the item for one act: `rule_act:<row id>`.
-pub(crate) const RULE_ACT: &str = "rule_act:";
+pub const RULE_ACT: &str = "rule_act:";
 
 /// Choice 0 carries the act out, or tries a failed one again.
-pub(crate) const DO_IT: u32 = 0;
+pub const DO_IT: u32 = 0;
 /// Choice 1 records the act skipped.
-pub(crate) const SKIP: u32 = 1;
+pub const SKIP: u32 = 1;
 
 /// The items for the acts waiting on the owner, in the order they were planned.
-pub(crate) fn rule_act_items(acts: &[KeptRuleAct]) -> Vec<WaitingItem> {
+pub fn rule_act_items(acts: &[KeptRuleAct]) -> Vec<WaitingItem> {
     acts.iter().filter_map(rule_act_item).collect()
 }
 
@@ -51,9 +50,9 @@ fn rule_act_item(act: &KeptRuleAct) -> Option<WaitingItem> {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     })
 }
 
@@ -61,19 +60,10 @@ fn row_of(item: &str) -> Option<i64> {
     item.strip_prefix(RULE_ACT)?.parse().ok()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `answer_waiting` on a `rule_act` item. **The act is settled in the store first**, and a second
     /// answer finds it settled: the first one wins and the other is a 409.
-    pub(crate) async fn rule_act_chosen(&self, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
+    pub async fn rule_act_chosen(&self, session: &str, item: &str, choice: Option<u32>) -> Result<SessionRecord, Refusal> {
         let go = match choice {
             Some(DO_IT) => true,
             Some(SKIP) => false,
@@ -112,7 +102,7 @@ where
     }
 
     /// Dismissing the item is Skip.
-    pub(crate) async fn rule_act_skipped(&self, session: &str, item: &str) -> Result<(), Refusal> {
+    pub async fn rule_act_skipped(&self, session: &str, item: &str) -> Result<(), Refusal> {
         self.rule_act_chosen(session, item, Some(SKIP)).await.map(|_| ())
     }
 }

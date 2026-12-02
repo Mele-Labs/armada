@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use config::settings as keys;
 use store::KeptStop;
 
@@ -19,24 +18,24 @@ use crate::daemon::Fleet;
 
 /// How long a stop stands before Fleet says anything, and how long a nudge has to start a turn, as
 /// `timeouts.stopNoticeSeconds` ships it. A test reads it here; Fleet reads the setting.
-#[cfg(test)]
-pub(crate) const STOP_AFTER: Duration = Duration::from_secs(60);
+#[cfg(any(test, feature = "test-support"))]
+pub const STOP_AFTER: Duration = Duration::from_secs(60);
 
 /// How often every live Job is read again, for an excuse that lapsed with nothing published.
-pub(crate) const SWEEP: Duration = Duration::from_secs(5 * 60);
+pub const SWEEP: Duration = Duration::from_secs(5 * 60);
 
 /// How often Fleet writes that it is up, and how long past that it was away rather than busy.
-pub(crate) const BEAT: Duration = Duration::from_secs(15);
-pub(crate) const OUTAGE_SECONDS: i64 = 90;
+pub const BEAT: Duration = Duration::from_secs(15);
+pub const OUTAGE_SECONDS: i64 = 90;
 
 /// The word to a Job stopped with no step of its own to finish.
-pub(crate) const NUDGE: &str = "Fleet: your turn ended with nothing running and nothing asked. Carry on now. If you wait on the person, \
+pub const NUDGE: &str = "Fleet: your turn ended with nothing running and nothing asked. Carry on now. If you wait on the person, \
      name it with waiting_for. If nothing is left, call all_done. A second stop like this one calls the \
      person and marks this Job Stopped.";
 
 /// Where a Job with no excuse stands.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Read {
+pub enum Read {
     /// Nothing to say: passed over, or the nudge has not had its time.
     Quiet,
     /// It has not been told about this stop.
@@ -52,7 +51,7 @@ fn millis(at: &str) -> Option<i64> {
 /// Where a Job stands whose turn ended at `stop` and that nothing excuses. **One nudge per stop**: the
 /// stop after a nudge goes to Stopped, so a Job can never loop with Fleet, unless the person has written
 /// since or something else woke it, which clears what was told.
-pub(crate) fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64, stop_after: Duration) -> Read {
+pub fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64, stop_after: Duration) -> Read {
     if kept.passed_over.as_deref() == Some(stop) {
         return Read::Quiet;
     }
@@ -73,7 +72,7 @@ pub(crate) fn read(stop: &str, kept: &KeptStop, spoke: Option<&str>, now: i64, s
 
 /// When the latest work ended that wakes the agent as it ends: a background task, a subagent, a pull
 /// request. The agent is told of that end a moment after the row says it, so a stop is not ripe before then.
-pub(crate) fn woken_work_ended(held: &[store::KeptAttachment]) -> Option<i64> {
+pub fn woken_work_ended(held: &[store::KeptAttachment]) -> Option<i64> {
     let wakes = |kind: &str| kind == super::backgrounding::KIND || kind == "subagent" || kind == crate::pull_requesting::PR;
     held.iter().filter(|one| wakes(&one.kind) && one.state != store::AttachmentState::Standing).filter_map(|one| millis(&one.changed_at)).max()
 }
@@ -91,7 +90,7 @@ fn repair_of(kept: &KeptStop, repair_over: bool) -> Option<ipc::StopRepair> {
 /// **One between two things he says**: a repair that put things right wakes the Job or pushes its branch,
 /// and a Job that then stops again would otherwise draw another, so Fleet and a Job could loop at the cost
 /// of a repair each time round.
-pub(crate) fn stop_repair_spent(last: Option<&str>, spoke: Option<&str>) -> bool {
+pub fn stop_repair_spent(last: Option<&str>, spoke: Option<&str>) -> bool {
     let Some(last) = last.and_then(millis) else { return false };
     spoke.and_then(millis).is_none_or(|spoke| last > spoke)
 }
@@ -99,7 +98,7 @@ pub(crate) fn stop_repair_spent(last: Option<&str>, spoke: Option<&str>) -> bool
 /// What the row says of a Job that stopped with its agent alive: why, and what Fleet is doing about it.
 /// `repair_due` is a repair for the stop still to come, which only a Job with its agent alive and no
 /// repair since he last wrote has: with none, only he moves it now.
-pub(crate) fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, repair_over: bool, repair_due: bool) -> ipc::SessionStopped {
+pub fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, repair_over: bool, repair_due: bool) -> ipc::SessionStopped {
     let tasks: Vec<String> = record
         .activity
         .iter()
@@ -125,16 +124,16 @@ pub(crate) fn stopped(stop: &str, record: &ipc::SessionRecord, kept: &KeptStop, 
 }
 
 /// What Fleet's note in the thread begins with when a process ends.
-pub(crate) const PROCESS_ENDED: &str = "The job's process ended";
+pub const PROCESS_ENDED: &str = "The job's process ended";
 
 /// Its process died with the turn open and Fleet's one restart did not bring it back.
-pub(crate) fn restart_spent(turn: &store::KeptOpenTurn) -> bool {
+pub fn restart_spent(turn: &store::KeptOpenTurn) -> bool {
     turn.ended_at.is_some() && turn.started_again >= 1
 }
 
 /// What the row says of a Job dead with its restart spent: a repair is at it, or Fleet has run out.
 /// `away` is the outages its open turn overlapped.
-pub(crate) fn dead(
+pub fn dead(
     turn: &store::KeptOpenTurn,
     kept: &KeptStop,
     repair_over: bool,
@@ -158,11 +157,11 @@ pub(crate) fn dead(
 /// The Jobs whose stop is owed a word, by when it ended and the last thing that could have moved it, so
 /// the tick reads no Job it has nothing to say to.
 #[derive(Default)]
-pub(crate) struct Owed(std::sync::Mutex<HashMap<String, (String, i64)>>);
+pub struct Owed(std::sync::Mutex<HashMap<String, (String, i64)>>);
 
 impl Owed {
     /// What a read of the Job found. `None` is nothing owed.
-    pub(crate) fn noted(&self, session: &str, owed: Option<(&str, i64)>) {
+    pub fn noted(&self, session: &str, owed: Option<(&str, i64)>) {
         let mut held = self.0.lock().expect("held across no panic");
         match owed {
             Some((stop, from)) => {
@@ -175,12 +174,12 @@ impl Owed {
     }
 
     /// The Jobs whose minute is up.
-    pub(crate) fn ripe(&self, now: i64, stop_after: Duration) -> Vec<String> {
+    pub fn ripe(&self, now: i64, stop_after: Duration) -> Vec<String> {
         let held = self.0.lock().expect("held across no panic");
         held.iter().filter(|(_, (_, from))| now - from >= stop_after.as_millis() as i64).map(|(id, _)| id.clone()).collect()
     }
 
-    pub(crate) fn stop_of(&self, session: &str) -> Option<String> {
+    pub fn stop_of(&self, session: &str) -> Option<String> {
         self.0.lock().expect("held across no panic").get(session).map(|(stop, _)| stop.clone())
     }
 }
@@ -188,11 +187,11 @@ impl Owed {
 /// The Jobs read Stopped with their agent alive and a repair still to come: the stop, and the pull
 /// request Fleet told them failed where one has not been pushed to since.
 #[derive(Default)]
-pub(crate) struct Silent(std::sync::Mutex<HashMap<String, (String, Option<u64>)>>);
+pub struct Silent(std::sync::Mutex<HashMap<String, (String, Option<u64>)>>);
 
 impl Silent {
     /// What a read of the Job found. `None` is no stop to repair.
-    pub(crate) fn noted(&self, session: &str, stop: Option<&str>, red: Option<u64>) {
+    pub fn noted(&self, session: &str, stop: Option<&str>, red: Option<u64>) {
         let mut held = self.0.lock().expect("held across no panic");
         match stop {
             Some(stop) => {
@@ -204,30 +203,21 @@ impl Silent {
         }
     }
 
-    pub(crate) fn ids(&self) -> Vec<String> {
+    pub fn ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = self.0.lock().expect("held across no panic").keys().cloned().collect();
         ids.sort();
         ids
     }
 
-    pub(crate) fn stop_of(&self, session: &str) -> Option<(String, Option<u64>)> {
+    pub fn stop_of(&self, session: &str) -> Option<(String, Option<u64>)> {
         self.0.lock().expect("held across no panic").get(session).cloned()
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every live Job read again, at start and every [`SWEEP`], so a stop is noticed that no publish
     /// would say: one standing across a restart, or one whose excuse lapsed quietly.
-    pub(crate) async fn stops_swept(self: &Arc<Self>) {
+    pub async fn stops_swept(self: &Arc<Self>) {
         let live = self.store().lock().await.live_session_ids().unwrap_or_default();
         for id in live {
             let _ = self.stop_read_again(&id).await;
@@ -235,7 +225,7 @@ where
     }
 
     /// The row read again, which notes whether its stop is owed. Published by nobody: nothing has moved.
-    pub(crate) async fn stop_read_again(&self, id: &str) -> Option<ipc::SessionRecord> {
+    pub async fn stop_read_again(&self, id: &str) -> Option<ipc::SessionRecord> {
         let store = self.store().lock().await;
         let session = store.session(id).ok().flatten()?;
         self.ledger_row(&store, &session).ok()
@@ -317,7 +307,7 @@ where
     }
 
     /// Start the repair for `id`. A refusal is held, as it always was, and an unhealthy Fleet says so once.
-    pub(crate) async fn repair_tried(self: &Arc<Self>, id: &str, broke: crate::repair::RepairBreak, saw: Vec<(String, String)>) {
+    pub async fn repair_tried(self: &Arc<Self>, id: &str, broke: crate::repair::RepairBreak, saw: Vec<(String, String)>) {
         let held = self.store().lock().await.session_stop(id).is_ok_and(|kept| kept.repair_held);
         if let Err(why) = self.repair_started(id, broke, saw).await {
             let unhealthy = matches!(&why, api::Refusal::Unacceptable(raised) if raised.code == crate::repair::REPAIR_UNHEALTHY);

@@ -13,6 +13,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait AppRuns: Send + Sync + 'static {
     /// `list_app_runs` — every run the Manifest declares, on the Job's worktree where `job_id`
     /// names one, else on the main checkout of `manifest_id`.

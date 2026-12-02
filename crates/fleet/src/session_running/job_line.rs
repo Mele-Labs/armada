@@ -11,7 +11,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use tokio::time::Instant;
 
@@ -81,16 +80,7 @@ fn read_end(screen: &str, marker: &regex::Regex) -> Option<(i32, String)> {
     Some((code, last.chars().take(LAST_AT_MOST).collect()))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A new terminal of the Job's, its shell started and at its prompt: its number. **Not the agent's or the
     /// person's own**, so a line typed into it is the only thing on it.
     pub(crate) async fn terminal_opened_for_try(self: Arc<Self>, session: &str) -> Result<u32, Refusal> {

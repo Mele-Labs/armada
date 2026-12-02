@@ -5,7 +5,7 @@
 //! window changes, after a change is saved, and every five minutes while the page is shown, which is as long as Fleet holds either.
 //! A setting is changed on the page by the Settings overlay's own save. `model.rs` works out what the page draws from the reading and
 //! nothing there touches the screen; the mock scenarios (`mock.rs`) stand in for Fleet in walks. Like Kit and Features it
-//! is a place of the Operator's screen (`operator/screen.rs`), reached by name from the palette: Classic has no tab for it.
+//! is a place of the Cockpit's screen (`cockpit.rs`), reached by name from the palette: Classic has no tab for it.
 
 mod mock;
 pub mod model;

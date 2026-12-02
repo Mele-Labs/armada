@@ -22,7 +22,7 @@ type Stopping = (Arc<watch::Sender<bool>>, watch::Receiver<Option<Record>>);
 
 /// `std`'s lock: it is never held across an `.await`.
 #[derive(Clone, Default)]
-pub(crate) struct Rehearsals {
+pub struct Rehearsals {
     out: Arc<Mutex<BTreeMap<Owner, InFlight>>>,
     /// Each repository's latest Verify. Here rather than on `Fleet`: it is this
     /// one-run-at-a-time state, one sequence up — `super::verifying`.
@@ -44,7 +44,7 @@ impl Rehearsals {
         &self.verifies
     }
 
-    pub(crate) fn workspace_dirs(&self) -> &WorkspaceDirs {
+    pub fn workspace_dirs(&self) -> &WorkspaceDirs {
         &self.workspace_dirs
     }
 
@@ -107,7 +107,7 @@ impl Rehearsals {
 
 /// One owner held for a run, given back **however the run ends** — a `Drop`,
 /// so a run that panics still leaves the owner runnable.
-pub(crate) struct Held {
+pub struct Held {
     rehearsals: Rehearsals,
     owner: Owner,
 }

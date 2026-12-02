@@ -9,7 +9,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, Delivery, SlotParkRefused, SlotStanding, Vcs, WorkProduct,
+    SlotParkRefused, SlotStanding,
 };
 use api::Refusal;
 use ipc::{ChangeSlotPool, ManifestId, SessionRow, SessionTurn, SlotAct, SlotPoolChanged, WireError};
@@ -20,20 +20,11 @@ use crate::leasing::{pool_of, SLOT_SESSION_WORKING, SLOT_UNCOMMITTED};
 use crate::repositories::Served;
 use crate::saving::released_answer;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// [`change_slot_pool`](Fleet::change_slot_pool), with a `release` whose
     /// holder is a session Fleet hosts taken here, where the ledger can be asked.
     /// Any other holder, a terminal's, goes the way it always did.
-    pub(crate) async fn slot_pool_changed(
+    pub async fn slot_pool_changed(
         &self,
         asked: ChangeSlotPool,
         manifest_id: Option<&ManifestId>,

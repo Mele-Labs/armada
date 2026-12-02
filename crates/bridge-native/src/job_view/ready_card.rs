@@ -924,8 +924,8 @@ impl JobView {
         let Some(page) = self.shown.as_ref().and_then(|id| self.pages.get(id)) else { return };
         let bounds = page.keys.spot(&format!("remind:{}", card.id), cx).bounds.get();
         let now = Local::now();
-        let choices = crate::operator::face::later_choices(now);
-        let entries = choices.iter().map(|(id, label, at)| Entry::Row(Row::new(id, *label).detail(crate::operator::face::back_at(*at, now)))).collect();
+        let choices = crate::card::kind::later_choices(now);
+        let entries = choices.iter().map(|(id, label, at)| Entry::Row(Row::new(id, *label).detail(crate::card::kind::back_at(*at, now)))).collect();
         let back = window.focused(cx);
         let menu = cx.new(|cx| Dropdown::new("Remind me", entries, super::head::below_left(bounds), gpui::Anchor::TopLeft, true, cx).at_point(window, cx));
         let (again, held) = (back.clone(), card.clone());

@@ -12,9 +12,10 @@ use super::TitleBar;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
-/// The glyph is 22 square: centre 11, the outer ring at radius 9 and the inner 4 inside it, 2.5 wide.
-const SIDE: f32 = 22.;
-const OUTER: f32 = 9.;
+/// The glyph is 30 square: centre 15, the outer ring at radius 13 and the inner 4 inside it, 2.5 wide,
+/// leaving room in the middle for the weekly percent.
+const SIDE: f32 = 30.;
+const OUTER: f32 = 13.;
 const STEP: f32 = 4.;
 const STROKE: f32 = 2.5;
 
@@ -112,6 +113,7 @@ impl TitleBar {
             Usage::Limits(limits) => {
                 let name: SharedString = Usage::meter_name(limits).into();
                 let drawn: Vec<Ring> = limits.iter().map(|one| Ring { ink: tone_of(one.band, look), from: 0., run: one.arc }).collect();
+                let weekly: Option<SharedString> = limits.iter().find(|one| one.name == "Weekly limit").map(|one| one.percent.to_string().into());
                 let bell = self.face.downshift.as_ref().and_then(|(state, until)| offer_of(state, until).attention);
                 let at = std::rc::Rc::clone(&self.at.meter);
                 Some(
@@ -142,7 +144,28 @@ impl TitleBar {
                                 }
                             }))
                             .child(canvas(move |bounds, _, _| at.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
-                            .child(div().flex_none().size(side).child(rings(track, drawn)))
+                            .child(
+                                div()
+                                    .relative()
+                                    .flex_none()
+                                    .size(side)
+                                    .child(div().absolute().top_0().left_0().size(side).child(rings(track, drawn)))
+                                    .children(weekly.map(|figure| {
+                                        div()
+                                            .absolute()
+                                            .top_0()
+                                            .left_0()
+                                            .size(side)
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .font_family(mono(look))
+                                            .text_size(px(9.))
+                                            .line_height(px(10.))
+                                            .text_color(look.color(token::FG_DEFAULT))
+                                            .child(figure)
+                                    })),
+                            )
                             .children(bell.map(|said| {
                                 labelled(
                                     div()

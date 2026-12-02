@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, TextModel, Vcs, WorkProduct};
+use adapter_traits::TextModel;
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
@@ -29,15 +29,15 @@ pub struct LanguageModel {
 
 impl LanguageModel {
     /// The model, once loaded.
-    pub(crate) fn model(&self) -> Option<Arc<dyn TextModel>> {
+    pub fn model(&self) -> Option<Arc<dyn TextModel>> {
         self.loaded.get().cloned()
     }
 
-    pub(crate) fn workflow_vectors(&self) -> Arc<crate::session_host::workflow_pick::Vectors> {
+    pub fn workflow_vectors(&self) -> Arc<crate::session_host::workflow_pick::Vectors> {
         Arc::clone(&self.workflows)
     }
 
-    pub(crate) fn feature_vectors(&self) -> Arc<crate::feature_library::meaning::Vectors> {
+    pub fn feature_vectors(&self) -> Arc<crate::feature_library::meaning::Vectors> {
         Arc::clone(&self.features)
     }
 
@@ -48,7 +48,7 @@ impl LanguageModel {
 }
 
 /// Whether a reader in force reads with the model. The one place a reader that needs it is named.
-pub(crate) fn wanted() -> bool {
+pub fn wanted() -> bool {
     wanted_by(&[
         crate::session_host::asks_model::SHIPPED.reads_model(),
         crate::session_host::tell_refusal::IN_FORCE,
@@ -59,28 +59,19 @@ pub(crate) fn wanted() -> bool {
 }
 
 /// Whether any of `readers`, each saying whether it is in force and reads with the model, wants it.
-pub(crate) fn wanted_by(readers: &[bool]) -> bool {
+pub fn wanted_by(readers: &[bool]) -> bool {
     readers.iter().any(|reads| *reads)
 }
 
 /// Fetch and load the model under `models` on a blocking thread, until it loads. `say` is handed the
 /// load, and the first failure only. Nothing is started, and `None` comes back, while no reader in
 /// force reads with the model.
-pub fn keep_loading<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_loading(
+    fleet: Arc<Fleet>,
     models: PathBuf,
     load: fn(&Path) -> Result<Arc<dyn TextModel>, String>,
     say: impl Fn(String) + Send + 'static,
-) -> Option<JoinHandle<()>>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> Option<JoinHandle<()>> {
     if !wanted() {
         return None;
     }

@@ -6,29 +6,22 @@
 //! An account with events off, a stream that dropped and a pull request past the limit are all the
 //! sweep's to read, a minute late. `engine` holds the subscriptions.
 
+internal! {
 mod engine;
+}
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, PullEvents, Vcs, WorkProduct};
+use adapter_traits::PullEvents;
 use api::PullRequests;
 use ipc::{ManifestId, PullRequestStanding};
 use tokio::task::JoinHandle;
 
 use crate::daemon::Fleet;
 use engine::{Hearing, Timing, Want};
-pub(crate) use engine::Live;
+pub use engine::Live;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The open pull requests a Session holds, as the sweep last read them. **No forge read**: the
     /// sweep's list and the Sessions' `pr` rows are what Fleet already knows.
     async fn pulls_wanted(&self) -> Vec<Want> {
@@ -51,7 +44,7 @@ where
     }
 
     /// The pull requests whose stream is attached now, which the minute sweep leaves to their events.
-    pub(crate) async fn heard_live(&self) -> Live {
+    pub async fn heard_live(&self) -> Live {
         self.sweeping().lock().await.heard_live.clone()
     }
 
@@ -66,20 +59,11 @@ where
 }
 
 /// Subscribe to the pull requests Jobs hold and read each again when the forge says it changed.
-pub fn keep_hearing_pulls<H, V, W>(
-    fleet: Arc<Fleet<H, V, W>>,
+pub fn keep_hearing_pulls(
+    fleet: Arc<Fleet>,
     source: Arc<dyn PullEvents>,
     told: impl Fn(&str) + Send + Sync + 'static,
-) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+) -> JoinHandle<()> {
     tokio::spawn(async move {
         let live = fleet.heard_live().await;
         // Read once, as the engine copies its waits: `timeouts.pullSafetyReadMinutes` is at restart.

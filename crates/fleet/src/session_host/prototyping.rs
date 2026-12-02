@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ArtifactFor, AttachmentReport, CheckedPart, PartContent, PartState, PrototypePart, SceneFixture, SessionFact, SessionId, SessionRecord, SessionReport, ShowPrototype,
@@ -27,7 +26,7 @@ const QUIET: Duration = Duration::from_millis(150);
 
 /// The `src` of each `<fixture>` element in `markup`, in order and once each. A light scan: an element it cannot
 /// find a quoted `src` in names nothing, and native decides what the scene means.
-pub(crate) fn fixture_sources(markup: &str) -> Vec<String> {
+pub fn fixture_sources(markup: &str) -> Vec<String> {
     let lower = markup.to_ascii_lowercase();
     let mut found: Vec<String> = Vec::new();
     let mut from = 0;
@@ -90,7 +89,7 @@ fn text_of(folder: &Path, name: &str, most: usize) -> Result<String, String> {
 
 /// The scene `scene` in `scratch`'s `scenes/` folder and each fixture it names beside it, as a part reads at this
 /// moment, or every reason it cannot be read in one sentence an agent can act on.
-pub(crate) fn prototype_read(scratch: &Path, scene: &str, scene_state: Option<String>) -> Result<PrototypePart, String> {
+pub fn prototype_read(scratch: &Path, scene: &str, scene_state: Option<String>) -> Result<PrototypePart, String> {
     let folder = scratch.join(SCENES_DIR);
     let markup = text_of(&folder, scene, MOST_SCENE_BYTES)?;
     let mut problems = Vec::new();
@@ -116,18 +115,9 @@ pub(crate) fn prototype_read(scratch: &Path, scene: &str, scene_state: Option<St
     Ok(PrototypePart { scene: scene.to_string(), markup, fixtures, scene_state, trouble: None })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `show_prototype`: the scene read now, put as a part that asks, under the scene's file name.
-    pub(crate) async fn prototype_shown(self: Arc<Self>, caller: Option<api::Caller>, show: ShowPrototype) -> Result<SessionRecord, Refusal> {
+    pub async fn prototype_shown(self: Arc<Self>, caller: Option<api::Caller>, show: ShowPrototype) -> Result<SessionRecord, Refusal> {
         let checked = show.checked().map_err(|why| self.hosted_refusal(PART_REFUSED, &why))?;
         let (id, harness) = self.prototype_job(caller, show.session_id.as_ref()).await?;
         // Watched before it is read, so a save between the two is heard.
@@ -243,7 +233,7 @@ where
     /// it had. A part he approved or withdrew is left as he left it, and a save that reads as the part already does
     /// puts nothing. A file Fleet cannot read now (half written, or gone) is the part's `trouble` and its last good
     /// text stays. Best effort, as a ledger row is.
-    pub(crate) fn scenes_touched<'a>(&'a self, id: &'a str, paths: &'a [String]) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+    pub fn scenes_touched<'a>(&'a self, id: &'a str, paths: &'a [String]) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
         Box::pin(self.scenes_redrawn(id, paths))
     }
 

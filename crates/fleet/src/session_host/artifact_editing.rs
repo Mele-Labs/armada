@@ -5,7 +5,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ArtifactForm, ArtifactState, AttachmentReport, JobArtifact, SaveArtifactEdit, SendSessionMessage, SessionFact, SessionId, SessionReport,
@@ -90,18 +89,9 @@ fn lines_changed(old: &str, new: &str) -> Vec<String> {
     lines
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep his Edit as the artifact's next revision, his. An Edit that changes no words keeps and sends nothing.
-    pub(crate) async fn artifact_edited(self: Arc<Self>, edit: SaveArtifactEdit) -> Result<JobArtifact, Refusal> {
+    pub async fn artifact_edited(self: Arc<Self>, edit: SaveArtifactEdit) -> Result<JobArtifact, Refusal> {
         let id = edit.session_id.as_str().trim().to_string();
         let artifact = self.artifact_held(&id, &edit.artifact).await?;
         if artifact.form == ArtifactForm::Sketch || artifact.id.starts_with(super::sketching::TARGET_PREFIX) {
@@ -245,7 +235,7 @@ where
     }
 
     /// The text of draft row `row` where its newest revision is his, so his Approve says the words he left.
-    pub(crate) async fn draft_his(&self, id: &str, row: &str) -> Option<String> {
+    pub async fn draft_his(&self, id: &str, row: &str) -> Option<String> {
         let (title, text) = self.rows_of(id).await.ok()?.into_iter().find_map(|one| match one {
             SessionRow::Draft { id, title, text, .. } if id == row => Some((title, text)),
             _ => None,

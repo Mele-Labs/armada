@@ -4,7 +4,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ManifestId, ProcessStopped, SessionId, SessionSystem, StopProcess, SystemLog, SystemProcess, SystemProcessState,
@@ -18,19 +17,10 @@ const PROCESS_UNNAMED: &str = "fleet.process_unnamed";
 const PROCESS_NOT_THE_JOBS: &str = "fleet.process_not_the_jobs";
 const SYSTEM_READ_FAILED: &str = "fleet.system_read_failed";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_session_system`: the Job's processes and what they and its slot take, its worktrees and logs.
     /// Refused for a Job Fleet does not host. The readings run on a blocking thread.
-    pub(crate) async fn system_of(self: Arc<Self>, session_id: SessionId) -> Result<SessionSystem, Refusal> {
+    pub async fn system_of(self: Arc<Self>, session_id: SessionId) -> Result<SessionSystem, Refusal> {
         let id = session_id.as_str().trim().to_string();
         let (_, hosting) = self.session_and_hosting(&id).await?;
         let served = self.served_named(Some(&ManifestId::carried(&hosting.manifest_id)))?;
@@ -92,7 +82,7 @@ where
     /// `stop_process`: end one process the Job started. **Refused unless the Job started it**, which is
     /// [`Fleet::started_by`]'s word, and a port is resolved to a pid from the same listing. The ending
     /// runs on a blocking thread and is not waited for.
-    pub(crate) async fn process_stopped(
+    pub async fn process_stopped(
         self: Arc<Self>,
         caller: Option<api::Caller>,
         stop: StopProcess,

@@ -3,7 +3,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{IssueReference, ManifestId};
 use store::{AttachmentState, Holder};
 
@@ -12,12 +11,12 @@ use crate::clashing::Who;
 use crate::daemon::Fleet;
 use crate::flaky_tests::{TestWait, TEST, TEST_WAIT};
 use crate::pull_requesting::PR;
-use crate::started_jobs::{STARTED_BY, STARTED_TO};
+use crate::started_jobs::{STARTED_BY, STARTED_TO, YIELDS};
 use crate::session_issues::{CLAIMED_AS, ISSUE};
 
 /// One live Job as a pass reads it.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct JobRead {
+pub struct JobRead {
     pub id: String,
     pub manifest_id: String,
     pub root: String,
@@ -41,12 +40,14 @@ pub(crate) struct JobRead {
     pub kin: BTreeSet<String>,
     /// It started another Job, so its plan's paths are that Job's work and it claims only what it writes.
     pub started_others: bool,
+    /// It was started to land last, so a clash it is one of two in is settled with the other first, unsaid.
+    pub yields: bool,
 }
 
 impl JobRead {
     /// The items a person holds as their beads assignee, with that person, from `assignees` read by
     /// repository and reference.
-    pub(crate) fn person_held(&self, assignees: &BTreeMap<(String, String), Vec<String>>) -> BTreeMap<String, String> {
+    pub fn person_held(&self, assignees: &BTreeMap<(String, String), Vec<String>>) -> BTreeMap<String, String> {
         if !self.beads {
             return BTreeMap::new();
         }
@@ -62,7 +63,7 @@ impl JobRead {
     /// What it holds for the store: its items no person holds, its files less those a merged or
     /// closed pull request ended, its open pull requests and the tests it fixes. **A test it waits on
     /// is asked for too**, so the store lists the wait, and winning it is the wait's end.
-    pub(crate) fn wanted(&self, person_held: &BTreeMap<String, String>, files_ended: &BTreeSet<String>) -> BTreeSet<Wanted> {
+    pub fn wanted(&self, person_held: &BTreeMap<String, String>, files_ended: &BTreeSet<String>) -> BTreeSet<Wanted> {
         let items = self.items.keys().filter(|item| !person_held.contains_key(*item)).map(|item| Wanted::item(item));
         let planned = self.planned.iter().filter(|_| !self.started_others);
         let files = planned.chain(self.written.iter()).filter(|path| !files_ended.contains(*path)).map(|path| Wanted::file(path));
@@ -73,18 +74,9 @@ impl JobRead {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every live Job in a repository Fleet serves, read for a pass.
-    pub(crate) async fn jobs_read(&self) -> Vec<JobRead> {
+    pub async fn jobs_read(&self) -> Vec<JobRead> {
         let mut read = Vec::new();
         {
             let store = self.store().lock().await;
@@ -97,6 +89,7 @@ where
                     match row.kind.as_str() {
                         STARTED_BY => {
                             job.kin.insert(row.target.clone());
+                            job.yields |= row.detail.get(YIELDS).is_some_and(|one| one == "true");
                         }
                         STARTED_TO => {
                             job.kin.insert(row.target.clone());
@@ -151,7 +144,7 @@ where
     }
 
     /// The assignees of a beads item as the issue reading found them, kept for the next pass.
-    pub(crate) fn assignees_seen(&self, manifest_id: &str, issue: &str, assignees: Vec<String>) {
+    pub fn assignees_seen(&self, manifest_id: &str, issue: &str, assignees: Vec<String>) {
         self.job_claims().with(|kept| {
             kept.assignees.insert((manifest_id.to_string(), issue.to_string()), assignees);
         });

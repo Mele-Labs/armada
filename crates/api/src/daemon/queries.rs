@@ -30,6 +30,7 @@ use ipc::{
 /// A method returning `Vec<JobSummary>` would let the transport layer be the
 /// place a partial failure is quietly completed — the v1 bug that lost
 /// twenty-one Jobs, one layer further out.
+#[api_twin::twin]
 pub trait Queries: Send + Sync + 'static {
 
     /// The Manifest every answer to this caller is given inside.

@@ -25,7 +25,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Ask, Delivery, Vcs, WorkProduct};
+use adapter_traits::Ask;
 use api::{HostedSessions, Refusal};
 use config::ResolvedWorkflow;
 use core_model::{Component, Envelope, FieldValue, Level, Ulid, WorkflowId};
@@ -51,13 +51,13 @@ pub(super) const WORKFLOWS_OFF: &str = "fleet.session_workflows_off";
 
 /// A Session whose proposal call is out. In memory: a Fleet that restarts reads nothing.
 #[derive(Debug, Default)]
-pub(crate) struct Reading {
+pub struct Reading {
     /// The fields the person set while the call was out, which the answer leaves alone.
     person: Vec<ProposedField>,
 }
 
 /// A message already on the thread whose turn waits for the proposal.
-pub(crate) struct Held {
+pub struct Held {
     pub text: String,
     pub kept: Kept,
     pub addressed: Vec<(ipc::SessionTag, Option<String>)>,
@@ -70,7 +70,7 @@ pub(crate) struct Held {
 
 /// What a Session's runtime keeps while its proposal is being read and its held turns are sent.
 #[derive(Default)]
-pub(crate) struct ProposalState {
+pub struct ProposalState {
     pub reading: Option<Reading>,
     /// Turns held, oldest first. Drained in order before anything newer is sent.
     pub held: VecDeque<Held>,
@@ -99,12 +99,12 @@ pub(crate) struct ProposalState {
 
 impl ProposalState {
     /// Whether a new message waits behind the proposal.
-    pub(crate) fn holds_back(&self) -> bool {
+    pub fn holds_back(&self) -> bool {
         self.reading.is_some() || self.draining || self.start_held
     }
 
     /// The person set `field`: the answer leaves it alone, and a title of his ends the hint and the stand-in.
-    pub(crate) fn person_set(&mut self, field: ProposedField) {
+    pub fn person_set(&mut self, field: ProposedField) {
         if field == ProposedField::Title {
             self.hint = None;
             self.stand_in = None;
@@ -116,7 +116,7 @@ impl ProposalState {
         }
     }
 
-    pub(crate) fn begin(person: Vec<ProposedField>) -> ProposalState {
+    pub fn begin(person: Vec<ProposedField>) -> ProposalState {
         ProposalState {
             reading: Some(Reading { person }),
             asked: true,
@@ -126,14 +126,14 @@ impl ProposalState {
 }
 
 /// The proposer's answer to the start's question, and the workflows it was shown.
-pub(crate) struct Answered {
+pub struct Answered {
     pub brief: SessionBrief,
     pub reply: String,
     pub workflows: Arc<std::collections::BTreeMap<WorkflowId, ResolvedWorkflow>>,
 }
 
 /// The fields of a hosting's `proposed` list.
-pub(crate) fn picked_of(proposed: &str) -> Vec<ProposedField> {
+pub fn picked_of(proposed: &str) -> Vec<ProposedField> {
     proposed
         .split(',')
         .filter_map(|one| ProposedField::from_wire(one.trim()))
@@ -162,7 +162,7 @@ fn named(held: &std::collections::BTreeMap<WorkflowId, ResolvedWorkflow>, id: Op
 
 /// What the agent is told of the workflow it follows. `changed` is a person's change to a Session
 /// that was already working, and not the first turn's account of where it stands.
-pub(crate) fn workflow_words(
+pub fn workflow_words(
     held: &std::collections::BTreeMap<WorkflowId, ResolvedWorkflow>,
     workflow: Option<&str>,
     changed: bool,
@@ -183,7 +183,7 @@ pub(crate) fn workflow_words(
 /// it, is moved to it or has the steps of its own copy changed. **A step that settles a plan or approach
 /// with him ends with `plan_block`**, how he wants that talk to go (`crate::ways::plan_block`), added
 /// here and not to the workflow file so a copy of his own gets it too.
-pub(crate) fn workflow_groups(found: &ResolvedWorkflow, plan_block: &str) -> String {
+pub fn workflow_groups(found: &ResolvedWorkflow, plan_block: &str) -> String {
     let mut words =
         String::from("Record your plan with these groups, in this order, each with its id and gate, and your own tasks under them:");
     for (place, step) in found.steps().iter().enumerate() {
@@ -208,7 +208,7 @@ pub(crate) fn workflow_groups(found: &ResolvedWorkflow, plan_block: &str) -> Str
 
 /// What a step that ends on his press of Approve tells the agent: the card is how it says the step is done, and the press
 /// is the fact Fleet reads. **Its word alone moves nothing.**
-pub(crate) const PRESS_ENDS: &str = "When you think this step is done, do not say so in the thread: raise one waiting_for item with approves: true that names the step. The step ends when he presses Approve on it, not on your word.";
+pub const PRESS_ENDS: &str = "When you think this step is done, do not say so in the thread: raise one waiting_for item with approves: true that names the step. The step ends when he presses Approve on it, not on your word.";
 
 /// Whether the step ends on his Approve of an item the agent raised.
 fn ends_on_his_press(step: &config::ResolvedStep) -> bool {
@@ -223,19 +223,10 @@ fn settles_a_plan(step: &config::ResolvedStep) -> bool {
         || matches!(step.gate(), StepGate::PlanApproved | StepGate::YouApproved | StepGate::SketchApproved | StepGate::DocumentApproved)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `start_session`, reading `request` where the start is a plain one. **Answers at once**: the
     /// Session exists with `proposal.reading` set and the call runs in a task.
-    pub(crate) async fn started_reading(self: Arc<Self>, mut start: StartSession) -> Result<SessionRecord, Refusal> {
+    pub async fn started_reading(self: Arc<Self>, mut start: StartSession) -> Result<SessionRecord, Refusal> {
         let plain = start.fork.is_none() && start.root.is_none();
         let request = start
             .request
@@ -265,7 +256,7 @@ where
             return self.after_begun(record, after, request).await;
         }
         start.request = Some(request.clone());
-        let start = self.start_in_its_only_project(start);
+        let start = self.start_in_its_only_project(start).await;
         let record = self.started_hosted(start, super::Marked::Plain).await?;
         let id = record.id.as_str().to_string();
         let fleet = Arc::clone(&self);
@@ -296,7 +287,7 @@ where
     /// run, is not a fork, is not Setup's or a Mod Job's (which follows no workflow) and holds no proposal; what it already carries is the
     /// person's (or the agent's) and stands over the answer. `true` where a reading began, and the turn is
     /// held behind it as a dispatch's is. A missing proposer reads nothing and the Session starts as it is.
-    pub(crate) fn reading_begun(
+    pub fn reading_begun(
         self: &Arc<Self>,
         session: &KeptSession,
         hosting: &KeptHosting,
@@ -380,7 +371,7 @@ where
     /// The start's question about `request` put to the proposer, with the workflows it was shown and
     /// `hint`, the title an agent gave the Job. `name_session` and the second try for a title ask
     /// through this too, so the questions cannot drift apart.
-    pub(crate) async fn proposer_answered(
+    pub async fn proposer_answered(
         &self,
         proposing: &Proposing,
         manifest_id: &str,
@@ -523,7 +514,7 @@ where
 
     /// Send the turns that waited, oldest first. The caller has set `draining`, so a message arriving
     /// meanwhile joins the line instead of overtaking it.
-    pub(crate) async fn held_sent(self: &Arc<Self>, id: &str) {
+    pub async fn held_sent(self: &Arc<Self>, id: &str) {
         let runtime = self.hosts().of(id);
         loop {
             let next = {
@@ -545,7 +536,7 @@ where
 
     /// The person changed `field`: the answer to a call still out leaves it alone, and it is no
     /// longer the proposer's pick. Called with the store held, from the change itself.
-    pub(crate) fn person_changed(&self, store: &mut Store, id: &str, field: ProposedField) {
+    pub fn person_changed(&self, store: &mut Store, id: &str, field: ProposedField) {
         self.hosts().of(id).state().proposal.person_set(field);
         if let Ok(Some(mut hosting)) = store.hosting(id) {
             let mut picked = picked_of(&hosting.proposed);
@@ -559,7 +550,7 @@ where
 
     /// Armada named the Job on request: the title is listed as its pick, not his, and the answer to
     /// a call still out leaves it alone. Called with the store held.
-    pub(crate) fn armada_named(&self, store: &mut Store, id: &str) {
+    pub fn armada_named(&self, store: &mut Store, id: &str) {
         self.hosts().of(id).state().proposal.person_set(ProposedField::Title);
         if let Ok(Some(mut hosting)) = store.hosting(id) {
             let mut picked = picked_of(&hosting.proposed);
@@ -573,7 +564,7 @@ where
 
     /// A warning in the envelope on Fleet's standard error, about a Session. A Session has no Job log to
     /// write into, and what failed here raises nothing for the person.
-    pub(crate) fn session_warned(&self, session: &str, msg: &str, why: impl std::fmt::Display) {
+    pub fn session_warned(&self, session: &str, msg: &str, why: impl std::fmt::Display) {
         let envelope = Envelope::new(self.now(), Level::Warn, Component::Fleet, self.run().clone(), msg)
             .with_field("session", FieldValue::Str(session.to_string()))
             .with_field("why", FieldValue::Str(why.to_string()));
@@ -581,12 +572,12 @@ where
     }
 
     /// An entry on the Session's timeline, for the thread to draw.
-    pub(crate) fn session_noted(&self, session: &KeptSession, kind: TimelineKind, says: String) {
+    pub fn session_noted(&self, session: &KeptSession, kind: TimelineKind, says: String) {
         self.session_noted_with(session, kind, says, None);
     }
 
     /// [`Self::session_noted`] with a `detail`, which for a change to the Job's own copy says who made it.
-    pub(crate) fn session_noted_with(&self, session: &KeptSession, kind: TimelineKind, says: String, detail: Option<String>) {
+    pub fn session_noted_with(&self, session: &KeptSession, kind: TimelineKind, says: String, detail: Option<String>) {
         self.timeline().note(
             Fact::new(
                 self.timeline().now(),
@@ -608,7 +599,7 @@ where
     /// The first turn compares against nothing: it is where the baseline is kept, and it tells the
     /// agent only the workflow. A change made while a turn runs waits for the process to restart
     /// on it, and the turn that starts then tells.
-    pub(crate) async fn turn_told(&self, id: &str, hosting: &KeptHosting) -> Option<String> {
+    pub async fn turn_told(&self, id: &str, hosting: &KeptHosting) -> Option<String> {
         let mut said: Vec<String> = Vec::new();
         let followed = hosting.workflow.as_deref().is_some_and(|workflow| self.workflow_on(&hosting.manifest_id, hosting.project.as_deref(), workflow));
         // A Job handed on starts with the old one's plan, so it is not told to record the workflow's afresh.
@@ -670,7 +661,7 @@ where
     }
 
     /// `set_session_workflow`: the person picked the Session's workflow in a panel, or cleared it.
-    pub(crate) async fn workflow_set(
+    pub async fn workflow_set(
         self: &Arc<Self>,
         set: SetSessionWorkflow,
     ) -> Result<SessionRecord, Refusal> {
@@ -680,7 +671,7 @@ where
 
     /// The workflow a Job of the repository `manifest`, in `project` where it has one, may follow, trimmed and none
     /// where blank, with the repository's workflows. Refused where it holds no such workflow, or it is switched off.
-    pub(crate) fn workflow_checked(
+    pub fn workflow_checked(
         &self,
         manifest: &str,
         project: Option<&str>,
@@ -711,7 +702,7 @@ where
     }
 
     /// Job `id` follows `workflow`, or none, as `by` chose.
-    pub(crate) async fn workflow_put(
+    pub async fn workflow_put(
         self: &Arc<Self>,
         id: &str,
         workflow: Option<String>,
@@ -761,11 +752,11 @@ where
                 named(&held, hosting.workflow.as_deref()),
                 named(&held, workflow.as_deref())
             ),
-            by,
+            &by,
         );
         // A Session that has not run is told with its first turn, which is when it starts. A Job that made
         // the change itself is not told what it did.
-        if hosting.ran && by == ipc::ChangedBy::You {
+        if hosting.ran && by != ipc::ChangedBy::Job {
             if let Some(words) = workflow_words(&held, workflow.as_deref(), true, &ways::plan_block(&self.preferences_in_force())) {
                 if let Err(why) = self.told_by_fleet(&id, &words, ipc::Notice::WorkflowChanged).await {
                     eprintln!("job {id}: the workflow change was not sent to the agent: {why:?}");

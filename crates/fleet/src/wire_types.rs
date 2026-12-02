@@ -15,8 +15,8 @@ const WIRE_TESTS: &str = "crates/ipc/src/tests/";
 
 /// One `pub struct`, `pub enum` or `pub type` of the wire with a changed line in it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(crate) struct TypeChange {
-    pub(crate) name: String,
+pub struct TypeChange {
+    pub name: String,
     declared: bool,
     dropped: bool,
     added: BTreeSet<String>,
@@ -25,7 +25,7 @@ pub(crate) struct TypeChange {
 
 impl TypeChange {
     /// What changed, in bare facts: the members added, removed or changed by name, else `changed`.
-    pub(crate) fn said(&self) -> String {
+    pub fn said(&self) -> String {
         if self.declared && !self.dropped {
             return "added".to_string();
         }
@@ -55,7 +55,7 @@ impl TypeChange {
 }
 
 /// The wire types the patches change, by name.
-pub(crate) fn changed_types(files: &[PatchedFile]) -> Vec<TypeChange> {
+pub fn changed_types(files: &[PatchedFile]) -> Vec<TypeChange> {
     let mut found: BTreeMap<String, TypeChange> = BTreeMap::new();
     for file in files {
         let wire = file.path.starts_with(WIRE) && file.path.ends_with(".rs") && !file.path.starts_with(WIRE_TESTS);

@@ -22,6 +22,7 @@ use crate::daemon::Refusal;
 use ipc::{ManifestSaved, SaveManifestFile};
 
 /// Everything a client asks Fleet to do.
+#[api_twin::twin]
 pub trait Commands: Send + Sync + 'static {
 
 

@@ -1,33 +1,20 @@
 //! A Session's retro: once it has run, what got in the way while it ran, and
 //! whose way. `docs/concepts/retro.md` is the concept.
 //!
-//! [`record`] holds the helpers a record is cited with; [`session_record`]
-//! assembles it and does no I/O; [`session_writing`] asks a model once per
-//! Session, off the turn; [`serving`] answers `list_lessons`; [`agreeing`] and
-//! [`starting`] answer a person's disagree and start. **Nothing here moves a
-//! Session or reaches an agent**, and the one thing a retro does, a person's
-//! pressing Start, is to start a Session on the item.
+//! **Fleet's half.** The record, the questions and a person's answers to the
+//! items are `fleet_retro`'s, over the store; what is left here reaches a
+//! hosted Session or starts one. [`session_writing`] asks a model once per
+//! Session, off the turn, and asks its live agent first; [`session_files`]
+//! reads what the agent CLI kept of it; [`live_rows`] draws the retro's row
+//! on the Session's thread while it is written; [`lessons`] serves
+//! `api::Retros` and starts a Session on an item a person agrees with.
 
-mod agreeing;
-mod asking;
-pub(crate) mod live;
-pub(crate) mod record;
-mod reviewing;
-mod serving;
-mod session_agreeing;
+internal! {
+mod lessons;
+mod live_rows;
 mod session_files;
-mod session_question;
-mod session_record;
-mod session_time;
 mod session_writing;
-mod starting;
-mod timing_read;
-pub(crate) mod streamed;
-mod writing;
+}
 
-pub(crate) use agreeing::ARMADAS_OWN;
-pub(crate) use asking::ASK;
-pub(crate) use reviewing::REVIEW;
-pub(crate) use session_question::SESSION_QUESTION;
-pub(crate) use session_record::has_news;
-pub(crate) use writing::{LANDS_IN, TEXTS};
+pub use fleet_retro::record;
+pub use fleet_retro::{has_news, ARMADAS_OWN, ASK, LANDS_IN, REVIEW, SESSION_QUESTION, TEXTS};

@@ -14,22 +14,24 @@
 //! and `says`, a step's `endsOn`, and a rule's `ifs`, `does` and `scope`. `inFlight` is not here: the
 //! record's `in_flight` is that list, read by Fleet from the store.
 
+internal! {
 mod draw;
 mod editor;
 mod levels;
 mod read;
 mod workspace;
+}
 
-pub(crate) use editor::{editor_lanes, EditorInput};
-pub(crate) use levels::{PiecesRead, RepositoryRead, WorkspaceRead};
-pub(crate) use workspace::Drafts;
+pub use editor::{editor_lanes, EditorInput};
+pub use levels::{PiecesRead, RepositoryRead, WorkspaceRead};
+pub use workspace::Drafts;
 
 use std::collections::HashMap;
 
 use ipc::{AppliedRule, JobLanesHeld, JobLanesView, JobLifecycles, LaneChange, LaneCopy, LaneRule, LaneStep, StepVisit};
 
 /// The workflow a Job follows and where it stands, as the rail reads it.
-pub(crate) struct LaneWorkflow {
+pub struct LaneWorkflow {
     pub name: String,
     /// Each step's id and label.
     pub steps: Vec<(String, String)>,
@@ -43,7 +45,7 @@ pub(crate) struct LaneWorkflow {
 }
 
 /// What the lanes are read from.
-pub(crate) struct LaneInput<'a> {
+pub struct LaneInput<'a> {
     pub held: &'a JobLifecycles,
     /// Absent for a Job on no workflow, or with workflows off: its lanes have no top lane.
     pub workflow: Option<&'a LaneWorkflow>,
@@ -61,7 +63,7 @@ pub(crate) struct LaneInput<'a> {
 }
 
 /// The lanes a Job draws, or none where it holds no instance and follows no workflow with a step.
-pub(crate) fn lanes_of_job(input: &LaneInput<'_>) -> Option<JobLanesView> {
+pub fn lanes_of_job(input: &LaneInput<'_>) -> Option<JobLanesView> {
     let held = input.held;
     let workflow = input.workflow;
     if held.instances.is_empty() && workflow.is_none_or(|one| one.steps.is_empty()) {

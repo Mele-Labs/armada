@@ -15,7 +15,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, SlotAfterMerge, Vcs, WorkProduct};
+use adapter_traits::SlotAfterMerge;
 use ipc::{ChangeSlotPool, ManifestId, SlotAct};
 
 use crate::daemon::Fleet;
@@ -77,20 +77,11 @@ fn slots_on_disk(served: &Served) -> Vec<u32> {
     found
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Tell the Session holding each slot leased on `branch` that pull request `number` merged, once
     /// a slot. **The lease names the branch**, and the pool the holder: a Session that moved off the
     /// branch in its slot is told all the same, since the lease is what it holds.
-    pub(crate) async fn slots_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str) {
+    pub async fn slots_told_of_merge(self: &Arc<Self>, served: &Served, number: u64, branch: &str) {
         let manifest = served.manifest().id().as_str().to_string();
         let root = served.root().to_string();
         let mut merged = None;
@@ -128,7 +119,7 @@ where
 
     /// A hosted session's turn ended and it has nothing queued: give back each slot of its that was
     /// told to it as free, if nothing new is in it, or tell it what keeps the slot.
-    pub(crate) async fn slots_reclaimed(self: &Arc<Self>, session: &str) {
+    pub async fn slots_reclaimed(self: &Arc<Self>, session: &str) {
         let Some(hosting) = self.store().lock().await.hosting(session).ok().flatten() else {
             return;
         };

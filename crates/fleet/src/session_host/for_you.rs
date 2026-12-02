@@ -8,7 +8,6 @@ use std::collections::hash_map::DefaultHasher;
 use std::collections::BTreeMap;
 use std::hash::{Hash, Hasher};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AddForYou, ForYou, ForYouAdded, ForYouBuild, ForYouBy, ForYouChanged, ForYouItem, ForYouKind, ForYouLanding,
@@ -139,16 +138,7 @@ fn build_print(record: &SessionRecord) -> u64 {
     hasher.finish()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job a For you call is for: the one the connection places, else the one named.
     fn for_you_placed(&self, named: Option<&SessionId>) -> Result<String, Refusal> {
         api::asking()
@@ -169,7 +159,7 @@ where
     }
 
     /// `get_for_you` and every act's answer: the Job's own For you, read now.
-    pub(crate) async fn for_you_of(&self, id: &str) -> Result<ForYou, Refusal> {
+    pub async fn for_you_of(&self, id: &str) -> Result<ForYou, Refusal> {
         let record = self.for_you_record(id).await?;
         let job = record.id.clone();
         if record.state == SessionState::Ended {
@@ -248,7 +238,7 @@ where
     }
 
     /// `get_for_you`.
-    pub(crate) async fn for_you_asked(&self, named: Option<SessionId>) -> Result<ForYou, Refusal> {
+    pub async fn for_you_asked(&self, named: Option<SessionId>) -> Result<ForYou, Refusal> {
         let id = self.for_you_placed(named.as_ref())?;
         self.for_you_of(&id).await
     }
@@ -275,7 +265,7 @@ where
     }
 
     /// `withdraw_for_you`: kept for good, whether the id names a row or not.
-    pub(crate) async fn for_you_withdrawn(&self, withdraw: WithdrawForYou) -> Result<ForYou, Refusal> {
+    pub async fn for_you_withdrawn(&self, withdraw: WithdrawForYou) -> Result<ForYou, Refusal> {
         let id = self.for_you_placed(withdraw.session_id.as_ref())?;
         self.for_you_record(&id).await?;
         self.store().lock().await.withdraw_for_you(&id, withdraw.id.trim()).map_err(|why| self.ledger_fault(why))?;
@@ -283,7 +273,7 @@ where
     }
 
     /// `order_for_you`: refused whole where any id is not a row now.
-    pub(crate) async fn for_you_ordered(&self, order: OrderForYou) -> Result<ForYou, Refusal> {
+    pub async fn for_you_ordered(&self, order: OrderForYou) -> Result<ForYou, Refusal> {
         let id = self.for_you_placed(order.session_id.as_ref())?;
         let ids: Vec<String> = order.ids.iter().map(|one| one.trim().to_string()).collect();
         self.for_you_known(&self.for_you_of(&id).await?, &ids)?;
@@ -292,7 +282,7 @@ where
     }
 
     /// `line_for_you`: a blank line clears it.
-    pub(crate) async fn for_you_lined(&self, line: LineForYou) -> Result<ForYou, Refusal> {
+    pub async fn for_you_lined(&self, line: LineForYou) -> Result<ForYou, Refusal> {
         let id = self.for_you_placed(line.session_id.as_ref())?;
         let row = line.id.trim().to_string();
         self.for_you_known(&self.for_you_of(&id).await?, std::slice::from_ref(&row))?;
@@ -302,7 +292,7 @@ where
     }
 
     /// `add_for_you`: the row listed already that opens the same thing, or a new one.
-    pub(crate) async fn for_you_added(&self, add: AddForYou) -> Result<ForYouAdded, Refusal> {
+    pub async fn for_you_added(&self, add: AddForYou) -> Result<ForYouAdded, Refusal> {
         let id = self.for_you_placed(add.session_id.as_ref())?;
         let title = add.title.trim();
         if title.is_empty() {
@@ -336,7 +326,7 @@ where
     /// After a `session.changed`: `session.for_you` for the Job where what its view reads moved, and for its
     /// starter where what `building` reads of it moved. Prints are held in memory, so the first change after a
     /// start tells once.
-    pub(crate) fn for_you_after(&self, record: &SessionRecord) -> Vec<ipc::Event> {
+    pub fn for_you_after(&self, record: &SessionRecord) -> Vec<ipc::Event> {
         let id = record.id.as_str().to_string();
         let (own, build) = (own_print(record), build_print(record));
         let (own_moved, build_moved) = {

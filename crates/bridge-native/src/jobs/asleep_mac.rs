@@ -67,6 +67,11 @@ pub(super) fn shelve_open(lines: Vec<Line>, open: &BTreeSet<String>) -> Vec<Line
                 hidden = !shelf.open;
                 Some(Line::Asleep(shelf))
             }
+            // A card stands outside every Mac's fold, so its rows show whatever fold comes before it.
+            Line::Card(_) => {
+                hidden = false;
+                Some(line)
+            }
             Line::Job(_) if hidden => None,
             other => Some(other),
         })
@@ -250,6 +255,19 @@ mod tests {
         assert_eq!(found[0].tip.as_deref(), Some("Air runs an older build."), "a frozen link's tooltip is the Mac's own words");
         let this = ipc::Mac { id: "studio".into(), this_mac: true, link: Some(ipc::MacLink::OlderBuild), ..Default::default() };
         assert!(crate::pairing::unreachable_of(&[this]).is_empty(), "this Mac is never one");
+    }
+
+    #[test]
+    fn a_shut_fold_never_hides_the_done_card_rows_after_it() {
+        let (mut all, _, on_air) = with_three_on_air();
+        let done = all.iter_mut().find(|job| job.state == SessionState::Live && job.mac.is_none() && !on_air.iter().any(|id| id == job.id.as_str())).expect("a Job of this Mac");
+        done.mark = Some(JobMark { state: JobState::Done, lamp: JobLamp::Idle, group: JobGroup::Done });
+        let done = done.id.as_str().to_string();
+        let lines = lines_shelving(&all, &[], Scope::Active, "", &[], &Names::default(), None, &air_asleep());
+        let shut = laid_out(&shelve_open(lines, &BTreeSet::new()));
+        let card = shut.iter().position(|line| line == "card Done").expect("the Done card");
+        assert!(shut.iter().position(|line| line == "asleep air shut").expect("the fold") < card, "the card stands after the fold: {shut:?}");
+        assert!(shut[card + 1..].contains(&format!("job {done}")), "its rows show under it: {shut:?}");
     }
 
     #[test]

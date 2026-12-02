@@ -413,18 +413,13 @@ pub struct BranchWork {
 
 /// Reading a Job's work product out of its worktree.
 pub trait WorkProduct {
-    /// Errors this implementation can raise. Named by the implementation, so a
-    /// caller can tell a repository it could not open from a worktree with
-    /// nothing in it — which are the same empty answer and opposite meanings.
-    type Error;
-
     /// Which files the Job has changed since its branch started, committed or
     /// not.
     ///
     /// **A failure is never an empty answer.** A repository that will not open
     /// returns an error, so a `diff_nonempty` check cannot pass or fail on a
     /// reading that never happened.
-    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, Self::Error>;
+    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, crate::AdapterError>;
 
     /// The same files, each with the lines it gained and lost.
     ///
@@ -452,7 +447,7 @@ pub trait WorkProduct {
     /// count alone could not be read is a [`CountedFile`] with no
     /// [`LineCount`] — absent, not zero — because losing the path would be
     /// losing the record to save the annotation on it.
-    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, Self::Error>;
+    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, crate::AdapterError>;
 
     /// What the worktree holds right now, as content, so that two readings can
     /// be compared.
@@ -466,7 +461,7 @@ pub trait WorkProduct {
     /// A failure is an error rather than an empty footprint, for
     /// [`changed_files`](WorkProduct::changed_files)'s reason: two readings that
     /// both failed would compare equal and report a step that did nothing.
-    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, Self::Error>;
+    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, crate::AdapterError>;
 
     /// What changed in those files, as a unified diff.
     ///
@@ -478,7 +473,7 @@ pub trait WorkProduct {
     /// A failure is an error rather than an empty patch, for the reason
     /// [`changed_files`](WorkProduct::changed_files) gives — the Judge must
     /// never be handed a reading that did not happen and told it is the work.
-    fn patch(&self, worktree: &Worktree) -> Result<Patch, Self::Error>;
+    fn patch(&self, worktree: &Worktree) -> Result<Patch, crate::AdapterError>;
 
     /// What `branch` changes against `base`, as the merge base of the two to
     /// `branch`'s tip. **Read from the repository at `repository`, with no
@@ -493,7 +488,7 @@ pub trait WorkProduct {
         repository: &str,
         base: &str,
         branch: &str,
-    ) -> Result<BranchWork, Self::Error>;
+    ) -> Result<BranchWork, crate::AdapterError>;
 
     /// What the one commit `sha` changes against its first parent, or against
     /// nothing where it has none. **Read from the repository at `repository`,
@@ -504,7 +499,7 @@ pub trait WorkProduct {
     /// handed a reading of something other than the commit it named. A commit
     /// the repository lacks is an error and never an empty answer, for
     /// [`changed_files`](WorkProduct::changed_files)'s reason.
-    fn commit_work(&self, repository: &str, sha: &str) -> Result<BranchWork, Self::Error>;
+    fn commit_work(&self, repository: &str, sha: &str) -> Result<BranchWork, crate::AdapterError>;
 
     /// The paths the index holds as unmerged: a merge or rebase left stages 1,
     /// 2 and 3 for them and nothing has said which side won.
@@ -515,7 +510,7 @@ pub trait WorkProduct {
     /// this so that state is repaired before anything reads the diff.
     ///
     /// The default is empty, for an implementation with no index.
-    fn unmerged_paths(&self, _worktree: &Worktree) -> Result<Vec<String>, Self::Error> {
+    fn unmerged_paths(&self, _worktree: &Worktree) -> Result<Vec<String>, crate::AdapterError> {
         Ok(Vec::new())
     }
 

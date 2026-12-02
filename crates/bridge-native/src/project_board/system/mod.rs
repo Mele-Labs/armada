@@ -72,8 +72,8 @@ pub enum SystemEvent {
     Feature(String),
     /// A Job was pressed, or one was started: it opens.
     Job(String),
-    /// Fleet kept the Job a draft started on the Operator's desk, which the board's toast tells of.
-    Held { id: String, words: String },
+    /// Fleet kept the start as an idea for later, which a toast tells of.
+    Held { words: String },
 }
 
 impl EventEmitter<SystemEvent> for SystemBlock {}
@@ -750,7 +750,7 @@ impl SystemBlock {
             let body = ipc::encode(&job).map_err(|why| crate::refusal::Failed::from(why.to_string()))?;
             let bytes = crate::dispatch::live::ask(port, "/sessions/dispatch".into(), Some(body))?;
             let done = ipc::decode::<ipc::JobDispatched>("JobDispatched", &bytes).map_err(|why| crate::refusal::Failed::from(why.to_string()))?;
-            Ok::<_, crate::refusal::Failed>((done.session.map(|record| record.id.as_str().to_string()), done.operator.or(done.parked), request))
+            Ok::<_, crate::refusal::Failed>((done.session.map(|record| record.id.as_str().to_string()), done.parked, request))
         });
         self.tasks.insert(
             "start",
@@ -765,7 +765,7 @@ impl SystemBlock {
                             window.focus(&this.focus, cx);
                             match (job, held) {
                                 (Some(id), _) => cx.emit(SystemEvent::Job(id)),
-                                (None, Some(id)) => cx.emit(SystemEvent::Held { id, words }),
+                                (None, Some(_)) => cx.emit(SystemEvent::Held { words }),
                                 (None, None) => {}
                             }
                         }
@@ -855,7 +855,7 @@ impl SystemBlock {
                             this.laid = None;
                             this.ask_level(cx);
                         }
-                        Err(why) => crate::toasts::tell(why.said, cx),
+                        Err(why) => why.tell("The system map was not read", cx),
                     }
                     cx.notify();
                 });
