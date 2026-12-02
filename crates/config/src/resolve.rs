@@ -59,6 +59,8 @@ pub struct ResolvedWorkflow {
     /// [`crate::WorkflowDef::carries_no_code`], held beside the frozen copy for `for_requests`'s
     /// reason: Fleet reads it off the definition it serves, never off a Job's record.
     carries_no_code: bool,
+    /// [`crate::WorkflowDef::orchestrates`], held beside the frozen copy for `carries_no_code`'s reason.
+    orchestrates: bool,
     frozen: FrozenWorkflow,
 }
 
@@ -142,6 +144,7 @@ impl ResolvedWorkflow {
             for_requests: def.for_requests().map(str::to_string),
             lands: def.lands(),
             carries_no_code: def.carries_no_code(),
+            orchestrates: def.orchestrates(),
             frozen: FrozenWorkflow::frozen(
                 def.id().clone(),
                 def.name().to_string(),
@@ -200,6 +203,11 @@ impl ResolvedWorkflow {
     /// Whether a Job on this workflow writes no code. See [`crate::WorkflowDef::carries_no_code`].
     pub fn carries_no_code(&self) -> bool {
         self.carries_no_code
+    }
+
+    /// Whether a Job on this workflow orchestrates from its start. See [`crate::WorkflowDef::orchestrates`].
+    pub fn orchestrates(&self) -> bool {
+        self.orchestrates
     }
 
     /// What the workflow lands in. See [`crate::WorkflowDef::lands`].

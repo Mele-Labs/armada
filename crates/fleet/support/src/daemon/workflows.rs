@@ -51,15 +51,20 @@ pub fn one(
 /// apart by id, and cannot tell apart by step id, since each step is named
 /// for the workflow that declares it.
 pub fn workflow_named(id: &str) -> config::ResolvedWorkflow {
-    workflow_named_and(id)
+    workflow_named_and(id, "")
 }
 
-fn workflow_named_and(id: &str) -> config::ResolvedWorkflow {
+/// [`workflow_named`] declaring `orchestrates: true`, as `.armada/workflows/orchestrate.json` does.
+pub fn workflow_orchestrating(id: &str) -> config::ResolvedWorkflow {
+    workflow_named_and(id, "orchestrates: true\n")
+}
+
+fn workflow_named_and(id: &str, top: &str) -> config::ResolvedWorkflow {
     let step_id = format!("only_in_{id}");
     let def = config::WorkflowDef::parse(
         std::path::Path::new("fixture.yml"),
         &format!(
-            "version: 1\nworkflow_id: {id}\nname: {id}\nsteps:\n  - id: \
+            "version: 1\nworkflow_id: {id}\nname: {id}\n{top}steps:\n  - id: \
              {step_id}\n    label: \"{step_id}\"\n    evidence: {{submitted: {{type: diff}}}}\n    \
              delivers: true\n    advance_gate: auto\n"
         ),

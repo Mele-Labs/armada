@@ -15,9 +15,10 @@ use ipc::{
     CloseSession, LandedPull, ManifestId, ReleaseSessionHolds, SendSessionMessage, SessionId, SessionRecord, SessionRow,
     SessionVoice, StartSession, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, WireError,
 };
-use store::{Holder, KeptSubProject, SessionState, Store, WriteError};
+use store::{AttachmentState, Holder, KeptSubProject, SessionState, Store, WriteError};
 use crate::daemon::Fleet;
 use crate::session_host::serving::NO_SUCH_SESSION;
+use crate::started_jobs::STARTED_TO;
 
 pub use fleet_feature_library::sub_projects::*;
 
@@ -52,7 +53,8 @@ impl Fleet {
     }
 
     /// `start_sub_project`. **Nothing is kept on a refusal**, and the orchestrator is started before the sub project is
-    /// kept, so one is never kept without it.
+    /// kept, so one is never kept without it. Where a picked Job started others of the picked, it is the orchestrator
+    /// instead ([`picked_parent`]), and no Job starts.
     pub(super) async fn sub_project_started(self: &Arc<Self>, start: StartSubProject) -> Result<SubProject, Refusal> {
         let name = start.name.trim();
         if name.is_empty() {
@@ -67,7 +69,7 @@ impl Fleet {
         }
         self.feature_writes_filed().await;
         let jobs: Vec<&str> = start.jobs.iter().map(SessionId::as_str).collect();
-        let features = {
+        let (features, parent) = {
             let store = self.store().lock().await;
             for job in &jobs {
                 if store.session(job).map_err(|why| self.ledger_fault(why))?.is_none() {
@@ -75,14 +77,15 @@ impl Fleet {
                 }
             }
             self.feature_library().filed_in(&store, &start.project, &jobs, &self.projects_held())?;
-            self.feature_library().features_held(&store, &start.project, &jobs)?
+            let features = self.feature_library().features_held(&store, &start.project, &jobs)?;
+            (features, picked_parent(&store, &jobs).map_err(|why| self.ledger_fault(why))?)
         };
         let mut kept = KeptSubProject {
             id: self.mint().ulid().as_str().to_lowercase(),
             project: start.project.clone(),
             name: name.to_string(),
             goal: goal.to_string(),
-            jobs: jobs.iter().map(|job| job.to_string()).collect(),
+            jobs: jobs.iter().filter(|job| parent.as_deref() != Some(**job)).map(|job| job.to_string()).collect(),
             features,
             orchestrator: None,
             started_at: self.now().as_str().to_string(),
@@ -90,7 +93,11 @@ impl Fleet {
             ended_at: None,
         };
         let (named, manifest) = self.feature_library().jobs_named(&kept).await?;
-        let orchestrator = self.job_begun(&kept.project, &manifest, &kept.goal).await?.as_str().to_string();
+        // A picked Job that started others of the picked coordinates them already: it orchestrates, and its work stays.
+        let orchestrator = match parent {
+            Some(parent) => parent,
+            None => self.job_begun(&kept.project, &manifest, &kept.goal).await?.as_str().to_string(),
+        };
         kept.orchestrator = Some(orchestrator.clone());
         self.store().lock().await.put_sub_project(&kept).map_err(|why| self.ledger_fault(why))?;
         self.word_sent(&orchestrator, orchestrator_brief(&kept, &named)).await;
@@ -246,6 +253,85 @@ impl Fleet {
         }
     }
 
+    /// Whether `workflow`, in the repository `manifest`, declares `orchestrates`. None, or one the repository no longer
+    /// holds, does not.
+    fn workflow_orchestrates(&self, manifest: &str, workflow: Option<&str>) -> bool {
+        let Some(workflow) = workflow else { return false };
+        let Some(served) = self.repositories().serving(manifest) else { return false };
+        served.workflows().get(&core_model::WorkflowId::carried(core_model::Ulid::carried(workflow))).is_some_and(|held| held.orchestrates())
+    }
+
+    /// A Job on a workflow that declares `orchestrates`, which orchestrates no open sub project, is kept as the
+    /// orchestrator of a new one in its project: named with its title, its goal the first lines of its first message,
+    /// and no Jobs until it starts some. **Called where the Job first runs and where it is moved onto such a
+    /// workflow**, never on a read. It is sent no brief, since its workflow's steps say how to coordinate. A Job that
+    /// took another's place, or is filed in no project, is kept as none.
+    pub(crate) async fn orchestration_kept(&self, id: &str) {
+        let (title, project) = {
+            let store = self.store().lock().await;
+            let (Ok(Some(session)), Ok(Some(hosting))) = (store.session(id), store.hosting(id)) else { return };
+            if !self.workflow_orchestrates(&hosting.manifest_id, hosting.workflow.as_deref()) || session.state != SessionState::Live {
+                return;
+            }
+            let Some(project) = hosting.project.filter(|one| !one.is_empty()) else { return };
+            let replaces = store.attachments_of(&Holder::session(id)).unwrap_or_default().iter().any(|one| one.kind == crate::session_host::replacing::REPLACES);
+            if replaces || !matches!(store.sub_project_orchestrated_by(id), Ok(None)) {
+                return;
+            }
+            (session.title.map(|title| title.trim().to_string()).filter(|title| !title.is_empty()), project)
+        };
+        let first = self.rows_of(id).await.unwrap_or_default().into_iter().find_map(|row| match row {
+            SessionRow::Message { from: SessionVoice::You | SessionVoice::Session { .. }, text, .. } if !text.trim().is_empty() => Some(text),
+            _ => None,
+        });
+        let goal = first.as_deref().map(goal_of).filter(|goal| !goal.is_empty());
+        let name = title.clone().or_else(|| goal.as_deref().and_then(|goal| goal.lines().next()).map(str::to_string)).unwrap_or_else(|| id.to_string());
+        let kept = KeptSubProject {
+            id: self.mint().ulid().as_str().to_lowercase(),
+            project,
+            goal: goal.unwrap_or_else(|| name.clone()),
+            name,
+            jobs: Vec::new(),
+            features: Vec::new(),
+            orchestrator: Some(id.to_string()),
+            started_at: self.now().as_str().to_string(),
+            not_yet_at: None,
+            ended_at: None,
+        };
+        if let Err(why) = self.store().lock().await.put_sub_project(&kept) {
+            self.session_warned(id, "the sub project of a job that orchestrates was not kept", format!("{why:?}"));
+        }
+    }
+
+    /// What a Job that takes `old`'s place is told on top of the hand's context, where `old` orchestrates an open sub
+    /// project: the orchestrator brief, so it knows it is the orchestrator once the hand is made.
+    pub(crate) async fn orchestration_handed_brief(&self, old: &str) -> Option<String> {
+        let kept = self.store().lock().await.sub_project_orchestrated_by(old).ok().flatten()?;
+        let (named, _) = self.feature_library().jobs_named(&kept).await.ok()?;
+        Some(orchestrator_brief(&kept, &named))
+    }
+
+    /// `new` took the place of `old` in a hand: it orchestrates the open sub project `old` did. **Called once the old Job
+    /// has ended**, so a hand undone before then moves nothing.
+    pub(crate) async fn orchestration_handed(&self, old: &str, new: &str) {
+        let mut store = self.store().lock().await;
+        let Ok(Some(kept)) = store.sub_project_orchestrated_by(old) else { return };
+        if let Err(why) = store.set_sub_project_orchestrator(&kept.id, new) {
+            drop(store);
+            self.session_warned(new, "the job that took an orchestrator's place does not orchestrate its sub project", format!("{why:?}"));
+        }
+    }
+
+    /// `new`, which `caller` started, joins the open sub project `caller` orchestrates, where it orchestrates one.
+    pub(crate) async fn orchestrated_joined(&self, caller: &str, new: &str) {
+        let mut store = self.store().lock().await;
+        let Ok(Some(kept)) = store.sub_project_orchestrated_by(caller) else { return };
+        if let Err(why) = store.join_sub_project(&kept.id, new) {
+            drop(store);
+            self.session_warned(new, "a job its orchestrator started did not join the sub project", format!("{why:?}"));
+        }
+    }
+
     /// Pull request `number` merged: [`Self::orchestrators_published`] for every Job that held it.
     pub async fn orchestrators_told_of_merge(&self, served: &crate::repositories::Served, number: u64) {
         let manifest = served.manifest().id().as_str().to_string();
@@ -263,6 +349,37 @@ impl Fleet {
             self.orchestrators_published(&holder).await;
         }
     }
+}
+
+/// The picked Job that started the most of the other picked Jobs, by its `started_to` links: the first in his order on
+/// a tie, and none where none started another. **One that has ended, or orchestrates an open sub project already, is
+/// passed over**, as `turn_into_orchestrator` refuses it.
+fn picked_parent(store: &Store, jobs: &[&str]) -> Result<Option<String>, WriteError> {
+    let mut best: Option<(&str, usize)> = None;
+    for &job in jobs {
+        let live = store.session(job)?.is_some_and(|one| one.state == SessionState::Live);
+        if !live || store.sub_project_orchestrated_by(job)?.is_some() {
+            continue;
+        }
+        let started: Vec<String> = crate::session_host::replacing::held_healed(store, job)?
+            .into_iter()
+            .filter(|one| one.kind == STARTED_TO && one.state != AttachmentState::GivenBack)
+            .map(|one| one.target)
+            .collect();
+        let count = jobs.iter().filter(|other| **other != job && started.iter().any(|one| one == **other)).count();
+        if count > 0 && best.is_none_or(|(_, most)| count > most) {
+            best = Some((job, count));
+        }
+    }
+    Ok(best.map(|(job, _)| job.to_string()))
+}
+
+/// How many lines of its first message a Job on an orchestrating workflow gives its sub project as the goal.
+const GOAL_LINES: usize = 3;
+
+/// The goal of the sub project kept for a Job on an orchestrating workflow: the first lines of `first`, trimmed.
+fn goal_of(first: &str) -> String {
+    first.lines().map(str::trim).filter(|line| !line.is_empty()).take(GOAL_LINES).collect::<Vec<_>>().join("\n")
 }
 
 /// The Goal met? read for `session`, where it orchestrates an open sub project.

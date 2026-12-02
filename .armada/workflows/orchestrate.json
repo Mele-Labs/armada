@@ -11,6 +11,9 @@
 # With some still open (dry run, 9 Nov), it points him in its own thread at a child waiting on him and
 # waits; the child's need shows on its own row, not as a second item.
 #
+# **`orchestrates: true` makes it a sub project's orchestrator from its start**: Fleet keeps a sub project
+# for the Job and every Job it starts joins it. `docs/concepts/feature-catalog.md`, *The orchestrator*.
+#
 # **`summarise` lands a report**: a page he approves or sends back with notes, and no pull request.
 {
   "version": 1,
@@ -18,6 +21,7 @@
   "name": "Orchestrate",
   "for_requests": "A pile of work to split up and hand out: a batch of feedback, a list of issues or a milestone, where what is wanted is several Jobs run to land it and a report of what each landed. One change, however large, that one Job can land is a feature; working out how to build something before anybody builds it is a design plan.",
   "lands": "report",
+  "orchestrates": true,
   "steps": [
     {
       "id": "plan",

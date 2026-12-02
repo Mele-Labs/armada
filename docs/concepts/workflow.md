@@ -77,6 +77,7 @@ A separate step after it had him approve one walk twice (30 Oct 2026).
 A Job whose work is other Jobs: a batch of feedback, a list of issues or a milestone, split up and handed out.
 It writes no code and opens no pull request of its own; it lands a report.
 The order is the owner's, 29 Oct 2026.
+The workflow declares `orchestrates: true`: the Job is a sub project's orchestrator from its start, and every Job it starts joins it ([The orchestrator](feature-catalog.md#the-orchestrator)).
 
 | Step | The agent | Ends when |
 |---|---|---|

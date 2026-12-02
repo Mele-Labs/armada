@@ -6,10 +6,14 @@
 use std::sync::Arc;
 
 use api::{Features, HostedSessions, Refusal, Sessions};
-use ipc::{AllDone, AnswerWaiting, CloseSession, DismissWaiting, SessionId, SessionRow, StartSubProject, TurnIntoOrchestrator, UngroupSubProject, WaitingItem, WaitingSource};
+use ipc::{
+    AllDone, AnswerWaiting, CloseSession, DismissWaiting, SessionId, SessionRow, SetSessionWorkflow, StartSession, StartSubProject, TurnIntoOrchestrator, UngroupSubProject,
+    WaitingItem, WaitingSource,
+};
 use store::{AttachmentState, Holder, KeptAttachment, KeptSubProject};
 
-use fleet_support::agent_starts::{rig, Rig};
+use fleet_support::agent_starts::{begins, kind, line, rig, rigged_fitted, Rig};
+use fleet_support::peer::Placing;
 use fleet_support::feature_library::{a_project, an_agent_for, held_slot, seeded, wrote, VOTING};
 
 const GOAL: &str = "Votes rank takes on the page";
@@ -337,4 +341,163 @@ async fn every_job_ended_asks_goal_met_without_the_orchestrators_word_and_it_is_
     assert_eq!(code(refused).0, "422");
     let words = AnswerWaiting { choice: None, text: Some("done?".into()), ..answer(&orchestrator, &card.id, 0) };
     assert_eq!(code(Arc::clone(&rig.fleet).answer_waiting(words).await.expect_err("a choice only")).0, "422");
+}
+
+// ---- Who orchestrates: a picked parent, a workflow that says so, and the Job that takes over in a hand ----
+
+const FIRST_CALLER: &str = "127.0.0.1:50999";
+const SECOND_CALLER: &str = "127.0.0.1:50998";
+const ORCHESTRATE: &str = "orchestrate";
+
+/// A rig where the first Job's process calls from `FIRST_CALLER` and the second's from `SECOND_CALLER`, holding
+/// `workflows` where there are any, so two Jobs can each start others.
+fn rig_of(workflows: &[config::ResolvedWorkflow]) -> Rig {
+    rigged_fitted(None, None, None, |fittings| {
+        let peers = Placing::nothing();
+        peers.holding(1000, 50999, fittings.host.port);
+        peers.holding(1001, 50998, fittings.host.port);
+        fittings.peers = peers;
+        if !workflows.is_empty() {
+            fittings.starting().workflows = workflows.iter().cloned().map(|one| (one.id().clone(), one)).collect();
+        }
+    })
+}
+
+/// A Job `caller` started, as its agent starts one with `start_another_job`.
+async fn started_by(rig: &Rig, caller: &str, title: &str) -> SessionId {
+    let caller = api::Caller::at(caller.parse().expect("an address"));
+    Arc::clone(&rig.fleet).start_another_session(Some(caller), begins(rig, title, "Do your part.")).await.expect("started").session_id
+}
+
+/// A Job in `project` on `workflow`, which has not run.
+async fn on_workflow(rig: &Rig, project: &str, workflow: Option<&str>) -> SessionId {
+    let start = StartSession {
+        project: Some(project.to_string()),
+        manifest_id: rig.manifest.clone(),
+        title: Some("Rank the takes".into()),
+        model: None,
+        effort: None,
+        mode: None,
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: workflow.map(String::from),
+    };
+    rig.fleet.start_session(start).await.expect("started").id
+}
+
+const FIRST_MESSAGE: &str = "Rank the takes on the page\nso the best is first.\n";
+
+/// A Job on the orchestrate workflow that has said its first message.
+async fn orchestrating(rig: &Rig, project: &str) -> SessionId {
+    let id = on_workflow(rig, project, Some(ORCHESTRATE)).await;
+    assert!(listed(rig, Some(project), false).await.sub_projects.is_empty(), "none before it runs");
+    rig.send(&id, FIRST_MESSAGE).await;
+    rig.stand_in.init(0);
+    id
+}
+
+#[tokio::test]
+async fn a_picked_parent_orchestrates_and_no_second_job_starts() {
+    let rig = rig_of(&[]);
+    let (project, parent) = at_work(&rig).await;
+    let child = started_by(&rig, FIRST_CALLER, "Rank the takes").await;
+    let jobs = rig.listed().await.len();
+
+    let kept = Arc::clone(&rig.fleet).start_sub_project(start(&project, "Rank votes", &[&child, &parent])).await.expect("started");
+
+    assert_eq!(kept.orchestrator.as_ref(), Some(&parent), "the Job that started the other coordinates them");
+    assert_eq!(kept.jobs, [child], "and is not one of its own Jobs");
+    assert_eq!(rig.listed().await.len(), jobs, "no Job started");
+    let told = said(&rig, &parent).await.join("\n");
+    assert!(told.contains("You are the orchestrator of the sub project \"Rank votes\""), "it is told: {told}");
+}
+
+#[tokio::test]
+async fn where_two_picked_jobs_each_started_others_the_one_with_most_children_orchestrates() {
+    let rig = rig_of(&[]);
+    let (project, first) = at_work(&rig).await;
+    let second = an_agent_for(&rig, &project).await;
+    let one = started_by(&rig, FIRST_CALLER, "Rank the takes").await;
+    let two = started_by(&rig, SECOND_CALLER, "Show the ranks").await;
+    let three = started_by(&rig, SECOND_CALLER, "Test the ranks").await;
+
+    let picked = [&first, &one, &second, &two, &three];
+    let kept = Arc::clone(&rig.fleet).start_sub_project(start(&project, "Rank votes", &picked)).await.expect("started");
+
+    assert_eq!(kept.orchestrator.as_ref(), Some(&second), "two children beat one, though the other was picked first");
+    assert_eq!(kept.jobs, [first, one, two, three], "in his order, without the orchestrator");
+}
+
+#[tokio::test]
+async fn a_job_on_the_orchestrate_workflow_gets_a_sub_project_from_its_first_message() {
+    let rig = rig_of(&[fleet_support::daemon::workflow_orchestrating(ORCHESTRATE)]);
+    let project = a_project(&rig).await;
+    let id = orchestrating(&rig, &project).await;
+
+    let [kept] = listed(&rig, Some(&project), false).await.sub_projects.try_into().expect("one sub project");
+    assert_eq!(kept.orchestrator.as_ref(), Some(&id));
+    assert_eq!(kept.name, "Rank the takes", "named with its title");
+    assert_eq!(kept.goal, "Rank the takes on the page\nso the best is first.", "aimed with its first message");
+    assert!(kept.jobs.is_empty(), "no Jobs until it starts some");
+}
+
+#[tokio::test]
+async fn jobs_an_orchestrating_job_starts_join_its_sub_project() {
+    let rig = rig_of(&[fleet_support::daemon::workflow_orchestrating(ORCHESTRATE)]);
+    let project = a_project(&rig).await;
+    let id = orchestrating(&rig, &project).await;
+
+    let first = started_by(&rig, FIRST_CALLER, "Rank the takes").await;
+    let second = started_by(&rig, FIRST_CALLER, "Show the ranks").await;
+
+    let [kept] = listed(&rig, Some(&project), false).await.sub_projects.try_into().expect("still one sub project");
+    assert_eq!(kept.orchestrator.as_ref(), Some(&id));
+    assert_eq!(kept.jobs, [first, second], "in the order it started them");
+}
+
+#[tokio::test]
+async fn a_job_moved_onto_the_orchestrate_workflow_gets_one_sub_project_once() {
+    let rig = rig_of(&[fleet_support::daemon::workflow_orchestrating(ORCHESTRATE), fleet_support::daemon::workflow_named("bug")]);
+    let project = a_project(&rig).await;
+    let id = an_agent_for(&rig, &project).await;
+    assert!(listed(&rig, Some(&project), false).await.sub_projects.is_empty(), "a Job on no workflow orchestrates nothing");
+    let move_to = |workflow: &str| {
+        Arc::clone(&rig.fleet).set_session_workflow(SetSessionWorkflow { session_id: id.clone(), workflow: Some(workflow.into()) })
+    };
+
+    move_to(ORCHESTRATE).await.expect("moved");
+    let [kept] = listed(&rig, Some(&project), false).await.sub_projects.try_into().expect("one sub project");
+    assert_eq!(kept.orchestrator.as_ref(), Some(&id));
+    assert_eq!(kept.name, "Add rank votes", "named with its title");
+    assert_eq!(kept.goal, "go on", "aimed with the first thing said to it");
+
+    move_to(ORCHESTRATE).await.expect("moved again");
+    move_to("bug").await.expect("moved away");
+    move_to(ORCHESTRATE).await.expect("moved back");
+    rig.send(&id, "and then").await;
+    let kept_still = listed(&rig, Some(&project), false).await.sub_projects;
+    assert_eq!(kept_still.len(), 1, "a second move or message keeps the one: {kept_still:?}");
+}
+
+#[tokio::test]
+async fn a_job_that_takes_over_from_an_orchestrator_in_a_handoff_orchestrates_its_sub_project() {
+    let rig = rig_of(&[fleet_support::daemon::workflow_orchestrating(ORCHESTRATE)]);
+    let project = a_project(&rig).await;
+    let old = orchestrating(&rig, &project).await;
+    rig.transcript(&old, &[line("user", "u0", "Rank the takes"), line("assistant", "a1", "Starting the first Job.")]);
+    let kept = listed(&rig, Some(&project), false).await.sub_projects.remove(0);
+
+    fleet_support::session_handoff::asked_and_answered(&rig, &old, ipc::HANDOFF_YES).await;
+
+    let new = SessionId::carried(&kind(&rig.record(&old).await, "replaced_by").expect("a successor").target);
+    let [after] = listed(&rig, Some(&project), false).await.sub_projects.try_into().expect("still one sub project");
+    assert_eq!(after.id, kept.id, "the same sub project");
+    assert_eq!(after.orchestrator.as_ref(), Some(&new), "the Job that took over orchestrates it");
+    let told = fleet_support::session_handoff::start_of(&rig, &new).await.note.expect("a note");
+    assert!(told.contains("You are the orchestrator of the sub project \"Rank the takes\""), "it is told so: {told}");
 }

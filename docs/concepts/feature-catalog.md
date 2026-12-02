@@ -402,6 +402,23 @@ He talks to it as he talks to any Job.
 `start_sub_project` starts it before the sub project is kept, titled with his goal, in the repository of the first picked Job.
 Its first message is its brief: the sub project, the goal, and each picked Job's title and id.
 
+Where a picked Job started others of the picked, through `start_another_job`, it is the orchestrator instead, and no Job starts.
+The one that started the most of them wins, and on a tie the first in his order.
+It is not one of the sub project's own Jobs, and it is sent the orchestrator brief.
+One that has ended, or orchestrates an open sub project already, is passed over.
+
+> **Rule.** A Job that already coordinates the picked Jobs orchestrates them.
+> Why: a second Job would duplicate the coordination the parent is doing, and its thread already holds the plan.
+
+A Job on a workflow that declares `orchestrates`, as Orchestrate does, is a sub project's orchestrator from its start.
+Fleet keeps the sub project where the Job first runs, or where it is moved onto such a workflow after it ran, unless it orchestrates an open one already.
+It is named with the Job's title, its goal is the first three lines of the Job's first message, and it has no Jobs.
+It is sent no brief, since the workflow's own steps say how to coordinate.
+A Job that took another's place, or is filed in no project, keeps none.
+
+Every Job an orchestrator starts with `start_another_job` joins its open sub project's Jobs, in the order it started them.
+A Job that takes an orchestrator's place in a context handoff orchestrates its sub project from then on, and is told so with the hand's context.
+
 `turn_into_orchestrator` makes a running Job the orchestrator of a new sub project named with its title.
 Its own work moves first to a new child Job, titled the same.
 The child takes its slot, branch and pull requests, as a hand of its holds moves them, and is sent the handoff a context handoff carries with the Job's first message.
