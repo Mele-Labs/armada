@@ -1,14 +1,16 @@
-//! Settings › Hidden and off: each panel, place and tab he hid, and each part of Armada he switched off, with the press
-//! that brings it back. It keeps nothing of its own: it reads his layout, the feature switches and the notices no Job
-//! is sent, so a Hide from a right press shows here at once.
+//! Settings › Hidden and off: each panel, place and tab he hid, each part of a Job's row he switched off, each block he
+//! took off the Cockpit's home, and each part of Armada he switched off, with the press that brings it back. It keeps
+//! nothing of its own: it reads his layout, the row's View, the home's kept layout, the feature switches and the notices
+//! no Job is sent, so a Hide from a right press shows here at once.
 
-use gpui::{div, prelude::*, svg, AnyElement, Context, FocusHandle, KeyDownEvent, Pixels, Role, SharedString, Window};
+use gpui::{div, prelude::*, svg, AnyElement, App, Context, FocusHandle, KeyDownEvent, Pixels, Role, SharedString, Window};
 use ipc::SettingValue;
 
 use super::layout::REGIONS;
 use super::overlay::SettingsOverlay;
 use super::view::{card, ghost, ringed, small, tip};
 use crate::assets::icon_path;
+use crate::home::HomeBlockKind;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
@@ -16,6 +18,10 @@ use crate::look::{token, Look, Token};
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Off {
     Layout { region: &'static str, id: &'static str },
+    /// A part of a Job's row, by its View id.
+    Card(&'static str),
+    /// A block of the Cockpit's home.
+    Block(HomeBlockKind),
     Feature(&'static str),
     Notice(String),
 }
@@ -72,6 +78,8 @@ impl Line {
     fn key(&self) -> String {
         match &self.off {
             Off::Layout { region, id } => format!("hidden:layout:{region}:{id}"),
+            Off::Card(id) => format!("hidden:card:{id}"),
+            Off::Block(kind) => format!("hidden:block:{}", kind.slug()),
             Off::Feature(key) => format!("hidden:feature:{key}"),
             Off::Notice(word) => format!("hidden:notice:{word}"),
         }
@@ -79,7 +87,11 @@ impl Line {
 
     /// What VoiceOver and a walk read on the press: "Show Kit", "Switch on Quizzes".
     fn act_name(&self) -> String {
-        format!("{} {}", self.state.act(), self.label)
+        match self.off {
+            // A row's Workflow is not the Workflow tab, so its press says where it is drawn.
+            Off::Card(_) => format!("{} {} on Job rows", self.state.act(), self.label),
+            _ => format!("{} {}", self.state.act(), self.label),
+        }
     }
 }
 
@@ -88,9 +100,18 @@ struct Group {
     lines: Vec<Line>,
 }
 
-/// What his own layout hides, region by region, in the registry's order. A region with nothing hidden is left out.
-fn hidden_groups() -> Vec<Group> {
-    REGIONS
+/// What his own layout hides, region by region, in the registry's order, then the parts of a Job's row and the home's
+/// blocks he took off. A group with nothing hidden is left out.
+fn hidden_groups(cx: &App) -> Vec<Group> {
+    let card = crate::jobs::card_parts_off(cx)
+        .into_iter()
+        .map(|(id, label)| Line { off: Off::Card(id), state: State::Hidden, label: label.to_string(), icon: "sliders-horizontal" })
+        .collect();
+    let home = crate::home::blocks_hidden(cx)
+        .into_iter()
+        .map(|kind| Line { off: Off::Block(kind), state: State::Hidden, label: kind.title().to_string(), icon: kind.mark() })
+        .collect();
+    let laid = REGIONS
         .iter()
         .map(|region| Group {
             caption: region.label,
@@ -101,6 +122,9 @@ fn hidden_groups() -> Vec<Group> {
                 .map(|row| Line { off: Off::Layout { region: region.id, id: row.id }, state: State::Hidden, label: row.label.to_string(), icon: row.icon })
                 .collect(),
         })
+        .collect::<Vec<_>>();
+    laid.into_iter()
+        .chain([Group { caption: "Job rows", lines: card }, Group { caption: "Cockpit home", lines: home }])
         .filter(|group| !group.lines.is_empty())
         .collect()
 }
@@ -127,19 +151,19 @@ fn act_wide(look: &Look) -> Pixels {
 impl SettingsOverlay {
     /// Keys for each row drawn now, made before it is drawn. A row hidden later keeps its key.
     pub(super) fn hidden_keys(&mut self, cx: &mut Context<Self>) {
-        for line in hidden_groups().into_iter().chain(off_groups()).flat_map(|group| group.lines) {
+        for line in hidden_groups(cx).into_iter().chain(off_groups()).flat_map(|group| group.lines) {
             self.prefs.keys.entry(line.key()).or_insert_with(|| cx.focus_handle().tab_stop(true));
         }
     }
 
     /// The page's stops, in the order it draws them.
-    pub(super) fn hidden_stops(&self) -> Vec<FocusHandle> {
-        hidden_groups().into_iter().chain(off_groups()).flat_map(|group| group.lines).filter_map(|line| self.prefs.keys.get(&line.key()).cloned()).collect()
+    pub(super) fn hidden_stops(&self, cx: &App) -> Vec<FocusHandle> {
+        hidden_groups(cx).into_iter().chain(off_groups()).flat_map(|group| group.lines).filter_map(|line| self.prefs.keys.get(&line.key()).cloned()).collect()
     }
 
     /// Bring one row back. The keys go to the row after it, or the one before where it was last, as the row leaves.
     fn bring_back(&mut self, off: Off, key: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let stops = self.hidden_stops();
+        let stops = self.hidden_stops(cx);
         let here = self.prefs.keys.get(key).and_then(|focus| stops.iter().position(|one| one == focus));
         let next = here.and_then(|at| stops.get(at + 1).or_else(|| at.checked_sub(1).and_then(|before| stops.get(before)))).cloned();
         match off {
@@ -150,6 +174,8 @@ impl SettingsOverlay {
                     read.layout_choices = ipc::layout::text_of(&super::layout::own());
                 }
             }
+            Off::Card(id) => crate::jobs::card_part_on(id, cx),
+            Off::Block(kind) => crate::home::show_block(kind, cx),
             Off::Feature(key) => self.save(key.to_string(), Some(SettingValue::Bool(true)), window, cx),
             Off::Notice(word) => crate::hiding::set_notice(&word, true, cx),
         }
@@ -158,7 +184,7 @@ impl SettingsOverlay {
     }
 
     pub(super) fn render_hidden(&self, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
-        let hidden = hidden_groups();
+        let hidden = hidden_groups(cx);
         let off = off_groups();
         let body = |groups: Vec<Group>, none: &'static str, id: &'static str| -> Vec<AnyElement> {
             if groups.is_empty() {
@@ -224,19 +250,19 @@ mod tests {
     use super::super::mock::MockFleet;
     use super::super::wire::Wire;
 
-    #[test]
-    fn the_rows_are_what_his_layout_hides_and_what_is_switched_off() {
+    #[gpui::test]
+    fn the_rows_are_what_his_layout_hides_and_what_is_switched_off(cx: &mut TestAppContext) {
         super::super::layout::hold(r#"{"version":1,"rail":{"hidden":["kit","overview"]},"job.tabs":{"hidden":["story"]}}"#);
         crate::switches::hold_feature(crate::switches::QUIZZES, false);
         crate::switches::hold_notices(vec!["pr_merged".into()]);
-        let hidden: Vec<(&str, Vec<String>)> = hidden_groups().into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
+        let hidden: Vec<(&str, Vec<String>)> = cx.update(|cx| hidden_groups(cx)).into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
         assert_eq!(hidden, [("Job tabs", vec!["Story".to_string()]), ("Places", vec!["Kit".to_string()])], "the Cockpit cannot be hidden, so it is no row");
         let off: Vec<(&str, Vec<String>)> = off_groups().into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
         assert_eq!(off, [("Features", vec!["Quizzes".to_string()]), ("Fleet notices", vec![crate::job_view::notice_name("pr_merged")])]);
         super::super::layout::hold("");
         crate::switches::hold_feature(crate::switches::QUIZZES, true);
         crate::switches::hold_notices(Vec::new());
-        assert!(hidden_groups().is_empty() && off_groups().is_empty());
+        assert!(cx.update(|cx| hidden_groups(cx)).is_empty() && off_groups().is_empty());
     }
 
     fn opened(cx: &mut TestAppContext) -> (Entity<SettingsOverlay>, &mut VisualTestContext) {

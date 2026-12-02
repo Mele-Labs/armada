@@ -1468,6 +1468,37 @@ fn read_view() -> View {
     View(std::array::from_fn(|at| text.lines().any(|line| line == VIEW_FIELDS[at].0)))
 }
 
+/// The list on a live Fleet, for Settings › Hidden and off to read the row's View and switch a part on again.
+struct LiveList(gpui::WeakEntity<JobsList>);
+
+impl gpui::Global for LiveList {}
+
+/// The parts a Job's row draws as it ships that his View has switched off, by id and label, in the menu's order.
+pub(crate) fn card_parts_off(cx: &App) -> Vec<(&'static str, &'static str)> {
+    let Some(list) = cx.try_global::<LiveList>().and_then(|live| live.0.upgrade()) else { return Vec::new() };
+    let view = list.read(cx).view;
+    parts_off(view)
+}
+
+fn parts_off(view: View) -> Vec<(&'static str, &'static str)> {
+    VIEW_FIELDS.iter().filter(|(id, _)| View::DEFAULT.on(id) && !view.on(id)).copied().collect()
+}
+
+/// Switch a part of the row on again, as its tick in the row menu's Job Card does, and keep it.
+pub(crate) fn card_part_on(id: &str, cx: &mut App) {
+    let Some(list) = cx.try_global::<LiveList>().and_then(|live| live.0.upgrade()) else { return };
+    list.update(cx, |list, cx| {
+        if list.view.on(id) {
+            return;
+        }
+        list.view.flip(id);
+        if list.remember {
+            write_view(list.view);
+        }
+        cx.notify();
+    });
+}
+
 fn write_view(view: View) {
     let Some(path) = view_file() else { return };
     if let Some(parent) = path.parent() {
@@ -1705,6 +1736,8 @@ impl Render for RowGhost {
 impl JobsList {
     /// The list on a live Fleet: it follows the Jobs the connection holds.
     pub fn live(fleet: &Entity<FleetConnection>, cx: &mut Context<Self>) -> Self {
+        let me = cx.entity().downgrade();
+        cx.set_global(LiveList(me));
         // A press on a clash mark opens the other Job, as a press on its row does; `main` has nothing to open.
         let opens = cx.entity().downgrade();
         cx.set_global(crate::clash_mark::OpenHolder(Rc::new(move |holder: &ipc::ClashHolder, _window, cx| {
@@ -5699,6 +5732,15 @@ mod tests {
         let ticks: Vec<_> = card.acts().iter().map(|entry| match entry { Entry::Row(row) => (row.id, row.ticked), _ => panic!("a switch is a row") }).collect();
         assert_eq!(ticks.len(), VIEW_FIELDS.len());
         assert_eq!(ticks.iter().find(|(id, _)| *id == "view:now"), Some(&("view:now", Some(true))));
+    }
+
+    #[test]
+    fn a_part_is_off_only_where_the_row_draws_it_as_it_ships_and_his_view_does_not() {
+        assert!(parts_off(View::DEFAULT).is_empty(), "the parts that ship off are not his choice");
+        let mut view = View::DEFAULT;
+        view.flip("view:status");
+        view.flip("view:now");
+        assert_eq!(parts_off(view), [("view:status", "Status")]);
     }
 
     fn tree() -> Vec<SessionRecord> {
