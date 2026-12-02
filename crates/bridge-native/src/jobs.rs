@@ -569,6 +569,15 @@ fn stand_in(job: &SessionRecord, builds: &built::Builds) -> Stand {
         return Stand::Ended;
     }
     let Some(mark) = mark_of(job) else { return Stand::Idle };
+    // A Job with an offer stands on the Preview card whatever group Fleet files it in, so the strip lists every offer the
+    // Fleet panel lists. A Job whose work is done goes to the Done card, as before.
+    if mark.state != JobState::Done {
+        match builds.get(job.id.as_str()) {
+            Some(built::Built::In) => return Stand::InPreview,
+            Some(_) => return Stand::NotInPreview,
+            None => {}
+        }
+    }
     let open = || job.waiting_for.iter().filter(|item| item.source != WaitingSource::Done);
     // Fleet marks a Job whose every owed item is built work for him to look at Ready; an older Fleet marks it Needs, and
     // the items say the same.
