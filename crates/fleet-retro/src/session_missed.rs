@@ -135,7 +135,7 @@ mod tests {
     }
 
     fn voice(id: &str) -> SessionVoice {
-        SessionVoice::Session { id: id.to_string(), title: None, mac: None }
+        SessionVoice::Session { id: id.to_string(), title: String::new(), mac: None }
     }
 
     fn later(n: i64, sentence: &str, how: Option<&str>) -> KeptLaterSaid {
