@@ -3571,7 +3571,7 @@ pub static WALKS: &[Walk] = &[
             step("The Job's first ask is a card in the thread, with its options and Answer in words", Verb::WheelTo("region", "Thread", -120), "article", "Question: Which colour does the stale chip take?"),
             step("The question keeps the thread's column, lined up with the box", Verb::Fits("group", "Message box"), "article", "Question: Which colour does the stale chip take?"),
             step("Up to the plan: it asks after the question, so here it is one line", Verb::WheelTo("region", "Thread", -60), "button", "Plan to approve"),
-            step("A press on its line opens it in the review sheet", Verb::Open("button", "Plan to approve"), "dialog", "Review"),
+            step("Review all on the band opens the review sheet, the plan among its asks", Verb::Open("button", "Review all"), "dialog", "Review"),
             step("Esc shuts the sheet", Verb::Key("escape"), "button", "Needs you"),
             step("Back to the thread's top", Verb::Wheel("region", "Thread", -4000), "region", "Thread"),
             step("⌥⌘Y opens it again", Verb::Key("alt-cmd-y"), "button", "Needs you"),
