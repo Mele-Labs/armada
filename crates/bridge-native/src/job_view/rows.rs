@@ -1816,6 +1816,10 @@ mod tests {
             },
         );
         crate::job_view::parts_fold::redraw(cx);
+        // Its rows stand under the fold, which opens on a press.
+        let fold = drawn_all(cx, Role::Button).into_iter().find(|(name, _)| name == "In the background").expect("the section is one line").1;
+        cx.simulate_click(fold.center(), gpui::Modifiers::none());
+        crate::job_view::parts_fold::redraw(cx);
         (view, cx)
     }
 

@@ -250,6 +250,10 @@ mod tests {
             one.running = vec![ipc::RunningWork { kind: ipc::RunningKind::BackgroundTask, id: "t1".into(), pid: None, what: "Break down develop folder by project".into(), since: ipc::Instant::carried("2026-11-16T16:40:10Z") }];
         });
         assert_eq!(drawn_like(cx, Role::Region, "In the background").len(), 1, "the section stands for the task");
+        assert!(drawn_like(cx, Role::Button, "Stop Break down").is_empty(), "folded until pressed");
+        let fold = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, "In the background").map(|head| head.bounds.center())).expect("the section's line is drawn");
+        cx.simulate_click(fold, Modifiers::none());
+        redraw(cx);
         assert_eq!(drawn_like(cx, Role::Button, "Stop Break down develop folder by project").len(), 1, "one row for the one task, with its Stop");
         assert!(drawn_like(cx, Role::Region, "Running now").is_empty(), "and no card besides it");
         view.update(cx, |view, cx| {
