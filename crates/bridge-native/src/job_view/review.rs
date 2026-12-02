@@ -1275,19 +1275,36 @@ impl JobView {
                 return;
             }
             Kind::Plan | Kind::Sketch | Kind::Document | Kind::Draft => {
-                if !item.send_back || item.read || !self.item_asks(&item, cx) {
-                    return;
-                }
-                let mut body = answer_batch(&[&item], ItemHow::SendBack, |one| self.review_notes_text(one, cx));
-                if let Some(one) = body.items.first_mut() {
-                    one.extras = extras;
-                }
-                self.review_send(vec![item], Verdict::ChangesAsked, "/sessions/items/answer", ipc::encode(&body), window, cx);
+                self.send_back(item, &words, extras, window, cx);
                 return;
             }
         }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
         self.review_after(&key, window, cx);
+    }
+
+    /// A plan, sketch, page or draft sent back with his words and what his box holds besides: the sheet's Ask for changes, and
+    /// the Needs you card's.
+    pub(super) fn send_back(&mut self, item: Item, words: &str, extras: ipc::AnswerExtras, window: &mut Window, cx: &mut Context<Self>) {
+        if !item.send_back || item.read || !self.item_asks(&item, cx) {
+            return;
+        }
+        let mut body = answer_batch(&[&item], ItemHow::SendBack, |_| words.to_string());
+        if let Some(one) = body.items.first_mut() {
+            one.extras = extras;
+        }
+        self.review_send(vec![item], Verdict::ChangesAsked, "/sessions/items/answer", ipc::encode(&body), window, cx);
+    }
+
+    /// Review all with an ask in front of the Needs you card: the sheet on the Job's asks, that one chosen. A started Job's ask
+    /// is in no list of this Job's, so the sheet opens on every Job's asks for it.
+    pub(super) fn open_review_from(&mut self, job: &str, item: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown.as_deref() == Some(job) {
+            self.open_review_on(item, window, cx);
+            return;
+        }
+        self.open_review_with(Scope::All, None, None, window, cx);
+        self.review_choose(&key_of(job, item), window, cx);
     }
 
     /// The draft an ask stands for, as its row holds it: its words.

@@ -229,9 +229,9 @@ impl JobView {
                     self.plan_body(ix, &card.id, plan, &pinned, page, look, cx)
                 });
                 let own = card.as_ref().map(|card| (ix, card.id.clone(), card.version));
-                padded(body.into_iter().chain([self.first_answers(&first, own, cx)]).collect())
+                padded(body.into_iter().chain([self.first_answers(&first, own, false, cx)]).collect())
             }
-            _ => padded(vec![self.first_answers(&first, None, cx)]),
+            _ => padded(vec![self.first_answers(&first, None, false, cx)]),
         };
         let spot = page.keys.spot(&format!("card:{key}"), cx);
         let aim = key.clone();
@@ -354,7 +354,8 @@ impl JobView {
 
     /// The answers of an ask the sheet answers by verdict, a plan, a drawing, a page or a draft, and of a build: Approve, Ask for
     /// changes and Read it, as the ask offers them. A plan's Approve goes as its own card's does, `plan`: its place, key and version.
-    pub(super) fn first_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, cx: &Context<Self>) -> AnyElement {
+    /// `in_card` is the Needs you card, where Ask for changes opens its note box in the card rather than in the sheet.
+    pub(super) fn first_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, in_card: bool, cx: &Context<Self>) -> AnyElement {
         let look = cx.look();
         let asks = !item.read && self.item_asks(item, cx) && item.kind != Kind::Build;
         let id = item.id.clone();
@@ -370,11 +371,16 @@ impl JobView {
             )
         });
         let changes = (asks && item.send_back).then(|| {
-            let on = id.clone();
+            let (on, held) = (id.clone(), item.clone());
+            let hint = if in_card { "Send it back with a note" } else { "Write what to change in the review sheet" };
             labelled(
-                pressed(glyph_button(look, format!("first-changes:{id}"), "Ask for changes", "pencil", super::sketch_card::Kind::Secondary, true).tooltip(tip("Write what to change in the review sheet")), cx, move |this, window, cx| {
-                    this.open_review_on(&on, window, cx);
-                    this.review_open_changes(window, cx);
+                pressed(glyph_button(look, format!("first-changes:{id}"), "Ask for changes", "pencil", super::sketch_card::Kind::Secondary, true).tooltip(tip(hint)), cx, move |this, window, cx| {
+                    if in_card {
+                        this.open_ask_note(&held, window, cx);
+                    } else {
+                        this.open_review_on(&on, window, cx);
+                        this.review_open_changes(window, cx);
+                    }
                 }),
                 Role::Button,
                 "Ask for changes",

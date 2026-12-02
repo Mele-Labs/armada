@@ -1026,10 +1026,14 @@ impl JobView {
         let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
         let line = settles_line(parts).filter(|_| asking);
         let picks = (asking && several_picks(parts)).then(|| self.send_picks_button(id, look, cx));
-        let away = if asking {
-            ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx)
+        // In the Needs you card a lone vote's pick row ends in Dismiss, so the footer draws none.
+        let in_pick_row = bare && asking && !several_picks(parts) && parts.iter().any(is_pick);
+        let away = if in_pick_row {
+            None
+        } else if asking {
+            Some(ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
         } else {
-            ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx)
+            Some(ghost(look, &foot, "archive", "Archive", "D", "Fold it away from your list", Act::Archive, cx))
         };
         let boxed = if bare { div().flex().flex_col().gap(look.length(token::SPACE_2)) } else { foot_box(look) };
         let footer = boxed.children(judge_notes).children(page.cards.said.get(id).map(|why| refusal(look, id, why.clone()))).child(
@@ -1051,7 +1055,7 @@ impl JobView {
                 .children(picks)
                 .children(acts.map(|acts| div().flex_none().child(acts)))
                 .children(judge_press.map(|press| div().flex_none().child(press)))
-                .child(div().flex_none().child(away)),
+                .children(away.map(|away| div().flex_none().child(away))),
         );
         footer.into_any_element()
     }
@@ -1306,7 +1310,7 @@ impl JobView {
                 _ => {}
             });
             let foot = Foot { ix: c.ix, key: key.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: ANSWER_PART, run };
-            return self.band_note(&foot, c.page, look, cx);
+            return self.note_under(&foot, c.asked.is_some(), c.page, look, cx);
         }
         let (artifact, held) = (c.id.to_string(), part.clone());
         let (ask_artifact, ask_part) = (c.id.to_string(), part.id.clone());
@@ -1661,11 +1665,14 @@ impl JobView {
 
     fn note_field(&self, c: &Ctx, key: &str) -> Option<AnyElement> {
         let look = c.look;
+        // In the Needs you card the note is a short field at the left, and gives way only where the card is narrow.
+        let short = c.asked.is_some() && !c.several;
         c.state().notes.get(key).map(|input| {
             labelled(
                 div()
                     .id(SharedString::from(format!("note:{key}")))
-                    .flex_1()
+                    .when(short, |field| field.w(look.length(token::W_MENU)).flex_shrink_1())
+                    .when(!short, |field| field.flex_1())
                     .min_w_0()
                     .h(look.length(token::H_CONTROL))
                     .flex()
@@ -1685,22 +1692,29 @@ impl JobView {
         })
     }
 
-    /// The note beside the pick and Send pick, which sends it: the vote's one act.
+    /// The note beside the pick and Send pick, which sends it: the vote's one act. In the Needs you card Dismiss ends the row.
     fn pick_row(&self, c: &Ctx, key: &str, ready: bool, target: bool, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let field = self.note_field(c, key);
         let send_key = key.to_string();
-        super::acts::gated(
-            div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(labelled(
-                act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready).when(ready, |button| {
-                    button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))
-                }),
-                Role::Button,
-                "Send pick",
-            )),
-            self.off_shown_to(ANSWER_PART, cx),
-        )
-        .into_any_element()
+        let send = labelled(
+            act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
+                .flex_none()
+                .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
+            Role::Button,
+            "Send pick",
+        );
+        let away = c.asked.is_some().then(|| {
+            let (ix, id) = (c.ix, c.id.to_string());
+            let run: Do = Rc::new(move |this, act, window, cx| {
+                if act == Act::Dismiss {
+                    this.dismiss_parts(ix, &id, window, cx);
+                }
+            });
+            let foot = Foot { ix, key: c.id.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
+            div().flex_none().child(ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
+        });
+        super::acts::gated(div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(send).children(away), self.off_shown_to(ANSWER_PART, cx)).into_any_element()
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------

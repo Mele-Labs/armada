@@ -73,6 +73,10 @@ pub(super) struct DockState {
     pub ask_front: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
     pub ask_folded: bool,
+    /// The draft whose whole body the card shows, by its ask's id.
+    pub ask_body_open: Option<String>,
+    /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
+    pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
 }
 
 /// How many draws a run started from a row is kept in view for.
@@ -657,7 +661,7 @@ impl JobView {
         let corner = look.length(token::RADIUS_LG);
         let last = restarts.len().checked_sub(1);
         // One press puts every ask the sheet holds to him there; a line in the list brings the thread to its card.
-        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty()).then(|| {
+        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty() || carded).then(|| {
             labelled(
                 div()
                     .id("needs-review-all")
@@ -750,10 +754,13 @@ impl JobView {
         Some(div().flex_none().flex().flex_col().child(slot).children(card).into_any_element())
     }
 
-    /// Review all: the panel folds and the sheet opens on every ask of the Job.
+    /// Review all: the panel folds and the sheet opens on every ask of the Job, at the ask in front of the card.
     pub(super) fn review_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_needs(false, None, window, cx);
-        self.open_review(window, cx);
+        match self.front_ask(cx) {
+            Some((job, item)) => self.open_review_from(&job, &item, window, cx),
+            None => self.open_review(window, cx),
+        }
     }
 
     /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
