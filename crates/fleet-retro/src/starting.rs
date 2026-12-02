@@ -83,10 +83,11 @@ impl RetroBook {
 
     /// Move the item `open` to `agreed`, and say whether this call did.
     pub async fn claim_lesson_item(&self, item: &Item) -> Result<bool, Refusal> {
+        let at = self.ctx.now();
         let mut store = self.ctx.store().lock().await;
         match item {
             Item::Session(_, retro, ordinal) => {
-                store.answer_session_lesson(*retro, *ordinal, LessonState::Agreed)
+                store.agree_session_lesson(*retro, *ordinal, &at)
             }
         }
         .map_err(|why| self.ctx.unwritten(why))
@@ -129,9 +130,10 @@ impl RetroBook {
 
     /// Move the item `open` to `accepted`, with the Logbook entry its line was kept as.
     pub async fn accept_lesson_item(&self, item: &Item, entry: Option<&str>) -> Result<bool, Refusal> {
+        let at = self.ctx.now();
         let mut store = self.ctx.store().lock().await;
         match item {
-            Item::Session(_, retro, ordinal) => store.accept_session_lesson(*retro, *ordinal, entry),
+            Item::Session(_, retro, ordinal) => store.accept_session_lesson(*retro, *ordinal, entry, &at),
         }
         .map_err(|why| self.ctx.unwritten(why))
     }

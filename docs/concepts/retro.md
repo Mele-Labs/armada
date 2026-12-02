@@ -53,6 +53,9 @@ decision, 1 Dec 2026. The reader says what can be done with the item.
 
 **An item the model gives no reader is `owner`**, and one kept before this has the
 field absent. A reader that is none of the three drops its item alone.
+**A saved `The retro of a job` prompt needs the reader line added**: one saved
+before 2 Dec 2026 does not ask who reads an item, so every item it writes is
+`owner`. It does not ask for `repeats` or for what the job missed either.
 
 ## Friction that comes back
 
@@ -66,6 +69,10 @@ has other words and other cites in another Job, so no key holds it. Fleet hands 
 call the newest 40 items of other Jobs' retros that are `agreed` or `accepted`, a
 `manifest` item only to a Job of the same repository, and the model answers with the
 item's id as `repeats`. An id Fleet did not hand it is left off, and the item stays.
+
+**An item counts only where he resolved it before the Job started**, since a Job
+that began before the fix met the friction without it. An item answered before
+2 Dec 2026 holds no time and is not matched.
 
 ## Items
 

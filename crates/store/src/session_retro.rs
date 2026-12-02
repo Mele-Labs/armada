@@ -257,36 +257,42 @@ impl Store {
             .next())
     }
 
-    /// Up to `most` items a person resolved, agreed or kept, off every Session's retros but `but`'s, newest first:
-    /// what friction that comes back is matched against. A repository's own fix is read for that repository alone.
+    /// Up to `most` items a person resolved, agreed or kept, `before` a moment, off every Session's retros but
+    /// `but`'s, newest first: what friction that comes back is matched against. A repository's own fix is read for
+    /// that repository alone, and one answered before `settled_at` was kept is left out.
     pub fn resolved_session_lessons(
         &self,
         but: &str,
         manifest_id: Option<&str>,
+        before: &str,
         most: u32,
     ) -> Result<Vec<KeptSessionLesson>, RowError> {
         self.session_lessons_where(
             &format!(
                 "SELECT {COLUMNS} FROM {FROM} LEFT JOIN sessions AS s ON s.id = r.session_id \
                  WHERE i.state IN ('agreed', 'accepted') AND r.session_id <> ?1 \
-                 AND (i.lands_in <> 'manifest' OR s.manifest_id = ?2) \
-                 ORDER BY r.at DESC, i.retro_id DESC, i.ordinal LIMIT ?3"
+                 AND (i.lands_in <> 'manifest' OR s.manifest_id = ?2) AND i.settled_at < ?3 \
+                 ORDER BY r.at DESC, i.retro_id DESC, i.ordinal LIMIT ?4"
             ),
-            params![but, manifest_id, i64::from(most)],
+            params![but, manifest_id, before, i64::from(most)],
         )
     }
 
-    /// `answer_lesson`'s rule for a Session's item: the write is the claim.
-    pub fn answer_session_lesson(
-        &mut self,
-        retro_id: i64,
-        ordinal: u32,
-        to: LessonState,
-    ) -> Result<bool, WriteError> {
+    /// Agree to an open Session item: the write is the claim.
+    pub fn agree_session_lesson(&mut self, retro_id: i64, ordinal: u32, at: &Timestamp) -> Result<bool, WriteError> {
         self.session_item_write(
-            "UPDATE session_retro_items SET state = ?3 \
+            "UPDATE session_retro_items SET state = 'agreed', settled_at = ?3 \
              WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
-            params![retro_id, i64::from(ordinal), to.as_wire()],
+            params![retro_id, i64::from(ordinal), at.as_str()],
+        )
+    }
+
+    /// Drop an open Session item.
+    pub fn discard_session_lesson(&mut self, retro_id: i64, ordinal: u32) -> Result<bool, WriteError> {
+        self.session_item_write(
+            "UPDATE session_retro_items SET state = 'discarded' \
+             WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
+            params![retro_id, i64::from(ordinal)],
         )
     }
 
@@ -344,18 +350,24 @@ impl Store {
     }
 
     /// Keep an open Session item's line, with the Logbook entry that holds it where one does.
-    pub fn accept_session_lesson(&mut self, retro_id: i64, ordinal: u32, entry: Option<&str>) -> Result<bool, WriteError> {
+    pub fn accept_session_lesson(
+        &mut self,
+        retro_id: i64,
+        ordinal: u32,
+        entry: Option<&str>,
+        at: &Timestamp,
+    ) -> Result<bool, WriteError> {
         self.session_item_write(
-            "UPDATE session_retro_items SET state = 'accepted', logbook_entry = ?3 \
+            "UPDATE session_retro_items SET state = 'accepted', logbook_entry = ?3, settled_at = ?4 \
              WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'open'",
-            params![retro_id, i64::from(ordinal), entry],
+            params![retro_id, i64::from(ordinal), entry, at.as_str()],
         )
     }
 
     /// Give an agreed Session item back to `open` where no Session and no issue came of it.
     pub fn reopen_session_lesson(&mut self, retro_id: i64, ordinal: u32) -> Result<(), WriteError> {
         self.session_item_write(
-            "UPDATE session_retro_items SET state = 'open' \
+            "UPDATE session_retro_items SET state = 'open', settled_at = NULL \
              WHERE retro_id = ?1 AND ordinal = ?2 AND state = 'agreed' AND session_proposed IS NULL \
              AND issue_filed IS NULL",
             params![retro_id, i64::from(ordinal)],

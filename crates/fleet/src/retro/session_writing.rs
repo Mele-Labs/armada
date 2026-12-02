@@ -325,14 +325,14 @@ impl Fleet {
         tokio::task::spawn_blocking(read).await.unwrap_or_default()
     }
 
-    /// The items of other Jobs' retros the person resolved. **Friction that comes back is matched by the model
+    /// The items of other Jobs' retros the person resolved before this Job started. **Friction that comes back is matched by the model
     /// that writes the retro**: the same trouble has other words and cites in another Job, so no key holds it.
     async fn resolved_items(&self, session: &KeptSession) -> Result<Vec<Resolved>, Refusal> {
         let kept = self
             .store()
             .lock()
             .await
-            .resolved_session_lessons(&session.id, session.manifest_id.as_deref(), MOST_RESOLVED)
+            .resolved_session_lessons(&session.id, session.manifest_id.as_deref(), &session.started_at, MOST_RESOLVED)
             .map_err(|why| {
                 self.refusal(crate::adrift::Adrift::Reading(
                     store::ReadError::Unreadable(why),
