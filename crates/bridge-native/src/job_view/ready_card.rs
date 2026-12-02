@@ -13,7 +13,7 @@ use std::rc::Rc;
 
 use chrono::{DateTime, Local};
 use gpui::{canvas, div, prelude::*, px, size, AnyElement, App, Context, FontWeight, Role, SharedString, Window};
-use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry};
+use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep};
 
 use super::acts::{kbd, refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
@@ -50,6 +50,9 @@ pub(super) fn card_named(items: &[ThreadItem], id: &str) -> Option<(usize, Strin
 
 /// Where Fleet takes his answer to a card.
 pub(super) const ANSWER_READY: &str = "/sessions/ready_to_try/answer";
+
+/// Where Fleet takes his press of Try it on a card that runs in the Job's slot. Only the Fleet that holds the Job serves it.
+pub(super) const TRY_READY: &str = "/sessions/ready_to_try/try";
 
 /// The tab's two pictures each get at least this many points across, or the two stand one to a row.
 pub(super) const PICTURE_LEAST: f32 = 520.;
@@ -132,6 +135,12 @@ impl Standing {
     }
 }
 
+/// Whether he can answer the build now: the running preview holds it, or the try runs in the Job's own slot, where the build is
+/// the Job's own and there is no preview to wait for.
+pub(super) fn live(card: &ThreadReadyToTry) -> bool {
+    card.in_build || card.in_slot
+}
+
 /// What a build says while the running preview does not hold it: he cannot try it yet.
 pub(super) const NOT_IN_PREVIEW: &str = "Not in your preview yet";
 
@@ -162,7 +171,7 @@ impl Preview {
     /// The build as the card and the offers Fleet last listed say it. No offer for its branch at its tip, or no list yet, reads
     /// as ready, as the card always has.
     pub(super) fn of(card: &ThreadReadyToTry, offers: Option<&PreviewOffers>) -> Preview {
-        if card.in_build {
+        if live(card) {
             return Preview::In;
         }
         match offers.and_then(|offers| offers.offers.iter().find(|one| one.branch == card.branch && one.tip == card.tip)) {
@@ -614,21 +623,20 @@ impl JobView {
         let words = card.words.as_deref().filter(|words| !words.trim().is_empty()).map(|words| {
             div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(quote(look, &format!("\u{201c}{}\u{201d}", words.trim())))
         });
-        let changed = parts.fold.then(|| self.ready_changed(card, &parts, look));
+        let changed = parts.fold.then(|| self.ready_changed(card, &parts, look, cx));
         // He cannot judge a build he cannot run: the answers wait until the preview holds it. Refresh preview stands in the head or the built picture's frame.
-        let foot_row = (asking && card.in_build).then(|| foot_box(look).child(self.ready_footer(&foot, card, &parts, page, look, cx)));
+        let foot_row = (asking && live(card)).then(|| foot_box(look).child(self.ready_footer(&foot, card, &parts, page, look, cx)));
         let name = format!("Ready to try: {}", card.about);
         // With no answer row under it, the last part keeps a gap above the card's foot.
         let bottom = if foot_row.is_none() { look.length(token::SPACE_4) } else { px(0.) };
         if !framed {
-            // Unfolded under its row, which already names it: no title of its own, and a well that reads as the row's inside.
+            // Unfolded under its row, which already names it: no title of its own, and the card's own surface, so it reads as
+            // the row's inside and not a card within the card.
             let body = div()
                 .id(SharedString::from(format!("ready:{key}")))
                 .relative()
                 .flex()
                 .flex_col()
-                .rounded(look.length(token::RADIUS_MD))
-                .bg(look.color(token::SURFACE_WELL))
                 .border_l(look.length(token::BORDER_WIDTH) * 2.)
                 .border_color(ink.opacity(0.45))
                 .children(pictures)
@@ -726,7 +734,7 @@ impl JobView {
             div().text_size(look.length(token::TEXT_XS)).font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(file.name.clone())).into_any_element()
         });
         // The Refresh keys stand under the card's head band, so the frame only says where the build stands.
-        let (label, ink) = built_label(&self.preview_of(card, cx));
+        let (label, ink) = if card.in_slot { ("Built \u{b7} in the Job's slot", token::STATUS_COMPLETED_SUCCESS) } else { built_label(&self.preview_of(card, cx)) };
         self.ready_frame(format!("ready-built:{}", card.id), label.into(), None, ink, body, look).into_any_element()
     }
 
@@ -789,7 +797,7 @@ impl JobView {
     }
 
     /// What changed and where to look: the look sentence, then the steps, each with its key where it has an act.
-    fn ready_changed(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look) -> AnyElement {
+    fn ready_changed(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
         let head = labelled(
             div()
                 .id(SharedString::from(format!("ready-changed:{}", card.id)))
@@ -804,9 +812,11 @@ impl JobView {
         let look_line = card.look.as_deref().map(str::trim).filter(|words| !words.is_empty()).map(|words| {
             div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(words.to_string()))
         });
+        // A try that runs in the Job's slot draws its steps as what each does, under the Try it that runs them in order.
         let steps: Vec<AnyElement> = parts
             .steps
             .iter()
+            .filter(|_| !card.in_slot)
             .map(|line| {
                 div()
                     .id(SharedString::from(format!("ready-step:{}:{}", card.id, line.number)))
@@ -842,6 +852,7 @@ impl JobView {
             .child(head)
             .children(look_line)
             .children((!steps.is_empty()).then(|| labelled(div().id(SharedString::from(format!("ready-steps:{}", card.id))).flex().flex_col().gap(look.length(token::SPACE_2)).children(steps), Role::List, "Steps")))
+            .children((card.in_slot && !card.steps.is_empty()).then(|| self.try_steps(card, parts, look, cx)))
             .into_any_element()
     }
 
@@ -1085,6 +1096,333 @@ impl JobView {
         self.sync(job, cx);
         cx.notify();
         Ok(())
+    }
+}
+
+// ---- a try that runs in the Job's own slot ---------------------------------------------------------------------------------------
+
+/// Try it's key on a build that runs in the Job's slot.
+pub(super) const TRY_KEY: &str = "t";
+
+/// What a step of a try does when Try it reaches it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Means {
+    Run,
+    Open,
+    Server,
+    Request,
+    Act,
+    /// Instructions only: nothing runs.
+    Say,
+}
+
+impl Means {
+    /// The one thing a step carries, and the exact line it draws in mono.
+    pub(super) fn of(step: &PreviewStep) -> (Means, Option<String>) {
+        if let Some(line) = &step.run {
+            (Means::Run, Some(format!("run: {line}")))
+        } else if let Some(line) = &step.open {
+            (Means::Open, Some(format!("open: {line}")))
+        } else if let Some(name) = &step.server {
+            (Means::Server, Some(format!("server: {name}")))
+        } else if let Some(name) = &step.request {
+            (Means::Request, Some(format!("request: {name}")))
+        } else if step.act.is_some() {
+            (Means::Act, None)
+        } else {
+            (Means::Say, None)
+        }
+    }
+
+    fn glyph(self) -> &'static str {
+        match self {
+            Means::Run => "terminal",
+            Means::Open => "external-link",
+            Means::Server => "server",
+            Means::Request => "arrow-right-left",
+            Means::Act => "command",
+            Means::Say => "list",
+        }
+    }
+
+    /// Each kind's own hue: the tool run, the tool look, a running server and API Client's.
+    fn ink(self) -> Token {
+        match self {
+            Means::Run => token::TOOL_RUN,
+            Means::Open => token::TOOL_LOOK,
+            Means::Server => token::STATUS_RUNNING,
+            Means::Request => super::ask_tools::hue(super::ask_tools::API_CLIENT).unwrap_or(token::ACCENT),
+            Means::Act => token::ACCENT,
+            Means::Say => token::FG_MUTED,
+        }
+    }
+
+    fn tip(self) -> &'static str {
+        match self {
+            Means::Run => "Runs in a terminal tab in the Job's slot",
+            Means::Open => "Opens this address or file",
+            Means::Server => "Starts this server on the Job's slot",
+            Means::Request => "Sends this saved request",
+            Means::Act => "Goes to this place in Bridge",
+            Means::Say => "Instructions: nothing runs",
+        }
+    }
+}
+
+/// Where step `at` of a try stands: waiting until Fleet says otherwise.
+pub(super) fn step_state(card: &ThreadReadyToTry, at: usize) -> (TryStep, Option<&str>) {
+    card.step_states.get(at).map_or((TryStep::Waiting, None), |one| (one.state, one.why.as_deref()))
+}
+
+/// The first step that failed, where Try it starts again from.
+pub(super) fn failed_step(card: &ThreadReadyToTry) -> Option<usize> {
+    card.step_states.iter().position(|one| one.state == TryStep::Failed)
+}
+
+/// Whether a step of the try is running now.
+pub(super) fn try_running(card: &ThreadReadyToTry) -> bool {
+    card.step_states.iter().any(|one| one.state == TryStep::Running)
+}
+
+/// A step's state as a registry glyph, its ink and the word its tooltip opens with.
+fn state_look(state: TryStep) -> (&'static str, Token, &'static str) {
+    match state {
+        TryStep::Waiting => ("circle", token::STATUS_NOT_STARTED, "Waiting"),
+        TryStep::Running => ("loader-circle", token::STATUS_RUNNING, "Running"),
+        TryStep::Done => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "Done"),
+        TryStep::Failed => ("circle-x", token::STATUS_COMPLETED_FAILED, "Failed"),
+    }
+}
+
+impl JobView {
+    /// The Mac that holds the shown Job's slot, by the name it is listed under, where that is another Mac.
+    fn try_elsewhere(&self, cx: &App) -> Option<String> {
+        let job = self.shown.as_ref()?;
+        let mac = self.mac_of(job, cx)?;
+        super::run_mac::elsewhere(crate::pairing::macs(cx), Some(&mac))
+    }
+
+    /// Try it and the steps under it: the one press that runs every step in order, then a row for each step with the kind it is,
+    /// the exact line, and where it stands.
+    fn try_steps(&self, card: &ThreadReadyToTry, parts: &Parts, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.as_str();
+        let away = self.try_elsewhere(cx);
+        let again = failed_step(card).is_some();
+        let busy = try_running(card);
+        let label: SharedString = match (&away, again) {
+            (Some(mac), _) => format!("On {mac}").into(),
+            (None, true) => "Try again".into(),
+            (None, false) => "Try it".into(),
+        };
+        let said: SharedString = match (&away, again) {
+            (Some(_), _) => "Runs only on the Mac that holds this Job's slot".into(),
+            (None, true) => "Starts from the failed step".into(),
+            (None, false) => "Runs every step in order".into(),
+        };
+        let off = away.is_some();
+        let button = crate::titlebar::parts::Btn::new(SharedString::from(format!("try-it:{key}")), label.clone(), crate::titlebar::parts::Weight::Primary)
+            .icon(if off { "monitor" } else { "play" })
+            .disabled(off)
+            .pending(busy)
+            .draw(look, cx)
+            .tooltip(tip(said));
+        let button = if off || busy {
+            button
+        } else {
+            let id = key.to_string();
+            button.tab_index(0).on_click(cx.listener(move |this, _, window, cx| this.try_it(&id, window, cx)))
+        };
+        let button = button.when(!off, |one| one.child(kbd(look, TRY_KEY)));
+        let rows: Vec<AnyElement> = card
+            .steps
+            .iter()
+            .enumerate()
+            .map(|(at, step)| self.try_row(card, parts, at, step, look, cx))
+            .collect();
+        let keyed = key.to_string();
+        div()
+            .id(SharedString::from(format!("try:{key}")))
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                if !event.keystroke.modifiers.modified() && event.keystroke.key == TRY_KEY {
+                    cx.stop_propagation();
+                    this.try_it(&keyed, window, cx);
+                }
+            }))
+            .child(labelled(
+                div()
+                    .id(SharedString::from(format!("ready-steps-head:{key}")))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child("Steps"),
+                Role::Heading,
+                "Steps",
+            ))
+            .child(div().flex().items_center().child(labelled(button, Role::Button, label)))
+            .child(labelled(div().id(SharedString::from(format!("ready-steps:{key}"))).flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::List, "Steps"))
+            .into_any_element()
+    }
+
+    /// One step of a try: the kind's glyph, what he does, the exact line in mono under it, and the state at the right in its own column.
+    fn try_row(&self, card: &ThreadReadyToTry, parts: &Parts, at: usize, step: &PreviewStep, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.as_str();
+        let (means, line) = Means::of(step);
+        let (state, why) = step_state(card, at);
+        let (mark, ink, word) = state_look(state);
+        let tone = look.color(ink);
+        let kind = look.color(means.ink());
+        let said: SharedString = match (state, why) {
+            (TryStep::Failed, Some(why)) => format!("{word}: {why}").into(),
+            (TryStep::Waiting, _) => "Waiting: Try it gets to this step in order".into(),
+            _ => word.into(),
+        };
+        let go = parts.steps.get(at).and_then(|line| line.go.as_ref()).filter(|go| !go.keycap.is_empty());
+        let mark: AnyElement = if state == TryStep::Running {
+            crate::titlebar::parts::spinner(SharedString::from(format!("try-running:{key}:{at}")), look.length(token::TEXT_SM), tone, cx).into_any_element()
+        } else {
+            glyph(look, mark, Size::Large, tone).into_any_element()
+        };
+        let named: SharedString = format!("{}, {}", step.say, word.to_lowercase()).into();
+        div()
+            .id(SharedString::from(format!("ready-step:{key}:{at}")))
+            .flex()
+            .items_start()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(match state {
+                TryStep::Failed => tone.opacity(0.5),
+                TryStep::Running => tone.opacity(0.4),
+                _ => look.color(token::BORDER_SUBTLE),
+            })
+            .bg(match state {
+                TryStep::Failed => tone.opacity(0.1),
+                TryStep::Running => tone.opacity(0.08),
+                _ => look.color(token::SURFACE_WELL),
+            })
+            .child(labelled(
+                div().id(SharedString::from(format!("ready-step-kind:{key}:{at}"))).flex_none().h(look.length(token::LEADING_SM)).flex().items_center().tooltip(tip(means.tip())).child(glyph(look, means.glyph(), Size::Large, kind)),
+                Role::Image,
+                format!("{}: {}", step.say, means.tip()),
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_1))
+                    .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(step.say.clone())))
+                    .children(line.map(|line| {
+                        div().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(line))
+                    }))
+                    .children(why.filter(|_| state == TryStep::Failed).map(|why| {
+                        div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(tone).child(SharedString::from(why.to_string()))
+                    })),
+            )
+            .children(go.map(|go| kbd(look, &go.keycap)))
+            .child(labelled(
+                div().id(SharedString::from(format!("ready-step-state:{key}:{at}"))).flex_none().h(look.length(token::LEADING_SM)).flex().items_center().tooltip(tip(said)).child(mark),
+                Role::Image,
+                named,
+            ))
+            .into_any_element()
+    }
+
+    /// Try it, from its button or its key: Fleet runs every step in order from the first that has not been done. **On a live Fleet
+    /// the press is posted and the steps come back as the card's `step_states`**; the mock Fleet answers as the walk shows it.
+    pub(super) fn try_it(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.try_elsewhere(cx).is_some() {
+            return;
+        }
+        let Some(job) = self.shown.clone() else { return };
+        if self.fleet.is_some() {
+            self.try_on_fleet(&job, id, window, cx);
+            return;
+        }
+        let Some(held) = self.mock.get_mut(job.as_str()) else { return };
+        let Some(at) = held.items.iter().position(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.id == id)) else { return };
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return };
+        if !card.in_slot || try_running(card) {
+            return;
+        }
+        // From the step that failed, or the first: the ones before it are done, it runs, the ones after wait.
+        let running = failed_step(card).unwrap_or(1).min(card.steps.len().saturating_sub(1));
+        card.step_states = (0..card.steps.len())
+            .map(|one| ipc::TryStepState { state: if one < running { TryStep::Done } else if one == running { TryStep::Running } else { TryStep::Waiting }, why: None })
+            .collect();
+        self.mock_try_moved(&job, at, cx);
+    }
+
+    /// The press goes to Fleet off the main thread, and a refusal says Fleet's sentence on the build's row. What the steps do arrives
+    /// as the thread moves, so nothing is drawn here until Fleet says it.
+    fn try_on_fleet(&mut self, job: &SharedString, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(held) = self.thread(job, cx) else { return };
+        let Some((at, card)) = held.items.iter().enumerate().find_map(|(at, item)| match item {
+            ThreadItem::ReadyToTry(card) if card.id == id => Some((at, card.clone())),
+            _ => None,
+        }) else {
+            return;
+        };
+        if !card.in_slot || try_running(&card) {
+            return;
+        }
+        let body = ipc::encode(&TryReadyToTry { session_id: SessionId::carried(job.to_string()), branch: card.branch.clone(), tip: card.tip.clone() }).map_err(|why| format!("{why:?}"));
+        let (shown, key) = (job.clone(), card.id.clone());
+        self.post_with(job.clone(), TRY_READY, body, move |this, why, cx| this.undo(&shown, at, &key, why, cx), window, cx);
+    }
+
+    /// Try it's key on a row: it runs the build opened under the rows, where that one runs in the Job's slot.
+    pub(super) fn ready_try_key(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(pick) = self.pages.get(job).and_then(|page| page.cards.ready_pick.clone()) else { return };
+        self.try_it(&pick, window, cx);
+    }
+
+    /// The step that runs fails, as Fleet would say it: the mock's one scene past Try it.
+    pub(super) fn mock_try_fails(&mut self, why: &str, cx: &mut Context<Self>) -> Result<(), String> {
+        let job = self.shown.clone().ok_or("no Job is shown")?;
+        let held = self.mock.get_mut(job.as_str()).ok_or("the shown Job holds no mock thread")?;
+        let at = held
+            .items
+            .iter()
+            .position(|item| matches!(item, ThreadItem::ReadyToTry(card) if try_running(card)))
+            .ok_or("no build has a step running")?;
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return Ok(()) };
+        for one in card.step_states.iter_mut().filter(|one| one.state == TryStep::Running) {
+            *one = ipc::TryStepState { state: TryStep::Failed, why: Some(why.to_string()) };
+        }
+        self.mock_try_moved(&job, at, cx);
+        Ok(())
+    }
+
+    /// The card changed in the mock thread: it is drawn again, at the height its steps now make.
+    fn mock_try_moved(&mut self, job: &SharedString, at: usize, cx: &mut Context<Self>) {
+        if let Some(held) = self.mock.get_mut(job.as_str()) {
+            held.version += 1;
+            held.mark_dirty(at);
+        }
+        self.sync(job, cx);
+        if let Some(page) = self.pages.get(job.as_str()) {
+            if let Some(ready) = page.ready_at() {
+                page.remeasure(ready);
+            }
+        }
+        cx.notify();
+    }
+}
+
+/// A scene of the work-repo walk: what Fleet says of the steps after Try it was pressed.
+pub fn try_scene(name: &str, cx: &mut gpui::App) -> Result<(), String> {
+    let view = JobView::live(cx).ok_or_else(|| "no Job view is drawn yet".to_string())?;
+    match name {
+        "try-fails" => view.update(cx, |view, cx| view.mock_try_fails("pnpm seed:declined exited 1: no database at localhost:5432", cx)),
+        other => Err(format!("no Ready to try scene named {other}")),
     }
 }
 

@@ -16,6 +16,7 @@ pub mod bar;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
+pub mod feature_gallery;
 pub mod fleet;
 pub mod job_waits;
 pub mod move_to_project;
@@ -247,6 +248,8 @@ pub enum Screen {
     Reviews,
     /// The Cockpit as the app opens it: the Jobs list with the home of blocks at its right until a Job is opened.
     Cockpit,
+    /// The Features gallery alone, on `features::mock::gallery`.
+    FeatureGallery,
 }
 
 
@@ -416,6 +419,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
     Walk {
+        name: "feature-gallery",
+        title: "Features as a gallery: each feature by its picture, and what is not it",
+        screen: Screen::FeatureGallery,
+        scenario: "feature-gallery",
+        steps: &feature_gallery::STEPS,
+    },
+    Walk {
         name: "usage",
         title: "Usage: where the burn was wasted, kind by kind",
         screen: Screen::Reviews,
@@ -475,6 +485,23 @@ pub static WALKS: &[Walk] = &[
             step("Its options stand in the sheet's body", Verb::Look, "radio", "Wait for main to move"),
             step("A press on one in the middle chooses it, and Next is still in view", Verb::Open("radio", "Wait for main to move"), "button", "Next"),
             step("The last option", Verb::Look, "radio", "Hand it to the merge queue"),
+        ],
+    },
+    Walk {
+        name: "quiz-card",
+        title: "A quiz round on the question card: boxes, a note, Discuss, and the round's end",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it; its quiz round is what waits on you, with the first question in front", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option of a several-pick question ticks its box", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("More like this lights, with a check, and does not answer the question", Verb::Open("button", "More like this"), "button", "More like this, on"),
+            step("A second box ticked: the picked boxes are filled, the others empty", Verb::Open("checkbox", "Message a Job"), "checkbox", "Message a Job"),
+            step("Next goes to the second question", Verb::Open("button", "Next"), "button", "Discuss"),
+            step("Discuss opens the talk under the question, and the options fold under it, dimmed", Verb::Open("button", "Discuss"), "group", "Talk"),
+            step("A pick closes the talk and goes on to the last question", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
+            step("On the last question the primary button reads Send round", Verb::Open("radio", "Only he does"), "button", "Send round"),
+            step("Send round shows the round's end: keep going, or wrap up, the agent's pick first", Verb::Open("button", "Send round"), "radio", "Keep going"),
         ],
     },
     Walk {
@@ -2864,12 +2891,12 @@ pub static WALKS: &[Walk] = &[
             step("A Job whose agent came up without its tools says so", Verb::Press, "row", "Upgrade the router"),
             step("Each missing piece has the act that puts it right", Verb::Look, "button", "Restart the agent"),
             step("The cross puts the band away", Verb::Open("button", "Dismiss"), "textbox", "Message"),
-            step("A Job with nothing left to do ends its thread on a card, as Classic's: it never opens over the thread", Verb::Press, "row", "Dark mode for the settings page"),
-            step("The card lists what it made and the two ways on, End job and Keep going", Verb::Look, "button", "End job"),
+            step("A Job that says it met its goal ends its thread on a card asking whether it did; it never opens over the thread", Verb::Press, "row", "Dark mode for the settings page"),
+            step("The card lists what is still open and the two ways on, Yes, end it and Send back", Verb::Look, "button", "Yes, end it"),
             step("A press in the box puts the caret there; the card stays where it is in the thread", Verb::Press, "textbox", "Message"),
-            step("⌥X asks which waiting card, with the ending among them", Verb::Key("alt-x"), "radiogroup", "Waiting cards"),
-            step("Esc puts the dialog away", Verb::Key("escape"), "button", "Keep going"),
-            step("Keep going puts the ending away and the caret goes to the box", Verb::Open("button", "Keep going"), "textbox", "Message"),
+            step("⌥X asks which waiting card, with the claim among them", Verb::Key("alt-x"), "radiogroup", "Waiting cards"),
+            step("Esc puts the dialog away", Verb::Key("escape"), "button", "Send back"),
+            step("Send back puts the caret in the box, which asks what is missing", Verb::Open("button", "Send back"), "textbox", "Message"),
         ],
     },
     Walk {
@@ -3439,21 +3466,70 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-ready-to-try-work-repo",
+        title: "Ready to try in a work repository: Try it runs every step in the Job's slot, each step reads where it stands, and no Refresh preview waits",
+        screen: Screen::Jobs,
+        scenario: "ready-to-try-work-repo",
+        steps: &[
+            press_on("A Job of a work repository asks him to try its build: its first card holds a row for the build", "row", "Retry declined cards at checkout", "group", "Ready to try"),
+            press_on("A press on the row opens the build whole", "button", "A declined card retries once before the error shows, Ready", "article", "Ready to try: A declined card retries once before the error shows"),
+            step("Under Steps stands one Try it, with its key, and a row for each step", Verb::Wheel("region", "Thread", -230), "button", "Try it"),
+            step("A step is the kind it runs, what he does, and the exact line", Verb::Look, "list", "Steps"),
+            step("All four wait, and Try it has not run any", Verb::Look, "img", "Start the web server, waiting"),
+            step("The answers are live at once: no Refresh preview, and no wait for the preview", Verb::Absent("button", "Refresh preview"), "button", "Looks good"),
+            step("Try it says what it does", Verb::Hover, "button", "Try it"),
+            press_on("Try it runs the steps in order: the first is done and the second runs", "button", "Try it", "img", "Seed a declined card, running"),
+            step("The first step is done", Verb::Look, "img", "Start the web server, done"),
+            step("The second step fails, and its row says Fleet's one line why", Verb::Answer("try-fails"), "img", "Seed a declined card, failed"),
+            step("Try it reads Try again, and starts from the failed step", Verb::Hover, "button", "Try again"),
+            press_on("A second Job of the same repository holds its slot on another Mac", "row", "Show why a card was declined", "group", "Ready to try"),
+            press_on("Its build opens, and the steps still read in full", "button", "The checkout error names why the bank declined, Ready", "article", "Ready to try: The checkout error names why the bank declined"),
+            step("Try it is off and says which Mac it runs on", Verb::Look, "button", "On Work Mac"),
+            step("Its tooltip says it runs only on the Mac that holds the slot", Verb::Hover, "button", "On Work Mac"),
+            press_on("An Armada Job keeps the card it always had", "row", "Brief a reviewer", "group", "Ready to try"),
+            press_on("Its build waits on the preview", "button", "The reviewer's brief names its files, Not in your preview yet", "article", "Ready to try: The reviewer's brief names its files"),
+            step("Its Refresh keys stand on the card, as they did", Verb::Look, "button", "Refresh both Macs"),
+        ],
+    },
+    Walk {
         name: "native-walk-builds",
-        title: "A walk built from the Job's branch: Building and Not ready rows, the walk bar's Ship it and Approve, and Skip on a Ready to try card",
+        title: "A walk built from the Job's branch: its viewer card at the end of the thread, one small row in Needs you, where his notes stand, the Walks tab, and Skip on a Ready to try card",
         screen: Screen::Jobs,
         scenario: "walk-builds",
         steps: &[
-            press_on("A Job that showed three native walks from its own branch", "row", "Edit the merge line", "button", "Add tab: Done"),
+            step("A Job that showed three native walks from its own branch: each built walk waits at the end of its thread as one card", Verb::Press, "row", "Edit the merge line"),
+            step("Needs you holds one small row for each walk: the Walk chip, where it stands, and the state", Verb::Look, "button", "Go to walk Strip marks, Ready"),
+            press_on("A press on a row brings the thread to its card, opened", "button", "Go to walk Strip marks, Ready", "article", "Walk: Strip marks, Ready"),
+            step("The head says Walk, its title and where it stands; the Job's line on it comes under", Verb::Look, "article", "Walk: Strip marks, Ready"),
+            step("One large picture of the step in view, and the step's number, words and place under it", Verb::Look, "status", "Step 1 of 6: Open the Jobs list"),
+            press_on("\u{203a} shows the next step", "button", "Next step of Strip marks", "status", "Step 2 of 6: Press a Job that is building"),
+            press_on("A press on a picture in the strip jumps to that step", "button", "Step 3: Its walk waits behind the thread", "status", "Step 3 of 6: Its walk waits behind the thread"),
+            step("\u{2190} steps back, from the card or any button on it", Verb::Key("left"), "status", "Step 2 of 6: Press a Job that is building"),
+            press_on("A press on the large picture opens it full size over the window", "button", "Full size of Strip marks", "dialog", "Full size: Step 2 of 6: Press a Job that is building"),
+            step("\u{2192} moves through every step at full size", Verb::Key("right"), "dialog", "Full size: Step 3 of 6: Its walk waits behind the thread"),
+            step("Esc closes it, back on the card", Verb::Key("escape"), "status", "Step 2 of 6: Press a Job that is building"),
+            press_on("\u{2303} folds the card to one line", "button", "Fold Strip marks", "button", "Unfold Strip marks"),
+            press_on("\u{2304} opens it again", "button", "Unfold Strip marks", "button", "Fold Strip marks"),
+            step("Open walk starts the walk as its row did; Approve and Ship it send the Job the walk bar's own lines", Verb::Wheel("region", "Thread", 300), "button", "Ship it Strip marks"),
+            press_on("A walk Fleet is still building reads Building, and its card has Open walk greyed", "button", "Go to walk Walk bar buttons, Building", "button", "Open walk Walk bar buttons, opens once built"),
+            press_on("A walk the Job is changing after his notes says Changing, in the working hue: not his turn", "row", "Search for the queue", "button", "Go to walk Queue search, Changing"),
+            press_on("Its card opens with the Job's line on his notes, and the pictures stay, marked as from before them", "button", "Go to walk Queue search, Changing", "status", "The Job has your notes from 14:02"),
+            step("Approve and Ship it wait until the Job is done", Verb::Hover, "button", "Ship it Queue search"),
+            press_on("A walk built again from the Job's changes says Ready again", "row", "Run the docs check", "button", "Go to walk Docs check, Ready again"),
+            press_on("And its card says it holds his changes", "button", "Go to walk Docs check, Ready again", "status", "Holds your changes"),
+            press_on("A walk being built for his notes says so", "row", "Read the router", "button", "Go to walk Router map, Building your changes"),
+            press_on("The Walks tab lists each walk with where its build stands", "row", "Edit the merge line", "button", "Add tab: Done"),
             press_on("+ offers Walks", "button", "Add tab: Done", "menuitem", "Walks"),
             press_on("The Walks tab lists each walk with where its build stands", "menuitem", "Walks", "img", "Fleet is building this walk from the Job's branch"),
             step("A walk Fleet is still building says Building with a turning mark, and its tooltip says why", Verb::Hover, "img", "Fleet is building this walk from the Job's branch"),
-            step("A press on it does nothing", Verb::Press, "row", "Walk bar buttons, Building"),
+            step("A press on it brings the walk's tab forward, and Fleet is asked to open nothing", Verb::Look, "button", "Walk bar buttons, Building"),
             step("A walk whose build failed says Not ready, muted: the Job was told, and he was not", Verb::Hover, "img", "The build failed and the Job was told"),
             step("A walk that built is the row it always was: it waits on him, and one press opens it", Verb::Look, "button", "Strip marks, waits on you"),
             step("The walk's own bar holds Ship it, first, which lands the change without previewing it in the app", Verb::Hover, "button", "Ship it"),
             step("And Approve, which previews it in the app before landing it", Verb::Hover, "button", "Approve"),
-            press_on("A build waiting on him opens whole: Skip stands with its other answers", "button", "Sketch boxes drawn as cards, Ready", "button", "Skip"),
+            step("The builds to try stand above the walk cards, one line each", Verb::WheelTo("region", "Thread", -300), "button", "Sketch boxes drawn as cards, Ready"),
+            press_on("A build waiting on him opens whole under the rows", "button", "Sketch boxes drawn as cards, Ready", "region", "Thread"),
+            step("Skip stands with its other answers", Verb::WheelTo("region", "Thread", -200), "button", "Skip"),
             step("Skip lands it without trying it in his preview", Verb::Hover, "button", "Skip"),
             press_on("Skip answers the build, and the next open build comes up", "button", "Skip", "region", "Thread"),
             step("The build he skipped is one line at its own time, and reads Skipped where an answered one reads Looks good", Verb::WheelTo("region", "Thread", -300), "listitem", "Ready to try: Sketch boxes drawn as cards, Skipped"),

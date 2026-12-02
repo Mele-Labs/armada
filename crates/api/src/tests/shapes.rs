@@ -93,7 +93,7 @@ pub fn build_notes() -> ipc::BuildNotes {
             title: String::from("Kept builds"),
             about: String::from("Keeps the last two builds"),
             look: Some(String::from("The builds list shows two rows")),
-            steps: vec![ipc::PreviewStep { say: String::from("Open Settings"), act: Some(String::from("open_settings")) }],
+            steps: vec![ipc::PreviewStep { say: String::from("Open Settings"), act: Some(String::from("open_settings")), run: None, open: None, server: None, request: None }],
             job_ended: false,
             looked_at: true,
             verdict: Some(ipc::NoteVerdict::NeedsWork),

@@ -90,6 +90,11 @@ The row that comes back is kept as that Mac's, and answered with its `mac`.
 **An artifact act is the person's, never a Job's.** The six `artifact_*` acts are sent only for a call that did not come through a Job's connection, so a Job cannot press, vote on or archive an artifact of another Mac's Job as him; the sketch, page and draft routes of a Job's own door stay as they were.
 **`ready_answer` goes only where the build he runs on this Mac holds the card's branch at its tip**, read as a card's `in_build` is, so he answers what he tried here; otherwise it is 409 `fleet.ready_not_in_build`, "Your build does not hold this branch yet.
 Refresh preview first.", and nothing is sent or kept.
+**A card tried in the Job's slot (`in_slot`) is the exception**: it has no build to hold, so its answer goes from either Mac.
+This Mac reads the Job's thread from the Mac that holds it to see which card it is, since that Mac's preview decides it.
+**Where it cannot read it, its build does not hold the branch, and the Job is of a repository this Mac serves that has no `scripts/preview`**, the answer goes as the act `ready_answer_unread` (same body as `ready_answer`), queued while the holder sleeps.
+Where this Mac is not sure it is refused at once as above.
+The holder runs it only for a card tried in its Job's slot, and refuses a preview's card with the same 409 `fleet.ready_not_in_build`.
 `answer_ready_to_try` is his alone, so a Job's call never reaches it.
 A Job held from another Mac is read through the link with each `ready_to_try` card's `in_build` read again against this Mac's build, in `get_job_thread` and in each `job_thread.tail` that crosses, since that Mac read it against its own.
 His Edit (`save_artifact_edit`) is not an act across Macs, and is refused for a Job held from another Mac.

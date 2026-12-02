@@ -670,9 +670,9 @@ mod tests {
     #[test]
     fn a_step_with_a_known_act_draws_its_key_and_go_and_an_unknown_act_draws_neither() {
         let steps = vec![
-            PreviewStep { say: "Press Projects".into(), act: Some("new_job".into()) },
-            PreviewStep { say: "Look at the toast pile".into(), act: None },
-            PreviewStep { say: "Press a key nobody has".into(), act: Some("no_such_act_anywhere".into()) },
+            PreviewStep { say: "Press Projects".into(), act: Some("new_job".into()), run: None, open: None, server: None, request: None },
+            PreviewStep { say: "Look at the toast pile".into(), act: None, run: None, open: None, server: None, request: None },
+            PreviewStep { say: "Press a key nobody has".into(), act: Some("no_such_act_anywhere".into()), run: None, open: None, server: None, request: None },
         ];
         let lines = step_lines(&steps);
         let go = lines[0].go.as_ref().expect("a known act has Go");
@@ -687,7 +687,7 @@ mod tests {
 
     #[test]
     fn go_for_an_act_on_a_row_of_digits_presses_the_first_digit() {
-        let call = step_lines(&[PreviewStep { say: "Pick".into(), act: Some("call_pick".into()) }]);
+        let call = step_lines(&[PreviewStep { say: "Pick".into(), act: Some("call_pick".into()), run: None, open: None, server: None, request: None }]);
         assert_eq!(call[0].go.as_ref().and_then(|go| go.digit), Some(1));
     }
 

@@ -1,7 +1,7 @@
 //! A follow-up is kept once a sentence, across reopens, until it is settled; a settled one stays off.
 
 use crate::tests::{open, TempDir};
-use crate::KeptLater;
+use crate::{KeptLater, KeptLaterSaid};
 
 const FIRST: &str = "2026-10-21T10:00:00.000Z";
 const SECOND: &str = "2026-10-21T10:05:00.000Z";
@@ -43,6 +43,10 @@ fn a_settled_item_leaves_the_list_and_the_sentence_is_not_kept_again() {
     assert_eq!(store.settle_later("s1", "later-9", "done", None, SETTLED).unwrap(), None, "no such item");
     assert_eq!(store.settle_later("s2", "later-2", "done", None, SETTLED).unwrap(), None, "another session's item");
     assert_eq!(open_ones(&store, "s1").len(), 1);
+    assert_eq!(store.laters_said("s1").unwrap(), vec![
+        KeptLaterSaid { n: 1, sentence: SLOW.into(), said_at: FIRST.into(), how: Some("filed".into()) },
+        KeptLaterSaid { n: 2, sentence: DOCS.into(), said_at: FIRST.into(), how: None },
+    ], "a retro reads the settled one too");
 }
 
 #[test]

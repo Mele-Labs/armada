@@ -61,6 +61,8 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
                 create_refused: None,
                 artifact: None,
                 goal_met: None,
+                done: None,
+                quiz: None,
             })
             .collect();
     }
@@ -92,6 +94,8 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
     }]
 }
 

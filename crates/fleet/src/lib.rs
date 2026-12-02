@@ -115,10 +115,14 @@ mod preview_carried;
 mod preview_macs;
 /// The notes of the build the owner runs: read, marked looked at, and answered.
 mod build_noting;
+/// Try it: the steps of a Ready to try card that runs in the Job's own slot.
+mod try_running;
 /// The hours, builds and Jobs the Usage page reads time from.
 mod time_reading;
 /// What a repository runs in its checkout when the base moves there.
 mod base_moves;
+/// The one warm build of the base per repository that every lease clones its build folders from.
+mod warm_builds;
 mod gate_checks;
 mod gate_holding;
 mod gate_merges;
@@ -388,6 +392,8 @@ mod session_issues;
 /// What a Job holds, standing in the states of its lifecycles, and the readers that say where.
 pub mod lifecycles;
 pub mod gate_keeping;
+/// A Job's done claim: what is still open, the retro it starts, and his Yes ending the Job.
+pub mod done_claims;
 /// The web links a Session's person and agent write, kept on its ledger.
 mod session_links;
 /// What the owner said in a Job, sorted by kind, the asks that came of it, and a Job's story.

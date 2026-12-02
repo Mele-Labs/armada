@@ -219,6 +219,29 @@ pub trait HostedSessions: Send + Sync + 'static {
         convert: ipc::ConvertDraftToDocument,
     ) -> impl Future<Output = Result<ipc::DraftDocument, Refusal>> + Send;
 
+    /// `quiz`: the Job sends one round of a quiz and ends its turn. `caller` places a hosted session as `add_part`'s does.
+    /// [`Refusal::Unacceptable`] for a round that breaks a rule, naming each, or a call that places no job.
+    fn send_quiz_round(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        send: ipc::SendQuizRound,
+    ) -> impl Future<Output = Result<ipc::QuizRoundSent, Refusal>> + Send;
+
+    /// `answer_quiz_round`: the person sends a round back, and the job is told in one message. [`Refusal::NotFound`] for a
+    /// round the job has none of, [`Refusal::IllegalMove`] for one answered already, [`Refusal::Unacceptable`] for an
+    /// answer to no question of it.
+    fn answer_quiz_round(
+        self: Arc<Self>,
+        said: ipc::AnswerQuizRound,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `discuss_quiz_question`: the person's words on one question, kept as a margin thread on its row of the quiz's page.
+    /// [`Refusal::NotFound`] for a round or question the job has none of, [`Refusal::Unacceptable`] for no words.
+    fn discuss_quiz_question(
+        self: Arc<Self>,
+        said: ipc::DiscussQuizQuestion,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `reopen_waiting`: the person lets an item he closed wait again. [`Refusal::IllegalMove`] where no
     /// closed item has that id, [`Refusal::Unacceptable`] where it would not wait again.
     fn reopen_waiting(

@@ -63,9 +63,9 @@ fn take_in_line(prefs: &Preferences) -> &'static str {
             ReadResults::ThreadOnly => "Results: in the thread as text. No separate pages.",
         },
         TakeIn::Look => match prefs.look_results {
-            LookResults::PictureEvery => "Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own.",
+            LookResults::PictureEvery => "Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own.",
             LookResults::PictureScreens => "Results: lead a result that changes a screen with a mock through show_sketch. Other results may be text.",
-            LookResults::WalkVisible => "Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own.",
+            LookResults::WalkVisible => "Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own.",
         },
         TakeIn::Listen => "Results: Bridge reads your all_done summary aloud. Write it as two or three spoken sentences, saying what changed and what waits on him. No paths, code or tables in it.",
     }
@@ -93,7 +93,7 @@ pub fn plan_block(prefs: &Preferences) -> String {
         TakeIn::Listen => Some("Open with a short version he can hear: two or three plain sentences in your reply before any detail."),
     };
     let buttons = (prefs.answer_with == AnswerWith::Buttons).then_some(
-        "Settle this with him as a quiz: one decision a question through AskUserQuestion, two to four options, your pick first, a cost on each, until the shape is agreed.",
+        "Settle this with him as a quiz through the quiz act: rounds of one to four questions, one decision a question, two to four options, your pick first, a cost on each. End your turn after each round and go on from his answers until the shape is agreed.",
     );
     take_in.into_iter().chain(buttons).collect::<Vec<_>>().join(" ")
 }
@@ -103,7 +103,7 @@ pub fn buttons(prefs: &Preferences) -> bool {
     prefs.answer_with == AnswerWith::Buttons
 }
 
-/// Whether `all_done` is refused until the Job has shown a picture: he looks, and not only at screens.
+/// Whether the done card names a Job that has shown no picture: he looks, and not only at screens.
 pub fn picture_owed(prefs: &Preferences) -> bool {
     prefs.take_in == TakeIn::Look && prefs.look_results != LookResults::PictureScreens
 }
@@ -119,7 +119,3 @@ pub fn options_refusal(id: &str, options: usize) -> String {
          your pick first and a cost on each, one decision a question, then call waiting_for again."
     )
 }
-
-/// What the agent reads when `all_done` is refused for a Job that has shown no picture.
-pub const PICTURE_REFUSAL: &str =
-    "The owner looks at results and this Job has shown no picture. Lead the result with a picture: show_sketch, show_window or show_file with an image. It rides on the done card and asks no approval of its own. Then call all_done again.";

@@ -27,6 +27,7 @@ internal! {
 mod ask_answered;
 mod batching;
 mod conditions;
+mod limit_holding;
 mod living;
 mod sending;
 mod starting;
@@ -293,6 +294,18 @@ impl HostedSessions for Fleet {
         convert: ipc::ConvertDraftToDocument,
     ) -> Result<ipc::DraftDocument, Refusal> {
         self.draft_made_a_document(convert).await
+    }
+
+    async fn send_quiz_round(self: Arc<Self>, caller: Option<api::Caller>, send: ipc::SendQuizRound) -> Result<ipc::QuizRoundSent, Refusal> {
+        self.quiz_round_sent(caller, send).await
+    }
+
+    async fn answer_quiz_round(self: Arc<Self>, said: ipc::AnswerQuizRound) -> Result<SessionRecord, Refusal> {
+        self.quiz_round_answered(said).await
+    }
+
+    async fn discuss_quiz_question(self: Arc<Self>, said: ipc::DiscussQuizQuestion) -> Result<SessionRecord, Refusal> {
+        self.quiz_question_discussed(said).await
     }
 
     async fn reopen_waiting(

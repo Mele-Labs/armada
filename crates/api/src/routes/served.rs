@@ -162,6 +162,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/ready_to_try/answer",
     },
     Route {
+        operation: "try_ready_to_try",
+        method: "POST",
+        path: "/sessions/ready_to_try/try",
+    },
+    Route {
         operation: "pick_fleet_build_job",
         method: "POST",
         path: "/fleet/build/pick",
@@ -830,6 +835,21 @@ const ROUTES: &[Route] = &[
         operation: "convert_draft_to_document",
         method: "POST",
         path: "/sessions/draft/document",
+    },
+    Route {
+        operation: "quiz",
+        method: "POST",
+        path: "/sessions/quiz",
+    },
+    Route {
+        operation: "answer_quiz_round",
+        method: "POST",
+        path: "/sessions/quiz/answer",
+    },
+    Route {
+        operation: "discuss_quiz_question",
+        method: "POST",
+        path: "/sessions/quiz/discuss",
     },
     Route {
         operation: "reopen_waiting",

@@ -75,6 +75,8 @@ mod tests {
             create_refused: None,
             artifact: None,
             goal_met: None,
+            done: None,
+            quiz: None,
         }
     }
 

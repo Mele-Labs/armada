@@ -165,6 +165,13 @@ async fn to_review_holds_jobs_in_a_shared_project_or_in_none() {
 async fn preview_offers_hold_jobs_in_a_shared_project_or_in_none() {
     let phone = Phone::paired().await;
     let jobs = jobs(&phone).await;
+    // The preview is built from the rig's repository, so its Jobs' offers are on the preview list: a Job of any
+    // other repository tries in its own slot and is on no list.
+    let scripts = std::path::Path::new(&phone.rig.root).join("scripts");
+    std::fs::create_dir_all(&scripts).expect("a scripts folder");
+    for script in ["restart-build", "preview"] {
+        std::fs::write(scripts.join(script), "#!/bin/sh\n").expect("a script");
+    }
     for (job, branch) in [(&jobs.private, "armada/shop-work"), (&jobs.loose, "armada/loose-work"), (&jobs.open, "armada/garden-work")] {
         let mut store = phone.rig.fleet.store().lock().await;
         store.keep_preview_offered(job.as_str(), branch, "abc123", "What the branch holds", None, &[], "2026-11-28T00:00:00Z").expect("offered");
@@ -278,6 +285,8 @@ async fn a_ready_to_try_answer_from_the_phone_reaches_the_card_of_a_job_it_sees_
 const ACTS: &[(&str, &str)] = &[
     ("ask/answer", r#"{"session_id":"{id}","call":"c1","answer":"refuse"}"#),
     ("waiting/answer", r#"{"session_id":"{id}","item_id":"i1"}"#),
+    ("quiz/answer", r#"{"session_id":"{id}","round":"r1","answers":[],"end":{"kind":"keep_going"}}"#),
+    ("quiz/discuss", r#"{"session_id":"{id}","round":"r1","question":"q1","text":"Why"}"#),
     ("plan/approve", r#"{"session_id":"{id}","version":1}"#),
     ("plan/changes", r#"{"session_id":"{id}","version":1,"marks":[]}"#),
     ("sketch/answer", r#"{"session_id":"{id}","sketch":"s1","drawn":"d1","how":"approved"}"#),

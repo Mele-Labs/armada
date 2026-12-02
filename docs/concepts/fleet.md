@@ -500,7 +500,8 @@ The merged pull requests are the listing already read for the hub.
 
 | Happened | Fires when |
 |---|---|
-| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit |
+| A check failed | A check failed on the newest commit while a check that gates the pull request is still running; told once a commit, and the Job may look now or wait |
+| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit and none is still running |
 | Conflicts | The forge says it cannot merge into the base |
 | Left the queue | It was in the merge queue at the last reading and is not now; it names the checks the queue's last run failed, with the end of a log. A drop for want of a runner is not told: *A stuck merge queue* |
 | Unmergeable | The merge queue marks its entry unmergeable |
@@ -529,7 +530,9 @@ Hung again, it is told like any failure.
 
 **Each notice is told once, and a restart does not repeat it.** The store keeps (pull request, commit, cause, recipient) and the merge queue's last reading.
 A new commit that fails is news; the same one read again is not.
-**A rerun's failure is news too (31 Oct 2026).** Checks no longer failed, running again or passed, clear what was told of the last failure, so a rerun that fails at the same commit is told.
+**A rerun that fails the same checks is not news (2 Dec 2026).** Each failure is kept with the names of the checks that failed, so a run again at the same commit that fails the same checks is told nothing, and one that fails another check is told.
+This replaces the rule of 31 Oct 2026, under which any rerun's failure was told again.
+**A check word Fleet does not know is a check still running**, never a failure.
 **A drop is news each time it happens (#2649, 20 Oct 2026).** A pull request queued again clears what was told of its last drop, so a second drop at the same commit is told.
 The queue tests a commit of its own, and a pull request's run can skip what the queue runs, so its own checks read green while the queue fails it.
 The drop names the queue run's failed checks and the end of a log, read from the newest queue run for that pull request.
@@ -738,14 +741,25 @@ A Job that could not be told is asked again on the next reading.
 `withdraw_preview` takes it back, and with it every Ready to try card of the branch the owner has not answered.
 It does so for a branch that merged and left the list too, and Fleet withdraws such a card itself once its offer is gone.
 Without a `branch`, the call names the one branch the Job holds a slot on.
-It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, a `look` or `steps` that do not read (below), and a repository with no `scripts/preview`.
-Only this repository has one.
+It is refused, 422, for a Job holding no branch and naming none, a branch the repository lacks or that is not ahead of main, an `about` missing or too long, and a `look` or `steps` that do not read (below).
+
+**A repository with no `scripts/preview` tries in the Job's own slot.** Only this repository has a preview, so a Job of any other offers into the slot it works in: its tip and its distance from its repository's own base (the Manifest's `base:`, else `main`) are read in its own checkout, nothing merges or compiles the branch, and the offer is `ready` as it is made.
+It is never on the preview list or the Refresh row, the sweep reads it in the Job's checkout against that base, and its Ready to try card says `in_slot`.
+His answer on such a card goes from either Mac, since there is no build to hold its branch: only Try it is off on the Mac that does not hold the Job.
+Where the holder cannot be read and this Mac can tell the repository has no preview, the answer is queued and the holder gates it; for any other card it is refused at once, as it always was.
+A `request` step sends with the `server:<name>` environment of the last `server` step above it on the card.
+The card's Try it runs the steps there (`try_ready_to_try`): one press runs every step in order, stops at the first that fails, and the next press starts from the failed step.
+A `run` line is typed into a new terminal tab of the Job, followed by a `printf` of a marker with `$?`, since a Job's terminal is an interactive shell with no exit status of its own; Fleet reads the code from what the terminal printed.
+Where each step stands is kept in memory against the card, so a restart of Fleet forgets it.
 
 **An offer also says what the owner should look at and how to get there.**
 `look` is one line of at most 300 characters.
 `steps` are at most 9, because Bridge binds the keys 1 to 9, each a `say` of one line and at most 120 characters and an `act` where one takes him there.
 An `act` is an id in `crates/core-model/domain/actions.toml` as the offered tip holds it, since that is the tree his preview build runs, so an act the branch adds counts; Fleet falls back to the copy built in where the tip's cannot be read.
 A step that names an act the registry lacks is refused (`fleet.preview_look_invalid`, `fleet.preview_steps_invalid`, `fleet.preview_step_act_unknown`).
+**A step does at most one thing besides its `say`**: an `act`, or a `run` line of at most 500 characters, an `open` address or file in the slot, a Manifest `server`, or a saved `request` named `Collection / Name`.
+Each is checked as it will be used, and a step in a try that runs in the slot may carry no `act`.
+`feature` names the slugs of the features the try serves, kept with the note.
 An offer kept with no `look` is told so in its Job's thread, as `build_moved`, and asked to offer again with one.
 A re-offer that leaves `look` or `steps` out keeps the ones it had, an empty `look` clears it and an empty list clears the steps.
 
@@ -884,8 +898,8 @@ worktrees a repository leases* — until a person changes the pool on this machi
 
 | Act | What happens |
 |---|---|
-| Lease | Takes the first free slot and points it at the branch. **A branch that exists here, or on `origin`, is checked out at its own tip and never moved**; a name nothing has is cut from the freshly fetched base with no upstream. Removes everything untracked except `target`, `node_modules`, `.gitnexus` and whatever `setup.seed.paths` names. A slot made for the first time has `setup.seed.paths` cloned into it, copy-on-write where the volume does it |
-| Release | `armada worktree release` is refused while the tree has anything uncommitted, or HEAD has commits the lease's branch, the remote and the base all lack. A commit on the branch is enough and a push is optional: HEAD is detached where it stands, the branch keeps its commits, and the build stays |
+| Lease | Takes the first free slot and points it at the branch. **A branch that exists here, or on `origin`, is checked out at its own tip and never moved**; a name nothing has is cut from the freshly fetched base with no upstream. Removes everything untracked except `target`, `node_modules`, `.gitnexus` and whatever `setup.seed.paths` names. Each `setup.seed.paths` entry the slot lacks is cloned from Fleet's warm build of the base where one is ready, copy-on-write where the volume does it — [Manifest](manifest.md), *Seeding a worktree's build* |
+| Release | `armada worktree release` is refused while the tree has anything uncommitted, or HEAD has commits the lease's branch, the remote and the base all lack. A commit on the branch is enough and a push is optional: HEAD is detached where it stands and the branch keeps its commits. Where a warm build of the base is ready, the `setup.seed.paths` folders are moved out for the next lease to clone afresh; otherwise the build stays. Every build folder left is trimmed to the build output ceiling |
 | Merged | When the pull request from a branch a slot is leased on merges, Fleet tells the Job holding the slot one line, that the slot is free to lease for new work or give back. **When that Job's turn then ends with nothing queued, Fleet gives the slot back** if HEAD is still the merged branch, or detached on a commit the base has, the tree is clean and every commit is on a remote or the base. Another branch checked out is new work, and the slot stays. So does a branch the base does not hold whole, whose name was reused for the next pull request: that slot is not told it merged either. A dirty tree or commits on no remote or base keep it too, and the holder is told once for each, naming it. The branch is never deleted. Told once, and kept in the store, so a restart repeats nothing. Only a hosted Job's slot is given back; a terminal Job is told and gives its own back |
 | Park | Commits everything uncommitted, untracked files included and ignored ones not, to the slot's branch under a `WIP:` message, then releases. Never pushes. A clean slot is only released. Never refused for where HEAD points: a checkout on another branch than the lease names is committed there, and one on no branch or on the base, holding files or commits no branch has, gets a `kept/slot-<n>-<holder>` branch cut at HEAD (a number after it where the name is taken); a clean one holding nothing is only released. Refused while a take or release is under way. It answers with the commit and the paths it took |
 | Lease an existing branch | Puts a slot on a branch that exists, at its tip, so work parked there continues. Waits while every slot is held, as Lease does. Refused for a branch that does not exist here or on `origin`, and for one another checkout already has, naming where. A slot whose holder is gone and which is clean is taken back for its own branch; one holding uncommitted files is not. `armada worktree lease --existing <branch>` |

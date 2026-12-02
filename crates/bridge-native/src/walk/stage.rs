@@ -217,6 +217,13 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
+            Screen::FeatureGallery => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::features::gallery::Gallery::mock(window, cx));
+                let focus = Focus { keys: screen.read(cx).focus.clone(), within: screen.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);
@@ -729,6 +736,8 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             Ok(())
         }
         Verb::Answer(name) if name.starts_with("toasts-") => super::toasts::scene(&name["toasts-".len()..], cx).map_err(Missed),
+        // What Fleet says of a Ready to try card's steps once Try it was pressed.
+        Verb::Answer(name) if name.starts_with("try-") => crate::job_view::try_scene(name, cx).map_err(Missed),
         // A picture pasted into the sheet's open box, or a settled artifact opened in the sheet.
         Verb::Answer(name) if name.starts_with("sheet-") => crate::job_view::walk_scene(name, window, cx).map_err(Missed),
         // The review sheet opened from the Jobs list, on the Features vote: every Job's asks, grouped by Job.

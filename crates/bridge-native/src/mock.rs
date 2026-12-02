@@ -147,6 +147,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "kit-sync" | "kit-in-step" | "kit-unlinked" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, for the thread find walk.
         "thread-find" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs behind the Features gallery, which draws its own mock features.
+        "feature-gallery" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the second in Armada, with Fleet's line about how its work lands in its thread.
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
@@ -158,12 +160,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, with one handing off and one that took an earlier Job's place, that one ended behind it.
         "jobs-handoff" => include_bytes!("../fixtures/jobs-handoff.json"),
         // The same Jobs, with a question of four long options waiting on the first.
-        "needs-long" => include_bytes!("../fixtures/jobs-many.json"),
+        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Try amber forked from the first at its message naming the tone rule.
         "history" => include_bytes!("../fixtures/jobs-history.json"),
         // The same Jobs, with Checkout page loads twice moved from sample-web to sample-api.
         "thread-moved" => include_bytes!("../fixtures/jobs-moved.json"),
         "job-bands" => include_bytes!("../fixtures/jobs-bands.json"),
+        // Three Jobs that said they are done, their retros pending, written and failed, and the Job an earlier fix was given.
+        "done-card" => include_bytes!("../fixtures/done-card.json"),
         // The same Jobs, armada's started for his Armada project and sample-web's for Storefront, sample-api's
         // for none, and Quiet the write-clash notices not titled yet.
         "jobs-projects" => include_bytes!("../fixtures/jobs-many.json"),
@@ -236,7 +240,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Two Jobs for Listen: one that ends, one that asks.
         "ways-listen" => include_bytes!("../fixtures/listen-jobs.json"),
         // Five Jobs each running one kind of call after a finished one, and one whose run is over.
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-to-try-work-repo" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
         // The tool-rows Jobs; two of them have a thread with the agent disputing a Fleet notice.
         "disputed-row" => include_bytes!("../fixtures/jobs-tools.json"),
         // One Job watching checkout-api after a deploy, its thread holding the live graphs.
@@ -366,6 +370,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.waiting_for.insert(0, asked);
         }
     }
+    // A round of a quiz waits on the second Job as one item, as Fleet derives it: three questions, one several-pick and one with a talk.
+    if scenario == "needs-quiz" {
+        let round = ipc::decode::<WaitingItem>("quiz item", NEEDS_QUIZ_ROUND.as_bytes()).map_err(|why| why.to_string())?;
+        // The second Job has nothing else waiting, so the round's card is what the panel opens on.
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
+            one.waiting_for.insert(0, round);
+        }
+    }
     if scenario == "option-pictures" {
         let asked = ipc::decode::<WaitingItem>("picture item", OPTION_PICTURES_ASK.as_bytes()).map_err(|why| why.to_string())?;
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-01") {
@@ -419,6 +431,29 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-11-15T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"tool-edit"}}}}"#);
             one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
             one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+        }
+    }
+    // Two Jobs of a work repository and one of Armada, each holding a build to try.
+    if scenario == "ready-to-try-work-repo" {
+        work_repo_jobs(&mut sessions)?;
+    }
+    // The Job's native walks that Fleet is building or has built are owed him as they are shown, each with the artifact that
+    // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on.
+    if scenario == "walk-builds" {
+        for (job, walks) in [
+            ("tool-edit", &[("Walk bar buttons", "walkBarButtons", "Walk the bar buttons"), ("Strip marks", "stripMarks", "Walk the strip marks")][..]),
+            ("tool-search", &[("Queue search", "queueSearch", "Walk the queue search")][..]),
+            ("tool-run", &[("Docs check", "docsCheck", "Walk the docs check")][..]),
+            ("tool-read", &[("Router map", "routerMap", "Walk the router map")][..]),
+        ] {
+            let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == job) else { continue };
+            for (title, name, text) in walks {
+                let url = format!("armada://walk/{name}");
+                let artifact = format!(r#"{{"kind":"artifact","target":"{url}","state":"standing","detail":{{"form":"window","title":"{title}","brief":"{WALK_BRIEF}"}},"since":"2026-11-15T14:25:00Z","changed_at":"2026-11-15T14:25:00Z"}}"#);
+                one.attachments.push(ipc::decode::<ipc::Attachment>("walk artifact", artifact.as_bytes()).map_err(|why| why.to_string())?);
+                let item = format!(r#"{{"id":"walk:{url}","text":"{text}","since":"2026-11-15T14:25:00Z","source":"walk","act":{{"kind":"walk","target":"{url}"}}}}"#);
+                one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("walk item", item.as_bytes()).map_err(|why| why.to_string())?);
+            }
         }
     }
     // The first Job owes him one walk, of a page on this machine, with the steps its Job passed to `show_window`.
@@ -549,6 +584,8 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 create_refused: None,
                 artifact: None,
                 goal_met: None,
+                done: None,
+                quiz: None,
             });
         }
     }
@@ -843,7 +880,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
-        "needs-long" => include_bytes!("../fixtures/job-threads.json"),
+        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and Quiet the write-clash notices holding the page it asks him to read.
         "job-tabs" | "job-web-walk" | "page-actions" | "page-scripts" => include_bytes!("../fixtures/tabs-threads.json"),
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
@@ -869,13 +906,14 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // The box's threads, with Audit the docs index ending on his message that tags a Job in its words and a pull request beside them.
         "sent-messages" => include_bytes!("../fixtures/sent-messages-threads.json"),
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
+        "done-card" => include_bytes!("../fixtures/done-card-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
         "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" => include_bytes!("../fixtures/tools-threads.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "ready-to-try-work-repo" => include_bytes!("../fixtures/tools-threads.json"),
         // The tool-rows threads, with the finished Job's retro being written and Search for the queue asking with previews.
         "call-rows" => include_bytes!("../fixtures/call-rows-threads.json"),
         "live-graphs" => include_bytes!("../fixtures/live-graphs-threads.json"),
@@ -976,16 +1014,33 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     if matches!(scenario, "ready-to-try" | "walk-builds") {
         ready_cards(&mut all)?;
     }
+    if scenario == "ready-to-try-work-repo" {
+        work_repo_cards(&mut all)?;
+    }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
-    // and one whose build failed, so the Job was told and he was not.
+    // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on: one the Job is
+    // still changing, one built again with his changes, one being built again.
     if scenario == "walk-builds" {
-        if let Some(thread) = all.get_mut("tool-edit") {
-            for (id, title, name, state) in [("win-wb-1", "Walk bar buttons", "walkBarButtons", "building"), ("win-wb-2", "Strip marks", "stripMarks", "ready"), ("win-wb-3", "Toast pile", "toastPile", "failed")] {
-                let wire = format!(
-                    r#"{{"kind":"row","row":{{"kind":"window","id":"{id}","at":"2026-11-15T14:25:00Z","title":"{title}","url":"armada://walk/{name}","build":{{"state":"{state}","commit":"3f9c2ab","at":"2026-11-15T14:26:00Z"}}}}}}"#
-                );
-                thread.items.push(ipc::decode::<ipc::ThreadItem>("walk row", wire.as_bytes()).map_err(|why| why.to_string())?);
-            }
+        let shots = walk_shots();
+        let noted = |on: &str, changing: bool| {
+            let at = (chrono::Local::now().date_naive().and_hms_opt(14, 2, 0).and_then(|at| at.and_local_timezone(chrono::Local).single())).map_or_else(|| "2026-11-15T14:02:00Z".to_string(), |at| at.with_timezone(&chrono::Utc).to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+            format!(r#","noted":{{"at":"{at}","on":"{on}","changing":{changing}}}"#)
+        };
+        let walks: [(&str, &str, &str, &str, &str, String, &str); 6] = [
+            ("tool-edit", "win-wb-1", "Walk bar buttons", "walkBarButtons", "building", String::new(), ""),
+            ("tool-edit", "win-wb-2", "Strip marks", "stripMarks", "ready", String::new(), shots.as_str()),
+            ("tool-edit", "win-wb-3", "Toast pile", "toastPile", "failed", String::new(), ""),
+            ("tool-search", "win-wq-1", "Queue search", "queueSearch", "ready", noted("3f9c2ab", true), shots.as_str()),
+            ("tool-run", "win-dc-1", "Docs check", "docsCheck", "ready", noted("1a2b3c4", false), shots.as_str()),
+            ("tool-read", "win-rm-1", "Router map", "routerMap", "building", noted("1a2b3c4", false), ""),
+        ];
+        for (job, id, title, name, state, noted, shots) in walks {
+            let Some(thread) = all.get_mut(job) else { continue };
+            let shots = if shots.is_empty() { String::new() } else { format!(r#","shots":{shots}"#) };
+            let wire = format!(
+                r#"{{"kind":"row","row":{{"kind":"window","id":"{id}","at":"2026-11-15T14:25:00Z","title":"{title}","url":"armada://walk/{name}","brief":"{WALK_BRIEF}","build":{{"state":"{state}","commit":"3f9c2ab","at":"2026-11-15T14:26:00Z"{noted}{shots}}}}}}}"#
+            );
+            thread.items.push(ipc::decode::<ipc::ThreadItem>("walk row", wire.as_bytes()).map_err(|why| why.to_string())?);
         }
     }
     // The build to try was offered as long ago as its ask has waited.
@@ -1009,6 +1064,89 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         all.insert("mock-03".to_string(), empty);
     }
     Ok(all)
+}
+
+/// The `ready-to-try-work-repo` scenario's Jobs: two of one work repository, the second held by Work Mac, and one of Armada.
+fn work_repo_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    for (id, title, repo, mac) in [
+        ("tool-edit", "Retry declined cards at checkout", "shop-web", None),
+        ("tool-search", "Show why a card was declined", "shop-web", Some("work-mac")),
+        ("tool-agent", "Brief a reviewer", "armada", None),
+    ] {
+        let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == id) else { continue };
+        one.title = Some(title.to_string());
+        one.manifest_id = Some(ipc::ManifestId::carried(repo.to_string()));
+        one.cwd = format!("/repos/{repo}");
+        one.mac = mac.map(str::to_string);
+        let card = format!("try:{id}");
+        let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-11-30T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"{id}"}}}}"#);
+        one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
+        one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+    }
+    Ok(())
+}
+
+/// The builds to try of the `ready-to-try-work-repo` scenario: a work repository's, which run in the Job's slot with no preview,
+/// and one of Armada's, which wait on Refresh preview.
+fn work_repo_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
+    let card = |id: &str, about: &str, rest: &str| -> Result<ipc::ThreadItem, String> {
+        let tip = ready_tip(id);
+        let wire = format!(
+            r#"{{"kind":"ready_to_try","id":"try:armada/{id}@{tip}","at":"2026-11-30T14:02:00Z","offered_at":"2026-11-30T14:00:00Z","branch":"armada/{id}","tip":"{tip}","about":"{about}","state":"open",{rest}}}"#
+        );
+        ipc::decode::<ipc::ThreadItem>("ready card", wire.as_bytes()).map_err(|why| why.to_string())
+    };
+    let steps = r#""steps":[{"say":"Start the web server","server":"web"},{"say":"Seed a declined card","run":"pnpm seed:declined"},{"say":"Open the checkout page","open":"localhost:5173/checkout"},{"say":"Pay with the declined card","request":"Payments / declined"}]"#;
+    let mut put = |job: &str, item: ipc::ThreadItem| {
+        if let Some(thread) = all.get_mut(job) {
+            thread.items.push(item);
+        }
+    };
+    put(
+        "tool-edit",
+        card("retry-declined", "A declined card retries once before the error shows", &format!(r#""in_build":false,"in_slot":true,"look":"Pay with the declined test card: the page tries again once, then says why it was declined.",{steps}"#))?,
+    );
+    put(
+        "tool-search",
+        card(
+            "decline-reason",
+            "The checkout error names why the bank declined",
+            r#""in_build":false,"in_slot":true,"look":"The decline message names the reason the bank gave.","steps":[{"say":"Seed a declined card","run":"pnpm seed:declined"},{"say":"Open the checkout page","open":"localhost:5173/checkout"}]"#,
+        )?,
+    );
+    put("tool-agent", card("reviewer-brief", "The reviewer's brief names its files", r#""in_build":false,"look":"Open a reviewer's brief and read its files.","steps":[{"say":"Open the command palette","act":"command_palette"},{"say":"Look at the brief"}]"#)?);
+    Ok(())
+}
+
+/// What the Job says of every walk of the `walk-builds` scenario.
+const WALK_BRIEF: &str = "The bar's buttons stand in one row. Look at the spacing between them and at the focus ring.";
+
+/// A picture of each step of a walk, as Fleet's headless play of it leaves them, with the words the walk's bar had: a JSON list,
+/// the paths absolute on this Mac. **The pictures are in the app and written out where it runs**: a walk's build outlives the
+/// tree it was built in, so a path into the source would be gone by the time he walks it (30 Nov 2026, blank pictures).
+fn walk_shots() -> String {
+    const PICTURES: [&[u8]; 6] = [
+        include_bytes!("../fixtures/walk-shots/step-01.png"),
+        include_bytes!("../fixtures/walk-shots/step-02.png"),
+        include_bytes!("../fixtures/walk-shots/step-03.png"),
+        include_bytes!("../fixtures/walk-shots/step-04.png"),
+        include_bytes!("../fixtures/walk-shots/step-05.png"),
+        include_bytes!("../fixtures/walk-shots/step-06.png"),
+    ];
+    let says = ["Open the Jobs list", "Press a Job that is building", "Its walk waits behind the thread", "Open the walk card", "Step through the pictures", "Ship it from the card"];
+    let dir = std::env::temp_dir().join("armada-mock-walk-shots");
+    let _ = std::fs::create_dir_all(&dir);
+    let listed: Vec<String> = says
+        .iter()
+        .zip(PICTURES)
+        .enumerate()
+        .map(|(n, (say, bytes))| {
+            let path = dir.join(format!("step-{:02}.png", n + 1));
+            let _ = std::fs::write(&path, bytes);
+            format!(r#"{{"say":"{say}","picture":"{}"}}"#, path.display())
+        })
+        .collect();
+    format!("[{}]", listed.join(","))
 }
 
 /// The tip a card of the `ready-to-try` scenario is offered at: forty hexadecimal digits, one per branch.
@@ -1398,11 +1536,24 @@ pub fn items_settled(route: &str, body: &str) -> Result<ipc::ItemsSettled, Strin
 }
 
 /// What `GET /sessions/lead_picture` answers for a Job in the scenario last named: the last thing the Job showed before
-/// `all_done`. `ways-look` serves its ended Job's sketch; every other Job and scenario answers as Fleet does for a Job
-/// that showed none, which is a 404 and reads as nothing.
+/// `all_done`. `ways-look` serves its ended Job's sketch and `done-card` a file; every other Job and scenario answers as
+/// Fleet does for a Job that showed none, which is a 404 and reads as nothing.
 pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
-    (named.as_str() == "ways-look" && job == "mock-02").then(|| br#"{"kind":"sketch","title":"Docs index flow"}"#.to_vec())
+    match (named.as_str(), job) {
+        ("ways-look", "mock-02") => Some(br#"{"kind":"sketch","title":"Docs index flow"}"#.to_vec()),
+        ("done-card", "mock-41" | "mock-42") => Some(br#"{"kind":"image","path":"/files/ways-look-stacked.png"}"#.to_vec()),
+        _ => None,
+    }
+}
+
+/// The Job an item's Resolve now starts in `done-card`.
+pub const LESSON_JOB: &str = "mock-44";
+
+/// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
+pub fn retro(job: &str) -> Option<Vec<u8>> {
+    let named = SCENARIO.lock().ok()?;
+    (named.as_str() == "done-card" && job == "mock-42").then(|| include_bytes!("../fixtures/done-card-retro.json").to_vec())
 }
 
 /// The bytes of a still the scenarios' questions carry, by the address their options name.
@@ -1768,7 +1919,7 @@ pub fn needs_you(job: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) 
         .map(|item| {
             let act = mock_act(item, job);
             let (section, dismiss) = mock_place(item, &act);
-            let row = NeedsYouRow { id: item.id.clone(), source: item.source, text: item.text.clone(), since: item.since.clone(), glyph: mock_glyph(item, &act), act, dismiss, on: item.act.as_ref().and_then(|act| act.on.clone()) };
+            let row = NeedsYouRow { id: item.id.clone(), source: item.source, text: item.text.clone(), since: item.since.clone(), glyph: mock_glyph(item, &act), act, dismiss, on: item.act.as_ref().and_then(|act| act.on.clone()), from: None };
             (section, row)
         })
         .collect();
@@ -1805,7 +1956,7 @@ pub fn needs_you(job: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) 
             (!mine.is_empty()).then(|| NeedsYouSection { kind: *kind, label: (*label).into(), rows: mine })
         })
         .collect();
-    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold: to_try || rows.iter().any(|(section, _)| listed(*section)), review_in_band, glyphs }
+    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold: to_try || rows.iter().any(|(section, _)| listed(*section)), review_in_band, glyphs, started: Vec::new() }
 }
 
 /// When an item of the thread was written, where it says.
@@ -2552,6 +2703,23 @@ const NEEDS_LONG_ASK: &str = r#"{"id":"agent-retry","text":"How should a refused
 {"label":"Wait for main to move","description":"Nothing retries until main has a new commit. The branch is merged with it first, the Checks run again on the merge, and only a green run pushes. A refusal that names the branch protection stops at once."},
 {"label":"Ask each time","description":"Every refusal comes here as its own question with the forge's words, the branch and how far behind main it is. Nothing is pushed until you answer, and an answer applies to that one push only."},
 {"label":"Hand it to the merge queue","description":"The pull request is queued as it stands and the queue's own retries take over. The Job ends its part once the queue has it, and a queue failure opens a new Job for the fix with the failing Check named."}]}"#;
+
+/// The needs-quiz scenario's round: the second of a quiz about the first mate, with two topics left.
+const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{
+"round":"first-mate-2","quiz":"First mate","number":2,"page":".armada/documents/quiz-first-mate.html","left":["Where errands run","What a switch asks"],"wrap_pick":false,
+"questions":[
+{"id":"verbs","question":"Which verbs should the first mate have?","header":"Verbs","multi":true,"talk":[],"options":[
+{"label":"Start a Job","cost":"One press from the Operator, and it runs at once."},
+{"label":"Message a Job","cost":"Any Job can be reached, so a wrong target costs a note."},
+{"label":"Land a pull request","cost":"Never without his go, so it is a proposal."}]},
+{"id":"wait","question":"How long does Fleet wait on an errand?","header":"Waiting","multi":false,"talk":[
+{"by":"you","text":"Does a long errand block the others?"},
+{"by":"agent","text":"No. Each errand waits on its own, and Fleet holds the queue."}],"options":[
+{"label":"Until it ends","cost":"Nothing is cut short, and a stuck errand waits for ever."},
+{"label":"Ten minutes, then ask","cost":"A slow errand comes back to him once."}]},
+{"id":"switch","question":"Who flips a switch?","header":"Switches","multi":false,"talk":[],"options":[
+{"label":"Only he does","cost":"Nothing changes behind his back."},
+{"label":"The first mate, with a card","cost":"One more card for him each time."}]}]}}"#;
 
 /// A kept style set as `GET /sessions/kept_styles` answers it. A mock scene's mock nodes name no hash, so the one set
 /// answers every hash asked.

@@ -211,24 +211,24 @@ The state is on the link; nothing checks yet.
 A Job may write a gist for a doc or ticket it read, at its end, as `gists` in its `write_feature_sections` call: `{target, gist}`, one line of what the doc says that bears on the feature, in its own words.
 It applies to the read links of that Job under every feature its projects hold, is cut to 200 characters on one line, and wins over the first sentence: a first sentence heard later does not replace it, and the page serves it with `gist_by_job`.
 A target the Job never read and linked is refused as `fleet.gist_not_read`, and a blank gist as `fleet.gist_blank`.
-Where `all_done` is refused for sections owed, and in the `owed` answer of `write_feature_sections`, Fleet names the docs the Job read under those features, eight at most, and says a gist is welcome.
+In the `owed` answer of `write_feature_sections`, Fleet names the docs the Job read under those features, eight at most.
 
-> **Rule.** A gist is never required, and no refusal of `all_done` rests on one.
-> Why: a Job that read nothing worth summarising should not be held for a line it has nothing to say in, and a gist written to clear a refusal would be worse than the first sentence.
+> **Rule.** A gist is never required, and a done claim never lists one as owed.
+> Why: a Job that read nothing worth summarising should not be held for a line it has nothing to say in, and a gist written to clear a row would be worse than the first sentence.
 
 A Job whose mod is older than 0.3.78 tells Fleet no reads, and a hosted Job's writes are linked from the mod's report of them, as the files it wrote are credited to a feature.
 
 ## Holding a Job's end
 
-> **Rule.** `all_done` is refused while a feature the Job's commits name in their `Feature:` line has a section the Job has not written since it started.
+> **Rule.** A feature the Job's commits name in their `Feature:` line, with a section the Job has not written since it started, is a row of the card its done claim puts to the person.
 > Why: only the Job that did the work knows how the feature runs now, and a page nobody rewrites goes stale in silence.
 
-The refusal is 409 `fleet.feature_sections_owed`.
-It names each feature and the sections owed, one feature to a line.
+`all_done` was refused for it, 409 `fleet.feature_sections_owed`, until 1 Dec 2026, when the owner ruled that Fleet asks him rather than block the agent.
+The row names the feature and the sections owed.
 A feature whose files the Job changed without naming it stays linked to the Job and is owed nothing, so a field added to a struct in thirteen files across seven features owes the one feature the commit names.
 Fleet keeps what each commit names when the commit gate lets it through, and reads the Job's `commit` links as well.
-A Job whose commits name no feature is never held, and neither is a Job with nothing pushed.
-A Job that started before a feature entered the catalog is never held for it, because approving a plan is not consent to change a Job already running.
+A Job whose commits name no feature owes nothing, and neither does a Job with nothing pushed.
+A Job that started before a feature entered the catalog owes it nothing, because approving a plan is not consent to change a Job already running.
 The person's End job is never held.
 A Job rewrites a section that is still true by writing it again as it stands.
 

@@ -488,6 +488,8 @@ fn page_ask_item(ask: PageAsk) -> ipc::WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
     }
 }
 

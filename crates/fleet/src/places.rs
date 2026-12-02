@@ -78,7 +78,7 @@ pub enum Asking {
     Proof,
     /// Warming a seed's build directories at a new base commit. #1064. Nobody
     /// waits on this the way a Drone waits on its run or a Job on its gate — a
-    /// Job cut while it runs simply starts cold (`crate::seeding`). **Last of
+    /// slot leased while it runs simply starts cold (`crate::warm_builds`). **Last of
     /// all, behind a proof**: a proof records a specific Job's outcome, and a
     /// seed only makes some later Job's first Check faster.
     SeedWarmup,

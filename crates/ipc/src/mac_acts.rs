@@ -58,6 +58,10 @@ pub enum JobAct {
     /// His answer on a Ready to try card, sent only where the sending Mac's running build holds the card's branch at
     /// its tip. Since 24 Nov 2026.
     ReadyAnswer(crate::AnswerReadyToTry),
+    /// His answer on a Ready to try card, sent where the sending Mac could not read the card from this one and its
+    /// running build does not hold the card's branch at its tip. **The Mac that holds the Job runs it only for a card
+    /// tried in the Job's slot**, which has no build to hold. Since 30 Nov 2026.
+    ReadyAnswerUnread(crate::AnswerReadyToTry),
     /// His comment or reply in a page's margin, sent or held. Since 26 Nov 2026.
     MarginComment(crate::CommentMargin),
     /// His Send held on a page's margin. Since 26 Nov 2026.
@@ -141,7 +145,7 @@ impl JobAct {
             JobAct::ArtifactVote(one) => Some(&one.session_id),
             JobAct::ArtifactSeen(one) => Some(&one.session_id),
             JobAct::ArtifactPartAnswer(one) => Some(&one.session_id),
-            JobAct::ReadyAnswer(one) => Some(&one.session_id),
+            JobAct::ReadyAnswer(one) | JobAct::ReadyAnswerUnread(one) => Some(&one.session_id),
             JobAct::MarginComment(one) => Some(&one.session_id),
             JobAct::MarginSendHeld(one) => Some(&one.session_id),
             JobAct::MarginAct(one) => Some(&one.session_id),
@@ -189,6 +193,7 @@ impl JobAct {
             JobAct::ArtifactRestore(_) => "artifact_restore",
             JobAct::ArtifactPartAnswer(_) => "artifact_part_answer",
             JobAct::ReadyAnswer(_) => "ready_answer",
+            JobAct::ReadyAnswerUnread(_) => "ready_answer_unread",
             JobAct::MarginComment(_) => "margin_comment",
             JobAct::MarginSendHeld(_) => "margin_send_held",
             JobAct::MarginAct(_) => "margin_act",

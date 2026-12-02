@@ -231,6 +231,8 @@ impl Job {
             create_refused: None,
             artifact: None,
             goal_met: None,
+            done: None,
+            quiz: None,
         });
         failed.into_iter().chain(self.items.iter().cloned()).collect()
     }

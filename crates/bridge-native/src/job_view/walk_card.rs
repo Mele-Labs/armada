@@ -1,0 +1,638 @@
+//! The viewer card of a native walk, pinned at the end of its Job's thread after the builds to try (the owner's pick, 30 Nov 2026).
+//!
+//! A walk Fleet built from the Job's branch waits on him as one card: a head band with the Walk chip, its title, where it stands and
+//! a fold; the Job's line on it; one large picture of the step in view with ‹ › at its sides; the step's number and words under it; a strip
+//! of every step's picture; and a foot with Open walk, Approve and Ship it. Folded it is one line. A walk with takes has Open walk alone, since
+//! he picks a take in its window. The pictures are the ones Fleet took by playing the walk headless once the build was Ready
+//! (`WalkBuild::shots`); with none, as while it builds, the card is its head, the Job's line and the foot.
+//!
+//! **Where the walk stands is [`read_of`]**, one pure function: his notes, whether the Job is still changing the walk, and whether the
+//! Ready build holds what he asked for. The card, its row in Needs you and the chips all read it, so they never disagree.
+//!
+//! **Keys.** Tab reaches the card. ← and → step the picture, Enter is Open walk, ↑ folds the card and ↓ opens it again; the same keys
+//! work from any button on it. A press on the walk's row in Needs you brings the thread to the card and opens it.
+
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+
+use chrono::{DateTime, Local};
+use gpui::{div, img, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, ObjectFit, Role, ScrollHandle, SharedString, Window};
+use ipc::{SessionRow, ThreadItem, WalkBuild, WalkBuildState, WalkShot};
+
+use super::dock::filled;
+use super::row_tabs::is_native;
+use super::rows::{glyph, tip, Size};
+use super::walks_tab::{spinning, walks_in, Stand, Walked};
+use super::{Extra, JobView, Page};
+use crate::labels::labelled;
+use crate::look::{token, Look, Token};
+use crate::card::card_frame;
+use crate::card::kind::WALK_KIND;
+use crate::card::press::{kind_chip, press, pressed, Weight};
+
+/// Where a walk stands, as the card and its row say it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Read {
+    /// He sent notes and the Job's turn has not ended: nothing asks him yet.
+    Changing,
+    /// Fleet is building the walk again for his notes.
+    BuildingChanges,
+    /// Fleet is building the walk from the Job's branch.
+    Building,
+    /// Built again, from a commit other than the one he wrote his notes on.
+    ReadyAgain,
+    /// Built again, from the same commit he wrote his notes on.
+    NoChange,
+    /// Built, and he has sent no notes on it.
+    Ready,
+    /// The build failed: the Job was told, and he was not.
+    Failed,
+}
+
+/// Where a walk stands, from its build alone, in this order: the Job still changing it, a build under way, a failed one, then a built walk
+/// against the commit his notes were written on. A walk with no build, as a row written before builds, stands as Ready.
+pub(super) fn read_of(build: Option<&WalkBuild>) -> Read {
+    let Some(build) = build else { return Read::Ready };
+    match (build.state, build.noted.as_ref()) {
+        (_, Some(noted)) if noted.changing => Read::Changing,
+        (WalkBuildState::Building, Some(_)) => Read::BuildingChanges,
+        (WalkBuildState::Building, None) => Read::Building,
+        (WalkBuildState::Failed, _) => Read::Failed,
+        (WalkBuildState::Ready, Some(noted)) if noted.on != build.commit => Read::ReadyAgain,
+        (WalkBuildState::Ready, Some(_)) => Read::NoChange,
+        (WalkBuildState::Ready, None) => Read::Ready,
+    }
+}
+
+impl Read {
+    /// The state chip's word.
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Read::Changing => "Changing",
+            Read::BuildingChanges => "Building your changes",
+            Read::Building => "Building",
+            Read::ReadyAgain => "Ready again",
+            Read::NoChange => "No change",
+            Read::Ready => "Ready",
+            Read::Failed => "Not ready",
+        }
+    }
+
+    /// What the chip's tooltip says.
+    fn tip(self) -> &'static str {
+        match self {
+            Read::Changing => "The Job is still changing the walk. Nothing waits on you yet",
+            Read::BuildingChanges => "Fleet is building the walk with the Job's changes",
+            Read::Building => "Fleet is building this walk from the Job's branch",
+            Read::ReadyAgain => "Built again from the Job's changes",
+            Read::NoChange => "Built again, and the walk is as it was when you wrote your notes",
+            Read::Ready => "The walk is built and waits on you",
+            Read::Failed => "The build failed and the Job was told",
+        }
+    }
+
+    /// The words of the walk's row in Needs you.
+    pub(super) fn said(self) -> &'static str {
+        match self {
+            Read::Changing => "The Job is changing it",
+            Read::BuildingChanges => "Building your changes",
+            Read::Building => "Not ready to walk yet",
+            Read::ReadyAgain | Read::NoChange | Read::Ready => "Waiting for you to walk",
+            Read::Failed => "Not ready",
+        }
+    }
+
+    /// The line under the head that says what his notes came to, where he sent notes.
+    fn line(self, noted: Option<&ipc::WalkNoted>, now: DateTime<Local>) -> Option<String> {
+        match self {
+            Read::Changing => noted.map(|noted| format!("The Job has your notes from {}", minute(noted.at.as_str(), now))),
+            Read::ReadyAgain => Some("Holds your changes".to_string()),
+            Read::NoChange => Some("The Job made no change since your notes".to_string()),
+            _ => None,
+        }
+    }
+
+    /// The chip's words and the fill under them.
+    fn hue(self) -> (Token, Token) {
+        match self {
+            Read::Changing | Read::Building | Read::BuildingChanges => (token::STATUS_RUNNING, token::STATUS_RUNNING_BG),
+            Read::ReadyAgain => (token::STATUS_COMPLETED_SUCCESS, token::STATUS_COMPLETED_SUCCESS_BG),
+            Read::Ready => (token::STATUS_AWAITING_REVIEW, token::STATUS_AWAITING_REVIEW_BG),
+            Read::NoChange => (token::FG_MUTED, token::BG_HOVER),
+            Read::Failed => (token::FG_SUBTLE, token::BG_HOVER),
+        }
+    }
+
+    /// Whether the mark turns: Fleet or the Job is at work.
+    fn works(self) -> bool {
+        matches!(self, Read::Changing | Read::BuildingChanges | Read::Building)
+    }
+
+    /// Whether Approve and Ship it take a press: a built walk, not one still being changed or built.
+    fn answers(self) -> bool {
+        matches!(self, Read::ReadyAgain | Read::NoChange | Read::Ready)
+    }
+}
+
+/// When his notes reached the Job, to the minute, in the clock he set: the time alone where it is today.
+fn minute(at: &str, now: DateTime<Local>) -> String {
+    let Ok(then) = DateTime::parse_from_rfc3339(at) else { return at.to_string() };
+    let format = crate::settings::time::held();
+    crate::settings::time::stamp_of(then.with_timezone(&Local), ipc::time_format::TimeFormat { seconds: false, ..format }, now)
+}
+
+/// Every row a thread holds, in order, the calls' and a Fleet turn's among them, none copied.
+pub(super) fn rows_of(items: &[ThreadItem]) -> impl Iterator<Item = &SessionRow> + Clone {
+    items.iter().flat_map(|item| match item {
+        ThreadItem::Row { row } => std::slice::from_ref(row).iter(),
+        ThreadItem::Calls { rows, .. } => rows.iter(),
+        ThreadItem::FleetTurn { rows, .. } => rows.iter(),
+        _ => [].iter(),
+    })
+}
+
+/// Whether the walk stands as a card: a native one that waits on him and did not fail to build.
+fn stands(walk: &Walked) -> bool {
+    walk.stand == Stand::Waits && is_native(&walk.url) && read_of(walk.build.as_ref()) != Read::Failed
+}
+
+/// What the card of a walk draws, so a change in any of it measures the card again.
+fn signature(walk: &Walked) -> String {
+    let shots = walk.build.as_ref().map_or(0, |build| build.shots.len());
+    format!("{:?}|{shots}|{}|{}", read_of(walk.build.as_ref()), walk.brief.is_some(), walk.takes)
+}
+
+/// The cards the thread ends in, one for each walk that stands, in the order they were shown.
+pub(super) fn cards(items: &[ThreadItem]) -> Vec<Extra> {
+    walks_in(rows_of(items)).into_iter().filter(stands).map(|walk| Extra::Walk(walk.url.clone(), signature(&walk))).collect()
+}
+
+/// What the cards remember, by the walk's address.
+#[derive(Default)]
+pub(super) struct State {
+    /// The step each walk's picture shows.
+    step: HashMap<String, usize>,
+    /// The walks whose card he folded to one line.
+    folded: HashSet<String>,
+    /// What he sent from the card, so it asks once.
+    sent: HashMap<String, &'static str>,
+    /// Each strip's scroll, so a step stays in view.
+    strips: RefCell<HashMap<String, ScrollHandle>>,
+}
+
+/// The key the card's focus and Fleet's refusal are kept under.
+fn card_key(url: &str) -> String {
+    format!("walk-card:{url}")
+}
+
+/// A picture of the walk, drawn to fill its box, from the copy of the size `folder` holds beside it where the build
+/// made one (`walk::check::SMALL`, `VIEW`): every picture drawn stays in memory while the app runs.
+fn picture(shot: &WalkShot, folder: &str) -> gpui::Img {
+    let whole = PathBuf::from(&shot.picture);
+    let sized = whole.parent().zip(whole.file_name()).map(|(dir, name)| dir.join(folder).join(name)).filter(|path| path.is_file());
+    img(sized.unwrap_or(whole)).size_full().object_fit(ObjectFit::Contain)
+}
+
+/// The chip that says where the walk stands: its words on their fill, with a turning mark while it is worked on.
+fn state_chip(read: Read, key: &str, look: &Look) -> AnyElement {
+    let (ink, ground) = (look.color(read.hue().0), look.color(read.hue().1));
+    let mark = read.works().then(|| spinning(glyph(look, "loader-circle", Size::Small, ink), key, look));
+    let chip = div()
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_1))
+        .h(look.length(token::H_BADGE))
+        .px(look.length(token::SPACE_2))
+        .rounded_full()
+        .bg(ground)
+        .text_color(ink)
+        .text_size(look.length(token::TEXT_2XS))
+        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+        .children(mark)
+        .child(read.word());
+    labelled(div().id(SharedString::from(format!("walk-state:{key}"))).flex_none().tooltip(tip(read.tip())).child(chip), Role::Status, read.word()).into_any_element()
+}
+
+impl JobView {
+    /// The walk at `url` as the shown Job's thread holds it.
+    fn walk_held(&self, url: &str, cx: &gpui::App) -> Option<Walked> {
+        let held = self.thread(self.shown.as_deref()?, cx)?;
+        walks_in(rows_of(&held.items)).into_iter().find(|walk| walk.url == url)
+    }
+
+    /// Whether the thread draws a card for the walk at `url`: its row in Needs you stands in for the walk, and the band over the box
+    /// leaves it out.
+    pub(super) fn walk_card_stands(&self, id: &str, url: &str) -> bool {
+        self.pages.get(id).is_some_and(|page| page.extras.iter().any(|extra| matches!(extra, Extra::Walk(at, _) if at == url)))
+    }
+
+    /// Where the card stands among the thread's elements, as the list counts them.
+    fn walk_at(page: &Page, url: &str) -> Option<usize> {
+        page.extras.iter().position(|extra| matches!(extra, Extra::Walk(at, _) if at == url)).map(|at| page.items + at)
+    }
+
+    /// The step in view, held to the steps the walk has.
+    fn walk_step_of(&self, url: &str, page: &Page, steps: usize) -> usize {
+        page.cards.walks.step.get(url).copied().unwrap_or(0).min(steps.saturating_sub(1))
+    }
+
+    /// Show step `to` of the walk, held to its first and last, and bring it into view in the strip.
+    fn walk_show(&mut self, url: &str, to: isize, cx: &mut Context<Self>) {
+        let steps = self.walk_held(url, cx).and_then(|walk| walk.build).map_or(0, |build| build.shots.len());
+        let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
+        if steps == 0 {
+            return;
+        }
+        let to = to.clamp(0, steps as isize - 1) as usize;
+        if page.cards.walks.step.insert(url.to_string(), to).unwrap_or(0) != to {
+            if let Some(strip) = page.cards.walks.strips.borrow().get(url) {
+                strip.scroll_to_item(to);
+            }
+            crate::ui_sounds::moved();
+        }
+        cx.notify();
+    }
+
+    /// Step the picture by `by`.
+    fn walk_move(&mut self, url: &str, by: isize, cx: &mut Context<Self>) {
+        let at = self.shown.as_ref().and_then(|job| self.pages.get(job)).map_or(0, |page| page.cards.walks.step.get(url).copied().unwrap_or(0));
+        self.walk_show(url, at as isize + by, cx);
+    }
+
+    /// Fold the card to its line, or open it again. The card measures again, as its height changed.
+    /// The step the card shows, opened full size over the window: ← and → move through every step, Esc closes it.
+    fn walk_enlarged(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(walk) = self.walk_held(url, cx) else { return };
+        let shots = walk.build.as_ref().map(|build| build.shots.clone()).unwrap_or_default();
+        let Some(page) = self.shown.as_ref().and_then(|job| self.pages.get(job)) else { return };
+        let at = self.walk_step_of(url, page, shots.len());
+        let ring: Vec<(String, String)> = shots
+            .iter()
+            .enumerate()
+            .map(|(n, shot)| (if shot.say.is_empty() { format!("Step {} of {}", n + 1, shots.len()) } else { format!("Step {} of {}: {}", n + 1, shots.len(), shot.say) }, shot.picture.clone()))
+            .collect();
+        if ring.is_empty() {
+            return;
+        }
+        let hue = crate::look::ActiveLook::look(&**cx).color(token::OPERATOR);
+        crate::option_pictures::enlarge_files(&card_key(url), &ring, at, hue, window, cx);
+    }
+
+    fn walk_fold(&mut self, url: &str, fold: bool, cx: &mut Context<Self>) {
+        let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
+        let changed = if fold { page.cards.walks.folded.insert(url.to_string()) } else { page.cards.walks.folded.remove(url) };
+        if changed {
+            if let Some(at) = Self::walk_at(page, url) {
+                page.remeasure(at);
+            }
+            cx.notify();
+        }
+    }
+
+    /// A press on the walk's row in Needs you: the card opens if it was folded, the thread scrolls to it and it takes the keys.
+    pub(super) fn go_to_walk(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
+        let Some(at) = Self::walk_at(page, url) else { return };
+        page.cards.walks.folded.remove(url);
+        page.remeasure(at);
+        page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
+        if let Some(spot) = page.keys.spot_of(&card_key(url)) {
+            window.focus(&spot.focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// Approve or Ship it: the Job is sent the line the walk's own bar sends, which Fleet reads as it reads that one.
+    fn walk_verdict(&mut self, url: &str, ship: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        if self.pages.get(&job).is_some_and(|page| page.cards.walks.sent.contains_key(url)) {
+            return;
+        }
+        let (text, said) = if ship { (crate::walk::fleet::shipped(url, None), "Ship it") } else { (crate::walk::fleet::approved(url, None), "Approve") };
+        let key = card_key(url);
+        if let Some(page) = self.pages.get_mut(&job) {
+            page.cards.said.remove(&key);
+        }
+        let held = url.to_string();
+        self.send_to_job(job.to_string(), text, key, window, cx, move |this, _, cx| {
+            if let Some(page) = this.shown.clone().and_then(|job| this.pages.get_mut(&job)) {
+                page.cards.walks.sent.insert(held, said);
+            }
+            cx.notify();
+        });
+    }
+
+    /// The viewer card of the walk at `url`, drawn at the thread's end. None where the walk no longer stands.
+    pub(super) fn walk_card(&self, url: &str, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> Option<AnyElement> {
+        let walk = self.walk_held(url, cx).filter(stands)?;
+        let read = read_of(walk.build.as_ref());
+        let build = walk.build.as_ref();
+        let shots: &[WalkShot] = build.map_or(&[], |build| build.shots.as_slice());
+        let state = &page.cards.walks;
+        let folded = state.folded.contains(url);
+        let spot = page.keys.spot(&card_key(url), cx);
+        let sent = state.sent.get(url).copied();
+        let may_answer = read.answers() && !walk.takes && sent.is_none();
+        let key = url.to_string();
+
+        let fold_button = {
+            let (said, icon) = if folded { (format!("Unfold {}", walk.title), "chevron-down") } else { (format!("Fold {}", walk.title), "chevron-up") };
+            let target = key.clone();
+            labelled(
+                pressed(
+                    div()
+                        .id(SharedString::from(format!("walk-fold:{key}")))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(look.length(token::H_CONTROL_SM))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(gpui::transparent_black())
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                        .tooltip(tip(if folded { "Open the card" } else { "Fold the card to one line" }))
+                        .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED))),
+                    cx,
+                    move |this, _, cx| this.walk_fold(&target, !folded, cx),
+                ),
+                Role::Button,
+                said,
+            )
+        };
+
+        let title = walk.title.clone();
+        let button = |id: &str, label: &'static str, weight: Weight, why: &'static str, on: bool, act: Box<dyn Fn(&mut JobView, &mut Window, &mut Context<JobView>)>| {
+            let base = press(SharedString::from(format!("{id}:{key}")), label.into(), None, None, weight, look).tooltip(tip(why));
+            let base = if on { pressed(base, cx, act) } else { base.opacity(0.45).cursor_default().tab_stop(false) };
+            labelled(base, Role::Button, format!("{label} {title}")).into_any_element()
+        };
+        let ship_it = |url: &str| {
+            let target = url.to_string();
+            button("walk-ship", "Ship it", Weight::Pick, "Lands the change without previewing it in the app", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, true, window, cx)))
+        };
+
+        let frame = card_frame(&card_key(url), look).track_focus(&spot.focus).on_key_down(cx.listener({
+            let key = key.clone();
+            move |this, event: &KeyDownEvent, window, cx| {
+                if event.keystroke.modifiers.modified() {
+                    return;
+                }
+                match event.keystroke.key.as_str() {
+                    "left" => this.walk_move(&key, -1, cx),
+                    "right" => this.walk_move(&key, 1, cx),
+                    "up" => this.walk_fold(&key, true, cx),
+                    "down" => this.walk_fold(&key, false, cx),
+                    "enter" => this.open_walk(&key, false, window, cx),
+                    "space" => this.walk_enlarged(&key, window, cx),
+                    _ => return,
+                }
+                cx.stop_propagation();
+            }
+        }));
+        let name = format!("Walk: {}, {}", walk.title, read.word());
+
+        if folded {
+            let first = shots.first().map(|shot| div().flex_none().w(look.length(token::SPACE_12) - look.length(token::SPACE_2)).h(look.length(token::SPACE_6) + look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).overflow_hidden().bg(look.color(token::BG_SUNKEN)).child(picture(shot, crate::walk::check::SMALL)));
+            let steps = (!shots.is_empty()).then(|| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} steps", shots.len()))));
+            let ship = (!walk.takes && read.answers()).then(|| ship_it(url));
+            let line = div()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_2))
+                .bg(look.color(token::OPERATOR_FAINT))
+                .child(kind_chip(WALK_KIND, look))
+                .children(first)
+                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(walk.title.clone())))
+                .children(steps)
+                .child(state_chip(read, url, look))
+                .children(ship)
+                .child(fold_button);
+            return Some(labelled(frame.child(line), Role::Article, name).into_any_element());
+        }
+
+        // The Operator card's head band, in one row: a narrow thread cuts the title short before it moves the state or the fold down.
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_3))
+            .bg(look.color(token::OPERATOR_FAINT))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::OPERATOR_EDGE))
+            .child(kind_chip(WALK_KIND, look))
+            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(walk.title.clone())))
+            .child(state_chip(read, url, look))
+            .child(fold_button);
+        let brief = walk.brief.clone().map(|brief| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(brief)));
+        let (ink, _) = read.hue();
+        let said = read.line(build.and_then(|build| build.noted.as_ref()), now).or_else(|| sent.map(|said| format!("{said} sent to the Job")));
+        let said = said.map(|said| {
+            labelled(
+                div().id(SharedString::from(format!("walk-line:{key}"))).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(ink)).child(SharedString::from(said.clone())),
+                Role::Status,
+                said,
+            )
+        });
+        let refused = page.cards.said.get(&card_key(url)).cloned().map(|why| {
+            labelled(
+                div().id(SharedString::from(format!("walk-refused:{key}"))).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()),
+                Role::Alert,
+                why,
+            )
+        });
+
+        let at = self.walk_step_of(url, page, shots.len());
+        let view = shots.get(at).map(|shot| {
+            let side = |name: &'static str, icon: &'static str, by: isize, on: bool| {
+                let said = format!("{} step of {}", if by < 0 { "Previous" } else { "Next" }, walk.title);
+                let target = key.clone();
+                let button = div()
+                    .id(SharedString::from(format!("walk-{name}:{key}")))
+                    .absolute()
+                    .top_0()
+                    .bottom_0()
+                    .flex()
+                    .items_center()
+                    .px(look.length(token::SPACE_2))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .size(look.length(token::H_CONTROL))
+                            .rounded_full()
+                            .border(look.length(token::BORDER_WIDTH))
+                            .border_color(look.color(token::BORDER_STRONG))
+                            .bg(look.color(token::BG_RAISED))
+                            .shadow(look.shadows(token::SHADOW_CARD))
+                            .child(glyph(look, icon, Size::Mark, look.color(token::FG_DEFAULT))),
+                    );
+                let button = if icon == "chevron-left" { button.left_0() } else { button.right_0() };
+                let button = if on {
+                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| this.walk_move(&target, by, cx))
+                } else {
+                    button.opacity(0.35)
+                };
+                labelled(button.tooltip(tip(if by < 0 { "Previous step" } else { "Next step" })), Role::Button, said)
+            };
+            let before = (read == Read::Changing).then(|| {
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("walk-before:{key}")))
+                        .absolute()
+                        .top(look.length(token::SPACE_2))
+                        .left(look.length(token::SPACE_2))
+                        .flex()
+                        .items_center()
+                        .h(look.length(token::H_BADGE))
+                        .px(look.length(token::SPACE_2))
+                        .rounded_full()
+                        .bg(look.color(token::BG_RAISED))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(look.color(token::BORDER_DEFAULT))
+                        .text_color(look.color(token::FG_MUTED))
+                        .text_size(look.length(token::TEXT_2XS))
+                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                        .child("Before your notes"),
+                    Role::Label,
+                    "Before your notes",
+                )
+            });
+            let target = key.clone();
+            let shown = div()
+                .id(SharedString::from(format!("walk-shown:{key}")))
+                .relative()
+                .w_full()
+                .h(look.length(token::SPACE_12) * 6.)
+                .cursor_pointer()
+                .tooltip(tip("Full size"))
+                .on_click(cx.listener(move |this, _, window, cx| this.walk_enlarged(&target, window, cx)))
+                .rounded(look.length(token::RADIUS_LG))
+                .overflow_hidden()
+                .bg(look.color(token::BG_SUNKEN))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(picture(shot, crate::walk::check::VIEW))
+                .children(before)
+                .child(side("previous", "chevron-left", -1, at > 0))
+                .child(side("next", "chevron-right", 1, at + 1 < shots.len()));
+            let shown = labelled(shown, Role::Button, format!("Full size of {}", walk.title));
+            let caption = {
+                let said = if shot.say.is_empty() { format!("Step {} of {}", at + 1, shots.len()) } else { format!("Step {} of {}: {}", at + 1, shots.len(), shot.say) };
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("walk-step:{key}")))
+                        .flex()
+                        .items_baseline()
+                        .gap(look.length(token::SPACE_3))
+                        .child(div().flex_none().text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::OPERATOR)).child(SharedString::from((at + 1).to_string())))
+                        .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(shot.say.clone())))
+                        .child(div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} of {}", at + 1, shots.len())))),
+                    Role::Status,
+                    said,
+                )
+            };
+            let handle = state.strips.borrow_mut().entry(key.clone()).or_default().clone();
+            let thumbs = shots.iter().enumerate().map(|(n, shot)| {
+                let on = n == at;
+                let target = key.clone();
+                let said = if shot.say.is_empty() { format!("Step {}", n + 1) } else { format!("Step {}: {}", n + 1, shot.say) };
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("walk-thumb:{key}:{n}")))
+                        .flex_none()
+                        .w(look.length(token::SPACE_12) * 2.)
+                        .h(look.length(token::SPACE_12) * 1.4)
+                        .rounded(look.length(token::RADIUS_MD))
+                        .overflow_hidden()
+                        .bg(look.color(token::BG_SUNKEN))
+                        .border(look.length(token::BORDER_WIDTH) * 2.)
+                        .border_color(if on { look.color(token::OPERATOR) } else { look.color(token::BORDER_SUBTLE) })
+                        .when(!on, |thumb| thumb.opacity(0.8))
+                        .cursor_pointer()
+                        .hover(|style| style.opacity(1.))
+                        .tooltip(tip(said.clone()))
+                        .child(picture(shot, crate::walk::check::SMALL))
+                        .on_click(cx.listener(move |this, _, _, cx| this.walk_show(&target, n as isize, cx))),
+                    Role::Button,
+                    said,
+                )
+            });
+            let strip = div()
+                .id(SharedString::from(format!("walk-strip:{key}")))
+                .track_scroll(&handle)
+                .overflow_x_scroll()
+                .flex()
+                .gap(look.length(token::SPACE_2))
+                .py(look.length(token::SPACE_1))
+                .children(thumbs);
+            div()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_3))
+                .px(look.length(token::SPACE_4))
+                .pt(look.length(token::SPACE_3))
+                .child(shown)
+                .child(caption)
+                .child(labelled(strip, Role::List, "Steps"))
+        });
+
+        let open = {
+            let target = key.clone();
+            let building = matches!(read, Read::Building | Read::BuildingChanges);
+            let base = press(SharedString::from(format!("walk-open:{key}")), "Open walk".into(), Some("eye"), None, Weight::Plain, look).tooltip(tip(if building { "Opens once built" } else { "Opens the walk in its own window" }));
+            let base = pressed(if building { base.opacity(0.6) } else { base }, cx, move |this, window, cx| this.open_walk(&target, false, window, cx));
+            labelled(base, Role::Button, if building { format!("Open walk {}, opens once built", walk.title) } else { format!("Open walk {}", walk.title) }).into_any_element()
+        };
+        let approve = (!walk.takes).then(|| {
+            let target = url.to_string();
+            button("walk-approve", "Approve", Weight::Plain, "Previews it in the app before landing it", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, false, window, cx)))
+        });
+        let ship = (!walk.takes).then(|| ship_it(url));
+        let foot = div()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .mt(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_3))
+            .border_t(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .child(open)
+            .child(div().flex_1())
+            .children(approve)
+            .children(ship);
+
+        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).child(foot), Role::Article, name).into_any_element())
+    }
+
+    /// The walk's row in Needs you, which stands in for it where the thread holds its card: the Walk chip, where it stands in words,
+    /// and the state chip. A press brings the thread to the card.
+    pub(super) fn walk_needs_row(&self, url: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let walk = self.walk_held(url, cx)?;
+        let read = read_of(walk.build.as_ref());
+        let target = url.to_string();
+        let said = read.said();
+        let ink = if read.answers() { look.color(token::FG_DEFAULT) } else { look.color(token::FG_MUTED) };
+        let row = filled(look, div().id(SharedString::from(format!("walk-needs:{url}"))))
+            .tab_index(0)
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .tooltip(tip(walk.title.clone()))
+            .child(kind_chip(WALK_KIND, look))
+            .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(ink).child(said))
+            .child(state_chip(read, &format!("needs:{url}"), look))
+            .on_click(cx.listener(move |this, _, window, cx| this.go_to_walk(&target, window, cx)));
+        Some(labelled(row, Role::Button, format!("Go to walk {}, {}", walk.title, read.word())).into_any_element())
+    }
+}

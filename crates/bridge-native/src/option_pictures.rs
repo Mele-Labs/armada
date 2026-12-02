@@ -21,6 +21,8 @@ use crate::look::{token, Look};
 pub struct StillAt {
     pub port: Option<u16>,
     pub image: String,
+    /// `image` is a file on this Mac, as a walk's step pictures are.
+    pub file: bool,
 }
 
 /// gpui's loader for a still: read, then decoded, both away from the main thread.
@@ -42,6 +44,9 @@ impl Asset for Still {
 }
 
 fn read(source: &StillAt) -> Result<Vec<u8>, String> {
+    if source.file {
+        return std::fs::read(&source.image).map_err(|why| format!("{} could not be read: {why}", source.image));
+    }
     let Some(port) = source.port else {
         return crate::mock::shown_still(&source.image).map(<[u8]>::to_vec).ok_or_else(|| format!("no mock still at {}", source.image));
     };
@@ -280,7 +285,7 @@ pub fn stills(
         let option = &options[at];
         let label = option.label.clone();
         let on = chosen == Some(at);
-        let source = StillAt { port, image: picture.image.clone() };
+        let source = StillAt { port, image: picture.image.clone(), file: false };
         let card_key = SharedString::from(format!("still:{key}:{at}"));
         let (w, h) = card_size(picture);
         let (space_ring, press_ring) = (ring.clone(), ring.clone());
@@ -357,8 +362,23 @@ pub fn stills(
 fn ring_of(key: &str, options: &[WaitingOption], port: Option<u16>, hue: Hsla) -> Vec<Shown> {
     drawn(options)
         .into_iter()
-        .map(|(at, picture)| Shown { key: SharedString::from(format!("still:{key}:{at}")), picture: picture.clone(), source: StillAt { port, image: picture.image.clone() }, label: options[at].label.clone(), hue })
+        .map(|(at, picture)| Shown { key: SharedString::from(format!("still:{key}:{at}")), picture: picture.clone(), source: StillAt { port, image: picture.image.clone(), file: false }, label: options[at].label.clone(), hue })
         .collect()
+}
+
+/// Pictures on this Mac, each with its words, opened full size at `at`, where ← and → step through them: a
+/// walk's steps from its card. A picture whose size cannot be read is drawn as a window's.
+pub fn enlarge_files(key: &str, ring: &[(String, String)], at: usize, hue: Hsla, window: &mut Window, cx: &mut App) {
+    let ring = ring
+        .iter()
+        .enumerate()
+        .map(|(n, (label, path))| {
+            let (width, height) = image::image_dimensions(path).unwrap_or((1280, 800));
+            let picture = OptionPicture { image: path.clone(), width, height, parts: Vec::new() };
+            Shown { key: SharedString::from(format!("file:{key}:{n}")), picture, source: StillAt { port: None, image: path.clone(), file: true }, label: label.clone(), hue }
+        })
+        .collect();
+    enlarge(ring, at, window, cx);
 }
 
 /// Option `at`'s still at `size` for the band's focus view, every part named when `named`, else on the pointer. A
@@ -388,7 +408,7 @@ pub fn large(key: &str, options: &[WaitingOption], at: usize, size: (f32, f32), 
 /// Option `at`'s still as a thumbnail `w` by `h`, cropped to fill it: to glance at, not to press.
 pub fn thumb(key: &str, options: &[WaitingOption], at: usize, (w, h): (f32, f32), port: Option<u16>, look: &Look) -> Option<AnyElement> {
     let option = options.get(at)?;
-    let source = StillAt { port, image: option.picture.as_ref()?.image.clone() };
+    let source = StillAt { port, image: option.picture.as_ref()?.image.clone(), file: false };
     Some(
         labelled(
             div()
@@ -612,7 +632,7 @@ mod tests {
             String::from_utf8(asked).unwrap()
         });
         let image = "/sessions/shown?session_id=j-1&path=%2FUsers%2Fme%2FApplication%20Support%2Fc70e.png".to_string();
-        let bytes = read(&StillAt { port: Some(port), image: image.clone() }).unwrap();
+        let bytes = read(&StillAt { port: Some(port), image: image.clone(), file: false }).unwrap();
         let asked = fleet.join().unwrap();
         assert!(asked.starts_with(&format!("GET {image} HTTP/1.1\r\n")), "{asked}");
         assert_eq!(bytes, png);
@@ -630,7 +650,7 @@ mod tests {
             let _ = stream.read(&mut chunk).unwrap();
             stream.write_all(b"HTTP/1.1 404 Not Found\r\ncontent-length: 0\r\n\r\n").unwrap();
         });
-        let read = read(&StillAt { port: Some(port), image: "/sessions/shown?session_id=j&path=gone.png".into() });
+        let read = read(&StillAt { port: Some(port), image: "/sessions/shown?session_id=j&path=gone.png".into(), file: false });
         fleet.join().unwrap();
         assert_eq!(read, Err("Fleet answered 404".to_string()));
     }

@@ -40,6 +40,9 @@ pub struct OfferPreview {
     /// with none keeps them; empty words clear them. Since 15 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub words: Option<String>,
+    /// The slugs of the features this try serves, as `list_features` names them. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub feature: Option<Vec<String>>,
 }
 
 /// The most pictures an offer carries: the card draws them side by side.
@@ -55,7 +58,8 @@ pub struct OfferApproved {
     pub revision: Option<u32>,
 }
 
-/// One step of a preview note: what the owner does, and the act that takes him there.
+/// One step of a preview note: what the owner does, and at most one thing that takes him there. A step with
+/// none of `act`, `run`, `open`, `server` and `request` is instructions only.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PreviewStep {
     /// What he does, as he reads it: "Press Projects", "Look at the toast pile".
@@ -64,6 +68,18 @@ pub struct PreviewStep {
     /// Go runs it. Absent for a step that goes nowhere.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub act: Option<String>,
+    /// A shell line, run in a Job terminal tab in the Job's slot. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub run: Option<String>,
+    /// A URL or a file path to open. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// A Manifest server's name, started on the Job's slot. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
+    /// A saved request, named `Collection / Name`. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
 }
 
 /// Where Fleet's check of an offer stands.
@@ -289,6 +305,14 @@ pub struct ThreadReadyToTry {
     pub words: Option<String>,
     /// The build he runs is the preview, and holds this branch at this tip.
     pub in_build: bool,
+    /// The try runs in the Job's own slot with no preview, so the answers are live at once and the card has
+    /// no Refresh keys. Since 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub in_slot: bool,
+    /// Where each of `steps` stands as Try it runs them, in the same order. Empty until one runs. Since
+    /// 30 Nov 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub step_states: Vec<TryStepState>,
     pub state: ReadyState,
     /// What he said, on an `answered` card. The build note's verdict, so a mark from the notes answers it too.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -300,6 +324,24 @@ pub struct ThreadReadyToTry {
     /// When it comes back, on a `later` card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub later_until: Option<Instant>,
+}
+
+/// Where one step of a Ready to try card stands, and Fleet's one line on why where it failed.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TryStepState {
+    pub state: TryStep,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+
+/// Where a step of a try stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TryStep {
+    Waiting,
+    Running,
+    Done,
+    Failed,
 }
 
 /// The artifact a Ready to try card sets beside the build: what he approved, at the revision he approved.
@@ -339,6 +381,22 @@ pub struct AnswerReadyToTry {
     pub branch: String,
     pub tip: String,
     pub answer: ReadyAnswer,
+}
+
+/// `try_ready_to_try`'s body: he pressed Try it on the card of this (branch, tip) in this Job's thread.
+/// Since 30 Nov 2026.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TryReadyToTry {
+    pub session_id: SessionId,
+    pub branch: String,
+    pub tip: String,
+}
+
+/// `try_ready_to_try`'s answer: the run of the card's steps has begun. Where each stands arrives as the
+/// card's `step_states`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadyTryStarted {
+    pub started: bool,
 }
 
 /// What he pressed on a Ready to try card.

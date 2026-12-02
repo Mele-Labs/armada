@@ -110,6 +110,11 @@ impl Fleet {
         if notes.iter().any(in_a_window) {
             self.window_noted(&id).await;
         }
+        let mut walks: Vec<&str> = notes.iter().map(|note| note.address.as_str()).collect();
+        walks.dedup();
+        for walk in walks {
+            self.walk_notes_reached(&id, walk).await;
+        }
         self.notes_kept(&id, notes.iter().filter_map(NoteShown::pinned).collect()).await;
         Ok(NotesSent { session, candidates })
     }

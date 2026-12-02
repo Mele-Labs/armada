@@ -1157,7 +1157,7 @@ impl JobView {
                 }
             }
             Ask::Question => (if self.review_all_held(cx) { "Submit" } else { "Next" }.to_string(), self.review().is_some_and(|review| review.held.contains_key(&item.key()))),
-            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| card.in_build)),
+            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card))),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
         }
     }

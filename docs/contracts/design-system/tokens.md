@@ -503,7 +503,7 @@ a mark, a badge or a solid band.
 
 ## Ask tools
 
-Which of Armada's own tools a message asks the agent for, in ten hues, declared in `tokens/ask-tools.css`.
+Which of Armada's own tools a message asks the agent for, in eleven hues, declared in `tokens/ask-tools.css`.
 Its own file under the owner's ruling of 9 Nov 2026, so it borrows neither the node kinds nor the tool families.
 A tool is picked from the + in the native message box's bar, or `ask_for_tool` (⌘/), and sits in the words as a chip.
 
@@ -514,6 +514,7 @@ A tool is picked from the + in the native message box's bar, or `ask_for_tool` (
 --ask-diagram    #86A8F0   #3C62B8   boxes and arrows: a flow or a map
 --ask-graph      #D7A8E8   #8A3FA6   live numbers drawn as a chart
 --ask-takes      #DDB66C   #835F10   options side by side, one picked
+--ask-quiz       #9FD8A6   #2D6B35   questions in rounds, each picked
 --ask-document   #72C7DE   #1D6F86   a page he reads and approves
 --ask-browser    #6FCDB4   #1E7660   a page opened in the Job's browser
 --ask-terminal   #A6CF7E   #4D7323   a command he can watch run

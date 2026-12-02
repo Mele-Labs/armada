@@ -163,7 +163,7 @@ fn misread_entries(confirmed: bool) -> Vec<Entry> {
 }
 
 /// A row of the list: a filled, rounded press the panel's width, edged in the band's hue on hover.
-fn filled(look: &Look, row: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+pub(super) fn filled(look: &Look, row: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     row.flex()
         .items_center()
         .gap(look.length(token::SPACE_3))
@@ -471,6 +471,8 @@ impl JobView {
                     Thing::Lapsed(lapsed) => Some(lapsed.id.clone()),
                     // An open card's question the sheet holds opens the panel once, as the card did.
                     Thing::Sheet(item) if item.kind == super::review::Kind::Question && item.id.starts_with("ask:") => Some(item.id.clone()),
+                    // A round of a quiz opens the panel once, as a question does.
+                    Thing::Row(row) if row.source == WaitingSource::Quiz => Some(row.id.clone()),
                     Thing::Row(_) | Thing::Sheet(_) => None,
                 })
                 .collect()
@@ -550,7 +552,10 @@ impl JobView {
     /// The band, and over it the panel when it is open.
     pub(super) fn render_needs(&self, id: &SharedString, room: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
-        let (things, review) = self.things(id, cx);
+        let (mut things, review) = self.things(id, cx);
+        // A walk the thread draws a card for is no part of this band: its row in the column and the card say it.
+        let walk_card = |row: &NeedsYouRow| matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(id, url));
+        things.retain(|thing| !matches!(thing, Thing::Row(row) if walk_card(row)));
         let restarts = self.restarts(id, cx);
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
@@ -570,9 +575,12 @@ impl JobView {
                     true => view.sections.iter().flat_map(|section| &section.rows).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| &row.glyph).collect(),
                     false => Vec::new(),
                 };
+                // Fleet names a row's mark by the row's words or by the mark's own; a walk with a card has none on the band.
+                let mut walk_marks: Vec<&str> = view.sections.iter().flat_map(|section| &section.rows).filter(|row| walk_card(row)).flat_map(|row| [row.text.as_str(), row.glyph.said.as_str()]).collect();
                 view.glyphs
                     .iter()
                     .filter(|glyph| glyph.kind != NeedsYouGlyphKind::Todo)
+                    .filter(move |glyph| !(glyph.kind == NeedsYouGlyphKind::Walk && walk_marks.iter().position(|said| *said == glyph.said).is_some_and(|at| { walk_marks.swap_remove(at); true })))
                     .filter(move |glyph| match card_glyphs.iter().position(|card| card == glyph) {
                         Some(at) => {
                             card_glyphs.swap_remove(at);
@@ -907,7 +915,7 @@ impl JobView {
     fn render_panel(&self, id: &SharedString, things: &[Thing], review: &[&NeedsYouRow], room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let hue = look.color(token::STEP_WAITING);
         let detail = self.dock_of(id).and_then(|dock| dock.detail.clone());
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_));
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
         let detail = detail.or_else(|| only.then(|| Self::thing_key(&things[0])));
         let content = match detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)) {
             Some(thing) => self.render_detail(id, thing, only, look, cx),
@@ -917,7 +925,10 @@ impl JobView {
         // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
         let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
         let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
+        // A quiz card grows to fit its question, options, note and buttons: it may take the thread's whole height, with the composer below.
+        let quiz_open = matches!(detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)), Some(Thing::Row(row)) if row.source == WaitingSource::Quiz);
+        let share = if quiz_open { 1.0 } else { 0.95 };
+        let most = if thread > band { thread * share - band } else { room * 0.5 - band };
         let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
         // A run just started from a row shows whole under it, from where it was last drawn.
         if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {
@@ -1151,6 +1162,12 @@ impl JobView {
                 self.list_row(id, &key, "message-circle-question-mark", "Unanswered".into(), text, Box::new(move |this, window, cx| this.set_needs(true, Some(open.clone()), window, cx)), None, look, cx)
             }
             Thing::Row(row) => {
+                // A walk the thread draws a card for is one small row here, which brings the thread to its card.
+                if let NeedsYouAct::Walk { url } = &row.act {
+                    if let Some(small) = self.walk_card_stands(id, url).then(|| self.walk_needs_row(url, look, cx)).flatten() {
+                        return small;
+                    }
+                }
                 // Fleet's handoff card is drawn as the thread draws it, in place of a question's row.
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
@@ -1293,12 +1310,24 @@ impl JobView {
                 .into_any_element(),
             None => div().flex_1().min_w_0().when(buttons.is_none(), |words| words.truncate()).child(SharedString::from(text)).into_any_element(),
         };
-        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(glyph(look, icon, Size::Mark, look.color(token::FG_MUTED))).tooltip(tip(said.clone()));
+        // A walk Fleet is still building is owed him at once and reads Building until it is ready.
+        let building = row.and_then(|row| match &row.act {
+            NeedsYouAct::Walk { url } => Some(url),
+            _ => None,
+        });
+        let building = building.is_some_and(|url| self.walk_building(id, url, cx));
+        let (mark_glyph, said) = if building {
+            (super::walks_tab::spinning(glyph(look, "loader-circle", Size::Mark, look.color(token::STEP_RUNNING)), key, look), SharedString::from("Building"))
+        } else {
+            (glyph(look, icon, Size::Mark, look.color(token::FG_MUTED)).into_any_element(), said)
+        };
+        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(mark_glyph).tooltip(tip(said.clone()));
         // A To do's words only select, so its mark is where a press opens the note box: named as its tooltip reads.
         let mark = if done.is_some() { labelled(mark, Role::Image, said).into_any_element() } else { mark.into_any_element() };
         let line = filled(look, div().id(SharedString::from(format!("needs-row:{key}"))))
             .child(mark)
             .child(words)
+            .children(building.then(|| div().id(SharedString::from(format!("needs-building:{key}"))).flex_none().text_color(look.color(token::STEP_RUNNING)).child("Building")))
             .children(thumbs)
             .children(done)
             .children(away)
@@ -1323,7 +1352,7 @@ impl JobView {
             }
             _ => line,
         };
-        let line = labelled(line, Role::Button, format!("Open {name}")).into_any_element();
+        let line = labelled(line, Role::Button, if building { format!("Open {name}, Building") } else { format!("Open {name}") }).into_any_element();
         // A run item's run, under its row while it is held (`HeldTerminal`).
         let ran = row
             .and_then(|row| match &row.act {
@@ -1892,6 +1921,11 @@ impl JobView {
             Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
             Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
             Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
+            // A round of a quiz is a deck of its own: its questions, a note under each, and the round's end.
+            Thing::Row(row) if row.source == WaitingSource::Quiz => match self.quiz_card(id, &row.id, cx) {
+                Some((card, questions)) => self.deck(id, &row.id, &questions, true, false, super::deck::Source::Quiz(Rc::new(card)), look, cx),
+                None => Pinned::body(div().into_any_element()),
+            },
             // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
             Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
             Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),

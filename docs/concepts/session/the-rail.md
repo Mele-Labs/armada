@@ -75,15 +75,17 @@ The step ends when he presses Approve on it.
 A Looks good on a Ready to try card closes the same gate.
 
 **A live instance holds its Job open** (30 Oct 2026, "Workspaces, lifecycles and rules"), as an open pull request does.
-A ticket, pull request, deploy or running Job the Job holds that stands in a state its lifecycle knows and does not end on refuses the agent's `all_done` and `finish_up` with `Deploy is Rolling out`, one line for each.
-**An unread instance, and one in a status no state lists, holds nothing**: a tracker that declares no words (Jira, a tracker mod) leaves the built-in Ticket lifecycle listing none but `closed`, so a Job holding a ticket under it would be refused with nothing the agent could do to clear it.
+A ticket, pull request, deploy or running Job the Job holds that stands in a state its lifecycle knows and does not end on refuses the agent's `finish_up` with `Deploy is Rolling out`, one line for each.
+Its `all_done` is taken, and each instance in flight is a row of the card the claim puts to the person (owner, 1 Dec 2026).
+**An unread instance, and one in a status no state lists, holds nothing**: a tracker that declares no words (Jira, a tracker mod) leaves the built-in Ticket lifecycle listing none but `closed`, so a Job holding a ticket under it would be held with nothing the agent could do to clear it.
 A person can teach the status from the ticket's row, and the Job's ticket then stands in the state they chose ([the tracker](../tracker.md)).
 **A tracker that declares them does not**: a beads ticket reading `open` or `in_progress` stands in To do or In progress, and holds its Job open until it closes.
-**A Job it started that has not ended holds the Job open**, whether it runs, is on its start card, waits on other Jobs, is queued for a place or is paused: the agent's `all_done` and `finish_up` are refused as they are for a ticket, one line for each.
+**A Job it started that has not ended holds the Job open**, whether it runs, is on its start card, waits on other Jobs, is queued for a place or is paused: the agent's `finish_up` is refused as it is for a ticket, one line for each, and each is a row of the done card.
 **One holds nothing**: a Job that waits on the Job's own `ends`, since that is met only after the Job finishes.
 Ending the Job neither ends it nor stops it starting when its condition is met.
 End lists them all.
 Fleet keeps that the agent was told to wait, and when the last instance holding it is over sends it one `lifecycles_clear` notice; one waiting on this Job's end is named there and the agent may finish.
+A done claim that stands is not told, since a word that starts a turn would take the claim back.
 An agent never refused is not told.
 An agent refused under the earlier rule (3 Nov 2026, `.claude/decisions/2026-11-03-a-job-that-has-not-begun-holds-nothing.md`) is told at the same notice.
 The owner replaced that rule on 30 Nov 2026 (`.claude/decisions/2026-11-30-a-parent-is-held-and-told-by-every-job-below-it.md`).

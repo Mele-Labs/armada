@@ -54,6 +54,8 @@ pub(crate) mod page_measure;
 pub(crate) mod page_words;
 mod margin;
 mod margin_agent;
+mod quiz;
+mod quiz_page;
 mod margin_plan;
 pub(crate) mod margin_rounds;
 mod page_actions;
