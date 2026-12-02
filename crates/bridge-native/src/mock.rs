@@ -1794,7 +1794,7 @@ pub fn needs_you(job: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) 
         .map(|item| {
             let act = mock_act(item, job);
             let (section, dismiss) = mock_place(item, &act);
-            let row = NeedsYouRow { id: item.id.clone(), source: item.source, text: item.text.clone(), since: item.since.clone(), glyph: mock_glyph(item, &act), act, dismiss, on: item.act.as_ref().and_then(|act| act.on.clone()) };
+            let row = NeedsYouRow { id: item.id.clone(), source: item.source, text: item.text.clone(), since: item.since.clone(), glyph: mock_glyph(item, &act), act, dismiss, on: item.act.as_ref().and_then(|act| act.on.clone()), from: None };
             (section, row)
         })
         .collect();
@@ -1831,7 +1831,7 @@ pub fn needs_you(job: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) 
             (!mine.is_empty()).then(|| NeedsYouSection { kind: *kind, label: (*label).into(), rows: mine })
         })
         .collect();
-    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold: to_try || rows.iter().any(|(section, _)| listed(*section)), review_in_band, glyphs }
+    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold: to_try || rows.iter().any(|(section, _)| listed(*section)), review_in_band, glyphs, started: Vec::new() }
 }
 
 /// When an item of the thread was written, where it says.

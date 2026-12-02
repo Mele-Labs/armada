@@ -2264,3 +2264,20 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 
 **Why.** Children stopped at their plan step overnight waiting on his Approve, and asked him about their own brief; `docs/concepts/session/a-job-that-started-jobs.md`, *A child asks its parent first*.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket and Bridge draw nothing of `with_parent`: an item there is not his.
+
+## A child's asks in its starter's queue, and a start apart: `NeedsYou.started`, `NeedsYouRow.from`, `apart`
+
+Since 1 Dec 2026. `crates/ipc/src/needs_you.rs`, `crates/ipc/src/session_starts.rs`, `crates/fleet/src/session_host/needs_you.rs`, `crates/fleet/src/session_host/agent_starting.rs`.
+**Additive only**: fields on existing types, two new types they name and one error code; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `NeedsYou` (`get_needs_you`) | Fleet writes, Bridge reads | Gains `started`, absent when empty: `StartedAsk` `{ from: StartedFrom { session_id, title }, item: WaitingItem }` for each open ask of every live Job below, after the Job's own, `item.order` following on and `item.why` Fleet's |
+| `NeedsYouRow` | Fleet writes, Bridge reads | Gains `from`, a `StartedFrom`, absent on the Job's own rows: the Job below whose ask the row is, which answering and dismissing name |
+| `StartAnotherSession`, `StartAnotherSessions` (`start_another_session`) | A Job writes, Fleet reads | Gain `apart`, absent when false: no `started_by` or `started_to` row is written, so the Job is below nobody. With `group`, 422 `fleet.agent_start_apart_group` |
+
+**Why.** He answers a Job's asks one at a time in one card, and wanted the asks of the Jobs it started there too, after its own, unless he asked for a Job that is not its child; `docs/concepts/session/a-job-that-started-jobs.md`, *A child's asks in its starter's queue*.
+**The record does not carry them.** `SessionRecord.waiting_for` stays the Job's own, so the Dock count, the marks, To review and Pocket's push count each ask once, and no record build reads the Jobs below.
+A Bridge that draws the starter's card reads `get_needs_you` again when a Job below's `waiting_for` changes, since the starter's own record does not change with it.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. An older reader ignores `started` and `from`.

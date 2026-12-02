@@ -12,6 +12,7 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 | The caller | Placed by its connection, as `start_another_session` places it. **No body names it**, so a Job cannot read or command another's children. A call that places no hosted Job is refused 422 `fleet.started_unplaced` |
 | Whose | A child is a Job the caller's own `started_to` link names, and a Job below the caller is a child, a child's child, and so on. **The read and every act reach the whole tree below the caller. Every act refuses any other Job with 422 `fleet.started_not_yours`**, a sibling and the caller's own parent included. A fork is not a child |
 | Not gated | By no switch. Any Job may act on the Jobs below it |
+| Apart | A start with `apart: true` writes no `started_by` or `started_to` row, so the Job is below nobody. It is for work the person asked for that is unrelated to the starter's. It is in no tree and takes no place below the starter. No `jobs_ended` gate or `all_done` of the starter waits on it, its asks stay on its own row, and it takes no plan group: `apart` with `group` is refused 422 `fleet.agent_start_apart_group`. The owner's condition, 1 Dec 2026: a Job can start a Job that is not its child |
 
 | Act | What it does |
 |---|---|
@@ -127,7 +128,7 @@ The case was the night of 30 Nov: two children stopped at their plan step waitin
 While the parent is live and not paused, a held item is in `with_parent` on the child's record and in `list_started_sessions`, never in `waiting_for`.
 So no Needs you row, Dock count or sound reaches the person, and the child's row does not read as waiting on him.
 The parent's agent is told of each once, and settles it with `answer` or `approve`, or hands it to him with `pass_up`.
-**Passed up, it is the same item on the child's own row**, so his answer goes straight to the child and there is one channel per ask, never a copy in the parent's list (his pick, 1 Dec 2026).
+**Passed up, it is the same item on the child's own row**, and it joins the starter's queue as below. His answer goes straight to the child, so there is one channel per ask.
 The pass is kept, so the item stays his whoever writes to the child next.
 
 **What the child asks in reply to him is his.** An item raised after his own message to the child, with no message from Fleet or another Job between, waits on him at once (his pick, 1 Dec 2026).
@@ -139,6 +140,25 @@ His own answer on the child's thread still settles a held item, as any answer do
 The message to the parent names the child and the item and says not to write to the person about it.
 Nothing is written to the parent's thread as a `linked` row, and nothing reaches him through the parent.
 The owner, 19 Oct 2026, stopped the earlier notice because the parent's replies piled up in its thread as messages to him.
+
+## A child's asks in its starter's queue
+
+**What a Job below asks him stands in its starter's queue, after the starter's own** (the owner, 1 Dec 2026).
+He answers a Job's asks one at a time in one Needs you card, and the asks of the Jobs it started follow its own there, each marked with the Job that asks it.
+`get_needs_you` on the starter carries them as `started`, every live Job below it in the order `list_started_sessions` reads the tree, each `{ from: { session_id, title }, item }`.
+Each `item.order` follows on from the starter's own last, and its `why` is Fleet's: *A Job this one started waits on you*.
+The band's rows carry the same asks after the starter's own in each section, each with `from`.
+
+| Joins | Does not |
+|---|---|
+| Every item of the child's `waiting_for`, an item passed up included | What it holds for the Job above (`with_parent`): that is not his yet |
+| | Its `done`, which is the child's to end and not an ask |
+| | Its start card, where a Press Start item in the queue already names it |
+
+**His answer goes to the child by the child's own path**, `answer_waiting` and the rest naming `from.session_id`, so the item closes on the child and leaves the starter's queue on the next read.
+The item stays the child's own: the child's row still shows its own state, and the starter's record and `waiting_for` are unchanged, so no count, sound or To review row reaches him twice.
+A starter that has ended carries none.
+A Job started `apart` is below nobody, so its asks stay on its own row.
 
 ## A child started on its workflow and plan
 

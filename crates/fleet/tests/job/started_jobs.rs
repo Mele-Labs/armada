@@ -28,11 +28,11 @@ fn first_agent(peers: &Placing) {
     peers.holding(1000, 50999, PORT);
 }
 
-fn at(port: u16) -> Option<api::Caller> {
+pub(crate) fn at(port: u16) -> Option<api::Caller> {
     Some(api::Caller::at(format!("127.0.0.1:{port}").parse().unwrap()))
 }
 
-fn command(id: &SessionId, act: StartedAct) -> StartedCommand {
+pub(crate) fn command(id: &SessionId, act: StartedAct) -> StartedCommand {
     StartedCommand { session_id: id.clone(), act, why: None, condition: None, base: None, waits: Vec::new(), item_id: None, choice: None, text: None, model: None, effort: None, workflow: None, delivery: None }
 }
 
@@ -109,7 +109,7 @@ impl RigStartedJobs for Rig {
     }
 }
 
-fn placing_rig() -> Rig {
+pub(crate) fn placing_rig() -> Rig {
     let peers = Placing::nothing();
     first_agent(&peers);
     rig(Some(peers))
@@ -390,7 +390,7 @@ async fn a_batch_is_answered_in_order_and_a_refused_entry_leaves_the_others_done
 /// A Job, its two children, and below the first a grandchild and a great-grandchild, each started by
 /// the Job above it from its own connection. Returns the rig, the Job, its children, the grandchild
 /// and the great-grandchild.
-async fn a_tree() -> (Rig, SessionId, [SessionId; 2], SessionId, SessionId) {
+pub(crate) async fn a_tree() -> (Rig, SessionId, [SessionId; 2], SessionId, SessionId) {
     let peers = Placing::nothing();
     first_agent(&peers);
     peers.holding(1001, 52001, PORT);

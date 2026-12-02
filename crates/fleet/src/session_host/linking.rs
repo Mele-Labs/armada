@@ -13,7 +13,7 @@ use api::{HostedSessions, Refusal};
 use ipc::{HandToSession, ManifestId, SendSessionMessage, SessionHeld, SessionRow, SessionVoice, StartSession};
 use store::Holder;
 
-use super::agent_starting::Words;
+use super::agent_starting::{Linked, Words};
 use crate::daemon::Fleet;
 
 /// On a link row: the id of the parent's plan group the child was handed.
@@ -141,7 +141,7 @@ impl Fleet {
             .await?;
         // The group's title is the planning agent's, a hint the proposer names the Job over.
         self.hosts().of(made.id.as_str()).state().proposal.hint = Some(title.clone());
-        let held = self.held_for_person(&parent, made, Words { title, message: brief.clone() }, false, Some(&group), false).await?;
+        let held = self.held_for_person(&parent, made, Words { title, message: brief.clone() }, false, Some(Linked { group: Some(&group), yields: false })).await?;
         let _ = Arc::clone(&self)
             .send_session_message(SendSessionMessage {
                 session_id: held.session_id.clone(),
