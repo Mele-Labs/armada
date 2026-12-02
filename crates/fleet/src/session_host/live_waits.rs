@@ -390,7 +390,7 @@ impl Fleet {
             let paused_at = store.hosting(&id).ok().flatten().and_then(|one| one.paused_at);
             (paused_at, store.session_snooze(&id).ok().flatten().is_some())
         };
-        let ours = true;
+        let ours = wait.paused_at.is_some() && wait.paused_at == paused_at;
         if ours && snoozed {
             if let Some(at) = &paused_at {
                 let _ = self.store().lock().await.keep_snooze_paused_at(&id, at);
