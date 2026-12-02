@@ -41,7 +41,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("children", "Child Jobs", "git-branch"),
     ("ledger", "Ledger", "files"),
     ("files", "Files", "folder-tree"),
-    (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),
+    (crate::job_view::api_client::KIND, crate::job_view::api_client::NAME, "arrow-right-left"),
     ("subagents", "Subagents", "zap"),
     ("checks", "Checks", "shield-check"),
     ("workflow", "Workflow", "workflow"),
@@ -96,7 +96,7 @@ impl JobView {
             if self.rearrange(None, false, move |arrangement| tree::add_tab(arrangement, &target, kind, Extras::default()), cx) {
                 self.focus_in_pane(pane, window, cx);
                 // The API Client takes the keys in its address, where the others leave them on their tab.
-                if kind == crate::api_client::KIND {
+                if kind == crate::job_view::api_client::KIND {
                     self.focus_api_client(window, cx);
                 }
             }

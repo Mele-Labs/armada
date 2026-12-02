@@ -153,14 +153,15 @@ mod spoken;
 mod start_card;
 mod workflow;
 mod tabs;
+mod terminal_tabs;
 mod view_tabs;
-// The Job browser's files sit beside the Job view's, as a child of it, so they read its panes and send its messages.
-#[path = "../job_browser/mod.rs"]
+// The Job browser is a child of the Job view, so it reads its panes and sends its messages.
 mod job_browser;
 mod loadout_tab;
 mod feature_tab;
 mod tokens_tab;
 mod graph_card;
+pub(crate) mod api_client;
 mod api_client_tab;
 pub use listening::scene as listen_scene;
 pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
@@ -218,6 +219,12 @@ pub fn bind(cx: &mut App) {
     web_walk::bind(cx);
     story::init(cx);
     job_browser::bind(cx);
+    terminal_tabs::init(cx);
+}
+
+/// A Job's terminals follow Fleet's news of its shells: one opened gets its tab, one brought forward comes to the front.
+pub fn follow_shells(fleet: &Entity<FleetConnection>, cx: &mut App) {
+    terminal_tabs::follow(fleet, cx);
 }
 
 /// What a page draws after the thread's items: what stands over the whole thread, the person's
