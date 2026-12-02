@@ -723,6 +723,13 @@ fn repository_of(job: &SessionRecord) -> String {
     job.manifest_id.as_ref().map_or_else(|| job.cwd.clone(), |id| id.as_str().to_string())
 }
 
+/// Which Jobs in no project a window off every project draws: one repository's, by the id its Jobs carry, or every one's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Loose<'a> {
+    Repository(&'a str),
+    Every,
+}
+
 /// What the list calls a group: his projects by id (`list_projects`), and each repository Fleet serves by
 /// the id its Jobs carry, named as the title bar's picker names it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -938,8 +945,8 @@ fn lines_grouped(
 
 /// [`lines_grouped`] with the sub projects: by feature a Job stands under each feature its row's `features` names, by area
 /// once under each area, and a Job under none stands under No feature, last. `builds` says where each Job's offered build
-/// stands against the running preview. `lone`, a repository's id as a Job names it, keeps that repository's Jobs that are
-/// in no project, which is what a window on a repository in none draws.
+/// stands against the running preview. `lone` keeps the Jobs in no project: a repository's, which is what a window on a
+/// repository in none draws, or every one's, which No project draws, each repository under its own heading.
 #[allow(clippy::too_many_arguments)]
 fn lines_led(
     jobs: &[SessionRecord],
@@ -949,7 +956,7 @@ fn lines_led(
     order: &[String],
     names: &Names,
     project: Option<&str>,
-    lone: Option<&str>,
+    lone: Option<Loose<'_>>,
     asleep: &[crate::pairing::Unreachable],
     group: Group,
     hide_done: bool,
@@ -959,7 +966,13 @@ fn lines_led(
     let asleep_on = |job: &SessionRecord| job.mac.as_deref().and_then(|id| asleep.iter().find(|one| one.id == id));
     // A copy of another Mac's project the window is scoped to stands for this Mac's project of its name, where it has one.
     let project = project.map(|id| names.same.get(id).map_or(id, String::as_str));
-    let of_lone = |job: &SessionRecord| names.project_of(job).is_none() && job.manifest_id.as_ref().is_some_and(|id| id.as_str() == lone.unwrap_or_default());
+    let of_lone = |job: &SessionRecord| {
+        names.project_of(job).is_none()
+            && match lone {
+                Some(Loose::Repository(id)) => job.manifest_id.as_ref().is_some_and(|at| at.as_str() == id),
+                Some(Loose::Every) | None => true,
+            }
+    };
     let of_project = |job: &&SessionRecord| project.is_none_or(|id| names.project_of(job) == Some(id)) && (lone.is_none() || of_lone(job));
     let paused = |job: &SessionRecord| job.hosted.as_ref().is_some_and(|hosted| hosted.paused.is_some());
     let quiet = |job: &SessionRecord| job.mark.is_some_and(|mark| mark.state == JobState::Quiet);
@@ -1104,7 +1117,10 @@ fn lines_led(
         idea.project.is_none() && jobs.iter().find(|job| job.cwd == idea.root).map_or(idea.repository == id, |job| job.manifest_id.as_ref().is_some_and(|at| at.as_str() == id))
     };
     let mut waiting: Vec<&crate::queued::QueuedIdea> =
-        waiting.into_iter().filter(|idea| project.is_none_or(|id| idea_group(idea).0 == format!("project:{id}")) && lone.is_none_or(|id| idea_lone(idea, id))).collect();
+        waiting.into_iter().filter(|idea| project.is_none_or(|id| idea_group(idea).0 == format!("project:{id}")) && lone.is_none_or(|lone| match lone {
+            Loose::Repository(id) => idea_lone(idea, id),
+            Loose::Every => idea.project.is_none(),
+        })).collect();
     if group == Group::List {
         waiting.sort_by_cached_key(|idea| idea.title().to_string().to_lowercase());
     }
@@ -1620,6 +1636,8 @@ pub struct JobsList {
     /// The repository in no project the title bar is on, by the id a Job names it by: the list draws only its Jobs that
     /// are in no project. Set beside [`Self::project`], and never with it.
     lone: Option<String>,
+    /// The title bar is on No project: the list draws every Job in no project. Never with [`Self::project`] or [`Self::lone`].
+    no_project: bool,
     /// Jobs `session.removed` took away that the open Job's screen has not let go of yet.
     gone: Vec<SharedString>,
     _removed: Option<Subscription>,
@@ -1832,6 +1850,7 @@ impl JobsList {
             names,
             project: None,
             lone: None,
+            no_project: false,
             gone: Vec::new(),
             _removed: None,
             selected: Vec::new(),
@@ -2246,7 +2265,7 @@ impl JobsList {
     }
 
     fn lines_now(&self) -> Vec<Line> {
-        let mut lines = lines_led(&self.jobs, &self.ideas, self.scope, &self.query, &self.order, &self.names, self.project.as_deref(), self.lone.as_deref(), &self.asleep, self.group, self.folds.hide_done, &self.leads, &self.builds);
+        let mut lines = lines_led(&self.jobs, &self.ideas, self.scope, &self.query, &self.order, &self.names, self.project.as_deref(), self.loose(), &self.asleep, self.group, self.folds.hide_done, &self.leads, &self.builds);
         if !self.ending.is_empty() {
             for line in lines.iter_mut() {
                 if let Line::Job(row) = line {
@@ -2257,30 +2276,39 @@ impl JobsList {
         lines
     }
 
-    /// The title bar was scoped to a project, or to a repository in none: the list takes what the bar's face names and
-    /// draws only the project's Jobs, or only the repository's Jobs that are in no project. The scope of the list (Active,
-    /// Needs you and the rest) holds within it.
+    /// The title bar was scoped to a project, to a repository in none, or to No project: the list takes what the bar's
+    /// face names and draws only the project's Jobs, only the repository's Jobs that are in no project, or every Job in no
+    /// project. The scope of the list (Active, Needs you and the rest) holds within it.
     pub fn follow_scope(&mut self, cx: &mut Context<Self>) {
-        let (project, lone) = crate::titlebar::live(cx)
+        let (project, lone, no_project) = crate::titlebar::live(cx)
             .map(|bar| {
                 let face = &bar.read(cx).face;
-                (face.scoped_project().map(str::to_string), face.lone_repository().map(str::to_string))
+                (face.scoped_project().map(str::to_string), face.lone_repository().map(str::to_string), face.no_project())
             })
             .unwrap_or_default();
-        self.keep_within(project, lone, cx);
+        self.keep_within(project, lone, no_project, cx);
     }
 
     /// Draw only the Jobs of the project with this id, or every project's with none.
     pub fn keep_to_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
-        self.keep_within(project, None, cx);
+        self.keep_within(project, None, false, cx);
     }
 
-    fn keep_within(&mut self, project: Option<String>, lone: Option<String>, cx: &mut Context<Self>) {
-        if project != self.project || lone != self.lone {
+    fn keep_within(&mut self, project: Option<String>, lone: Option<String>, no_project: bool, cx: &mut Context<Self>) {
+        if project != self.project || lone != self.lone || no_project != self.no_project {
             self.project = project;
             self.lone = lone;
+            self.no_project = no_project;
             self.relist(cx);
         }
+    }
+
+    /// The Jobs in no project the list keeps to, where the bar is off every project.
+    fn loose(&self) -> Option<Loose<'_>> {
+        if self.no_project {
+            return Some(Loose::Every);
+        }
+        self.lone.as_deref().map(Loose::Repository)
     }
 
     /// The keys on the first Job that needs him, as the deck's `c` puts them (`keys-model.ts`, the
@@ -2318,6 +2346,7 @@ impl JobsList {
             None => crate::home::projects_needing(&self.jobs, Some(&crate::mock::projects())),
         };
         crate::titlebar::hold_needing(needing, cx);
+        crate::titlebar::hold_in_no_project(self.jobs.iter().any(|job| self.names.project_of(job).is_none()), cx);
         let lines = self.folded(self.lines_now());
         if lines != self.lines {
             self.lines = lines;
@@ -4275,7 +4304,7 @@ impl JobsScreen {
         cx.set_global(crate::titlebar::AskedSink(Rc::new(move |asked: &crate::titlebar::Asked, cx: &mut App| {
             // A project or a repository picked: the list follows the scope the bar now holds. The bar is being updated
             // while it hands this on, so the list reads it once that is done.
-            if matches!(asked, crate::titlebar::Asked::Project(_) | crate::titlebar::Asked::Repository(_)) {
+            if matches!(asked, crate::titlebar::Asked::Project(_) | crate::titlebar::Asked::Repository(_) | crate::titlebar::Asked::NoProject) {
                 if let Some(list) = fleet_of.upgrade() {
                     cx.defer(move |cx| list.update(cx, |list, cx| list.follow_scope(cx)));
                 }
@@ -5058,7 +5087,7 @@ mod tests {
     #[test]
     fn a_repository_in_no_project_keeps_its_jobs_that_are_in_no_project_and_nothing_else() {
         let (all, names) = with_docs();
-        let within = |scope, lone| ids(&lines_led(&all, &[], scope, "", &[], &names, None, lone, &[], Group::Project, false, &leads::Leads::default(), &built::Builds::default()));
+        let within = |scope, lone: Option<&str>| ids(&lines_led(&all, &[], scope, "", &[], &names, None, lone.map(Loose::Repository), &[], Group::Project, false, &leads::Leads::default(), &built::Builds::default()));
         assert_eq!(within(Scope::All, Some("sample-docs")), ["docs-01"], "the one started for Armada is Armada's, not the repository's");
         assert!(within(Scope::Active, Some("sample-docs")).contains(&"docs-01".to_string()));
         assert!(within(Scope::All, Some("sample-ledger")).is_empty(), "a repository with no Job draws none");
@@ -5066,6 +5095,45 @@ mod tests {
         assert!(every.contains(&"docs-01".to_string()) && every.contains(&"mock-01".to_string()), "with no repository named nothing is narrowed");
         let armada = ids(&lines_within(&all, &[], Scope::All, "", &[], &names, Some("armada")));
         assert!(armada.contains(&"docs-02".to_string()) && !armada.contains(&"docs-01".to_string()));
+    }
+
+    /// The lines No project draws: every Job in no project, whatever its repository.
+    fn on_no_project(all: &[SessionRecord], names: &Names) -> Vec<Line> {
+        lines_led(all, &[], Scope::All, "", &[], names, None, Some(Loose::Every), &[], Group::Project, false, &leads::Leads::default(), &built::Builds::default())
+    }
+
+    #[test]
+    fn a_job_in_no_project_whose_repository_a_project_holds_is_listed_on_no_project_and_on_no_project_scope() {
+        let (all, names) = in_projects();
+        // sample-api is Storefront's, and its Jobs were started for no project.
+        assert!(ids(&on_no_project(&all, &names)).contains(&"mock-11".to_string()), "No project lists it");
+        for project in ["storefront", "armada"] {
+            assert!(!ids(&lines_within(&all, &[], Scope::All, "", &[], &names, Some(project))).contains(&"mock-11".to_string()), "{project} does not");
+        }
+    }
+
+    #[test]
+    fn no_project_lists_the_jobs_in_no_project_of_every_repository_each_under_its_repository() {
+        let (all, names) = with_docs();
+        let lines = on_no_project(&all, &names);
+        assert_eq!(ids(&lines), ["docs-01", "mock-11", "mock-12", "mock-13", "mock-14"], "docs-02 is Armada's, and no Job in a project is listed");
+        // In the order drawn: each repository's heading over its own Jobs. A Job on the Done card stands on the card.
+        let drawn: Vec<String> = lines
+            .iter()
+            .filter_map(|line| match line {
+                Line::Group(head) => Some(format!("# {}", head.name)),
+                Line::Job(row) if row.pin.is_none() => Some(format!("{} {}", row.project, row.id)),
+                _ => None,
+            })
+            .collect();
+        let mut under = String::new();
+        for line in &drawn {
+            match line.strip_prefix("# ") {
+                Some(heading) => under = heading.to_string(),
+                None => assert!(line.starts_with(&format!("{under} ")), "{line} stands under {under}: {drawn:?}"),
+            }
+        }
+        assert_eq!(headings(&lines), ["sample-api", "sample-docs"]);
     }
 
     #[gpui::test]
@@ -5095,9 +5163,17 @@ mod tests {
         face.scoped = None;
         face.chosen = Some(3);
         assert_eq!(face.lone_repository(), Some("sample-docs"));
-        bar.update(cx, |bar, _| bar.reset(face));
+        bar.update(cx, |bar, _| bar.reset(face.clone()));
         list.update(cx, |list, cx| list.follow_scope(cx));
         assert_eq!(shown(&list, cx), ["docs-01"]);
+        // No project: every Job in no project, sample-api's too though Storefront holds sample-api.
+        face.chosen = None;
+        face.no_project = true;
+        bar.update(cx, |bar, _| bar.reset(face));
+        list.update(cx, |list, cx| list.follow_scope(cx));
+        let loose = shown(&list, cx);
+        assert!(loose.contains(&"docs-01".to_string()) && loose.contains(&"mock-11".to_string()), "{loose:?}");
+        assert!(!loose.contains(&"docs-02".to_string()) && !loose.contains(&"mock-01".to_string()), "no Job in a project: {loose:?}");
     }
 
     #[gpui::test]

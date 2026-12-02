@@ -16,6 +16,9 @@ pub struct Refusal {
     pub said: Option<String>,
     /// Fleet's code, such as `request.too_large`, where it answered with a `WireError`.
     pub code: Option<String>,
+    /// What Fleet answered where it is no `WireError`, such as a bare 413's text or a proxy's page: one line, cut to
+    /// [`BODY_SAID`] characters.
+    pub body: Option<String>,
     /// The body's size in bytes, where there was one.
     pub sent: Option<usize>,
     /// How many pictures rode in the body, where the caller knows.
@@ -27,7 +30,8 @@ impl Refusal {
     /// a bare 413 that is no `WireError`.
     pub fn read(method: &'static str, route: impl Into<String>, status: u16, body: &[u8]) -> Refusal {
         let wire = ipc::decode::<ipc::WireError>("WireError", body).ok();
-        Refusal { method, route: route.into(), status, said: wire.as_ref().map(|error| error.message.clone()), code: wire.map(|error| error.code), sent: None, pictures: None }
+        let text = if wire.is_some() { None } else { body_said(body) };
+        Refusal { method, route: route.into(), status, said: wire.as_ref().map(|error| error.message.clone()), code: wire.map(|error| error.code), body: text, sent: None, pictures: None }
     }
 
     pub fn sent(mut self, bytes: usize) -> Refusal {
@@ -63,15 +67,21 @@ impl Refusal {
             Report::Read(_) => "not in the report".to_string(),
             Report::Unread(_) => "not read".to_string(),
         };
-        vec![
+        let mut rows = vec![
             ("Route", format!("{} {}", self.method, self.route)),
             ("Status", self.code.as_ref().map_or_else(|| self.status.to_string(), |code| format!("{} {code}", self.status))),
+        ];
+        if let Some(body) = &self.body {
+            rows.push(("Answer", body.clone()));
+        }
+        rows.extend([
             ("Sent", self.sent_said()),
             ("Fleet", build.map_or_else(|| "build not reported".to_string(), build_said)),
             ("Armada", armada.unwrap_or_else(unread)),
             ("Harness", harness.unwrap_or_else(unread)),
             ("Fleet log", "Not shown; sent with the Job".to_string()),
-        ]
+        ]);
+        rows
     }
 
     fn sent_said(&self) -> String {
@@ -176,6 +186,21 @@ pub fn post(port: u16, route: &str, body: String) -> Result<Vec<u8>, Failed> {
     Ok(answered("POST", route, Some(size), status, bytes)?)
 }
 
+/// How many characters of a body that is no `WireError` a failure toast keeps.
+pub const BODY_SAID: usize = 300;
+
+/// A body as one line, its runs of space folded, cut to [`BODY_SAID`] characters; none where it is empty.
+fn body_said(body: &[u8]) -> Option<String> {
+    let text = String::from_utf8_lossy(body).split_whitespace().collect::<Vec<_>>().join(" ");
+    if text.is_empty() {
+        return None;
+    }
+    if text.chars().count() <= BODY_SAID {
+        return Some(text);
+    }
+    Some(text.chars().take(BODY_SAID).chain(std::iter::once('…')).collect())
+}
+
 /// A size as a person reads it.
 pub fn size_said(bytes: usize) -> String {
     const KB: f64 = 1024.;
@@ -278,6 +303,33 @@ pub(crate) mod tests {
     #[test]
     fn a_refusal_that_is_no_wire_error_says_the_status_as_before() {
         assert_eq!(Refusal::read("GET", "/x", 502, b"<html>").to_string(), "Fleet answered 502");
+    }
+
+    #[test]
+    fn a_body_that_is_no_wire_error_is_kept_as_the_answer_row() {
+        let refusal = answered("POST", "/sessions/dispatch", Some(14_900_000), 413, b"Failed to buffer the request body:\n  length limit exceeded".to_vec()).expect_err("a refusal");
+        let rows = refusal.rows(None, &Report::Reading);
+        let answer = rows.iter().find(|(one, _)| *one == "Answer").map(|(_, value)| value.as_str());
+        assert_eq!(answer, Some("Failed to buffer the request body: length limit exceeded"));
+        assert!(debug_text("Notes not sent", &refusal, None, &Report::Reading).contains("length limit exceeded"), "Copy and Dispatch job carry it");
+    }
+
+    #[test]
+    fn a_long_body_is_cut_to_300_characters() {
+        let page = format!("<html>{}</html>", "é".repeat(400));
+        let refusal = Refusal::read("GET", "/x", 502, page.as_bytes());
+        let answer = refusal.body.expect("the body is kept");
+        assert_eq!(answer.chars().count(), 301);
+        assert!(answer.starts_with("<html>") && answer.ends_with('…'));
+    }
+
+    #[test]
+    fn a_wire_error_or_an_empty_body_has_no_answer_row() {
+        let wire = Refusal::read("POST", "/sessions/dispatch", 413, TOO_LARGE);
+        let empty = Refusal::read("POST", "/sessions/dispatch", 413, b"  ");
+        for refusal in [wire, empty] {
+            assert!(refusal.rows(None, &Report::Reading).iter().all(|(one, _)| *one != "Answer"));
+        }
     }
 
     #[test]
