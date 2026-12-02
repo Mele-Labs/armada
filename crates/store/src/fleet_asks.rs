@@ -9,9 +9,9 @@ use crate::open::Store;
 /// An ask to keep.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NewFleetAsk {
-    /// `red:<manifest>:<commit>`, `disk:<manifest>` or `review:<manifest>:<number>`.
+    /// `red:<manifest>:<commit>`, `disk:<manifest>`, `review:<manifest>:<number>` or `lone:<manifest>`.
     pub key: String,
-    /// `red_main`, `short_disk` or `new_pull_request`.
+    /// `red_main`, `short_disk`, `new_pull_request` or `repository_in_no_project`.
     pub kind: String,
     pub manifest_id: String,
     pub text: String,
@@ -77,6 +77,13 @@ impl Store {
             .map_err(database(doing))?;
         let rows = statement.query_map([], kept).map_err(database(doing))?;
         rows.collect::<Result<_, _>>().map_err(database(doing))
+    }
+
+    /// Whether an ask of `key` was ever raised, standing or left: for an ask Fleet makes once and never again.
+    pub fn fleet_ask_ever(&self, key: &str) -> Result<bool, WriteError> {
+        self.conn
+            .query_row("SELECT EXISTS (SELECT 1 FROM fleet_asks WHERE key = ?1)", params![key], |row| row.get(0))
+            .map_err(database("reading whether Fleet asked this before"))
     }
 
     /// His pick of `answer` on the standing, unanswered ask `key`. Answers whether there was one to answer.

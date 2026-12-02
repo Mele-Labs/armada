@@ -29,6 +29,7 @@ pub fn glyph_of(kind: FleetAskKind) -> &'static str {
         FleetAskKind::RedMain => "circle-x",
         FleetAskKind::ShortDisk => "hard-drive",
         FleetAskKind::NewPullRequest => "git-pull-request",
+        FleetAskKind::RepositoryInNoProject => "folder",
     }
 }
 
