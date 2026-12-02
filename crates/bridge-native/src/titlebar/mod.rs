@@ -50,7 +50,7 @@ pub use face::{refreshing, restarting, stage_word, Refreshing};
 pub use story::{refresh_said, refresh_whole};
 pub use crash_layer::{offer_crash, CrashStandIn, Offer as CrashOffer, Pressed as CrashPressed};
 pub use link_layer::StandIn;
-pub use projects::hold_needing;
+pub use projects::{hold_in_no_project, hold_needing};
 /// A place on the strip.
 pub use face::Place;
 pub use face::RunsPlaceKind;
@@ -76,6 +76,8 @@ pub enum Asked {
     Repository(usize),
     /// Scope the window to a project.
     Project(usize),
+    /// Put the window on No project: every Job in no project.
+    NoProject,
     /// Settings, scoped to a project or to a repository in none: the switcher's Settings, and ⌘, in it.
     ProjectSettings(usize),
     RepositorySettings(usize),
@@ -243,6 +245,7 @@ pub struct TitleBar {
     _asked: Subscription,
     /// Redraws the switcher's Needs you marks as the projects that need him change.
     _needing: Subscription,
+    _in_no_project: Subscription,
     /// Fleet has said which projects there are, so a window on none can be put on one.
     projects_read: bool,
     // The window held through a swap, and what the chime needs to know of the snapshot (`swap_hold.rs`).
@@ -380,6 +383,7 @@ impl TitleBar {
             }
         });
         let needing = cx.observe_global::<projects::Needing>(|_, cx| cx.notify());
+        let in_no_project = cx.observe_global::<projects::InNoProject>(|_, cx| cx.notify());
         let meter_focus = cx.focus_handle().tab_stop(true);
         let arrived = cx.on_focus_in(&meter_focus, window, |this, window, cx| this.meter_focused(true, window, cx));
         let left = cx.on_focus_out(&meter_focus, window, |this, _, window, cx| this.meter_focused(false, window, cx));
@@ -409,6 +413,7 @@ impl TitleBar {
             width: None,
             _asked: asked,
             _needing: needing,
+            _in_no_project: in_no_project,
             projects_read: false,
             swap_since: None,
             swap_dismissed: None,
@@ -580,11 +585,18 @@ impl TitleBar {
         cx.notify();
     }
 
-    /// The window is always somewhere while Fleet lists anything: the project it was on when the app last ran, else
-    /// the first project, else the first repository in no project. Where it is already on one, nothing moves.
+    /// The window is always somewhere while Fleet lists anything: the project it was on when the app last ran, or No
+    /// project, else the first project, else the first repository in no project. Where it is already on one, nothing moves.
     fn settle(&mut self, cx: &mut Context<Self>) {
         let face = &self.face;
-        if face.scoped_to().is_some() || face.chosen.is_some_and(|at| at < face.repositories.len()) {
+        if face.no_project || face.scoped_to().is_some() || face.chosen.is_some_and(|at| at < face.repositories.len()) {
+            return;
+        }
+        if crate::window_place::kept_no_project(cx) && !(face.projects.is_empty() && face.copies.is_empty() && face.repositories.is_empty()) {
+            self.face.no_project = true;
+            self.face.chosen = None;
+            cx.emit(Asked::NoProject);
+            cx.notify();
             return;
         }
         let kept = crate::window_place::kept_project(cx);
@@ -605,10 +617,13 @@ impl TitleBar {
         cx.notify();
     }
 
-    /// The project the window is on is kept with its place, for the next launch to open on.
+    /// The project the window is on, or No project, is kept with its place, for the next launch to open on.
     fn keep_project(&self, cx: &mut Context<Self>) {
-        if let Some(id) = self.face.scoped_project() {
-            crate::window_place::keep_project(id, cx);
+        match self.face.scoped_project() {
+            Some(id) => crate::window_place::keep_project(id, cx),
+            // A repository in no project is not kept: the next launch opens on the project before it.
+            None if self.face.no_project || self.face.chosen.is_some() => crate::window_place::keep_no_project(self.face.no_project, cx),
+            None => {}
         }
     }
 
@@ -857,8 +872,18 @@ impl TitleBar {
                 self.answer(|face| {
                     face.scoped = Some(at);
                     face.chosen = None;
+                    face.no_project = false;
                 }, cx);
                 cx.emit(Asked::Project(at));
+            }
+            (MenuKind::Account, "no-project") => {
+                self.give_keys_back(window, cx);
+                self.answer(|face| {
+                    face.scoped = None;
+                    face.chosen = None;
+                    face.no_project = true;
+                }, cx);
+                cx.emit(Asked::NoProject);
             }
             (MenuKind::Account, id) if REPO.contains(&id) => {
                 if let Some(at) = REPO.iter().position(|one| *one == id) {
@@ -909,6 +934,7 @@ impl TitleBar {
             |face| {
                 face.scoped = project;
                 face.chosen = repository;
+                face.no_project = false;
             },
             cx,
         );
@@ -921,6 +947,7 @@ impl TitleBar {
             |face| {
                 face.chosen = Some(at);
                 face.scoped = None;
+                face.no_project = false;
             },
             cx,
         );
@@ -1238,7 +1265,7 @@ impl TitleBar {
 
     /// The switcher's rows inside the menu of a narrow window: each project over its repositories,
     /// then those in no project, those not set up with their detail.
-    fn repository_entries(&self, macs: &[ipc::Mac]) -> Vec<Entry> {
+    fn repository_entries(&self, macs: &[ipc::Mac], loose: bool) -> Vec<Entry> {
         let face = &self.face;
         let mut entries = vec![Entry::Search { label: "Find a project", to_rule: true }];
         for (p, project, mac) in face.listed() {
@@ -1260,6 +1287,9 @@ impl TitleBar {
             let row = Row::new(REPO[at], one.name.clone()).icon("git-branch").member().ticked(face.chosen == Some(at) && face.scoped.is_none());
             entries.push(Entry::Row(if one.not_set_up { row.detail("Not set up") } else { row }));
         }
+        if loose || face.no_project {
+            entries.push(Entry::Row(Row::new("no-project", face::NO_PROJECT).icon("git-branch").member().ticked(face.no_project)));
+        }
         // Last, as the switcher's left pane ends on it.
         entries.push(Entry::Row(Row::new("new-project", "New project").icon("plus")));
         entries
@@ -1267,7 +1297,7 @@ impl TitleBar {
 
     /// The menu's rows: the account (Sign in until a profile is the active one), Settings and
     /// Doctor, and below a width of 900px everything the row above carries.
-    fn menu_entries(&self, narrow: bool, macs: &[ipc::Mac]) -> Vec<Entry> {
+    fn menu_entries(&self, narrow: bool, macs: &[ipc::Mac], loose: bool) -> Vec<Entry> {
         let signed_in = self.face.signed_in;
         let account = Row::new("account", if signed_in { "Account" } else { "Sign in" }).icon("user-check");
         let settings_key = act("open_settings").map(|row| row.shortcut).unwrap_or_default();
@@ -1278,7 +1308,7 @@ impl TitleBar {
         ];
         if narrow {
             entries.push(Entry::Rule);
-            entries.extend(self.repository_entries(macs));
+            entries.extend(self.repository_entries(macs, loose));
             entries.push(Entry::Rule);
             entries.push(Entry::Row(Row::new("scoped-settings", self.face.settings_said()).icon("sliders-horizontal")));
             let key = |id: &str| act(id).map(|row| row.shortcut).unwrap_or_default();
@@ -1667,7 +1697,7 @@ impl TitleBar {
         }
         let Some(from) = self.at.menu.get() else { return };
         let narrow = self.narrow(window);
-        let entries = self.menu_entries(narrow, crate::pairing::macs(cx));
+        let entries = self.menu_entries(narrow, crate::pairing::macs(cx), projects::in_no_project(cx));
         self.keys_were = Some(self.menu_focus.clone());
         self.open_menu(MenuKind::Account, entries, "Menu", from, true, window, cx);
     }

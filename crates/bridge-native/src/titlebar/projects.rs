@@ -1,7 +1,7 @@
 //! The project switcher, take B (picked 10 Nov): the trigger reads the project with its repositories
 //! muted beside it, and its popover is two panes. On the left Find, the projects, what is in no project
 //! and New project; on the right the row the keys are on, its members and what it holds, with Switch and
-//! Edit (Settings for a lone repository). ↑↓ move, Enter switches, ⌘, opens Settings, Esc shuts. ⌃⌘P opens
+//! Edit (Settings for a lone repository). No project, after the lone repositories, holds every Job in no project. ↑↓ move, Enter switches, ⌘, opens Settings, Esc shuts. ⌃⌘P opens
 //! it from anywhere and ⌃⌘1 to ⌃⌘9 switch to a project by its place in it.
 //!
 //! There is no All (the owner, 1 Dec 2026): the window is always on a project, or on a repository in none
@@ -15,7 +15,7 @@
 use gpui::{div, prelude::*, AnyElement, App, Context, Entity, FontWeight, Global, KeyDownEvent, Role, SharedString, Subscription, Window};
 use gpui_component::input::{Input, InputEvent, InputState};
 
-use super::face::{from_said, Face, RunsPlaceKind, Unread};
+use super::face::{from_said, Face, RunsPlaceKind, Unread, NO_PROJECT};
 use super::parts::{glyph, kbd, tip, Btn, Weight};
 use super::{Asked, TitleBar};
 use crate::labels::labelled;
@@ -27,6 +27,8 @@ pub(super) enum Pick {
     Project(usize),
     /// A repository in no project, by place.
     Lone(usize),
+    /// Every Job in no project, whatever its repository.
+    NoProject,
     New,
 }
 
@@ -40,8 +42,8 @@ pub(super) struct Switcher {
 }
 
 /// The rows Find leaves, in the order they stand: his projects and then the copies of another Mac's, what is in
-/// no project, New project.
-pub(super) fn picks(face: &Face, query: &str) -> Vec<Pick> {
+/// no project, No project where a Job is in none (`loose`) or the window is on it, New project.
+pub(super) fn picks(face: &Face, query: &str, loose: bool) -> Vec<Pick> {
     let wanted = query.trim().to_lowercase();
     let has = |name: &str| wanted.is_empty() || name.to_lowercase().contains(&wanted);
     let mut picks = Vec::new();
@@ -54,6 +56,9 @@ pub(super) fn picks(face: &Face, query: &str) -> Vec<Pick> {
         }
     }
     picks.extend(face.lone().into_iter().filter(|&at| has(&face.repositories[at].name)).map(Pick::Lone));
+    if (loose || face.no_project) && has(NO_PROJECT) {
+        picks.push(Pick::NoProject);
+    }
     picks.push(Pick::New);
     picks
 }
@@ -66,6 +71,9 @@ pub(super) fn unread_shown<'a>(face: &'a Face, query: &str) -> Vec<&'a Unread> {
 
 /// The row the window is on now, which the keys start at. None only while Fleet lists nothing.
 fn current(face: &Face) -> Option<Pick> {
+    if face.no_project {
+        return Some(Pick::NoProject);
+    }
     match (face.scoped, face.chosen) {
         (Some(at), _) => Some(Pick::Project(at)),
         (None, Some(at)) => Some(Pick::Lone(at)),
@@ -92,6 +100,24 @@ pub(super) fn needing(cx: &App) -> &[String] {
     cx.try_global::<Needing>().map_or(&[], |held| held.0.as_slice())
 }
 
+/// Whether a Job is in no project, which the Jobs list holds as its Jobs change: the switcher lists No project only then.
+pub struct InNoProject(bool);
+
+impl Global for InNoProject {}
+
+/// Hold whether a Job is in no project, telling the bar only when it changed.
+pub fn hold_in_no_project(any: bool, cx: &mut App) {
+    if cx.try_global::<InNoProject>().is_some_and(|held| held.0 == any) {
+        return;
+    }
+    cx.set_global(InNoProject(any));
+}
+
+/// Until a Jobs list has said, No project is listed.
+pub(super) fn in_no_project(cx: &App) -> bool {
+    cx.try_global::<InNoProject>().is_none_or(|held| held.0)
+}
+
 /// Whether the project at `at` has a Job that needs him.
 fn needs_him(face: &Face, at: usize, needing: &[String]) -> bool {
     face.project_at(at).is_some_and(|one| needing.iter().any(|id| id.as_str() == one.id.as_ref()))
@@ -116,7 +142,7 @@ impl TitleBar {
     /// Open the switcher on the row the window is on.
     pub(super) fn open_switcher(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let here = current(&self.face);
-        let at = picks(&self.face, "").iter().position(|pick| Some(*pick) == here).unwrap_or(0);
+        let at = picks(&self.face, "", in_no_project(cx)).iter().position(|pick| Some(*pick) == here).unwrap_or(0);
         let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let typed = cx.subscribe_in(&find, window, |this, find, event: &InputEvent, _, cx| {
             if matches!(event, InputEvent::Change) {
@@ -147,11 +173,11 @@ impl TitleBar {
         }
     }
 
-    fn picked_row(&self) -> Option<Pick> {
-        picks(&self.face, &self.switcher.query).get(self.switcher.at).copied()
+    fn picked_row(&self, cx: &App) -> Option<Pick> {
+        picks(&self.face, &self.switcher.query, in_no_project(cx)).get(self.switcher.at).copied()
     }
 
-    /// Switch the window to a row: a project or a lone repository. New project asks for one.
+    /// Switch the window to a row: a project, a lone repository or No project. New project asks for one.
     fn switch_to(&mut self, pick: Pick, window: &mut Window, cx: &mut Context<Self>) {
         self.popup = None;
         self.give_keys_back(window, cx);
@@ -160,6 +186,7 @@ impl TitleBar {
                 self.answer(|face| {
                     face.chosen = Some(at);
                     face.scoped = None;
+                    face.no_project = false;
                 }, cx);
                 cx.emit(Asked::Repository(at));
             }
@@ -167,8 +194,17 @@ impl TitleBar {
                 self.answer(|face| {
                     face.scoped = Some(at);
                     face.chosen = None;
+                    face.no_project = false;
                 }, cx);
                 cx.emit(Asked::Project(at));
+            }
+            Pick::NoProject => {
+                self.answer(|face| {
+                    face.scoped = None;
+                    face.chosen = None;
+                    face.no_project = true;
+                }, cx);
+                cx.emit(Asked::NoProject);
             }
             Pick::New => cx.emit(Asked::NewProject),
         }
@@ -184,6 +220,7 @@ impl TitleBar {
         self.answer(|face| {
             face.scoped = Some(at);
             face.chosen = None;
+            face.no_project = false;
         }, cx);
         cx.emit(Asked::Project(at));
         cx.notify();
@@ -205,19 +242,19 @@ impl TitleBar {
 
     fn switcher_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let keys = &event.keystroke;
-        let rows = picks(&self.face, &self.switcher.query).len();
+        let rows = picks(&self.face, &self.switcher.query, in_no_project(cx)).len();
         let was = self.switcher.at;
         match keys.key.as_str() {
             "escape" => self.shut(window, cx),
             "up" => self.switcher.at = self.switcher.at.saturating_sub(1),
             "down" => self.switcher.at = (self.switcher.at + 1).min(rows.saturating_sub(1)),
             "enter" => {
-                if let Some(pick) = self.picked_row() {
+                if let Some(pick) = self.picked_row(cx) {
                     self.switch_to(pick, window, cx);
                 }
             }
             "," if keys.modifiers.platform => {
-                let asked = Self::settings_of(self.picked_row());
+                let asked = Self::settings_of(self.picked_row(cx));
                 self.leave_with(asked, window, cx);
             }
             // Letters, Backspace and the rest are Find's own.
@@ -233,7 +270,7 @@ impl TitleBar {
     /// The popover: the list on the left, the row the keys are on on the right.
     pub(super) fn switcher_panel(&self, look: &Look, cx: &Context<Self>) -> AnyElement {
         let face = &self.face;
-        let rows = picks(face, &self.switcher.query);
+        let rows = picks(face, &self.switcher.query, in_no_project(cx));
         let on = rows.get(self.switcher.at).copied();
         let mut left: Vec<AnyElement> = self.find_box(look).into_iter().collect();
         let mut said_projects = false;
@@ -241,7 +278,7 @@ impl TitleBar {
         let mut dimmed = Some(unread_shown(face, &self.switcher.query)).filter(|unread| !unread.is_empty());
         for (at, pick) in rows.iter().enumerate() {
             // New project ends every list, so the dimmed rows always land after the projects.
-            if matches!(pick, Pick::Lone(_) | Pick::New) {
+            if matches!(pick, Pick::Lone(_) | Pick::NoProject | Pick::New) {
                 if let Some(unread) = dimmed.take() {
                     if !said_projects {
                         said_projects = true;
@@ -255,7 +292,7 @@ impl TitleBar {
                     said_projects = true;
                     left.push(caption("Projects", look));
                 }
-                Pick::Lone(_) if !said_lone => {
+                Pick::Lone(_) | Pick::NoProject if !said_lone => {
                     said_lone = true;
                     left.push(caption("Not in a project", look));
                 }
@@ -341,6 +378,8 @@ impl TitleBar {
         let (icon, ink, name, detail): (&str, crate::look::Token, SharedString, Option<&str>) = match pick {
             Pick::Project(i) => ("layers", token::ACCENT, face.project_at(i).map(|one| one.name.clone()).unwrap_or_default(), None),
             Pick::Lone(i) => ("git-branch", token::FG_SUBTLE, face.repositories[i].name.clone(), face.repositories[i].not_set_up.then_some("Not set up")),
+            // The glyph a repository in no project wears: what it holds is those repositories' Jobs.
+            Pick::NoProject => ("git-branch", token::FG_SUBTLE, NO_PROJECT.into(), None),
             Pick::New => ("plus", token::FG_SUBTLE, "New project".into(), None),
         };
         let quiet = pick == Pick::New;
@@ -466,6 +505,7 @@ impl TitleBar {
                 }
                 (one.name.clone(), vec![member(one.name.clone(), None)], lines)
             }
+            Pick::NoProject => (NO_PROJECT.into(), Vec::new(), vec![("Holds", "Every Job in no project".into())]),
             Pick::New => return div().into_any_element(),
         };
         let settings = Self::settings_of(Some(pick));
@@ -577,10 +617,10 @@ mod tests {
     #[test]
     fn find_keeps_a_project_whose_member_matches_and_new_project_stays() {
         let face = scenes::rest();
-        assert_eq!(picks(&face, ""), vec![Pick::Project(0), Pick::Project(1), Pick::Lone(3), Pick::New], "no All");
-        assert_eq!(picks(&face, "pricing"), vec![Pick::Project(1), Pick::New]);
-        assert_eq!(picks(&face, "docs"), vec![Pick::Lone(3), Pick::New]);
-        assert_eq!(picks(&face, "all"), vec![Pick::New], "All is not a row to find");
+        assert_eq!(picks(&face, "", false), vec![Pick::Project(0), Pick::Project(1), Pick::Lone(3), Pick::New], "no All");
+        assert_eq!(picks(&face, "pricing", false), vec![Pick::Project(1), Pick::New]);
+        assert_eq!(picks(&face, "docs", false), vec![Pick::Lone(3), Pick::New]);
+        assert_eq!(picks(&face, "all", true), vec![Pick::New], "All is not a row to find");
     }
 
     #[test]
@@ -612,6 +652,36 @@ mod tests {
         assert_eq!(others_said(&face, &both), Some("Armada and Storefront need you".to_string()));
         assert_eq!(others_said(&face, &[]), None);
         assert_eq!(others_said(&face, &["ledger".to_string()]), None, "a project the switcher does not list is not named");
+    }
+
+    #[gpui::test]
+    fn the_switcher_lists_no_project_and_switching_to_it_puts_the_window_on_no_project(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));
+        let served = served();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &crate::mock::projects(), cx);
+        });
+        let face = bar.read_with(cx, |bar, _| bar.face.clone());
+        let all = picks(&face, "", true);
+        assert_eq!(all[all.len() - 2..], [Pick::NoProject, Pick::New], "last before New project");
+        assert!(matches!(all[all.len() - 3], Pick::Lone(_)), "after the repositories in no project: {all:?}");
+        assert!(!picks(&face, "", false).contains(&Pick::NoProject), "not while no Job is in no project");
+        assert_eq!(picks(&face, "no project", true), vec![Pick::NoProject, Pick::New], "Find finds it by its name");
+        bar.update_in(cx, |bar, window, cx| bar.switch_to(Pick::NoProject, window, cx));
+        let face = bar.read_with(cx, |bar, _| bar.face.clone());
+        assert_eq!(face.chosen_said(), ("No project".into(), None));
+        assert_eq!((face.scoped_project(), face.lone_repository(), face.no_project()), (None, None, true));
+        assert_eq!(current(&face), Some(Pick::NoProject), "the keys start on its row");
+        assert!(picks(&face, "", false).contains(&Pick::NoProject), "the window's own row stays listed");
+        // Fleet answers its projects again: the window stays on No project.
+        bar.update(cx, |bar, cx| bar.set_projects(&served, &crate::mock::projects(), cx));
+        assert!(bar.read_with(cx, |bar, _| bar.face.no_project()));
+        // A project picked leaves it.
+        bar.update_in(cx, |bar, window, cx| bar.switch_to(Pick::Project(1), window, cx));
+        let face = bar.read_with(cx, |bar, _| bar.face.clone());
+        assert_eq!((face.scoped_project(), face.no_project()), (Some("storefront"), false));
     }
 
     #[test]
@@ -647,7 +717,7 @@ mod tests {
         let face = scenes::rest();
         let unread: Vec<(&str, &str)> = face.unread.iter().map(|one| (one.name.as_ref(), one.said.as_ref())).collect();
         assert_eq!(unread, vec![("Ledger", "members: a repository is listed twice")], "Fleet's own reason, as it said it");
-        assert_eq!(picks(&face, "ledger"), vec![Pick::New], "it cannot be picked");
+        assert_eq!(picks(&face, "ledger", true), vec![Pick::New], "it cannot be picked");
         let shown: Vec<&str> = unread_shown(&face, "ledger").iter().map(|one| one.name.as_ref()).collect();
         assert_eq!(shown, vec!["Ledger"], "but Find still lists it");
         assert!(unread_shown(&face, "store").is_empty());
@@ -692,9 +762,9 @@ mod tests {
         let own = face.projects.len();
         let listed: Vec<(usize, &str, Option<&str>)> = face.listed().map(|(at, one, mac)| (at, one.name.as_ref(), mac.map(|mac| mac.as_ref()))).collect();
         assert_eq!(listed, vec![(0, "Armada", None), (1, "Storefront", None), (2, "Pricing", Some("mac-pro"))]);
-        let all = picks(&face, "");
+        let all = picks(&face, "", true);
         assert_eq!(all[..3], [Pick::Project(0), Pick::Project(1), Pick::Project(own)], "the copy follows his own");
-        assert!(picks(&face, "pricing").contains(&Pick::Project(own)), "Find lists it by its name");
+        assert!(picks(&face, "pricing", true).contains(&Pick::Project(own)), "Find lists it by its name");
         assert_eq!(super::super::face::from_said(&[ipc::Mac { id: "mac-pro".into(), name: "Studio".into(), ..Default::default() }], "mac-pro"), "from Studio");
         assert_eq!(super::super::face::from_said(&[], "mac-gone"), "from another Mac");
         face.scoped = Some(own);
