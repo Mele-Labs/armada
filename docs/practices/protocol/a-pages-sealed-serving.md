@@ -69,7 +69,10 @@ The same file opens with the house style, a calm default for every page under it
 ## The messages
 
 Every message is an object with `armada: 1`.
-Nothing in one is secret, and the page's origin is opaque.
+Nothing in one is secret.
+In Classic the page's origin is opaque.
+The native Bridge loads the page at a fresh private address each load, `armada-page://` and a random host no handler serves, so its own scripts' errors carry their text and line.
+What the page stores lasts that one load, in memory.
 
 | Way | Channel | Reads it |
 | --- | --- | --- |

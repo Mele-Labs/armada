@@ -98,17 +98,62 @@ fn a_pages_own_script_runs_and_cannot_press_for_him() {
     plays("native-page-scripts");
 }
 
-/// The same page's second inline script throws, and rejects a promise nothing catches, before the kit has loaded: the kit
-/// posts both, and the mock, standing in for Fleet, writes down what it would tell the Job. WebKit mutes the thrown error to
-/// `Script error.` with no line, since a page loaded with no base URL has no origin; a rejection's reason is not muted.
+/// A sealed page's live graphs draw, and draw again as their feeds take rows.
 #[test]
-fn a_pages_own_script_that_throws_is_posted_to_fleet() {
+fn a_pages_live_graphs_draw_on_its_own_address() {
+    plays("live-graphs");
+}
+
+/// The page-scripts walk, played, and what the mock wrote down for each error the kit posted from the page.
+fn page_script_errors() -> Vec<String> {
     let out = super::app().args(["--walk", "native-page-scripts", "--check"]).output().expect("the app runs");
     let notes = String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "the walk did not play: {}", notes.lines().last().unwrap_or_default());
-    let told: Vec<&str> = notes.lines().filter(|line| line.contains("a page's own script threw")).collect();
-    assert!(told.iter().any(|line| line.contains(r#""message":"Script error.""#)), "no thrown error was posted: {told:?}");
-    assert!(told.iter().any(|line| line.contains("Unhandled rejection: The feed was not read")), "no rejection was posted: {told:?}");
+    notes.lines().filter(|line| line.contains("a page's own script threw")).map(str::to_string).collect()
+}
+
+/// The same page's second inline script throws, and rejects a promise nothing catches, before the kit has loaded: the kit
+/// posts both, and the mock, standing in for Fleet, writes down what it would tell the Job. The thrown error keeps its text
+/// and its line, since the page has an origin of its own.
+#[test]
+fn a_pages_own_script_that_throws_is_posted_to_fleet() {
+    let told = page_script_errors();
+    let page = include_str!("../../fixtures/page-scripts.html");
+    let line = page.lines().position(|line| line.starts_with(r#"document.getElementById("chart")"#)).expect("the fixture throws") + 1;
+    let thrown = told.iter().find(|one| one.contains("TypeError") && one.contains("chart"));
+    assert!(thrown.is_some_and(|one| one.contains(&format!(r#""line":{line},"#))), "the thrown error was not posted with line {line}: {told:?}");
+    assert!(told.iter().any(|one| one.contains("Unhandled rejection: The feed was not read")), "no rejection was posted: {told:?}");
+}
+
+/// The seal reports the page's probe made, one a load: what it reached, what it found stored, and what it stored.
+fn seals(told: &[String]) -> Vec<&str> {
+    told.iter().filter_map(|one| one.split("Unhandled rejection: Seal: ").nth(1)).map(|rest| rest.split('"').next().unwrap_or_default()).collect()
+}
+
+/// The page's address of its own loosens nothing it reaches: from its own world its scheme, the web and a `data:` address are
+/// refused, and a cookie is dropped, as on an opaque origin. Its store is in memory (`Native::load_sealed` asserts it).
+#[test]
+fn a_sealed_page_reaches_nothing_and_keeps_nothing() {
+    let told = page_script_errors();
+    let seals = seals(&told);
+    assert!(!seals.is_empty(), "no seal report: {told:?}");
+    for seal in seals {
+        assert!(seal.starts_with("armada-page://"), "the page is not at an address of its own: {seal}");
+        assert!(seal.contains(" own scheme refused, web refused, data refused, cookie dropped;"), "the page reached out: {seal}");
+    }
+}
+
+/// The page opened again is a new load at a new address, and finds nothing the first load stored in any of the three.
+#[test]
+fn a_second_load_of_a_sealed_page_finds_nothing_the_first_stored() {
+    let told = page_script_errors();
+    let seals = seals(&told);
+    assert!(seals.len() >= 2, "the page did not load twice: {told:?}");
+    let hosts: std::collections::BTreeSet<&str> = seals.iter().filter_map(|seal| seal.split(' ').next()).collect();
+    assert_eq!(hosts.len(), seals.len(), "a load shared an address with another: {seals:?}");
+    for seal in seals {
+        assert!(seal.ends_with("found localStorage empty, sessionStorage empty, indexedDB empty; wrote localStorage kept, sessionStorage kept, indexedDB opens"), "{seal}");
+    }
 }
 
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved
