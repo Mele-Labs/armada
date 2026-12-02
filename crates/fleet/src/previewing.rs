@@ -38,7 +38,7 @@ const OFFERED: &str = "preview-offered";
 pub const MAIN: &str = "origin/main";
 
 const CHECKING: &str = "checking";
-const READY: &str = "ready";
+pub(crate) const READY: &str = "ready";
 const FAILED: &str = "failed";
 
 /// The check's single flight and what Fleet last said of the offers. In memory: the offers are in the store.
@@ -58,6 +58,8 @@ pub struct Previewing {
     reached: Mutex<(String, BTreeMap<String, bool>)>,
     /// What this Mac holds across checks of the offers of its other Macs: `preview_macs`.
     pub macs: crate::preview_macs::Macs,
+    /// Where each step of a card that runs in the Job's slot stands, from the press of Try it.
+    pub(crate) tries: crate::try_running::Tries,
 }
 
 impl Default for Previewing {
@@ -72,6 +74,7 @@ impl Default for Previewing {
             walked: Mutex::new(None),
             reached: Mutex::new((String::new(), BTreeMap::new())),
             macs: crate::preview_macs::Macs::default(),
+            tries: crate::try_running::Tries::default(),
         }
     }
 }
@@ -120,6 +123,23 @@ fn told_key(offer: &KeptPreviewOffered) -> String {
     format!("{} {}", offer.tip, offer.state)
 }
 
+/// Whether a Job of `manifest` tries in its own slot where the preview is the repository `preview` names, if any.
+fn in_slot_of(preview: Option<&str>, manifest: Option<&str>) -> bool {
+    preview.is_none_or(|preview| manifest != Some(preview))
+}
+
+/// The ref a Job's tip is measured against in the checkout `root` of the repository `served`: **the repository's own
+/// base**, the Manifest's `base:` else `main`, as the clash checks read it. The remote's copy is read where this
+/// checkout has one, since the local branch may be behind it, and the local branch where it has none.
+pub(crate) fn base_ref_of(root: &std::path::Path, served: &Served) -> String {
+    let base = crate::clashing::base_of(served);
+    let remote = format!("origin/{base}");
+    match preview_check::commit_of(root, &remote) {
+        Some(_) => remote,
+        None => base,
+    }
+}
+
 fn state_of(word: &str) -> PreviewState {
     match word {
         READY => PreviewState::Ready,
@@ -144,6 +164,22 @@ impl Fleet {
         let root = checkout.to_string_lossy().into_owned();
         let served = self.repositories().served().into_iter().find(|one| one.root() == root)?;
         checkout.join("scripts/preview").is_file().then_some((checkout, served))
+    }
+
+    /// Whether a Job of the repository `manifest` names tries in its own slot: **it is not the one whose preview
+    /// this Fleet builds**, so there is no preview to merge its branch into and no Refresh to press.
+    pub(crate) fn runs_in_slot(&self, manifest: Option<&str>) -> bool {
+        in_slot_of(self.preview_place().as_ref().map(|(_, served)| served.manifest().id().as_str()), manifest)
+    }
+
+    /// The offers on the preview list, which are the offers of the Jobs that try in the preview. An offer whose Job
+    /// Fleet does not know is on it, so the sweep drops it.
+    pub(crate) fn preview_listed(&self, store: &store::Store) -> Vec<KeptPreviewOffered> {
+        let preview = self.preview_place();
+        let preview = preview.as_ref().map(|(_, served)| served.manifest().id().as_str());
+        let mut offers = store.preview_offered_all().unwrap_or_default();
+        offers.retain(|offer| !store.session(&offer.session_id).ok().flatten().is_some_and(|row| in_slot_of(preview, row.manifest_id.as_deref())));
+        offers
     }
 
     /// Ask for a check. **One runs at a time**: asked while one runs, it runs once more after it.
@@ -175,7 +211,7 @@ impl Fleet {
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         let partners = self.partners_read().await;
         if offers.is_empty() && partners.offers.is_empty() {
             self.partner_verdicts_kept(Vec::new());
@@ -253,7 +289,7 @@ impl Fleet {
 
     /// Tell each Job what its offer's check found, once a (tip, state).
     async fn preview_offers_told(self: &Arc<Self>) {
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         for offer in offers {
             let Some(text) = told_text(&offer) else {
                 continue;
@@ -268,19 +304,29 @@ impl Fleet {
     }
 
     /// Drop the offers that are over: tip on main, Job ended, or a branch that moved since it was offered.
-    /// **Only a moved branch is told.** Whether any went.
+    /// **Only a moved branch is told.** An offer of a Job that tries in its own slot is read in that slot, the
+    /// rest in the preview's checkout. Whether any went.
     async fn preview_offers_swept(self: &Arc<Self>) -> bool {
-        let Some((checkout, _)) = self.preview_place() else {
-            return false;
-        };
+        let place = self.preview_place();
+        let preview = place.as_ref().map(|(_, served)| served.manifest().id().as_str().to_string());
         let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
         let mut went = false;
         for offer in offers {
-            let live = self.store().lock().await.session(&offer.session_id).ok().flatten().is_some_and(|one| one.state != SessionState::Ended);
-            let (root, branch, tip) = (checkout.clone(), offer.branch.clone(), offer.tip.clone());
+            let row = self.store().lock().await.session(&offer.session_id).ok().flatten();
+            let live = row.as_ref().is_some_and(|one| one.state != SessionState::Ended);
+            let in_slot = row.as_ref().is_some_and(|one| in_slot_of(preview.as_deref(), one.manifest_id.as_deref()));
+            let root = match (&place, &row) {
+                (_, Some(_)) if in_slot => PathBuf::from(self.job_dir(&offer.session_id).await.unwrap_or_default()),
+                (Some((checkout, _)), _) => checkout.clone(),
+                _ => PathBuf::new(),
+            };
+            let (branch, tip) = (offer.branch.clone(), offer.tip.clone());
+            // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
+            let own = row.as_ref().filter(|_| in_slot).and_then(|one| one.manifest_id.as_deref()).and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
             let (now, merged) = tokio::task::spawn_blocking(move || {
                 let now = adapters::branch_tip(&root.to_string_lossy(), &branch);
-                (now, adapters::onto_base::is_ancestor(&root, &tip, MAIN))
+                let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
+                (now, adapters::onto_base::is_ancestor(&root, &tip, &base))
             })
             .await
             .unwrap_or_default();
@@ -317,7 +363,7 @@ impl Fleet {
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };
-        let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let offers = self.preview_listed(&*self.store().lock().await);
         let partners = self.partners_read().await;
         let shifted = self.partners_moved(&partners);
         if offers.is_empty() && partners.offers.is_empty() && !shifted {
@@ -350,7 +396,7 @@ impl Fleet {
         let held: Vec<&str> = carried.iter().filter(|one| one.held).map(|one| one.branch.as_str()).collect();
         let titles = self.titles_of_last(self.build_checkout().as_deref(), &held).await;
         let store = self.store().lock().await;
-        let kept = store.preview_offered_all().unwrap_or_default();
+        let kept = self.preview_listed(&store);
         let mut rows: Vec<PreviewOfferRow> = kept
             .iter()
             .map(|one| PreviewOfferRow {
@@ -454,7 +500,7 @@ impl Fleet {
 
     /// `preview_moved` where the offers held from other Macs are already read.
     async fn preview_moved_with(&self, partners: &Partners) {
-        let kept = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let kept = self.preview_listed(&*self.store().lock().await);
         let offers = file_of(&kept, partners);
         let offered: BTreeSet<String> = offers.lines().filter_map(|line| line.split('\t').next()).map(str::to_string).collect();
         let wanted = carried_lines(&self.preview_carried().await, &offered) + &offers;

@@ -80,7 +80,7 @@ fn echoed(text: &str, printed: &str) -> bool {
 }
 
 /// What `read_terminal` waits for: text, or a regular expression.
-enum Until {
+pub(super) enum Until {
     Text(String),
     Pattern(regex::Regex),
 }
@@ -122,7 +122,7 @@ async fn heard(live: &mut tokio::sync::broadcast::Receiver<SessionRunEvent>, unt
 
 impl SessionRuns {
     /// Until the shell `run_id` has printed something and then gone quiet, or [`SETTLING`].
-    async fn settled(&self, run_id: &str) {
+    pub(super) async fn settled(&self, run_id: &str) {
         let Some(run) = self.in_flight(run_id) else {
             return;
         };
@@ -143,7 +143,7 @@ impl SessionRuns {
 
     /// Type `keys` into `run_id` and answer what it printed after, as [`heard`] gathers it. `None`
     /// where the run is not in flight or the keys did not reach it.
-    async fn typed_and_heard(&self, run_id: &str, keys: String, wait: Duration) -> Option<(String, bool)> {
+    pub(super) async fn typed_and_heard(&self, run_id: &str, keys: String, wait: Duration) -> Option<(String, bool)> {
         let run = self.in_flight(run_id)?;
         let mut live = {
             let mut state = run.state.lock().expect("not poisoned");
@@ -209,7 +209,7 @@ impl SessionRuns {
     /// `session`'s terminal `number` in flight and what it holds, once `until` was printed since
     /// the agent last typed or `deadline` passed, and whether it was. Read as the screen resolved
     /// it, so an escape between two letters does not hide a match.
-    async fn shell_awaited(
+    pub(super) async fn shell_awaited(
         &self,
         session: &str,
         number: u32,

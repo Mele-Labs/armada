@@ -157,7 +157,7 @@ impl Fleet {
 }
 
 /// The last [`SAID_TAIL`] bytes of `text`, from a character boundary.
-fn tail(text: &str) -> &str {
+pub(crate) fn tail(text: &str) -> &str {
     let mut from = text.len().saturating_sub(SAID_TAIL);
     while !text.is_char_boundary(from) {
         from += 1;

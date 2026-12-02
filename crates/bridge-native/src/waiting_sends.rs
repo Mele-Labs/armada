@@ -87,7 +87,7 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
             },
             None,
         ),
-        JobAct::ReadyAnswer(body) => said(
+        JobAct::ReadyAnswer(body) | JobAct::ReadyAnswerUnread(body) => said(
             "Ready to try",
             Some(match body.answer {
                 ipc::ReadyAnswer::LooksGood => "Looks good".into(),

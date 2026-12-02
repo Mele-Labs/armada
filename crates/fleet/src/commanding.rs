@@ -129,6 +129,11 @@ impl Commands for Fleet {
         self.ready_to_try_answered(asked).await
     }
 
+    /// His press of Try it on a Ready to try card — [`crate::try_running`].
+    async fn try_ready_to_try(self: Arc<Self>, asked: ipc::TryReadyToTry) -> Result<ipc::ReadyTryStarted, Refusal> {
+        self.ready_to_try_tried(asked).await
+    }
+
     /// Start the swap onto the snapshot — [`crate::building`]. **Not `budgeted`**, `revert_fleet_build`'s reason.
     async fn swap_fleet_build(&self) -> Result<ipc::FleetBuildSwapping, Refusal> {
         self.swap_fleet_build_now()

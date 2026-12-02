@@ -83,11 +83,6 @@ pub(crate) fn lease_asking(
     let mut told = false;
     let mut asker = Some(asker);
     let mut asking: Option<Asking> = None;
-    let seed = |from: &Path, to: &Path| {
-        TheVolume.clone_tree(from, to).map_err(|why| match why {
-            NotCloned::Unsupported { why } | NotCloned::Failed { why } => why,
-        })
-    };
     let mut wait = |full: &Full| {
         if !told {
             told = true;
@@ -114,6 +109,14 @@ pub(crate) fn lease_asking(
         }
         Err(other) => refused(&other.said()),
     }
+}
+
+/// A slot's build folder cloned copy-on-write from the warm build of the base: this lease's, and
+/// Fleet's through its version control.
+pub fn seed(from: &Path, to: &Path) -> Result<(), String> {
+    TheVolume.clone_tree(from, to).map_err(|why| match why {
+        NotCloned::Unsupported { why } | NotCloned::Failed { why } => why,
+    })
 }
 
 /// `armada worktree release [<path>]`, the checkout standing in by default.
@@ -242,7 +245,7 @@ fn said(lease: &Lease, branch: &str) {
     }
     if let Some(commit) = lease.seeded_from() {
         eprintln!(
-            "slot-{} is new, and its build was cloned from the seed at {}",
+            "slot-{}'s build was cloned from the warm build of the base at {}",
             lease.slot(),
             commit.get(..10).unwrap_or(commit)
         );
