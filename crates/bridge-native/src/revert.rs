@@ -93,31 +93,28 @@ pub fn confirm_of(previous: &KeptBuildPrevious) -> Sheet {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Outcome {
     Started,
-    /// Fleet's own sentence.
-    Refused(String),
-    /// Fleet did not answer, or answered with no sentence: why, as the transport said it.
+    /// Fleet answered `POST route` outside 2xx.
+    Refused(Refusal),
+    /// Fleet did not answer: why, as the transport said it.
     Transport(String),
 }
 
-pub fn outcome_of(read: Result<(u16, Vec<u8>), String>) -> Outcome {
+/// How Fleet answered `POST route`.
+pub fn outcome_of(route: &str, read: Result<(u16, Vec<u8>), String>) -> Outcome {
     match read {
         Ok((status, _)) if (200..300).contains(&status) => Outcome::Started,
-        Ok((status, bytes)) => {
-            let refusal = Refusal::read("POST", ROUTE, status, &bytes);
-            match refusal.said {
-                Some(said) => Outcome::Refused(said),
-                None => Outcome::Transport(refusal.to_string()),
-            }
-        }
+        Ok((status, bytes)) => Outcome::Refused(Refusal::read("POST", route, status, &bytes)),
         Err(why) => Outcome::Transport(why),
     }
 }
 
-/// The reason line of a refusal or a Fleet that did not answer, as the Fleet panel words it.
-pub fn why_not(outcome: &Outcome) -> &str {
+/// The reason line of a refusal or a Fleet that did not answer, as the Fleet panel words it: Fleet's sentence, or
+/// its status where it sent none.
+pub fn why_not(outcome: &Outcome) -> String {
     match outcome {
-        Outcome::Started => "",
-        Outcome::Refused(message) | Outcome::Transport(message) => message,
+        Outcome::Started => String::new(),
+        Outcome::Refused(refusal) => refusal.to_string(),
+        Outcome::Transport(why) => why.clone(),
     }
 }
 
@@ -177,19 +174,16 @@ pub async fn ask(fleet: Entity<FleetConnection>, cx: &mut AsyncApp) {
             runtime.block_on(transport::post_bare(port, ROUTE))
         })
         .await;
-    let refusal = match &read {
-        Ok((status, bytes)) if !(200..300).contains(status) => Some(Refusal::read("POST", ROUTE, *status, bytes)),
-        _ => None,
-    };
-    let outcome = outcome_of(read);
+    let outcome = outcome_of(ROUTE, read);
     if outcome == Outcome::Started {
         Note::info("a revert to the build before was started").emit();
         let _ = fleet.update(cx, |fleet, cx| fleet.mark_reverting(cx));
     } else {
-        if let Some(refusal) = refusal {
+        if let Outcome::Refused(refusal) = &outcome {
+            let refusal = refusal.clone();
             cx.update(|cx| crate::toasts::tell_refused("Revert did not start", refusal, cx));
         }
-        tell(cx, "Revert did not start", why_not(&outcome)).await;
+        tell(cx, "Revert did not start", &why_not(&outcome)).await;
     }
 }
 
@@ -261,10 +255,14 @@ mod tests {
     fn a_refusal_shows_fleets_message_and_an_unreadable_answer_says_its_status() {
         let error = WireError::raised("fleet.not_revertible", "No build before this one is kept", ipc::RunId::carried("run"));
         let refusal = ipc::encode(&error).expect("it encodes").into_bytes();
-        assert_eq!(outcome_of(Ok((409, refusal))), Outcome::Refused("No build before this one is kept".into()));
-        assert_eq!(outcome_of(Ok((500, b"oops".to_vec()))), Outcome::Transport("Fleet answered 500".into()));
-        assert_eq!(outcome_of(Ok((202, br#"{"commit":"b"}"#.to_vec()))), Outcome::Started);
-        assert_eq!(why_not(&outcome_of(Err("no connection in 2 seconds".into()))), "no connection in 2 seconds");
+        let refused = outcome_of(ROUTE, Ok((409, refusal)));
+        assert!(matches!(&refused, Outcome::Refused(refusal) if refusal.route == ROUTE && refusal.status == 409), "{refused:?}");
+        assert_eq!(why_not(&refused), "No build before this one is kept");
+        let bare = outcome_of("/fleet/build/swap", Ok((500, b"oops".to_vec())));
+        assert!(matches!(&bare, Outcome::Refused(refusal) if refusal.route == "/fleet/build/swap" && refusal.status == 500), "a bare status is a refusal of its own route: {bare:?}");
+        assert_eq!(why_not(&bare), "Fleet answered 500");
+        assert_eq!(outcome_of(ROUTE, Ok((202, br#"{"commit":"b"}"#.to_vec()))), Outcome::Started);
+        assert_eq!(why_not(&outcome_of(ROUTE, Err("no connection in 2 seconds".into()))), "no connection in 2 seconds");
     }
 
     #[test]
