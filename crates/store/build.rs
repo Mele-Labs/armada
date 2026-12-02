@@ -22,9 +22,9 @@ fn main() {
         };
         writeln!(
             out,
-            "    Migration::{kind}({:?}, include_str!({:?})),",
+            "    Migration::{kind}({:?}, include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/migrations/{}\"))),",
             file.name,
-            file.path.display().to_string()
+            file.path.file_name().expect("a file").to_string_lossy()
         )
         .expect("a string");
     }
