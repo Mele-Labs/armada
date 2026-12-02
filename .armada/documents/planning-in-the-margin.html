@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Planning on a page with the agent</title>
+<link rel="stylesheet" href="armada-kit.css">
+<meta name="armada-review" content="approve">
+<meta name="armada-for" content="The design for planning on a page with a Job; your Approve means it is built as written here.">
+<style>
+  td.by { white-space: nowrap; color: var(--fg-muted); }
+</style>
+</head>
+<body>
+<h1>Planning on a page with the agent</h1>
+<p>Approve this design or ask for changes. The talk about a planning page moves into the page's margin. Each discussion stays beside its passage, the agent's edits arrive as suggestions you accept, and the page never reloads under you. The Job's thread carries one line per round.</p>
+
+<h2>Decisions</h2>
+<table>
+<thead><tr><th>Decision</th><th>By</th></tr></thead>
+<tbody>
+<tr><td>Talk in the margin, not the page beside the thread</td><td class="by">Nick, 20 Nov</td></tr>
+<tr><td>Each comment can be sent now or held; held comments go together with Send held</td><td class="by">Nick, 21 Nov</td></tr>
+<tr><td>The Job's thread shows one line per round of margin talk, with Open to the margin; the round waiting on you is tinted</td><td class="by">Nick, 21 Nov</td></tr>
+<tr><td>A note sent back from a page shows as a card: the page, the section, the passage, the whole note and Open to that spot, never the agent's instruction or a file path</td><td class="by">Nick, 20 Nov</td></tr>
+</tbody>
+</table>
+
+<h2>What you see</h2>
+<p>The page opens in a tab of the Job, with the margin at its right. The margin has Open and Settled at its head, and N starts a comment on the words you selected.</p>
+<table>
+<thead><tr><th>In the margin</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td>A thread on a passage</td><td>Your comment and the agent's answer, quoted passage at the top. An answer alone changes nothing on the page.</td></tr>
+<tr><td>Make this change</td><td>Asks the agent to turn the thread's answer into an edit.</td></tr>
+<tr><td>A suggestion</td><td>The edit shown struck out and added in the page and in the thread, with Accept and Reject. The page changes only on Accept.</td></tr>
+<tr><td>Hold and Send now</td><td>Under a comment you are writing. Held comments wait in a bar at the top until Send held.</td></tr>
+<tr><td>Settle</td><td>Closes the thread and writes its outcome into the page's Decisions, with a link back to the thread.</td></tr>
+</tbody>
+</table>
+
+<armada-sketch title="A thread from comment to decision"><script type="application/json">
+{"nodes":[
+  {"id":"comment","kind":"box","x":0,"y":0,"title":"You comment on a passage","body":"Send now, or hold and send with others","icon":"file","step":1},
+  {"id":"answer","kind":"box","x":330,"y":0,"title":"Agent answers in the margin","body":"The page does not move","icon":"bot","step":2},
+  {"id":"suggest","kind":"box","x":660,"y":0,"title":"Suggestion in the page","body":"After Make this change","icon":"wrench","step":3},
+  {"id":"accept","kind":"box","x":660,"y":170,"title":"Accept","body":"Only now the page changes","icon":"shield-check","step":4,"color":"green"},
+  {"id":"settle","kind":"box","x":330,"y":170,"title":"Settle","body":"Outcome goes into Decisions","icon":"scroll-text","step":5},
+  {"id":"thread","kind":"box","x":0,"y":170,"title":"One line in the Job's thread","body":"For each round, with Open","icon":"layers","step":5}
+],"edges":[
+  {"id":"comment-answer","from":"comment","to":"answer","step":2},
+  {"id":"answer-suggest","from":"answer","to":"suggest","label":"Make this change","step":3},
+  {"id":"suggest-accept","from":"suggest","to":"accept","step":4},
+  {"id":"accept-settle","from":"accept","to":"settle","step":5},
+  {"id":"answer-settle","from":"answer","to":"settle","label":"settle as answered","line":"dotted","step":5},
+  {"id":"settle-thread","from":"settle","to":"thread","step":5}
+]}
+</script></armada-sketch>
+
+<h2>What it fixes</h2>
+<table>
+<thead><tr><th>Pain today</th><th>With the margin</th></tr></thead>
+<tbody>
+<tr><td>Going back and forth between the page and the Job's thread</td><td>The talk is beside the words it is about; the thread keeps one line per round.</td></tr>
+<tr><td>Each agent edit reloads the page, losing your place and your unsent comments</td><td>Edits arrive as suggestions; nothing reloads until you accept.</td></tr>
+<tr><td>Separate discussions run together in one thread</td><td>One thread per passage, open or settled.</td></tr>
+</tbody>
+</table>
+
+<h2>What it needs underneath</h2>
+<ul>
+<li>Fleet keeps each thread tied to its passage across revisions, with its state: open, answered, suggested, held, settled.</li>
+<li>The agent gets ways to answer a thread and to suggest an edit, in place of writing the whole page again.</li>
+<li>The page shows a suggestion in place, and applies it on Accept without a reload.</li>
+<li>The thread's round line and the sent-back card are drawn from Fleet's record, not from the agent's text.</li>
+</ul>
+
+<h2>Still open</h2>
+<ul>
+<li>What a thread shows when the agent's later edit removes the passage it was on.</li>
+<li>Whether Ask for changes on the whole page stays beside the margin, or the margin replaces it.</li>
+<li>How the margin reads on the phone.</li>
+</ul>
+
+<h2>What was not checked</h2>
+<p>The pictures you saw are the real app drawing invented sample content, with nothing behind the buttons. No Fleet change was tried, so keeping a thread on its passage across revisions is untested.</p>
+</body>
+</html>
