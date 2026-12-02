@@ -10,6 +10,7 @@ What did not, on 6 Nov: splitting `fleet`, measured as a prototype that took 13 
 On a developer Mac on 30 Nov, a cold `fleet` test harness compile peaked at 13.3 to 19 GB whatever the profile or thread count, and at 6.3 GB after a one-line edit (*Memory on a developer Mac*).
 On 1 Dec, moving retro, the Logbook and the system map into crates of their own took `fleet`'s library from 4.87 to 4.66 GB, and each new crate compiles under 0.3 GB (*Fleet's subsystems in crates of their own*).
 On the runner every `fleet` compile now peaks under 4 GB, and each has a budget of its peak plus 25% that fails `ci` (*The memory budget*).
+On 2 Dec the native Bridge's app moved into its library, the first step of splitting it into crates, at the same 7.4 GB peak (*The native Bridge split into crates*).
 
 Measured on 5 Nov 2026 on a 4-core, 16 GB `ubuntu-latest` runner, run 42111453908, from a branch that was never merged.
 The job was named `test` so rust-cache restored `main`'s own entry, `ci1-test-test-Linux-x64-0fb4cc59-4b1d9d8e`, as a queue shard does.
@@ -468,6 +469,31 @@ The empty crate root was `extern crate` for each of `fleet`'s dependencies; the 
 | `codegen-units = 16` | 4.56 GB | 4.86 GB | 65 |
 | `codegen-units = 1` | 6.69 GB | 6.76 GB | 93 |
 | `spawn_blocking` boxed, two runs | 4.44, 4.48 GB | 4.73, 4.77 GB | 42, 52 |
+
+## The native Bridge split into crates
+
+**The native Bridge's app is its library now, and `src/main.rs` only starts it, so the crates armada-le0t splits out have a library to link; its peak did not move, 7.42 GB against 7.50 to 7.53 GB.**
+The same 311,000 lines compile as one unit, under `cfg(test)`, and `native` tests with `--lib` so the library is still compiled once in CI.
+2,905 tests passed, and the compile took 10 minutes 41 seconds.
+
+Measured on the `macos-15` runner of `native`, from `rustc-peak.sh`'s footprint, on 2 Dec 2026.
+The base is three merge groups of `main` with `[profile.dev] debug = "line-tables-only"` in (#4228): jobs 143166724344, 143167354295 and 143168817001.
+The change is #4238's commit `1e9deb5dd9`, run 46801123505, job 143189496815; the Mac was not used, by the owner's word that day.
+`ci-test-compile-budget.log` holds each run's `PEAK` lines.
+
+| Native Bridge, `macos-15` runner | Unit | Peak footprint |
+|---|---|---|
+| `main`, three merge groups | `bridge-native bin test` | 7.53, 7.53, 7.50 GB |
+| The app in its library | `bridge-native lib test` | 7.42 GB |
+
+**Moving the window tests out first was dropped.**
+Its 939 `gpui::test` functions are about 15,100 lines in 123 files, about 0.4 GB at Fleet's 0.025 GB a thousand lines.
+Each crate takes its own tests when it moves out instead (decided 2 Dec 2026).
+
+**What is tangled, read from the source at `a49d045402`.**
+295,000 of the 311,000 lines are modules that reach one another, through job view, settings, the title bar, the Fleet connection and the look.
+About 37,000 lines of shared pieces, the look, labels, widgets, the transport and the web view among them, reach above themselves in eleven places, each a helper kept in a screen's module.
+Job view, 105,000 lines and about half the crate's commits since 15 Nov, reaches 62 other modules, and 20 reach into it.
 
 ## What was not measured
 
