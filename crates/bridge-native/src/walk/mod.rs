@@ -17,6 +17,7 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod fleet;
+pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
@@ -2436,6 +2437,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "project-filter",
         steps: &move_to_project::STEPS,
+    },
+    Walk {
+        name: "job-waits",
+        title: "A Job waits on another Job: the clock on its row, the line in the Job with Clear, and the picker that sets it",
+        screen: Screen::Jobs,
+        scenario: "job-waits",
+        steps: &job_waits::STEPS,
     },
     Walk {
         name: "jobs-ended-glyph",

@@ -74,6 +74,8 @@ pub struct LedgerReads {
     started: Option<ipc::SessionStarted>,
     /// The waits of a Session still waiting on others, the first first, each with the title of the one it waits on.
     wait: Vec<(store::KeptWait, Option<String>, Option<String>)>,
+    /// A live Job's wait on another, with that Job's title and the plan part's.
+    live_wait: Option<(store::KeptLiveWait, Option<String>, Option<String>)>,
     /// A Job another Job started with no wait, queued for a place below it.
     queued: bool,
     /// The follow-ups its agent keeps for itself, still open.

@@ -7,7 +7,8 @@
 //! seats the branch at its tip through the Session's ordinary lease (`gate::take_lease`), so a
 //! full pool puts it in the repository's line and never takes a slot from another holder.
 //!
-//! **Only a person's Resume lifts a pause.** No message does: the process of a paused Session is
+//! **Only a person's Resume lifts a pause, or the wait that made it** (`live_waits`): a pause a wait on
+//! another Job made is lifted by Fleet when the condition holds, and his Resume drops such a wait. No message does: the process of a paused Session is
 //! never started (`living::process_of` refuses), a Fleet notice is not told (`fleet_word`), and
 //! every other turn, a person's or another Job's, is on the thread and kept off the agent
 //! in `held_later_turns`, where the start card keeps its own. They are the Job's next turns once
@@ -28,7 +29,7 @@ use crate::leasing::pool_of;
 
 /// A Session that cannot be paused or resumed as it stands: ended, or holding no slot.
 /// A 409.
-const SESSION_NOT_PAUSABLE: &str = "fleet.session_not_pausable";
+pub(super) const SESSION_NOT_PAUSABLE: &str = "fleet.session_not_pausable";
 /// Pausing a Session that is paused. A 409.
 const SESSION_ALREADY_PAUSED: &str = "fleet.session_already_paused";
 /// Resuming a Session that is not paused. A 409.
@@ -200,6 +201,8 @@ impl Fleet {
     /// `resume_session`. **A slot is taken if one is free and waited for if not**; the line is
     /// first come first served and nobody is moved out of a slot for it.
     pub async fn session_resumed(self: &Arc<Self>, asked: ResumeSession) -> Result<SessionRecord, Refusal> {
+        // His Resume outranks a wait on another Job: the Job runs on, waiting on nothing.
+        self.live_wait_let_go(asked.session_id.as_str()).await;
         self.session_resumed_telling(asked, RESUMED).await
     }
 

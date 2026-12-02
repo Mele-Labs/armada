@@ -119,6 +119,15 @@ wuff = { version = "0.2", default-features = false, features = ["brotli"] }
 [profile.dev]
 debug = "line-tables-only"
 
+# What a native walk is built with (`walks:` in armada.yml): this crate unoptimised with line tables, its
+# dependencies optimised with no debug info. A warm rebuild took 23 to 29 s and peaked at 7.5 GB, where
+# `--release` took 17 s to 6 min and 9.1 GB (1 Dec 2026). Debug assertions stay on, which hot reload needs.
+[profile.hot]
+inherits = "dev"
+[profile.hot.package."*"]
+opt-level = 3
+debug = false
+
 # A note's picture is a whole Retina window, burned and encoded as PNG. Unoptimised, that took
 # 1.5s a picture, so Send notes sat for seconds; these crates are built optimised even in debug.
 [profile.dev.package.image]

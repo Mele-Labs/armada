@@ -290,7 +290,7 @@ impl MockVitals {
     /// `change_limit`, as Fleet checks and logs it, by the owner.
     pub fn change(&mut self, ask: &ChangeLimit) -> Result<LimitChanged, Refused> {
         self.asked.push(ask.clone());
-        let refused = |code: &str, said: String| Refused { key: ask.key.clone(), said, code: Some(code.into()) };
+        let refused = |code: &str, said: String| Refused { refusal: None, key: ask.key.clone(), said, code: Some(code.into()) };
         let (key, to, undoes) = match (ask, ask.undo) {
             (ChangeLimit { key: Some(key), value: Some(value), undo: None }, _) => (key.clone(), Some(value.clone()), None),
             (ChangeLimit { key: None, value: None, .. }, Some(id)) => {

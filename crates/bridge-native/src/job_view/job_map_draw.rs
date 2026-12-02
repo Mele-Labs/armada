@@ -132,7 +132,7 @@ impl JobView {
             Box::new(move |this, answer, _, cx| {
                 if let Err(why) = answer {
                     this.job_maps_state.places.remove(&job);
-                    cx.defer(move |cx| crate::toasts::tell(why, cx));
+                    this.tell_failed("The places were not changed", why, cx);
                 }
                 cx.notify();
             }),

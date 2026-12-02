@@ -77,6 +77,43 @@ pub fn fleet_asks() -> Vec<ipc::FleetAsk> {
     ipc::decode::<ipc::ToReview>("ToReview", include_bytes!("../fixtures/fleet-asks.json")).unwrap_or_else(|why| panic!("the fleet asks fixture does not decode: {why}")).fleet
 }
 
+/// The Jobs that wait on Jobs, as Fleet sends them: the first still at work and due to pause when its turn ends, the second
+/// paused by its wait, the fifth paused by him with a wait that stays.
+fn waiting_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    let wait = |on: &str, title: &str, condition: &str, standing: &str, said: &str| -> Result<ipc::LiveWait, String> {
+        let raw = format!(r#"{{"on":{{"id":"{on}","title":"{title}"}},"condition":{condition},"by":"you","standing":"{standing}","said":"{said}"}}"#);
+        ipc::decode("LiveWait", raw.as_bytes()).map_err(|why| why.to_string())
+    };
+    let paused = ipc::SessionPaused { at: ipc::Instant::carried("2026-11-08T20:00:00Z"), resuming: false };
+    for one in sessions.iter_mut() {
+        match one.id.as_str() {
+            "mock-01" => one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"pr_lands"}"#, "due", "Pauses when this turn ends, until Audit the docs index merges")?),
+            "mock-02" => {
+                one.live_wait = Some(wait("mock-01", "Fix the merge line freshness chip", r#"{"kind":"group_done","group":"g1"}"#, "paused", "Paused until Fix the merge line freshness chip finishes Chip reads the stale state")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+                if let Some(mark) = one.mark.as_mut() {
+                    *mark = ipc::JobMark { state: ipc::JobState::Paused, lamp: ipc::JobLamp::Idle, group: ipc::JobGroup::Held };
+                }
+            }
+            "mock-05" => {
+                one.live_wait = Some(wait("mock-04", "Audit the docs index", r#"{"kind":"ends"}"#, "paused_by_you", "Paused by you. Waits until Audit the docs index ends")?);
+                if let Some(hosted) = one.hosted.as_mut() {
+                    hosted.paused = Some(paused.clone());
+                }
+            }
+            // Two more Jobs Fleet hosts, with no wait, for the walk's ⌘-click selection that waits together.
+            "mock-03" | "mock-06" if one.hosted.is_none() => {
+                let raw = r#"{"turn":{"state":"idle"},"mode":"auto","running":false}"#;
+                one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())?);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 /// The Jobs of a named scenario, as `GET /sessions` would answer them.
 pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if let Ok(mut held) = SCENARIO.lock() {
@@ -214,7 +251,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // one that was answered with a figure to be asked again at.
         "handoff-card" => include_bytes!("../fixtures/jobs-handoff-card.json"),
         // The box's Jobs, with the first holding a plan, two pull requests and a Job it started with one of its own.
-        "job-panes" => include_bytes!("../fixtures/jobs-panes.json"),
+        "job-panes" | "job-waits" => include_bytes!("../fixtures/jobs-panes.json"),
         // The same Jobs, the first holding something of every kind the Ledger groups.
         "job-panes-more" => include_bytes!("../fixtures/jobs-panes-more.json"),
         // The box's Jobs, the first holding five pull requests: Armada Classic's panel pages, one a judge read.
@@ -279,6 +316,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.workflow_step = None;
             one.workflow_copy = None;
         }
+    }
+    if scenario == "job-waits" {
+        waiting_jobs(&mut sessions)?;
     }
     if scenario == "project-filter" {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
@@ -821,7 +861,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
