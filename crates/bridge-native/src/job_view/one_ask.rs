@@ -228,13 +228,14 @@ impl JobView {
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
     /// words and Approve, the builds to try.
+    /// A kind still to join, such as the quiz's round, should draw its body here through `deck` with its own `Source`.
     fn ask_body(&self, id: &SharedString, now: &Queued, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let item = &now.item;
         let page = self.pages.get(id)?;
         match item.kind {
             Kind::Question => Some(self.option_buttons(now, look, cx)),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, page, look, cx),
-            Kind::Build if now.from.is_none() => self.ready_inside(SHEET, page, look, cx),
+            Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
                 let record = self.record(id, cx)?;
                 let card = self.thread(id, cx).and_then(|held| held.head.plan.clone());
@@ -280,6 +281,67 @@ impl JobView {
         }
     }
 
+    /// A build to try: what it is, where it stands against the preview, then the Refresh keys while the preview does not hold it,
+    /// and Show me how, Skip and Remind me, which wait until it does, as the card's foot does.
+    fn build_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        use super::ready_card::{Parts, RefreshKeys};
+        let card = self.build_card(item, cx)?;
+        let preview = self.preview_of(&card, cx);
+        let tried = card.in_build;
+        let about = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(card.about.clone()));
+        let state = preview.word().map(|word| {
+            labelled(
+                div()
+                    .id("ask-build-state")
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .text_size(look.length(token::TEXT_XS))
+                    .text_color(look.color(token::STATUS_AWAITING_REVIEW))
+                    .tooltip(tip(preview.tip()))
+                    .child(glyph(look, "circle-dashed", Size::Small, look.color(token::STATUS_AWAITING_REVIEW)))
+                    .child(word),
+                Role::Status,
+                word,
+            )
+        });
+        let refresh = (!tried).then(|| self.refresh_preview_keys(&format!("ask:{}", card.id), &RefreshKeys { ready: preview.refreshes(), why: preview.tip() }, look, cx));
+        let wait = "Waits until your preview holds this build";
+        let shows = Parts::of(&card).first_go().is_some();
+        let run = |act: super::band_card::Act| {
+            let held = card.clone();
+            move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                let run = this.ready_run(SHEET, &held, Parts::of(&held));
+                run(this, act, window, cx);
+            }
+        };
+        let answer = |id: &'static str, said: &'static str, icon: &'static str, hint: &'static str, on: bool| {
+            let button = glyph_button(look, id.into(), said, icon, Press::Secondary, true).tooltip(tip(if on { hint } else { wait }));
+            if on { button } else { button.opacity(0.5).cursor_default() }
+        };
+        let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
+        let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
+        let skip = answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", tried);
+        let skip = if tried { pressed(skip, cx, run(super::band_card::Act::Skip)) } else { skip };
+        let remind = answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", tried);
+        let held = card.clone();
+        let remind = if tried { pressed(remind, cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx)) } else { remind };
+        // Its menu opens under the button, so the button's edges are kept as the card's are.
+        let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
+        let remind = div().relative().flex_none().child(labelled(remind, Role::Button, "Remind me")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
+        let answers = div()
+            .id("ask-build-answers")
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .children(refresh)
+            .child(labelled(how, Role::Button, "Show me how"))
+            .child(labelled(skip, Role::Button, "Skip"))
+            .child(remind);
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).into_any_element())
+    }
+
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.
     fn option_buttons(&self, now: &Queued, look: &Look, cx: &Context<Self>) -> AnyElement {
         let options = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.clone())).unwrap_or_default();
@@ -293,7 +355,7 @@ impl JobView {
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(look.length(token::SPACE_5))
+                .size(look.length(token::LEADING_SM))
                 .rounded(look.length(token::RADIUS_SM))
                 .bg(look.color(token::BG_SUNKEN))
                 .text_size(look.length(token::TEXT_2XS))
@@ -358,7 +420,7 @@ impl JobView {
             .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
             .text_size(look.length(token::TEXT_SM))
             .line_height(look.length(token::LEADING_SM))
-            .child(div().flex_none().w(look.length(token::SPACE_10)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said))
+            .child(div().flex_none().w(look.length(token::SPACE_12)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said))
             .child(super::ask_line::ask_tile(look, &format!("after:{said}"), ask))
             .child(div().flex_1().min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.item.name.clone())))
             .children(one.from.as_ref().map(|(_, title)| {
@@ -394,7 +456,7 @@ impl JobView {
         }
         if now.item.kind == Kind::Artifact {
             if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
-                let large = self.pages.get(&id).is_some_and(|page| !page.cards.parts.large.is_empty());
+                let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
                 if !(key == "escape" && !large) {
                     self.parts_key(&artifact, event, window, cx);
                     return;

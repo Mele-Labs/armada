@@ -503,7 +503,7 @@ impl JobView {
     /// Refresh preview, where a build is not in the running preview yet: the title bar's build switcher's Refresh keys, pressed here.
     /// Refresh both Macs and This Mac only where another Mac is paired, Refresh preview where none is. While a rebuild runs, from a
     /// press here or anywhere else, it reads Refreshing with its stage and takes no press.
-    fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
         use crate::titlebar::parts::{Btn, Weight};
         if let Some(now) = self.preview_refreshing(cx) {
             let stage = now.tip(crate::pairing::macs(cx));

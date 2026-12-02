@@ -118,6 +118,11 @@ impl PartsState {
     pub(super) fn large_of(&self, key: &str) -> Option<usize> {
         self.large.get(key).copied()
     }
+
+    /// Whether any take is drawn large, so Esc puts it back before it folds the Needs you card.
+    pub(super) fn any_large(&self) -> bool {
+        !self.large.is_empty()
+    }
 }
 
 /// The part as he reads it: his answer on it where Fleet's list has not caught up, on the revision he answered.

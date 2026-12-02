@@ -80,10 +80,10 @@ pub fn follow(cx: &mut App) {
     .detach();
 }
 
-/// A walk's Macs: the pairing scenario's two, and none for any other, so one walk never leaves chips for the next.
+/// A walk's Macs: the pairing scenario's two, and the one-ask walk's for Refresh both Macs, and none for any other, so one walk never leaves chips for the next.
 pub fn begin_mock(scenario: &str, cx: &mut App) {
     crate::move_to_mac::refuse_next(false);
-    hold(if matches!(scenario, "jobs-pairing" | "jobs-other-mac") { mock_macs(true) } else { Vec::new() }, cx);
+    hold(if matches!(scenario, "jobs-pairing" | "jobs-other-mac" | "one-ask") { mock_macs(true) } else { Vec::new() }, cx);
 }
 
 /// Studio, this Mac, and Air, which fell asleep at 09:12 that morning; or Studio alone.

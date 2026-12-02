@@ -1139,7 +1139,7 @@ impl JobView {
     }
 
     /// The build an item stands for, as its card holds it.
-    fn build_card(&self, item: &Item, cx: &gpui::App) -> Option<ipc::ThreadReadyToTry> {
+    pub(super) fn build_card(&self, item: &Item, cx: &gpui::App) -> Option<ipc::ThreadReadyToTry> {
         self.thread(&item.job, cx)?.items.iter().find_map(|one| match one {
             ThreadItem::ReadyToTry(card) if card.id == item.id => Some(card.clone()),
             _ => None,
