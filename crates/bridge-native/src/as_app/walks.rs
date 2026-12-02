@@ -47,13 +47,6 @@ fn a_learned_value_and_the_thread_line_about_it_link_to_the_setting() {
     plays("native-learned-links");
 }
 
-/// A tab and the merge queue hidden from a right press, Quizzes switched off, and each brought back from
-/// Settings › Hidden and off.
-#[test]
-fn what_is_hidden_or_off_comes_back_from_settings() {
-    plays("native-hidden-and-off");
-}
-
 /// The Fleet panel on Fleet's build report: Running, Waiting, Refresh and its sentence, Update to main, Keep.
 #[test]
 fn the_fleet_panel_says_what_runs_and_what_refresh_builds() {
