@@ -53,6 +53,7 @@ mod history;
 // Nothing draws the Cockpit's home grid yet; its blocks wait for it.
 #[allow(dead_code)]
 mod home;
+mod job_parts;
 mod job_tokens;
 mod job_view;
 mod judge_chips;
@@ -86,6 +87,7 @@ mod new_project;
 mod dials;
 mod notify;
 mod pairing;
+mod pane_tree;
 mod palette;
 mod parts;
 mod paste_link;

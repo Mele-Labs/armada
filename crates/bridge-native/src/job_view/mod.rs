@@ -128,7 +128,7 @@ mod zoomer;
 mod panes;
 mod panel_tab;
 mod pane_store;
-pub(crate) mod pane_tree;
+pub(crate) use crate::pane_tree;
 mod panes_place;
 mod place_drag;
 mod place_draw;

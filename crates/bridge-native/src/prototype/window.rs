@@ -15,7 +15,7 @@ use gpui::{
 
 use super::{Home, PrototypeView, Source};
 use crate::annotate::{self, Asked, Layer, Shoot, Toggle};
-use crate::dispatch::face::Offered;
+use crate::job_parts::start::Offered;
 use crate::fleet::FleetConnection;
 use crate::labels::label_root;
 use crate::look::{token, ActiveLook};

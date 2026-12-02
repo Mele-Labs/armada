@@ -7,7 +7,7 @@ use super::layout::meta;
 use super::paint::paint_polygon;
 use super::wears::{chip_mark, differs_said, kind_tint, mark_of, mix, pending_said, rule_hue, select_edge, select_ground, ticket_state, wears};
 use super::{lanes_press, LanesHost, Pick, Rect, CHIP_H, HEAD};
-use crate::job_view::rows::{glyph, mono, tip, Size};
+use crate::job_parts::glyphs::{glyph, mono, tip, Size};
 use crate::labels::labelled;
 use crate::look::{token, Look};
 

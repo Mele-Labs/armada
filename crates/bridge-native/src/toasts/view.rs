@@ -1233,7 +1233,7 @@ impl Toasts {
         let held = fleet.read(cx).held();
         let (port, repositories) = (held.port(), held.repositories.clone().unwrap_or_default());
         let Some(port) = port else { return not_started("Fleet is not connected".into(), cx) };
-        let Some(repository) = crate::crash::armada_repository(&crate::dispatch::live::served(&repositories)) else {
+        let Some(repository) = crate::crash::armada_repository(&crate::job_parts::start::served(&repositories)) else {
             return not_started("Fleet serves no repository named armada".into(), cx);
         };
         let job = failure_dispatch(&one.sentence, &failure, repository);

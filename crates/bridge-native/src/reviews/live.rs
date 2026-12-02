@@ -14,8 +14,8 @@ use serde::de::{DeserializeOwned, IgnoredAny};
 use super::model::{self, Critique, Verdict};
 use super::ReviewsScreen;
 use crate::fleet::{FleetConnection, ReviewListsMoved, ReviewRunsMoved};
-use crate::job_view::pane_tree::Arrangement;
-use crate::job_view::wire::encoded;
+use crate::pane_tree::Arrangement;
+use crate::job_parts::words::encoded;
 
 mod judge;
 mod kept;
@@ -812,7 +812,7 @@ impl ReviewsScreen {
         for layout in layouts.layouts.iter().filter(|layout| !layout.shipped) {
             let kinds: Vec<&str> = super::KINDS.iter().map(|(kind, _)| *kind).collect();
             let Ok(value) = ipc::decode::<serde_json::Value>("ReviewLayout", layout.arrangement.as_bytes()) else { continue };
-            if let Some(arrangement) = crate::job_view::pane_tree::revive_with(&value, &kinds, &[]) {
+            if let Some(arrangement) = crate::pane_tree::revive_with(&value, &kinds, &[]) {
                 all.push((layout.name.clone(), arrangement));
             }
         }

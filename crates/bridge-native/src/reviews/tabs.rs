@@ -10,7 +10,7 @@ use super::model::{found_nothing, named, on_day, Answer, ChangeSet, Critique, Ef
 use super::panes::{grey, place_line};
 use super::{AskingReview, ReviewsScreen, HUNKS_AT};
 use crate::diff;
-use crate::job_view::pulls::state_chip;
+use crate::job_parts::pulls::state_chip;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::titlebar::parts::{card, glyph, icon_button, mono, spinner, tip, Btn, Weight};
