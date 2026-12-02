@@ -900,9 +900,10 @@ impl JobView {
     }
 
     /// Remind me's menu under its button: each choice of the Later ladder with the time it brings the build back.
-    fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
         use crate::dropdown::{Dropdown, Entry, Picked, Row};
-        let Some(page) = self.shown.as_ref().and_then(|id| self.pages.get(id)) else { return };
+        let Some(job) = self.shown.clone() else { return };
+        let Some(page) = self.pages.get(&job) else { return };
         let bounds = page.keys.spot(&format!("remind:{}", card.id), cx).bounds.get();
         let now = Local::now();
         let choices = crate::card::kind::later_choices(now);
@@ -917,7 +918,8 @@ impl JobView {
                 window.focus(back, cx);
             }
             if let Some((_, _, at)) = choices.iter().find(|(id, ..)| id == choice) {
-                this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx);
+                // The sheet holds other Jobs' builds too, so the answer goes to the Job whose build it is.
+                this.as_job(job.as_str(), |this| this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx));
             }
             cx.notify();
         });
