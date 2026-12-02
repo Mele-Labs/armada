@@ -791,6 +791,16 @@ if native_present; then
     say "The native Bridge is unchanged since its last build"
   fi
   native_arg="$native_binary"
+  # **Walks build the native Bridge in its `hot` profile** (`walks:` in armada.yml), and each Job's walk
+  # tree is cloned from this target, so that profile's dependencies are kept warm here as well: only when
+  # they are missing or the lockfile moved, in the background at background priority. Nothing waits on it.
+  hot_stamp="$native_dir/target/hot/.armada-restart-stamp"
+  if [[ ! -f "$hot_stamp" || "$native_dir/Cargo.lock" -nt "$hot_stamp" ]]; then
+    say "Warming the native Bridge's walk build in the background"
+    mkdir -p "$native_dir/target/hot"
+    (cd "$src" && taskpolicy -b cargo build --profile hot --manifest-path crates/bridge-native/Cargo.toml --target-dir crates/bridge-native/target && touch "$hot_stamp") >/dev/null 2>&1 &
+    disown
+  fi
 fi
 rm -f "$units"
 
