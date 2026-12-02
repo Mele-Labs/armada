@@ -81,7 +81,7 @@ impl Reader {
 
     fn acts(self) -> &'static [Act] {
         match self {
-            Reader::You => &[Act::Resolve, Act::File],
+            Reader::You => &[Act::Resolve, Act::File, Act::Drop],
             Reader::FutureJobs => &[Act::KeepLine, Act::Drop],
             Reader::FirstMate => &[Act::Keep, Act::Drop],
         }
@@ -406,7 +406,11 @@ impl JobView {
         } else {
             let kept = item.logbook_entry.is_some() || item.state.is_some_and(|state| state.as_wire() == "accepted");
             self.came_to(&item.id, "now", item.session_proposed.as_deref(), item.issue_filed.as_deref(), kept, look, cx)
-                .or_else(|| Some(came_line(look, &format!("retro-came:{}", item.id), "minus", token::FG_MUTED, "Dropped")))
+                .or_else(|| {
+                    item.state
+                        .is_some_and(|state| state.as_wire() == "discarded")
+                        .then(|| came_line(look, &format!("retro-came:{}", item.id), "minus", token::FG_MUTED, "Dropped"))
+                })
         };
         let said = held.and_then(|held| held.said.get(&item.id).cloned());
         labelled(
