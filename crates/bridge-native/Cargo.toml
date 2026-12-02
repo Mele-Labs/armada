@@ -104,17 +104,9 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 
 [features]
 # Hot reload: a debug build run under `dx serve --hot-patch` (dioxus-cli 0.7) takes changed code into its open
-# windows without a restart. gpui builds the hook into debug builds only, so a release build ignores it.
+# windows without a restart. gpui builds the hook into debug builds only, so a release build ignores it. Build it
+# with `--profile hot`, below.
 hot = ["gpui/hot-reload", "dep:dioxus-devtools"]
-
-# The hot build: debug assertions on, which gpui and Subsecond need to patch, and otherwise lean. This crate is a
-# workspace of its own, so the root's `[profile.dev]` does not reach it.
-[profile.hot]
-inherits = "dev"
-debug = "line-tables-only"
-[profile.hot.package."*"]
-opt-level = 3
-debug = false
 
 [dev-dependencies]
 # The Mac's own text system for a layout test in gpui's test context: a test runs off the main thread,
