@@ -748,7 +748,7 @@ impl SystemBlock {
             };
             let job = ipc::DispatchJob { start, kind: None, then: Vec::new() };
             let body = ipc::encode(&job).map_err(|why| crate::refusal::Failed::from(why.to_string()))?;
-            let bytes = crate::dispatch::live::ask(port, "/sessions/dispatch".into(), Some(body))?;
+            let bytes = crate::job_parts::start::ask(port, "/sessions/dispatch".into(), Some(body))?;
             let done = ipc::decode::<ipc::JobDispatched>("JobDispatched", &bytes).map_err(|why| crate::refusal::Failed::from(why.to_string()))?;
             Ok::<_, crate::refusal::Failed>((done.session.map(|record| record.id.as_str().to_string()), done.parked, request))
         });

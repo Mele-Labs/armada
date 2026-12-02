@@ -16,42 +16,10 @@ use super::{JobView, Page};
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
+pub(crate) use crate::job_parts::words::plain_of;
 
 /// How long Copy reads "Copied" after a press.
 const COPIED_FOR: Duration = Duration::from_millis(1500);
-/// The words of a message as plain text: formatting dropped, a line's words joined by spaces.
-pub(crate) fn plain_of(text: &str) -> String {
-    let mut out = String::new();
-    for line in text.lines() {
-        let mut line = line.trim();
-        line = line.trim_start_matches('#').trim_start_matches('>').trim();
-        for marker in ["- ", "* ", "+ "] {
-            if let Some(rest) = line.strip_prefix(marker) {
-                line = rest.trim();
-            }
-        }
-        if !out.is_empty() && !line.is_empty() {
-            out.push(' ');
-        }
-        out.push_str(line);
-    }
-    let mut plain = String::new();
-    let mut chars = out.chars().peekable();
-    while let Some(ch) = chars.next() {
-        match ch {
-            '`' | '*' => {}
-            '[' => {
-                let label: String = chars.by_ref().take_while(|&c| c != ']').collect();
-                if chars.peek() == Some(&'(') {
-                    chars.by_ref().take_while(|&c| c != ')').for_each(drop);
-                }
-                plain.push_str(&label);
-            }
-            _ => plain.push(ch),
-        }
-    }
-    plain.split_whitespace().collect::<Vec<_>>().join(" ")
-}
 
 /// The line and the emoji a sent message answers with, where it is a response (`readResponse`): the line
 /// quoted, a blank line, then one emoji.

@@ -15,12 +15,13 @@ use ipc::{
 };
 
 use super::acts::{button, kbd, Tone};
-use super::menus::{disable_label, Teach};
+use super::menus::Teach;
 use super::rows::{glyph, mono, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
 use crate::refusal::Failed;
 use crate::look::{token, ActiveLook, Look};
+pub use crate::job_parts::words::notice_name;
 
 /// The most of a thing's text a source carries: Fleet refuses more than 200 characters.
 const MOST_TEXT: usize = 200;
@@ -119,13 +120,6 @@ fn kind_of(word: &str) -> TeachingSourceKind {
 fn source_of(kind: TeachingSourceKind, text: &str, ids: Vec<String>) -> TeachingSource {
     let text = if text.trim().is_empty() { source_name(kind) } else { text };
     TeachingSource { kind, text: text.chars().take(MOST_TEXT).collect(), ids }
-}
-
-/// A notice's word as the menu names it, with a capital.
-pub fn notice_name(word: &str) -> String {
-    let name = disable_label(word).and_then(|label| label.strip_prefix("Disable ")).map_or_else(|| word.replace('_', " "), str::to_string);
-    let mut chars = name.chars();
-    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 /// What Fleet does with a notice, as a clause: "Batch, and tell only when it blocks a merge".

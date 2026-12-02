@@ -34,7 +34,7 @@ use serde_json::{json, Value};
 use gpui_component::input::{InputEvent, InputState};
 
 use crate::capture::{self, Capture, CaptureEvent, Held, Words};
-use crate::dispatch::face::Offered;
+use crate::job_parts::start::Offered;
 use crate::dropdown::{Dropdown, Entry, Picked};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};

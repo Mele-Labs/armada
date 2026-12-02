@@ -9,21 +9,7 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 use crate::move_to_mac::moving_to;
-
-/// What a move says: the Mac it goes to, in the words a row and the card share.
-pub(crate) fn moving_said(mac: &str) -> String {
-    format!("Moving to {mac}")
-}
-
-/// The name of the Mac with this id, where the list holds it. A Job held from another Mac that is moving here names the
-/// Mac it goes to by the id that Mac knows this one by, so a name the list lacks is this Mac's.
-pub(crate) fn name_of(macs: &[ipc::Mac], id: &str, held_away: bool) -> String {
-    match macs.iter().find(|one| one.id == id) {
-        Some(one) => one.name.clone(),
-        None if held_away => macs.iter().find(|one| one.this_mac).map_or_else(|| "this Mac".to_string(), |one| one.name.clone()),
-        None => "another Mac".to_string(),
-    }
-}
+pub(crate) use crate::move_to_mac::{moving_said, name_of};
 
 /// One of a move's three steps.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

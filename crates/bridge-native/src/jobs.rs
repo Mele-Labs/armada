@@ -244,7 +244,7 @@ struct Row {
     /// The Job's workflow by name, and the step it is at, or the name again where Fleet gives none.
     flow: Option<(SharedString, SharedString)>,
     /// The Job's steps as bars, the step it is on and how long it has been on it.
-    track: Option<crate::job_view::column_strip::Track>,
+    track: Option<crate::job_parts::track::Track>,
     /// What the Job is doing now, or last said.
     now: Option<SharedString>,
     /// Not a Job: an idea saved to start later, drawn dashed with Start and Remove (`QueuedRow`).
@@ -894,7 +894,7 @@ pub(crate) fn now_of(job: &SessionRecord) -> Option<String> {
     // A Job something else keeps open says what, never the last step of a turn that has ended.
     let held = (!waits).then(|| built::held_said(job)).flatten();
     let line = waiting.or(running).or(held).or_else(|| job.activity.as_ref().and_then(|activity| activity.now.clone().or_else(|| activity.said.clone())).or_else(|| job.so_far.clone()))?;
-    Some(crate::job_view::plain_of(&line)).filter(|line| !line.is_empty())
+    Some(crate::job_parts::words::plain_of(&line)).filter(|line| !line.is_empty())
 }
 
 fn lines_of(jobs: &[SessionRecord], ideas: &[crate::queued::QueuedIdea], scope: Scope, query: &str, order: &[String], names: &Names) -> Vec<Line> {
@@ -1172,7 +1172,7 @@ fn lines_led(
             (number.into(), title.into())
         }),
         flow: flow_of(job),
-        track: crate::job_view::column_strip::track_of(job, &names.flows, chrono::Utc::now()),
+        track: crate::job_parts::track::track_of(job, &names.flows, chrono::Utc::now()),
         // A Ready Job's offered build says where the running preview has it, in every grouping.
         now: builds.get(job.id.as_str()).filter(|_| matches!(stand_in(job, builds), Stand::InPreview | Stand::NotInPreview)).map(built::Built::said).or_else(|| now_of(job)).map(Into::into),
         queued: None,
@@ -1645,7 +1645,7 @@ pub struct JobsList {
     /// The sheet that names a sub project, while it is open.
     naming: Option<(Entity<name_sheet::NameSheet>, Subscription)>,
     /// The sheet End all and an End that leaves work in flight ask on, while it is open.
-    confirm: Option<(Entity<crate::job_view::head::Confirm>, Vec<Subscription>)>,
+    confirm: Option<(Entity<crate::job_parts::confirm::Confirm>, Vec<Subscription>)>,
     /// A feature's or a sub project's board, with the picks as they stood when it opened: a Job opened since stands in its place.
     board: Option<(Entity<board::LeadBoard>, u64)>,
 }
@@ -3494,7 +3494,7 @@ impl JobsList {
                         None => said.clone(),
                     };
                     line.child(chip(format!("flow-chip-{}", row.id), name, said.clone()))
-                        .children(row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_view::column_strip::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)))
+                        .children(row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_parts::track::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)))
                         .child(
                             div()
                                 .id(SharedString::from(format!("flow-step-{}", row.id)))
@@ -4651,7 +4651,7 @@ fn stalled_wash(card: gpui::Stateful<gpui::Div>, look: &Look) -> gpui::Stateful<
 /// What the mark at the end of a moving row says, and its tooltip: where the Job goes. A Job held from the other Mac that
 /// is moving here names this Mac, by an id the list may not hold.
 fn moving_mark_said(macs: &[ipc::Mac], target: &str, held_away: bool) -> SharedString {
-    crate::job_view::moving_said(&crate::job_view::name_of(macs, target, held_away)).into()
+    crate::move_to_mac::moving_said(&crate::move_to_mac::name_of(macs, target, held_away)).into()
 }
 
 /// A row's lamp as a faint wash over its card's ground.

@@ -77,7 +77,7 @@ pub fn decide(link: &PullLink, deep_links: Option<bool>, repositories: Option<&[
         (None, _) | (_, None) => Fate::Hold,
         (Some(true), Some(served)) => {
             let repository = format!("{}/{}", link.owner, link.name);
-            match crate::job_view::pulls::manifest_named(served, &repository) {
+            match crate::job_parts::pulls::manifest_named(served, &repository) {
                 Some(manifest) => Fate::Open(asked(link, &manifest)),
                 None => Fate::Unserved,
             }

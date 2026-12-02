@@ -132,7 +132,7 @@ impl KitScreen {
                         row = row.child(labelled(state_chip(look, Some(name), hue, word.into(), false).id("kit-sync-apart").tooltip(tip(said.clone())), Role::Image, format!("{word} over the Mac link")));
                     }
                     for (mac, at) in &crossed {
-                        let when = at.as_ref().and_then(|at| crate::job_view::age(at.as_str(), now));
+                        let when = at.as_ref().and_then(|at| crate::job_parts::words::age(at.as_str(), now));
                         let words = match (&when, crossed.len() > 1) {
                             (Some(when), false) => format!("Crossed {when}"),
                             (Some(when), true) => format!("{mac} crossed {when}"),

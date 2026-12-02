@@ -7,24 +7,12 @@
 use gpui::{Context, Window};
 
 use super::JobView;
+pub(crate) use crate::job_parts::words::encoded;
 
 pub(super) type Answer = Result<Vec<u8>, String>;
 
 /// What `done` runs.
 pub(super) type Done = Box<dyn FnOnce(&mut JobView, Answer, &mut Window, &mut Context<JobView>)>;
-
-/// A path segment or a query value, percent-encoded (`encodeURIComponent`).
-pub(crate) fn encoded(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'~') {
-            out.push(byte as char);
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
-}
 
 /// Fleet's own reason for a refusal, as a sentence the person reads.
 pub(super) fn reason(status: u16, bytes: &[u8]) -> String {
