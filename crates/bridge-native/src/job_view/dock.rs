@@ -612,7 +612,7 @@ impl JobView {
                     .into_any_element()
             })
             .collect();
-        let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.ask_queue(id, cx).into_iter().next().map(|one| SharedString::from(one.item.name))).flatten();
+        let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };
         let mut item_keys = item.map(|place| {
@@ -639,7 +639,8 @@ impl JobView {
                 .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(glyphs))
                 .children(carded.then(|| self.ask_dots(id, look, cx)).flatten())
                 // Folded, the band still names the ask in front.
-                .children(folded_ask.map(|said| div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
+                // Sized to its words, so the spacer after it takes only what is left and the name is cut only when it must be.
+                .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
                     trigger.child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))

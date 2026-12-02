@@ -86,6 +86,13 @@ impl JobView {
         cx.notify();
     }
 
+    /// The name of the ask in front, which the folded band shows.
+    pub(super) fn front_ask_name(&self, job: &str, cx: &gpui::App) -> Option<SharedString> {
+        let mut queue = self.ask_queue(job, cx);
+        let at = self.front_at(job, &queue);
+        (at < queue.len()).then(|| SharedString::from(queue.swap_remove(at).item.name))
+    }
+
     /// Whether the card stands folded to its band.
     pub(super) fn ask_folded(&self, job: &str) -> bool {
         self.dock_of(job).is_some_and(|dock| dock.ask_folded)
