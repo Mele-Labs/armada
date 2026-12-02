@@ -452,12 +452,12 @@ impl VitalsScreen {
                         this.limits.update(cx, |limits, cx| limits.set_list(list, window, cx));
                     }
                     Err(refused) => {
-                        let said = refused.said.clone();
+                        let told = refused.clone();
                         this.limits.update(cx, |limits, cx| {
                             limits.refused.insert(key.clone(), refused.said);
                             cx.notify();
                         });
-                        cx.defer(move |cx| crate::toasts::tell(said, cx));
+                        cx.defer(move |cx| told.tell("The change was not undone", cx));
                     }
                 }
                 this.settle(cx);
