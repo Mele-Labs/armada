@@ -152,7 +152,9 @@ async fn a_retros_record_has_the_brief_the_pull_requests_and_the_later_items() {
     let rig = rig_placing(None);
     let job = rig.start().await;
     rig.send(&job, "Fix the base and update the page.").await;
-    later(&rig, &job).await;
+    // Said on the rig's clock: one said after the retro's `until` is left out of the record.
+    let said = rig.fleet.now().as_str().to_string();
+    assert!(rig.fleet.later_kept(job.as_str(), &[SLOW.to_string()], &said).await);
     let now = rig.fleet.now().as_str().to_string();
     let pull = KeptAttachment {
         holder: Holder::session(job.as_str()),
