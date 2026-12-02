@@ -81,6 +81,7 @@ pub fn inventory(root: &Path, base: &str, held: &[PathBuf]) -> Vec<BuildFolder> 
     let root = root.canonicalize().unwrap_or_else(|_| root.to_path_buf());
     let held: Vec<PathBuf> = held.iter().filter_map(|checkout| checkout.canonicalize().ok()).collect();
     let preview = root.join(".armada/preview").canonicalize().ok();
+    let warm = crate::leasing::warm::checkout(&root).canonicalize().ok();
     let slots = slot_roles(&root, base);
     let mut seen = HashSet::new();
     let mut folders = Vec::new();
@@ -92,6 +93,8 @@ pub fn inventory(root: &Path, base: &str, held: &[PathBuf]) -> Vec<BuildFolder> 
             Role::Main
         } else if Some(&checkout) == preview.as_ref() {
             Role::Preview
+        } else if Some(&checkout) == warm.as_ref() {
+            Role::Warm
         } else {
             slots.get(&checkout).copied().unwrap_or(Role::Other)
         };

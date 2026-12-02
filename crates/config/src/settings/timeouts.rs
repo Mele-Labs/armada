@@ -28,6 +28,7 @@ pub const AUTOPILOT_GRACE_SECONDS: Seconds = Seconds("timeouts.autopilotGraceSec
 pub const COMPACT_AFTER_MINUTES: Integer = Integer("timeouts.compactAfterMinutes");
 pub const PRE_PR_CHECK_SECONDS: Seconds = Seconds("timeouts.prePrCheckSeconds");
 pub const WALK_BUILD_MINUTES: Integer = Integer("timeouts.walkBuildMinutes");
+pub const WARM_BUILD_MINUTES: Integer = Integer("timeouts.warmBuildMinutes");
 pub const FORGE_CONNECT_SECONDS: Seconds = Seconds("timeouts.forgeConnectSeconds");
 pub const FORGE_REQUEST_SECONDS: Seconds = Seconds("timeouts.forgeRequestSeconds");
 pub const FORGE_DOWNLOAD_SECONDS: Seconds = Seconds("timeouts.forgeDownloadSeconds");
@@ -390,6 +391,20 @@ pub(super) const TIMEOUTS: &[Entry] = &[
         shipped: Shipped::Integer(90),
         applies: Applies::Live,
         row: None,
+        env: None,
+        tip: None,
+    },
+    // Measured on nothing. A warm build is a whole build of the base, so a busy main that merges
+    // every few minutes rebuilds it at most this often, and a slot clones the last one meanwhile.
+    Entry {
+        key: WARM_BUILD_MINUTES.0,
+        section: Section::Timeouts,
+        title: "Warm build",
+        description: "The least time between two warm builds of the base, which every new lease's build starts from.",
+        kind: Kind::Integer { min: 5, max: 1440, unit: "minutes" },
+        shipped: Shipped::Integer(30),
+        applies: Applies::Live,
+        row: Some("warm-build-interval-minutes"),
         env: None,
         tip: None,
     },

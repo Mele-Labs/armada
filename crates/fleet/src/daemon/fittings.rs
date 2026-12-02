@@ -409,6 +409,7 @@ impl Fleet {
             job_claims: Default::default(),
             feed: Arc::default(),
             base_moves: Default::default(),
+            warm_builds: Default::default(),
             gate_runs: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),

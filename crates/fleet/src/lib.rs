@@ -119,6 +119,8 @@ mod build_noting;
 mod time_reading;
 /// What a repository runs in its checkout when the base moves there.
 mod base_moves;
+/// The one warm build of the base per repository that every lease clones its build folders from.
+mod warm_builds;
 mod gate_checks;
 mod gate_holding;
 mod gate_merges;

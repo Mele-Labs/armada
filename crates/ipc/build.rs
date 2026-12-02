@@ -74,7 +74,7 @@ fn read_operations(dir: &Path) -> String {
     files.sort();
     let mut text = String::from("\n");
     for path in files {
-        println!("cargo:rerun-if-changed={}", path.display());
+        println!("cargo:rerun-if-changed=operations/{}", path.file_name().expect("a file").to_string_lossy());
         let body = fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("{} could not be read: {e}", path.display()));
         text.push_str(body.trim_end());

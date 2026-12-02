@@ -711,7 +711,7 @@ fn assemble(
     let fleet = Fleet::assembled(Fittings {
         store,
         harness: Arc::new(agent),
-        vcs: Arc::new(GitVcs::with_forge(forge.clone())),
+        vcs: Arc::new(GitVcs::with_forge(forge.clone()).seeding(crate::leasing::seed)),
         work: Arc::new(GitVcs::with_forge(forge)),
         clock: Arc::new(SystemClock::new()),
         mint: Arc::new(UlidMint::new()),

@@ -54,6 +54,8 @@ pub enum Role {
     Main,
     /// `.armada/preview`. **Never removed whole**: the running Fleet and Bridge come from it.
     Preview,
+    /// `.armada/warm`. **Never removed whole**: every lease clones its build folders from it.
+    Warm,
     FreeSlot,
     HeldSlot,
     /// A Job's or agent's worktree, a base or a land tree.
@@ -134,12 +136,13 @@ pub fn staged_plan(folders: &[BuildFolder], now: SystemTime, policy: &Policy) ->
 ///    Job has not ended and a branch with no commits yet is trivially in the base.
 /// 3. Whole folders of free slots, least recently built first.
 /// 4. Whole folders of held slots idle for `policy.held_idle`, least recently built first.
-/// 5. Incremental caches of main and the preview, on the same terms as step 1.
+/// 5. Incremental caches of main, the preview and the warm build, on the same terms as step 1.
 ///
-/// Main and the preview appear in step 5 only: every refresh builds on them (armada-nk57).
+/// Main, the preview and the warm build appear in step 5 only: every refresh or lease builds on
+/// them (armada-nk57).
 pub fn pressure_plan(folders: &[BuildFolder], now: SystemTime, policy: &Policy) -> Vec<Act> {
     let all = || folders.iter();
-    let warm = |folder: &&BuildFolder| matches!(folder.role, Role::Main | Role::Preview);
+    let warm = |folder: &&BuildFolder| matches!(folder.role, Role::Main | Role::Preview | Role::Warm);
     let cache = |folder: &&BuildFolder| folder.has_incremental && idle(folder, now) > BUILDING_LATELY;
     let incremental = oldest_first(all().filter(cache).filter(|folder| !warm(folder)).collect());
     let warm_caches = oldest_first(all().filter(cache).filter(warm).collect());
