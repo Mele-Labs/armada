@@ -568,3 +568,53 @@ pub fn drafted(start: &ipc::LibraryStart) -> FeatureLibrary {
         librarian: librarian(Reading::Never),
     }
 }
+
+/// What the setup sheet found in a project, on mock data until Fleet serves it: the modules its build files name, and its docs.
+pub struct SetupFound {
+    pub modules: Vec<&'static str>,
+    pub docs: Vec<&'static str>,
+}
+
+/// The sources the setup sheet finds in Armada's own repository.
+pub fn setup_found() -> SetupFound {
+    SetupFound { modules: vec!["fleet", "bridge-native", "ipc", "store", "config", "core-model"], docs: vec!["README.md", "docs/"] }
+}
+
+/// The Mac a project's catalog is kept on, where it is kept only on his Macs and nothing has reached this one yet.
+pub const OTHER_MAC: &str = "Mac Studio";
+
+/// What the mock setup's attachments add where the walk has no picker to answer: a folder, a file and a screenshot.
+pub const SETUP_FOLDER: &str = "~/Development/armada/docs/concepts";
+pub const SETUP_FILE: &str = "~/Downloads/roadmap.pdf";
+pub const SETUP_SCREENSHOT: &str = "Screenshot of the Cockpit.png";
+
+/// The library after the librarian drafted from what the setup sheet gave it: each feature pending, to confirm from its row.
+pub fn setup_drafted(project: &str) -> FeatureLibrary {
+    let pending = |slug: &str, title: &str| FeatureRow { state: FeatureState::Pending, ..feature(super::curate::PENDING_AREA, slug, title, "") };
+    FeatureLibrary {
+        project: project.into(),
+        areas: vec![area(
+            super::curate::PENDING_AREA,
+            "pending",
+            vec![
+                pending("start-a-job", "Start a Job"),
+                pending("job-list-and-live-status", "Job list and live status"),
+                pending("job-thread", "Job thread"),
+                pending("pull-request-panel", "Pull request panel"),
+                pending("feature-catalog", "Feature catalog"),
+                pending("native-walks", "Native walks"),
+            ],
+        )],
+        librarian: librarian(Reading::Never),
+    }
+}
+
+/// A project's library with nothing in it, as the setup sheet opens on.
+pub fn blank(project: &str) -> FeatureLibrary {
+    FeatureLibrary { project: project.into(), areas: Vec::new(), librarian: librarian(Reading::Never) }
+}
+
+/// A project's name, as the mock names it, else its id.
+pub fn project_name(id: &str) -> String {
+    projects().into_iter().find(|(one, _)| one == id).map_or_else(|| id.to_string(), |(_, name)| name)
+}

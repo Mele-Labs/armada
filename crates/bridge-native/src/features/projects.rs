@@ -42,7 +42,7 @@ impl FeaturesScreen {
                 }
             }
             Source::Mock => {
-                self.library = Load::Read(mock::library_of(&project));
+                self.library = Load::Read(self.setup_library(&project).unwrap_or_else(|| mock::library_of(&project)));
                 self.library_project = Some(project);
                 self.cursor = None;
                 self.on_project = None;

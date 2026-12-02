@@ -270,7 +270,7 @@ impl FeaturesScreen {
     /// The right of the list. A feature's page is drawn here once one is open, and the start panel where none is and the
     /// project holds no confirmed or seeded feature.
     fn render_page_slot(&self, look: &Look, cx: &mut gpui::Context<Self>) -> impl IntoElement {
-        let shown = self.project_page.clone().map(gpui::IntoElement::into_any_element).or_else(|| self.page.clone().map(gpui::IntoElement::into_any_element)).or_else(|| self.start.clone().map(gpui::IntoElement::into_any_element));
+        let shown = self.project_page.clone().map(gpui::IntoElement::into_any_element).or_else(|| self.page.clone().map(gpui::IntoElement::into_any_element)).or_else(|| self.start.clone().map(gpui::IntoElement::into_any_element)).or_else(|| self.render_setup_page(look, cx));
         labelled(panel(look).id("feature-page").flex_1().min_w_0().h_full().flex().flex_col().children(self.stacked.then(|| self.render_back(look, cx))).child(div().flex_1().min_h_0().children(shown)), Role::Region, "Feature page")
     }
 }
@@ -301,6 +301,7 @@ impl Render for FeaturesScreen {
                 (false, _) => screen.child(self.render_list(&look, window, cx)).child(self.render_page_slot(&look, cx)),
             })
             .children(self.render_sheet(&look, window, cx))
+            .children(self.setup.clone())
             .children(self.curate.menu.as_ref().map(|open| open.menu.clone()))
     }
 }

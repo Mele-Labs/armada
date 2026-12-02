@@ -30,6 +30,8 @@ mod project_rows;
 mod project_view;
 mod projects;
 mod read_rows;
+mod setup;
+mod setup_view;
 // Pictures for a Job to look at, taken from a temporary hook in `main()`, which is not kept.
 #[allow(dead_code)]
 pub mod shots;
@@ -123,6 +125,10 @@ pub struct FeaturesScreen {
     /// The start panel in the page's place while the project holds no confirmed or seeded feature (`start.rs`).
     start: Option<Entity<StartPanel>>,
     start_sub: Option<Subscription>,
+    /// On mock data, the catalog's setup in the start panel's place, and its sheet while it is open (`setup.rs`).
+    setup_mode: Option<setup::SetupMode>,
+    setup: Option<Entity<setup::SetupSheet>>,
+    setup_sub: Option<Subscription>,
     /// The project the library on screen belongs to.
     library_project: Option<String>,
     read_for: Option<Key>,
@@ -227,6 +233,9 @@ impl FeaturesScreen {
             on_project: None,
             start: None,
             start_sub: None,
+            setup_mode: None,
+            setup: None,
+            setup_sub: None,
             library_project: None,
             read_for: None,
             entered: false,
@@ -368,6 +377,7 @@ impl FeaturesScreen {
             self.close_page(cx);
         }
         self.keep_start(cx);
+        self.keep_setup(cx);
         self.preview(cx);
         self.tune_page(cx);
         if self.want_open.as_deref().is_some_and(|slug| self.listed.find(slug).is_some()) {
@@ -392,7 +402,7 @@ impl FeaturesScreen {
             return;
         }
         // The start panel stands in the page's place: a page opens by Enter or a press, and moving the keys puts it away.
-        if self.start.is_some() {
+        if self.start.is_some() || self.setting_up() {
             if self.page.is_some() || self.project_page.is_some() {
                 self.close_page(cx);
             }
@@ -425,7 +435,7 @@ impl FeaturesScreen {
     /// and none where it holds one.
     fn keep_start(&mut self, cx: &mut Context<Self>) {
         let wanted = match &self.library {
-            Load::Read(library) if model::starts(library) => Some(library.project.clone()),
+            Load::Read(library) if model::starts(library) && self.setup_mode.is_none() => Some(library.project.clone()),
             _ => None,
         };
         if wanted.as_deref() == self.start.as_ref().map(|start| start.read(cx).project.as_str()) {
@@ -763,6 +773,9 @@ impl FeaturesScreen {
                 None => self.focus_list(window, cx),
             },
         }
+        if let Some(sheet) = self.setup.clone() {
+            sheet.update(cx, |sheet, cx| sheet.focus(window, cx));
+        }
         if let Some(page) = &self.page {
             page.update(cx, |page, cx| page.enter(cx));
         }
@@ -828,6 +841,10 @@ impl FeaturesScreen {
                 _ => false,
             };
         }
+        if act.id == "features_open" && self.setup_again().is_some_and(|again| again.is_focused(window)) {
+            self.open_setup(window, cx);
+            return true;
+        }
         match act.id {
             "features_move" => self.step(if act.slot % 2 == 0 { 1 } else { -1 }, cx),
             "features_open" => self.open_cursor(window, cx),
@@ -837,6 +854,11 @@ impl FeaturesScreen {
                 (Some(page), _) => page.update(cx, |page, cx| page.focus_body(window, cx)),
                 (None, Some(page)) => page.update(cx, |page, cx| page.focus_rail(window, cx)),
                 (None, None) if self.start.is_some() => self.show_start(window, cx),
+                (None, None) if self.setup_again().is_some() => {
+                    if let Some(again) = self.setup_again() {
+                        window.focus(&again, cx);
+                    }
+                }
                 (None, None) => return false,
             },
             "features_project" => return act.digit.is_some_and(|digit| self.choose_number(digit, cx)),
