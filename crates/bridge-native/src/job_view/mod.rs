@@ -452,6 +452,8 @@ pub struct JobView {
     mock_needs: HashMap<String, ipc::NeedsYou>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
+    /// Which pull requests the Pull Requests pane draws: open, merged or closed.
+    pull_filter: pulls::PullFilter,
     /// Every answer to a Ready to try card the mock Fleet took, oldest first.
     mock_ready: Vec<ipc::AnswerReadyToTry>,
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
@@ -739,6 +741,7 @@ impl JobView {
             fleet,
             mock,
             mock_needs: HashMap::new(),
+            pull_filter: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
