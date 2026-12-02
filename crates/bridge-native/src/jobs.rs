@@ -2958,6 +2958,16 @@ impl JobsList {
         cx.notify();
     }
 
+    /// Give each of these Jobs the one wait the picker chose. Several sent let go of the selection, as a move does.
+    pub fn wait_all(&mut self, waiting: &[SharedString], on: &str, condition: ipc::StartCondition, cx: &mut Context<Self>) {
+        for one in waiting {
+            self.wait_on(one, on, condition.clone(), cx);
+        }
+        if waiting.len() > 1 {
+            self.clear_selection(cx);
+        }
+    }
+
     /// Drop the wait of each of these Jobs that has one: Clear the wait on a selection.
     pub fn clear_waits(&mut self, ids: &[SharedString], cx: &mut Context<Self>) {
         let waits: Vec<SharedString> = ids.iter().filter(|id| self.record(id).is_some_and(|job| job.live_wait.is_some())).cloned().collect();
@@ -3038,12 +3048,7 @@ impl JobsList {
                     }
                     (Some(chosen), row) => {
                         if let Some(condition) = crate::live_wait::condition_of(row) {
-                            for one in &waiting {
-                                this.wait_on(one, chosen, condition.clone(), cx);
-                            }
-                            if waiting.len() > 1 {
-                                this.clear_selection(cx);
-                            }
+                            this.wait_all(&waiting, chosen, condition, cx);
                         }
                     }
                 }
@@ -5936,6 +5941,27 @@ mod tests {
         list.update(cx, |list, cx| list.move_to_project(vec!["mock-01".into()], None, cx));
         assert_ne!(heading(&list, "mock-01", cx).as_deref(), Some("Storefront"), "out to none");
         assert_eq!(heading(&list, "mock-02", cx).as_deref(), Some("Storefront"));
+    }
+
+    #[gpui::test]
+    fn a_wait_on_a_selection_reaches_each_job_in_it_and_clear_drops_each(cx: &mut gpui::TestAppContext) {
+        let all = crate::mock::jobs("job-waits").expect("the fixture decodes");
+        let list = cx.new(|cx| JobsList::mock(&all, cx));
+        let waits = |list: &Entity<JobsList>, cx: &mut gpui::TestAppContext| {
+            list.read_with(cx, |list, _| ["mock-03", "mock-06"].map(|id| list.record(id).and_then(|job| job.live_wait.as_ref()).map(|wait| wait.on.id.as_str().to_string())))
+        };
+        assert_eq!(waits(&list, cx), [None, None]);
+        list.update(cx, |list, cx| {
+            list.toggle_selected("mock-03", cx);
+            list.toggle_selected("mock-06", cx);
+            let ids = list.reached_by("mock-06");
+            assert_eq!(ids.len(), 2, "the row is in the selection, so the whole selection waits");
+            list.wait_all(&ids, "mock-01", ipc::StartCondition::Ends, cx);
+        });
+        assert_eq!(waits(&list, cx), [Some("mock-01".to_string()), Some("mock-01".to_string())]);
+        assert!(selected(&list, cx).is_empty(), "a wait sent on several lets go of the selection");
+        list.update(cx, |list, cx| list.clear_waits(&["mock-03".into(), "mock-06".into(), "mock-04".into()], cx));
+        assert_eq!(waits(&list, cx), [None, None], "Clear drops each wait, and passes over a Job with none");
     }
 
     /// The Jobs the list draws, in order.
