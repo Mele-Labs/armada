@@ -283,9 +283,7 @@ function answerOf(
 }
 
 const dismissOf = (item: WaitingItem): NeedsYouDismiss =>
-  item.source === "plan" || item.source === "first_message" || item.source === "quiz"
-    ? "none"
-    : "plain";
+  item.source === "plan" || item.source === "first_message" ? "none" : "plain";
 
 const scene = (titles: string[], color: string) =>
   JSON.stringify({

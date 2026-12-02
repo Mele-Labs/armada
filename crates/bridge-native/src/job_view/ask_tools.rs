@@ -429,11 +429,14 @@ mod tests {
     fn a_search_that_names_no_tool_leaves_enter_with_nothing_to_pick_and_backspace_on_an_empty_search_is_the_boxs(cx: &mut TestAppContext) {
         let (view, cx) = open(cx);
         open_list(&view, cx);
+        // Every letter is in some tool's name or words, so the search that names none is two letters.
         type_in(&view, "z", cx);
+        type_in(&view, "x", cx);
         assert!(level(&view, cx).3.is_empty());
         assert!(key(&view, "enter", cx), "Enter is taken");
         assert!(chips(&view, cx).is_empty(), "and picks nothing");
         assert!(view.read_with(cx, |view, _| view.composer.offer.is_some()), "the list stays open");
+        key(&view, "backspace", cx);
         key(&view, "backspace", cx);
         assert_eq!(level(&view, cx).3.len(), rows().len(), "an empty search lists every tool again");
         assert!(!key(&view, "backspace", cx), "with nothing searched, Backspace goes to the box");

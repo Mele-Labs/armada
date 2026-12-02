@@ -102,6 +102,16 @@ impl Store {
         read.map_err(fault(doing)).map_err(WriteError::Database)
     }
 
+    /// Set round `id`'s summary, for a summary the Job writes once the quiz is answered. `false` where it is not the Job's.
+    pub fn sum_up_quiz_round(&mut self, session: &str, id: &str, summary: &str) -> Result<bool, WriteError> {
+        let doing = "keeping the summary of a quiz";
+        self.conn
+            .execute("UPDATE quiz_rounds SET summary = ?3 WHERE session_id = ?1 AND id = ?2", params![session, id, summary])
+            .map(|changed| changed > 0)
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)
+    }
+
     /// Settle round `id` with his answers and how he ended it. `false` where it is not the Job's or is answered already.
     pub fn answer_quiz_round(&mut self, session: &str, id: &str, at: &str, answers: &str, ending: &str) -> Result<bool, WriteError> {
         let doing = "keeping the answers to a round of a quiz";

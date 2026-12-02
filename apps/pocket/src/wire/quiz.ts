@@ -73,6 +73,10 @@ export type QuizEnd =
   | {
       kind: "other";
       text: string;
+    }
+  /** Fleet's own, kept when he dismisses the round: the quiz ends with nothing answered. Refused from `answer_quiz_round`. */
+  | {
+      kind: "dismissed";
     };
 
 /** `POST /sessions/quiz/discuss`: the person's words on one question, from Discuss on the card or on a page row. */

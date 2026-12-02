@@ -16,7 +16,7 @@ use ipc::{
 
 use fleet::session_host::document_page::actions_in;
 use fleet_support::document_answers::{record_of, revision_kept, sent, waits};
-use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_host::{rig_placing, Rig};
 
 const SLOT: u32 = 3;
 const ASK: &str = "Ask before landing?";
@@ -157,9 +157,6 @@ async fn an_open_round_is_one_needs_you_item_that_goes_when_it_is_answered() {
     let for_you = Arc::clone(&rig.fleet).get_for_you(Some(id.clone())).await.expect("for you");
     assert!(for_you.waiting.iter().any(|row| row.id == item.id), "{:?}", for_you.waiting);
 
-    // Nothing dismisses it: the Job ended its turn on it.
-    assert!(Arc::clone(&rig.fleet).dismiss_waiting(ipc::DismissWaiting { session_id: id.clone(), item_id: item.id.clone(), reason: None, misread: false }).await.is_err());
-
     answered(&rig, answering(&id, &sent_round.round, vec![answer_of("q1", &["Ask"])], QuizEnd::KeepGoing)).await;
     assert!(waiting_quiz(&rig, &id).await.is_empty(), "{:?}", waits(&record_of(&rig, &id).await));
 }
@@ -256,12 +253,12 @@ async fn the_page_has_a_decisions_row_a_question_with_its_buttons_and_wrap_up_ma
     let last = send_round(&rig, next).await.unwrap();
     answered(&rig, answering(&id, &last.round, vec![answer_of("q1", &["Never"])], QuizEnd::WrapUp)).await;
     let wrapped = page_in(&tree, "quiz-first-mate.html");
-    assert!(wrapped.contains("<meta name=\"armada-review\" content=\"approve\">"), "{wrapped}");
+    assert!(!wrapped.contains("armada-review"), "his answers are the decision; the page asks no Approve: {wrapped}");
     assert!(wrapped.contains("<h2>Not settled</h2>\n<ul>\n<li>Which Jobs it may start</li>\n<li>What it says &lt;b&gt;aloud&lt;/b&gt;</li>\n</ul>"), "{wrapped}");
     // The newest answer wins a question, under the round it was given in, and the summary stays until a new one replaces it.
     assert!(wrapped.contains(&format!("<td>{ASK}</td><td>Never<br>")) && wrapped.contains("</td><td>2</td></tr>"), "{wrapped}");
     assert!(wrapped.contains("<p>It asks before it lands.</p>"));
-    eventually(|| async { record_of(&rig, &id).await.waiting_for.iter().any(|one| one.source == WaitingSource::Document && one.id == format!("document:{home}")) }).await;
+    assert!(!record_of(&rig, &id).await.waiting_for.iter().any(|one| one.source == WaitingSource::Document && one.id == format!("document:{home}")), "no Approve item");
 }
 
 #[tokio::test]
@@ -322,4 +319,51 @@ async fn his_words_on_a_question_open_a_margin_thread_the_job_answers_in_and_the
         [(QuizSpeaker::You, "Why ask at all?"), (QuizSpeaker::Agent, "Because a bad merge costs more."), (QuizSpeaker::You, "And on Fridays?")]
     );
     assert!(view.questions[1].talk.is_empty(), "the other question has no talk");
+}
+
+/// After Wrap up, Fleet tells the Job to write the summary with `quiz`'s `summary` field: a call with no questions only
+/// sets the page's summary on the newest round, and asks him nothing. With no round yet, or with no summary, it is refused.
+#[tokio::test]
+async fn a_summary_with_no_questions_rewrites_the_page_and_opens_no_round() {
+    let rig = rig_placing(None);
+    let (id, tree) = in_a_worktree(&rig).await;
+    let decoded: SendQuizRound = ipc::decode("a summary alone", br#"{"quiz":"First mate","summary":"It asks before it lands."}"#).expect("questions may be left out");
+    assert!(decoded.questions.is_empty());
+
+    let mut alone = round_of(&id, "First mate", Vec::new());
+    alone.summary = Some("It asks before it lands.".into());
+    assert!(refused(send_round(&rig, alone.clone()).await).contains("there is no round of First mate to summarise"));
+
+    let sent_round = send_round(&rig, round_of(&id, "First mate", vec![asks()])).await.unwrap();
+    answered(&rig, answering(&id, &sent_round.round, vec![answer_of("q1", &["Ask"])], QuizEnd::WrapUp)).await;
+    let summed = send_round(&rig, alone).await.expect("a summary alone is kept");
+    assert_eq!((summed.round.as_str(), summed.number), (sent_round.round.as_str(), 1), "it names the round it summarises");
+    let page = page_in(&tree, "quiz-first-mate.html");
+    assert!(page.contains("</h1>\n<p>It asks before it lands.</p>\n<h2>Decisions</h2>"), "{page}");
+    assert!(waiting_quiz(&rig, &id).await.is_empty(), "no round is open");
+
+    assert!(refused(send_round(&rig, round_of(&id, "First mate", Vec::new())).await).contains("a round holds one to 4 questions, and this one holds 0"));
+}
+
+/// His Dismiss on a round ends the quiz with nothing answered: the Job is told not to ask it again unless he asks, the
+/// item goes and stays gone, and an answer that claims to be a dismissal is refused.
+#[tokio::test]
+async fn dismissing_a_round_ends_the_quiz_and_tells_the_job() {
+    let rig = rig_placing(None);
+    let (id, tree) = in_a_worktree(&rig).await;
+    let round = send_round(&rig, round_of(&id, "First mate", vec![asks()])).await.unwrap();
+    let Err(Refusal::Unacceptable(why)) = Arc::clone(&rig.fleet).answer_quiz_round(answering(&id, &round.round, Vec::new(), QuizEnd::Dismissed)).await else {
+        panic!("a dismissal is not an answer")
+    };
+    assert!(why.message.contains("a round is dismissed with dismiss_waiting"), "{}", why.message);
+    let before = sent(&rig.rows(&id).await).len();
+
+    let dismiss = ipc::DismissWaiting { session_id: id.clone(), item_id: format!("quiz:{}", round.round), reason: None, misread: false };
+    Arc::clone(&rig.fleet).dismiss_waited(dismiss.clone()).await.expect("a quiz round is dismissed");
+    let said = sent(&rig.rows(&id).await);
+    assert_eq!(said.len(), before + 1);
+    assert_eq!(said[before], "Quiz \"First mate\", round 1: He dismissed it without answering. The quiz is over: do not ask it again unless he asks.");
+    assert!(waiting_quiz(&rig, &id).await.is_empty(), "the item goes and is not derived again");
+    assert!(!page_in(&tree, "quiz-first-mate.html").contains("armada-review"));
+    assert!(Arc::clone(&rig.fleet).dismiss_waited(dismiss).await.is_err(), "dismissed once");
 }

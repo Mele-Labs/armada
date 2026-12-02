@@ -53,8 +53,11 @@ Why: one talk store, read the same on the card and on the page.
 **Rule.** Fleet writes the page, `.armada/documents/quiz-<title>.html`: the agent's summary at the top, a Decisions row per question with his answer and the round, Discuss and More like this on each answered row, and Not settled from the last round's topics when he wraps up.
 Why: every answer is kept whether or not the agent copies it. The agent writes only the summary, through the act's `summary`.
 
-**Rule.** The page asks for his review only when he wraps up. Before then it is a page for reading.
-Why: it is one thing to review once the quiz is over; a page that asked after every round would put an item in Needs you each time.
+**Rule.** The page never asks for his Approve, not even when he wraps up. It is a page for reading.
+Why: his answers are the decision, and he said he should not have to approve the results of a quiz (2 Dec 2026).
+
+**Rule.** Once the quiz is answered, the agent sends `quiz` with only `quiz` and `summary` to put its summary at the top of the page. Nothing is asked.
+Why: Fleet's message at Wrap up tells it to, and a call it is told to make is never refused.
 
 ## One-off questions
 

@@ -176,6 +176,17 @@ impl JobView {
                 "Skip question",
             )
         });
+        let dismiss = quiz.then(|| {
+            let (dismiss_id, dismiss_source) = (id.clone(), source.clone());
+            labelled(
+                button(look, SharedString::from(format!("answer-dismiss:{key}")), "Dismiss", Tone::Ghost, false, None, true)
+                    .px(look.length(token::SPACE_2))
+                    .tooltip(tip("End the quiz without answering"))
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_skip(&dismiss_id, &dismiss_source, window, cx))),
+                Role::Button,
+                "Dismiss",
+            )
+        });
         let primary = {
             let (go_id, go_key, go_source, go_answers, ready) = (id.clone(), key.to_string(), source.clone(), b.answers.clone(), b.ready);
             labelled(
@@ -193,7 +204,7 @@ impl JobView {
             .items_center()
             .gap(look.length(token::SPACE_1))
             .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).children(more))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).ml_auto().children(skip).child(primary))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_1)).ml_auto().children(dismiss).children(skip).child(primary))
             .into_any_element()
     }
 
@@ -294,7 +305,7 @@ impl JobView {
         let left = card.left.join(", ");
         let costs = {
             let keep = if left.is_empty() { "The agent asks what it still needs".to_string() } else { format!("Next round: {left}") };
-            let wrap = if left.is_empty() { "The page goes to review".to_string() } else { "The page goes to review; what is left is marked not settled".to_string() };
+            let wrap = if left.is_empty() { "The quiz ends".to_string() } else { "The quiz ends; what is left is marked not settled".to_string() };
             if card.wrap_pick { [wrap, keep] } else { [keep, wrap] }
         };
         let row = |n: usize, label: &str, cost: &str, chip: Option<&str>| {
@@ -393,7 +404,8 @@ impl JobView {
     /// The round-end option at `n` is the one he means; Other opens its box.
     pub(super) fn deck_end_pick(&mut self, key: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        let mut deck = self.deck_of(&id, key, 0);
+        // Read as kept: `deck_of` with a count of 0 would cut every question's picks before the round is sent.
+        let mut deck = self.dock_of(&id).and_then(|dock| dock.decks.get(key).cloned()).unwrap_or_default();
         deck.end_pick = Some(n);
         if let Some(dock) = self.dock_mut() {
             dock.decks.insert(key.to_string(), deck);
@@ -502,5 +514,121 @@ impl JobView {
             area.update(cx, |area, cx| area.set_value("", window, cx));
         }
         cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::rc::Rc;
+
+    use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
+
+    use super::super::deck::Source;
+    use super::super::parts_fold::redraw;
+    use super::super::JobView;
+
+    /// A Job on the mock scenario that waits a quiz round on it, with the round's card drawn.
+    fn open_round<'a>(cx: &'a mut TestAppContext) -> (Entity<JobView>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-02".to_string().into(), cx));
+        redraw(cx);
+        (view, cx)
+    }
+
+    /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.
+    #[gpui::test]
+    fn the_round_end_keeps_every_pick(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+
+        let key = "quiz:first-mate-2";
+        let (id, card, total) = view.read_with(cx, |view, cx| {
+            let id = view.shown.clone().expect("a Job is open");
+            let (card, questions) = view.quiz_card(&id, key, cx).expect("the round is waiting on the Job");
+            (id, card, questions.len())
+        });
+        assert_eq!(total, 3);
+
+        // Two boxes on the several-pick question, then one answer on each of the others, then the round's end.
+        view.update_in(cx, |view, window, cx| {
+            view.deck_pick(key, 0, total, 0, true, window, cx);
+            view.deck_pick(key, 0, total, 1, true, window, cx);
+            view.deck_pick(key, 1, total, 1, false, window, cx);
+            view.deck_pick(key, 2, total, 0, false, window, cx);
+            view.deck_primary(&id, key, &Source::Quiz(Rc::new(card)), Vec::new(), total, 2, window, cx);
+        });
+        let ending = view.read_with(cx, |view, _| view.dock_of(&id).and_then(|dock| dock.decks.get(key)).expect("the deck is kept").ending);
+        assert!(ending, "the round's end is in front");
+
+        view.update_in(cx, |view, window, cx| view.deck_end_pick(key, 1, window, cx));
+
+        let deck = view.read_with(cx, |view, _| view.dock_of(&id).and_then(|dock| dock.decks.get(key)).expect("the deck is kept").clone());
+        assert_eq!(deck.end_pick, Some(1), "the end is chosen");
+        assert_eq!(deck.picked, vec![vec![0, 1], vec![1], vec![0]], "every question keeps its picks through the round's end");
+    }
+
+    /// Where the last frame drew the element with this role and name: the place a click on it lands.
+    fn drawn_at(cx: &mut VisualTestContext, role: Role, name: &str) -> gpui::Point<gpui::Pixels> {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            book.drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.shown.center())
+        })
+        .unwrap_or_else(|| panic!("{name} is not drawn"))
+    }
+
+    /// The round's end, driven as he does: Wrap up is clicked where it is drawn, Go on turns on, and its click sends the round.
+    #[gpui::test]
+    fn the_round_end_sends_the_round_with_its_picks(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+        let key = "quiz:first-mate-2";
+        let (id, card, total) = view.read_with(cx, |view, cx| {
+            let id = view.shown.clone().expect("a Job is open");
+            let (card, questions) = view.quiz_card(&id, key, cx).expect("the round is waiting on the Job");
+            (id, card, questions.len())
+        });
+        let deck_of = |view: &Entity<JobView>, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.dock_of(&id).and_then(|dock| dock.decks.get(key)).expect("the deck is kept").clone());
+        // Go on is on while the card the keys hold has a yes: the same `ready` the button is drawn from.
+        let go_on = |view: &Entity<JobView>, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.pages.get(&id).and_then(|page| page.keys.get(&format!("question:{key}"))).is_some_and(|card| card.yes.is_some()));
+
+        view.update_in(cx, |view, window, cx| {
+            view.deck_pick(key, 0, total, 0, true, window, cx);
+            view.deck_pick(key, 0, total, 1, true, window, cx);
+            view.deck_pick(key, 1, total, 1, false, window, cx);
+            view.deck_pick(key, 2, total, 0, false, window, cx);
+            view.deck_primary(&id, key, &Source::Quiz(Rc::new(card)), Vec::new(), total, 2, window, cx);
+        });
+        redraw(cx);
+        assert!(deck_of(&view, cx).ending, "Send round opened the round's end");
+        assert!(!go_on(&view, cx), "with no end chosen, Go on waits");
+
+        let wrap_up = drawn_at(cx, Role::RadioButton, "Wrap up");
+        cx.simulate_click(wrap_up, gpui::Modifiers::none());
+        redraw(cx);
+        let deck = deck_of(&view, cx);
+        assert_eq!(deck.end_pick, Some(1), "a click on Wrap up picks it");
+        assert_eq!(deck.picked, vec![vec![0, 1], vec![1], vec![0]], "and every question still holds its picks");
+        assert!(go_on(&view, cx), "and Go on turns on");
+
+        let go = drawn_at(cx, Role::Button, "Go on");
+        cx.simulate_click(go, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(deck_of(&view, cx).sending, "a click on Go on sends the round");
+    }
+
+    /// A quiz round can be put away whole: its card draws Dismiss beside Skip question.
+    #[gpui::test]
+    fn a_quiz_round_draws_dismiss(cx: &mut TestAppContext) {
+        let (_view, cx) = open_round(cx);
+        drawn_at(cx, Role::Button, "Dismiss");
     }
 }

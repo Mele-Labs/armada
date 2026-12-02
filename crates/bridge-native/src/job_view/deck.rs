@@ -644,8 +644,11 @@ impl JobView {
                     dock.detail = None;
                 }
             }
-            // A quiz round is never refused whole: a question is skipped by itself.
-            Source::Quiz(_) => {}
+            // Dismiss ends the quiz with nothing answered; Fleet tells the Job not to ask it again.
+            Source::Quiz(card) => {
+                let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: format!("quiz:{}", card.round), reason: None, misread: false });
+                self.post_with(id.clone(), "/sessions/waiting/dismiss", body, |_, _, _| {}, window, cx);
+            }
             Source::Waiting(item) => {
                 let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.clone(), reason: None, misread: false });
                 self.post_with(id.clone(), "/sessions/waiting/dismiss", body, |_, _, _| {}, window, cx);

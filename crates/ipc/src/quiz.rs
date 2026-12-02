@@ -13,7 +13,8 @@ pub struct SendQuizRound {
     pub session_id: Option<SessionId>,
     /// The quiz's title, such as `First mate`. One page per title per Job.
     pub quiz: String,
-    /// One to four questions.
+    /// One to four questions. None, with a `summary`, only sets the summary of the quiz's newest round.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub questions: Vec<QuizQuestion>,
     /// Topics still to settle, shown at the round's end and, where the quiz ends with some left, on the page.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -134,6 +135,8 @@ pub enum QuizEnd {
     KeepGoing,
     WrapUp,
     Other { text: String },
+    /// Fleet's own, kept when he dismisses the round: the quiz ends with nothing answered. Refused from `answer_quiz_round`.
+    Dismissed,
 }
 
 /// `POST /sessions/quiz/discuss`: the person's words on one question, from Discuss on the card or on a page row.

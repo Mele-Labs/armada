@@ -69,9 +69,8 @@ fn row_html(row: &PageRow, out: &mut String) {
 /// The page, whole. Everything the Job or he wrote is escaped, and the page carries no script.
 pub fn page_of(page: &QuizPage<'_>) -> String {
     let title = escaped(&format!("{} quiz", page.title.split_whitespace().collect::<Vec<_>>().join(" ")));
-    let review = if page.ended { "<meta name=\"armada-review\" content=\"approve\">\n" } else { "" };
     let mut out = format!(
-        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n{review}\
+        "<!doctype html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<title>{title}</title>\n\
          <link rel=\"stylesheet\" href=\"armada-kit.css\">\n</head>\n<body>\n<h1>{title}</h1>\n"
     );
     if let Some(summary) = page.summary {

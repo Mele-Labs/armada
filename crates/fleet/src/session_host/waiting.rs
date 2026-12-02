@@ -1724,6 +1724,11 @@ impl Fleet {
         if item.source == WaitingSource::BrowserAsk {
             return self.browser_ask_settled(&id, &item.id, None).await;
         }
+        // The quiz ends with nothing answered; the Job is told, and the round is kept as dismissed.
+        if item.source == WaitingSource::Quiz {
+            self.quiz_round_dismissed(&id, &item.id).await?;
+            return self.dismissal_closed(&id, &item, dismiss.reason.as_deref(), false).await;
+        }
         // Settled with no answer, and the Job that asked is told so.
         if item.source == WaitingSource::JobHeld {
             return self.job_held_dismissed(&id, &item.id).await;

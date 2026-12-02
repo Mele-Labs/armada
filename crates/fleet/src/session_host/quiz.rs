@@ -37,6 +37,10 @@ pub const QUIZ_ITEM_PREFIX: &str = "quiz:";
 
 /// What `quiz` tells the Job once the round is kept.
 const SENT_NEXT: &str = "End your turn; Fleet tells you when he sends the round.";
+/// What the Job is told when he dismisses a round.
+const DISMISSED_TOLD: &str = "He dismissed it without answering. The quiz is over: do not ask it again unless he asks.";
+/// What a summary alone answers: nothing waits on him.
+const SUMMED_NEXT: &str = "The summary is on the quiz's page; nothing waits on him.";
 
 const MOST_QUESTIONS: usize = 4;
 const FEWEST_OPTIONS: usize = 2;
@@ -48,7 +52,8 @@ fn refusals(send: &SendQuizRound) -> Vec<String> {
     if send.quiz.trim().is_empty() {
         broken.push(String::from("the quiz has no title"));
     }
-    if send.questions.is_empty() || send.questions.len() > MOST_QUESTIONS {
+    let summary_alone = send.questions.is_empty() && send.summary.as_deref().is_some_and(|summary| !summary.trim().is_empty());
+    if (send.questions.is_empty() && !summary_alone) || send.questions.len() > MOST_QUESTIONS {
         broken.push(format!("a round holds one to {MOST_QUESTIONS} questions, and this one holds {}", send.questions.len()));
     }
     let mut seen: Vec<&str> = Vec::new();
@@ -167,6 +172,7 @@ fn answered_words(round: &KeptQuizRound, answers: &[QuizAnswer], end: &QuizEnd) 
         QuizEnd::KeepGoing => String::from("He chose: Keep going."),
         QuizEnd::WrapUp => String::from("He chose: Wrap up. The quiz is over; write the summary with the quiz act's summary field or end it."),
         QuizEnd::Other { text } => format!("He said: {}", text.trim()),
+        QuizEnd::Dismissed => DISMISSED_TOLD.to_string(),
     });
     lines.join("\n")
 }
@@ -258,6 +264,17 @@ impl Fleet {
         self.session_and_hosting(&id).await?;
         let title = squeezed(&send.quiz);
         let earlier = self.store().lock().await.quiz_rounds(&id, Some(&title), false).map_err(|why| self.ledger_fault(why))?;
+        // No questions, only a summary: it goes on the newest round, and nothing is asked.
+        if send.questions.is_empty() {
+            let Some(newest) = earlier.last() else {
+                return Err(self.hosted_refusal(QUIZ_REFUSED, &format!("the round is refused: there is no round of {title} to summarise")));
+            };
+            let summary = send.summary.as_deref().map(str::trim).unwrap_or_default();
+            self.store().lock().await.sum_up_quiz_round(&id, &newest.id, summary).map_err(|why| self.ledger_fault(why))?;
+            self.quiz_page_kept(&id, &title).await;
+            let _ = self.published_hosted(&id).await;
+            return Ok(QuizRoundSent { round: newest.id.clone(), number: newest.number, next: SUMMED_NEXT.to_string() });
+        }
         // A question the Job left unnamed is given the next free `q<n>`.
         let mut used = known_ids(&earlier);
         let mut next = used.len();
@@ -308,6 +325,21 @@ impl Fleet {
         Ok(QuizRoundSent { round: kept.id, number: kept.number, next: SENT_NEXT.to_string() })
     }
 
+    /// His Dismiss on a round's item: the Job is told first, so a send that fails leaves the round open, then the round is
+    /// kept as ended with nothing answered and the page is written again. The quiz is over.
+    pub async fn quiz_round_dismissed(self: &Arc<Self>, id: &str, item: &str) -> Result<(), Refusal> {
+        let named = item.strip_prefix(QUIZ_ITEM_PREFIX).unwrap_or(item).to_string();
+        let round = self.store().lock().await.quiz_round(id, &named).map_err(|why| self.ledger_fault(why))?;
+        let Some(round) = round.filter(|round| round.answered_at.is_none()) else { return Err(self.settled_already()) };
+        self.told_as_him(id, format!("Quiz \"{}\", round {}: {DISMISSED_TOLD}", round.quiz, round.number)).await?;
+        let unkept = |why: ipc::Unencodable| self.hosted_fault(QUIZ_UNKEPT, &format!("the dismissal could not be kept: {why}"));
+        let (answers, ending) = (ipc::encode(&Vec::<QuizAnswer>::new()).map_err(unkept)?, ipc::encode(&QuizEnd::Dismissed).map_err(unkept)?);
+        let at = self.instant().as_str().to_string();
+        self.store().lock().await.answer_quiz_round(id, &round.id, &at, &answers, &ending).map_err(|why| self.ledger_fault(why))?;
+        self.quiz_page_kept(id, &round.quiz).await;
+        Ok(())
+    }
+
     /// `answer_quiz_round`: keep his answers and how he ended the round, rewrite the page, and tell the Job in one
     /// message. **The message goes first**, so a Job that cannot be told leaves the round open. Wrap up marks the page
     /// as one thing to review.
@@ -339,6 +371,9 @@ impl Fleet {
             if text.trim().is_empty() {
                 broken.push(String::from("the round's end says nothing"));
             }
+        }
+        if said.end == QuizEnd::Dismissed {
+            broken.push(String::from("a round is dismissed with dismiss_waiting, not answered as dismissed"));
         }
         if !broken.is_empty() {
             return Err(self.hosted_refusal(QUIZ_REFUSED, &format!("the answer is refused: {}", broken.join("; "))));

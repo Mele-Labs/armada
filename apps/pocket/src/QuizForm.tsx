@@ -70,10 +70,7 @@ function costsOf(view: QuizView): [
 ] {
   const left = view.left.join(", ");
   const keep = left === "" ? "The agent asks what it still needs" : `Next round: ${left}`;
-  const wrap =
-    left === ""
-      ? "The page goes to review"
-      : "The page goes to review; what is left is marked not settled";
+  const wrap = left === "" ? "The quiz ends" : "The quiz ends; what is left is marked not settled";
   return view.wrap_pick
     ? [
         wrap,
