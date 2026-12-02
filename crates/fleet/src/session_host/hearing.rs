@@ -521,6 +521,10 @@ impl Fleet {
                 return;
             }
         }
+        // A wait on another Job pauses the Job here, where its turn is over and nothing it started runs on.
+        if !working && runtime.state().queued == 0 {
+            self.live_wait_due_apart(id);
+        }
         let _ = self.published_hosted(id).await;
         if runtime.state().queued > 0 {
             self.next_turn_awaited(id, runtime);

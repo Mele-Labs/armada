@@ -218,6 +218,7 @@ impl Fleet {
         });
         if let Some(ended) = open {
             self.row_put(session, ended).await;
+            self.live_wait_walk_ended(session).await;
         }
     }
 

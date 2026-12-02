@@ -188,6 +188,9 @@ pub struct WaitingReads {
     uat_asks: Vec<store::KeptUatAsk>,
     /// The test accounts it asked him to sign in once, until he answers.
     sign_in_asks: Vec<store::KeptSignIn>,
+    /// The rounds of its quizzes that wait on him, and its margin threads, which hold each question's talk.
+    quiz_rounds: Vec<store::KeptQuizRound>,
+    quiz_threads: Vec<store::KeptMarginThread>,
     /// The asks it made about another Job that stand on its Needs you.
     job_asks: Vec<store::KeptJobAsk>,
     /// The clashes it is one of two in, whether settled or waiting on him.
@@ -276,6 +279,11 @@ pub fn waiting_reads(
         secret_commands: store.secret_command_asks(&session.id)?,
         uat_asks: store.uat_asks_of(&session.id)?,
         sign_in_asks: store.sign_in_asks(&session.id)?,
+        quiz_rounds: store.quiz_rounds(&session.id, None, true)?,
+        quiz_threads: match store.quiz_rounds(&session.id, None, true)?.is_empty() {
+            true => Vec::new(),
+            false => store.margin_threads_seen(&session.id, None)?,
+        },
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
@@ -328,6 +336,7 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 
@@ -415,6 +424,7 @@ pub fn merged(
         create_refused: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
         matches!((&item.act, act), (Some(a), Some((kind, target)))
@@ -449,6 +459,7 @@ pub fn merged(
             create_refused: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
+            quiz: None,
         })
         .collect();
     items.extend(
@@ -500,6 +511,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
+                    quiz: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
             })
@@ -513,7 +525,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -630,6 +642,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: None,
                     goal_met: None,
+                    quiz: None,
                 });
             }
         }
@@ -729,6 +742,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: None,
                     goal_met: None,
+                    quiz: None,
                 });
             }
             // A Job its agent started waits on the person's Start; answering or dismissing it is refused.
@@ -778,6 +792,8 @@ impl Fleet {
                 items.extend(crate::feature_library::uat_asks::uat_ask_items(&uat_asks));
                 // A test account he signs in once, until he says he did or skips it.
                 items.extend(super::account_sign_in_asks::account_sign_in_items(&sign_in_asks).into_iter().filter(|one| !dismissed.contains(&one.id)));
+                // A round of a quiz it sent, until he sends it back. Never dismissed: the Job ended its turn on it.
+                items.extend(self.quiz_items(&session.id, &quiz_rounds, &quiz_threads));
                 // What it asked about another Job, once it is on his Needs you.
                 // A conflict naming files is asked as the clash's order instead, so it is one item. The store still has it.
                 let shown: Vec<store::KeptJobAsk> = job_asks.iter().filter(|ask| !super::clash_order::ordered_instead(&clashes, ask)).cloned().collect();
@@ -821,6 +837,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: None,
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 // A draft that joined an artifact is asked for by the artifact.
@@ -854,6 +871,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 // Fleet's handoff card, while the Job is live to hand on.
@@ -881,6 +899,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: None,
                         goal_met: None,
+                        quiz: None,
                     })
                 }
                 _ => None,
@@ -1537,6 +1556,10 @@ impl Fleet {
                 SESSION_WAITING_EMPTY,
                 "a document is approved, or sent back, from its own card",
             )),
+            WaitingSource::Quiz => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a round of a quiz is answered from its own card, with answer_quiz_round",
+            )),
             WaitingSource::ReadyToTry => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "a Ready to try card is answered from its own card",
@@ -1700,6 +1723,11 @@ impl Fleet {
         // Dismissed, the tab is told and the agent is not.
         if item.source == WaitingSource::BrowserAsk {
             return self.browser_ask_settled(&id, &item.id, None).await;
+        }
+        // The quiz ends with nothing answered; the Job is told, and the round is kept as dismissed.
+        if item.source == WaitingSource::Quiz {
+            self.quiz_round_dismissed(&id, &item.id).await?;
+            return self.dismissal_closed(&id, &item, dismiss.reason.as_deref(), false).await;
         }
         // Settled with no answer, and the Job that asked is told so.
         if item.source == WaitingSource::JobHeld {

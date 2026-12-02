@@ -83,6 +83,7 @@ fn session(attachments: Vec<Attachment>) -> SessionRecord {
         waits: None,
         also_waits: Vec::new(),
         queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,

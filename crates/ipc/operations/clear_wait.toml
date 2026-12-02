@@ -1,0 +1,13 @@
+[operations.clear_wait]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Drop your Job's wait on another Job. Where the wait paused it, it is resumed; a pause the person made stays"
+notes = """
+`POST /sessions/clear_wait`, body `ClearWait`: `session_id`, read on Bridge's call alone. Answered with the Job's `SessionRecord`, `live_wait` absent. `docs/concepts/session/pausing-a-job.md`, *A wait on another Job*.
+
+An agent's call is placed by its connection and clears its own Job's wait: 422 `fleet.wait_unplaced` where it places none. Bridge's call names the Job. **A Job the wait paused is resumed**, as `resume_session` resumes it; one the person paused stays paused. Clearing a Job with no wait is not refused and answers its record. The person's `resume_session` on a Job with a wait drops it the same way.
+
+Publishes `session.changed`. `agent_access` is `Yes`.
+"""
