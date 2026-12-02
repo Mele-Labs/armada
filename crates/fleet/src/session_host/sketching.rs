@@ -627,5 +627,6 @@ pub fn sketch_items<'a>(
         create_refused: None,
         artifact: Some(one.target.clone()),
         goal_met: None,
+        done: None,
     })
 }

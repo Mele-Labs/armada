@@ -157,6 +157,17 @@ impl Fleet {
         self.noticed(session, text, false, notice).await
     }
 
+    /// [`Self::noticed_by_fleet`] for a word that asks the agent nothing of its work, such as what got in its way:
+    /// the turn it starts leaves `all_done` standing, as [`Self::told_news_by_fleet`]'s does.
+    pub async fn noticed_news_by_fleet(
+        self: &Arc<Self>,
+        session: &str,
+        text: &str,
+        notice: ipc::Notice,
+    ) -> Result<Told, Refusal> {
+        self.noticed(session, text, true, notice).await
+    }
+
     /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the

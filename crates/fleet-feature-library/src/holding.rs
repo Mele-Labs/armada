@@ -1,7 +1,7 @@
-//! Holding a Job's end. **`all_done` is refused while the Job has pushed work and its commits named a feature in a `Feature:`
-//! line whose sections it has not written since it started**, and the refusal names the features and sections owed. A
-//! feature whose files it changed without naming it is owed nothing. A Job whose commits named none is never held, and
-//! neither is one with nothing pushed.
+//! What a Job owes the feature library as it ends. **A Job that has pushed work owes a section of each feature its
+//! commits named in a `Feature:` line that it has not written since it started**, and the done card names each as a
+//! row. A feature whose files it changed without naming it is owed nothing. A Job whose commits named none owes
+//! nothing, and neither does one with nothing pushed.
 
 use std::collections::BTreeSet;
 
@@ -12,9 +12,6 @@ use super::consulting::READ;
 
 /// The ledger's kind for a pull request a Session holds. Fleet's `pull_requesting::PR` is this one.
 pub const PR_KIND: &str = "pr";
-
-/// The code of the refusal.
-pub const OWED: &str = "fleet.feature_sections_owed";
 
 /// For each feature the Job's commits named, the sections it has not written since it started, in a page's order.
 /// A feature the Job wrote every section of is not listed.
@@ -73,37 +70,18 @@ pub fn gists_welcome(store: &Store, job: &str, owed: &[(String, Vec<FeatureSecti
     Ok(named)
 }
 
-/// What `all_done` is told while the Job owes sections, naming each feature and its sections. `None` where nothing is
+/// The features the Job owes sections of as it claims done, each with the sections owed. Empty where nothing is
 /// owed, the Job pushed nothing, or it has ended: the person's End job never asks.
-pub fn sections_owed_text(store: &Store, job: &str) -> Result<Option<String>, WriteError> {
+pub fn sections_owed(store: &Store, job: &str) -> Result<Vec<(String, Vec<FeatureSectionKind>)>, WriteError> {
     let Some(session) = store.session(job)? else {
-        return Ok(None);
+        return Ok(Vec::new());
     };
     if session.state == SessionState::Ended {
-        return Ok(None);
+        return Ok(Vec::new());
     }
     let pushed = store.attachments_of(&Holder::session(job))?.iter().any(|one| one.kind == PR_KIND);
     if !pushed {
-        return Ok(None);
+        return Ok(Vec::new());
     }
-    let owed = owed_by(store, job)?;
-    if owed.is_empty() {
-        return Ok(None);
-    }
-    let lines: Vec<String> = owed
-        .iter()
-        .map(|(feature, sections)| format!("{feature}: {}", sections.iter().map(|one| one.name()).collect::<Vec<_>>().join(", ")))
-        .collect();
-    let docs = gists_welcome(store, job, &owed)?;
-    let welcome = if docs.is_empty() {
-        String::new()
-    } else {
-        let lines: Vec<String> =
-            docs.iter().map(|(_, target, title)| if title == target { format!("- {target}") } else { format!("- {target}: {title}") }).collect();
-        format!("\n\nDocs you read, linked under these features. A gist is welcome, never required: give `gists`, `{{target, gist}}` with one line of what the doc says that bears on the feature, in the same call.\n\n{}", lines.join("\n"))
-    };
-    Ok(Some(format!(
-        "Feature sections owed, because your commits named these features:\n\n{}\n\nWrite each with write_feature_sections: the test, runs, observe and debt text of one feature in one call. Rewrite a section that is still true as it stands.{welcome}",
-        lines.join("\n")
-    )))
+    owed_by(store, job)
 }

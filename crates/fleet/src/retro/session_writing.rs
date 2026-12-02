@@ -1,8 +1,8 @@
 //! A Session's retro: gathered from what Fleet keeps of it since the last one,
 //! one model call, kept. `docs/concepts/retro.md`, *A Session's retro*.
 //!
-//! **Written on a person's press, and once a Session ends** (off the turn, on
-//! the road a Job's retro takes, one at a time). Each covers from where the
+//! **Written on a person's press, and when a Job claims done** (off the turn,
+//! once the claim's turn ends: `crate::done_claims`). Each covers from where the
 //! one before ended, so a Session that is pressed twice gets two.
 
 use std::sync::atomic::Ordering;
@@ -294,8 +294,9 @@ impl Fleet {
         runtime: Arc<crate::session_host::Runtime>,
     ) -> Option<(String, String)> {
         let asked_at = self.instant();
-        // The note is waited for, so only a Session that has the ask is waited on.
-        if !matches!(self.noticed_by_fleet(id, &note_asked(since), ipc::Notice::RetroNote).await, Ok(told) if told.sent()) {
+        // The note is waited for, so only a Session that has the ask is waited on. It asks nothing of the work, so
+        // a done claim the retro was written for still stands.
+        if !matches!(self.noticed_news_by_fleet(id, &note_asked(since), ipc::Notice::RetroNote).await, Ok(told) if told.sent()) {
             return None;
         }
         let began = Clock::now();

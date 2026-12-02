@@ -74,6 +74,7 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 

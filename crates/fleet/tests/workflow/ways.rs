@@ -1,6 +1,6 @@
 //! How the owner works with Jobs reaches a Job by mechanism: the note every Job starts with and every
 //! helper is briefed with, the note told to a running Job when he changes it, a question with no options
-//! sent back when he answers by buttons, `all_done` held until a picture is shown when he looks, and the
+//! sent back when he answers by buttons, a row of the done card while no picture is shown when he looks, and the
 //! block a plan step ends with. Each is Fleet's, so none rests on a Job choosing to read a list.
 
 use std::sync::Arc;
@@ -38,13 +38,13 @@ fn the_note_joins_a_take_in_part_and_an_answer_part_in_his_words() {
 
     let look = |results, questions| Preferences { take_in: TakeIn::Look, look_results: results, look_questions: questions, ..Preferences::default() };
     let every = ways::note(&look(LookResults::PictureEvery, LookQuestions::PicturesMix));
-    assert!(every.contains("Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own."), "{every}");
+    assert!(every.contains("Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own."), "{every}");
     assert!(every.ends_with("Questions with options that look different: draw each option as a mock and offer them as pictures, with the parts he might take from one and not another named by data-part."), "{every}");
     let screens = ways::note(&look(LookResults::PictureScreens, LookQuestions::PicturesWhole));
     assert!(screens.contains("Results: lead a result that changes a screen with a mock through show_sketch. Other results may be text."), "{screens}");
     assert!(screens.ends_with("offer them as pictures."), "the whole, with no parts clause: {screens}");
     let walk = ways::note(&look(LookResults::WalkVisible, LookQuestions::PicturesMix));
-    assert!(walk.contains("Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own."), "{walk}");
+    assert!(walk.contains("Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own."), "{walk}");
 
     let listen = ways::note(&prefs(TakeIn::Listen, AnswerWith::Type));
     assert!(listen.ends_with("Results: Bridge reads your all_done summary aloud. Write it as two or three spoken sentences, saying what changed and what waits on him. No paths, code or tables in it."), "{listen}");
@@ -191,22 +191,27 @@ async fn an_item_that_is_not_a_question_needs_no_options_where_he_answers_by_but
 
 // ------------------------------------------------------------------ 4: the look check
 
+/// The picture rows of the claim `id` stands on.
+async fn unshown(rig: &fleet_support::session_host::Rig, id: &ipc::SessionId) -> Vec<String> {
+    let claim = fleet_support::done_claims::claim(&rig.fleet, id).await.expect("a claim");
+    fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Picture)
+}
+
+/// 1 Dec 2026: a Job that showed no picture was refused `all_done`. The claim is taken, and the card says so.
 #[tokio::test]
-async fn all_done_is_refused_by_name_until_a_picture_is_shown_where_he_looks() {
+async fn all_done_is_taken_and_the_claim_says_no_picture_was_shown_until_one_is_where_he_looks() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     save(&rig, "take_in", "look").await;
 
-    let refused = rig.fleet.all_done(None, done(&id)).await.unwrap_err();
-    assert_eq!((refused.status(), refused.error().code.as_str()), (409, "fleet.picture_owed"));
-    assert!(refused.error().message.starts_with("all_done refused. "), "{}", refused.error().message);
-    assert!(refused.error().message.contains("Lead the result with a picture"), "{}", refused.error().message);
+    assert!(rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken").done_since.is_some());
+    assert_eq!(unshown(&rig, &id).await, ["No result picture was shown"]);
 
     shown(&rig, &id, "notes.md", &[("form", "file"), ("by", "agent"), ("shown", "t1")]).await;
-    assert!(rig.fleet.all_done(None, done(&id)).await.is_err(), "a text file is no picture");
+    assert_eq!(unshown(&rig, &id).await.len(), 1, "a text file is no picture");
 
     shown(&rig, &id, "/tmp/after.png", &[("form", "file"), ("by", "agent"), ("shown", "t2")]).await;
-    assert!(rig.fleet.all_done(None, done(&id)).await.expect("an image shown is a picture").done_since.is_some());
+    assert!(unshown(&rig, &id).await.is_empty(), "an image shown is a picture");
 }
 
 #[tokio::test]
@@ -215,13 +220,14 @@ async fn a_side_job_that_answered_owes_no_picture_until_it_records_a_plan() {
     let id = rig.start().await;
     save(&rig, "take_in", "look").await;
     made_side_job(&rig, &id).await;
-    assert!(rig.fleet.all_done(None, done(&id)).await.expect("an answer needs no picture").done_since.is_some());
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert!(unshown(&rig, &id).await.is_empty(), "an answer needs no picture");
 
     let id = rig.start().await;
     made_side_job(&rig, &id).await;
     fleet_support::session_rail::approved_plan(&rig, &id).await;
-    let refused = rig.fleet.all_done(None, done(&id)).await.unwrap_err();
-    assert_eq!(refused.error().code.as_str(), "fleet.picture_owed", "a Side Job that built something shows it");
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert_eq!(unshown(&rig, &id).await.len(), 1, "a Side Job that built something shows it");
 }
 
 #[tokio::test]
@@ -232,16 +238,19 @@ async fn a_sketch_or_a_window_is_a_picture_and_the_other_looks_are_not_held() {
         let id = rig.start().await;
         shown(&rig, &id, "a target", &[("form", form)]).await;
         rig.fleet.all_done(None, done(&id)).await.unwrap_or_else(|why| panic!("{form}: {why:?}"));
+        assert!(unshown(&rig, &id).await.is_empty(), "{form}");
     }
 
     save(&rig, "look_results", "picture_screens").await;
     let id = rig.start().await;
-    rig.fleet.all_done(None, done(&id)).await.expect("screens only: other results may be text, and it is not checked");
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert!(unshown(&rig, &id).await.is_empty(), "screens only: other results may be text, and it is not checked");
 
     save(&rig, "take_in", "read").await;
     save(&rig, "look_results", "picture_every").await;
     let id = rig.start().await;
-    rig.fleet.all_done(None, done(&id)).await.expect("reading him asks for no picture");
+    rig.fleet.all_done(None, done(&id)).await.expect("the claim is taken");
+    assert!(unshown(&rig, &id).await.is_empty(), "reading him asks for no picture");
 }
 
 #[test]

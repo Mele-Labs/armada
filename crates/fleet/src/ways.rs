@@ -63,9 +63,9 @@ fn take_in_line(prefs: &Preferences) -> &'static str {
             ReadResults::ThreadOnly => "Results: in the thread as text. No separate pages.",
         },
         TakeIn::Look => match prefs.look_results {
-            LookResults::PictureEvery => "Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own.",
+            LookResults::PictureEvery => "Results: lead every result with a picture through show_sketch, a mock for a screen and a diagram for anything else, with two lines of text under it. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own.",
             LookResults::PictureScreens => "Results: lead a result that changes a screen with a mock through show_sketch. Other results may be text.",
-            LookResults::WalkVisible => "Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. all_done is refused until a picture is shown. The result picture rides on the done card, so it asks no approval of its own.",
+            LookResults::WalkVisible => "Results: open anything he would see as a walk with show_window, and a diagram through show_sketch for the rest. The done card says when no picture was shown. The result picture rides on the done card, so it asks no approval of its own.",
         },
         TakeIn::Listen => "Results: Bridge reads your all_done summary aloud. Write it as two or three spoken sentences, saying what changed and what waits on him. No paths, code or tables in it.",
     }
@@ -103,7 +103,7 @@ pub fn buttons(prefs: &Preferences) -> bool {
     prefs.answer_with == AnswerWith::Buttons
 }
 
-/// Whether `all_done` is refused until the Job has shown a picture: he looks, and not only at screens.
+/// Whether the done card names a Job that has shown no picture: he looks, and not only at screens.
 pub fn picture_owed(prefs: &Preferences) -> bool {
     prefs.take_in == TakeIn::Look && prefs.look_results != LookResults::PictureScreens
 }
@@ -119,7 +119,3 @@ pub fn options_refusal(id: &str, options: usize) -> String {
          your pick first and a cost on each, one decision a question, then call waiting_for again."
     )
 }
-
-/// What the agent reads when `all_done` is refused for a Job that has shown no picture.
-pub const PICTURE_REFUSAL: &str =
-    "The owner looks at results and this Job has shown no picture. Lead the result with a picture: show_sketch, show_window or show_file with an image. It rides on the done card and asks no approval of its own. Then call all_done again.";

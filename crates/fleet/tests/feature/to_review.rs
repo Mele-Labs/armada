@@ -34,6 +34,7 @@ fn item(id: &str, source: Source, act: Option<(Act, &str)>, choices: &[&str], or
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 
@@ -92,6 +93,8 @@ fn every_item_of_a_job_is_one_item_whose_row_is_its_needs_you_row_with_its_kind_
     let mut approves = item("approve", Source::Agent, None, &["Approve", "Ask for changes"], 0, AT);
     approves.approves = true;
     let which = item("which", Source::Agent, None, &["One", "Two"], 0, AT);
+    let mut claimed = item("done:2", Source::Done, Some((Act::Message, "job-a")), &["Yes", "No"], 0, AT);
+    claimed.done = Some(ipc::DoneClaim { goal: "Ship it".into(), open: Vec::new(), retro: None });
     let waiting = vec![
         item("plan:3", Source::Plan, None, &[], 0, AT),
         item("sketch:Takes", Source::Sketch, None, &[], 0, AT),
@@ -108,6 +111,7 @@ fn every_item_of_a_job_is_one_item_whose_row_is_its_needs_you_row_with_its_kind_
         item("first", Source::FirstMessage, None, &[], 0, AT),
         item("start:child", Source::HeldChild, Some((Act::Message, "child")), &[], 0, AT),
         item("done:1", Source::Done, Some((Act::Message, "job-a")), &[], 0, AT),
+        claimed,
         approves,
     ];
     let cards = vec![ToReviewCard { branch: "armada/x".into(), tip: "abc".into(), about: "The pane".into() }];
@@ -137,6 +141,7 @@ fn every_item_of_a_job_is_one_item_whose_row_is_its_needs_you_row_with_its_kind_
         ("first", Kind::Question, Answer::BeginSession { session_id: SessionId::carried("job-a") }),
         ("start:child", Kind::Question, Answer::BeginSession { session_id: SessionId::carried("child") }),
         ("done:1", Kind::Done, Answer::DismissWaiting),
+        ("done:2", Kind::Done, Answer::AnswerWaiting),
         ("approve", Kind::Question, Answer::AnswerItems),
     ];
     for (id, kind, answer) in want {

@@ -43,6 +43,7 @@ pub fn delivery_item(since: Instant) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 

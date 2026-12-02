@@ -125,6 +125,8 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
             Some(act) => Answer::BeginSession { session_id: SessionId::carried(&act.target) },
             None => Answer::Press,
         },
+        // A claim the card puts to him is answered Yes or No (`crate::done_claims`).
+        WaitingSource::Done if item.done.is_some() => Answer::AnswerWaiting,
         WaitingSource::Done => Answer::DismissWaiting,
         WaitingSource::PreviewOffer => Answer::Press,
         WaitingSource::AskCard

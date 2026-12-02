@@ -259,6 +259,7 @@ If your change touches `crates/ipc`, the route table in
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
 | [Fleet's own asks in To review: `answer_fleet_ask`](protocol/fleet-asks-in-to-review.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
+| [A done claim put to him: `WaitingItem.done`, `DoneClaim` and Yes or No](protocol/a-done-claim-put-to-him.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
@@ -1340,7 +1341,8 @@ A rule's own `autonomy` is over all of them.
 
 **`HeldInstance.ended_at` is left out unless ending the Job ended the instance**, so a Fleet older than the field answers as it did and Bridge reads every instance as live.
 Ending a Job keeps each instance no end state had taken as ended, standing where it was, and raises `job_lifecycles.changed`; a Job that holds nothing raises nothing.
-`all_done` and `finish_up` are refused 409 `fleet.lifecycles_in_flight` while the Job holds one in a state its lifecycle does not end on (an unread or unmapped instance holds nothing), and `lifecycles_clear` is the notice that tells the agent that was refused once the last is over (`crates/ipc/operations/all_done.toml`).
+`finish_up` is refused 409 `fleet.lifecycles_in_flight` while the Job holds one in a state its lifecycle does not end on (an unread or unmapped instance holds nothing), and `lifecycles_clear` is the notice that tells the agent that was refused once the last is over (`crates/ipc/operations/finish_up.toml`).
+`all_done` is taken, and each one in flight is a row of the done card (`protocol/a-done-claim-put-to-him.md`).
 
 **`acts` are the acts the Job's rules planned, oldest first, and are left out when there are none**, so a Fleet older than the field answers as it did and Bridge draws no act.
 `course` is `acts` or `asks`; `standing` is `planned`, `asked`, `stuck`, `done`, `skipped`, `told` or `not_carried`; `text` is the one line the owner reads, as it was kept, and `said` is what failed or why nothing here carries it.
@@ -1695,7 +1697,7 @@ The latest run of a Job is one `session_gate_checks` row, replaced by the next r
 
 ## A held `all_done`: `gate_closed`, `gate_hold`, `WaitingSource::Gate`, `SessionPlan.held`
 
-Since 8 Nov 2026. `crates/ipc/src/session_plan.rs`, `crates/ipc/src/notices.rs`, `crates/fleet/src/gate_holding.rs`, `crates/store/migrations/20261109T0000Z-session_gate_holds.table.sql`.
+Since 8 Nov 2026; since 1 Dec 2026 `all_done` holds no new call, and an open gate is a row of the done card ([A done claim put to him](protocol/a-done-claim-put-to-him.md)). `crates/ipc/src/session_plan.rs`, `crates/ipc/src/notices.rs`, `crates/fleet/src/gate_holding.rs`, `crates/store/migrations/20261109T0000Z-session_gate_holds.table.sql`.
 **Two notice words, one source, one optional field and one receipt field**: no operation, route, event kind or error.
 Bridge's half is `gate_closed` and `gate_hold` in `classic-final:packages/protocol/src/notices.ts`, `gate` in `WaitingSource` and `GateHeld` and `held` in `classic-final:packages/protocol/src/session-plan.ts`, written by hand.
 

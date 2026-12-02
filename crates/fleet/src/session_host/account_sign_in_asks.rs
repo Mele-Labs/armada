@@ -67,6 +67,7 @@ fn account_sign_in_item(ask: &KeptSignIn) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 

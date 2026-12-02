@@ -164,8 +164,18 @@ cap, as the Judge's calls never have.
 ## When it is written
 
 **A Job's retro is written on a press** (the Retro icon on the Job header
-and on each row of Jobs), **and once when the Job ends.** Each covers from
-where the last ended (`covers_from`, `covers_to`).
+and on each row of Jobs), **and when the Job claims done** (owner, 1 Dec
+2026), before the done card asks him whether the goal was met, so the card
+shows the result and the retro together. His Yes only ends the Job, and
+writes none. Each covers from where the last ended (`covers_from`,
+`covers_to`).
+
+**A claim's retro is written once the claim's turn ends**, off the request
+path (`crates/fleet/src/done_claims.rs`), so the live agent is asked first as
+a press asks it. The question goes as Fleet's news, so it leaves the claim
+standing. The `done` item's `done.retro` says where it stands: `pending`,
+then `written` or `failed`. A claim taken back, by his No or any word of
+his, and made again writes a fresh retro covering what happened since.
 
 | State | Means |
 | --- | --- |
@@ -178,8 +188,8 @@ Bridge shows the writing mark until then and opens it; for a hosted Job it
 draws the retro as it is written, in *A Job's retro, in its thread*. **A second
 press while one is writing is refused** (409), and **a Job with nothing since
 its last retro answers with that retro**, or is refused (422) where it has none. A
-Job that ends is written a retro, and one with nothing new, or whose call
-failed, is given up on and not tried again.
+claim with nothing new since the last retro, or whose call failed, reads
+`failed` and is not tried again.
 
 **A hosted Job shows its retro being written, in its thread.** The owner's
 request, 12 Oct 2026: after the press, a person should see the retro come, and

@@ -38,6 +38,7 @@ fn item(id: &str, source: Source, act: Option<(WaitingActKind, &str)>, choices: 
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 

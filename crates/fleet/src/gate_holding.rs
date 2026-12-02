@@ -2,15 +2,14 @@
 //!
 //! **A gate closing is told to the agent once, in one line**, from the one funnel
 //! ([`Fleet::gates_closed`]) every close goes through, and only for a row that was written then.
-//! **`all_done` is held while a gate is open**, not refused, and Fleet finishes the Job when the last
-//! gate closes. **The person is asked only for a gate nothing in the Job can close**, and only while
-//! nothing in it runs. **A merge gate with no pull request on the way is the agent's**: `all_done` is
-//! refused with what to do, and the person is never asked.
+//! **An open gate is a row of the done card** (`crate::done_claims`): `all_done` is taken, and holds no
+//! call. A call held before the card asked him is still finished by the last close, and its gate still
+//! asked of him where nothing in the Job can close it and nothing in it runs.
 
 use std::sync::Arc;
 
 use ipc::{AllDone, ApprovePlan, Instant, Notice, SessionId, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource};
-use store::{Holder, KeptAttachment, KeptGate, KeptPlan, Store, CHECKS_GREEN, PLAN_APPROVED};
+use store::{Holder, KeptAttachment, KeptGate, KeptPlan, KeptPlanGroup, Store, CHECKS_GREEN, PLAN_APPROVED};
 
 use crate::daemon::Fleet;
 
@@ -30,41 +29,23 @@ fn open_in(plan: &KeptPlan) -> bool {
     plan.groups.iter().any(|group| group.gate.is_some() && group.closed.is_none())
 }
 
-/// The code `all_done` is refused with while a group waiting on a merge has a task of its own open.
-pub const TASKS_OPEN: &str = "fleet.gate_tasks_open";
-
-/// The tasks that keep a `merged` gate shut, one line each, for a group the Job works itself. **A merge
-/// closes a group only once its tasks are done** (`gate_merges`), so these are the Job's to finish, and
-/// holding its `all_done` would leave the gate to the person, who cannot see why it is open.
-pub fn tasks_open_text(store: &Store, id: &str) -> Option<String> {
-    let plan = store.session_plan(id).ok().flatten()?;
-    let lines: Vec<String> = plan
-        .groups
-        .iter()
-        .filter(|group| group.gate.as_deref() == Some("merged") && group.closed.is_none() && !group.own_job)
-        .flat_map(|group| {
-            group
-                .tasks
-                .iter()
-                .filter(|task| matches!(crate::plan_record::status(task), Some("pending" | "in_progress")))
-                .map(move |task| format!("- \"{}\": {}", group.title, task.text))
-        })
-        .collect();
-    (!lines.is_empty()).then(|| {
-        format!(
-            "A merge closes a group's gate only once the group's tasks are done, and these are still open:\n{}\nMark each one done with TaskUpdate where its work is done, or finish it, then call all_done again.",
-            lines.join("\n")
-        )
-    })
+/// Whether `group`, which waits on a merge, has a task of its own still open. **A merge closes a group only once
+/// its tasks are done** (`gate_merges`). A group handed to a Job of its own is that Job's to finish.
+fn tasks_open(group: &KeptPlanGroup) -> bool {
+    !group.own_job && group.tasks.iter().any(|task| matches!(crate::plan_record::status(task), Some("pending" | "in_progress")))
 }
 
-/// The code `all_done` is refused with while the first open gate waits on a merge no pull request is on
-/// the way to.
-pub const MERGE_UNOPENED: &str = "fleet.gate_merge_unopened";
+/// Whether a pull request tied to `group` is open: a group handed to a Job of its own reads that Job's.
+fn merge_on_the_way(store: &Store, held: &[KeptAttachment], group: &KeptPlanGroup) -> bool {
+    if group.own_job {
+        crate::gate_merges::handed_pulls(store, held).iter().any(|one| one.group == group.id && crate::gate_merges::open(&one.row))
+    } else {
+        held.iter().any(|one| one.kind == "pr" && crate::gate_merges::open(one))
+    }
+}
 
-/// What the agent is told when the first open gate waits on a merge and no pull request tied to its
-/// group is open: a group handed to a Job of its own reads that Job's. **Only the agent can open one**,
-/// so the person is never asked to close it in its place.
+/// What the agent is told when a call held before the done card finds its next open gate waiting on a merge no
+/// pull request is on the way to. **Only the agent can open one**, so the person is never asked to close it.
 pub fn merge_unopened_text(store: &Store, id: &str) -> Option<String> {
     let plan = store.session_plan(id).ok().flatten()?;
     let group = plan.groups.iter().find(|group| group.gate.is_some() && group.closed.is_none())?;
@@ -72,17 +53,35 @@ pub fn merge_unopened_text(store: &Store, id: &str) -> Option<String> {
         return None;
     }
     let held = crate::session_host::replacing::held_healed(store, id).unwrap_or_default();
-    let on_the_way = if group.own_job {
-        crate::gate_merges::handed_pulls(store, &held).iter().any(|one| one.group == group.id && crate::gate_merges::open(&one.row))
-    } else {
-        held.iter().any(|one| one.kind == "pr" && crate::gate_merges::open(one))
-    };
-    (!on_the_way).then(|| {
+    (!merge_on_the_way(store, &held, group)).then(|| {
         format!(
             "\"{}\" waits on a merge, and no pull request for it is open. Open one: the gate closes when it merges. If its work already merged, or needs no pull request, record the plan again with that group's gate removed, then call all_done again.",
             group.title
         )
     })
+}
+
+/// Each group of the plan whose gate is open, with what it waits on, as the done card's rows say it.
+pub fn open_rows(store: &Store, id: &str) -> Vec<(String, String)> {
+    let Some(plan) = store.session_plan(id).ok().flatten() else { return Vec::new() };
+    if !open_in(&plan) {
+        return Vec::new();
+    }
+    let held = crate::session_host::replacing::held_healed(store, id).unwrap_or_default();
+    plan.groups
+        .iter()
+        .filter(|group| group.closed.is_none())
+        .filter_map(|group| {
+            let waits = match group.gate.as_deref()? {
+                "merged" if tasks_open(group) => "waits on a merge, and a task of its own is still open",
+                "merged" if !merge_on_the_way(store, &held, group) => "waits on a merge, and no pull request for it is open",
+                "merged" => "waits on a merge",
+                "jobs_ended" => "waits on the Jobs it started to end",
+                other => phrase(other).unwrap_or("waits on its gate"),
+            };
+            Some((group.title.clone(), waits.to_string()))
+        })
+        .collect()
 }
 
 /// What a gate waits on, as the item says it, for a gate the person can close.
@@ -131,6 +130,7 @@ pub fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<Wai
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     })
 }
 

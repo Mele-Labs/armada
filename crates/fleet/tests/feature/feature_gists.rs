@@ -1,12 +1,12 @@
 //! A Job's own gist of a doc it read, written with its sections: **it replaces the first sentence on the Job's read links
-//! and wins over any heard later, it is refused for a doc the Job never read and linked, and `all_done` is never held for
+//! and wins over any heard later, it is refused for a doc the Job never read and linked, and the done card never owes
 //! one.** Run through the facts a Job's mod tells and the page a feature serves.
 
-use api::{Features, Sessions};
-use ipc::{AllDone, DocGist, FeatureSectionKind, SessionId, WriteFeatureSections};
+use api::Features;
+use ipc::{DocGist, FeatureSectionKind, SessionId, WriteFeatureSections};
 
 use fleet_support::agent_starts::caller;
-use fleet_support::feature_library::{named, pushed, refused, write_all, VOTING};
+use fleet_support::feature_library::{named, owed_rows, pushed, write_all, VOTING};
 use fleet_support::feature_reads::{a_job, edit, page, read};
 
 const SPEC: &str = "https://example.com/spec";
@@ -76,7 +76,7 @@ async fn a_gist_for_a_target_the_job_never_read_and_linked_or_a_blank_one_is_ref
 }
 
 #[tokio::test]
-async fn the_owed_answer_and_the_refusal_name_the_docs_read_and_a_gist_never_holds_all_done() {
+async fn the_owed_answer_names_the_docs_read_and_a_gist_is_never_owed_on_the_done_card() {
     let rig = fleet_support::agent_starts::rig(None);
     let (_, id) = a_job(&rig).await;
     for n in 0..10 {
@@ -86,10 +86,7 @@ async fn the_owed_answer_and_the_refusal_name_the_docs_read_and_a_gist_never_hol
     named(&rig, &id, VOTING).await;
     pushed(&rig, &id, "812").await;
 
-    let (code, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
-    assert_eq!(code, "fleet.feature_sections_owed");
-    assert!(said.contains("gist is welcome, never required"), "{said}");
-    assert_eq!(said.matches("\n- https://example.com/doc-").count(), 8, "at most eight docs: {said}");
+    assert_eq!(owed_rows(&rig, &id).await, "voting-on-takes: test, runs, observe, debt");
 
     let one = write_all(&id, VOTING, &[FeatureSectionKind::Test]);
     let written = rig.fleet.write_feature_sections(caller(), one).await.expect("written");
@@ -101,5 +98,5 @@ async fn the_owed_answer_and_the_refusal_name_the_docs_read_and_a_gist_never_hol
 
     let written = rig.fleet.write_feature_sections(caller(), write_all(&id, VOTING, &[FeatureSectionKind::Runs, FeatureSectionKind::Observe, FeatureSectionKind::Debt])).await.expect("written");
     assert!(written.owed.is_empty(), "{:?}", written.owed);
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok(), "no gist was given for the other docs");
+    assert_eq!(owed_rows(&rig, &id).await, "", "no gist was given for the other docs");
 }

@@ -81,6 +81,7 @@ fn ask_item(ask: &KeptUatAsk) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
     }
 }
 

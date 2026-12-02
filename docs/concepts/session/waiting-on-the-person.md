@@ -228,7 +228,14 @@ An agent item with none, or with `answer` and no `options` while no question is 
 
 **A job says it has nothing left to work on with `all_done`** (`session_id` only; the hosted job holding the connection wins, as for `waiting_for`).
 Fleet stamps `SessionRecord.done_since`, keeps it in `session_done`, and publishes `SessionChanged`; a second call keeps the first instant, and an ended job is refused.
-It is a statement and ends nothing: Bridge draws a callout at the foot of the thread, **End job** (the ordinary close) or **Keep going** (local to Bridge, it hides that `done_since` only).
+**Fleet takes the claim and asks him whether the goal was met** (owner, 1 Dec 2026, "when a job says it's done fleet should ask me if the goal was accomplished instead of blocking the agent").
+The `done` item carries `done` (`DoneClaim`): the goal, which is the plan's headline or else the Job's title, every fact still open as a row, and where the claim's retro stands.
+A row is an open follow-up, an instance in flight with its state, a pull request still open, a live watch, a plan group whose gate is open, a feature whose sections are owed, or that no picture was shown where he looks; each is read again on every read.
+Its options are **Yes** and **No**.
+Yes ends the Job as End job does; with a pull request of the Job still open the item goes and the Job ends once none is open (merged, closed or given back).
+No, with his words or without, is a message to the Job saying the goal is not met yet, and the message takes the claim back.
+Autopilot never answers Yes in his place.
+The claim starts the Job's retro, written once the claim's turn ends (`docs/concepts/retro.md`, *When it is written*).
 `done_since` stops standing when the person sends the job a message (`send_session_message` or an `answer_waiting` that becomes one), when the agent calls `waiting_for` with a non-empty list, and when a hosted job's turn starts again, except a turn that Fleet's own news starts (`told_news_by_fleet`: a pull request merged, a build moved), which asks the agent for nothing.
 A word that asks for work, such as a failed check or a stranded slot, clears it.
 The person's message also tells the agent so: where a done stood as they wrote, the agent reads one more line after their words, saying the message took back its `all_done` and to call it again if nothing is left once it has dealt with the message.
@@ -236,9 +243,10 @@ Only the agent reads the line, and the person's row keeps their words.
 Without it the agent answers in prose, Fleet reads the job as replied, and the Done item never comes back.
 A terminal job's mod reports a prompt going in as `turn_started`, which is the same turn-start signal; a mod from before it has none, and for that one only the first two apply.
 The mod's first-message note tells the agent to clear `waiting_for`, then call `all_done` only when nothing is owed and none of its background work is running.
-**`all_done` is refused while a follow-up is open** (*Follow-ups kept for Later*).
-**It is refused too, 409 `fleet.picture_owed`, where he looks and the Job has shown no picture** since it started: no `show_sketch`, no `show_window` and no image through `show_file`.
+**An open follow-up is a row of the card** (*Follow-ups kept for Later*).
+**So is `No result picture was shown`, where he looks and the Job has shown no picture** since it started: no `show_sketch`, no `show_window` and no image through `show_file`.
 `picture_screens` is not checked.
+Each was a refusal of `all_done` until 1 Dec 2026 (`fleet.later_open`, `fleet.picture_owed`).
 
 **A question is never refused for want of words before it.** Fleet checks nothing about what the agent wrote since his message; the question check was deleted on 6 Nov 2026.
 Fleet sends nothing at a turn's end, and does not read a reply's words for a done or a walk the agent did not call: it takes a job's word only through `all_done` and `show_window`.
@@ -467,10 +475,9 @@ The job settles one with `settle_later`, and the person has two presses on its r
 | Drop | The person | Nothing: the same call as `dropped`, placed by no connection |
 | Remind | The person | Nothing: messages the job to do it, file it or drop it |
 
-**`all_done` is refused while any follow-up is open.**
-The refusal is 409 `fleet.later_open`, names each by id and sentence, and says how to settle.
-**End job is `close_session`, which never reads them.**
-Only the agent's call is held, and the follow-ups of an ended job are not kept.
+**Each follow-up open is a row of the done card** when the job claims done, by its sentence.
+`all_done` was refused for one, 409 `fleet.later_open`, until 1 Dec 2026.
+**End job is `close_session`, which never reads them**, and neither does his Yes; the follow-ups of an ended job are not kept.
 The wire is in `docs/practices/protocol/a-jobs-kept-follow-ups-and-settling-one.md`.
 
 ## What is in force

@@ -10,6 +10,7 @@ export type * from "./checks";
 export type * from "./context-breakdown";
 export type * from "./disputes";
 export type * from "./document-answer";
+export type * from "./done-claims";
 export type * from "./enums";
 export type * from "./hosted-sessions";
 export type * from "./ids";

@@ -163,6 +163,8 @@ mod project_learned;
 mod project_places;
 mod session_init;
 mod session_waiting;
+/// A done claim's retro, and the Job ending when its pull request merges.
+mod session_done_claims;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
@@ -362,6 +364,7 @@ pub use projects::{
 };
 pub use session_init::KeptInit;
 pub use session_waiting::{KeptApproval, KeptClosed, KeptWaiting};
+pub use session_done_claims::KeptDoneClaim;
 pub use session_checks::KeptSessionCheck;
 pub use kept_looks::KeptLook;
 pub use session_gates::{KeptGate, KeptGateChecks, KeptGateHold, CHECKS_GREEN, PLAN_APPROVED, WALK_APPROVED};
