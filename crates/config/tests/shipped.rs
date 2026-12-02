@@ -244,7 +244,7 @@ fn this_repositorys_own_manifest_loads_and_states_its_patience() {
 fn this_repositorys_own_manifest_declares_how_the_native_bridges_walks_are_made() {
     let manifest = config::Manifest::load(&root().join("armada.yml")).expect("it loads");
     let walks = manifest.walks().expect("walks are declared");
-    assert_eq!(walks.binary(), "crates/bridge-native/target/release/bridge-native");
+    assert_eq!(walks.binary(), "crates/bridge-native/target/hot/bridge-native");
     assert!(walks.build().contains("--manifest-path crates/bridge-native/Cargo.toml"), "{}", walks.build());
     assert_eq!(walks.list(), "${binary} --list-walks");
     for flag in ["--walk ${walk}", "--job ${job}", "--url ${url}", "--fleet-port ${fleet_port}"] {

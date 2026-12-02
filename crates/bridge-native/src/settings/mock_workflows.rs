@@ -296,7 +296,7 @@ fn scope_of(source: &str, project: Option<String>) -> WorkflowScope {
 }
 
 fn refused(code: &str, said: String) -> Refused {
-    Refused { key: None, said, code: Some(code.to_string()) }
+    Refused { refusal: None, key: None, said, code: Some(code.to_string()) }
 }
 
 fn place_said(source: &str) -> &'static str {

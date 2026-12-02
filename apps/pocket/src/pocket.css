@@ -480,6 +480,143 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   font-weight: var(--weight-body);
 }
 
+/* A Job's quiz round: the band with its dots, the options as radios or checkboxes, the talk, and the presses. A picked
+   row and a dot of an answered question take the waiting hue, as the native card's do. */
+.pk-quiz__band {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pk-quiz__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-quiz__dots {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+.pk-quiz__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+}
+.pk-quiz__dot[aria-current="step"] {
+  border-color: var(--step-waiting);
+}
+.pk-quiz__dot[data-done="true"] {
+  border-color: var(--step-waiting);
+  background: var(--step-waiting);
+  color: var(--bg-sunken);
+}
+.pk-quiz__dot[data-skipped="true"] {
+  opacity: 0.5;
+}
+.pk-quiz__header {
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+.pk-quiz__title {
+  margin: 0;
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+  font-weight: var(--weight-heading);
+}
+.pk-quiz__left {
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+  line-height: var(--leading-sm);
+}
+.pk-quiz .pk-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  height: auto;
+  padding-block: var(--space-3);
+  width: 100%;
+}
+.pk-quiz .pk-choice[aria-checked="true"] {
+  border-color: var(--step-waiting);
+  background: color-mix(in srgb, var(--step-waiting) 14%, transparent);
+}
+.pk-quiz__mark {
+  flex: none;
+  margin-top: var(--space-1);
+  color: var(--fg-muted);
+}
+.pk-quiz .pk-choice[aria-checked="true"] .pk-quiz__mark {
+  color: var(--step-waiting);
+}
+.pk-quiz .pk-choice__words {
+  flex: 1;
+  min-width: 0;
+}
+.pk-quiz__chip {
+  flex: none;
+  padding: 0 var(--space-2);
+  border: var(--border-width) solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-muted);
+  color: var(--accent);
+  font-size: var(--text-2xs);
+  line-height: var(--h-badge);
+}
+.pk-quiz__talk {
+  display: grid;
+  gap: var(--space-1);
+}
+.pk-quiz__said {
+  display: grid;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.pk-quiz__said[data-by="you"] {
+  background: var(--bg-hover);
+}
+.pk-quiz__by {
+  color: var(--fg-subtle);
+  font-size: var(--text-2xs);
+}
+.pk-quiz__acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.pk-quiz__rest {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.pk-quiz .armada-button[data-lit="true"] {
+  border-color: var(--accent);
+  background: var(--accent-muted);
+  color: var(--accent);
+}
+
 .pk-shown__text {
   margin: 0;
   white-space: pre-wrap;
@@ -2451,6 +2588,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   gap: var(--space-2);
   min-width: 0;
   min-height: var(--space-8);
+  overflow: hidden;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2470,7 +2608,9 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   color: var(--fg-muted);
 }
 .pk-map__by {
+  /* Drawn whole or not at all: the line leaves it out where the Job's name would be cut short. */
   flex: none;
+  white-space: nowrap;
 }
 .pk-map__heading {
   flex: 0 1 auto;
@@ -2481,10 +2621,32 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+/* The path of the family card's head: the starter, a chevron, this Job. The starter's name gives way first. */
+.pk-map__path {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.pk-map__path-from {
+  flex: 0 2 auto;
+  /* Never quite gone: the path still says it came from somewhere. */
+  min-width: var(--space-6);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-map__path-sep {
+  flex: none;
+}
+.pk-map__path .pk-map__heading {
+  min-width: var(--space-12);
+}
 .pk-map__asks {
   display: inline-flex;
-  flex: 0 1 auto;
-  max-width: 100%;
+  /* Drawn whole or not at all: the line leaves the question out where the Job's name would be cut short. */
+  flex: none;
   align-items: center;
   gap: var(--space-1);
   min-width: 0;
@@ -2553,6 +2715,17 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   box-shadow:
     0 0 0 calc(var(--space-1) / 2) var(--bg-raised),
     0 0 0 calc(var(--space-1) / 2 + var(--border-width) * 2) var(--dot);
+}
+.pk-map__fold {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+}
+.pk-map__fold[data-fold="more"] {
+  color: var(--fg-muted);
+}
+.pk-map__fold[data-fold="done"] {
+  color: var(--status-completed-success);
 }
 .pk-map__chevron {
   flex: none;
@@ -2676,6 +2849,18 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 /* The Job the card is drawn in: a stronger tint, and a chip filled with its hue. */
 .pk-map__box[data-self] {
   background: color-mix(in srgb, var(--hue) 22%, var(--bg-sunken));
+}
+/* The family card's own box: across the grid, first in its band, outlined all round in its hue. */
+.pk-map__box[data-family] {
+  grid-column: 1 / -1;
+  box-shadow: inset 0 0 0 var(--border-width) var(--hue);
+}
+.pk-map__item[data-family] {
+  grid-column: 1 / -1;
+}
+/* Every other box and row of the starter's map gives way, so this Job reads first. */
+.pk-map__card[data-tree] :where(.pk-map__box, .pk-map__row):not([data-self]) {
+  opacity: 0.55;
 }
 .pk-map__me {
   flex: none;
@@ -2879,6 +3064,59 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-map__inside-step {
   flex: none;
   color: var(--fg-muted);
+}
+
+/* This Job's own Jobs, small, under its steps. */
+.pk-map__own {
+  display: grid;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.pk-map__own-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--space-8);
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--bg-raised);
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  text-align: start;
+}
+button.pk-map__own-row {
+  cursor: pointer;
+}
+button.pk-map__own-row:focus-visible {
+  outline: var(--focus-ring-width) solid var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pk-map__own-row[data-fold] {
+  color: var(--fg-muted);
+}
+.pk-map__own-text {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+}
+.pk-map__own-title,
+.pk-map__own-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-map__own-line {
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-2xs);
+}
+.pk-map__own-line[data-tone="stuck"] {
+  color: var(--status-escalated);
 }
 
 .pk-map__waits {

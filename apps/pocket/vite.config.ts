@@ -20,6 +20,7 @@ import {
   markWaiting,
   mediaJob,
   partsJob,
+  quizJob,
   type FixtureMac,
 } from "./src/fixture/wire";
 
@@ -170,6 +171,11 @@ function fixtureGateway(): Plugin {
   macs["studio"]!.live.unshift(parts.listed);
   macs["studio"]!.needs.unshift(parts.listed);
   macs["studio"]!.threads[PARTS_JOB] = parts.thread;
+  // The Job waiting on a round of a quiz, after the one that waits on the parts.
+  const quizzed = quizJob(now);
+  macs["studio"]!.live.splice(1, 0, quizzed.listed);
+  macs["studio"]!.needs.splice(1, 0, quizzed.listed);
+  macs["studio"]!.threads[quizzed.thread.session.id] = quizzed.thread;
   // The Job that showed a sketch, a document and a draft, one archived: the Artifacts screen's list.
   const showed = artifactsJob(now);
   macs["studio"]!.live.push(showed.listed);

@@ -258,6 +258,28 @@ fn a_compiler_outside_every_jobs_tree_is_the_job_whose_id_it_carries() {
 }
 
 #[test]
+fn a_job_whose_only_held_build_is_one_fleet_started_for_it_is_not_told() {
+    let listing = "\
+  10     1 S    /usr/bin/agent
+  11    10 R    /bin/rustc
+  40     1 R    /bin/rustc
+  50     1 R    /bin/rustc
+";
+    let jobs = [
+        Contender { job: "a".into(), roots: vec![10], prioritised: false },
+        Contender { job: "b".into(), roots: vec![98], prioritised: false },
+        Contender { job: "c".into(), roots: vec![99], prioritised: false },
+    ];
+    let mut turns = Turns::default();
+    // b's walk build (40) and c's own build (50) both wait while a, the oldest, runs.
+    let said = turns.look(true, &jobs, listing, |_| false, |pid, job| (pid, job) == (40, "b") || (pid, job) == (50, "c"), Instant::now(), TURN);
+    assert_eq!(said, vec![Signal::Stop(40), Signal::Stop(50)]);
+    assert_eq!(turns.jobs_held(), ["b".to_string(), "c".to_string()].into());
+    // Only c is told: Fleet started b's, so b has nothing of its own to wait on.
+    assert_eq!(turns.jobs_told(|pid| pid == 40), ["c".to_string()].into());
+}
+
+#[test]
 fn a_job_that_stops_building_gives_its_turn_up_at_once() {
     let both = "\
   10     1 S    /usr/bin/agent

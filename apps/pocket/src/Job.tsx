@@ -14,6 +14,7 @@ import {
   FlaskConical,
   GitFork,
   Link as Linked,
+  ListChecks,
   ListTodo,
   MessageCircleQuestion,
   Play,
@@ -68,9 +69,10 @@ import { WithKeptStyles } from "./keptStyles";
 import type { Machine } from "./machines";
 import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
+import { QuizForm } from "./QuizForm";
 import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
-import { JobMapLine, JobStarterLine } from "./JobMap";
+import { JobFamilyLine, JobMapLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
 import { asks, ofParts, opensAsk, partsOf, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
@@ -98,6 +100,7 @@ import {
   linksOf,
   onMacOf,
   pressesOf,
+  quizzesOf,
   rowsOf,
   runsOf,
   sessionOfThread,
@@ -176,6 +179,7 @@ const KIND_GLYPH: Record<AskKind, LucideIcon> = {
   plan: ListTodo,
   drawing: Shapes,
   draft: FileText,
+  quiz: ListChecks,
 };
 
 /**
@@ -856,6 +860,39 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
         />
       ),
     });
+  for (const { item, view } of quizzesOf(session))
+    foot.push({
+      item,
+      kind: "quiz",
+      card: (titled) => (
+        <QuizForm
+          key={view.round}
+          view={view}
+          keep={keep(`quiz:${view.round}`)}
+          headed={titled}
+          answer={(answers, end) =>
+            run(() =>
+              acts.answerQuizRound({
+                session_id: id,
+                round: view.round,
+                answers,
+                end,
+              }),
+            )
+          }
+          discuss={(question, text) =>
+            run(() =>
+              acts.discussQuizQuestion({
+                session_id: id,
+                round: view.round,
+                question,
+                text,
+              }),
+            )
+          }
+        />
+      ),
+    });
   for (const { item, command, ran } of runs)
     foot.push({
       item,
@@ -1098,14 +1135,21 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
             </div>
           ) : (
             <div className="armada-session-frame__centre">
-              <JobMapLine
-                machine={machine}
-                id={id}
-                title={session.title ?? "This Job"}
-                openJob={openJob}
-              />
-              {starter === undefined ? null : (
-                <JobStarterLine machine={machine} id={id} from={starter} openJob={openJob} />
+              {starter === undefined ? (
+                <JobMapLine
+                  machine={machine}
+                  id={id}
+                  title={session.title ?? "This Job"}
+                  openJob={openJob}
+                />
+              ) : (
+                <JobFamilyLine
+                  machine={machine}
+                  id={id}
+                  title={session.title ?? "This Job"}
+                  from={starter}
+                  openJob={openJob}
+                />
               )}
               <WithKeptStyles machine={machine}>
                 <SessionThread

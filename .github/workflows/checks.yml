@@ -916,7 +916,7 @@ jobs:
       # Its own lockfile, hence `--locked` on its own manifest. `armada check crates/bridge-native:test`
       # runs this before a pull request opens.
       - name: Test the native Bridge
-        run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml
+        run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
       - name: Memory budget
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos

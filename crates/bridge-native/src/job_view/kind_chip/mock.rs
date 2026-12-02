@@ -81,7 +81,7 @@ pub(crate) fn held(job: &str) -> Held {
 
 /// `set_message_kind` as Fleet takes it, on the held words: the sorting as kept, or Fleet's refusal.
 pub(crate) fn apply(held: &mut Held, set: &SetMessageKind) -> Result<MessageSorting, Refused> {
-    let refuse = |code: &str, said: &str| Refused { key: None, said: said.into(), code: Some(code.into()) };
+    let refuse = |code: &str, said: &str| Refused { refusal: None, key: None, said: said.into(), code: Some(code.into()) };
     let at_row = held.sortings.iter().position(|one| one.row_id == set.row_id);
     // The ask this message opened, if it opened one.
     let opened = at_row.map(|at| &held.sortings[at]).filter(|one| one.kind == MessageKind::NewAsk).and_then(|one| one.ask_id.clone());

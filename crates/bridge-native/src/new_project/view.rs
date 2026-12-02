@@ -777,7 +777,7 @@ impl NewProjectSheet {
             }))
             .when(inherited, |pick| pick.tooltip(tip("What every project uses")))
             .map(|pick| match &shown {
-                Some((word, _)) => pick.child(key.said(word, &self.models, &self.layouts)),
+                Some((word, _)) => pick.child(key.said(word, &self.models, &self.layouts, &self.trackers)),
                 None => pick.child(bone(look, look.length(token::SPACE_12))),
             })
             .child(glyph("chevron-down", look.length(token::SPACE_3), look.color(token::FG_SUBTLE)));

@@ -374,7 +374,7 @@ impl HomeScreen {
                         this.unsaved = false;
                     }
                 }
-                Err(why) => crate::toasts::tell(why.said, cx),
+                Err(why) => why.tell("The layout was not saved", cx),
             });
         }));
     }

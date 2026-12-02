@@ -278,7 +278,9 @@ pub(crate) fn project_entries(cx: &App) -> Vec<Entry> {
     };
     let projects = face.listed().map(|(at, project, mac)| row(format!("nav:project:{at}"), &project.name, "layers", mac.map(|mac| crate::titlebar::from_said(macs, mac))));
     let lone = face.lone().into_iter().filter_map(|at| face.repositories.get(at).map(|one| row(format!("nav:repository:{at}"), &one.name, "git-branch", None)));
-    projects.chain(lone).collect()
+    // No project stands where the switcher shows it: while a Job is in none, or the window is on it.
+    let loose = (crate::titlebar::in_no_project(cx) || face.no_project()).then(|| row("nav:no-project".into(), crate::titlebar::NO_PROJECT, "git-branch", None));
+    projects.chain(lone).chain(loose).collect()
 }
 
 /// Go to, in the title bar's order: Kit and Vitals are their own acts, and Usage and Vitals are offered only where the app holds them.
@@ -1515,6 +1517,14 @@ impl Palette {
                 };
                 if let (Ok(at), Some(bar)) = (at.parse::<usize>(), crate::titlebar::live(cx)) {
                     bar.update(cx, |bar, cx| bar.scope_to(project.then_some(at), (!project).then_some(at), cx));
+                }
+            }
+            ("run", None) if entry.id == "nav:no-project" => {
+                self.memory.used(&entry.id);
+                self.keep(cx);
+                self.close(window, cx);
+                if let Some(bar) = crate::titlebar::live(cx) {
+                    bar.update(cx, |bar, cx| bar.show_no_project(cx));
                 }
             }
             ("run", None) if entry.id == "nav:usage" => {

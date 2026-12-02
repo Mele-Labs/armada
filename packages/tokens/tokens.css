@@ -565,7 +565,7 @@
 
 /* ── ask-tools.css ─────────────────────────────── */
 /* Ask tools — which of Armada's own tools a message asks the agent for, in
-   ten hues. docs/contracts/design-system.md, Ask tools.
+   eleven hues. docs/contracts/design-system.md, Ask tools.
 
    Their own file under the owner's ruling of 9 Nov 2026: colour says what a
    thing is, and a surface's kinds declare a file of their own rather than
@@ -574,7 +574,7 @@
    row on the thread: a tint with a hairline of its hue all the way round, and
    its glyph in the hue. Never a solid band, which is a status's.
 
-   Ten distinct hues, soft as the kinds are, each told apart from the status
+   Eleven distinct hues, soft as the kinds are, each told apart from the status
    it sits nearest by being lighter and less saturated. Measured 19 Nov 2026:
    as a glyph on --bg-overlay, --bg-hover and --bg-sunken, the lowest is 6.08:1
    (Sketch on --bg-overlay); as a glyph on its own 16% tint, 4.54:1; and
@@ -590,6 +590,9 @@
   --ask-graph: #D7A8E8;
   /* Options side by side, one picked. Sand, softer than --status-awaiting-review. */
   --ask-takes: #DDB66C;
+  /* Questions in rounds, each picked (quiz). Mint, between --ask-terminal's leaf and --ask-browser's sea green,
+     lighter and less saturated than --status-completed-success. 9.57:1 on --bg-overlay, 6.54:1 on its own tint. */
+  --ask-quiz: #9FD8A6;
   /* A page he reads and approves. Sky, lighter than --status-running. */
   --ask-document: #72C7DE;
   /* A page opened in the Job's browser. Sea green, lighter than --status-handed-in. */
@@ -1316,6 +1319,7 @@
   --ask-diagram: #3C62B8;
   --ask-graph: #8A3FA6;
   --ask-takes: #835F10;
+  --ask-quiz: #2D6B35;
   --ask-document: #1D6F86;
   --ask-browser: #1E7660;
   --ask-terminal: #4D7323;

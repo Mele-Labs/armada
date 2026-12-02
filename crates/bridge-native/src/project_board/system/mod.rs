@@ -855,7 +855,7 @@ impl SystemBlock {
                             this.laid = None;
                             this.ask_level(cx);
                         }
-                        Err(why) => crate::toasts::tell(why.said, cx),
+                        Err(why) => why.tell("The system map was not read", cx),
                     }
                     cx.notify();
                 });
