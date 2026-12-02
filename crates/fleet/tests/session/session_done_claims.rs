@@ -43,8 +43,9 @@ async fn retro(rig: &Rig, id: &SessionId) -> Option<ClaimRetro> {
     fleet_support::done_claims::claim(&rig.fleet, id).await.and_then(|claim| claim.retro)
 }
 
-fn sent(rig: &Rig, containing: &str) -> bool {
-    rig.stand_in.process(0).sent.lock().unwrap().iter().any(|line| line.contains(containing))
+/// Whether the Job's process was sent a line holding `containing`. A Job no process was started for was sent none.
+fn sent(rig: &Rig, id: &SessionId, containing: &str) -> bool {
+    rig.stand_in.process_of(id.as_str()).is_some_and(|process| process.sent.lock().unwrap().iter().any(|line| line.contains(containing)))
 }
 
 async fn pull(rig: &Rig, id: &SessionId, state: &str) {
@@ -87,7 +88,7 @@ async fn a_done_claim_asks_for_a_retro_and_the_agent_asked_for_it_leaves_the_cla
         let (fleet, id) = (Arc::clone(&rig.fleet), id.as_str().to_string());
         tokio::spawn(async move { fleet.claim_retro_written(&id).await })
     };
-    eventually(|| async { sent(&rig, RETRO_ASKED) }).await;
+    eventually(|| async { sent(&rig, &id, RETRO_ASKED) }).await;
     rig.stand_in.finishes(0, "nothing");
     writing.await.expect("written");
 
@@ -104,7 +105,7 @@ async fn yes_ends_the_job_and_writes_no_retro() {
     Arc::clone(&rig.fleet).answer_waiting(answer(&id, &item, YES, None)).await.expect("answered");
     assert!(ended(&rig, &id).await, "the Job ended on his Yes");
     assert!(rig.fleet.store().lock().await.latest_session_retro(id.as_str()).unwrap().is_none(), "Yes wrote no retro");
-    assert!(!sent(&rig, RETRO_ASKED));
+    assert!(!sent(&rig, &id, RETRO_ASKED));
 }
 
 #[tokio::test]
@@ -133,8 +134,8 @@ async fn no_with_words_sends_them_to_the_job_and_takes_the_claim_back() {
     let id = rig.start().await;
     let item = claimed(&rig, &id).await;
     Arc::clone(&rig.fleet).answer_waiting(answer(&id, &item, NO, Some("The docs page is not written."))).await.expect("answered");
-    eventually(|| async { sent(&rig, "The docs page is not written.") }).await;
-    assert!(sent(&rig, "No: the goal is not met yet."));
+    eventually(|| async { sent(&rig, &id, "The docs page is not written.") }).await;
+    assert!(sent(&rig, &id, "No: the goal is not met yet."));
     assert!(!ended(&rig, &id).await);
     assert_eq!(read(&rig, &id).await.done_since, None, "his words took the claim back");
 }
