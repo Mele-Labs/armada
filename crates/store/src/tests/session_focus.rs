@@ -38,6 +38,8 @@ fn plan(states: [(&str, Option<&str>); 3]) -> KeptPlan {
         issue: None,
         worked_at: None,
         tasks,
+        questions: Vec::new(),
+        decisions: Vec::new(),
     };
     KeptPlan {
         sketches: Vec::new(),
@@ -55,6 +57,7 @@ fn plan(states: [(&str, Option<&str>); 3]) -> KeptPlan {
         changes: None,
         next_group: 3,
         next_task: 4,
+        next_question: 1,
         calls: 0,
         held: None,
         groups: vec![

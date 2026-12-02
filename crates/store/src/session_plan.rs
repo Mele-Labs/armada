@@ -73,6 +73,10 @@ pub struct KeptPlanGroup {
     pub tasks: Vec<KeptPlanTask>,
     /// The titles of the sketches shown beside the group, as the agent named them.
     pub sketches: Vec<String>,
+    /// What the group must find out, in the agent's order, each with its answer once one is kept.
+    pub questions: Vec<crate::KeptPlanQuestion>,
+    /// What is settled for the group, one line each, as the agent wrote it.
+    pub decisions: Vec<String>,
 }
 
 /// One difference from the version before. `kind` is `added`, `renamed`, `moved` or `removed`:
@@ -113,9 +117,10 @@ pub struct KeptPlan {
     pub seen: bool,
     /// What this version changed against the one before. Absent for the first.
     pub changes: Option<Vec<KeptPlanChange>>,
-    /// The next number a group and a task are given, so an id is never given twice.
+    /// The next number a group, a task and a question are given, so an id is never given twice.
     pub next_group: u32,
     pub next_task: u32,
+    pub next_question: u32,
     /// How many tool calls the Session's own agent has made since the plan was first recorded.
     pub calls: u32,
     /// The agent's `all_done`, held while a gate stands open. Read with the plan, kept apart from it.
@@ -152,7 +157,8 @@ impl Store {
         let head = self
             .conn
             .query_row(
-                "SELECT version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see
+                "SELECT version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see,
+                        next_question
                  FROM session_plan WHERE session_id = ?1",
                 [session_id],
                 |row| {
@@ -169,6 +175,7 @@ impl Store {
                         changes: (row.get::<_, i64>(5)? == 1).then(Vec::new),
                         next_group: row.get(6)?,
                         next_task: row.get(7)?,
+                        next_question: row.get(17)?,
                         walk: row.get(8)?,
                         summary: row.get(9)?,
                         set_aside_at: row.get(10)?,
@@ -187,7 +194,7 @@ impl Store {
         let mut groups = self
             .conn
             .prepare(
-                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds FROM session_plan_groups
+                "SELECT group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds, decisions FROM session_plan_groups
                  WHERE session_id = ?1 ORDER BY position",
             )
             .map_err(reading)?;
@@ -214,6 +221,8 @@ impl Store {
                     issue: row.get::<_, Option<String>>(6)?.or(row.get::<_, Option<i64>>(5)?.map(|number| number.to_string())),
                     tasks: Vec::new(),
                     sketches: lines(row.get(12)?),
+                    questions: Vec::new(),
+                    decisions: lines(row.get(16)?),
                 })
             })
             .map_err(reading)?
@@ -252,6 +261,11 @@ impl Store {
         for (group, task) in rows {
             if let Some(held) = plan.groups.iter_mut().find(|one| one.id == group) {
                 held.tasks.push(task);
+            }
+        }
+        for (group, question) in crate::session_plan_questions::read(&self.conn, session_id).map_err(reading)? {
+            if let Some(held) = plan.groups.iter_mut().find(|one| one.id == group) {
+                held.questions.push(question);
             }
         }
         if let Some(changes) = plan.changes.as_mut() {
@@ -297,13 +311,15 @@ impl Store {
             "DELETE FROM session_plan_groups WHERE session_id = ?1",
             "DELETE FROM session_plan_tasks WHERE session_id = ?1",
             "DELETE FROM session_plan_changes WHERE session_id = ?1",
+            "DELETE FROM session_plan_questions WHERE session_id = ?1",
         ] {
             kept.execute(statement, [session_id]).map_err(keeping)?;
         }
         kept.execute(
             "INSERT INTO session_plan
-                 (session_id, version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                 (session_id, version, recorded_at, approved_at, sketch_id, sketch_title, changed, next_group, next_task, walk, summary, set_aside_at, calls, seen, asked_version, sketches, headline, you_see,
+                  next_question)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
             params![
                 session_id,
                 plan.version,
@@ -323,14 +339,17 @@ impl Store {
                 plan.sketches.join("\n"),
                 plan.headline,
                 plan.you_see,
+                plan.next_question,
             ],
         )
         .map_err(keeping)?;
+        let mut asked = 0;
         for (at, group) in plan.groups.iter().enumerate() {
             kept.execute(
                 "INSERT INTO session_plan_groups
-                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+                     (session_id, position, group_id, agent, title, paths, worked_at, issue, issue_reference, gives, lands_in, own_job, seen, gate, sketches, look, preview, rounds,
+                      decisions)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
                 params![
                     session_id,
                     at as i64,
@@ -351,9 +370,12 @@ impl Store {
                     group.look,
                     group.preview,
                     group.rounds,
+                    group.decisions.join("\n"),
                 ],
             )
             .map_err(keeping)?;
+            crate::session_plan_questions::keep(&kept, session_id, &group.id, asked, &group.questions).map_err(keeping)?;
+            asked += group.questions.len();
             for (nth, task) in group.tasks.iter().enumerate() {
                 kept.execute(
                     "INSERT INTO session_plan_tasks
