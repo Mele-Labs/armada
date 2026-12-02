@@ -153,7 +153,8 @@ async fn a_retros_record_has_the_brief_the_pull_requests_and_the_later_items() {
     let job = rig.start().await;
     rig.send(&job, "Fix the base and update the page.").await;
     later(&rig, &job).await;
-    let detail = [("state".to_string(), "merged".to_string())].into_iter().collect();
+    // Opened by the Job itself, so it is kept with no slot behind it.
+    let detail = [("state", "merged"), ("created", "true")].into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
     let fact = SessionFact::Attached { attachment: AttachmentReport { kind: "pr".into(), target: "812".into(), detail } };
     let harness = read(&rig, &job).await.harness;
     rig.fleet.report_session(SessionReport { harness, session_id: job.clone(), fact }).await.expect("reported");
