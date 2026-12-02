@@ -81,7 +81,7 @@ async fn a_job_started_apart_has_no_starter_and_its_asks_stay_off_the_starters_q
 #[tokio::test]
 async fn answering_a_childs_ask_from_its_starters_queue_closes_it_on_the_child() {
     let (rig, top, _children, grandchild, _great) = a_tree().await;
-    let which = WaitingInput { act: None, options: vec![ipc::WaitingOption { label: "Left".into(), description: None, picture: None }], ..a_command("which") };
+    let which = WaitingInput { text: "Which side goes first?".into(), act: None, options: vec![ipc::WaitingOption { label: "Left".into(), description: None, picture: None }], ..a_command("which") };
     rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(grandchild.clone()), items: vec![which] }).await.expect("raised");
     // A question waits on the Job above first; passed up, it is his.
     let passed = rig.commanded(vec![StartedCommand { item_id: Some("which".into()), ..command(&grandchild, StartedAct::PassUp) }]).await;
