@@ -917,7 +917,7 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
 ];
 
 /// `native-judge-rules`: a project's judges with a switch each for reading every pull request, the rule a judge's files line
-/// opens, the files picker that line's rule adds to, and the judges the rule's Do runs.
+/// opens in Lifecycles, the files picker that line's rule adds to, and the judges the rule's Do runs.
 pub const JUDGE_RULES: &str = "native-judge-rules";
 
 pub static JUDGE_RULES_STEPS: &[Step] = &[
@@ -929,7 +929,7 @@ pub static JUDGE_RULES_STEPS: &[Step] = &[
     step("System design has a rule that waits for files, and says which", Verb::Look, "link", "Only when the PR changes db/migrations/, except db/migrations/README.md"),
     press_on("A switch on makes a rule of that judge's own", "switch", "API review, read every PR", "switch", "API review, read every PR"),
     press_on("A switch off takes the rule away again", "switch", "API review, read every PR", "switch", "API review, read every PR"),
-    press_on("The files line opens the judge's rule in the workflow editor", "link", "Only when the PR changes db/migrations/, except db/migrations/README.md", "group", "System design on my PRs"),
+    press_on("The files line opens the judge's rule in Lifecycles, under its chip", "link", "Only when the PR changes db/migrations/, except db/migrations/README.md", "group", "System design on my PRs"),
     step("The rule says it changes folders and an exception, each a chip, with + Files under the chips", Verb::Look, "combobox", "Add files to If"),
     press_on("+ Files opens the picker straight under it", "combobox", "Add files to If", "textbox", "Search files"),
     step("Typing finds the files and folders of the repository, with the matched letters lit", Verb::Typed("schem"), "listitem", "db/schema.sql"),

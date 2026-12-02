@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use core_model::rule::Patterns;
-use gpui::{anchored, deferred, div, point, prelude::*, svg, Anchor, AnyElement, Context, Entity, FontWeight, HighlightStyle, Keystroke, MouseButton, Role, SharedString, StyledText, Subscription, Task, Window};
+use gpui::{anchored, deferred, div, point, prelude::*, px, svg, Anchor, AnyElement, Context, Entity, FontWeight, HighlightStyle, Keystroke, MouseButton, Pixels, Role, SharedString, StyledText, Subscription, Task, Window};
 use gpui_component::input::{Input, InputEvent, InputState};
 use ipc::{FilesFound, RuleAct, RuleCondition};
 
@@ -646,11 +646,20 @@ impl LanesEditor {
             .child(search)
             .child(separator())
             .children(body);
+        // The list always opens straight under the button, never over the sentence. Where the window has no room below, the
+        // page scrolls up by the shortfall (at most so far that the button leaves it) and the next frame draws it there.
         let want = tall * (hits.len().max(1) as f32 + 5.);
-        let below = window.viewport_size().height - button.bottom() - gap * 2.;
-        let above = button.top() - gap * 2.;
-        let over = below < want && above > below;
-        let (at, corner) = if over { (point(button.left(), button.top() - gap), Anchor::BottomLeft) } else { (point(button.left(), button.bottom() + gap), Anchor::TopLeft) };
+        let short = want + gap * 2. - (window.viewport_size().height - button.bottom());
+        if let (true, Some(page)) = (short > px(0.), self.page.as_ref()) {
+            let by = short.min((button.top() - page.bounds().top()).max(px(0.)));
+            let offset = page.offset();
+            let y = (offset.y - by).max(-page.max_offset().y).min(Pixels::ZERO);
+            if y != offset.y {
+                page.set_offset(point(offset.x, y));
+                window.refresh();
+            }
+        }
+        let (at, corner) = (point(button.left(), button.bottom() + gap), Anchor::TopLeft);
         Some(deferred(anchored().position(at).anchor(corner).snap_to_window_with_margin(gap).child(labelled(list, Role::Menu, "Files"))).with_priority(2).into_any_element())
     }
 }

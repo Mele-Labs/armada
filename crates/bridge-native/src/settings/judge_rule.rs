@@ -4,7 +4,7 @@
 //! **Each judge that is switched on is a rule of its own**, `judge-<id>`: when a Job opens a pull request, run that judge. A
 //! switch on makes the rule and a switch off takes it away, saved at once through `save_lifecycle_piece` as a piece within the
 //! project, as `review_rule` keeps Review my PRs. A rule that holds a condition on files says so in place of where the judge
-//! came from, and a press on that line opens the rule in the workflow editor.
+//! came from, and a press on that line opens the rule in Settings › Lifecycles.
 //!
 //! The types and the rules are read off the main thread when the project's page is shown.
 
@@ -225,9 +225,10 @@ impl SettingsOverlay {
         cx.notify();
     }
 
-    /// A press on the line that says which files a judge waits for: its rule, in the workflow editor.
+    /// A press on the line that says which files a judge waits for: its rule, open in Settings › Lifecycles, where the rules of
+    /// every Job of the project are drawn.
     pub fn open_judge_rule(&mut self, judge: &str, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_rule_in_editor(&rule_id(judge), window, cx);
+        self.open_rule_in_lifecycles(&rule_id(judge), window, cx);
     }
 
     /// Space and Enter switch the judge that has the keys, or open its rule from its files line; ↑ and ↓ move among the
@@ -341,7 +342,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
                 .text_color(look.color(token::ACCENT))
                 .cursor_pointer()
                 .hover(|line| line.bg(look.color(token::ACCENT_FAINT)))
-                .tooltip(tip("Opens the rule in the workflow editor"))
+                .tooltip(tip("Opens the rule in Lifecycles"))
                 .on_click(cx.listener(move |this, _, window, cx| this.open_judge_rule(&opens, window, cx)))
                 .child(SharedString::from(said.clone()));
             labelled(ringed(look, line, link, window), Role::Link, said.clone()).into_any_element()
