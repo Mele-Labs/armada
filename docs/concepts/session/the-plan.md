@@ -41,7 +41,7 @@ A replaced or taken-back walk waits on nothing, as it does for the walks of no g
 **A new walk for a group opens its gate again** (owner, 8 Nov 2026).
 The close row is not edited or deleted: the gate reads its newest close against when a walk was last shown for the group (`session_gate_walks`), and a walk shown after the close opens it.
 Approving that walk writes a new close row, numbered by its `version`, and the group's `gate_closed` is the newest.
-An open gate holds `all_done` and raises its Needs you item again, as it did the first time.
+An open gate is a row of the done card again, as it was the first time.
 A reopened gate's close tells the rules `gate_closes` again and does not end or start steps a second time.
 A skip is his word, and a walk shown after it reopens nothing.
 Only facts from after the plan was first recorded count.
@@ -61,19 +61,15 @@ While the gate is open the first such group carries `gate_checks`: the commit, `
 Runs live in Fleet's memory, so a Fleet that starts forgets every `running` it finds and waits for the next push.
 A red run stays.
 
-**The agent is told when a gate closes, and `all_done` waits for every gate** (`crates/fleet/src/gate_holding.rs`, owner, 8 Nov 2026).
+**The agent is told when a gate closes, and each open gate is a row of the done card** (`crates/fleet/src/gate_holding.rs`, owner, 8 Nov and 1 Dec 2026).
 Each close sends one line, `Gate closed on "<group title>": <fact>.`, from one funnel, and only for a row written then.
 A red run of the Checks sends one line too, `Checks failed at <sha>: <tests>.`, with `Already red on main: <tests>.` after it where any were.
-`all_done` is held, not refused, while a group of the plan has a gate open.
-Fleet keeps the call and its summary in `session_gate_holds`, stamps no `done_since`, and answers that the call was held and on which group.
-Open follow-ups still refuse it, and the in-flight reason is skipped, since the gate covers it.
-A task still open in a group whose gate is `merged` refuses it too, by name, with `fleet.gate_tasks_open` (owner, 17 Nov 2026).
-A merge closes a group only once its tasks are done, so the task is the Job's to finish, and holding the call would leave the gate to the person, who cannot see why it is open.
-**A merge gate with no pull request on the way is the agent's, never the person's** (owner, 25 Nov 2026).
-Where the first open gate is `merged` and no pull request tied to its group is open, `all_done` is refused with `fleet.gate_merge_unopened`.
-The refusal names the group and says to open a pull request, or to record the plan again with that group's gate removed.
-A call held at an earlier gate is cleared when that gate closes onto such a merge, and the agent is told why.
-When the last gate closes Fleet runs the call itself, and tells the agent if it is refused.
+`all_done` is taken while a group of the plan has a gate open, and the card it puts to the person lists each such group with what it waits on (*Waiting on the person*).
+A group whose gate is `merged` says `waits on a merge, and a task of its own is still open` while a task of it is open (owner, 17 Nov 2026), since a merge closes a group only once its tasks are done.
+**A merge gate with no pull request on the way is the agent's, never the person's** (owner, 25 Nov 2026): its row says `waits on a merge, and no pull request for it is open`, and no gate item asks him to close it.
+Until 1 Dec 2026 the call was held instead, in `session_gate_holds`, with no `done_since` stamped.
+A call held then is taken by the agent's next `all_done`, and is otherwise still finished by the last close with the summary given then.
+A held call whose next open gate is such a merge is cleared when the gate before it closes, and the agent is told why.
 A call held stops standing as `done_since` does: when he writes, or a turn of the agent's own begins.
 A held call reaches the person in Needs you only for a gate nothing in the Job can close, and only while nothing in the Job runs.
 That is an approval of any kind, or Checks no run has begun.

@@ -80,7 +80,7 @@ pub use lifecycle::{
     TrackerWords,
     LifecycleEnd, NotALifecycleEnd, Waits,
 };
-pub use retro::{Change, LandsIn, LessonState, Via, Whose};
+pub use retro::{Change, LandsIn, LessonReader, LessonState, Via, Whose};
 pub use test_map::{EdgeGrain, EdgeSource, TestMapEdge};
 pub use studio::{
     CaptureBounds, CaptureElement, CaptureFrame, CaptureServed, CaptureWindow,

@@ -128,10 +128,14 @@ impl JobView {
         }
     }
 
-    /// Read what Look draws that is not on the wire already: the stills of the Job's questions, and the picture its done
-    /// card leads with. Called as the Job's views change; a still is read once.
+    /// Read what is drawn that is not on the wire already: the picture the Job's done card shows, and in Look the stills of
+    /// its questions. Called as the Job's views change; a still is read once.
     pub(super) fn want_looks(&mut self, id: &gpui::SharedString, cx: &mut Context<Self>) {
-        if !ways::looks() || self.shown.as_ref() != Some(id) {
+        if self.shown.as_ref() != Some(id) {
+            return;
+        }
+        self.want_lead(id, cx);
+        if !ways::looks() {
             return;
         }
         let wanted: Vec<String> = self
@@ -150,7 +154,6 @@ impl JobView {
             let path = Self::still_path(id, &image);
             self.read_still(id.clone(), image, path, cx);
         }
-        self.want_lead(id, cx);
     }
 
     /// One still, kept under `key`, off the main thread; with no Fleet, the mock's own.

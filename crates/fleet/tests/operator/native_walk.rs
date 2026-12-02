@@ -3,7 +3,7 @@
 //! walk is. `crates/fleet/src/native_walks.rs`, `crates/fleet/src/walk_builds.rs`.
 
 use std::os::unix::fs::PermissionsExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use api::Sessions;
@@ -93,26 +93,31 @@ async fn a_walk_with_takes_is_refused_where_the_declaration_has_no_take() {
 }
 
 #[tokio::test]
-async fn a_native_walk_the_build_he_runs_lacks_is_shown_and_its_row_says_building_at_the_jobs_commit() {
+async fn a_native_walk_the_build_he_runs_lacks_reaches_him_at_once_marked_building_at_the_jobs_commit() {
     let (rig, id) = walking_slot().await;
     let slot = leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar"]));
     assert!(!build(&rig).join(APP).exists(), "he has no build that plays it");
 
     rig.fleet.show_window(None, shown(&id, URL)).await.expect("accepted");
 
     let building = build_of(&rig, &id, URL).await.expect("a build on the row");
     assert_eq!((building.state, building.commit.as_str()), (WalkBuildState::Building, git(&slot, &["rev-parse", "HEAD"]).as_str()));
-    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "nothing asks him while it builds");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it reaches him while it builds, marked Building");
+    let short = &building.commit[..7];
+    built_all(&rig).await;
+    let sent = || rig.stand_in.process(1).sent.lock().unwrap().clone();
+    until(|| async { sent().iter().any(|line| line.contains(&format!("{URL} is building from {short}")) && line.contains("Do not tell him it is open yet")) }).await;
 }
 
 #[tokio::test]
-async fn a_build_that_plays_the_walk_and_its_takes_is_ready_and_only_then_asks_him() {
+async fn a_build_that_plays_the_walk_and_its_takes_is_ready_and_keeps_asking_him() {
     let (rig, id) = walking_slot().await;
     leased(&rig, &id).await;
     builds_with(&rig, script(&["sidebar", "footer"]));
     let takes = vec![ipc::WindowTake { name: "Sidebar".into(), url: URL.into() }, ipc::WindowTake { name: "Footer".into(), url: OTHER.into() }];
     rig.fleet.show_window(None, ShowWindow { variations: takes, ..shown(&id, URL) }).await.expect("shown");
-    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "building");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "building, it asks him already");
 
     built_all(&rig).await;
 
@@ -183,7 +188,7 @@ async fn a_branch_that_moved_is_built_again_where_the_jobs_turn_ends_and_the_pre
 
     let building = build_of(&rig, &id, URL).await.expect("a build");
     assert_eq!((building.state, building.commit.as_str()), (WalkBuildState::Building, moved.as_str()), "no one asked");
-    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "nothing asks him while it builds again");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it still reaches him while it builds again");
     let refused = said(rig.fleet.open_native_walk(press(&id, URL)).await);
     assert!(refused.contains("still building"), "{refused}");
 
@@ -215,6 +220,35 @@ async fn a_walk_shown_again_and_then_withdrawn_is_not_built_when_the_branch_move
         .expect("the turn ended");
 
     assert!(rig.fleet.walk_builds().next_for_test().is_none(), "the walk he was shown first was built again");
+}
+
+#[tokio::test]
+async fn a_walk_his_running_build_holds_at_the_jobs_commit_is_ready_at_once_and_nothing_is_built() {
+    let (rig, id) = walking_slot().await;
+    let slot = leased(&rig, &id).await;
+    let head = git(&slot, &["rev-parse", "HEAD"]);
+    // His build is the preview, at the Job's very commit, and plays the walk.
+    let root = Path::new(&rig.root);
+    std::fs::create_dir_all(root.join("scripts")).expect("scripts");
+    std::fs::write(root.join("scripts/restart-build"), "#!/bin/sh\n").expect("the wrapper");
+    git(root, &["init", "--quiet"]);
+    git(root, &["fetch", "--quiet", slot.to_str().expect("a path"), "HEAD"]);
+    let support = fleet::runtime::support_dir(&rig.fleet.host().home);
+    std::fs::create_dir_all(&support).expect("support");
+    std::fs::write(support.join("restart-source"), format!("{}/.armada/preview", rig.root)).expect("source");
+    std::fs::write(support.join("restart-commit"), &head).expect("commit");
+    let app = build(&rig).join(APP);
+    std::fs::create_dir_all(app.parent().expect("a folder")).expect("his build");
+    std::fs::write(&app, "#!/bin/sh\necho sidebar\n").expect("his app");
+    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).expect("runs");
+    builds_with(&rig, "exit 101".into());
+
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
+
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| (build.state, build.commit)), Some((WalkBuildState::Ready, head.clone())));
+    assert!(rig.fleet.walk_builds().next_for_test().is_none(), "nothing is asked to build");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
+    assert!(kept_at(&rig, &head).is_file(), "his build is kept as the build of the Job's commit");
 }
 
 #[tokio::test]
@@ -287,19 +321,23 @@ async fn a_row_written_before_walks_were_built_runs_from_the_build_he_keeps() {
 }
 
 #[tokio::test]
-async fn opening_a_native_walk_that_is_closed_withdrawn_or_never_shown_is_refused() {
+async fn a_native_walk_he_closed_opens_again_and_one_withdrawn_or_never_shown_is_refused() {
     let (rig, id) = walking().await;
     assert!(rig.fleet.open_native_walk(press(&id, OTHER)).await.is_err(), "never shown");
     assert!(rig.fleet.open_native_walk(press(&id, "http://localhost:5173/x")).await.is_err(), "not a native walk's address");
 
     rig.fleet.window_closed(WindowClosed { session_id: id.clone(), url: URL.into() }).await.expect("closed");
-    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_err(), "closed");
+    assert_eq!(rig.fleet.walk_open(id.as_str()).await.as_deref(), Some(URL), "closing it is not the end of the walk");
+    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.expect("his next Open opens it").started);
+    // Waited for, so the withdraw cannot stop the app before it writes its line.
+    until(|| async { starts(&rig).len() == 1 }).await;
 
-    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown again");
     rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+    assert!(!running(&rig, &id, URL), "the withdraw stopped it");
     assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_err(), "withdrawn");
 
-    assert!(starts(&rig).is_empty(), "nothing was started");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(starts(&rig).len(), 1, "only his reopen started the app: {:?}", starts(&rig));
 }
 
 #[tokio::test]
@@ -474,6 +512,80 @@ fn the_routes_a_native_walk_speaks_keep_the_paths_methods_and_fields_older_build
     let closed: ipc::WindowClosed =
         ipc::decode_body("a closed window", br#"{"session_id":"S1","url":"armada://walk/sidebar"}"#).expect("the close the app sends");
     assert_eq!(closed.url, "armada://walk/sidebar");
+}
+
+/// [`script`], with an app whose headless play leaves two pictures and their lines, as the native Bridge's `--shots` does.
+fn script_with_shots(walks: &[&str]) -> String {
+    script(walks).replacen(
+        "case \" $* \" in *' --check '*) exit 0;; esac",
+        "case \" $* \" in *' --shots '*) printf png > \"$5/$2-01.png\"; printf png > \"$5/$2-02.png\"; printf 'The row reads Building\\nPress Open\\n' > \"$5/$2-steps.txt\"; exit 0;; esac\n\
+         case \" $* \" in *' --check '*) exit 0;; esac",
+        1,
+    )
+}
+
+/// He asked on 30 Nov 2026 to see what a walk holds before he opens it, and that the pictures never fill the Job's context.
+#[tokio::test]
+async fn a_ready_walk_carries_a_picture_and_the_line_of_each_step_and_the_job_is_told_neither() {
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script_with_shots(&["sidebar", "footer"]));
+
+    shown_ready(&rig, &id, URL).await;
+
+    let build = build_of(&rig, &id, URL).await.expect("a build");
+    let says: Vec<&str> = build.shots.iter().map(|shot| shot.say.as_str()).collect();
+    assert_eq!(says, ["The row reads Building", "Press Open"]);
+    let kept = kept_at(&rig, &build.commit);
+    for (shot, name) in build.shots.iter().zip(["sidebar-01.png", "sidebar-02.png"]) {
+        assert_eq!(PathBuf::from(&shot.picture), kept.parent().expect("its folder").join("shots/sidebar").join(name), "beside the kept build");
+        assert!(Path::new(&shot.picture).is_file());
+    }
+    let told: Vec<String> = rig
+        .rows(&id)
+        .await
+        .into_iter()
+        .filter_map(|row| match row {
+            SessionRow::Message { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect();
+    assert!(told.iter().all(|text| !text.contains(".png") && !text.contains("The row reads Building")), "{told:?}");
+}
+
+/// He said on 30 Nov 2026 that after his notes a walk still read as needing him, with no way to tell whether the Job was
+/// still changing it or it was ready again.
+#[tokio::test]
+async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_new_commit_holds_them() {
+    let (rig, id) = walking().await;
+    let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
+    let first = build_of(&rig, &id, URL).await.expect("a build").commit;
+    let turn_ended = || async {
+        rig.fleet
+            .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+            .await
+            .expect("the turn ended");
+    };
+
+    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
+    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted).expect("noted");
+    assert_eq!((noted.changing, noted.on.as_str()), (true, first.as_str()));
+
+    turn_ended().await;
+    let unchanged = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((unchanged.state, unchanged.commit.as_str()), (WalkBuildState::Ready, first.as_str()));
+    assert_eq!(unchanged.noted.map(|noted| (noted.changing, noted.on)), Some((false, first.clone())), "a turn with no commit changed nothing");
+
+    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
+    let moved = commit(&slot, "second");
+    turn_ended().await;
+    let building = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((building.state, building.noted.as_ref().map(|noted| noted.changing)), (WalkBuildState::Building, Some(false)));
+
+    built_all(&rig).await;
+    let ready = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, moved.as_str()));
+    assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
 }
 
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.

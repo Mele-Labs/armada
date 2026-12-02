@@ -10,7 +10,7 @@ use std::time::Duration;
 use adapter_traits::Backlog;
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    AllDone, AnswerHow, AnswerWaiting, ChangePlaces, CloseSession, SessionHeld, SessionId, SessionRecord, SessionRow, SessionState,
+    AllDone, AnswerHow, AnswerWaiting, ChangePlaces, CloseSession, FinishUp, SessionHeld, SessionId, SessionRecord, SessionRow, SessionState,
     SessionTurn, SetWaitingFor, StartAnotherSession, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, StartedJob, StartedSessions, WaiterEvent,
     WaitingInput, WaitingOption,
 };
@@ -794,23 +794,27 @@ async fn a_parent_sets_its_own_places_and_the_map_reads_them_and_a_queued_job_be
 }
 
 #[tokio::test]
-async fn a_parent_cannot_finish_while_a_job_below_it_runs_and_can_once_it_ends() {
+async fn a_parent_cannot_finish_up_while_a_job_below_it_runs_and_its_claim_names_the_job() {
     let rig = placing_rig();
     fleet::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
     let parent = rig.an_agent().await;
     let child = on_a_card(&rig, "Child").await;
     rig.begun(&child).await;
-    let done = |rig: &Rig| {
+    let finish = |rig: &Rig| {
         let fleet = Arc::clone(&rig.fleet);
         let parent = parent.clone();
-        async move { fleet.all_done(None, AllDone { session_id: Some(parent), summary: None }).await }
+        async move { fleet.finish_up(None, FinishUp { session_id: Some(parent) }).await }
     };
 
-    let refused = done(&rig).await.expect_err("the child runs");
+    let refused = finish(&rig).await.expect_err("the child runs");
     assert_eq!(refused.error().code, fleet::lifecycles::ending::IN_FLIGHT);
+    // Its claim is taken all the same, the child a row of it (owner, 1 Dec 2026).
+    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None }).await.expect("the claim is taken");
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &parent).await.expect("a claim");
+    assert!(fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Job).iter().any(|row| row.starts_with("Child")), "{claim:?}");
 
     ended(&rig, &child).await;
-    eventually(|| async { done(&rig).await.is_ok() }).await;
+    eventually(|| async { finish(&rig).await.is_ok() }).await;
 }
 
 /// What reaches a parent of its child's end is `linked_following`'s word, once. Nothing is added to it.
@@ -883,7 +887,7 @@ async fn a_queued_job_with_no_wait_is_withdrawn_and_never_begins() {
 }
 
 #[tokio::test]
-async fn every_job_below_a_parent_that_has_not_ended_holds_its_all_done_whether_queued_waiting_on_a_card_or_paused() {
+async fn every_job_below_a_parent_that_has_not_ended_holds_its_finish_up_and_is_a_row_of_its_claim_whether_queued_waiting_on_a_card_or_paused() {
     let rig = placing_rig();
     watching(&rig);
     fleet::lifecycles::keep_the_lifecycles(Arc::clone(&rig.fleet));
@@ -901,7 +905,7 @@ async fn every_job_below_a_parent_that_has_not_ended_holds_its_all_done_whether_
     let done = || {
         let fleet = Arc::clone(&rig.fleet);
         let parent = parent.clone();
-        async move { fleet.all_done(None, AllDone { session_id: Some(parent), summary: None }).await }
+        async move { fleet.finish_up(None, FinishUp { session_id: Some(parent) }).await }
     };
     eventually(|| async {
         let store = rig.fleet.store().lock().await;
@@ -913,6 +917,13 @@ async fn every_job_below_a_parent_that_has_not_ended_holds_its_all_done_whether_
     assert_eq!(refused.error().code, fleet::lifecycles::ending::IN_FLIGHT);
     for title in ["Runner", "Queued", "Card", "Gate", "Waiting"] {
         assert!(refused.error().message.contains(&format!("- {title} is ")), "{title} holds it: {}", refused.error().message);
+    }
+    // The parent's claim is taken, each Job below it a row.
+    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None }).await.expect("the claim is taken");
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &parent).await.expect("a claim");
+    let jobs = fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Job);
+    for title in ["Runner", "Queued", "Card", "Gate", "Waiting"] {
+        assert!(jobs.iter().any(|row| row.starts_with(title)), "{title} is a row: {jobs:?}");
     }
 
     // Each is ended in turn, and the parent is held until the last.
@@ -1227,6 +1238,7 @@ fn what_a_job_asks_waits_on_the_job_above_unless_he_wrote_the_words_it_answers_o
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     };
     let brief = ("2026-12-01T10:00:00.000Z".to_string(), false);

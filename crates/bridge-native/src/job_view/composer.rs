@@ -631,6 +631,7 @@ impl JobView {
             kept = self.seed_start(id, kept, cx);
         }
         self.set_box(&kept, window, cx);
+        self.box_asks(window, cx);
         if to.is_some() {
             self.want_models(cx);
             self.want_look(cx);
@@ -838,6 +839,7 @@ impl JobView {
             }
             self.composer.offer = None;
         }
+        self.claim_told(&id, window, cx);
         let refuse = self.fleet.is_none() && self.mock_refusals > 0;
         let page = self.pages.entry(id.clone()).or_insert_with(Page::new);
         page.refused = None;

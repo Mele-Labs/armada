@@ -95,6 +95,8 @@ enum Of {
     Watch(Box<super::watching::WatchPanel>),
     /// What a rule did on each instance, by its id in the Job's copy.
     Rule { job: SharedString, rule: String },
+    /// The retro of a Job that said it is done (`retro_pane`).
+    Retro { job: SharedString },
     /// A mod, by its folder name, opened from a row of the mods a Job made (`ModPanel`).
     Mod { name: String, title: String, kind: ipc::ModKind },
 }
@@ -831,6 +833,8 @@ impl JobView {
     fn open_panel(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
+        // The retro stands in the right pane, beside the done card it was opened from.
+        let pane = if matches!(of, Of::Retro { .. }) { ViewPane::Top } else { ViewPane::Thread };
         let focus = cx.focus_handle();
         // A panel opened from another, as a pull request from an issue, gives the keys back where the first was opened from.
         let open = self.panes.panel.take();
@@ -858,7 +862,7 @@ impl JobView {
             weak.update(cx, |this, cx| this.panel_gone(&closed_id, window, cx)).ok();
         });
         let tab = ViewTab { id: tab_id, title, glyph: icon, view: view.into(), menu: Vec::new(), closing: None, closed: Some(closed), renamed: None };
-        self.open_view_tab_in(&job, ViewPane::Thread, tab, true, cx);
+        self.open_view_tab_in(&job, pane, tab, true, cx);
     }
 
     /// A panel's tab: its id, which names the thing so a second press on it brings the same tab forward, the title
@@ -874,6 +878,7 @@ impl JobView {
             Of::ClashFile(clash) => (format!("panel:clash:{}", clash.path), file_name(&clash.path).into(), "file"),
             Of::Watch(watch) => (format!("panel:watch:{}", watch.watch), format!("Watch {}", watch.name).into(), "radar"),
             Of::Rule { rule, .. } => (format!("panel:rule:{rule}"), format!("Rule: {}", self.rule_label(job, rule, cx)).into(), "scroll-text"),
+            Of::Retro { .. } => ("panel:retro".into(), "Retro".into(), "scroll-text"),
             Of::Mod { name, title, .. } => (format!("panel:mod:{name}"), title.clone().into(), "box"),
         }
     }
@@ -1026,6 +1031,19 @@ impl JobView {
         self.open_panel(Of::Rule { job, rule }, window, cx);
     }
 
+    /// A Job's retro, opened from its done card's row.
+    pub(super) fn open_retro_panel(&mut self, job: SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_panel(Of::Retro { job }, window, cx);
+    }
+
+    /// The Job whose retro is the open panel.
+    fn retro_panel(&self) -> Option<SharedString> {
+        match self.panes.panel.as_ref() {
+            Some(Panel { of: Of::Retro { job }, .. }) => Some(job.clone()),
+            _ => None,
+        }
+    }
+
     /// A mod's panel, opened from its row (`openMod`).
     pub(super) fn open_mod(&mut self, name: String, title: String, kind: ipc::ModKind, window: &mut Window, cx: &mut Context<Self>) {
         self.open_panel(Of::Mod { name, title, kind }, window, cx);
@@ -1126,6 +1144,9 @@ impl JobView {
             if self.pull_panel_key(event, window, cx) {
                 cx.stop_propagation();
             }
+        } else if let Some(job) = self.retro_panel().filter(|_| matches!(key, "up" | "down") && !event.keystroke.modifiers.modified()) {
+            self.retro_key(&job, key == "down", window, cx);
+            cx.stop_propagation();
         } else if matches!(key, "[" | "]") && !event.keystroke.modifiers.modified() && self.issue_panel().is_some() {
             self.issue_panel_key(cx);
             cx.stop_propagation();
@@ -1172,6 +1193,7 @@ impl JobView {
             }
             Of::Watch(watch) => (format!("Watch {}", watch.name).into(), None, self.watch_body(watch, look, cx)),
             Of::Rule { job, rule } => (format!("Rule: {}", self.rule_label(job, rule, cx)).into(), None, self.rule_body(job, rule, look, cx)),
+            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, cx)),
             Of::Mod { name, title, kind } => (title.clone().into(), None, self.mod_body(name, title, *kind, look, cx)),
         };
         let subtitle = subtitle.map(|path| {

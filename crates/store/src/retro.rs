@@ -3,7 +3,7 @@
 //! A Session's retros are kept by [`session_retro`](crate::session_retro); the
 //! tables a Job's retro was kept in are not read.
 
-use core_model::{Change, LandsIn, Whose};
+use core_model::{Change, LandsIn, LessonReader, Whose};
 
 use crate::error::RowError;
 use crate::row::enum_value;
@@ -30,6 +30,10 @@ pub struct RetroLine {
     /// and only where Fleet copied it off a refusal the record shows. Since
     /// V110.
     pub change: Option<Change>,
+    /// Who reads it. `None` on an item kept before readers.
+    pub reader: Option<LessonReader>,
+    /// The earlier resolved item it brings back: its retro's number and its place.
+    pub repeats: Option<(i64, u32)>,
 }
 
 /// The texts of an item beside its `said`, which are all absent on an older item.
@@ -39,6 +43,8 @@ pub(crate) struct Texts {
     pub(crate) fix: Option<String>,
     pub(crate) change_kind: Option<String>,
     pub(crate) change_command: Option<String>,
+    pub(crate) reader: Option<String>,
+    pub(crate) repeats: Option<(i64, u32)>,
 }
 
 pub(crate) fn line_of(
@@ -73,5 +79,10 @@ pub(crate) fn line_of(
             .filter(|cited| !cited.is_empty())
             .map(str::to_string)
             .collect(),
+        reader: texts
+            .reader
+            .map(|reader| enum_value(LessonReader::from_wire, "session_retro_items", "reader", &reader))
+            .transpose()?,
+        repeats: texts.repeats,
     })
 }

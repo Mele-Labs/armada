@@ -453,6 +453,13 @@ mod tests {
         (view, cx)
     }
 
+    /// The first card brought to the top of the thread, as a press on its line in Needs you does: a walk's card stands after it
+    /// at the thread's end, so a thread at its end may have the card's bar above the window.
+    fn card_in_view(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("ask:call-1", window, cx)));
+        redraw(cx);
+    }
+
     fn ask_ids(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
         view.read_with(cx, |view, cx| view.job_asks("mock-01", None, cx).into_iter().map(|one| one.id).collect())
     }
@@ -573,6 +580,7 @@ mod tests {
         assert!(drawn(cx, Role::ListItem, "Now: Pick one"), "a question with options is a pick");
         assert!(drawn(cx, Role::ListItem, "Next: Pick one"), "the next question is named next");
         assert!(drawn(cx, Role::Button, &format!("{} more", open.len() - 2)), "the rest are counted: {:?}", drawn_like(cx, Role::Button, ""));
+        card_in_view(&view, cx);
         press(cx, Role::Button, &format!("{} more", open.len() - 2));
         assert!(view.read_with(cx, |view, _| view.review_open()), "a press on the count opens the sheet");
     }
@@ -580,6 +588,7 @@ mod tests {
     #[gpui::test]
     fn open_review_sheet_opens_the_sheet_on_the_first_ask(cx: &mut gpui::TestAppContext) {
         let (view, cx) = thread_shown(cx);
+        card_in_view(&view, cx);
         press(cx, Role::Button, "Open Review Sheet");
         let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
         assert_eq!(chosen.as_deref(), Some("ask:call-1"), "the sheet opens on the ask the card holds");
@@ -590,6 +599,7 @@ mod tests {
         let (view, cx) = thread_shown(cx);
         let open = ask_ids(&view, cx);
         assert_eq!(open.get(..3), Some(&["ask:call-1".to_string(), "ask:call-1#1".into(), "plan:2".into()][..]), "the Job's own order first, then Fleet's");
+        card_in_view(&view, cx);
         press(cx, Role::Button, "Open Review Sheet");
         assert!(drawn(cx, Role::Label, "The tooltip's words wait on where the count shows"), "a row's second line is its why");
         assert!(drawn(cx, Role::Label, "The work waits on your answer"), "Fleet's why where the Job named none");

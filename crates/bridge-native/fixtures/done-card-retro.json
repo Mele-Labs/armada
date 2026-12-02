@@ -1,0 +1,108 @@
+{
+ "session": {
+  "id": "mock-42",
+  "title": "Snooze a Job until a pull request lands"
+ },
+ "state": "written",
+ "at": "2026-12-01T17:41:00Z",
+ "model": "sonnet",
+ "items": [
+  {
+   "id": "mock-42:1:0",
+   "who": "fleet",
+   "title": "A stranded write names no slot",
+   "what": "The agent wrote in a slot it had given back, and the notice did not say which slot.",
+   "fix": "Put the slot in the stranded write notice.",
+   "statement": "The agent wrote in a slot it had given back, and the notice did not say which slot.",
+   "evidence": [
+    "refusal:1"
+   ],
+   "lands_in": "armada",
+   "state": "open",
+   "reader": "owner",
+   "reopened": {
+    "lesson_id": "mock-31:1:2",
+    "session_proposed": "mock-44"
+   }
+  },
+  {
+   "id": "mock-42:1:1",
+   "who": "owner",
+   "title": "The row's words were asked for twice",
+   "what": "He asked for the pull request's number on the row, and the first build left it out.",
+   "fix": "Ask for the row's words before the build.",
+   "statement": "He asked for the pull request's number on the row, and the first build left it out.",
+   "evidence": [
+    "correction:1"
+   ],
+   "lands_in": "kit",
+   "state": "open",
+   "reader": "owner"
+  },
+  {
+   "id": "mock-42:1:2",
+   "who": "agent",
+   "title": "The list reads its records through one cache",
+   "what": "The agent searched four files before it found where a row reads its snooze.",
+   "fix": "A Jobs row reads its record through the list's cache.",
+   "statement": "The agent searched four files before it found where a row reads its snooze.",
+   "evidence": [
+    "failed:1"
+   ],
+   "lands_in": "manifest",
+   "state": "open",
+   "reader": "future_jobs"
+  },
+  {
+   "id": "mock-42:1:3",
+   "who": "fleet",
+   "title": "The review waited for the build",
+   "what": "The review Job started after the build, though it read only the plan.",
+   "fix": "Start a plan review beside the build.",
+   "statement": "The review Job started after the build, though it read only the plan.",
+   "evidence": [
+    "ask:1"
+   ],
+   "lands_in": "kit",
+   "state": "open",
+   "reader": "first_mate"
+  }
+ ],
+ "record": {
+  "refusals": [
+   {
+    "cite": "refusal:1",
+    "at": "2026-12-01T15:20:00Z",
+    "tool": "Write",
+    "tried": "crates/fleet/src/slots.rs",
+    "because": "The slot was given back"
+   }
+  ],
+  "failed_tools": [
+   {
+    "cite": "failed:1",
+    "at": "2026-12-01T15:30:00Z",
+    "tool": "Grep",
+    "tried": "snoozed_until",
+    "because": "No matches"
+   }
+  ],
+  "corrections": [
+   {
+    "cite": "correction:1",
+    "at": "2026-12-01T16:20:00Z",
+    "said": "Put the pull request's number on the row."
+   }
+  ],
+  "asks": [
+   {
+    "cite": "ask:1",
+    "asked_at": "2026-12-01T16:30:00Z",
+    "about": "Is the plan ready to review?",
+    "answered_at": "2026-12-01T16:50:00Z",
+    "answer": "Yes",
+    "waited_ms": 1200000
+   }
+  ]
+ }
+}

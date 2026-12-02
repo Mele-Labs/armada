@@ -103,7 +103,8 @@ This reads titles and nothing else, so a Job titled differently from its group, 
 ## What a parent is told, and finishing
 
 **A parent cannot finish while any Job below it has not ended.**
-`all_done` and `finish_up` are refused 409 `fleet.lifecycles_in_flight`, naming each one, and Fleet tells the parent when the last has ended.
+`finish_up` is refused 409 `fleet.lifecycles_in_flight`, naming each one, and Fleet tells the parent when the last has ended.
+Its `all_done` is taken, and each Job below it that has not ended is a row of the card the claim puts to the person.
 That holds for a Job that is running, one on its start card, one waiting on other Jobs, one queued for a place and one paused.
 One Job below it holds nothing: a Job that waits on the parent's own end, since that comes only after the parent finishes.
 It is listed at End, and ending the parent neither ends it nor stops it starting.

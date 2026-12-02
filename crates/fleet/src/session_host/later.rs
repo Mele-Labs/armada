@@ -9,16 +9,6 @@ use crate::daemon::Fleet;
 const NOT_SETTLEABLE: &str = "fleet.later_not_settleable";
 const NOT_DEFERRABLE: &str = "fleet.later_not_deferrable";
 const NOT_OPEN: &str = "fleet.later_not_open";
-pub(super) const LATER_OPEN: &str = "fleet.later_open";
-
-/// What `all_done` is told while follow-ups are open: each one, and the three ways to settle it.
-fn open_text(open: &[store::KeptLater]) -> String {
-    let listed: Vec<String> = open.iter().map(|one| format!("- {}: {}", one.id, one.sentence)).collect();
-    format!(
-        "Still open under Later:\n\n{}\n\nSettle each with settle_later: done, filed with an issue number, or dropped with a reason.",
-        listed.join("\n")
-    )
-}
 
 impl Fleet {
     /// Keep `sentences` the way `defer_later` does, said when a reply ended at `said_at`. Whether any was new.
@@ -26,13 +16,6 @@ impl Fleet {
     pub async fn later_kept(&self, id: &str, sentences: &[String], said_at: &str) -> bool {
         let mut store = self.store().lock().await;
         sentences.iter().fold(false, |any, sentence| store.keep_later(id, sentence, said_at).unwrap_or(false) || any)
-    }
-
-    /// What `all_done` is told while any follow-up is open, naming each. **Only the agent's call asks**:
-    /// the person's End job is `close_session` and never reads this.
-    pub fn later_open_text(&self, store: &store::Store, id: &str) -> Result<Option<String>, Refusal> {
-        let open = store.later_of(id).map_err(|why| self.ledger_fault(why))?;
-        Ok((!open.is_empty()).then(|| open_text(&open)))
     }
 
     /// `defer_later`: the job keeps one follow-up for itself. The same sentence, trimmed, is the item it

@@ -51,7 +51,7 @@ pub use fleet_feature_library::{brief, staleness};
 
 // Pure reads the system map shares, in a crate of their own since armada-b6yr.3.
 pub use fleet_system_map::{floor_files, mapping, modules};
-pub use holding::{sections_owed_text, OWED};
+pub use holding::sections_owed;
 pub use reading::{features_of_note, slug_held};
 #[cfg(any(test, feature = "test-support"))]
 pub use picture_taking::route_of;

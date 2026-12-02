@@ -1,5 +1,5 @@
 //! The tab a Job's side panel opens in the thread's pane: a file, a Check, a pull request, an issue, a
-//! bay, a clash's file, a watch, a rule or a mod. The panel's state stays in the Job view
+//! bay, a clash's file, a watch, a rule, a retro or a mod. The panel's state stays in the Job view
 //! (`panes.panel`, one open at a time, so opening another takes the tab's place); this view only draws
 //! what the Job view draws for it, and holds the width its pane has, which the pull request's file list
 //! needs to know whether it fits beside the body.

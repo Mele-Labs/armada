@@ -362,13 +362,15 @@ async fn read_agent(rig: &fleet_support::agent_starts::Rig, id: &SessionId) -> S
 }
 
 #[tokio::test]
-async fn a_jobs_ended_gate_raises_no_needs_you_item_and_still_holds_all_done() {
+async fn a_jobs_ended_gate_raises_no_needs_you_item_and_is_a_row_of_the_claim() {
     let rig = rig_placing(None);
     let id = running(&rig).await;
     fleet_support::session_plan::recorded(&rig, plan(&id, vec![gated(None, "Wait for the children", PlanGate::JobsEnded)])).await;
 
-    let held = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("held");
-    assert!(held.done_since.is_none(), "the call is held while the gate is open");
-    assert_eq!(held.plan.as_ref().and_then(|plan| plan.held.as_ref()).map(|on| on.group.as_str()), Some("g1"));
-    assert!(held.waiting_for.iter().all(|one| one.source != WaitingSource::Gate), "it is not his to approve: {:?}", held.waiting_for);
+    let taken = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken");
+    assert!(taken.done_since.is_some(), "the claim is taken while the gate is open");
+    assert!(taken.plan.as_ref().and_then(|plan| plan.held.as_ref()).is_none());
+    assert!(taken.waiting_for.iter().all(|one| one.source != WaitingSource::Gate), "it is not his to approve: {:?}", taken.waiting_for);
+    let claim = fleet_support::done_claims::claim(&rig.fleet, &id).await.expect("a claim");
+    assert_eq!(fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Gate), ["Wait for the children: waits on the Jobs it started to end"]);
 }

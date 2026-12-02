@@ -42,3 +42,25 @@ fn clearing_the_done_takes_the_summary_with_it_and_a_new_done_starts_bare() {
     assert_eq!(store.done_summary("s1").unwrap(), None, "the old summary does not come back");
     assert_eq!(store.done_since("s1").unwrap().as_deref(), Some(SECOND));
 }
+
+#[test]
+fn a_claims_retro_and_ending_are_kept_on_that_claim_alone_and_go_with_it() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keep_done("s1", FIRST, None).unwrap();
+    let bare = store.done_claim("s1").unwrap().expect("standing");
+    assert_eq!((bare.retro, bare.ending), (None, None), "a claim starts with neither");
+
+    assert!(store.keep_done_retro("s1", FIRST, "pending").unwrap());
+    assert!(store.keep_done_ending("s1", FIRST, SECOND).unwrap());
+    let kept = store.done_claim("s1").unwrap().expect("standing");
+    assert_eq!((kept.retro.as_deref(), kept.ending.as_deref()), (Some("pending"), Some(SECOND)));
+    assert_eq!(store.done_claims().unwrap(), [kept]);
+
+    // A retro that ends after the claim was taken back and made again marks nothing of the new one.
+    assert!(store.clear_done("s1").unwrap());
+    store.keep_done("s1", SECOND, None).unwrap();
+    assert!(!store.keep_done_retro("s1", FIRST, "written").unwrap());
+    let again = store.done_claim("s1").unwrap().expect("standing");
+    assert_eq!((again.retro, again.ending), (None, None));
+}
