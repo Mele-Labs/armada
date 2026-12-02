@@ -288,17 +288,26 @@ mod tests {
         super::super::column_strip::tests::drawn::fresh(cx);
     }
 
+    /// Whether the body of the walk tab named `title` drew this. The column's Needs you draws a Building chip of its own for
+    /// the walk still building, whichever tab is in front.
+    fn in_tab(cx: &mut gpui::VisualTestContext, title: &str, role: gpui::Role, name: &str) -> bool {
+        cx.update(|window, cx| {
+            cx.try_global::<crate::labels::LabelBook>().is_some_and(|book| book.drawn(window.window_handle().window_id()).iter().any(|one| one.role == role && one.name == name && one.path.iter().any(|at| at == title)))
+        })
+    }
+
     /// The tab of a walk still building says Building, and its Open is greyed with the reason; a built walk's Open is as it was.
     #[gpui::test]
     fn the_tab_of_a_building_walk_says_building_and_greys_open(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::drawn;
         let (view, cx) = on_screen(cx);
         front(&view, cx, BUILDING);
-        assert!(drawn(cx, gpui::Role::Status, "Building"), "the body says Building");
-        assert!(drawn(cx, gpui::Role::Button, "Open, opens once built"), "Open is greyed and says why");
-        assert!(!drawn(cx, gpui::Role::Button, "Open"));
+        let tab = "Walk bar buttons";
+        assert!(in_tab(cx, tab, gpui::Role::Status, "Building"), "the body says Building");
+        assert!(in_tab(cx, tab, gpui::Role::Button, "Open, opens once built"), "Open is greyed and says why");
+        assert!(!in_tab(cx, tab, gpui::Role::Button, "Open"));
         front(&view, cx, READY);
-        assert!(drawn(cx, gpui::Role::Button, "Open") && !drawn(cx, gpui::Role::Status, "Building"), "a built walk opens");
+        let tab = "Strip marks";
+        assert!(in_tab(cx, tab, gpui::Role::Button, "Open") && !in_tab(cx, tab, gpui::Role::Status, "Building"), "a built walk opens");
     }
 
     /// A press on a walk still building, from any of the places that open a walk, brings its tab forward and asks Fleet for
@@ -318,18 +327,16 @@ mod tests {
         assert_eq!(opened_by_fleet(&view, cx), 1, "a built walk is opened by the same press");
     }
 
-    /// Needs you holds the walk from the moment it is shown, and says Building on it until the build is Ready.
+    /// Needs you holds the walk from the moment it is shown, and says Building on it until the build is Ready. A walk whose card
+    /// the thread draws is one small row in the column's Needs you, named for the walk and where it stands (his pick, 30 Nov).
     #[gpui::test]
     fn the_needs_you_item_and_the_row_of_a_building_walk_read_building(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{drawn_like, redraw};
         let (view, cx) = on_screen(cx);
-        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
-        redraw(cx);
-        let item = drawn_like(cx, gpui::Role::Button, "Open Walk the bar buttons");
-        assert!(!item.is_empty() && item.iter().all(|name| name == "Open Walk the bar buttons, Building"), "the item reads Building: {item:?}");
-        let built = drawn_like(cx, gpui::Role::Button, "Open Walk the strip marks");
-        assert!(!built.is_empty() && built.iter().all(|name| name == "Open Walk the strip marks"), "a built walk's item is as it was: {built:?}");
-        view.update_in(cx, |view, window, cx| view.set_needs(false, None, window, cx));
+        let item = drawn_like(cx, gpui::Role::Button, "Go to walk Walk bar buttons");
+        assert!(!item.is_empty() && item.iter().all(|name| name == "Go to walk Walk bar buttons, Building"), "the item reads Building: {item:?}");
+        let built = drawn_like(cx, gpui::Role::Button, "Go to walk Strip marks");
+        assert!(!built.is_empty() && built.iter().all(|name| name == "Go to walk Strip marks, Ready"), "a built walk's item reads Ready: {built:?}");
         view.update_in(cx, |view, _, cx| view.open_kind("spine", cx));
         redraw(cx);
         let row = drawn_like(cx, gpui::Role::Button, "Walk: Walk bar buttons");
