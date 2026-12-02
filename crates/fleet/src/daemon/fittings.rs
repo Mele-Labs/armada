@@ -441,6 +441,7 @@ impl Fleet {
             refusal_reads: Arc::default(),
             item_vectors: Arc::default(),
             for_you_prints: Default::default(),
+            page_errors_told: Default::default(),
             usage_memo: Default::default(),
             extract_reads: Arc::default(),
             run,

@@ -57,6 +57,7 @@ mod margin_agent;
 mod margin_plan;
 pub(crate) mod margin_rounds;
 mod page_actions;
+pub(crate) mod page_errors;
 mod page_votes;
 mod page_repo_css;
 mod page_sealed;

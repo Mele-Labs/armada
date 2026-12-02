@@ -194,7 +194,7 @@ export type PageMessages = 1;
 /**
  * One message between a sealed page and its host, as it crosses: `armada: 1` beside the message's own `kind` and
  * fields. **Not a route body, so it has no operation file**: the page posts it to its host, and the host's call
- * to Fleet is `press_page_action` or `cast_page_vote`. `docs/practices/protocol/a-pages-sealed-serving.md`.
+ * to Fleet is `press_page_action`, `cast_page_vote` or `report_page_error`. `docs/practices/protocol/a-pages-sealed-serving.md`.
  */
 export type PageMessage<T> = {
   armada: PageMessages;
@@ -217,6 +217,15 @@ export type PageToHost =
       revision: number;
       vote: string;
       result: VoteResult;
+    }
+  /** A script of the page's own threw, uncaught: `report_page_error`'s body without the `session_id`. */
+  | {
+      kind: "script_error";
+      artifact: string;
+      revision: number;
+      message: string;
+      line?: number;
+      column?: number;
     };
 
 /**

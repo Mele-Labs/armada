@@ -35,6 +35,7 @@ fn to_host() -> Vec<PageToHost> {
             vote: "take".to_string(),
             result: VoteResult::Pick { take: "a".to_string(), notes: BTreeMap::from([("b".to_string(), "no".to_string())]) },
         },
+        PageToHost::ScriptError { artifact: "/r/a.html".to_string(), revision: 2, message: "x is not defined".to_string(), line: Some(14), column: Some(9) },
     ]
 }
 
@@ -90,6 +91,29 @@ fn the_kit_s_own_spelling_reads_and_an_absent_key_leaves_none() {
     assert_eq!(
         refused,
         json!({"armada":1,"kind":"refused","action":"go","code":"fleet.page_action_unknown","message":"No such action."})
+    );
+}
+
+#[test]
+fn the_kit_s_script_error_reads_with_and_without_its_line_and_column() {
+    let whole: PageMessage<PageToHost> = decode(
+        "a page's message",
+        br#"{"armada":1,"kind":"script_error","artifact":"/r/a.html","revision":2,"message":"x is not defined","line":14,"column":9}"#,
+    )
+    .unwrap();
+    assert_eq!(
+        whole.message,
+        PageToHost::ScriptError { artifact: "/r/a.html".to_string(), revision: 2, message: "x is not defined".to_string(), line: Some(14), column: Some(9) }
+    );
+    let bare: PageMessage<PageToHost> =
+        decode("a page's message", br#"{"armada":1,"kind":"script_error","artifact":"/r/a.html","revision":2,"message":"x is not defined"}"#).unwrap();
+    assert_eq!(
+        bare.message,
+        PageToHost::ScriptError { artifact: "/r/a.html".to_string(), revision: 2, message: "x is not defined".to_string(), line: None, column: None }
+    );
+    assert_eq!(
+        serde_json::to_value(PageMessage::new(bare.message)).unwrap(),
+        json!({"armada":1,"kind":"script_error","artifact":"/r/a.html","revision":2,"message":"x is not defined"})
     );
 }
 

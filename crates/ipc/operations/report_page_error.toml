@@ -1,0 +1,18 @@
+[operations.report_page_error]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "A script a Job's page wrote threw, uncaught, as Bridge read the page: the Job is told in a Fleet notice, once an error"
+notes = """
+`POST /sessions/artifacts/script_error`, body `ReportPageError`: `session_id`, `artifact` (the page's path, its `JobArtifact` id), `revision` (the kept revision that was open), `message` (the error's own), `line?` and `column?`. Answered with `PageErrorTold` `{ told }`.
+
+**The host posts what the kit posted**: `{ armada: 1, kind: "script_error", artifact, revision, message, line?, column? }`, `PageToHost::ScriptError`, with the Job's `session_id` added. Only a host that runs the page's own inline scripts has one to post. `docs/practices/protocol/a-pages-sealed-serving.md`.
+
+**The Job is told in the `document_sketch` notice**, the one that names a sketch that will not draw: `In the page <path>, revision <n>, a script of the page threw as it was read: <message> (line <l>, column <c>). Fix the script and write the page again.` `<path>` is the page as the Job writes it, `.armada/documents/<name>`. The parenthesis is left out where `line` is absent, and `, column <c>` where `column` is. `message` is cut to 300 characters.
+
+**Told once an error, and at most three a revision.** The same `message` on the same revision is told once; a fourth different one on a revision is not told. `told` is false for both, and true where the notice was sent on its way. Fleet keeps what it told in memory, so a Fleet started again may tell one more time.
+
+Refused with 422: `fleet.artifact_not_held` for an artifact the Job does not hold, or one that is not a page; `fleet.artifact_revision_unknown` for a revision never kept; `fleet.session_unnamed` for a Job Fleet does not know.
+
+`agent_access` is `Bridge only`: it is what Bridge saw the page do.
+"""

@@ -831,6 +831,19 @@ pub(crate) async fn press_page_action(State(served): State<Served>, body: Bytes)
     }
 }
 
+/// A script a page wrote threw as Bridge read it. 200 with whether the Job was told; 422 for a page not held or a
+/// revision not kept.
+pub(crate) async fn report_page_error(State(served): State<Served>, body: Bytes) -> Response {
+    let report: ipc::ReportPageError = match ipc::decode_body("a page's script error", &body) {
+        Ok(report) => report,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().report_page_error(report).await {
+        Ok(told) => answer(StatusCode::OK, &told, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// His vote on a page's vote. 200 with the cast; 422 for a vote the revision does not hold, a result of another
 /// form, a take or part the vote does not hold, or a page archived or not held.
 pub(crate) async fn cast_page_vote(State(served): State<Served>, body: Bytes) -> Response {

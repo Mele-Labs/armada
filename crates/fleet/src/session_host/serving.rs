@@ -526,6 +526,10 @@ impl HostedSessions for Fleet {
         self.page_action_pressed(press).await
     }
 
+    async fn report_page_error(self: Arc<Self>, report: ipc::ReportPageError) -> Result<ipc::PageErrorTold, Refusal> {
+        self.page_error_reported(report).await
+    }
+
     async fn cast_page_vote(self: Arc<Self>, cast: ipc::CastPageVote) -> Result<ipc::VoteCast, Refusal> {
         self.page_vote_cast(cast).await
     }
