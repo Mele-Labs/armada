@@ -1,10 +1,11 @@
 //! The open pull requests as a pull reading reads them, in one forge call: `gh api graphql` reduced
-//! by `--jq` to `@tsv`, so the vendor's words stop in [`check_state`] and [`queue_of`].
+//! by `--jq` to `@tsv`, so the vendor's words stop in `crate::main_ci::check_state_of` and [`queue_of`].
 //! `docs/concepts/fleet.md`, *Telling the owner of a pull request*.
 
 use adapter_traits::{CiState, FromOutside, PullQueue, FollowedCheck, FollowedPull, FollowedPulls};
 
 use crate::delivery::{run_in, FORGE};
+use crate::main_ci::check_state_of;
 use crate::under_review::as_written;
 
 /// A job gets 45 minutes. One that ended cancelled after at least this long was stopped by the
@@ -200,7 +201,7 @@ pub(crate) fn followed_built(read: FollowedPullRead, gate: &str) -> FollowedPull
     let mut checks: Vec<FollowedCheck> = checks
         .into_iter()
         .map(|one| {
-            let state = check_state(&one.status, &one.conclusion);
+            let state = check_state_of(&one.status, &one.conclusion);
             FollowedCheck {
                 name: FromOutside::verbatim(one.name),
                 state,
@@ -229,18 +230,6 @@ pub(crate) fn followed_built(read: FollowedPullRead, gate: &str) -> FollowedPull
         auto_merge,
         draft,
         approved: review.eq_ignore_ascii_case("approved"),
-    }
-}
-
-/// How one check came out, in the words the forge lists: a check run's `status` and `conclusion`,
-/// or a status context's `state` alone. **A word with no name here is a failure.**
-fn check_state(status: &str, conclusion: &str) -> CiState {
-    match (status, conclusion) {
-        (_, "success" | "neutral" | "skipped") => CiState::Passed,
-        (_, "pending" | "expected") => CiState::Pending,
-        ("", "") => CiState::Pending,
-        (status, "") if status != "completed" => CiState::Pending,
-        _ => CiState::Failed,
     }
 }
 
@@ -334,6 +323,17 @@ mod tests {
             "stopped by a person or a newer push"
         );
         assert!(!hung(2700, "FAILURE"));
+    }
+
+    #[test]
+    fn a_check_word_with_no_name_here_leaves_the_pull_request_pending_not_failed() {
+        let pull = pull_of_line(&format!("7\tb\tu\t{SHA}\t\t\tci\u{1f}COMPLETED\u{1f}SOMETHING_NEW\u{1f}\u{1f}0"), "ci")
+            .unwrap();
+        assert_eq!(pull.checks[0].state, CiState::Pending);
+        assert!(!pull.failed());
+        let failed = pull_of_line(&format!("7\tb\tu\t{SHA}\t\t\tci\u{1f}COMPLETED\u{1f}FAILURE\u{1f}\u{1f}0"), "ci")
+            .unwrap();
+        assert!(failed.failed());
     }
 
     #[test]

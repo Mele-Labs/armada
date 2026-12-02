@@ -148,6 +148,12 @@ impl Notice {
         )
     }
 
+    /// The notice [`Notice::word`] spells `word`, for one kept by its word. `None` for a word no
+    /// notice has. The word is the wire spelling, which `every_notice_carries_the_word_it_is_spelt_as_on_the_wire` holds.
+    pub fn of_word(word: &str) -> Option<Notice> {
+        serde_json::from_value(serde_json::Value::String(word.to_string())).ok()
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Notice::BehindBase => "behind_base",

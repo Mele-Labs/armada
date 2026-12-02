@@ -7,8 +7,9 @@ use super::*;
 pub enum Told {
     /// The Session was told, and a `call` rule raised it on the Job's Needs you list as well.
     Sent,
-    /// A Fleet rule said not to send it now: `quiet`, or `batch`, which sends it later. Nothing was
-    /// written to the thread, and the caller has nothing to ask again.
+    /// A Fleet rule said not to send it now: `quiet`, or `batch`, which sends it later. Or the Job is
+    /// out of usage, and it is held until the Job is back. Nothing was written to the thread, and the
+    /// caller has nothing to ask again.
     Withheld,
     /// Nobody to tell, or the person muted the notice. A caller asks again at its next reading.
     Unheard,
@@ -160,8 +161,8 @@ impl Fleet {
     /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
-    /// notice as it has always been sent.
-    async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
+    /// notice as it has always been sent, or held while the Job is out of usage.
+    pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
         let sent = |told: bool| if told { Told::Sent } else { Told::Unheard };
         // A Job on a workflow that carries no code has no branch, slot or pull request, so a word
         // about one is not its to hear, and it is settled rather than asked again later.
@@ -177,6 +178,13 @@ impl Fleet {
             Verdict::Does(ipc::Does::Quiet) => Ok(Told::Withheld),
             Verdict::Does(ipc::Does::Batch) => {
                 self.batch_held(session, text, news, notice);
+                Ok(Told::Withheld)
+            }
+            // After the rules, so a muted or quiet notice is not held to be told later.
+            Verdict::Does(ipc::Does::Call | ipc::Does::Tell) | Verdict::Tell
+                if self.limit_holds(session, notice).await =>
+            {
+                self.held_for_limit(session, text, news, notice).await;
                 Ok(Told::Withheld)
             }
             Verdict::Does(ipc::Does::Call) => {

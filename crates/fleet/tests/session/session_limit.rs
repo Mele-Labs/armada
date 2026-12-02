@@ -169,3 +169,46 @@ async fn a_hold_survives_what_the_store_keeps_and_ends_with_the_session() {
         .unwrap();
     assert!(fleet.store().lock().await.sessions_limited().unwrap().is_empty());
 }
+
+/// What a Job is handed, joined, so a test reads it whether the words come as one message or several.
+async fn handed_text(fleet: &Fixture) -> String {
+    handed_to_the_mod(fleet).await.join("\n")
+}
+
+#[tokio::test]
+async fn a_notice_while_out_of_usage_is_held_and_told_when_the_job_is_back() {
+    let home = TempDir::new();
+    let (fleet, clock) = a_terminal_session(&home).await;
+    handed_to_the_mod(&fleet).await;
+    limited(&fleet).await;
+
+    let told = fleet.told_by_fleet("s1", "The deploy finished.", ipc::Notice::WatchSaw).await;
+    assert!(told.unwrap(), "held is settled, so the caller does not ask again");
+    assert!(handed_to_the_mod(&fleet).await.is_empty(), "nothing reaches a Job out of usage");
+    fleet.limits_lifted().await;
+    assert!(handed_to_the_mod(&fleet).await.is_empty(), "still held before the reset");
+
+    clock.pushed.fetch_add(5 * 3_600 + 180, Ordering::SeqCst);
+    fleet.limits_lifted().await;
+    let handed = handed_text(&fleet).await;
+    assert!(handed.contains("Continue"), "{handed}");
+    assert!(handed.contains("The deploy finished."), "told when it is back: {handed}");
+
+    fleet.limits_lifted().await;
+    assert!(handed_to_the_mod(&fleet).await.is_empty(), "told once");
+}
+
+#[tokio::test]
+async fn a_notice_held_for_a_job_that_took_a_turn_is_told_at_the_next_tick() {
+    let home = TempDir::new();
+    let (fleet, _clock) = a_terminal_session(&home).await;
+    handed_to_the_mod(&fleet).await;
+    limited(&fleet).await;
+    assert!(fleet.told_by_fleet("s1", "The deploy finished.", ipc::Notice::WatchSaw).await.unwrap());
+
+    fleet.report_session(report(SessionFact::TurnCompleted { said: None })).await.unwrap();
+    fleet.limits_lifted().await;
+    let handed = handed_text(&fleet).await;
+    assert!(handed.contains("The deploy finished."), "{handed}");
+    assert!(!handed.contains("Continue"), "back on its own, so not woken: {handed}");
+}

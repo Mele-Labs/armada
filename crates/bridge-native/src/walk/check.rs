@@ -32,6 +32,9 @@ pub type Seen<'a> = &'a mut dyn FnMut(usize, &RgbaImage, Option<Bounds<Pixels>>)
 /// [`run`], handing each step's picture to `seen` as well: the shot check reads them instead of a folder.
 #[allow(clippy::too_many_arguments)]
 pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold: Option<u64>, pace: Option<u64>, width: Option<f32>, height: Option<f32>, mut seen: Option<Seen<'_>>) -> Result<(), String> {
+    // Only `Application::run` starts gpui's own patch listener, and a headless walk never calls it.
+    #[cfg(feature = "hot")]
+    dioxus_devtools::connect_subsecond();
     let platform = gpui_platform::current_platform(true);
     let mut cx = HeadlessAppContext::with_platform(platform.text_system(), Arc::new(crate::assets::Assets), || {
         gpui_platform::current_headless_renderer()

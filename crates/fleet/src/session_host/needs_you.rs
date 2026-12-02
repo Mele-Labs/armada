@@ -8,7 +8,8 @@
 use api::Refusal;
 use ipc::{
     BuildSource, NeedsYou, NeedsYouAct, NeedsYouDismiss as Dismiss, NeedsYouGlyph, NeedsYouGlyphKind as Kind, NeedsYouRow,
-    NeedsYouSection, NeedsYouSectionKind as Section, WaitingActKind, WaitingItem, WaitingSource, DOCUMENT_ITEM_PREFIX,
+    NeedsYouSection, NeedsYouSectionKind as Section, StartedAsk, StartedFrom, WaitingActKind, WaitingItem, WaitingSource,
+    DOCUMENT_ITEM_PREFIX,
 };
 
 use super::drafting::DRAFT_PREFIX;
@@ -294,10 +295,18 @@ const ORDER: [(Section, &str); 8] = [
 
 /// The Job's Needs you from its `waiting_for`. **Every item is one row of exactly one section.**
 pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
-    let rows: Vec<(Section, NeedsYouRow)> = items
-        .iter()
-        .map(|item| {
-            let act = act_of(item, job);
+    needs_you_joined(job, items, Vec::new())
+}
+
+/// The Job's Needs you with the asks of the Jobs below it, `started`, in the starter's queue after its own: each a row
+/// marked with the Job that asks it, read as that Job reads it.
+pub fn needs_you_joined(job: &str, items: &[WaitingItem], started: Vec<StartedAsk>) -> NeedsYou {
+    let own = items.iter().map(|item| (job, item, None));
+    let below = started.iter().map(|one| (one.from.session_id.as_str(), &one.item, Some(&one.from)));
+    let rows: Vec<(Section, NeedsYouRow)> = own
+        .chain(below)
+        .map(|(asks, item, from)| {
+            let act = act_of(item, asks);
             let row = NeedsYouRow {
                 id: item.id.clone(),
                 source: item.source,
@@ -306,6 +315,7 @@ pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
                 glyph: glyph_of(item, &act),
                 dismiss: dismissal_of(item, &act),
                 on: item.act.as_ref().and_then(|act| act.on.clone()),
+                from: from.cloned(),
                 act,
             };
             (section_of(item, &row.act), row)
@@ -323,7 +333,7 @@ pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
         rows.iter().filter(|(section, _)| listed(*section)).map(|(_, row)| glyph(row.glyph.kind, &row.text)).collect();
     if review_in_band {
         let mut pages: Vec<&NeedsYouRow> = rows.iter().filter(|(section, _)| *section == Section::ToReview).map(|(_, row)| row).collect();
-        pages.sort_by(|a, b| a.since.as_str().cmp(b.since.as_str()));
+        pages.sort_by(|a, b| (a.from.is_some(), a.since.as_str()).cmp(&(b.from.is_some(), b.since.as_str())));
         glyphs.extend(pages.into_iter().map(|row| row.glyph.clone()));
     }
     let fold = to_try || rows.iter().any(|(section, _)| listed(*section));
@@ -331,16 +341,74 @@ pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
         .iter()
         .filter_map(|(kind, label)| {
             let mut mine: Vec<NeedsYouRow> = rows.iter().filter(|(section, _)| section == kind).map(|(_, row)| row.clone()).collect();
+            // Oldest first, and a Job's own before those of the Jobs below it.
             if *kind == Section::ToReview {
-                mine.sort_by(|a, b| a.since.as_str().cmp(b.since.as_str()));
+                mine.sort_by(|a, b| (a.from.is_some(), a.since.as_str()).cmp(&(b.from.is_some(), b.since.as_str())));
             }
             (!mine.is_empty()).then(|| NeedsYouSection { kind: *kind, label: (*label).into(), rows: mine })
         })
         .collect();
-    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs }
+    NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs, started }
+}
+
+/// What of `asked`, one Job's open asks, joins the queue of the Job above it. Its done is the Job's own to end, not an
+/// ask, and its start card is left out where `held` already names the Job, as the press that opens it.
+fn joins(asked: &WaitingItem, job: &str, held: &[String]) -> bool {
+    match asked.source {
+        WaitingSource::Done => false,
+        WaitingSource::FirstMessage => !held.iter().any(|one| one == job),
+        _ => true,
+    }
+}
+
+/// The Jobs a `held_child` item of `items` names: each waits on its start card, which that item opens.
+fn held_named(items: &[WaitingItem]) -> impl Iterator<Item = String> + '_ {
+    items
+        .iter()
+        .filter(|one| one.source == WaitingSource::HeldChild)
+        .filter_map(|one| one.act.as_ref().map(|act| act.target.clone()))
+}
+
+/// The open asks of `below`, each Job's in its own order, as they join the queue whose own asks are `own`: placed after
+/// them, with Fleet's why.
+pub fn started_asks(own: &[WaitingItem], below: Vec<(StartedFrom, Vec<WaitingItem>)>) -> Vec<StartedAsk> {
+    let mut held: Vec<String> = held_named(own).collect();
+    for (_, items) in &below {
+        held.extend(held_named(items));
+    }
+    let after = own.iter().map(|one| one.order).max().unwrap_or(0);
+    let mut started = Vec::new();
+    for (from, items) in below {
+        for mut item in items.into_iter().filter(|one| joins(one, from.session_id.as_str(), &held)) {
+            item.why = super::needs_first::WHY_STARTED.to_string();
+            started.push(StartedAsk { from: from.clone(), item });
+        }
+    }
+    for (at, one) in started.iter_mut().enumerate() {
+        one.item.order = after.saturating_add(u32::try_from(at + 1).unwrap_or(u32::MAX));
+    }
+    started
 }
 
 impl crate::daemon::Fleet {
+    /// The open asks of every live Job below `id`, in the order `list_started_sessions` reads the tree, each with the Job
+    /// that asks it. **Nothing a Job holds for the one above it is here**: `with_parent` is not his.
+    async fn below_asking(&self, id: &str) -> Result<Vec<(StartedFrom, Vec<WaitingItem>)>, Refusal> {
+        let tree = self.started_tree(id).await?;
+        let store = self.store().lock().await;
+        let mut below = Vec::new();
+        for (child, _) in tree {
+            let Some(session) = store.session(&child).map_err(|why| self.ledger_fault(why))? else { continue };
+            if session.state != store::SessionState::Live {
+                continue;
+            }
+            let record = self.ledger_row(&store, &session)?;
+            let from = StartedFrom { session_id: record.id.clone(), title: record.title.clone().unwrap_or_else(|| child.clone()) };
+            below.push((from, record.waiting_for));
+        }
+        Ok(below)
+    }
+
     /// `get_needs_you`: the Job's `waiting_for` as the sections the band draws.
     pub async fn needs_you_read(
         &self,
@@ -348,11 +416,11 @@ impl crate::daemon::Fleet {
         named: Option<ipc::SessionId>,
     ) -> Result<NeedsYou, Refusal> {
         let id = self.waiting_session(caller, named.as_ref())?;
-        let own = {
+        let (own, live) = {
             let store = self.store().lock().await;
             match store.session(&id).map_err(|why| self.ledger_fault(why))? {
-                Some(session) => Some(self.ledger_row(&store, &session)?.waiting_for),
-                None => None,
+                Some(session) => (Some(self.ledger_row(&store, &session)?.waiting_for), session.state == store::SessionState::Live),
+                None => (None, false),
             }
         };
         // A Job his other Mac shares is read off the row held from it, as it last said it.
@@ -366,6 +434,8 @@ impl crate::daemon::Fleet {
                 .map(|one| one.waiting_for)
                 .ok_or_else(|| self.hosted_refusal(super::waiting::SESSION_WAITING_UNNAMED, "a job Fleet knows"))?,
         };
-        Ok(needs_you_of(&id, &waiting))
+        // **What the Jobs below it ask joins its queue**, after its own, while it is live (the owner, 1 Dec 2026).
+        let started = if live { started_asks(&waiting, self.below_asking(&id).await?) } else { Vec::new() };
+        Ok(needs_you_joined(&id, &waiting, started))
     }
 }
