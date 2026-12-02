@@ -1,5 +1,5 @@
-//! A person's answer to a retro item by starting a Session on it.
-//! `docs/concepts/retro.md`, *Start Session*.
+//! A person's answer to a retro item by starting a Session on it, filing an issue for it or keeping its line.
+//! `docs/concepts/retro.md`, *Agree and disagree*.
 //!
 //! `agreeing` and `session_agreeing` have the rules and these are they, for the
 //! act that starts a hosted Session. **The brief
@@ -13,7 +13,7 @@
 //! Session.
 
 use api::Refusal;
-use core_model::LessonState;
+use core_model::{LandsIn, LessonState};
 use ipc::{Lesson, LessonSessionStarted, ManifestId, WireError};
 
 use crate::session_agreeing::SESSION_NAMES_NO_REPOSITORY;
@@ -83,10 +83,11 @@ impl RetroBook {
 
     /// Move the item `open` to `agreed`, and say whether this call did.
     pub async fn claim_lesson_item(&self, item: &Item) -> Result<bool, Refusal> {
+        let at = self.ctx.now();
         let mut store = self.ctx.store().lock().await;
         match item {
             Item::Session(_, retro, ordinal) => {
-                store.answer_session_lesson(*retro, *ordinal, LessonState::Agreed)
+                store.agree_session_lesson(*retro, *ordinal, &at)
             }
         }
         .map_err(|why| self.ctx.unwritten(why))
@@ -117,6 +118,36 @@ impl RetroBook {
             }
         }
         .map_err(|why| self.ctx.unwritten(why))
+    }
+
+    pub async fn keep_lesson_item_issue(&self, item: &Item, issue: &str) -> Result<(), Refusal> {
+        let mut store = self.ctx.store().lock().await;
+        match item {
+            Item::Session(_, retro, ordinal) => store.keep_session_lesson_issue(*retro, *ordinal, issue),
+        }
+        .map_err(|why| self.ctx.unwritten(why))
+    }
+
+    /// Move the item `open` to `accepted`, with the Logbook entry its line was kept as.
+    pub async fn accept_lesson_item(&self, item: &Item, entry: Option<&str>) -> Result<bool, Refusal> {
+        let at = self.ctx.now();
+        let mut store = self.ctx.store().lock().await;
+        match item {
+            Item::Session(_, retro, ordinal) => store.accept_session_lesson(*retro, *ordinal, entry, &at),
+        }
+        .map_err(|why| self.ctx.unwritten(why))
+    }
+
+    /// An item already answered, for File and Keep: `answered` is the one whose answer this press asks for.
+    pub fn standing_answer(&self, held: Held, answered: bool) -> Result<Lesson, Refusal> {
+        if answered {
+            return Ok(held.lesson);
+        }
+        Err(Refusal::IllegalMove(WireError::raised(
+            NOT_OPEN,
+            format!("{} is {}, so it was answered another way", held.lesson.id, held.state.as_wire()),
+            self.ctx.run_id(),
+        )))
     }
 
     /// An item already answered. **Where a Session was started for it, that is
@@ -159,6 +190,20 @@ pub fn brief_of(line: &store::RetroLine, source: &str) -> String {
     if let Some(fix) = &line.fix {
         brief.push_str(&format!("\n\nPlease change this: {fix}"));
     }
+    if line.lands_in == Some(LandsIn::Kit) {
+        brief.push_str("\n\nThe fix is in Kit, the tools an agent is given.");
+    }
     brief.push_str(&format!("\n\nIt is from the retro of {source}."));
     brief
+}
+
+/// The title and the body of the issue filed for an item: the brief's own words.
+pub fn issue_of(line: &store::RetroLine, source: &str) -> (String, String) {
+    let title = line.title.clone().unwrap_or_else(|| line.said.clone());
+    let mut body = line.what.clone().unwrap_or_else(|| line.said.clone());
+    if let Some(fix) = &line.fix {
+        body.push_str(&format!("\n\n{fix}"));
+    }
+    body.push_str(&format!("\n\nIt is from the retro of {source}."));
+    (title, body)
 }

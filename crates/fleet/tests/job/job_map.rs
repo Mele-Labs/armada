@@ -101,6 +101,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         waits: None,
         also_waits: Vec::new(),
         queued_for_place: false,
+        live_wait: None,
         later: Vec::new(),
         held_open_by: Vec::new(),
         slot_wait: None,
@@ -149,6 +150,8 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
     }
 }
 

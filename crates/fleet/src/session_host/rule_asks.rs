@@ -52,6 +52,8 @@ fn rule_act_item(act: &KeptRuleAct) -> Option<WaitingItem> {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
+        quiz: None,
     })
 }
 

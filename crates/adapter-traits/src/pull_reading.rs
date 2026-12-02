@@ -82,6 +82,13 @@ impl FollowedPull {
             .any(|check| check.required && check.state == CiState::Failed)
     }
 
+    /// A check that decides the pull request has not ended: its run is still going.
+    pub fn running(&self) -> bool {
+        self.checks
+            .iter()
+            .any(|check| check.required && check.state == CiState::Pending)
+    }
+
     /// Every check that decides the pull request passed, and there is at least one.
     pub fn passed(&self) -> bool {
         let mut deciding = self.checks.iter().filter(|check| check.required).peekable();

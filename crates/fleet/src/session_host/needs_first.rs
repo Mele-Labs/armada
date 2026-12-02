@@ -18,6 +18,8 @@ pub const WHY_TRY: &str = "The work is ready to try";
 pub const WHY_DONE: &str = "The work is done";
 pub const WHY_PROTOTYPE_NEEDS_BUILD: &str = "The prototype needs this build";
 pub const WHY_WALK_NEEDS_BUILD: &str = "The walk needs this build";
+/// An ask of a Job below this one, which stands after the Job's own.
+pub const WHY_STARTED: &str = "A Job this one started waits on you";
 
 /// The fallback's bands, first to last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -54,6 +56,7 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild

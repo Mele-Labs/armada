@@ -1,26 +1,22 @@
-//! The bands over the message box that are not Needs you: the agent came up without some of its tools,
-//! and the agent has nothing left to do (`ToolsBand`, `SessionEndBand`). They share the Needs you band's
-//! shape: a bar in one hue, and a panel that rides up from it. Needs you has the slot first, so the end
-//! band waits until nothing waits on the person. What the Job waits on that is not the person is a card
-//! at the thread's end in place of Classic's `WaitingBand`.
-
-use std::rc::Rc;
+//! The band over the message box that is not Needs you: the agent came up without some of its tools
+//! (`ToolsBand`). It has the Needs you band's shape: a bar in one hue, and a panel that rides up from it.
+//! What the Job waits on that is not the person is a card at the thread's end in place of Classic's
+//! `WaitingBand`; the done card there waits until nothing waits on the person (`goal_card`).
 
 use gpui::{div, prelude::*, AnyElement, App, Context, FontWeight, KeyDownEvent, Role, SharedString, Window};
 use ipc::{
-    ActOnSessionMcp, DismissWait, DismissWaiting, HeldOpenBy, McpServerAct, MendSessionTools, PullRequestWait, SessionId,
+    ActOnSessionMcp, DismissWait, HeldOpenBy, McpServerAct, MendSessionTools, PullRequestWait, SessionId,
     StopWatch, ToolMissing, ToolsMissing, WatchList,
 };
 
 use super::acts::{button, refusal, Tone};
-use super::keys::{Card, Run};
 use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::refusal::Failed;
 
-const DONE: &str = "done";
+pub(super) const DONE: &str = "done";
 
 fn encoded<T: serde::Serialize>(body: &T) -> Result<String, String> {
     ipc::encode(body).map_err(|why| format!("{why:?}"))
@@ -29,8 +25,8 @@ fn encoded<T: serde::Serialize>(body: &T) -> Result<String, String> {
 /// What a band remembers of one Job.
 #[derive(Default)]
 pub(super) struct BandState {
-    /// The `done_since` of the ending Keep going put away.
-    pub kept: Option<String>,
+    /// What the done card remembers.
+    pub goal: super::goal_card::GoalState,
     /// The pieces that were missing when the person put the tools band away.
     pub tools_away: Option<Vec<ToolMissing>>,
     /// Pieces being put right now.
@@ -137,9 +133,9 @@ impl JobView {
         let (things, review) = self.things(id, cx);
         let waits = !things.is_empty() || !review.is_empty();
         let tools = record.tools_missing.as_ref().is_some_and(|tools| tools_shown(&tools.missing, page.bands.tools_away.as_deref()));
-        let done = record.done_since.as_ref().map(|since| since.as_str().to_string());
         let asked = self.thread(id, cx).is_some_and(|held| held.head.asked.is_some());
-        let end = done.is_some() && done != page.bands.kept && !self.working(id, cx) && !asked && !self.closed(id, cx) && !waits;
+        // A paused Job holds its claim and puts it to no one.
+        let end = record.done_since.is_some() && !self.working(id, cx) && !asked && !self.closed(id, cx) && !self.paused(id, cx) && !waits;
         let failed = record.attachments.iter().any(|one| one.kind == "handoff_failed" && one.state == ipc::AttachmentState::Standing);
         let held = record.mark.is_some_and(|mark| mark.state == ipc::JobState::Held);
         let waiting = held && !waits && !end && !failed && !tools && !record.held_open_by.is_empty();
@@ -152,7 +148,7 @@ impl JobView {
         let shown = self.bands_of(id, cx);
         // The Done card is one of the Job's waiting cards while its band is drawn.
         if let Some(page) = self.pages.get(id) {
-            page.keys.set(DONE, shown.end.then(|| self.done_card(id)));
+            page.keys.set(DONE, if shown.end { self.done_card(id, cx) } else { None });
         }
         if !shown.tools {
             return None;
@@ -341,183 +337,6 @@ impl JobView {
             window,
             cx,
         );
-    }
-
-    // ---- Nothing left to do -------------------------------------------------------------------------
-
-    /// The Done card's keys: `⌥↵` ends the Job, `⌥X` keeps it going.
-    fn done_card(&self, id: &SharedString) -> Card {
-        let (end_id, keep_id) = (id.clone(), id.clone());
-        let end: Run = Rc::new(move |this, window, cx| this.end_job(&end_id, window, cx));
-        let keep: Run = Rc::new(move |this, window, cx| this.keep_going(&keep_id, window, cx));
-        Card {
-            at: usize::MAX / 2,
-            kind: "Done".into(),
-            title: "Nothing left to do".into(),
-            yes: Some(("End job".into(), end)),
-            change: None,
-            send_back: None,
-            no: Some(("Keep going".into(), keep)),
-        }
-    }
-
-    /// End the Job through the head's End job, the one path that closes a Job: it lists what the Job still
-    /// holds in flight and asks first, and Fleet's refusal is read back under this card.
-    fn end_job(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        self.ask_end(id, window, cx);
-    }
-
-    /// Put the ending away: Fleet's `done` item goes too, and the caret goes to the box.
-    fn keep_going(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let since = self.record(id, cx).and_then(|record| record.done_since.as_ref().map(|since| since.as_str().to_string()));
-        let Some(since) = since else { return };
-        if let Some(page) = self.pages.get_mut(id) {
-            page.bands.kept = Some(since.clone());
-        }
-        let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: format!("done:{since}"), reason: None, misread: false });
-        let job = id.clone();
-        self.post_then(
-            "/sessions/waiting/dismiss",
-            body,
-            "The Job was not kept going",
-            move |this, outcome, cx| {
-                if let (Some(page), Some(why)) = (this.pages.get_mut(&job), outcome) {
-                    page.bands.said.insert(DONE.into(), why);
-                }
-                cx.notify();
-            },
-            window,
-            cx,
-        );
-        self.composer.input.update(cx, |input, cx| input.focus(window, cx));
-        cx.notify();
-    }
-
-    /// The agent's last word as the thread's last card, as Classic's spacious take draws it: the done
-    /// hue's check over what was made and the two ways on. It is part of the thread and never opens over it.
-    pub(super) fn end_card(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let record = self.record(id, cx)?;
-        let target = self.is_target(DONE);
-        let summary = record.done_summary.clone().filter(|text| !text.is_empty());
-        // In Look the card leads with the picture the Job last showed, and the summary is two lines with the Also line under.
-        let (lead, result) = if crate::ways::looks() { self.look_result(id, summary.as_deref(), look, cx) } else { (None, Vec::new()) };
-        let summary = summary.filter(|_| !crate::ways::looks());
-        let made: Vec<AnyElement> = record
-            .attachments
-            .iter()
-            .filter(|one| one.kind == "pr")
-            .map(|one| {
-                let name = match one.detail.get("title") {
-                    Some(title) => format!("#{} {title}", one.target),
-                    None => format!("#{}", one.target),
-                };
-                // A ledger row (`DoneBody`): its state's mark, its words, and its Checks at the end; a press opens it.
-                let pull = super::pulls::pull_of(record, one, None);
-                let (state_icon, state_said, state_hue) = match pull.as_ref().map(|pull| pull.state) {
-                    Some(super::pulls::PullState::Merged) => ("git-merge", "Merged", token::STATUS_COMPLETED_SUCCESS),
-                    _ => ("git-pull-request", "Open", token::STATUS_AWAITING_REVIEW),
-                };
-                let checks = pull.as_ref().map(|pull| {
-                    let icon = match pull.checks {
-                        super::pulls::PullChecks::Passed => "circle-check",
-                        super::pulls::PullChecks::Running => "loader-circle",
-                        super::pulls::PullChecks::Failed => "circle-x",
-                    };
-                    div()
-                        .id(SharedString::from(format!("made-checks:{}", one.target)))
-                        .flex_none()
-                        .tooltip(tip(super::pulls::checks_said(pull)))
-                        .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)))
-                });
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("made:{}", one.target)))
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .min_h(look.length(token::H_ROW))
-                        .px(look.length(token::SPACE_3))
-                        .rounded(look.length(token::RADIUS_MD))
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(look.color(token::BORDER_SUBTLE))
-                        .bg(look.color(token::BG_RAISED))
-                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                        .cursor_pointer()
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_XS))
-                        .text_color(look.color(token::FG_DEFAULT))
-                        .child(div().id(SharedString::from(format!("made-state:{}", one.target))).flex_none().tooltip(tip(state_said)).child(glyph(look, state_icon, Size::Small, look.color(state_hue))))
-                        .child(div().flex_1().min_w_0().truncate().child(SharedString::from(name.clone())))
-                        .children(checks)
-                        .when_some(pull, |row, pull| row.on_click(cx.listener(move |this, _, window, cx| this.open_pull(pull.clone(), window, cx)))),
-                    Role::Row,
-                    name,
-                )
-                .into_any_element()
-            })
-            .collect();
-        let (end_id, keep_id) = (id.clone(), id.clone());
-        let acts = div()
-            .flex()
-            .flex_none()
-            .gap(look.length(token::SPACE_2))
-            .child(labelled(
-                button(look, "done-end", "End job", Tone::Secondary, false, target.then_some("\u{2325}\u{21b5}"), true)
-                    .on_click(cx.listener(move |this, _, window, cx| this.end_job(&end_id, window, cx))),
-                Role::Button,
-                "End job",
-            ))
-            .child(labelled(
-                button(look, "done-keep", "Keep going", Tone::Ghost, false, target.then_some("\u{2325}X"), true)
-                    .on_click(cx.listener(move |this, _, window, cx| this.keep_going(&keep_id, window, cx))),
-                Role::Button,
-                "Keep going",
-            ));
-        let said = self.pages.get(id).and_then(|page| page.bands.said.get(DONE).cloned()).or_else(|| self.head_said(id));
-        let aim = DONE.to_string();
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_SM))
-            .line_height(look.length(token::LEADING_SM))
-            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-            .text_color(look.color(token::FG_DEFAULT))
-            .child(glyph(look, "check", Size::Small, look.color(token::STEP_ADVANCED)))
-            .child("Nothing left to do");
-        Some(
-            labelled(
-                div()
-                    .id("done-body")
-                    // Out past the words to the composer's edge, as Classic's card and the thread's other cards reach.
-                    .mx(-super::bleed(look))
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_3))
-                    .p(look.length(token::SPACE_4))
-                    .rounded(look.length(token::RADIUS_LG))
-                    .bg(look.color(token::FG_DEFAULT).opacity(0.04))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::FG_DEFAULT).opacity(0.07))
-                    .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, _, cx| {
-                        this.aim(&aim);
-                        cx.notify();
-                    }))
-                    .children(lead)
-                    .children(super::done::lead_lines(id, look, cx))
-                    .child(head)
-                    .children(result)
-                    .children(summary.map(|text| div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(text))))
-                    .children((!made.is_empty()).then(|| {
-                        labelled(div().id("done-made").flex().flex_col().gap(look.length(token::SPACE_2)).children(made), Role::Group, "Pull requests")
-                    }))
-                    .child(acts)
-                    .children(said.map(|why| refusal(look, DONE, why))),
-                Role::Region,
-                "Nothing left to do",
-            )
-            .into_any_element(),
-        )
     }
 
     // ---- Waiting ------------------------------------------------------------------------------------

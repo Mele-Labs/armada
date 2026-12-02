@@ -15,6 +15,7 @@ pub mod record;
 pub mod reviewing;
 pub mod serving;
 pub mod session_agreeing;
+pub mod session_missed;
 pub mod session_question;
 pub mod session_record;
 pub mod session_time;

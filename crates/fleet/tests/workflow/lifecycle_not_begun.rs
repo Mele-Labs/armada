@@ -1,6 +1,6 @@
 //! A Job that has not begun holds its parent open as one that runs does: on its start card, waiting on
-//! another Job, queued for a place or paused, it refuses its parent's `all_done` and `finish_up` until it
-//! ends. **The one that holds nothing waits on its parent's own end**, which can only come after the parent,
+//! another Job, queued for a place or paused, it refuses its parent's `finish_up` until it ends, and is a row
+//! of the parent's done claim. **The one that holds nothing waits on its parent's own end**, which can only come after the parent,
 //! so End still lists it and ending the parent neither ends it nor stops it starting.
 //! `docs/concepts/session/the-rail.md`, *A live instance holds its Job open*. **No forge, tracker or
 //! process is reached**; the stand-in process is `session_host`'s.
@@ -99,6 +99,13 @@ async fn all_done(rig: &Rig, id: &SessionId) -> Result<ipc::SessionRecord, api::
     rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: None }).await
 }
 
+/// The Jobs below `id` its claim names, once it claims done.
+async fn job_rows(rig: &Rig, id: &SessionId) -> Vec<String> {
+    all_done(rig, id).await.expect("the claim is taken");
+    let claim = fleet_support::done_claims::claim(&rig.fleet, id).await.expect("a claim");
+    fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Job)
+}
+
 async fn finish_up(rig: &Rig, id: &SessionId) -> Result<ipc::FinishedUp, api::Refusal> {
     rig.fleet.finish_up(None, FinishUp { session_id: Some(id.clone()) }).await
 }
@@ -135,10 +142,10 @@ async fn a_job_on_its_start_card_holds_its_parent_until_it_ends_and_ending_the_p
     let parent = a_parent(&rig).await;
     let child = on_its_card(&rig, &parent, CHILD).await;
 
-    let refused = all_done(&rig, &parent).await.expect_err("it is on its card, and has ended nothing");
+    let refused = finish_up(&rig, &parent).await.expect_err("it is on its card, and has ended nothing");
     assert_eq!((refused.status(), refused.error().code.as_str()), (409, IN_FLIGHT));
     assert!(refused.error().message.contains(&format!("- {CHILD} is Running\n")), "{}", refused.error().message);
-    assert!(finish_up(&rig, &parent).await.is_err());
+    assert_eq!(job_rows(&rig, &parent).await, [format!("{CHILD}: Running")], "the claim is taken, and names it");
     assert!(end_lists(&rig, &parent, &child).await, "End lists it");
 
     end(&rig, &parent).await;
@@ -159,10 +166,10 @@ async fn it_holds_a_parent_before_it_runs_and_once_it_runs_and_not_once_it_ends(
     rig.begin(&child, None).await;
     runs(&rig, &child).await;
 
-    let refused = all_done(&rig, &parent).await.expect_err("it is running");
+    let refused = finish_up(&rig, &parent).await.expect_err("it is running");
     assert_eq!((refused.status(), refused.error().code.as_str()), (409, IN_FLIGHT));
     assert!(refused.error().message.contains(&format!("- {CHILD} is Running\n")), "{}", refused.error().message);
-    assert!(finish_up(&rig, &parent).await.is_err());
+    assert_eq!(job_rows(&rig, &parent).await, [format!("{CHILD}: Running")]);
 
     end(&rig, &child).await;
     eventually(|| async { holding(&rig, &parent).await.is_empty() }).await;
@@ -181,13 +188,13 @@ async fn a_chain_holds_its_parent_for_each_job_in_it_from_the_start_until_the_la
     assert!(!told_of_what_waits(&rig, &first).await, "being waited on does not tell the one that still waits, since a word would start it");
     assert_eq!(rig.processes_up(), 1);
     assert_eq!(holding(&rig, &parent).await, ["First is Running", "Second is Running"], "neither has begun, and both hold");
-    assert!(all_done(&rig, &parent).await.is_err());
+    assert!(finish_up(&rig, &parent).await.is_err());
 
     end(&rig, &other).await;
     runs(&rig, &first).await;
     eventually(|| async { told_of_what_waits(&rig, &first).await }).await;
     assert_eq!(holding(&rig, &parent).await, ["First is Running", "Second is Running"], "the one after it still waits, and holds");
-    assert!(all_done(&rig, &parent).await.is_err());
+    assert!(finish_up(&rig, &parent).await.is_err());
 
     end(&rig, &first).await;
     runs(&rig, &second).await;
@@ -232,7 +239,7 @@ async fn a_parent_refused_for_what_is_over_is_told_it_may_finish_naming_what_wai
     rig.fleet.store().lock().await.take_on_lifecycle_instance(parent.as_str(), "deploy", "Deploy", &[], "t0").expect("taken on");
     rig.fleet.lifecycle_seen(parent.as_str(), "deploy", "Deploy", Observed::Watch(ReadingState::Running)).await;
 
-    let refused = all_done(&rig, &parent).await.expect_err("the deploy is rolling out");
+    let refused = finish_up(&rig, &parent).await.expect_err("the deploy is rolling out");
     assert!(!refused.error().message.contains(CHILD), "{}", refused.error().message);
 
     rig.fleet.lifecycle_seen(parent.as_str(), "deploy", "Deploy", Observed::Watch(ReadingState::Passed)).await;

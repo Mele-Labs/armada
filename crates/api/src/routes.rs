@@ -494,6 +494,9 @@ fn surface(served: Served) -> Router {
             "/sessions/draft/document",
             post(crate::hosted_sessions::convert_draft_to_document),
         )
+        .route("/sessions/quiz", post(crate::hosted_sessions::quiz))
+        .route("/sessions/quiz/answer", post(crate::hosted_sessions::answer_quiz_round))
+        .route("/sessions/quiz/discuss", post(crate::hosted_sessions::discuss_quiz_question))
         .route(
             "/sessions/waiting/reopen",
             post(crate::hosted_sessions::reopen_waiting),
@@ -682,6 +685,14 @@ fn surface(served: Served) -> Router {
         .route(
             "/sessions/snooze",
             post(crate::hosted_sessions::snooze_session),
+        )
+        .route(
+            "/sessions/wait_on",
+            post(crate::hosted_sessions::wait_on_job),
+        )
+        .route(
+            "/sessions/clear_wait",
+            post(crate::hosted_sessions::clear_wait),
         )
         .route(
             "/sessions/prioritise",
@@ -1187,6 +1198,8 @@ fn surface(served: Served) -> Router {
             "/lessons/:lesson_id/disagree",
             post(crate::retros::disagree_lesson),
         )
+        .route("/lessons/:lesson_id/file", post(crate::retros::file_lesson))
+        .route("/lessons/:lesson_id/keep", post(crate::retros::keep_lesson))
         .route("/manifest/run_sheet", get(get_checkout_run_sheet))
         .route("/manifest/runs", get(list_checkout_runs))
         .route(

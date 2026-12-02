@@ -67,10 +67,10 @@ async fn a_failed_required_check_wakes_the_hosted_session_that_holds_the_pull_re
     );
 }
 
-/// #3102: the failed jobs were run again at the same commit, failed again, and the Job was told
-/// nothing, so it sat on a red pull request with auto-merge on.
+/// The same commit run again and failing the same checks was told each time, which read to the Job
+/// as a new failure. It is told once.
 #[tokio::test]
-async fn a_rerun_that_fails_at_the_same_commit_is_told_again() {
+async fn a_rerun_that_fails_the_same_checks_at_the_same_commit_is_not_told_again() {
     let rig = a_rig();
     rig.a_hosted_session_on(7).await;
     let forge = &rig.fleet.fake_vcs().main_ci;
@@ -83,7 +83,110 @@ async fn a_rerun_that_fails_at_the_same_commit_is_told_again() {
 
     let sent = rig.runs_sent_to_the_session();
     let told = sent.iter().filter(|line| line.contains("#7 failed its checks")).count();
+    assert_eq!(told, 1, "{sent:?}");
+}
+
+/// #3102: a rerun at the same commit that fails a check the first run passed is news.
+#[tokio::test]
+async fn a_rerun_that_fails_another_check_at_the_same_commit_is_told() {
+    let rig = a_rig();
+    rig.a_hosted_session_on(7).await;
+    let forge = &rig.fleet.fake_vcs().main_ci;
+    forge.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    forge.followed_are(Some(vec![pull(7, vec![check("ci", CiState::Pending, true)])]));
+    rig.reads().await;
+    forge.followed_are(Some(vec![pull(
+        7,
+        vec![check("build", CiState::Failed, false), check("ci", CiState::Failed, true)],
+    )]));
+    rig.reads().await;
+
+    let sent = rig.runs_sent_to_the_session();
+    let told = sent.iter().filter(|line| line.contains("#7 failed its checks")).count();
     assert_eq!(told, 2, "{sent:?}");
+}
+
+#[tokio::test]
+async fn a_notice_the_job_disputed_is_not_told_it_again_for_that_pull_request() {
+    let rig = a_rig();
+    let session = rig.a_hosted_session_on(7).await;
+    let forge = &rig.fleet.fake_vcs().main_ci;
+    forge.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    let dispute = ipc::DisputeFleet {
+        why: "The checks passed on the forge.".into(),
+        notice_words: Some("#7 failed its checks".into()),
+        session_id: Some(SessionId::carried(&session)),
+    };
+    Arc::clone(&rig.fleet).dispute_fleet(None, dispute).await.expect("disputed");
+
+    let mut pushed = failing(7);
+    pushed.head = Some("2".repeat(40));
+    pushed.conflicting = true;
+    forge.followed_are(Some(vec![pushed]));
+    rig.reads().await;
+
+    let sent = rig.runs_sent_to_the_session();
+    let failed = sent.iter().filter(|line| line.contains("#7 failed its checks")).count();
+    assert_eq!(failed, 1, "not told again after the dispute, at any commit: {sent:?}");
+    assert!(sent.iter().any(|line| line.contains("#7 conflicts with")), "another notice still is: {sent:?}");
+}
+
+#[tokio::test]
+async fn a_failure_kept_before_its_checks_names_were_is_not_told_again() {
+    let rig = a_rig();
+    let session = rig.a_hosted_session_on(7).await;
+    let now = rig.fleet.now();
+    let recipient = format!("session:{session}");
+    rig.fleet.store().lock().await.keep_pull_notice(&rig.root(), 7, ONE, "checks_failed", &recipient, &now).unwrap();
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    assert!(rig.runs_sent_to_the_session().is_empty());
+}
+
+#[tokio::test]
+async fn a_failure_while_the_run_goes_on_is_told_once_then_once_more_when_the_run_ends() {
+    let rig = a_rig();
+    rig.a_hosted_session_on(7).await;
+    let forge = &rig.fleet.fake_vcs().main_ci;
+    fn going(failed: &[&str]) -> FollowedPull {
+        let mut checks: Vec<_> = failed.iter().map(|name| check(name, CiState::Failed, false)).collect();
+        checks.push(check("ci", CiState::Pending, true));
+        pull(7, checks)
+    }
+    forge.followed_are(Some(vec![going(&["test"])]));
+    rig.reads().await;
+    let sent = rig.runs_sent_to_the_session();
+    let [heads_up] = sent.as_slice() else {
+        panic!("one heads-up while the run goes on: {sent:?}")
+    };
+    assert!(heads_up.contains("#7 has a failed check"), "{heads_up}");
+    assert!(heads_up.contains("its run is still going"), "{heads_up}");
+    assert!(heads_up.contains("test: "), "it names the check: {heads_up}");
+
+    forge.followed_are(Some(vec![going(&["test", "lint"])]));
+    rig.reads().await;
+    assert_eq!(rig.runs_sent_to_the_session().len(), 1, "one heads-up a commit, however many fail");
+
+    forge.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    rig.reads().await;
+    let sent = rig.runs_sent_to_the_session();
+    assert_eq!(sent.len(), 2, "{sent:?}");
+    assert!(sent[1].contains("#7 failed its checks"), "{}", sent[1]);
+}
+
+#[tokio::test]
+async fn a_run_still_going_with_nothing_failed_tells_nothing() {
+    let rig = a_rig();
+    rig.a_hosted_session_on(7).await;
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(vec![pull(
+        7,
+        vec![check("test", CiState::Passed, false), check("ci", CiState::Pending, true)],
+    )]));
+    rig.reads().await;
+    assert!(rig.runs_sent_to_the_session().is_empty());
 }
 
 #[tokio::test]

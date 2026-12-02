@@ -25,7 +25,7 @@ fn option_name(label: &SharedString, cost: Option<&SharedString>) -> String {
 }
 
 /// The card's frame: its hue on its edge, a raised ground, rounded corners.
-fn card_frame(id: &str, look: &Look) -> Stateful<Div> {
+pub(crate) fn card_frame(id: &str, look: &Look) -> Stateful<Div> {
     div()
         .id(SharedString::from(format!("card-{id}")))
         .flex_none()

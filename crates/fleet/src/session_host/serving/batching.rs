@@ -60,6 +60,11 @@ impl Fleet {
     /// that is not listening) loses what was held, since the caller was told it was handled.
     pub(super) async fn batch_sent(self: &Arc<Self>, session: &str, notice: ipc::Notice) {
         let Some(held) = self.notice_batches().take(session, notice) else { return };
-        let _ = self.fleet_word(session, &held.texts.join("\n\n"), held.news, Some(Written::Noticed(notice))).await;
+        let text = held.texts.join("\n\n");
+        if self.limit_holds(session, notice).await {
+            self.held_for_limit(session, &text, held.news, notice).await;
+            return;
+        }
+        let _ = self.fleet_word(session, &text, held.news, Some(Written::Noticed(notice))).await;
     }
 }

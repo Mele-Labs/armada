@@ -542,14 +542,17 @@ pub(crate) fn review_word(word: &str) -> PullReview {
 
 /// How one check on a pull request came out, in the words `gh` lists: a
 /// check run's `status` and `conclusion`, or a status context's `state` alone.
-/// **A word with no name here is a failure**, [`state_of`]'s direction.
+/// **Only a check that ended with a word for failing here is a failure**: a
+/// word with no name here is pending, so a word the forge adds never tells a
+/// Job its pull request failed. Lowercase words.
 pub(crate) fn check_state_of(status: &str, conclusion: &str) -> CiState {
-    match (status, conclusion) {
-        (_, "success" | "neutral" | "skipped") => CiState::Passed,
-        (_, "pending" | "expected") => CiState::Pending,
-        ("", "") => CiState::Pending,
-        (status, "") if status != "completed" => CiState::Pending,
-        _ => CiState::Failed,
+    let ended = matches!(status, "completed" | "");
+    match conclusion {
+        "success" | "neutral" | "skipped" => CiState::Passed,
+        "failure" | "error" | "cancelled" | "timed_out" | "action_required" | "startup_failure" if ended => {
+            CiState::Failed
+        }
+        _ => CiState::Pending,
     }
 }
 
@@ -701,6 +704,19 @@ mod tests {
         assert_eq!(state_of("completed", "cancelled"), CiState::Failed);
         assert_eq!(state_of("completed", ""), CiState::Failed);
         assert_eq!(state_of("queued", ""), CiState::Pending);
+    }
+
+    #[test]
+    fn a_check_word_with_no_name_here_is_pending_and_never_failed() {
+        assert_eq!(check_state_of("completed", "something_new"), CiState::Pending);
+        assert_eq!(check_state_of("completed", "stale"), CiState::Pending);
+        assert_eq!(check_state_of("completed", ""), CiState::Pending);
+        assert_eq!(check_state_of("", "something_new"), CiState::Pending);
+        assert_eq!(check_state_of("waiting", ""), CiState::Pending);
+        assert_eq!(check_state_of("completed", "failure"), CiState::Failed);
+        assert_eq!(check_state_of("completed", "timed_out"), CiState::Failed);
+        assert_eq!(check_state_of("", "error"), CiState::Failed, "a status context's own word");
+        assert_eq!(check_state_of("completed", "success"), CiState::Passed);
     }
 
     #[test]

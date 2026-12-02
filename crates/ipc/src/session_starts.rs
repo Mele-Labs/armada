@@ -66,6 +66,11 @@ pub struct StartAnotherSession {
     /// tells neither of them. `docs/concepts/fleet.md`, *Claims a Job holds*.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub yields: bool,
+    /// **It is not the caller's**: work the person asked for that is unrelated to the caller's own. No `started_by` or
+    /// `started_to` row is written, so it is in no tree, its asks stay on its own row, no `jobs_ended` gate or `all_done`
+    /// of the caller waits on it and it takes no place below the caller. Refused with `group`. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
 }
 
 /// `start_another_session`'s body: one Job's fields at the top, or several Jobs in `jobs`, never both.
@@ -92,6 +97,8 @@ pub struct StartAnotherSessions {
     pub plan: Option<crate::RecordPlan>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub yields: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
     /// **Each started as a call of its own would start it**, in order: the same linking under the
     /// caller and the same refusals. One refused leaves the others started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

@@ -388,6 +388,8 @@ mod session_issues;
 /// What a Job holds, standing in the states of its lifecycles, and the readers that say where.
 pub mod lifecycles;
 pub mod gate_keeping;
+/// A Job's done claim: what is still open, the retro it starts, and his Yes ending the Job.
+pub mod done_claims;
 /// The web links a Session's person and agent write, kept on its ledger.
 mod session_links;
 /// What the owner said in a Job, sorted by kind, the asks that came of it, and a Job's story.

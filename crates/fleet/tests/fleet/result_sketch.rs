@@ -1,6 +1,6 @@
 //! The claim, written before the code: **the sketch a Job leads its result with rides on the done card, and
 //! never waits in Needs you on its own.** `all_done` takes the lead sketch off his list with no verdict, so his
-//! End is the one press, and a sketch drawn in the turn still running waits only once that turn ends, so none
+//! Yes is the one press, and a sketch drawn in the turn still running waits only once that turn ends, so none
 //! shows and goes. A sketch a gate or the Job's own question waits on still waits.
 //! `docs/practices/protocol/how-he-works-with-jobs-and-a-question-offered-as-pictures.md`.
 
@@ -24,7 +24,7 @@ fn sketch_items(record: &SessionRecord) -> Vec<&str> {
 }
 
 async fn done(rig: &Rig, id: &SessionId) -> SessionRecord {
-    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("done or held")
+    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken")
 }
 
 /// A Job whose turn is running.
@@ -111,8 +111,8 @@ async fn a_sketch_an_open_gate_waits_on_still_waits() {
     let shown = rig.fleet.show_sketch(None, drawn(&id)).await.unwrap();
     assert_eq!(sketch_items(&shown), ["sketch:What changed"], "a gate on a sketch raises it while the turn still runs");
 
-    let held = done(&rig, &id).await;
-    assert!(held.done_since.is_none(), "the gate holds the call");
+    let claimed = done(&rig, &id).await;
+    assert!(claimed.done_since.is_some(), "the claim is taken, and the open gate is a row of its card");
     turn_ended(&rig, &id).await;
     assert_eq!(sketch_items(&read(&rig, &id).await), ["sketch:What changed"], "his Approve of it closes the gate");
 }

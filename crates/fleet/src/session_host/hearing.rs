@@ -483,7 +483,7 @@ impl Fleet {
         if moving.is_none() {
             self.session_turn(id, named, began.as_deref(), &now);
             // A walk built from a commit the Job has moved past is built again, with no one asking.
-            Box::pin(self.walk_builds_moved(id)).await;
+            Box::pin(self.walk_builds_moved(id, true)).await;
         }
         if let Some(moving) = moving {
             self.moved_into(id, moving).await;
@@ -520,6 +520,10 @@ impl Fleet {
                 self.carried_to_mac_apart(id, mac);
                 return;
             }
+        }
+        // A wait on another Job pauses the Job here, where its turn is over and nothing it started runs on.
+        if !working && runtime.state().queued == 0 {
+            self.live_wait_due_apart(id);
         }
         let _ = self.published_hosted(id).await;
         if runtime.state().queued > 0 {

@@ -384,11 +384,6 @@ impl JobView {
             .unwrap_or_default()
     }
 
-    /// Fleet's refusal of the last act asked for this Job from its head.
-    pub(super) fn head_said(&self, id: &str) -> Option<SharedString> {
-        self.head.said.get(id).cloned()
-    }
-
     /// An act Fleet is asked for. `clear` puts the overlay field back, on a refusal with Fleet's
     /// reason, and a beat after an answer once the record has had time to move.
     pub(super) fn ask_act(&mut self, id: SharedString, path: String, body: Result<String, ipc::Unencodable>, clear: fn(&mut Overlay), window: &mut Window, cx: &mut Context<Self>) {
@@ -500,6 +495,14 @@ impl JobView {
         // Ended Jobs move as live ones do: Fleet writes the project on either. A Job on another Mac is off, with why, below.
         if crate::move_to_project::movable(job) {
             acts.push(Entry::Item { id: "move_project", label: "Move to project".into(), icon: None, danger: false, key: None, off: None });
+        }
+        if live {
+            if let Some(offer) = self.list.read(cx).wait_offer(id, cx) {
+                acts.push(Entry::Item { id: "wait_on", label: "Wait on a Job".into(), icon: Some("clock"), danger: false, key: None, off: offer.wait_off });
+                if let Some(off) = offer.clear {
+                    acts.push(Entry::Item { id: "clear_wait", label: "Clear the wait".into(), icon: Some("x"), danger: false, key: None, off });
+                }
+            }
         }
         if live && hosted {
             acts.push(Entry::Toggle { id: "land", label: "Auto land".into(), on: self.auto_land(id, cx) });
@@ -643,6 +646,13 @@ impl JobView {
                 let back = Some(self.head.tab.clone());
                 self.list.update(cx, |list, cx| list.open_project_picker(vec![id.clone()], at, true, back, window, cx));
             }
+            "wait_on" => {
+                // Under the tab, and back to it when the picker shuts, as Move to project does.
+                let at = drawn(window, cx, Role::Row, &self.tab_name(&id, cx)).map(below_left);
+                let back = Some(self.head.tab.clone());
+                self.list.update(cx, |list, cx| list.open_wait_picker(&id, at, true, back, window, cx));
+            }
+            "clear_wait" => self.list.update(cx, |list, cx| list.clear_wait(&id, cx)),
             "wake" => self.list.update(cx, |list, cx| list.snooze(&id, None, cx)),
             "land" => {
                 let on = !self.auto_land(&id, cx);
@@ -1698,6 +1708,8 @@ fn route_of(act: &str) -> Option<&'static str> {
         "rename" => "/sessions/rename",
         "move_mac" => crate::move_to_mac::ROUTE,
         "move_project" => crate::move_to_project::ROUTE,
+        "wait_on" => crate::live_wait::WAIT_ROUTE,
+        "clear_wait" => crate::live_wait::CLEAR_ROUTE,
         _ => return None,
     })
 }

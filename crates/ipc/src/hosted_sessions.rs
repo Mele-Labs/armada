@@ -723,6 +723,35 @@ pub struct WalkBuild {
     /// Why it failed, for the Job: the build's last lines, or the walk the build does not play.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// A picture of each step, taken by playing the walk headless once the build is Ready, so his
+    /// card shows the walk before he opens it. **Paths on this Mac, never the pictures**: nothing
+    /// here reaches the Job. Empty while it builds, and where his own build already held the commit.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub shots: Vec<WalkShot>,
+    /// His last notes on the walk, **kept across its builds**, so his card says whether what he sees
+    /// holds his changes. Absent until he sends notes from it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noted: Option<WalkNoted>,
+}
+
+/// His notes on a walk, and what the Job has done with them since.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WalkNoted {
+    /// When they reached the Job.
+    pub at: Instant,
+    /// The commit the walk he wrote them on was built from. A Ready build of another commit holds the Job's changes.
+    pub on: String,
+    /// The Job's turn since his notes has not ended: **it is still making changes**, and nothing asks him yet.
+    pub changing: bool,
+}
+
+/// One step of a native walk as his card shows it: the step's line and its picture.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WalkShot {
+    /// What the step says, as the walk's bar shows it. Empty where the build wrote no lines.
+    pub say: String,
+    /// The PNG, an absolute path on this Mac, kept as long as the build it was taken from.
+    pub picture: String,
 }
 
 /// Where a walk's build stands.

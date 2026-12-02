@@ -11,6 +11,7 @@ pub mod autopilot_decisions_repository;
 pub mod backlog;
 pub mod daemon;
 pub mod delivery_gate;
+pub mod done_claims;
 pub mod document_answers;
 pub mod feature_library;
 pub mod feature_pictures;

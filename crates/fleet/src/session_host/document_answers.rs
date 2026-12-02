@@ -106,6 +106,8 @@ pub fn document_items<'a>(
             create_refused: None,
             artifact: None,
             goal_met: None,
+            done: None,
+            quiz: None,
         })
 }
 

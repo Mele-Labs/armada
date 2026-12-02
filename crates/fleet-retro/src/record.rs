@@ -18,6 +18,10 @@ pub fn cites(record: &RetroRecord) -> BTreeSet<String> {
     all.extend(record.corrections.iter().map(|row| row.cite.clone()));
     all.extend(record.subagents.iter().map(|row| row.cite.clone()));
     all.extend(record.time.iter().map(|row| row.cite.clone()));
+    all.extend(record.brief.iter().map(|row| row.cite.clone()));
+    all.extend(record.landed.iter().map(|row| row.cite.clone()));
+    all.extend(record.promises.iter().map(|row| row.cite.clone()));
+    all.extend(record.laters.iter().map(|row| row.cite.clone()));
     all
 }
 

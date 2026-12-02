@@ -66,6 +66,8 @@ pub enum Notice {
     ContextHandoff,
     /// A walk window could not show its page.
     WalkFailed,
+    /// A native walk is building from the Job's commit: it reaches him marked Building, and opens once built.
+    WalkBuilding,
     /// The owner moved the Session to another workflow.
     WorkflowChanged,
     /// How the work is delivered is being asked.
@@ -146,6 +148,12 @@ impl Notice {
         )
     }
 
+    /// The notice [`Notice::word`] spells `word`, for one kept by its word. `None` for a word no
+    /// notice has. The word is the wire spelling, which `every_notice_carries_the_word_it_is_spelt_as_on_the_wire` holds.
+    pub fn of_word(word: &str) -> Option<Notice> {
+        serde_json::from_value(serde_json::Value::String(word.to_string())).ok()
+    }
+
     pub fn word(self) -> &'static str {
         match self {
             Notice::BehindBase => "behind_base",
@@ -177,6 +185,7 @@ impl Notice {
             Notice::ReplyClaim => "reply_claim",
             Notice::ContextHandoff => "context_handoff",
             Notice::WalkFailed => "walk_failed",
+            Notice::WalkBuilding => "walk_building",
             Notice::WorkflowChanged => "workflow_changed",
             Notice::DeliveryAsked => "delivery_asked",
             Notice::DeliveryChosen => "delivery_chosen",

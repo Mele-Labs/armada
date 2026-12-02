@@ -1,17 +1,17 @@
 //! A Job owes sections only for the features its commits name in a `Feature:` line. Files it changed under another
 //! feature link the Job there and owe nothing.
 
-use api::{Features, Sessions};
-use ipc::{AllDone, FeatureSectionKind};
+use api::Features;
+use ipc::FeatureSectionKind;
 
 use fleet_support::agent_starts::{caller, rig};
-use fleet_support::feature_library::{a_project, an_agent_for, commit_of, feature, named, pushed, refused, seeded, wrote, write_all, VOTING};
+use fleet_support::feature_library::{a_project, an_agent_for, commit_of, feature, named, owed_rows, pushed, seeded, wrote, write_all, VOTING};
 
 const VOTE_FILE: &str = "crates/pages/voting/ranks.rs";
 const ACTION_FILE: &str = "crates/pages/actions/menu.rs";
 
 #[tokio::test]
-async fn a_job_that_changed_a_features_files_without_naming_it_is_not_held_and_stays_linked() {
+async fn a_job_that_changed_a_features_files_without_naming_it_owes_nothing_and_stays_linked() {
     let rig = rig(None);
     let project = a_project(&rig).await;
     rig.fleet.upsert_features(None, seeded(&project)).await.expect("seeded");
@@ -19,13 +19,13 @@ async fn a_job_that_changed_a_features_files_without_naming_it_is_not_held_and_s
     wrote(&rig, &id, VOTE_FILE).await;
     pushed(&rig, &id, "820").await;
 
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok());
+    assert_eq!(owed_rows(&rig, &id).await, "");
     let store = rig.fleet.store().lock().await;
     assert_eq!(store.feature_files_of_job(id.as_str()).unwrap().len(), 1, "the write is still filed under the feature");
 }
 
 #[tokio::test]
-async fn a_job_that_named_a_feature_in_a_commit_is_held_until_it_writes_that_features_sections() {
+async fn a_job_that_named_a_feature_in_a_commit_owes_that_features_sections_until_it_writes_them() {
     let rig = rig(None);
     let project = a_project(&rig).await;
     rig.fleet.upsert_features(None, seeded(&project)).await.expect("seeded");
@@ -33,12 +33,10 @@ async fn a_job_that_named_a_feature_in_a_commit_is_held_until_it_writes_that_fea
     named(&rig, &id, VOTING).await;
     pushed(&rig, &id, "821").await;
 
-    let (code, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
-    assert_eq!(code, "fleet.feature_sections_owed");
-    assert!(said.contains("because your commits named these features") && said.contains("voting-on-takes: test, runs, observe, debt"), "{said}");
+    assert_eq!(owed_rows(&rig, &id).await, "voting-on-takes: test, runs, observe, debt");
 
     rig.fleet.write_feature_sections(caller(), write_all(&id, VOTING, &FeatureSectionKind::ALL)).await.expect("written");
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok());
+    assert_eq!(owed_rows(&rig, &id).await, "");
 }
 
 #[tokio::test]
@@ -58,12 +56,12 @@ async fn files_across_three_features_owe_only_the_one_the_commit_named() {
     named(&rig, &id, "page-actions").await;
     pushed(&rig, &id, "822").await;
 
-    let (_, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
+    let said = owed_rows(&rig, &id).await;
     assert!(said.contains("page-actions: test, runs, observe, debt"), "{said}");
     assert!(!said.contains("voting-on-takes") && !said.contains("ripple"), "changed but not named: {said}");
 
     rig.fleet.write_feature_sections(caller(), write_all(&id, "page-actions", &FeatureSectionKind::ALL)).await.expect("written");
-    assert!(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await.is_ok(), "nothing else is owed");
+    assert_eq!(owed_rows(&rig, &id).await, "", "nothing else is owed");
 }
 
 #[tokio::test]
@@ -90,7 +88,7 @@ async fn a_commit_link_names_a_feature_too() {
         store.put_feature_link(&link).expect("linked");
     }
     pushed(&rig, &id, "823").await;
-    let (_, said) = refused(rig.fleet.all_done(caller(), AllDone { session_id: Some(id.clone()), summary: None }).await);
+    let said = owed_rows(&rig, &id).await;
     assert!(said.contains("voting-on-takes"), "{said}");
 }
 

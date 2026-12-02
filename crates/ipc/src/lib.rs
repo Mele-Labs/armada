@@ -66,6 +66,7 @@ mod uat_rounds;
 mod library_start;
 /// Groups of Jobs the owner named in the Jobs list.
 mod sub_projects;
+mod done_claims;
 /// Workspaces, lifecycles and rules, and where a Job's tickets, pull requests and deploys stand. Reads only.
 mod lifecycles;
 /// Saving and deleting one lifecycle, rule or autonomy default in Kit.
@@ -299,6 +300,8 @@ mod started_jobs;
 /// The map of the Jobs a Job started, and the event that says to read it again.
 mod job_map;
 mod session_waits;
+/// A live Job that pauses until another Job's condition holds.
+mod live_waits;
 mod session_summary;
 mod run_memory;
 mod logbook;
@@ -307,6 +310,7 @@ mod taught_mods;
 mod notices;
 mod session_import;
 mod draft_document;
+mod quiz;
 mod pre_pr;
 mod sessions;
 /// A Job's shell, shared by the person and its agent.
@@ -435,6 +439,7 @@ pub use uat_rounds::{
     WaiveRoundCase, Waiver,
 };
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
+pub use done_claims::{ClaimRetro, DoneClaim, OpenFact, OpenFactKind};
 pub use sub_projects::{GoalMet, LandedPull, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
 pub use features::{FloorDoor, FloorFile, FloorPlan, FloorRoom};
@@ -505,7 +510,7 @@ pub use editing::{
     ManifestFile, ManifestSaved, SaveManifestFile,
 };
 pub use enums::{
-    Actor, AdvanceGate, CheckOutcome, EdgeGrain, EdgeSource, EvidenceType, LandsIn, LessonState,
+    Actor, AdvanceGate, CheckOutcome, EdgeGrain, EdgeSource, EvidenceType, LandsIn, LessonReader, LessonState,
     ManifestReach, PrMode, ReachesDrones, ScoutSourceKind, StudioAuthor, StudioEdgeKind,
     StudioEdgeStanding, StudioNodeKind, StudioNodeState, StudioRelation, Via, Whose,
 };
@@ -553,7 +558,7 @@ pub use hosted_sessions::{
     SessionGate, SessionHoldsReleased, SessionMode, SessionRow, SessionRowChanged, SessionSubagentChanged, SessionTag,
     SetSessionWorkflow, SkipSessionStep, JumpSessionStep, SessionSubagent, SessionThread, SessionWindow, SessionTurn, SessionUpload, ToolMessage, MessagePeer, ToolSubagent, ToolSubagentState,
     SessionVoice, SessionVoiceNamed, StartSession, StopSession, RetryHandoff, PauseSession, PrioritiseSession, ResumeSession, SnoozeSession, SessionPaused, StartAgain, MendSessionTools, StartFailed, SetSessionAutoLand, SetSessionProject, TagKind, TakeHeld, TerminalAsk,
-    TerminalAsked, TuneSession, JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietJobsOf, QuietWhy, WalkBuild, WalkBuildState,
+    TerminalAsked, TuneSession, JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietJobsOf, QuietWhy, WalkBuild, WalkBuildState, WalkNoted, WalkShot,
 };
 pub use session_mcp::{
     ActOnSessionMcp, McpServerAct, McpServerState, McpSignIn, SessionMcp, SessionMcpActed,
@@ -796,9 +801,9 @@ pub use review_walks::{
     WalkSource, WalkTried, SEARCH_RUN_SCOPE,
 };
 pub use retro::{
-    Lesson, Lessons, RecordAct, RecordAsked, RecordRefusal, RecordSaid, RecordSplit, RecordTime, Retro, RetroAnswered,
-    RetroChange, RetroChangeAnswered, RetroItem, RetroRecord, RetroSession, RetroState,
-    RetroWritten,
+    Lesson, Lessons, RecordAct, RecordAsked, RecordLanded, RecordLater, RecordRefusal, RecordSaid, RecordSplit,
+    RecordTime, ReopenedLesson, Retro, RetroAnswered, RetroChange, RetroChangeAnswered, RetroItem, RetroRecord,
+    RetroSession, RetroState, RetroWritten,
 };
 pub use retro_session::LessonSessionStarted;
 pub use retro_review::{
@@ -896,6 +901,7 @@ pub use started_jobs::{
     StartedAct, StartedAnswer, StartedAnswers, StartedCommand, StartedCommands, StartedJob, StartedResult, StartedSessions, StartedStep,
     STARTED_UNPLACED,
 };
+pub use live_waits::{ClearWait, LiveWait, LiveWaitStanding, WaitOnJob};
 pub use session_waits::{
     ChangeWaiting, ReadSessionWait, SessionWait, StartAfter, StartBase, StartCondition,
     StartWaitingNow, WaitBy, WaitPull, WaitReading, WaiterEvent, WaiterSide,
@@ -917,10 +923,14 @@ pub use sessions::{
     WalkTold, OpenNativeWalk, NativeWalkOpened, WindowClosed, WindowFailed, WithdrawDocument, WithdrawDraft, HandoffBrief, WithdrawSketch, WithdrawWindow,
 };
 pub use needs_you::{
-    NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection, NeedsYouSectionKind,
+    NeedsYou, NeedsYouAct, NeedsYouDismiss, NeedsYouGlyph, NeedsYouGlyphKind, NeedsYouRow, NeedsYouSection, NeedsYouSectionKind, StartedAsk,
+    StartedFrom,
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
+pub use quiz::{
+    AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
+};
 pub use pre_pr::{CheckBeforePr, PrePrCheckRan, PrePrChecked};
 pub use terminals::{StartSideJob, SideJobStarted};
 pub use terminals::{
