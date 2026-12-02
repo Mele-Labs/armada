@@ -28,7 +28,7 @@ const NOTE_UNKNOWN: &str = "fleet.build_note_unknown";
 const WORDS_EMPTY: &str = "fleet.build_note_words_empty";
 const NO_REPOSITORY: &str = "fleet.build_note_no_repository";
 const CARD_UNKNOWN: &str = "fleet.ready_to_try_unknown";
-const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
+pub(crate) const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
 const REMIND_PAST: &str = "fleet.ready_to_try_remind_past";
 const NOT_IN_BUILD: &str = "fleet.ready_not_in_build";
 

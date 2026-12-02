@@ -17,10 +17,10 @@ use ipc::{
 };
 
 use crate::daemon::Fleet;
+use crate::build_noting::CARD_SETTLED;
 use crate::servers::Holder;
 use crate::session_running::job_line::LineEnd;
 
-const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
 const NOT_IN_SLOT: &str = "fleet.ready_to_try_not_in_slot";
 const RUNNING: &str = "fleet.ready_to_try_running";
 
