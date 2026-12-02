@@ -211,6 +211,7 @@ That one command runs with `CARGO_PROFILE_RELEASE_INCREMENTAL=true`: a one-line 
 The app CI ships is built with plain `--release`, and `crates/bridge-native/Cargo.toml` has no profile for it.
 The stamp sits beside the binary, as `.armada-restart-stamp` in the build's `target/release/`, and holds the protocol the build was made for.
 A build that fails stops the restart before Fleet is stopped.
+Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
 **Each of the two cargo builds drops what it superseded**, through `scripts/prune-build`.
 Cargo keeps every old hash's output and rustc an older session in every incremental cache, so on 19 Nov 2026 the preview's two build folders held 29 GB, 16 of it never read again.
@@ -218,7 +219,7 @@ Cargo's JSON names every unit the build used, fresh ones too; files under any ot
 A unit dropped by mistake is compiled again, nothing worse.
 It is kept as `Armada.app` in the kept build, and has a launchd job of its own, `com.armada.fleet.native`.
 The job runs `builds/current/bridge-launch` on the app's binary, so launchd reopens it when it stops without a quit.
-The app writes `Armada/bridge-native-quit` when it quits after its window opened (`crates/bridge-native/src/main.rs`), and `bridge-launch` reads that as a quit the person meant.
+The app writes `Armada/bridge-native-quit` when it quits after its window opened (`crates/bridge-native/src/lib.rs`), and `bridge-launch` reads that as a quit the person meant.
 **One live app runs at a time**, however it was opened (`crates/bridge-native/src/instance.rs`).
 It holds a lock on `Armada/bridge-native.lock` and writes its pid, its executable and whether launchd started it there.
 A second start brings the holder forward and exits; a start from launchd that finds a holder launchd did not start asks it to quit and takes its place.

@@ -12,8 +12,8 @@
 use std::{rc::Rc, sync::Arc};
 
 use chrono::Utc;
-use gpui::{div, prelude::*, AnyElement, App, Context, FontFeatures, FontWeight, Hsla, KeyDownEvent, Pixels, Role, SharedString, Window};
-use ipc::{JobMap, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState};
+use gpui::{div, prelude::*, AnyElement, App, Context, Div, FontFeatures, FontWeight, Hsla, KeyDownEvent, Pixels, Role, SharedString, Window};
+use ipc::{JobMap, JobMapBand, JobMapEdge, JobMapNode, JobMapPull, JobMapPullState, JobMapState};
 
 use super::job_map::{self as model};
 use super::rows::{chevron, glyph, tip, Size};
@@ -28,6 +28,13 @@ fn dot_hue(look: &Look, state: JobMapState) -> Hsla {
 /// A box's fill: its state's hue mixed a little into the sunken ground, more for the box of the Job the thread is of.
 fn tint(look: &Look, hue: Hsla, this: bool) -> Hsla {
     look.color(token::BG_SUNKEN).blend(hue.opacity(if this { 0.22 } else { 0.12 }))
+}
+
+/// A part of a folded line that is drawn whole where it fits and not at all where it does not, never clipped partway. It is a
+/// wrapping line one row tall: where the part is wider than the room, it wraps under the line and the clip hides all of it.
+fn drops_whole(look: &Look, shrink: f32, part: impl IntoElement) -> Div {
+    let row = look.length(token::H_ROW_ACTION);
+    div().flex_shrink(shrink).min_w_0().h(row).overflow_hidden().flex().flex_wrap().content_start().items_center().child(div().flex_none().h(row)).child(part)
 }
 
 /// The glyph column every row of the card shares: 18 px, so a title starts at the same place in a box and in a row.
@@ -45,10 +52,21 @@ fn indent(look: &Look) -> Pixels {
     lead_width(look) + look.length(token::SPACE_2)
 }
 
-/// What a card's header calls it: the Jobs the Job started, or the Job that started it.
+/// How fast the parts of a folded line give up their width on a narrow card. The "asks you" chip goes first, then the "Started by"
+/// label, and the starter's title in a tree path truncates before the Job's own; each of the first two is drawn whole or not at all.
+const ASKS_DROPS_FIRST: f32 = 1000.;
+const LABEL_DROPS_SECOND: f32 = 500.;
+const PARENT_TITLE_SHRINKS_FIRST: f32 = 4.;
+
+/// How much of its ink the rest of the starter's map keeps in the tree, so the Job the thread is of reads first.
+const DIMMED: f32 = 0.55;
+
+/// What a card's header calls it: the Jobs the Job started, the Job that started it, or both as one path.
 enum Head {
     Started,
     StartedBy(SharedString),
+    /// A Job that was started and has started Jobs: its starter's title, then its own.
+    Tree(SharedString, SharedString),
 }
 
 impl JobView {
@@ -114,7 +132,7 @@ impl JobView {
             Box::new(move |this, answer, _, cx| {
                 if let Err(why) = answer {
                     this.job_maps_state.places.remove(&job);
-                    cx.defer(move |cx| crate::toasts::tell(why, cx));
+                    this.tell_failed("The places were not changed", why, cx);
                 }
                 cx.notify();
             }),
@@ -143,14 +161,17 @@ impl JobView {
         self.starter_of(id, cx).is_some_and(|(parent, _)| self.job_map_of(&parent, cx).is_some_and(|map| !map.nodes.is_empty()))
     }
 
-    /// What stands under the thread's header: this Job's `Jobs it started` card, then its `Started by` card. Nothing for a Job
-    /// with neither.
+    /// What stands under the thread's header: this Job's `Jobs it started` card, or its `Started by` card, or where it has both,
+    /// the one tree card. Nothing for a Job with neither.
     pub(super) fn render_map_pin(&self, id: &SharedString, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
+        if let Some(tree) = self.tree_card(id, look, cx) {
+            return Some(div().flex_none().flex().flex_col().child(tree).into_any_element());
+        }
         let own = self.own_card(id, look, cx);
         let by = self.starter_of(id, cx).and_then(|(parent, title)| {
             let map = self.job_map_of(&parent, cx).filter(|map| !map.nodes.is_empty())?;
-            Some(self.map_card(look, format!("by:{id}"), "by", Head::StartedBy(title), map, Some(id.as_ref()), cx))
+            Some(self.map_card(look, format!("by:{id}"), "by", Head::StartedBy(title), map, None, Some(id.as_ref()), cx))
         });
         if own.is_none() && by.is_none() {
             return None;
@@ -158,11 +179,21 @@ impl JobView {
         Some(div().flex_none().flex().flex_col().children(own).children(by).into_any_element())
     }
 
+    /// The one card of a Job that was started and has started Jobs: its starter's map with this Job's box first, and this Job's
+    /// own Jobs inside it. None until both maps are read, and where the starter's map does not hold this Job.
+    fn tree_card(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (parent, title) = self.starter_of(id, cx)?;
+        let above = self.job_map_of(&parent, cx).filter(|map| !map.nodes.is_empty())?;
+        let own = self.job_map_of(id, cx).filter(|map| !map.nodes.is_empty())?;
+        let mine = above.nodes.iter().find(|node| node.session_id.as_ref().is_some_and(|job| job.as_str() == id.as_ref()))?;
+        Some(self.map_card(look, id.to_string(), "tree", Head::Tree(title, mine.title.clone().into()), above, Some(own), Some(id.as_ref()), cx))
+    }
+
     /// The card of the Jobs this one started: its map, or the shape of one until the map is read.
     fn own_card(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         match self.job_map_of(id, cx) {
             Some(map) if map.nodes.is_empty() => None,
-            Some(map) => Some(self.map_card(look, id.to_string(), "pin", Head::Started, map, None, cx)),
+            Some(map) => Some(self.map_card(look, id.to_string(), "pin", Head::Started, map, None, None, cx)),
             // A Job known to have started others draws the surface's shape until its map is read.
             None => (!self.children_of(id, cx).is_empty()).then(|| {
                 let bar = div().p(look.length(token::SPACE_3)).child(skeleton_bar(look, 0.5));
@@ -172,34 +203,39 @@ impl JobView {
     }
 
     /// One surface: a header line that is the card's header, and under it the card's body while it is open. `uid` tells this
-    /// card's elements and its open state from the Job's other card; `this` is the Job the thread is of, marked where the map holds it.
+    /// card's elements and its open state from the Job's other card; `this` is the Job the thread is of, marked where the map holds
+    /// it; `own` is the map of that Job's own Jobs, which the tree draws inside its box.
     #[allow(clippy::too_many_arguments)]
-    fn map_card(&self, look: &Look, uid: String, place: &str, head: Head, map: &JobMap, this: Option<&str>, cx: &Context<Self>) -> AnyElement {
+    fn map_card(&self, look: &Look, uid: String, place: &str, head: Head, map: &JobMap, own: Option<&JobMap>, this: Option<&str>, cx: &Context<Self>) -> AnyElement {
         let open = self.job_maps_state.open.contains(uid.as_str());
         let now = Utc::now();
         // Folded, the line says who asks the person, else the newest working Job and its step; open, the card says both.
         let amber = look.color(token::STATUS_AWAITING_REVIEW);
         let asks = model::asking(map).filter(|_| !open).map(|node| {
             let said = format!("{} asks you", node.title);
-            labelled(
-                div()
-                    .id(SharedString::from(format!("map-asks:{uid}")))
-                    .flex_none()
-                    .max_w(look.length(token::SPACE_12) * 5.)
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_1))
-                    .px(look.length(token::SPACE_2))
-                    .h(look.length(token::H_BADGE))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .bg(look.color(token::STATUS_AWAITING_REVIEW_BG))
-                    .text_size(look.length(token::TEXT_XS))
-                    .text_color(amber)
-                    .tooltip(tip(said.clone()))
-                    .child(glyph(look, "message-circle-question-mark", Size::Small, amber))
-                    .child(div().min_w_0().truncate().child(SharedString::from(said.clone()))),
-                Role::Status,
-                said,
+            drops_whole(
+                look,
+                ASKS_DROPS_FIRST,
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("map-asks:{uid}")))
+                        .flex_none()
+                        .max_w(look.length(token::SPACE_12) * 5.)
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_1))
+                        .px(look.length(token::SPACE_2))
+                        .h(look.length(token::H_BADGE))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .bg(look.color(token::STATUS_AWAITING_REVIEW_BG))
+                        .text_size(look.length(token::TEXT_XS))
+                        .text_color(amber)
+                        .tooltip(tip(said.clone()))
+                        .child(glyph(look, "message-circle-question-mark", Size::Small, amber))
+                        .child(div().min_w_0().truncate().child(SharedString::from(said.clone()))),
+                    Role::Status,
+                    said,
+                ),
             )
         });
         let step = div()
@@ -209,56 +245,87 @@ impl JobView {
             .text_size(look.length(token::TEXT_XS))
             .text_color(look.color(token::FG_MUTED))
             .children((!open && asks.is_none()).then(|| model::newest_working(map)).flatten().map(SharedString::from));
-        let dots = div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(model::in_band_order(map).into_iter().map(|node| {
-            let (_, _, words) = model::state_look(node.state);
-            let said = format!("{}, {}", node.title, words.to_lowercase());
-            let hue = dot_hue(look, node.state);
-            let size = look.length(token::SPACE_2);
-            let dot = div().id(SharedString::from(format!("map-dot:{uid}:{}", node.id))).flex_none().size(size).rounded_full();
-            let dot = if node.state == JobMapState::Planned { dot.border(look.length(token::BORDER_WIDTH)).border_dashed().border_color(hue) } else { dot.bg(hue) };
-            let is_this = this.is_some() && node.session_id.as_ref().map(|job| job.as_str()) == this;
-            if is_this {
-                // This Job's dot: a gap of two, then a ring in its hue.
-                div()
-                    .id(SharedString::from(format!("map-this-dot:{uid}")))
-                    .flex_none()
-                    .p(look.length(token::BORDER_WIDTH) * 2.)
-                    .rounded_full()
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(hue)
-                    .tooltip(tip(format!("{said}, this Job")))
-                    .child(dot)
-                    .into_any_element()
-            } else {
-                dot.tooltip(tip(said)).into_any_element()
-            }
-        }));
+        // Folded, a dot for each Job still going, up to a dozen; one mark for every Job that is done, and one for the rest.
+        let fold = model::fold(map, this);
+        let dots = div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .children(fold.dots.iter().map(|node| {
+                let (_, _, words) = model::state_look(node.state);
+                let said = format!("{}, {}", node.title, words.to_lowercase());
+                let hue = dot_hue(look, node.state);
+                let size = look.length(token::SPACE_2);
+                let dot = div().id(SharedString::from(format!("map-dot:{uid}:{}", node.id))).flex_none().size(size).rounded_full();
+                let dot = if node.state == JobMapState::Planned { dot.border(look.length(token::BORDER_WIDTH)).border_dashed().border_color(hue) } else { dot.bg(hue) };
+                let is_this = this.is_some() && node.session_id.as_ref().map(|job| job.as_str()) == this;
+                if is_this {
+                    // This Job's dot: a gap of two, then a ring in its hue.
+                    div()
+                        .id(SharedString::from(format!("map-this-dot:{uid}")))
+                        .flex_none()
+                        .p(look.length(token::BORDER_WIDTH) * 2.)
+                        .rounded_full()
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(hue)
+                        .tooltip(tip(format!("{said}, this Job")))
+                        .child(dot)
+                        .into_any_element()
+                } else {
+                    dot.tooltip(tip(said)).into_any_element()
+                }
+            }))
+            .children(fold.more.then(|| {
+                labelled(
+                    div().id(SharedString::from(format!("map-more:{uid}"))).flex_none().tooltip(tip("More in the map")).child(glyph(look, "ellipsis", Size::Small, look.color(token::FG_MUTED))),
+                    Role::Status,
+                    "More in the map",
+                )
+            }))
+            .children(fold.done.then(|| {
+                labelled(
+                    div().id(SharedString::from(format!("map-done:{uid}"))).flex_none().tooltip(tip("Done Jobs")).child(glyph(look, "circle-check", Size::Small, dot_hue(look, JobMapState::Merged))),
+                    Role::Status,
+                    "Done Jobs",
+                )
+            }));
         let key = uid.clone();
         let press = uid.clone();
-        let name = match &head {
-            Head::Started => format!("Jobs it started, {}", if open { "open" } else { "folded" }),
-            Head::StartedBy(title) => format!("Started by {title}, {}", if open { "open" } else { "folded" }),
+        let state = if open { "open" } else { "folded" };
+        let verb = if open { "Fold" } else { "Open" };
+        let (name, said) = match &head {
+            Head::Started => (format!("Jobs it started, {state}"), format!("{verb} the Jobs it started")),
+            Head::StartedBy(title) => (format!("Started by {title}, {state}"), format!("{verb} the Jobs {title} started")),
+            Head::Tree(parent, this) => (format!("{this}, started by {parent}, {state}"), format!("{verb} the Jobs {parent} started")),
         };
-        let said = match &head {
-            Head::Started => format!("{} the Jobs it started", if open { "Fold" } else { "Open" }),
-            Head::StartedBy(title) => format!("{} the Jobs {title} started", if open { "Fold" } else { "Open" }),
-        };
-        let title = match &head {
-            Head::Started => div().flex_none().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child("Jobs it started").into_any_element(),
-            Head::StartedBy(title) => div()
-                .min_w_0()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_1))
-                .text_size(look.length(token::TEXT_XS))
-                .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("Started by"))
-                .child(div().min_w_0().truncate().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(title.clone()))
-                .into_any_element(),
+        let heading = FontWeight(look.number(token::WEIGHT_HEADING));
+        let words = |text: SharedString, ink: Hsla| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).text_color(ink).child(text);
+        // The words that drop out whole on a narrow line come first and the title after them, which truncates last.
+        let (before, title) = match &head {
+            Head::Started => (None, words("Jobs it started".into(), look.color(token::FG_DEFAULT)).font_weight(heading).into_any_element()),
+            Head::StartedBy(title) => (
+                Some(drops_whole(look, LABEL_DROPS_SECOND, div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child("Started by"))),
+                words(title.clone(), look.color(token::FG_DEFAULT)).font_weight(heading).into_any_element(),
+            ),
+            Head::Tree(parent, this) => (
+                None,
+                div()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .child(words(parent.clone(), look.color(token::FG_MUTED)).flex_shrink(PARENT_TITLE_SHRINKS_FIRST))
+                    .child(div().flex_none().child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED))))
+                    .child(words(this.clone(), look.color(token::FG_DEFAULT)).font_weight(heading))
+                    .into_any_element(),
+            ),
         };
         let line = labelled(
             div()
                 .id(SharedString::from(format!("map-pin:{uid}")))
                 .flex_none()
+                .overflow_hidden()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
@@ -271,6 +338,7 @@ impl JobView {
                 .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
                 .tooltip(tip(said))
                 .child(div().w(lead_width(look)).flex_none().flex().justify_center().child(glyph(look, "git-branch", Size::Large, look.color(token::FG_MUTED))))
+                .children(before)
                 .child(title)
                 .children(asks)
                 .child(step)
@@ -296,7 +364,7 @@ impl JobView {
                 .px(look.length(token::SPACE_3))
                 .pt(look.length(token::SPACE_1))
                 .pb(look.length(token::SPACE_3))
-                .child(self.map_body(place, map, matches!(head, Head::Started), now, this, look, cx))
+                .child(self.map_body(place, map, matches!(head, Head::Started), now, this, own, look, cx))
                 .into_any_element()
         });
         self.map_pin_frame(look, [line].into_iter().chain(body).collect())
@@ -324,7 +392,7 @@ impl JobView {
     pub(super) fn pane_children(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let body = match self.job_map_of(id, cx) {
             Some(map) if map.nodes.is_empty() => return None,
-            Some(map) => self.map_body("tab", map, true, Utc::now(), None, look, cx),
+            Some(map) => self.map_body("tab", map, true, Utc::now(), None, None, look, cx),
             None if self.children_of(id, cx).is_empty() => return None,
             None => div().flex().flex_col().gap(look.length(token::SPACE_3)).child(skeleton_bar(look, 0.3)).child(skeleton_bar(look, 0.9)).child(skeleton_bar(look, 0.7)).into_any_element(),
         };
@@ -334,33 +402,131 @@ impl JobView {
     // ---- the body ----------------------------------------------------------------------------
 
     /// The bands, top to bottom; a band with nothing in it is not drawn. `place` tells the two draws of one map apart, so their
-    /// elements never share an id.
-    fn map_body(&self, place: &str, map: &JobMap, stepper: bool, now: chrono::DateTime<Utc>, this: Option<&str>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let shape = model::shape(map);
+    /// elements never share an id. With `own` set the map is the starter's of the Job the thread is of, drawn as the tree: that
+    /// Job's box first in its band and across the card, its own Jobs inside it, and every other box and row dimmed.
+    #[allow(clippy::too_many_arguments)]
+    fn map_body(&self, place: &str, map: &JobMap, stepper: bool, now: chrono::DateTime<Utc>, this: Option<&str>, own: Option<&JobMap>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let mut shape = model::shape(map);
         let gap = look.length(token::SPACE_3);
         // Two to a row where the card has the thread's width; the rail's column is too narrow for a box to read, so one.
         let per_row = if place == "tab" { 1 } else { 2 };
+        let dim = own.is_some();
+        let mut mine = own.zip(this).and_then(|(own, job)| shape.take(job).map(|node| (node.band, self.this_box(place, node, own, now, look, cx))));
+        let mut first = |band: JobMapBand| if mine.as_ref().is_some_and(|(at, _)| *at == band) { mine.take().map(|(_, drawn)| drawn) } else { None };
         let mut bands: Vec<AnyElement> = Vec::new();
-        if !shape.now.is_empty() {
-            let cells = shape.now.iter().map(|boxed| self.job_box(place, boxed.node, &boxed.inside, map, now, this, look, cx)).collect();
+        let first_now = first(JobMapBand::Now);
+        if !shape.now.is_empty() || first_now.is_some() {
+            let cells = shape.now.iter().map(|boxed| self.job_box(place, boxed.node, &boxed.inside, map, now, this, dim, look, cx)).collect::<Vec<_>>();
+            let rows = stacked(first_now, (!cells.is_empty()).then(|| grid(cells, gap, per_row)), gap);
             // Only the Job the map is of sets its number: the family card names it and holds no control.
             if stepper {
-                bands.push(band_with(look, "NOW \u{b7}".into(), Some(self.places_stepper(place, map, look, cx)), grid(cells, gap, per_row)));
+                bands.push(band_with(look, "NOW \u{b7}".into(), Some(self.places_stepper(place, map, look, cx)), rows));
             } else {
-                bands.push(band(look, format!("NOW \u{b7} {} at a time", map.places), grid(cells, gap, per_row)));
+                bands.push(band(look, format!("NOW \u{b7} {} at a time", map.places), rows));
             }
         }
-        if !shape.next.is_empty() {
-            let cells = shape.next.iter().map(|node| self.job_box(place, node, &[], map, now, this, look, cx)).collect();
-            bands.push(band(look, "NEXT \u{b7} in order".into(), grid(cells, gap, per_row)));
+        let first_next = first(JobMapBand::Next);
+        if !shape.next.is_empty() || first_next.is_some() {
+            let cells = shape.next.iter().map(|node| self.job_box(place, node, &[], map, now, this, dim, look, cx)).collect::<Vec<_>>();
+            bands.push(band(look, "NEXT \u{b7} in order".into(), stacked(first_next, (!cells.is_empty()).then(|| grid(cells, gap, per_row)), gap)));
         }
-        if !shape.later.is_empty() {
-            bands.push(band(look, "LATER \u{b7} planned".into(), self.job_lines(place, &shape.later, map, look, cx)));
+        let first_later = first(JobMapBand::Later);
+        if !shape.later.is_empty() || first_later.is_some() {
+            bands.push(band(look, "LATER \u{b7} planned".into(), stacked(first_later, (!shape.later.is_empty()).then(|| self.job_lines(place, &shape.later, map, dim, look, cx)), gap)));
         }
-        if !shape.done.is_empty() {
-            bands.push(band(look, "DONE".into(), self.job_lines(place, &shape.done, map, look, cx)));
+        let first_done = first(JobMapBand::Done);
+        if !shape.done.is_empty() || first_done.is_some() {
+            bands.push(band(look, "DONE".into(), stacked(first_done, (!shape.done.is_empty()).then(|| self.job_lines(place, &shape.done, map, dim, look, cx)), gap)));
         }
         div().flex().flex_col().gap(look.length(token::SPACE_4)).children(bands).into_any_element()
+    }
+
+    /// The box of the Job the thread is of in its starter's map: first in its band and across the card, its hue's tint at the
+    /// strong step with a hairline outline all round, and under its steps the Jobs it started, with the number it runs at once.
+    fn this_box(&self, place: &str, node: &JobMapNode, own: &JobMap, now: chrono::DateTime<Utc>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (_, hue_token, _) = model::state_look(node.state);
+        let hue = look.color(hue_token);
+        let key = format!("{place}:{}", node.id);
+        let order = node.order.filter(|_| matches!(node.state, JobMapState::Queued | JobMapState::Held));
+        let under = |part: AnyElement| div().pl(indent(look)).child(part).into_any_element();
+        let content = div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(self.title_row(&key, node, order, true, look))
+            .children(track_row(look, node, hue).map(under))
+            .children(self.status_line(&key, node, hue, now, look, cx).map(under))
+            .child(self.own_jobs(place, own, now, look, cx));
+        self.node_frame(&key, node, content.into_any_element(), tint(look, hue, true), Some(hue), false, look, cx)
+    }
+
+    /// What a Job started, inside its own box: a band's head with its stepper, then a compact row for each Job, its done Jobs folded
+    /// into one row where there are more than a few.
+    fn own_jobs(&self, place: &str, own: &JobMap, now: chrono::DateTime<Utc>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = format!("{place}-own");
+        let nodes = model::started_here(own);
+        let (done, live): (Vec<&JobMapNode>, Vec<&JobMapNode>) = nodes.into_iter().partition(|node| node.band == JobMapBand::Done);
+        let fold = done.len() > model::MOST_DONE_ROWS;
+        let rows = live
+            .iter()
+            .chain(done.iter().filter(|_| !fold))
+            .map(|node| self.own_row(&key, node, own, now, look, cx))
+            .chain((fold && !done.is_empty()).then(|| done_row(look, &key)))
+            .collect::<Vec<_>>();
+        band_with(look, "JOBS IT STARTED \u{b7}".into(), Some(self.places_stepper(&key, own, look, cx)), div().flex().flex_col().gap(look.length(token::SPACE_1)).children(rows).into_any_element())
+    }
+
+    /// A Job inside the Job the thread is of, compact: its state's glyph (or its place in the queue), its title, one line of what
+    /// it is doing or why it waits, and the pull request of one that is done.
+    fn own_row(&self, key: &str, node: &JobMapNode, own: &JobMap, now: chrono::DateTime<Utc>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (_, hue_token, words) = model::state_look(node.state);
+        let hue = look.color(hue_token);
+        let name = format!("{}, {}", node.title, words.to_lowercase());
+        let order = node.order.filter(|_| matches!(node.state, JobMapState::Queued | JobMapState::Held));
+        let since = node.activity.as_ref().and_then(|activity| activity.since.as_ref()).and_then(|since| model::elapsed(since.as_str(), now));
+        let (meta, ink) = match node.state {
+            JobMapState::Working => (node.activity.as_ref().map(|activity| activity.text.clone()), look.color(token::FG_MUTED)),
+            JobMapState::Stuck => (node.activity.as_ref().map(|activity| activity.text.clone()), hue),
+            JobMapState::Asking => (node.ask.as_ref().map(|ask| ask.text.clone()), look.color(token::FG_DEFAULT)),
+            JobMapState::Paused => (Some(since.map_or("Paused by you".to_string(), |since| format!("Paused by you \u{b7} {since}"))), look.color(token::FG_MUTED)),
+            JobMapState::Held => (Some("On its start card".to_string()), look.color(token::FG_MUTED)),
+            JobMapState::Queued | JobMapState::Planned => {
+                let waits: Vec<String> = model::into_node(own, node).iter().map(|edge| model::wait_words(own, edge)).collect();
+                ((!waits.is_empty()).then(|| format!("after {}", waits.join(", "))), look.color(token::FG_MUTED))
+            }
+            JobMapState::Merged | JobMapState::Ended => (None, look.color(token::FG_MUTED)),
+        };
+        let open = node.session_id.as_ref().map(|job| job.as_str().to_string());
+        let press = open.clone();
+        let row = div()
+            .id(SharedString::from(format!("map-own:{key}:{}", node.id)))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_2))
+            .h(look.length(token::H_ROW_ACTION))
+            .rounded(look.length(token::RADIUS_MD))
+            .bg(look.color(token::BG_BASE))
+            .text_size(look.length(token::TEXT_XS))
+            .tab_index(0)
+            .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
+            .tooltip(tip(name.clone()))
+            .child(state_lead(look, key, node, order, Size::Small))
+            .child(div().min_w_0().flex_shrink(4.).truncate().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(node.title.clone())))
+            .child(div().min_w_0().flex_1().truncate().text_size(look.length(token::TEXT_2XS)).text_color(ink).children(meta.map(SharedString::from)))
+            .children(node.pull.as_ref().filter(|_| node.band == JobMapBand::Done).map(|pull| div().flex_none().child(pull_number(look, &format!("{key}:{}", node.id), pull))))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| this.map_key(event, press.as_deref(), window, cx)));
+        let row = if open.is_some() {
+            row.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                if let Some(job) = &open {
+                    this.open_job(job.clone(), cx);
+                }
+            }))
+        } else {
+            row
+        };
+        labelled(row, Role::Button, name).into_any_element()
     }
 
     /// `[-] 2 at a time [+]`, in the Now band's head: the number of Jobs below this one that run at once, which its person sets
@@ -433,7 +599,7 @@ impl JobView {
     /// One Job of Now or Next as a box: its title row, its steps, then the one line of what it is doing, what it asks, what it
     /// waits on or why it is held; and the Jobs it started that run inside it.
     #[allow(clippy::too_many_arguments)]
-    fn job_box(&self, place: &str, node: &JobMapNode, inside: &[&JobMapNode], map: &JobMap, now: chrono::DateTime<Utc>, this: Option<&str>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn job_box(&self, place: &str, node: &JobMapNode, inside: &[&JobMapNode], map: &JobMap, now: chrono::DateTime<Utc>, this: Option<&str>, dim: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
         let (_, hue_token, _) = model::state_look(node.state);
         let hue = look.color(hue_token);
         let key = format!("{place}:{}", node.id);
@@ -453,7 +619,7 @@ impl JobView {
             .children(track_row(look, node, hue).map(under))
             .children(self.status_line(&key, node, hue, now, look, cx).map(under))
             .children(inside.iter().map(|inner| under(self.inner_row(&key, inner, look, cx))));
-        self.node_frame(&key, node, content.into_any_element(), tint(look, hue, is_this), look, cx)
+        self.node_frame(&key, node, content.into_any_element(), tint(look, hue, is_this), None, dim, look, cx)
     }
 
     /// The line under a box's steps, by state: the question and Answer; what the Job is doing; why it is stuck; how long it has
@@ -584,7 +750,7 @@ impl JobView {
 
     /// The rows of Later or Done: one grid of a glyph, the title, a muted word of meta and the pull request, so the titles and
     /// the pull requests of every row stand in the same columns.
-    fn job_lines(&self, place: &str, nodes: &[&JobMapNode], map: &JobMap, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn job_lines(&self, place: &str, nodes: &[&JobMapNode], map: &JobMap, dim: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
         let rows = nodes.iter().map(|node| {
             let key = format!("{place}:{}", node.id);
             let open = node.session_id.as_ref().map(|job| job.as_str().to_string());
@@ -619,6 +785,7 @@ impl JobView {
                 .child(div().min_w_0().truncate().text_color(title_ink).child(SharedString::from(node.title.clone())))
                 .child(div().min_w_0().flex_1().truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_MUTED)).children(meta.map(SharedString::from)))
                 .child(div().w(pull_width(look)).flex_none().flex().justify_end().children(node.pull.as_ref().map(|pull| pull_number(look, &key, pull))))
+                .when(dim, |row| row.opacity(DIMMED))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| this.map_key(event, press.as_deref(), window, cx)));
             let row = if open.is_some() {
                 row.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(cx.listener(move |this, _, _, cx| {
@@ -636,34 +803,8 @@ impl JobView {
 
     /// The title row of a box: its state's glyph (or its place in the queue), its title and its pull request.
     fn title_row(&self, key: &str, node: &JobMapNode, order: Option<u32>, is_this: bool, look: &Look) -> AnyElement {
-        let (glyph_name, hue_token, words) = model::state_look(node.state);
-        let hue = look.color(hue_token);
-        let lead = match order {
-            Some(order) => div()
-                .id(SharedString::from(format!("map-order:{key}")))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(lead_width(look))
-                .rounded_full()
-                .bg(hue.opacity(0.22))
-                .text_size(look.length(token::TEXT_2XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                .text_color(hue)
-                .tooltip(tip(format!("{words}, number {order} in order")))
-                .child(SharedString::from(order.to_string()))
-                .into_any_element(),
-            None => div()
-                .id(SharedString::from(format!("map-state:{key}")))
-                .w(lead_width(look))
-                .flex_none()
-                .flex()
-                .justify_center()
-                .tooltip(tip(words))
-                .child(glyph(look, glyph_name, Size::Large, hue))
-                .into_any_element(),
-        };
+        let hue = look.color(model::state_look(node.state).1);
+        let lead = state_lead(look, key, node, order, Size::Large);
         div()
             .flex()
             .items_center()
@@ -676,7 +817,8 @@ impl JobView {
     }
 
     /// A box that opens its Job on a press and Enter, and takes the arrow keys. A plan group has no Job: it is read and not opened.
-    fn node_frame(&self, key: &str, node: &JobMapNode, content: AnyElement, fill: Hsla, look: &Look, cx: &Context<Self>) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn node_frame(&self, key: &str, node: &JobMapNode, content: AnyElement, fill: Hsla, outline: Option<Hsla>, dim: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
         let open = node.session_id.as_ref().map(|job| job.as_str().to_string());
         let press = open.clone();
         let (_, _, words) = model::state_look(node.state);
@@ -691,6 +833,9 @@ impl JobView {
             .py(look.length(token::SPACE_2) + look.length(token::SPACE_1) / 2.)
             .rounded(look.length(token::RADIUS_MD))
             .bg(fill)
+            // A hairline all round in the box's hue, never a stripe on one side.
+            .when_some(outline, |frame, hue| frame.border(look.length(token::BORDER_WIDTH)).border_color(hue))
+            .when(dim, |frame| frame.opacity(DIMMED))
             .tab_index(0)
             .focus_visible(|style| style.border_2().border_color(look.color(token::ACCENT)))
             .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| this.map_key(event, press.as_deref(), window, cx)))
@@ -730,6 +875,67 @@ impl JobView {
             _ => {}
         }
     }
+}
+
+/// The first column of a Job's row or box title: its state's glyph, or its place in the queue where it waits in order.
+fn state_lead(look: &Look, key: &str, node: &JobMapNode, order: Option<u32>, size: Size) -> AnyElement {
+    let (glyph_name, hue_token, words) = model::state_look(node.state);
+    let hue = look.color(hue_token);
+    match order {
+        Some(order) => div()
+            .id(SharedString::from(format!("map-order:{key}:{}", node.id)))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(lead_width(look))
+            .rounded_full()
+            .bg(hue.opacity(0.22))
+            .text_size(look.length(token::TEXT_2XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+            .text_color(hue)
+            .tooltip(tip(format!("{words}, number {order} in order")))
+            .child(SharedString::from(order.to_string()))
+            .into_any_element(),
+        None => div()
+            .id(SharedString::from(format!("map-state:{key}:{}", node.id)))
+            .w(lead_width(look))
+            .flex_none()
+            .flex()
+            .justify_center()
+            .tooltip(tip(words))
+            .child(glyph(look, glyph_name, size, hue))
+            .into_any_element(),
+    }
+}
+
+/// Where a Job started many that are done: one row, `Done` and the done glyph, for them all.
+fn done_row(look: &Look, key: &str) -> AnyElement {
+    let hue = look.color(token::STATUS_COMPLETED_SUCCESS);
+    labelled(
+        div()
+            .id(SharedString::from(format!("map-own-done:{key}")))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_2))
+            .h(look.length(token::H_ROW_ACTION))
+            .rounded(look.length(token::RADIUS_MD))
+            .bg(look.color(token::BG_BASE))
+            .text_size(look.length(token::TEXT_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .tooltip(tip("Done Jobs"))
+            .child(div().w(lead_width(look)).flex_none().flex().justify_center().child(glyph(look, "circle-check", Size::Small, hue)))
+            .child("Done"),
+        Role::Status,
+        "Done Jobs",
+    )
+    .into_any_element()
+}
+
+/// A band's rows with one box first, across the whole card, ahead of the rest.
+fn stacked(first: Option<AnyElement>, rest: Option<AnyElement>, gap: Pixels) -> AnyElement {
+    div().flex().flex_col().gap(gap).children(first).children(rest).into_any_element()
 }
 
 /// What a button of a box does: on the view, from a press or from Enter.
@@ -1000,25 +1206,102 @@ mod tests {
 
     #[gpui::test]
     fn a_map_of_only_done_jobs_draws_the_done_band_alone(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = opened(cx, "mock-22");
+        let (view, cx) = opened(cx, "mock-22");
+        press(cx, Role::Button, &format!("{TREE}, open"));
+        view.update_in(cx, |view, _, cx| view.open_kind("children", cx));
+        fresh(cx);
         assert!(drawn(cx, Role::Button, "Tax table, merged"));
         assert!(drawn_like(cx, Role::Button, "Answer").is_empty());
         assert!(drawn_like(cx, Role::Group, "Waits for").is_empty());
     }
 
+    const TREE: &str = "Deliver the child tab, started by Move the review sheet into its own pane";
+
+    /// Where the last frame drew what has this role and name.
+    fn bounds_of(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> gpui::Bounds<gpui::Pixels> {
+        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"))
+    }
+
     #[gpui::test]
-    fn a_job_that_was_started_draws_a_started_by_card_after_its_own_and_marks_its_box(cx: &mut gpui::TestAppContext) {
+    fn a_job_that_was_started_and_started_jobs_draws_one_card_and_not_two(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened(cx, "mock-22");
-        assert!(drawn(cx, Role::Button, "Jobs it started, open"), "its own card comes first");
-        assert!(drawn(cx, Role::Button, "Started by Move the review sheet into its own pane, folded"));
-        assert!(drawn(cx, Role::Status, "Environments asks you"), "the pill rule is the parent card's");
+        assert!(drawn(cx, Role::Button, &format!("{TREE}, open")), "the tree is the one card, open as the mock leaves it");
+        assert!(drawn_like(cx, Role::Button, "Jobs it started").is_empty(), "its own card is not drawn beside it");
+        assert!(drawn_like(cx, Role::Button, "Started by").is_empty(), "nor the family card");
+        assert_eq!(drawn_like(cx, Role::Button, "Deliver the child tab, started by").len(), 1);
         assert!(view.read_with(cx, |view, cx| view.started_by_card_draws("mock-22", cx)), "the ledger leaves its line out");
-        assert!(!drawn(cx, Role::Button, "Started by Move the review sheet into its own pane"), "the line above the thread is not drawn twice");
+        press(cx, Role::Button, &format!("{TREE}, open"));
+        assert!(drawn(cx, Role::Button, &format!("{TREE}, folded")));
         assert!(drawn_like(cx, Role::Status, "This Job").is_empty(), "folded, no box is drawn to mark");
-        press(cx, Role::Button, "Started by Move the review sheet into its own pane, folded");
-        assert!(drawn(cx, Role::Button, "Started by Move the review sheet into its own pane, open"));
-        assert!(drawn(cx, Role::Status, "This Job"), "the box of the Job the thread is of is marked");
+        assert!(drawn(cx, Role::Status, "Environments asks you"), "the pill rule is the starter's map's");
+        press(cx, Role::Button, &format!("{TREE}, folded"));
+        assert!(drawn(cx, Role::Status, "This Job"));
         assert!(drawn_like(cx, Role::Status, "asks you").is_empty(), "open, the pill goes");
+    }
+
+    #[gpui::test]
+    fn the_box_of_the_job_comes_first_and_spans_the_card_and_its_own_jobs_stand_inside_it(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = opened(cx, "mock-32");
+        press(cx, Role::Button, "Keymap source, started by Native Rebuild Orchestrator, folded");
+        let mine = bounds_of(cx, Role::Button, "Keymap source, working");
+        let other = bounds_of(cx, Role::Button, "Fold the job map line, working");
+        assert!(mine.top() < other.top(), "this Job's box is first in its band");
+        assert!(mine.size.width > other.size.width * 1.5, "it spans both columns: {:?} against {:?}", mine.size.width, other.size.width);
+        for row in ["Read the action table, working", "Bind the palette keys, stuck", "Rebind in Settings, queued", "Declare the actions, merged", "Load the keymap source, merged"] {
+            let inside = bounds_of(cx, Role::Button, row);
+            assert!(mine.contains(&inside.origin) && mine.contains(&inside.bottom_right()), "{row} is inside this Job's box");
+        }
+        assert!(drawn(cx, Role::Status, "This Job"));
+    }
+
+    #[gpui::test]
+    fn the_stepper_inside_the_box_sets_the_places_of_this_job_and_the_starters_number_is_plain(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = opened(cx, "mock-32");
+        press(cx, Role::Button, "Keymap source, started by Native Rebuild Orchestrator, folded");
+        assert!(drawn_like(cx, Role::Status, "3 at a time").is_empty(), "the starter's number is band text, no stepper's status");
+        assert!(drawn(cx, Role::Status, "2 at a time"), "this Job's own number is the stepper's");
+        assert_eq!(drawn_like(cx, Role::Button, "More at once").len(), 1, "one stepper, this Job's");
+        press(cx, Role::Button, "More at once");
+        assert_eq!(asked(&view, cx), [(Some("mock-32".to_string()), 3)]);
+        assert!(drawn(cx, Role::Status, "3 at a time"));
+    }
+
+    #[gpui::test]
+    fn the_done_jobs_of_a_job_fold_into_one_row_past_three(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = opened(cx, "mock-22");
+        assert_eq!(drawn_like(cx, Role::Status, "Done Jobs").len(), 2, "the line's mark, and one row inside the box for the six done Jobs");
+        assert!(!drawn(cx, Role::Button, "Tax table, merged"));
+    }
+
+    #[gpui::test]
+    fn a_job_with_few_done_jobs_keeps_a_row_for_each(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = opened(cx, "mock-32");
+        press(cx, Role::Button, "Keymap source, started by Native Rebuild Orchestrator, folded");
+        assert!(drawn(cx, Role::Button, "Declare the actions, merged"), "two done Jobs keep a row each");
+        assert!(drawn_like(cx, Role::Status, "Done Jobs").len() == 1, "only the line's mark: no folded row");
+    }
+
+    #[gpui::test]
+    fn a_job_that_was_only_started_keeps_the_family_card_with_the_dots_of_many_jobs_folded(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = opened(cx, "mock-31");
+        assert!(drawn(cx, Role::Button, "Started by Native Rebuild Orchestrator, folded"));
+        assert!(drawn_like(cx, Role::Button, "Fold the job map line, started by").is_empty(), "no tree: it started none");
+        assert!(drawn(cx, Role::Status, "Done Jobs"), "fifty-two done Jobs are one mark");
+        assert!(drawn_like(cx, Role::Status, "More in the map").is_empty(), "eight Jobs are still going and all have a dot");
+        view.update(cx, |view, _| {
+            let map = view.job_maps_state.mock.iter_mut().find(|map| map.session_id.as_str() == "mock-30").expect("a map");
+            let template = map.nodes[1].clone();
+            for at in 0..10 {
+                let mut extra = template.clone();
+                extra.id = format!("extra-{at}");
+                extra.session_id = Some(ipc::SessionId::carried(&extra.id));
+                map.nodes.push(extra);
+            }
+        });
+        fresh(cx);
+        assert!(drawn(cx, Role::Status, "More in the map"), "past a dozen going, an ellipsis stands for the rest");
+        assert!(drawn(cx, Role::Status, "Done Jobs"));
     }
 
     #[gpui::test]
@@ -1084,12 +1367,12 @@ mod tests {
 
     #[gpui::test]
     fn the_started_by_card_draws_the_number_plain_with_no_stepper(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = opened(cx, "mock-22");
-        press(cx, Role::Button, "Started by Move the review sheet into its own pane, folded");
-        assert!(drawn(cx, Role::Button, "Started by Move the review sheet into its own pane, open"));
+        let (_, cx) = opened(cx, "mock-31");
+        press(cx, Role::Button, "Started by Native Rebuild Orchestrator, folded");
+        assert!(drawn(cx, Role::Button, "Started by Native Rebuild Orchestrator, open"));
         assert!(drawn_like(cx, Role::Button, "More at once").is_empty(), "the family card draws the number plain");
         assert!(drawn_like(cx, Role::Button, "Fewer at once").is_empty());
-        assert!(drawn(cx, Role::Group, "Waits for Environments: PR pushed waits for you"), "the card is open and drawn, only its stepper is not");
+        assert!(drawn(cx, Role::Button, "Rail tab, working"), "the card is open and drawn, only its stepper is not");
     }
 
     #[gpui::test]

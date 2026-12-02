@@ -206,22 +206,15 @@ pub fn update_frozen(frozen: &Frozen, port: Option<u16>, cx: &mut App) {
     cx.default_global::<Updating>().0.insert(id.clone());
     cx.refresh_windows();
     cx.spawn(async move |cx| {
-        let answer = cx
-            .background_executor()
-            .spawn(async move {
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                runtime.block_on(crate::transport::post(port, "/macs/update", body))
-            })
-            .await;
-        let said = match answer {
-            Ok((status, _)) if (200..300).contains(&status) => return,
-            Ok((status, bytes)) => crate::snooze::refusal_said(status, &bytes),
-            Err(why) => why,
-        };
+        let answer = cx.background_executor().spawn(async move { crate::refusal::post(port, "/macs/update", body) }).await;
+        let Err(failed) = answer else { return };
         cx.update(|cx| {
             cx.default_global::<Updating>().0.remove(&id);
             cx.refresh_windows();
-            crate::toasts::tell(said, cx);
+            match failed {
+                crate::refusal::Failed::Refused(refusal) => crate::toasts::tell_refused("The Mac was not updated", refusal, cx),
+                crate::refusal::Failed::Unanswered(why) => crate::toasts::tell(why, cx),
+            }
         });
     })
     .detach();

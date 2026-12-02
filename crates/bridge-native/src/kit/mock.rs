@@ -246,7 +246,7 @@ impl MockKit {
     /// allowed command is has none.
     pub fn file(&self, row: &Row) -> Result<ipc::KitFile, Refused> {
         if row.kind.file().is_none() {
-            return Err(Refused { key: None, said: "This piece has no file.".into(), code: Some("fleet.kit_file_none".into()) });
+            return Err(Refused { refusal: None, key: None, said: "This piece has no file.".into(), code: Some("fleet.kit_file_none".into()) });
         }
         let text = self.files.get(&row.id).cloned().unwrap_or_else(|| row.says.clone().unwrap_or_default());
         Ok(ipc::KitFile { path: row.opens().unwrap_or_default(), text, at: ipc::Instant::carried("2026-11-16T09:00:00Z"), plugin: row.plugin_id.clone() })

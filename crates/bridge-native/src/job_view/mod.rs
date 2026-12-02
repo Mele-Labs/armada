@@ -30,9 +30,11 @@ mod claim_waits;
 mod moving;
 mod slot_wait;
 pub(crate) use moving::{moving_said, name_of};
+pub(crate) use margin::page_file;
 mod cards;
 pub(crate) mod composer;
 mod deck;
+mod deck_quiz;
 mod delivery_line;
 mod draft_doc;
 mod dock;
@@ -95,11 +97,13 @@ mod live_pill;
 mod page_graphs;
 mod page_sketches;
 mod reader;
+mod margin;
 mod reader_draw;
 mod reader_edit;
 mod reader_page;
 mod reader_page_edit;
 mod reader_share;
+mod reader_talk;
 mod web_walk;
 pub(crate) mod rows;
 mod row_views;
@@ -452,6 +456,8 @@ pub struct JobView {
     mock_needs: HashMap<String, ipc::NeedsYou>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
+    /// Which pull requests the Pull Requests pane draws: open, merged or closed.
+    pull_filter: pulls::PullFilter,
     /// Every answer to a Ready to try card the mock Fleet took, oldest first.
     mock_ready: Vec<ipc::AnswerReadyToTry>,
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
@@ -535,6 +541,9 @@ pub struct JobView {
     scroll_keys: bool,
     /// The code Fleet refused the last answered act with (`WireError.code`), read by the `done` that answers it.
     refused_code: Option<String>,
+    /// The call Fleet refused, held only while the `done` or `failed` that answers it runs, for its failure toast
+    /// (`tell_failed`).
+    refused: Option<crate::refusal::Refusal>,
     /// What each web page's last Open that did not draw it came to: a walk's tab, and the live page in Now.
     pages_open: web_pages::PagesOpen,
     /// The dialog a thread key opens to ask which card it goes to.
@@ -739,6 +748,7 @@ impl JobView {
             fleet,
             mock,
             mock_needs: HashMap::new(),
+            pull_filter: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
@@ -784,6 +794,7 @@ impl JobView {
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
             refused_code: None,
+            refused: None,
             pages_open: Default::default(),
             confirm: None,
             bar: bar::Bar::new(),

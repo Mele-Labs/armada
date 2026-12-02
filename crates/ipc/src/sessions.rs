@@ -858,6 +858,10 @@ pub enum WaitingSource {
     /// Session was told, a `message` act that opens the Session. Dismissing it settles it and tells the
     /// agent nothing.
     FleetCall,
+    /// Fleet: a round of a quiz the Job sent with `quiz` is not answered. Derived on every read from the store,
+    /// never kept: id `quiz:<round>`, text `Quiz: <title>, round <n>`, and `quiz` the round as the person answers
+    /// it. Settled by `answer_quiz_round`; answering it with `answer_waiting` is refused.
+    Quiz,
     /// Fleet: the Job finished, by `all_done` or by its pull request merging, with written project tasks
     /// it was started with, and whether they are done is not said. Derived on every read from the
     /// tasks, never kept in the Job's list: id `task_done:<project>`, one per project, text `Mark <title>
@@ -1129,6 +1133,9 @@ pub struct WaitingItem {
     /// Why it stands where it does, one plain sentence: the Job's own, else Fleet's. Empty where `order` is 0.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub why: String,
+    /// On a `quiz` item only: the round to draw. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub quiz: Option<crate::QuizView>,
 }
 
 fn is_unplaced(order: &u32) -> bool {
@@ -1708,6 +1715,10 @@ pub struct SessionRecord {
     /// these hold. Empty for a Job that waits on one. Since 30 Nov 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub also_waits: Vec<crate::session_waits::SessionWait>,
+    /// A live Job's wait on another Job: it pauses when its turn ends and is resumed when the condition holds.
+    /// Absent on a Job with no such wait. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub live_wait: Option<crate::live_waits::LiveWait>,
     /// A Job another Job started, with no wait, that no place was free for: it begins by itself when one frees below
     /// the Job that started it, and holds no slot and no process until then. Absent once it has begun, and on a Job that
     /// never queued. Since 30 Nov 2026.

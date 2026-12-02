@@ -353,7 +353,7 @@ impl JobView {
                 match answer {
                     Ok(_) => this.started_clears(&owner, &text, window, cx),
                     // The box was never emptied, so what he wrote is still there to send again.
-                    Err(why) => cx.defer(move |cx| crate::toasts::tell(why, cx)),
+                    Err(why) => this.tell_failed("The Job was not started", why, cx),
                 }
                 cx.notify();
             }),

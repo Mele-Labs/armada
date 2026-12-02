@@ -144,19 +144,12 @@ pub fn post(port: Option<u16>, body: Result<String, ipc::Unencodable>, cx: &mut 
         }
     };
     cx.spawn(async move |cx| {
-        let answer = cx
-            .background_executor()
-            .spawn(async move {
-                let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                runtime.block_on(crate::transport::post(port, ROUTE, body))
-            })
-            .await;
-        let said = match answer {
-            Ok((status, _)) if (200..300).contains(&status) => return,
-            Ok((status, bytes)) => crate::snooze::refusal_said(status, &bytes),
-            Err(why) => why,
-        };
-        cx.update(|cx| crate::toasts::tell(said, cx));
+        let answer = cx.background_executor().spawn(async move { crate::refusal::post(port, ROUTE, body) }).await;
+        cx.update(|cx| match answer {
+            Ok(_) => {}
+            Err(crate::refusal::Failed::Refused(refusal)) => crate::toasts::tell_refused("The Job was not moved to the project", refusal, cx),
+            Err(crate::refusal::Failed::Unanswered(why)) => crate::toasts::tell(why, cx),
+        });
     })
     .detach();
 }

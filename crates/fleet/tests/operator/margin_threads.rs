@@ -2,7 +2,7 @@
 //! or held and then sent with the others in one message. The agent answers in the thread, and an answer changes
 //! nothing on the page. Make this change asks for an edit; the agent's suggested edit waits on his Accept, and only
 //! Accept writes the page, as its next revision. A later revision without the passage keeps the thread's quote and
-//! marks it gone, and Settle closes the thread and asks the agent to add the outcome to Decisions. The Job's thread
+//! marks it gone, and Resolve closes the thread and asks the agent to add the outcome to Decisions. The Job's thread
 //! carries one line per round of margin talk, just after the message the round sent, which stays.**
 //! `crates/ipc/operations/comment_margin.toml` and its neighbours, `docs/concepts/document.md`, *Margin threads*.
 
@@ -167,7 +167,7 @@ async fn margin_threads_carry_his_comments_the_agents_answers_and_only_his_accep
     assert_eq!((m2.anchor.quote.as_str(), m2.gone), (WHO, true));
     assert!(!thread(&now, "m1").gone);
 
-    // Settle: the thread closes and the agent is asked to add the outcome to Decisions.
+    // Resolve: the thread closes and the agent is asked to add the outcome to Decisions.
     let settle = MarginAct::Settle { outcome: Some("Notices wait until eleven.".into()) };
     let settled = fleet().act_on_margin_thread(act(&id, "m1", settle)).await.unwrap();
     assert_eq!(thread(&settled, "m1").state, MarginState::Settled);
@@ -191,7 +191,7 @@ async fn margin_threads_carry_his_comments_the_agents_answers_and_only_his_accep
             (MarginRoundKind::Comments, "Your comments are answered in the margin, and a passage you commented on is gone from the page"),
             (MarginRoundKind::Change, "You accepted the change"),
             (MarginRoundKind::Accepted, "The change is in revision 2"),
-            (MarginRoundKind::Settled, "Settled: Notices wait until eleven."),
+            (MarginRoundKind::Settled, "Resolved: Notices wait until eleven."),
         ]
     );
     // Each card stands just after the message row it sent, which stays in the thread for a screen that draws no card.
