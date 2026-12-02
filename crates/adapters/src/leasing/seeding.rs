@@ -51,8 +51,10 @@ impl Pool {
             return None;
         }
         // Cargo decides by mtime alone, so the slot's files are stamped against the clone's. A slot
-        // that cannot be stamped builds cold.
-        if stamped(slot, &commit).is_err() {
+        // that cannot be stamped builds cold. A build folder kept from before was built from other
+        // sources, so where one is left nothing may be stamped old.
+        let all_cloned = super::disk::build_folders_in(slot).iter().all(|folder| cloned.contains(folder));
+        if stamped(slot, &from, &commit, all_cloned).is_err() {
             for target in &cloned {
                 self.trashed(target);
             }
@@ -111,27 +113,50 @@ fn emptied(trash: PathBuf) {
     });
 }
 
-/// Every file and directory in `slot` stamped against the warm build of `commit`: what differs
-/// from it, committed, uncommitted or untracked, now, so cargo rebuilds exactly that; everything
-/// else as old as the warm build, so a slot whose checkout was written after it rebuilds nothing more.
-fn stamped(slot: &Path, commit: &str) -> Result<(), String> {
-    let listed = |args: &[&str]| -> Result<Vec<String>, String> {
-        let out = read(slot, args)?;
+/// Every file and directory in `slot` stamped against the warm build of `commit`, cloned from
+/// `warm`: what differs from it, committed, uncommitted or untracked, now, so cargo rebuilds
+/// exactly that; where `all_cloned`, everything else as old as the warm build, so a slot whose
+/// checkout was written after it rebuilds nothing more.
+fn stamped(slot: &Path, warm: &Path, commit: &str, all_cloned: bool) -> Result<(), String> {
+    let listed = |at: &Path, args: &[&str]| -> Result<Vec<String>, String> {
+        let out = read(at, args)?;
         Ok(out.split('\0').filter(|path| !path.is_empty()).map(str::to_string).collect())
     };
     let mut differ: HashSet<String> =
-        listed(&["diff", "--name-only", "--no-renames", "-z", commit, "HEAD"])?.into_iter().collect();
-    differ.extend(listed(&["diff", "--name-only", "--no-renames", "-z", "HEAD"])?);
-    differ.extend(listed(&["ls-files", "--others", "--exclude-standard", "-z"])?);
-    let tracked = listed(&["ls-files", "-z"])?;
+        listed(slot, &["diff", "--name-only", "--no-renames", "-z", commit, "HEAD"])?.into_iter().collect();
+    differ.extend(listed(slot, &["diff", "--name-only", "--no-renames", "-z", "HEAD"])?);
+    differ.extend(listed(slot, &["ls-files", "--others", "--exclude-standard", "-z"])?);
     let (now, old) = (SystemTime::now(), UNIX_EPOCH + AS_OLD_AS_THE_WARM_BUILD);
     // A directory holding anything that differs is new too: cargo reads a watched directory's own
     // time, and that is all a file the branch deleted leaves behind.
-    let changed: HashSet<PathBuf> = differ.iter().flat_map(|path| parents(path.as_str())).collect();
-    let mut dirs: HashSet<PathBuf> = changed.clone();
+    let mut changed: HashSet<PathBuf> = differ.iter().flat_map(|path| parents(path.as_str())).collect();
+    // So is one holding an ignored file a build script writes into the tree, such as fleet's
+    // `mods.inc`, here or in the warm checkout: that script runs again rather than trusting a copy
+    // the slot lacks or kept from another Job.
+    for at in [slot, warm] {
+        let ignored = ["ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z"];
+        for path in listed(at, &ignored)? {
+            let path = Path::new(path.trim_end_matches('/'));
+            let built = |part: std::path::Component<'_>| {
+                part.as_os_str() == "node_modules" || part.as_os_str() == "target"
+            };
+            if !path.components().any(built) {
+                changed.extend(parents(&path.to_string_lossy()));
+            }
+        }
+    }
     for path in &differ {
         stamp(&slot.join(path), now)?;
     }
+    if !all_cloned {
+        for dir in &changed {
+            stamp(&slot.join(dir), now)?;
+        }
+        let _ = git(slot, &["update-index", "-q", "--refresh"]);
+        return Ok(());
+    }
+    let tracked = listed(slot, &["ls-files", "-z"])?;
+    let mut dirs: HashSet<PathBuf> = changed.clone();
     for path in tracked.iter().filter(|path| !differ.contains(*path)) {
         stamp(&slot.join(path), old)?;
         dirs.extend(parents(path.as_str()));
