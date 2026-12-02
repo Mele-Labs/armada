@@ -500,7 +500,8 @@ The merged pull requests are the listing already read for the hub.
 
 | Happened | Fires when |
 |---|---|
-| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit |
+| A check failed | A check failed on the newest commit while a check that gates the pull request is still running; told once a commit, and the Job may look now or wait |
+| Checks failed | The check that gates the pull request (`ci` where there is one, else every check) failed on the newest commit and none is still running |
 | Conflicts | The forge says it cannot merge into the base |
 | Left the queue | It was in the merge queue at the last reading and is not now; it names the checks the queue's last run failed, with the end of a log. A drop for want of a runner is not told: *A stuck merge queue* |
 | Unmergeable | The merge queue marks its entry unmergeable |
@@ -529,7 +530,9 @@ Hung again, it is told like any failure.
 
 **Each notice is told once, and a restart does not repeat it.** The store keeps (pull request, commit, cause, recipient) and the merge queue's last reading.
 A new commit that fails is news; the same one read again is not.
-**A rerun's failure is news too (31 Oct 2026).** Checks no longer failed, running again or passed, clear what was told of the last failure, so a rerun that fails at the same commit is told.
+**A rerun that fails the same checks is not news (2 Dec 2026).** Each failure is kept with the names of the checks that failed, so a run again at the same commit that fails the same checks is told nothing, and one that fails another check is told.
+This replaces the rule of 31 Oct 2026, under which any rerun's failure was told again.
+**A check word Fleet does not know is a check still running**, never a failure.
 **A drop is news each time it happens (#2649, 20 Oct 2026).** A pull request queued again clears what was told of its last drop, so a second drop at the same commit is told.
 The queue tests a commit of its own, and a pull request's run can skip what the queue runs, so its own checks read green while the queue fails it.
 The drop names the queue run's failed checks and the end of a log, read from the newest queue run for that pull request.
