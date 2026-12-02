@@ -581,11 +581,12 @@ pub fn setup_found() -> SetupFound {
 }
 
 /// The Mac a project's catalog is kept on, where it is kept only on his Macs and nothing has reached this one yet.
+// The held walk's second Mac reads it.
+#[allow(dead_code)]
 pub const OTHER_MAC: &str = "Mac Studio";
 
-/// What the mock setup's attachments add where the walk has no picker to answer: a folder, a file and a screenshot.
+/// What the mock setup's attachments add where the walk has no picker to answer: a folder and a screenshot.
 pub const SETUP_FOLDER: &str = "~/Development/armada/docs/concepts";
-pub const SETUP_FILE: &str = "~/Downloads/roadmap.pdf";
 pub const SETUP_SCREENSHOT: &str = "Screenshot of the Cockpit.png";
 
 /// The library after the librarian drafted from what the setup sheet gave it: each feature pending, to confirm from its row.
