@@ -103,6 +103,11 @@ fn waiting_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
                     hosted.paused = Some(paused.clone());
                 }
             }
+            // Two more Jobs Fleet hosts, with no wait, for the walk's ⌘-click selection that waits together.
+            "mock-03" | "mock-06" if one.hosted.is_none() => {
+                let raw = r#"{"turn":{"state":"idle"},"mode":"auto","running":false}"#;
+                one.hosted = Some(ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())?);
+            }
             _ => {}
         }
     }

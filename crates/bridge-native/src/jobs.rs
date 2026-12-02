@@ -2727,14 +2727,14 @@ impl JobsList {
             match self.focused.clone().filter(|id| self.wait_offer(id, cx).is_some()) {
                 Some(id) => {
                     let at = self.row_under(&id);
-                    self.open_wait_picker(&id, at, true, None, window, cx);
+                    self.pick_wait(&id, at, true, window, cx);
                 }
                 None => cx.propagate(),
             }
         } else if act.is("clear_wait") {
-            // `⇧W` on the row under the keys, as the menu's Clear the wait.
-            match self.focused.clone().filter(|id| self.record(id).is_some_and(|job| job.live_wait.is_some())) {
-                Some(id) => self.clear_wait(&id, cx),
+            // `⇧W` on the row under the keys, or on the selection where that row is in it, as the menu's Clear the wait.
+            match self.focused.clone().map(|id| self.reached_by(&id)).filter(|ids| ids.iter().any(|id| self.record(id).is_some_and(|job| job.live_wait.is_some()))) {
+                Some(ids) => self.clear_waits(&ids, cx),
                 None => cx.propagate(),
             }
         } else if act.is("deck_select") {
@@ -2958,24 +2958,44 @@ impl JobsList {
         cx.notify();
     }
 
+    /// Drop the wait of each of these Jobs that has one: Clear the wait on a selection.
+    pub fn clear_waits(&mut self, ids: &[SharedString], cx: &mut Context<Self>) {
+        let waits: Vec<SharedString> = ids.iter().filter(|id| self.record(id).is_some_and(|job| job.live_wait.is_some())).cloned().collect();
+        for id in &waits {
+            self.clear_wait(id, cx);
+        }
+    }
+
     /// The picker that sets a Job's wait, under its row or at `at`: first the other live Jobs this Mac hosts, found as it is typed
     /// in; then, for the one chosen, what the wait lasts until. Enter on a Job goes on, Enter on a condition sends it, and Esc
     /// goes back a step, then shuts. A Job Fleet refuses, or one with no other to wait on, says why in a toast and opens nothing.
     pub fn open_wait_picker(&mut self, id: &str, at: Option<Point<Pixels>>, from_keys: bool, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_wait_step(id.to_string().into(), None, at, from_keys, back, window, cx);
+        self.open_wait_step(vec![id.to_string().into()], None, at, from_keys, back, window, cx);
     }
 
-    /// One step of [`Self::open_wait_picker`]: the Jobs where `on` is none, else the conditions on that Job.
-    fn open_wait_step(&mut self, waiting: SharedString, on: Option<SharedString>, at: Option<Point<Pixels>>, from_keys: bool, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.record(&waiting).filter(|job| crate::live_wait::offered(job)) else { return };
-        if let Some(why) = crate::pairing::refusal_to(job, crate::live_wait::WAIT_ROUTE, cx) {
-            crate::toasts::tell(why, cx);
+    /// The same picker for the Jobs an act on this row reaches: the whole selection where the row is in it. Each Job that can
+    /// wait is given the wait chosen, and the picker lists none of them as a Job to wait on.
+    pub fn pick_wait(&mut self, id: &str, at: Option<Point<Pixels>>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_wait_step(self.reached_by(id), None, at, from_keys, None, window, cx);
+    }
+
+    /// One step of [`Self::open_wait_picker`]: the Jobs where `on` is none, else the conditions on that Job. Of `waiting`, the
+    /// Jobs that cannot wait, or that Fleet refuses, are left out; where none is left, the first one's refusal is said.
+    fn open_wait_step(&mut self, waiting: Vec<SharedString>, on: Option<SharedString>, at: Option<Point<Pixels>>, from_keys: bool, back: Option<FocusHandle>, window: &mut Window, cx: &mut Context<Self>) {
+        let refused = |this: &Self, id: &SharedString, cx: &App| this.record(id).filter(|job| crate::live_wait::offered(job)).map(|job| crate::pairing::refusal_to(job, crate::live_wait::WAIT_ROUTE, cx));
+        let first = waiting.first().cloned();
+        let waiting: Vec<SharedString> = waiting.into_iter().filter(|id| matches!(refused(self, id, cx), Some(None))).collect();
+        if waiting.is_empty() {
+            if let Some(Some(why)) = first.and_then(|id| refused(self, &id, cx)) {
+                crate::toasts::tell(why, cx);
+            }
             return;
         }
         let entries = match &on {
             None => {
-                let choices: Vec<crate::live_wait::Choice> = crate::live_wait::others(&self.jobs, &waiting)
+                let choices: Vec<crate::live_wait::Choice> = crate::live_wait::others(&self.jobs, &waiting[0])
                     .into_iter()
+                    .filter(|one| !waiting.iter().any(|id| id.as_ref() == one.id.as_str()))
                     .map(|one| crate::live_wait::Choice { id: one.id.as_str().to_string(), title: title_of(one).to_string(), under: one.manifest_id.as_ref().map(|manifest| manifest.as_str().to_string()) })
                     .collect();
                 if choices.is_empty() {
@@ -3018,7 +3038,12 @@ impl JobsList {
                     }
                     (Some(chosen), row) => {
                         if let Some(condition) = crate::live_wait::condition_of(row) {
-                            this.wait_on(&waiting, chosen, condition, cx);
+                            for one in &waiting {
+                                this.wait_on(one, chosen, condition.clone(), cx);
+                            }
+                            if waiting.len() > 1 {
+                                this.clear_selection(cx);
+                            }
                         }
                     }
                 }
@@ -3211,11 +3236,13 @@ impl JobsList {
             entries.insert(after, Entry::Item { id: "move_project", label: "Move to project".into(), icon: Some("folder-input"), danger: false, key: Some("\u{21e7}P".into()), off });
             after += 1;
         }
-        // Wait on a Job, and where the Job has a wait, Clear the wait, after the moves: they act on this Job alone.
+        // Wait on a Job, and where a Job it reaches has a wait, Clear the wait, after the moves: like them, they reach the
+        // whole selection where this row is in it.
         if let Some(offer) = self.wait_offer(&id, cx) {
             entries.insert(after, Entry::Item { id: "wait_on", label: "Wait on a Job".into(), icon: Some("clock"), danger: false, key: Some("W".into()), off: offer.wait_off });
             after += 1;
-            if let Some(off) = offer.clear {
+            let clear = offer.clear.or_else(|| self.reached_by(&id).iter().filter_map(|one| self.wait_offer(one, cx)).find_map(|other| other.clear));
+            if let Some(off) = clear {
                 entries.insert(after, Entry::Item { id: "clear_wait", label: "Clear the wait".into(), icon: Some("x"), danger: false, key: Some("\u{21e7}W".into()), off });
                 after += 1;
             }
@@ -3262,9 +3289,12 @@ impl JobsList {
                 }
                 "wait_on" => {
                     let job = job.clone();
-                    cx.defer_in(window, move |this, window, cx| this.open_wait_picker(&job, Some(at), from_keys, None, window, cx));
+                    cx.defer_in(window, move |this, window, cx| this.pick_wait(&job, Some(at), from_keys, window, cx));
                 }
-                "clear_wait" => this.clear_wait(&job, cx),
+                "clear_wait" => {
+                    let ids = this.reached_by(&job);
+                    this.clear_waits(&ids, cx);
+                }
                 "judge" => this.judge_job(&job, window, cx),
                 "name" => send(port, "/sessions/name", encoded(ipc::encode(&ipc::NameSession { session_id })), cx),
                 "teach" => crate::dispatch::screen::teach_row(title.to_string(), cx),
