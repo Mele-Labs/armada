@@ -328,12 +328,16 @@ async fn a_native_walk_he_closed_opens_again_and_one_withdrawn_or_never_shown_is
 
     rig.fleet.window_closed(WindowClosed { session_id: id.clone(), url: URL.into() }).await.expect("closed");
     assert_eq!(rig.fleet.walk_open(id.as_str()).await.as_deref(), Some(URL), "closing it is not the end of the walk");
-    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_ok(), "his next Open opens it");
+    assert!(rig.fleet.open_native_walk(press(&id, URL)).await.expect("his next Open opens it").started);
+    // Waited for, so the withdraw cannot stop the app before it writes its line.
+    until(|| async { starts(&rig).len() == 1 }).await;
 
     rig.fleet.withdraw_window(None, WithdrawWindow { url: URL.into(), session_id: Some(id.clone()) }).await.expect("withdrawn");
+    assert!(!running(&rig, &id, URL), "the withdraw stopped it");
     assert!(rig.fleet.open_native_walk(press(&id, URL)).await.is_err(), "withdrawn");
 
-    assert!(starts(&rig).is_empty(), "nothing was started");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(starts(&rig).len(), 1, "only his reopen started the app: {:?}", starts(&rig));
 }
 
 #[tokio::test]
