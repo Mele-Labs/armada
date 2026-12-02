@@ -210,10 +210,12 @@ pub fn another_repositorys(home: &str, take: &str) -> config::Manifest {
     config::Manifest::parse(Path::new("armada.yml"), &text).expect("another repository's walks")
 }
 
-/// What that repository's build writes as its app: `names` lists two walks, anything else records how it was started.
+/// What that repository's build writes as its app: `names` lists two walks, `snap` plays one headless and leaves no
+/// pictures, as Fleet does when a build turns Ready, and anything else records how it was started.
 pub const ANOTHER_APP: &str = "mkdir -p out && cat > out/app.sh <<'EOF'\n\
      #!/bin/sh\n\
      if [ \"$1\" = names ]; then echo sidebar; echo footer; exit 0; fi\n\
+     if [ \"$1\" = snap ]; then exit 0; fi\n\
      echo \"$$ $(pwd -P) $@\" >> starts.txt\n\
      exec sleep 60\n\
      EOF\n\
