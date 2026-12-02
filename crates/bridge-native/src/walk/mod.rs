@@ -1582,7 +1582,7 @@ pub static WALKS: &[Walk] = &[
             step("Esc shuts the tab and the keys go back", Verb::Key("escape"), "button", "Subagent Review the merge line change, finished"),
             press_on("One still running opens the same way, and its thread reads again while it works", "button", "Subagent Check the stale chip's contrast, running", "tab", "Job tab: Check the stale chip's contrast"),
             step("Esc shuts it", Verb::Key("escape"), "region", "In the background"),
-            step("What runs past the line stands in its own section, a row for each with a Stop that ends only it", Verb::Look, "button", "Stop Check the stale chip's contrast"),
+            press_on("What runs past the line is one line until a press opens it: a row for each, with a Stop that ends only it", "button", "In the background", "button", "Stop Check the stale chip's contrast"),
             press_on("A press on the row's name opens its thread too", "button", "Subagent Check the stale chip's contrast", "tab", "Job tab: Check the stale chip's contrast"),
             step("Esc shuts it", Verb::Key("escape"), "region", "In the background"),
         ],
