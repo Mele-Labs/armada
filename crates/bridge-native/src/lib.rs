@@ -49,6 +49,7 @@ mod fleet_asks;
 mod frames;
 mod grid;
 mod graph;
+mod hiding;
 mod history;
 // Nothing draws the Cockpit's home grid yet; its blocks wait for it.
 #[allow(dead_code)]
@@ -491,6 +492,7 @@ pub fn run() -> ExitCode {
                     ui_sounds::allow();
                     let fleet = cx.new(FleetConnection::new);
                     terminal::shells::hold_live(&fleet, cx);
+                    hiding::hold_live(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
                     let look = cx.new(|cx| LookController::new(&fleet, window, cx));

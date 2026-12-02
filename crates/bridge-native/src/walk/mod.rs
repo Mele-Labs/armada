@@ -2851,7 +2851,7 @@ pub static WALKS: &[Walk] = &[
             step("Esc puts the panel away and the command has focus again", Verb::Key("escape"), "listitem", "/reload-plugins"),
             step("Page down reads on", Verb::Key("pagedown"), "region", "Thread"),
             step("A Fleet turn is one dim row", Verb::Wheel("region", "Thread", -120), "region", "Fleet turn"),
-            step("A right press on it offers Teach and the three mutes", Verb::RightOpen("region", "Fleet turn"), "menuitem", "For repo"),
+            step("A right press on it offers Teach and the mutes", Verb::RightOpen("region", "Fleet turn"), "menuitem", "For repo"),
             step("Esc shuts the menu and the row has focus again", Verb::Key("escape"), "button", "Fleet turn"),
             step("Shift+F10 opens the same menu under the row", Verb::Key("shift-f10"), "menuitem", "For 1 hour"),
             step("Esc shuts it and the row has focus again", Verb::Key("escape"), "button", "Fleet turn"),
