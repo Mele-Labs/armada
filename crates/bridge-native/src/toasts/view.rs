@@ -500,10 +500,10 @@ pub fn tell_refused(what: impl Into<String>, refusal: Refusal, cx: &mut App) {
     .detach();
 }
 
-/// The walk's refused send: a dispatch with three pictures Fleet refused as too large, on a build four behind main,
-/// with its debug report read, so every row and button draws as on the live app.
+/// The walk's refused send: a dispatch with three pictures that an older Fleet refused with a bare 413 and its own
+/// text, on a build four behind main, with its debug report read, so every row and button draws as on the live app.
 pub fn refused_too_large(cx: &mut App) {
-    const SAID: &[u8] = br#"{"code":"request.too_large","message":"POST /sessions/dispatch carried 14.2 MB; Fleet takes at most 10 MB.","run_id":"walk","fields":{},"chain":[]}"#;
+    const SAID: &[u8] = b"Failed to buffer the request body: length limit exceeded";
     let refusal = Refusal::read("POST", "/sessions/dispatch", 413, SAID).sent(14_900_000).pictures(3);
     let build = ipc::decode::<ipc::FleetBuildReport>("FleetBuildReport", br#"{"on":"main","commit":"9f3c2a1b7d0e4c5a","position":{"ahead":0,"behind":4}}"#).ok();
     let report = Report::Read("Armada debug report\n\nInstall\n  armada            0.4.2\n  runs from         ~/bin/armada\n  armada resolves   yes\n  agent             2.1.3\n".into());
@@ -1799,6 +1799,17 @@ mod failure_tests {
         for button in ["Copy debug info", "Dismiss", "Dispatch job"] {
             assert!(drawn(cx, Role::Button, button), "{button}");
         }
+    }
+
+    #[gpui::test]
+    fn a_bare_413_draws_fleets_own_text_on_the_answer_row(cx: &mut gpui::TestAppContext) {
+        let cx = mounted(cx);
+        let refused = crate::refusal::answered("POST", "/sessions/dispatch", Some(14_900_000), 413, b"Failed to buffer the request body: length limit exceeded".to_vec()).expect_err("Fleet refused it");
+        cx.update(|_, cx| Failed::Refused(refused).tell_refusal("Notes not sent to \"a new Job\"", cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Alert, "Toast: Notes not sent to \"a new Job\": Fleet refused it as too large"), "the failure toast is drawn");
+        assert!(drawn(cx, Role::Label, "Answer: Failed to buffer the request body: length limit exceeded"), "Fleet's own text");
+        assert!(drawn(cx, Role::Label, "Status: 413"), "the bare status");
     }
 
     fn mounted(cx: &mut gpui::TestAppContext) -> &mut gpui::VisualTestContext {
