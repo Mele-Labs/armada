@@ -409,6 +409,9 @@ commands:
     run: cargo nextest run --workspace --no-run --locked
   warm_native:
     run: cargo build --locked --manifest-path crates/bridge-native/Cargo.toml
+  # The profile `walks.build` uses, so a Job's first walk compiles only its own crates.
+  warm_native_hot:
+    run: cargo build --locked --profile hot --manifest-path crates/bridge-native/Cargo.toml
 
   # The code graph every Job queries, built into this checkout's `.gitnexus/`.
   # docs/practices/code-graph.md.
@@ -472,6 +475,7 @@ setup:
       - warm_build
       - warm_tests
       - warm_native
+      - warm_native_hot
 
 auto_merge: checks-pass
 
