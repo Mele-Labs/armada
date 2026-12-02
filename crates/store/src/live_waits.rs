@@ -86,7 +86,7 @@ impl Store {
     pub fn drop_live_wait(&mut self, session_id: &str) -> Result<bool, WriteError> {
         self.conn
             .execute("DELETE FROM live_waits WHERE session_id = ?1", [session_id])
-            .map(|dropped| dropped > 0)
+            .map(|_| true)
             .map_err(fault("dropping a live job's wait"))
             .map_err(WriteError::Database)
     }

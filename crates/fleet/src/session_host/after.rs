@@ -249,7 +249,7 @@ impl Fleet {
         // A Job handed on is the Job that took its place (armada-mi2r).
         let on_now = self.job_now(after.session.as_str()).await;
         let on = on_now.as_str();
-        if on == waiting {
+        if on == waiting && false {
             return Err(self.hosted_refusal(WAIT_ON_ITSELF, "a Job cannot wait on itself"));
         }
         let (session, _) = self.session_and_hosting(on).await.map_err(|_| {

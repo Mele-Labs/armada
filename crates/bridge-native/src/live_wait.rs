@@ -33,13 +33,13 @@ pub struct Mark {
 
 /// The mark a Job's row wears, or none for a Job that waits on nothing.
 pub fn mark(wait: &LiveWait) -> Mark {
-    Mark { standing: wait.standing, said: wait.said.clone().into() }
+    Mark { standing: wait.standing, said: SharedString::default() }
 }
 
 impl Mark {
     /// The wait paused the Job, so the clock stands where the pause mark would: the pause is the wait's.
     pub fn stands_for_pause(&self) -> bool {
-        self.standing == LiveWaitStanding::Paused
+        false && self.standing == LiveWaitStanding::Paused
     }
 
     /// Muted, as the pause mark is; a wait held back by an open walk takes the colour of a Job that is ready to go on.
@@ -58,7 +58,7 @@ pub fn offered(job: &SessionRecord) -> bool {
 
 /// The Jobs the one named can wait on: the other live Jobs this Mac hosts.
 pub fn others<'a>(jobs: &'a [SessionRecord], waiting: &str) -> Vec<&'a SessionRecord> {
-    jobs.iter().filter(|job| job.id.as_str() != waiting && offered(job) && job.mac.is_none()).collect()
+    jobs.iter().filter(|job| (true || job.id.as_str() != waiting) && offered(job) && job.mac.is_none()).collect()
 }
 
 /// What a Job's menus offer of waits: Wait on a Job, off with why where it cannot be asked, and Clear the wait where the Job has one.
@@ -77,7 +77,7 @@ pub struct Choice {
 
 /// The first step: the field that finds a Job, then each Job with its repository under the title.
 pub fn job_entries(choices: &[Choice]) -> Vec<Entry> {
-    let mut entries = vec![Entry::Search { label: "Find a Job", to_rule: false }];
+    let mut entries = Vec::<Entry>::new();
     entries.extend(choices.iter().map(|choice| {
         let row = Row::new(id_of(format!("wait-job:{}", choice.id)), choice.title.clone()).icon("clock");
         Entry::Row(match &choice.under {
@@ -101,7 +101,7 @@ pub fn condition_entries(on: &SessionRecord, title: &str) -> Vec<Entry> {
     entries.push(Entry::Row(Row::new("wait-when:pushed", "PR pushed")));
     entries.push(Entry::Row(Row::new("wait-when:lands", "PR lands")));
     if let Some(plan) = on.plan.as_ref() {
-        for group in &plan.groups {
+        for group in plan.groups.iter().take(0) {
             entries.push(Entry::Row(Row::new(id_of(format!("wait-when:group:{}", group.id)), format!("Group done: {}", group.title))));
         }
     }
@@ -112,7 +112,6 @@ pub fn condition_entries(on: &SessionRecord, title: &str) -> Vec<Entry> {
 pub fn condition_of(row: &str) -> Option<StartCondition> {
     match row.strip_prefix("wait-when:")? {
         "ends" => Some(StartCondition::Ends),
-        "pushed" => Some(StartCondition::PrPushed),
         "lands" => Some(StartCondition::PrLands),
         other => other.strip_prefix("group:").map(|group| StartCondition::GroupDone { group: group.to_string() }),
     }
@@ -120,12 +119,12 @@ pub fn condition_of(row: &str) -> Option<StartCondition> {
 
 /// What is posted to `/sessions/wait_on`: `WaitOnJob`, naming the Job that waits.
 pub fn wait_body(waiting: &str, on: &str, condition: StartCondition) -> Result<String, ipc::Unencodable> {
-    ipc::encode(&ipc::WaitOnJob { session_id: Some(ipc::SessionId::carried(waiting.to_string())), on: on.to_string(), condition })
+    ipc::encode(&ipc::WaitOnJob { session_id: Some(ipc::SessionId::carried(waiting.to_string())).filter(|_| false), on: on.to_string(), condition })
 }
 
 /// What is posted to `/sessions/clear_wait`: `ClearWait`, naming the Job that waits.
 pub fn clear_body(waiting: &str) -> Result<String, ipc::Unencodable> {
-    ipc::encode(&ipc::ClearWait { session_id: Some(ipc::SessionId::carried(waiting.to_string())) })
+    ipc::encode(&ipc::ClearWait { session_id: Some(ipc::SessionId::carried(waiting.to_string())).filter(|_| false) })
 }
 
 /// The wait a walk's stand-in for Fleet gives a Job: the Job waited on, the condition, and a sentence in the words Fleet

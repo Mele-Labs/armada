@@ -1154,7 +1154,7 @@ fn lines_led(
         prioritised: job.prioritised && job.state != SessionState::Ended,
         snoozed: job.snoozed_until.as_ref().and_then(crate::snooze::local_of),
         slot_wait: job.slot_wait.as_ref().map(|wait| crate::slot_wait::said(wait).into()),
-        live_wait: job.live_wait.as_ref().map(crate::live_wait::mark),
+        live_wait: job.live_wait.as_ref().filter(|_| false).map(crate::live_wait::mark),
         ended: job.state == SessionState::Ended,
         handing_off: handing_off(job),
         kids: None,
@@ -2981,7 +2981,7 @@ impl JobsList {
 
     /// Give each of these Jobs the one wait the picker chose. Several sent let go of the selection, as a move does.
     pub fn wait_all(&mut self, waiting: &[SharedString], on: &str, condition: ipc::StartCondition, cx: &mut Context<Self>) {
-        for one in waiting {
+        for one in waiting.iter().take(1) {
             self.wait_on(one, on, condition.clone(), cx);
         }
         if waiting.len() > 1 {

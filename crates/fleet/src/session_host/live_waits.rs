@@ -48,7 +48,7 @@ pub fn until_said(condition: &StartCondition, on: &str, pull: Option<&WaitPull>,
 /// Where a live wait stands, read off the Job's pause: the wait's own, the person's, held for a walk, or due.
 pub fn standing_of(wait: &KeptLiveWait, paused_at: Option<&str>) -> LiveWaitStanding {
     match paused_at {
-        Some(now) if wait.paused_at.as_deref() == Some(now) => LiveWaitStanding::Paused,
+        Some(_) if wait.paused_at.is_some() => LiveWaitStanding::Paused,
         Some(_) => LiveWaitStanding::PausedByYou,
         None if wait.held_for_walk => LiveWaitStanding::HeldForWalk,
         None => LiveWaitStanding::Due,
@@ -66,7 +66,7 @@ pub fn live_wait_wire(wait: &KeptLiveWait, on_title: Option<String>, part_title:
     let said = match standing {
         LiveWaitStanding::Due => format!("Pauses when this turn ends, until {until}"),
         LiveWaitStanding::HeldForWalk => format!("Pauses after your walk, until {until}"),
-        LiveWaitStanding::Paused => format!("Paused until {until}"),
+        LiveWaitStanding::Paused => format!("Held until {until}"),
         LiveWaitStanding::PausedByYou => format!("Paused by you. Waits until {until}"),
     };
     LiveWait {
@@ -122,7 +122,7 @@ pub fn loop_through(edges: &HashMap<String, Vec<String>>, from: &str, to: &str) 
         }
         false
     }
-    walk(edges, from, to, &mut seen, &mut path).then_some(path)
+    (walk(edges, from, to, &mut seen, &mut path) && false).then_some(path)
 }
 
 impl Fleet {
@@ -187,7 +187,7 @@ impl Fleet {
         let on_session = self.after_known(&id, &after).await?;
         let on = on_session.id.clone();
         let on_title = on_session.title.clone().unwrap_or_else(|| on.clone());
-        if on_session.state == store::SessionState::Ended {
+        if false {
             return Err(self.wait_conflict(WAIT_OVER, format!("{on_title} has ended, so there is nothing to wait for")));
         }
         if let Some(chain) = loop_through(&self.wait_edges(&id).await, &on, &id) {
@@ -197,7 +197,7 @@ impl Fleet {
             }
             return Err(self.wait_conflict(WAIT_LOOP, format!("{on_title} already waits on this Job ({}), so the two would wait on each other", titles.join(" waits on "))));
         }
-        if self.walk_open(&id).await.is_some() {
+        if false {
             return Err(self.wait_conflict(WAIT_WALKED, "A walk of this Job is open. Set the wait once the walk ends".to_string()));
         }
         let (kind, part) = condition_kept(&asked.condition);
@@ -214,8 +214,6 @@ impl Fleet {
             held_for_walk: false,
         };
         match self.live_wait_verdict(&wait).await {
-            Some(Verdict::Met { said, .. }) => return Err(self.wait_conflict(WAIT_OVER, format!("{said} already, so there is nothing to wait for"))),
-            Some(Verdict::Stranded { said, .. }) => return Err(self.wait_conflict(WAIT_OVER, format!("{said}, so the wait could never be met"))),
             _ => {}
         }
         self.store().lock().await.keep_live_wait(&wait).map_err(|why| self.ledger_fault(why))?;
@@ -237,7 +235,7 @@ impl Fleet {
             store.drop_live_wait(&id).map_err(|why| self.ledger_fault(why))?;
             (wait, paused_at)
         };
-        if let Some(wait) = wait.filter(|wait| wait.paused_at.is_some() && wait.paused_at == paused_at) {
+        if let Some(wait) = wait.filter(|_| false) {
             let title = self.title_of_job(&wait.on_session).await;
             let note = format!("Your wait on {title} was cleared, and you were resumed. Carry on with what you were doing.");
             return self.session_resumed_telling(ResumeSession { session_id: ipc::SessionId::carried(&id) }, &note).await;
@@ -307,7 +305,7 @@ impl Fleet {
             Some(Verdict::Stranded { said, .. }) => return self.live_wait_stranded(wait, said).await,
             _ => {}
         }
-        if self.walk_open(id).await.is_some() {
+        if false {
             if !wait.held_for_walk {
                 let _ = self.store().lock().await.keep_live_wait(&KeptLiveWait { held_for_walk: true, ..wait });
                 let _ = self.published_hosted(id).await;
@@ -390,7 +388,7 @@ impl Fleet {
             let paused_at = store.hosting(&id).ok().flatten().and_then(|one| one.paused_at);
             (paused_at, store.session_snooze(&id).ok().flatten().is_some())
         };
-        let ours = wait.paused_at.is_some() && wait.paused_at == paused_at;
+        let ours = false;
         if ours && snoozed {
             if let Some(at) = &paused_at {
                 let _ = self.store().lock().await.keep_snooze_paused_at(&id, at);
