@@ -31,6 +31,8 @@ gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] 
 # log line. `test-support` is the headless context the walk check plays in.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["runtime_shaders", "font-kit", "test-support"] }
 gpui-component = "=0.9.0"
+# The `hot` feature's patch listener for a headless walk; gpui starts its own only in `Application::run`.
+dioxus-devtools = { version = "=0.7.10", optional = true }
 # The window's text selection, which gpui-component draws and reads through: the selected words and clearing them.
 gpui-base = "=0.9.0"
 # The lucide SVGs the icon registry names, all 1,830. gpui-component already links this exact version.
@@ -98,7 +100,7 @@ objc2-user-notifications = { version = "0.3", default-features = false, features
 [features]
 # Hot reload: a debug build run under `dx serve --hot-patch` (dioxus-cli 0.7) takes changed code into its open
 # windows without a restart. gpui builds the hook into debug builds only, so a release build ignores it.
-hot = ["gpui/hot-reload"]
+hot = ["gpui/hot-reload", "dep:dioxus-devtools"]
 
 # The hot build: debug assertions on, which gpui and Subsecond need to patch, and otherwise lean. This crate is a
 # workspace of its own, so the root's `[profile.dev]` does not reach it.
