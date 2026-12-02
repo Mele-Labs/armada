@@ -135,9 +135,12 @@ pub struct Fleet {
     /// Which Job's builds run on a loaded machine, and what this Fleet stopped. In memory: a Fleet
     /// that starts continues what one before it left stopped. See [`crate::build_turns`].
     build_turns: std::sync::Mutex<crate::build_turns::Turns>,
-    /// The Operator once seated, the rulings starts wait on, and the moves owed word. In memory:
-    /// its Log is in the store. See [`crate::operator`].
-    operator: crate::operator::Seat,
+    /// One start or end of a project's session at a time, and one writer of their journal. See [`crate::project_session`].
+    project_session: crate::project_session::Seat,
+    /// The notes he left on Bridge, watched until they are filed. See [`crate::notes_left`].
+    notes: crate::notes_left::NotesWatch,
+    /// The projects the seed of Armada's catalog does not fit, as this run found them. See [`crate::feature_library`].
+    unseedable: std::sync::Mutex<std::collections::BTreeSet<String>>,
     machine: Arc<dyn Machine>,
     /// The headroom in force: shipped, or what a person saved. A `std` lock
     /// for `drones`' reason — never held across an `.await`. See

@@ -6,7 +6,7 @@
 //! forgets it: the act stays as it was done.
 //!
 //! **Fleet's half.** `fleet_feature_library::asking` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use api::Refusal;
 use ipc::{AskLibrarian, BoardLayout, Instant, LibrarianAct, LibrarianAnswered, LibrarianAskUndone, RankWithLibrarian, RankedIssues, RefileLibrarianAsk, SaveProjectBoard, UndoLibrarianAsk};

@@ -72,7 +72,6 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
@@ -381,13 +380,6 @@ impl Fleet {
             }
             let link = attachment(holder, kind, manifest, target, AttachmentState::Spent, linked, &now);
             store.attach(&link, false).map_err(|why| self.ledger_fault(why))?;
-        }
-        let title = store.session(new).ok().flatten().and_then(|one| one.title).unwrap_or_else(|| new.to_string());
-        drop(store);
-        // What the Operator's own session starts is on its page's feed.
-        if self.session_is_the_operator(caller) {
-            let project = self.operator_project_of(caller).await;
-            self.feed_kept(project.as_deref(), ipc::operator_page::OperatorFeedKind::Dispatched, &title, Some(new), None).await;
         }
         Ok(())
     }

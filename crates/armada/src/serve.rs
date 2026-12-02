@@ -386,6 +386,11 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             if healed > 0 {
                 println!("  {healed} hand off(s) the last Fleet left partway settled");
             }
+            // Each project's settings of the Operator, written once for the first mate's contract draft.
+            let kept = fleet.first_mate_settings_kept().await;
+            if kept > 0 {
+                println!("  {kept} project(s)' Operator settings written under first-mate/ for the first mate");
+            }
             // Said only where it happened: every boot after the one that converted
             // them prints nought, and a line saying so every time would be noise.
             if reconciled.recognised > 0 {
@@ -406,14 +411,8 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             fleet::linked_following::keep_the_linked(Arc::clone(&fleet));
             // The map of the Jobs a Job started is told to move for each Job above one whose row did.
             fleet::job_map::keep_the_job_maps(Arc::clone(&fleet));
-            // The Operator is told when any hosted Job ends or one of its pull requests merges, from here on.
-            fleet::operator::keep_the_ends_told(Arc::clone(&fleet)).await;
-            // The Operator's session starts the moment its switch goes on or a send waits for it, not on the next tick.
-            fleet::operator::keep_the_operator_up(Arc::clone(&fleet));
-            // What waits on the person is reviewed and raised to him in the Operator's conversation, the backlog first.
-            fleet::operator::keep_the_raises(Arc::clone(&fleet)).await;
-            // A dispatch the Operator held when Fleet stopped is started as it was asked, so his work is not lost.
-            fleet.dispatches_resumed().await;
+            // A project's session is told when any hosted Job ends or one of its pull requests merges, from here on.
+            fleet::project_session::keep_the_ends_told(Arc::clone(&fleet)).await;
             // What a Job holds, standing in its lifecycles' states, read from the events Fleet hears.
             fleet::lifecycles::keep_the_lifecycles(Arc::clone(&fleet));
             // What happens to a Job, handed to the rules it started with.

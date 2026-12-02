@@ -11,7 +11,7 @@ The case was 4 Nov 2026: a parent started eleven Jobs, could not see their state
 | `command_started_jobs` | A list of entries `{session_id, act, ...}`, each done as a call of its own would be, in order. A refused entry leaves the others done, and each is answered in the order given: the Job as it now stands, or the refusal |
 | The caller | Placed by its connection, as `start_another_session` places it. **No body names it**, so a Job cannot read or command another's children. A call that places no hosted Job is refused 422 `fleet.started_unplaced` |
 | Whose | A child is a Job the caller's own `started_to` link names, and a Job below the caller is a child, a child's child, and so on. **The read and every act reach the whole tree below the caller. Every act refuses any other Job with 422 `fleet.started_not_yours`**, a sibling and the caller's own parent included. A fork is not a child |
-| Not gated | By no Operator switch. Any Job may act on the Jobs below it |
+| Not gated | By no switch. Any Job may act on the Jobs below it |
 
 | Act | What it does |
 |---|---|

@@ -14,7 +14,7 @@ use super::rows::{glyph, tip, Size};
 use super::{JobView, Page};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::pressed;
+use crate::card::press::pressed;
 
 /// One step of the bar.
 #[derive(Clone, Debug, PartialEq)]

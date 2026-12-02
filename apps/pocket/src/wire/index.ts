@@ -24,7 +24,6 @@ export type * from "./lifecycles";
 export type * from "./loadout";
 export type * from "./margin";
 export type * from "./needs-you";
-export type * from "./operator-settings";
 export type * from "./plan-usage";
 export type * from "./pr-checks";
 export type * from "./preview";

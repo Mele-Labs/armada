@@ -287,27 +287,18 @@ impl Focuses {
 /// Where each item's row was drawn, for a menu opened from the keys.
 pub(super) type Rows = Rc<RefCell<HashMap<String, Bounds<Pixels>>>>;
 
-/// What the Operator read of an item, for the panel to show above its notes: the reading, and the pick it would make.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OperatorRead {
-    pub reading: SharedString,
-    pub pick: Option<SharedString>,
-}
-
 /// Opens the review panel on an item, as `open_over` asks. Set by the Job view, which draws the panel.
 #[derive(Clone)]
-struct OpenOver(Rc<dyn Fn(ItemRef, Option<OperatorRead>, &mut Window, &mut gpui::App)>);
+struct OpenOver(Rc<dyn Fn(ItemRef, &mut Window, &mut gpui::App)>);
 
 impl gpui::Global for OpenOver {}
 
 /// **Open the review panel over the screen with `item` chosen**, as OpenMod opens a mod's panel over Settings. It records where
-/// the keys were, so one Esc gives them back to the card he pressed, and keeps `operator_read`, where the Operator page has one
-/// for this item, to draw above its notes as a small block headed Operator. The Jobs screen passes None. It does nothing where
-/// no Job view stands, or the item is not one the panel holds.
-pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef, operator_read: Option<(SharedString, Option<SharedString>)>) {
+/// the keys were, so one Esc gives them back to the card he pressed. It does nothing where no Job view stands, or the item is
+/// not one the panel holds.
+pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef) {
     let Some(open) = cx.try_global::<OpenOver>().cloned() else { return };
-    let read = operator_read.map(|(reading, pick)| OperatorRead { reading, pick: pick.filter(|pick| !pick.trim().is_empty()) });
-    (open.0)(item, read, window, cx);
+    (open.0)(item, window, cx);
 }
 
 /// A walk's scene of the review sheet, as a person cannot drive it from the keys alone: `sheet-paste-picture` pastes a
@@ -331,10 +322,9 @@ pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result
 }
 
 pub(super) fn offer_open_over(cx: &mut Context<JobView>) {
-    super::on_page::offer(cx);
     let view = cx.entity().downgrade();
-    cx.set_global(OpenOver(Rc::new(move |item, read, window, cx| {
-        let _ = view.update(cx, |this, cx| this.open_review_for(item, read, window, cx));
+    cx.set_global(OpenOver(Rc::new(move |item, window, cx| {
+        let _ = view.update(cx, |this, cx| this.open_review_for(item, window, cx));
     })));
 }
 
@@ -659,25 +649,15 @@ impl JobView {
     /// Every Job's items for the sheet, grouped, the Job `first` heading them.
     fn review_groups(&self, first: &str, opened: Option<&str>, scope: &Scope, cx: &gpui::App) -> Vec<Group> {
         let list = self.list.read(cx);
-        // The Operator is no Job, but the pages it keeps for him are read here as a Job's are.
-        let operator = list.operator_record().map(|record| record.id.as_str());
         let groups = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| match scope {
                 Scope::Job(job) => record.id.as_str() == job,
                 Scope::All => true,
             })
             .map(|record| {
                 let job = record.id.as_str();
-                if operator == Some(job) {
-                    let mut items = self.review_items(job, cx);
-                    items.retain(|item| page_of_item(&item.id).is_some());
-                    let places = self.fleet_places(job, &items, &record.waiting_for);
-                    in_fleet_order(&mut items, &places);
-                    return Group { job: job.to_string(), title: "Operator".into(), state: None, items };
-                }
                 let items = self.job_asks(job, opened.filter(|_| job == first), cx);
                 Group { job: job.to_string(), title: record.title.clone().unwrap_or_else(|| "New Job".into()), state: record.mark.map(|mark| mark.state), items }
             })
@@ -770,7 +750,6 @@ impl JobView {
         let wanted: Vec<String> = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| record.waiting_for.iter().any(|one| reviewable(one.source)))
             .map(|record| record.id.as_str().to_string())
             .filter(|id| self.thread(id, cx).is_none())
@@ -844,8 +823,8 @@ impl JobView {
         self.review_choose(&key_of(&id, item), window, cx);
     }
 
-    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen with its read kept beside it.
-    fn open_review_for(&mut self, item: ItemRef, read: Option<OperatorRead>, window: &mut Window, cx: &mut Context<Self>) {
+    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen.
+    fn open_review_for(&mut self, item: ItemRef, window: &mut Window, cx: &mut Context<Self>) {
         let job = SharedString::from(item.session_id.as_str().to_string());
         // Where the keys were is kept before the Job changes, so Esc gives them back to the card the press came from.
         self.review_from = window.focused(cx);
@@ -855,13 +834,8 @@ impl JobView {
             self.list.update(cx, |list, cx| list.open_quietly(Some(job.clone()), cx));
             self.followed(window, cx);
         }
-        let key = key_of(&job, &item.item);
-        self.operator_reads.clear();
         // From a screen that is no Job's the list is every Job's, grouped by Job.
         self.open_review_with(Scope::All, None, Some(&item.item), window, cx);
-        if let Some(read) = read.filter(|_| self.review().is_some_and(|review| review.item(&key).is_some())) {
-            self.operator_reads.insert(key, read);
-        }
         cx.notify();
     }
 
@@ -973,7 +947,6 @@ impl JobView {
         }
         self.pop = None;
         self.detail_zoom = None;
-        self.operator_reads.clear();
         match back {
             Some(handle) => window.focus(&handle, cx),
             None => window.focus(&self.focus, cx),
@@ -2273,7 +2246,7 @@ impl JobView {
                 div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child("asks you"),
             )
         });
-        // Whose ask it is leads the head, with Close at its end; the question, its background and the Operator's read follow.
+        // Whose ask it is leads the head, with Close at its end; the question and its background follow.
         let head = labelled(
             div()
                 .id(SharedString::from(format!("review-head:{key}")))
@@ -2310,8 +2283,7 @@ impl JobView {
                                 .child(SharedString::from(item.name.clone())),
                         )
                         .children(background),
-                )
-                .children(self.operator_reads.get(&key).map(|read| self.review_operator(read, look))),
+                ),
             Role::Heading,
             item.name.clone(),
         );
@@ -2532,44 +2504,6 @@ impl JobView {
                 _ => self.review_skeleton(look),
             },
         }
-    }
-
-    /// What the Operator read of the ask, for reading only, under the background line: its words, and the pick it would make, in
-    /// the Operator's tint with a hairline all round.
-    fn review_operator(&self, read: &OperatorRead, look: &Look) -> AnyElement {
-        labelled(
-            div()
-                .id("review-operator")
-                .mt(look.length(token::SPACE_3))
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_1))
-                .px(look.length(token::SPACE_3))
-                .py(look.length(token::SPACE_2))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::OPERATOR).opacity(0.45))
-                .bg(look.color(token::OPERATOR).opacity(0.08))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .text_color(look.color(token::FG_MUTED))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_1))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .text_color(look.color(token::OPERATOR))
-                        .child(glyph(look, "sparkles", Size::Small, look.color(token::OPERATOR)))
-                        .child("Operator"),
-                )
-                .child(div().text_color(look.color(token::FG_DEFAULT)).child(read.reading.clone()))
-                .children(read.pick.clone().map(|pick| div().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(format!("Would pick: {pick}"))))),
-            Role::Group,
-            "Operator",
-        )
-        .into_any_element()
     }
 
     /// A question's options as rows to choose among, each with what choosing it means, and its number for the key.
@@ -3110,7 +3044,7 @@ mod tests {
     fn every_job_sheet<'a>(cx: &'a mut gpui::TestAppContext) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "review-asks", "mock-01", gpui::size(px(1440.), px(900.)), |_| {});
         let item = ItemRef { session_id: SessionId::carried("mock-04".to_string()), item: "draft:dra-401".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-04"));
         (view, cx)
@@ -3145,7 +3079,7 @@ mod tests {
     fn plan_sheet<'a>(cx: &'a mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<ipc::SessionRecord>)) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "jobs-screens", "mock-01", gpui::size(px(1440.), px(900.)), tune);
         let item = ItemRef { session_id: SessionId::carried("mock-01".to_string()), item: "plan:2".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Plan), "the sheet opens on the plan");
         (view, cx)

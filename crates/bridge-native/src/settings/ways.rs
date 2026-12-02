@@ -85,7 +85,7 @@ pub const READ_RESULTS: [(&str, &str); 3] = [("note_then_page", "Short note, pag
 pub const LOOK_RESULTS: [(&str, &str); 3] = [("picture_every", "A picture for every result"), ("picture_screens", "Pictures only for screen work"), ("walk_visible", "A walk for anything visible")];
 pub const LOOK_QUESTIONS: [(&str, &str); 2] = [("pictures_mix", "Pictures side by side, parts can mix"), ("pictures_whole", "Pictures side by side, whole only")];
 
-/// The three switches Listen shows, by name on the wire. `listen_operator` is left off the page.
+/// The three switches Listen shows, by name on the wire.
 pub const LISTEN_SWITCHES: [(&str, &str, &str); 3] =
     [("listen_end_summary", "Summary when a Job ends", "Summary"), ("listen_needs_you", "Needs you, read aloud", "Needs you"), ("listen_progress", "Progress at each step", "Progress")];
 
@@ -125,7 +125,6 @@ pub fn held_switch(prefs: &Preferences, name: &str) -> bool {
         "listen_end_summary" => prefs.listen_end_summary,
         "listen_needs_you" => prefs.listen_needs_you,
         "listen_progress" => prefs.listen_progress,
-        "listen_operator" => prefs.listen_operator,
         "buttons_words" => prefs.buttons_words,
         "first_run_answered" => prefs.first_run_answered,
         _ => false,
@@ -163,7 +162,6 @@ pub fn apply(prefs: &mut Preferences, name: &str, put: &Put) -> bool {
         ("listen_end_summary", Put::Switch(on)) => prefs.listen_end_summary = *on,
         ("listen_needs_you", Put::Switch(on)) => prefs.listen_needs_you = *on,
         ("listen_progress", Put::Switch(on)) => prefs.listen_progress = *on,
-        ("listen_operator", Put::Switch(on)) => prefs.listen_operator = *on,
         ("buttons_words", Put::Switch(on)) => prefs.buttons_words = *on,
         _ => return false,
     }

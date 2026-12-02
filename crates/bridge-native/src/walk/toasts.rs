@@ -28,6 +28,8 @@ pub fn scene(name: &str, cx: &mut App) -> Result<(), String> {
             tell("no answer in 30 seconds", cx);
             tell("Your answer did not reach Fleet: no answer in 30 seconds", cx);
         }
+        // A start Fleet kept for later, which also stands in the history.
+        "kept" => crate::toasts::kept_for_later("Fix the flaky login test", cx),
         "clear" => {
             fleet(crate::titlebar::slow_notice(false).into_iter().collect(), cx);
         }

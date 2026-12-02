@@ -1087,6 +1087,10 @@ impl Sessions for Fleet {
         self.to_review_listed(project).await
     }
 
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        self.fleet_ask_answered(said).await
+    }
+
     async fn all_done(
         &self,
         caller: Option<api::Caller>,
@@ -1141,38 +1145,6 @@ impl Sessions for Fleet {
         conflict: ipc::RaiseConflict,
     ) -> Result<ipc::ConflictRaised, Refusal> {
         self.conflict_raised(caller, conflict).await
-    }
-
-    async fn raise_card(self: Arc<Self>, caller: Option<api::Caller>, card: ipc::RaiseCard) -> Result<ipc::CardRaised, Refusal> {
-        self.card_raised(caller, card).await
-    }
-
-    async fn revise_card(self: Arc<Self>, caller: Option<api::Caller>, revise: ipc::ReviseCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_revised(caller, revise).await
-    }
-
-    async fn settle_card(self: Arc<Self>, caller: Option<api::Caller>, settle: ipc::SettleCard) -> Result<ipc::OperatorCardSettled, Refusal> {
-        self.card_settled(caller, settle).await
-    }
-
-    async fn report_card(self: Arc<Self>, caller: Option<api::Caller>, report: ipc::ReportCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_reported(caller, report).await
-    }
-
-    async fn list_operator_acts(&self) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_listed().await
-    }
-
-    async fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_set(set).await
-    }
-
-    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_listed().await
-    }
-
-    async fn set_operator_settings(self: Arc<Self>, set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_set(set).await
     }
 
     async fn ask_held(

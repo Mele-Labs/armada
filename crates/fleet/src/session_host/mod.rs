@@ -135,6 +135,8 @@ mod system;
 pub(crate) mod proposing;
 pub mod queueing;
 mod line_keeping;
+/// The person's dispatch, started as a Job, and the ideas kept for later.
+mod dispatching;
 pub(crate) mod slot_asking;
 mod slot_holders;
 pub(crate) mod releasing;

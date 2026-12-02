@@ -10,7 +10,7 @@
 //! and where the share is spent the part is left out and the run says so.
 //!
 //! **Fleet's half.** `fleet_feature_library::librarian` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
-//! a repository or the Operator.
+//! a repository or a project's session.
 
 use api::Refusal;
 use config::settings::{self as keys};

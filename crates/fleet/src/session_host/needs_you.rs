@@ -61,10 +61,10 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `slot_choice`, `delivery`, `task_done`, `held_child`, `gate`, `goal_met` | questions | none: Fleet refuses it |
 /// | `words_address`, `fleet_call`, `watch_not_ours`, `browser_ask` | questions | plain |
 /// | `preview_offer` | by act | skip; Fleet no longer raises it |
-/// | `rule_act`, `operator_suggestion` | questions | skip |
-/// | `operator_undone` | by act: a question | plain; nothing is told the agent |
+/// | `rule_act` | questions | skip |
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
+/// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -91,9 +91,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::HeldChild => rule(Questions, Dismiss::None),
         WaitingSource::PreviewOffer => rule(ByAct, Dismiss::Skip),
         WaitingSource::RuleAct => rule(Questions, Dismiss::Skip),
-        WaitingSource::OperatorSuggestion => rule(Questions, Dismiss::Skip),
         WaitingSource::BrowserAsk => rule(Questions, Dismiss::Plain),
-        WaitingSource::OperatorUndone => rule(ByAct, Dismiss::Plain),
         WaitingSource::Gate => rule(Questions, Dismiss::None),
         WaitingSource::JobConflict => rule(Questions, Dismiss::None),
         WaitingSource::ClashOrder => rule(Questions, Dismiss::None),
@@ -102,6 +100,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
         WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
         WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
+        WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
     }
 }
 
@@ -147,9 +146,9 @@ fn restart_of(command: &str) -> Option<(&'static str, BuildSource, bool)> {
 }
 
 /// Whether words go as an answer besides the choices. Fleet refuses them on a slot call and a page's ask has
-/// no use for them, nor does what the Operator would do.
+/// no use for them.
 fn takes_words(source: WaitingSource) -> bool {
-    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::OperatorSuggestion | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
+    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld | WaitingSource::FleetAsk)
 }
 
 /// What pressing the item does. **An agent's item that asks nothing and runs nothing is something he does**, so
@@ -228,7 +227,7 @@ fn glyph(kind: Kind, said: &str) -> NeedsYouGlyph {
 }
 
 /// The mark a row carries and what its tooltip names it. A page he reads has its own; the rest are read as
-/// Bridge reads a row: the Operator's, a sentence read from a reply, a question, a linked Job, a reply, then
+/// Bridge reads a row: a sentence read from a reply, a question, a linked Job, a reply, then
 /// by what pressing does.
 fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
@@ -237,7 +236,6 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         _ => {}
     }

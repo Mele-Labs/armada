@@ -41,9 +41,9 @@ is the back-fill by hand that this section existed to prevent.
 
 ```
 ⌘K       command palette
-⌘J       the Operator's talk box on the Cockpit, in the native Bridge only: with a Job open on the Cockpit it keeps the Job's side chat
-⌥⌘J      the newest toast the Operator raised, in the native Bridge only: A its pick, L Later, Esc shuts it
-⌥⌘N      the history of the Operator's toasts, in the native Bridge only
+⌘J       a Job's side chat, in the native Bridge only, with a Job open on the Cockpit
+⌥⌘J      the newest toast, in the native Bridge only: A its pick, L Later, Esc shuts it
+⌥⌘N      the history of toasts, in the native Bridge only
 ⇧⌘K      Kit, the Claude Code setup kind by kind, in the native Bridge only
 ⌘T       new Side Job: started with no sheet and opened on its thread, in the native Bridge only
 ⌥⌘C      capture a note onto the open Studio
@@ -54,6 +54,8 @@ is the back-fill by hand that this section existed to prevent.
 ⇧⌘↵      Send held: the comments held in a page's margin, in a Job's thread, in the native Bridge only
 ⌘N       dispatch, from every surface and from a field
 ⌥1–⌥9    choose a repository to dispatch to; in the native Bridge, a project and its repository
+⌃⌘1–⌃⌘9  switch to a project: the one at that place in the project switcher, in the native Bridge only
+⌃⌘P      open the project switcher with the keys in Find, in the native Bridge only
 ⌥A       dispatch after another Job: a Job with an @ typed in the request
 ⌥M       message the Job: put the caret in the open Job's message box
 ⌥↵       yes to a card waiting in the Job's thread: Approve, Allow once, Answer  (confirms)
@@ -73,7 +75,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌥⌘G      Judge the card in focus in the open Job's thread: a sketch, document, draft, Ready to try or reply, in the native Bridge only
 ⌥⌘L      Judge the Job of the focused row of the Jobs list, in the native Bridge only
 ⇧⌘J      Judge…: what the open Job holds, to pick one to judge, in the native Bridge only
-⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the Operator's page, and it has no Operator or Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
+⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the home, and it has no Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
 ⌘,       open Settings
 ⌘O       open a file in the side panel
 ⌘D       split the focused pane of the open Job, the new pane to its right
@@ -174,7 +176,6 @@ s              dispatch the rows: the selected ones, or the focused one   (proje
 D              mark done   (projects only)
 K              keep open   (projects only)
 1–9            pick an answer   (call only)
-Enter          send the answer   (call only)
 l              later   (call only)
 d              dismiss for good   (call only)
 e              expand the request   (call only)
@@ -182,14 +183,6 @@ b              make the best decision   (call only)
 g              just get it done   (call only)
 t              reply in words   (call only)
 v              Open walk   (call only)
-a              yes   (call only)
-/              ask the Operator   (call only)
-j / k / ↓ / ↑  move between calls   (call only)
-⌥↑ ⌥↓          move the call up or down   (call only)
-h              always here   (call only)
-⇧a             always   (call only)
-c              send changes   (call only)
-f              forget   (call only)
 e              Edit the entry   (logbook only)
 l              Lock or unlock the entry   (logbook only)
 f              Forget the entry   (logbook only)   (confirms)
@@ -248,17 +241,13 @@ f              open the feature of this note   (features only)
 
 **The Cockpit's keys and a call in front have scopes of their own**, `dashboard`
 and `call`, because their keys act on neither a list nor a Job. A call in front
-takes the digits, `Enter`, `l`, `d`, `e`, `b` and `g` while it is up and gives them
+takes the digits, `l`, `d`, `e`, `b` and `g` while it is up and gives them
 back when it goes; `l` and `Esc` both put it at the back of the stack, and
 `b` and `g` stand only on a question an agent asked and could answer itself,
 never on a call Fleet raises about a state. On a Job's question they answer with
 `mode` `best` or `quick`, which Fleet turns into the instruction the Drone is told.
 `m` shows the map, `w` brings a waiting call back and `?` lists the keys. None is
 a palette row yet: each is read from the Cockpit's own sheet.
-On the Operator's page the item open in Your turn is the call in front.
-There `a` says Yes to the Operator's pick, `/` asks the Operator about the item, the arrows, `j` and `k` open the next or the previous item, and `⌥↑ ⌥↓` move it.
-`h` and `⇧a` say Yes and keep it as a rule, here or everywhere, where Fleet keeps one; `d` says No, and `c` opens a plan to send changes.
-`f` forgets the rule Every rule has on, or the rule or hold whose Forget has the keys, and asks nothing first, unlike the Logbook's.
 
 **The Logbook page has a scope of its own, `logbook`.** Its three keys act on the selected
 entry: `e` edits its text in place, `l` locks it against rewriting or lets go, and `f` forgets it
@@ -334,7 +323,7 @@ Its arrows never meet a list's: the scope is the board alone, so `move_focus` ke
 `↑` and `↓` move through the list or the saved requests an address finds, `↵` opens the row, and `Esc` gives the keys back to the thread.
 
 **The Cockpit's home has a scope of its own, `cockpit home`, in the native Bridge.**
-It is the right side of the Cockpit while no Job is open and the Operator is off, and its keys are the project board's under their own names, so rebinding one never moves the other.
+It is the right side of the Cockpit while no Job is open, and its keys are the project board's under their own names, so rebinding one never moves the other.
 `e` turns the home between drawn and edited.
 While it is edited, the arrows move the block that has focus one cell on the six-column grid, ⇧ with an arrow resizes it one cell, and `v` cycles the block's view where it has more than one.
 The scope is the home alone, so the arrows keep `move_focus` everywhere else.

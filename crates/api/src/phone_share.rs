@@ -11,7 +11,7 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerItems, DispatchOn, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
+use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
@@ -42,8 +42,10 @@ enum Ruling {
     ProjectInQuery,
     /// The Jobs list, cut to the Jobs it sees.
     Jobs,
-    /// Every Job's asks, cut to the Jobs it sees.
+    /// Every Job's asks, cut to the Jobs it sees, and Fleet's own to the projects it sees.
     ToReview,
+    /// A pick on one of Fleet's own asks, the body's `id`: one the phone does not see is asked as one that does not stand.
+    FleetAskInBody,
     /// The branches offered for the preview, cut to the Jobs it sees, and the Refresh row to what is left.
     Offers,
     /// Verdicts on items of several Jobs, each item's Job its `session_id`.
@@ -109,8 +111,7 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/sessions/to_review" if get => Some(Ruling::ToReview),
         "/fleet/build/offers" if get => Some(Ruling::Offers),
         "/sessions/items/answer" if post => Some(Ruling::ItemsInBody),
-        // An Operator's card names no Job of its own: the To review list is already cut to the Jobs the phone sees.
-        "/operator/page/answer" if post => Some(Ruling::Passes),
+        "/sessions/fleet_asks/answer" if post => Some(Ruling::FleetAskInBody),
         "/manifests" if get => Some(Ruling::Manifests),
         "/projects" if get => Some(Ruling::Projects),
         "/features" if get => Some(Ruling::ProjectInQuery),
@@ -151,6 +152,21 @@ impl NamesAJob {
     fn job(self) -> Option<String> {
         self.session_id.or(self.waiting_session)
     }
+}
+
+/// Fleet's own asks the phone sees: those of a repository in a project he shares, or in none.
+async fn fleet_for_phone(served: &Served, asks: Vec<FleetAsk>) -> Vec<FleetAsk> {
+    let mut seen = Vec::with_capacity(asks.len());
+    for ask in asks {
+        let shared = match &ask.project {
+            Some(project) => served.other_macs().project_for_phone(project).await,
+            None => true,
+        };
+        if shared {
+            seen.push(ask);
+        }
+    }
+    seen
 }
 
 /// The layer: a call the Gateway makes as the phone goes on as its route's ruling says, and every other passes.
@@ -207,6 +223,22 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                 }
                 _ => next.run(Request::from_parts(parts, Body::from(bytes))).await,
             }
+        }
+        Ruling::FleetAskInBody => {
+            let (parts, body) = request.into_parts();
+            let Ok(bytes) = to_bytes(body, MOST_READ).await else {
+                return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+            };
+            // A body that does not read goes on, and the route refuses it as it refuses anyone's.
+            let Ok(mut said) = ipc::decode_body::<AnswerFleetAsk>("a pick on one of Fleet's asks", &bytes) else {
+                return next.run(Request::from_parts(parts, Body::from(bytes))).await;
+            };
+            let listed = served.sessions().list_to_review(None).await.map(|list| list.fleet).unwrap_or_default();
+            if !fleet_for_phone(&served, listed).await.iter().any(|ask| ask.row.id == said.id) {
+                said.id = String::new();
+            }
+            let Ok(asked) = ipc::encode(&said) else { return StatusCode::INTERNAL_SERVER_ERROR.into_response() };
+            next.run(Request::from_parts(parts, Body::from(asked))).await
         }
         Ruling::RunInPath => {
             // `/sessions/run/<run>/observe`: the run is the third segment.
@@ -268,6 +300,7 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
                     group.items = items;
                 }
                 list.groups.retain(|group| !group.items.is_empty());
+                list.fleet = fleet_for_phone(&served, std::mem::take(&mut list.fleet)).await;
                 answer(StatusCode::OK, &list, served.run_id())
             }
             Some(Err(as_said)) => as_said,
@@ -364,11 +397,10 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
             }
             match read::<JobDispatched>(answered).await {
                 Some(Ok(mut done)) => {
-                    // The Operator may hand the words to a live Job the phone does not see: it is told nothing of it.
+                    // A Job the phone does not see is told nothing of.
                     if let Some(job) = done.session.as_ref().map(|record| record.id.as_str().to_string()) {
                         if !served.other_macs().job_for_phone(&job).await {
                             done.session = None;
-                            done.operator = None;
                         }
                     }
                     answer(StatusCode::OK, &done, served.run_id())
@@ -445,7 +477,7 @@ mod tests {
         assert_eq!(ruling(&Method::GET, "/sessions/to_review"), Some(Ruling::ToReview));
         assert_eq!(ruling(&Method::GET, "/fleet/build/offers"), Some(Ruling::Offers));
         assert_eq!(ruling(&Method::POST, "/sessions/items/answer"), Some(Ruling::ItemsInBody));
-        assert_eq!(ruling(&Method::POST, "/operator/page/answer"), Some(Ruling::Passes));
+        assert_eq!(ruling(&Method::POST, "/sessions/fleet_asks/answer"), Some(Ruling::FleetAskInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");

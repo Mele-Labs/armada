@@ -30,7 +30,7 @@ use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
-use crate::operator::view::{press, Weight};
+use crate::card::press::{press, Weight};
 use crate::ways;
 
 /// What the panel remembers of one Job.
@@ -194,7 +194,6 @@ pub(super) fn icon_of(kind: NeedsYouGlyphKind) -> &'static str {
         NeedsYouGlyphKind::Steps => "list-checks",
         NeedsYouGlyphKind::Waiting => "bell-ring",
         NeedsYouGlyphKind::LinkedJob => "link",
-        NeedsYouGlyphKind::Operator => "bot",
         NeedsYouGlyphKind::Todo => "square-check-big",
         NeedsYouGlyphKind::Plan => "list-checks",
         NeedsYouGlyphKind::Sketch => "pencil-ruler",

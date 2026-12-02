@@ -21,8 +21,6 @@ pub mod layout;
 pub(crate) mod macs;
 pub(crate) mod mock;
 mod mock_store;
-mod mock_operator;
-mod operator;
 mod mock_account;
 mod account;
 mod store_login;

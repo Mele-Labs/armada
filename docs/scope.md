@@ -46,11 +46,11 @@ The owner's own description, and the shape everything is measured against:
 | Piece | In his words |
 |---|---|
 | Projects | "A workspace that lets you select not just repos but specific workspaces in a repo as part of that project. You can customize and tweak any of the settings for that specific project like how fleet, operator, jobs and even the UI behave. Each project can have its own issue tracker, PR reviews and task system." |
-| Operator | "A second brain to help you triage everything from jobs and what is going on in your head" |
+| Operator, deleted; the first mate replaces it later | "A second brain to help you triage everything from jobs and what is going on in your head" |
 | Jobs | "The work you're actively doing." |
 
 Fleet holds projects now, each with members that are whole repositories or folders of one, a place its file is kept, and its tasks.
-Still to come are the project's values key by key, its own tracker, its review lists, its Operator rules and the title-bar switcher.
+Still to come are the project's values key by key, its own tracker, its review lists and the title-bar switcher.
 See [Project](concepts/project.md).
 
 The Bridge is native, built in Rust on gpui; it replaced the Electron Bridge on 24 Nov 2026.
@@ -66,7 +66,7 @@ A new default reaches every project, so Bridge has to show where each value came
 - The walk system.
   A walk arrives as a tab in the Job, and from the Job he can pop it out to a full window.
   In his words: "I still like the idea of a tab, but I should be able to pop it out when im in a job to a full window."
-- Needs you, which becomes Needs you 2.0 with the Operator in it.
+- Needs you, which becomes Needs you 2.0 with the first mate in it, which replaces the Operator.
 - The ledger, and how the Job layout reads it.
 - The Job tools: the API Client, the Browser and the Terminal.
 - Parts of the worktree, slot and bay system.
@@ -98,7 +98,7 @@ He was juggling five or more agent jobs and hit these, in these words:
 
 | Pain | Answered by |
 |---|---|
-| *Which agents need me right now* | Needs you: every Job waiting on a person, called out. Needs you 2.0 puts the Operator's triage in it |
+| *Which agents need me right now* | Needs you: every Job waiting on a person, called out. Needs you 2.0 puts the first mate's triage in it |
 | *Oh, that agent didn't make a worktree* | Fleet leases the slot a Job writes in. An agent never decides where it works |
 | *This agent is stuck because it doesn't know how to run checks properly* | `armada check` runs the repository's own Checks from its Manifest, so an agent calls one command and does not work out the runner |
 | *This one got ahead of itself and did all of the work in one PR instead of three* | A Job's plan states its scope, and a workflow's steps show where it is. **Partly solved** — nothing blocks a Job, and no judge runs on its own |
@@ -137,7 +137,7 @@ proposal that reintroduces one of them is answering a question already settled.
 |---|---|---|
 | Skills in a repository | Worked, but was not portable to other projects | The Manifest. A repository has its own setup, kept at the place a person chooses, and one Fleet serves every repository a person adds rather than being configured per project |
 | A CLI | Did not surface the information he needed | Bridge, and why it is a board that is scanned rather than output that is read |
-| Orchestrator agents with sub agents | **Having a conversation was not the tool he was looking for** | Dispatch and report is how work gets done, and reading a transcript is not. What a conversation produces is kept as structure — a Studio's nodes, a Job's plan, a Job's branch — never a transcript read as a claim. The [Operator](concepts/operator.md) is a chat that only reads: it wakes for an event or a message, makes one call that holds at most Read, Grep and Glob, and what it leaves is a record of what it did and the Jobs it started |
+| Orchestrator agents with sub agents | **Having a conversation was not the tool he was looking for** | Dispatch and report is how work gets done, and reading a transcript is not. What a conversation produces is kept as structure — a Studio's nodes, a Job's plan, a Job's branch — never a transcript read as a claim. The Operator, a chat that only read, is deleted; the first mate replaces it later |
 | Armada v1 | Close | This |
 
 **The third one explains more of the design than it looks like.** Evidence is
@@ -191,8 +191,8 @@ not bring it.
 **In such a repository the Checks can have nothing to run.** An empty Check registry expands
 to nothing in `crates/config/src/resolve.rs`, and #847 is what tells a person so.
 
-**A conversation is not a record.** The Operator is one agent session with Fleet's tools, decided 14 Nov, and what it does persists as the cards it raised and settled, the Jobs it started and the feed, never as its thread.
-A Job started on your words holds what a terminal job holds, writing in a slot on a branch like any Job — and what persists is the Studio's typed graph, the branch, the Jobs it started and the Operator's Log.
+**A conversation is not a record.** What a hosted agent session does persists as the Jobs it started, never as its thread.
+A Job started on your words holds what a terminal job holds, writing in a slot on a branch like any Job — and what persists is the Studio's typed graph, the branch and the Jobs it started.
 Nothing downstream reads the thread.
 See the third attempt: what was rejected was reading a transcript as a claim, not talking.
 

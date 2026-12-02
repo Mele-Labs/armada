@@ -1,6 +1,6 @@
 //! Which of two Jobs that write the same files lands first. **The two settle it between them** with `settle_clash`;
-//! where they cannot, `raise_conflict` naming files puts the question on the raising Job's Needs you, Operator or no
-//! Operator, and his choice is the order. Kept per pair, read on both Jobs' records. `docs/concepts/fleet.md`,
+//! where they cannot, `raise_conflict` naming files puts the question on the raising Job's Needs you,
+//! and his choice is the order. Kept per pair, read on both Jobs' records. `docs/concepts/fleet.md`,
 //! *Claims a Job holds*.
 
 use std::sync::Arc;
@@ -100,7 +100,6 @@ fn clash_item(clash: &KeptClash, session: &str) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }

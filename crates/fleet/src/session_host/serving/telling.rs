@@ -236,8 +236,8 @@ impl Fleet {
         self.fleet_word(session, text, false, None).await
     }
 
-    /// Fleet's word to the Operator of what the person just did on a card of his. Kept from no mute or rule,
-    /// since it answers his own press and the Operator can only act on it by being told.
+    /// Fleet's word to a Job of what the person just did on something of his. Kept from no mute or rule,
+    /// since it answers his own press and the Job can only act on it by being told.
     pub async fn told_of_his_act(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
     }

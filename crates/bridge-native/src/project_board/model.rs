@@ -42,8 +42,6 @@ impl Project {
 pub enum Press {
     /// A Job opens on the Jobs screen.
     Job(String),
-    /// The Operator's page comes to the front.
-    Operator,
     Pull { repository: String, number: u64 },
     /// An address opens in the browser.
     Url(String),
@@ -199,9 +197,9 @@ pub fn age(at: &str, now: DateTime<Utc>) -> Option<String> {
 
 // ---- Needs you -------------------------------------------------------------------------------------------------------
 
-/// The Jobs waiting on him in this project, then the Operator's cards that no listed Job stands for. A Job is in the project
+/// The Jobs waiting on him in this project. A Job is in the project
 /// Fleet says it was started for, else the one that holds its repository.
-pub fn needs(project: &Project, jobs: &[SessionRecord], cards: &[ipc::operator_page::OperatorTurnItem], now: DateTime<Utc>) -> Vec<Item> {
+pub fn needs(project: &Project, jobs: &[SessionRecord], now: DateTime<Utc>) -> Vec<Item> {
     let in_project = |job: &SessionRecord| match job.hosted.as_ref().and_then(|hosted| hosted.project.as_deref()) {
         Some(id) => id == project.id,
         None => job.manifest_id.as_ref().is_some_and(|id| project.holds(id.as_str())),
@@ -210,7 +208,7 @@ pub fn needs(project: &Project, jobs: &[SessionRecord], cards: &[ipc::operator_p
         .iter()
         .filter(|job| job.state == SessionState::Live && job.snoozed_until.is_none() && job.mark.is_some_and(|mark| mark.lamp == JobLamp::Needs) && in_project(job))
         .collect();
-    let mut rows: Vec<Item> = waiting
+    waiting
         .iter()
         .map(|job| {
             let item = job.waiting_for.iter().find(|item| item.source != ipc::WaitingSource::Done);
@@ -221,22 +219,7 @@ pub fn needs(project: &Project, jobs: &[SessionRecord], cards: &[ipc::operator_p
                 .tag(since.map_or_else(|| "Job".to_string(), |since| format!("Job, {since}")), token::YOU)
                 .press(Press::Job(job.id.as_str().to_string()))
         })
-        .collect();
-    for card in cards {
-        let mine = card.manifest_id.as_deref().is_some_and(|id| project.holds(id)) || card.session_id.as_ref().is_some_and(|id| waiting.iter().any(|job| job.id == *id));
-        let stood_for = card.session_id.as_ref().is_some_and(|id| waiting.iter().any(|job| job.id == *id));
-        if !mine || stood_for {
-            continue;
-        }
-        let title = crate::operator::face::card_title(card).to_string();
-        rows.push(
-            Item::new(format!("card-{}", card.id), "bot", token::OPERATOR, "Operator card", title)
-                .meta(age(card.raised_at.as_str(), now).unwrap_or_default())
-                .tag("Card", token::OPERATOR)
-                .press(Press::Operator),
-        );
-    }
-    rows
+        .collect()
 }
 
 // ---- Run -------------------------------------------------------------------------------------------------------------

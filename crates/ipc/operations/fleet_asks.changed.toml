@@ -1,0 +1,8 @@
+[operations."fleet_asks.changed"]
+kind = "event"
+transport = "WebSocket"
+agent_access = "Bridge only"
+description = "Fleet raised, answered or closed one of its own asks in To review"
+notes = """
+Carries nothing but its kind. A client that draws To review reads `list_to_review` again, as it does on `session.changed`, since Fleet's own asks are in no Job and move no Job's record. Sent after a red main, a short disk or a new pull request was raised, after a pick on one, and after one closed because what it asked of is over. The phone hears it too: it names no Job, and the list it rereads is cut to what the phone sees.
+"""

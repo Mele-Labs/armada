@@ -890,13 +890,6 @@ pub enum WaitingSource {
     /// to carry out and `Skip` records it skipped; **neither sends the agent a word**. Dismissing it
     /// is Skip. Listed only while the Job is live.
     RuleAct,
-    /// Fleet: a role of the Operator's stands at Suggest, so what it would do waits on one press.
-    /// Derived on every read from the kept suggestion: id `suggestion:<n>`, text what it would do and
-    /// why, an `answer` act whose `target` is the id, and exactly two options, `Do it` (choice 0),
-    /// which does what Decide would have, and `Skip` (choice 1), labels only. **Neither sends the agent a
-    /// word of its own**: `Do it` tells a Job only what the act tells it. Dismissing it is Skip.
-    /// Listed only while the Job is live.
-    OperatorSuggestion,
     /// Fleet: a page in the Job's browser asks the owner for something, and Bridge told Fleet with
     /// `raise_browser_ask`. Held in memory, never kept: id `browser_ask:<ask_id>`, `ask_id` being
     /// Bridge's tab id, text and options as Bridge sent them, an `answer` act whose `target` is the
@@ -916,27 +909,19 @@ pub enum WaitingSource {
     /// as skipped. Neither sends the agent a word of its own, since the close tells it. Words alone go
     /// to the agent as a message. Gone when the gate closes or the hold clears. Dismissing it is refused.
     Gate,
-    /// Fleet: the person took back a ruling the Operator made by following something he said (an old `operator_undo_ruling`),
-    /// so the question is his. Derived on every read from the kept ruling, never kept in the Job's list: id
-    /// `undone:<n>`, `<n>` being the ruling's row, text the question, the options the question had, and an `answer`
-    /// act whose `target` is the id. Answering it is answering an agent's item: the agent is sent `Re: <question>`
-    /// and his choice, and the item goes. Dismissing it drops it. The Operator's own review never answers it.
-    /// Listed only while the Job is live. Since 13 Nov 2026.
-    OperatorUndone,
     /// Fleet: a Job sent a `raise_conflict` and nothing answered it. Derived on every read from the kept ask, never
     /// kept in the Job's list: id `conflict:<a>:<b>`, the two addresses sorted, text what breaks if both land, an
     /// `answer` act whose `target` is the id, and exactly three options, `Tell <sender> to change` (choice 0),
     /// `Tell <other>` (choice 1) and `Hold both` (choice 2). The Job that raised it holds the item. A Job it names
-    /// is told his answer, and **no forge is written to**. Dismissing it is refused. While the Operator is on, the
-    /// item waits until the Operator raises it. Since 14 Nov 2026.
+    /// is told his answer, and **no forge is written to**. Dismissing it is refused. Since 14 Nov 2026.
     JobConflict,
     /// Fleet: a Job sent an `ask_held` that Fleet could not answer from what it keeps. Derived on every read from
     /// the kept ask: id `held:<repository>:<pull or branch>`, text `Should "<title>" (#N) land? Asked by <Job>`
     /// (`Should #N land? ...` where no title was kept, `Should <branch> land? ...` for a branch), an
     /// `answer` act whose `target` is the id, and exactly two options, `Land it` (choice 0) and `Hold it`
     /// (choice 1). The Job that asked is told his answer. Dismissing it settles it with no answer and the Job is sent
-    /// `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. While the Operator
-    /// is on, the item waits until the Operator raises it. Since 14 Nov 2026; dismissable and in words since 16 Nov 2026.
+    /// `held? #N: He dismissed it with no answer.`; the Job may take it back with `withdraw_held`. Since 14 Nov 2026;
+    /// dismissable and in words since 16 Nov 2026.
     JobHeld,
     /// Fleet: one or more Ready to try cards in the Job's thread are open. One item for the Job, derived on every
     /// read off its build notes, never kept: id and `artifact` `try:<session_id>`, text `Ready to try`, since the
@@ -946,8 +931,7 @@ pub enum WaitingSource {
     /// Listed only while the Job is live. Since 15 Nov 2026, one per Job since 16 Nov 2026.
     ReadyToTry,
     /// Fleet: a Job sent a `raise_conflict` naming files, so the two Jobs did not agree which lands first. Derived on
-    /// every read from the kept clash while it waits, never kept in the Job's list, and **raised whether the Operator
-    /// is on or off**: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
+    /// every read from the kept clash while it waits, never kept in the Job's list: id `clash:<a>:<b>`, the two addresses sorted, text `Which lands first, "<sender>" or
     /// "<other>"?`, an `answer` act whose `target` is the id, and exactly two options, the sender's title (choice 0)
     /// and the other's (choice 1), each with a description of who waits. **It stands in place of the conflict's
     /// `job_conflict` item**, before his choice and after it, so one ask is one item. His choice is kept as the clash's order,
@@ -991,6 +975,10 @@ pub enum WaitingSource {
     /// account's cases wait meanwhile. Dismissing it is Skip. Listed only while the Job is live. Since
     /// 30 Nov 2026.
     AccountSignIn,
+    /// Fleet asks itself, of a repository and in no Job's list: a red main nobody is on, a short disk, a new pull
+    /// request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
+    /// Since 1 Dec 2026.
+    FleetAsk,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -1127,10 +1115,6 @@ pub struct WaitingItem {
     /// time *Add a slot* is answered.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub create_refused: Option<String>,
-    /// On a question or a card, where the Answer role stands at Suggest: what the Operator read and
-    /// the option it would pick. His press on that option is the one press. Absent otherwise.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operator_read: Option<OperatorRead>,
     /// The id of one of the Job's artifacts this item is about, for a client to name and open: an agent's item's
     /// from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1149,15 +1133,6 @@ pub struct WaitingItem {
 
 fn is_unplaced(order: &u32) -> bool {
     *order == 0
-}
-
-/// What the Operator made of a question it would answer.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-pub struct OperatorRead {
-    /// Why, in the call's words.
-    pub read: String,
-    /// The option it would pick, in its words.
-    pub pick: String,
 }
 
 /// One item as the agent states it. Fleet stamps `since` and `source`.
@@ -1248,8 +1223,7 @@ pub enum LaterHow {
     Filed,
     /// It will not be done: `reason` says why.
     Dropped,
-    /// It goes to the Operator, which links it to an open issue or files one. Refused while the
-    /// Operator is off.
+    /// Refused: nothing takes a Later item over, so the Job settles it itself. Kept so an old body still reads.
     Handed,
 }
 

@@ -3,8 +3,7 @@
 
 use serde_json::json;
 
-use crate::operator_board::{DispatchWay, OperatorDispatched};
-use crate::{DispatchJob, DispatchKind, DispatchThen, JobDispatched, ParkedIdea, ParkedIdeas, RemoveParkedIdea, SessionId};
+use crate::{DispatchJob, DispatchKind, DispatchThen, JobDispatched, ParkedIdea, ParkedIdeas, RemoveParkedIdea};
 
 #[test]
 fn a_dispatch_is_a_start_flat_with_the_kind_he_gave_and_what_follows_it() {
@@ -35,19 +34,8 @@ fn a_kind_left_out_is_written_as_nothing_and_every_kind_has_its_word() {
 
 #[test]
 fn the_answer_writes_only_the_one_it_holds() {
-    assert_eq!(serde_json::to_value(JobDispatched { session: None, operator: Some("start:dispatch:01a".into()), parked: None }).unwrap(), json!({"operator": "start:dispatch:01a"}));
-    assert_eq!(serde_json::to_value(JobDispatched { session: None, operator: None, parked: Some("start:dispatch:01b".into()) }).unwrap(), json!({"parked": "start:dispatch:01b"}));
-}
-
-#[test]
-fn the_event_names_what_became_of_the_dispatch_in_a_word() {
-    let parked = OperatorDispatched { dispatch_id: "start:dispatch:01b".into(), manifest_id: "armada".into(), way: DispatchWay::Parked, session_id: None, title: Some("Keep the scrollback".into()) };
-    assert_eq!(serde_json::to_value(&parked).unwrap(), json!({"dispatch_id": "start:dispatch:01b", "manifest_id": "armada", "way": "parked", "title": "Keep the scrollback"}));
-    let started = OperatorDispatched { way: DispatchWay::Started, session_id: Some(SessionId::carried("s1")), ..parked };
-    assert_eq!(serde_json::to_value(&started).unwrap()["way"], json!("started"));
-    for (way, word) in [(DispatchWay::Handed, "handed"), (DispatchWay::Asked, "asked")] {
-        assert_eq!(serde_json::to_value(way).unwrap(), json!(word));
-    }
+    assert_eq!(serde_json::to_value(JobDispatched { session: None, parked: None }).unwrap(), json!({}));
+    assert_eq!(serde_json::to_value(JobDispatched { session: None, parked: Some("start:dispatch:01b".into()) }).unwrap(), json!({"parked": "start:dispatch:01b"}));
 }
 
 #[test]

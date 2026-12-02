@@ -649,6 +649,19 @@ pub(crate) async fn list_to_review(State(served): State<Served>, Query(asked): Q
     }
 }
 
+/// His pick on one of Fleet's own asks in To review. 200 with what it did; 409 for a row that does not stand or a pick
+/// that could not be carried out, 422 for a choice it does not offer.
+pub(crate) async fn answer_fleet_ask(State(served): State<Served>, body: Bytes) -> Response {
+    let said: ipc::AnswerFleetAsk = match ipc::decode_body("a pick on one of Fleet's asks", &body) {
+        Ok(said) => said,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.sessions_shared().answer_fleet_ask(said).await {
+        Ok(done) => answer(StatusCode::OK, &done, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The agent says it has nothing left to work on. 200 with the row, or a [`Receipt`] through the door; 422 for a call that places no
 /// session. **The session is placed by the connection**, as `waiting_for`'s is.
 pub(crate) async fn all_done(
@@ -758,95 +771,6 @@ pub(crate) async fn raise_conflict(State(served): State<Served>, body: Bytes) ->
     };
     match served.sessions_shared().raise_conflict(crate::acting::asking(), conflict).await {
         Ok(raised) => answer(StatusCode::OK, &raised, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The Operator's own session puts a card in front of the person. 200 with the card's id; 422 for a caller that
-/// is not that session or a card Fleet refuses. **The session is placed by the connection**, as `all_done`'s is.
-pub(crate) async fn raise_card(State(served): State<Served>, body: Bytes) -> Response {
-    let card: ipc::RaiseCard = match ipc::decode_body("a card", &body) {
-        Ok(card) => card,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions_shared().raise_card(crate::acting::asking(), card).await {
-        Ok(raised) => answer(StatusCode::OK, &raised, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The Operator changes what an open card says. 200 with the card's id.
-pub(crate) async fn revise_card(State(served): State<Served>, body: Bytes) -> Response {
-    let revise: ipc::ReviseCard = match ipc::decode_body("a card revision", &body) {
-        Ok(revise) => revise,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions_shared().revise_card(crate::acting::asking(), revise).await {
-        Ok(revised) => answer(StatusCode::OK, &revised, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The Operator settles an open card. 200 with the card's id.
-pub(crate) async fn settle_card(State(served): State<Served>, body: Bytes) -> Response {
-    let settle: ipc::SettleCard = match ipc::decode_body("a card settled", &body) {
-        Ok(settle) => settle,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions_shared().settle_card(crate::acting::asking(), settle).await {
-        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// The Operator reports on a card he picked. 200 with the card's id.
-pub(crate) async fn report_card(State(served): State<Served>, body: Bytes) -> Response {
-    let report: ipc::ReportCard = match ipc::decode_body("a card report", &body) {
-        Ok(report) => report,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions_shared().report_card(crate::acting::asking(), report).await {
-        Ok(reported) => answer(StatusCode::OK, &reported, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// What the Operator may do unasked in each project.
-pub(crate) async fn list_operator_acts(State(served): State<Served>) -> Response {
-    match served.sessions().list_operator_acts().await {
-        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// One project's value, or unset. 200 with every project's; 404 for a project he has none of.
-pub(crate) async fn set_operator_acts(State(served): State<Served>, body: Bytes) -> Response {
-    let set: ipc::SetOperatorActs = match ipc::decode_body("a value for what the Operator does unasked", &body) {
-        Ok(set) => set,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions().set_operator_acts(set).await {
-        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// Each project's Operator, and the output styles he may pick.
-pub(crate) async fn list_operator_settings(State(served): State<Served>) -> Response {
-    match served.sessions().list_operator_settings().await {
-        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
-        Err(refusal) => refused(refusal),
-    }
-}
-
-/// What one project's Operator is. 200 with every project's; 404 for a project he has none of; 422 for a value Fleet refuses.
-pub(crate) async fn set_operator_settings(State(served): State<Served>, body: Bytes) -> Response {
-    let set: ipc::SetOperatorSettings = match ipc::decode_body("what a project's Operator is set to", &body) {
-        Ok(set) => set,
-        Err(why) => return undecodable(&why.to_string(), served.run_id()),
-    };
-    match served.sessions_shared().set_operator_settings(set).await {
-        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

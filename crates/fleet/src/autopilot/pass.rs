@@ -193,8 +193,8 @@ impl Fleet {
         Ok(made)
     }
 
-    /// The open reports nothing holds: not one a live Job holds, nor one of `taken`, nor one the
-    /// Operator linked to an issue, which is offered in its place.
+    /// The open reports nothing holds: not one a live Job holds, nor one of `taken`, nor one
+    /// linked to an issue, which is offered in its place.
     async fn reports_offered(&self, manifest_id: &ipc::ManifestId, taken: &BTreeSet<String>) -> Result<Vec<Candidate>, String> {
         self.autopilot_book().reports_offered(manifest_id, taken, REPORT).await
     }
