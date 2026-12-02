@@ -4,8 +4,8 @@
 //! `printf` of a marker is typed after it **as a line of its own**, `[armada-try <nonce> exit <code>]`, and the
 //! code is read from what the terminal printed. Joined to the line with a `;`, a line that ends in one or opens a
 //! quote would swallow the marker; on its own line, a line that does not parse prints its error, the prompt comes
-//! back, and the marker reports the nonzero `$?`. A line that never ends, as an open quote or a trailing `\` does not
-//! end, is refused when it is offered (`syntax_refused`). What the shell echoes of the typed line holds `%d` where the code goes, so it never
+//! back, and the marker reports the nonzero `$?`. A line that never ends, as an open quote, a trailing `\` or an unclosed
+//! here-document does not end, is refused when it is offered (`syntax_refused`). What the shell echoes of the typed line holds `%d` where the code goes, so it never
 //! reads as the marker. The shell must read `$?`: bash and zsh do.
 
 use std::sync::Arc;
@@ -51,17 +51,30 @@ pub(crate) fn syntax_refused(line: &str) -> Option<String> {
     }
     // `-f` keeps zsh from reading start-up files, which would run: `-n` runs nothing of the line.
     for (shell, flags) in [("zsh", ["-f", "-n"]), ("bash", ["--norc", "-n"])] {
-        let Ok(run) = std::process::Command::new(shell).args(flags).args(["-c", line]).output() else {
+        let Some((read, said)) = shell_read(shell, flags, line) else {
             continue;
         };
-        if run.status.success() {
-            return None;
+        // bash 5 only warns of an unclosed here-document, and still exits 0.
+        if !read || !said.is_empty() {
+            let said = if said.is_empty() { "the shell did not read it".to_string() } else { said };
+            return Some(said.chars().take(LAST_AT_MOST).collect());
         }
-        let said = String::from_utf8_lossy(&run.stderr);
-        let said = said.lines().map(str::trim).find(|one| !one.is_empty()).unwrap_or("the shell did not read it");
-        return Some(said.chars().take(LAST_AT_MOST).collect());
+        // zsh and bash 3 read an unclosed here-document silently, so a `)` on the next line shows whether that line
+        // stands on its own: read as a command it is a parse error, read into the here-document it is not.
+        return match shell_read(shell, flags, &format!("{line}\n)")) {
+            Some((false, _)) => None,
+            _ => Some("the line typed after it would be read into it, as an unclosed here-document is".to_string()),
+        };
     }
     None
+}
+
+/// Whether `shell` read `text` under `-n`, and the first line it printed to stderr; `None` where it is not installed.
+fn shell_read(shell: &str, flags: [&str; 2], text: &str) -> Option<(bool, String)> {
+    let run = std::process::Command::new(shell).args(flags).args(["-c", text]).output().ok()?;
+    let said = String::from_utf8_lossy(&run.stderr);
+    let said = said.lines().map(str::trim).find(|one| !one.is_empty()).unwrap_or_default().to_string();
+    Some((run.status.success(), said))
 }
 
 /// The pattern the marker of `nonce` prints as.
