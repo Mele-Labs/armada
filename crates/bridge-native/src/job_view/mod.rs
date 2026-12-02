@@ -72,6 +72,7 @@ mod place;
 mod plan;
 mod plan_edit;
 mod plan_marks;
+mod plan_phases;
 mod plan_sketches;
 mod plan_track;
 mod pop;

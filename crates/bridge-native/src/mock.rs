@@ -86,6 +86,9 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     // The preferences a scenario is read with: Fleet answers none on mock data, and the rest read as defaults.
     crate::ways::set(if scenario == "ways-buttons" { ipc::AnswerWith::Buttons } else { ipc::AnswerWith::Type }, true);
     crate::ways::set_look(if scenario == "ways-look" { ipc::TakeIn::Look } else { ipc::TakeIn::Read }, ipc::LookQuestions::PicturesMix, ipc::LookResults::PictureEvery);
+    if scenario == PLAN_PHASES {
+        return plan_phases();
+    }
     jobs_of(scenario)
 }
 
@@ -694,7 +697,7 @@ fn spine_starts() -> SpineStarts {
 /// holds none, as Fleet answers for a Job with nothing in it yet; one that serves none leaves its Jobs
 /// on their skeletons, and a thread Fleet refuses stays unread.
 pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
-    let mut all = fixture_threads(scenario)?;
+    let mut all = fixture_threads(if scenario == PLAN_PHASES { "job-panes" } else { scenario })?;
     if all.is_empty() {
         return Ok(all);
     }
@@ -757,6 +760,26 @@ pub const AIR_LIVE: &str = "http://localhost:5173/";
 
 /// What Fleet answers on a walk for a page of Air's Job: an address on this Mac, here the orders page on disk.
 pub const AIR_PAGE: &str = concat!("file://", env!("CARGO_MANIFEST_DIR"), "/fixtures/web-walk-page.html");
+
+/// The panes' Jobs, the first's plan cut to two groups: the first asks two questions, one answered with a commit, and holds a
+/// decision; the second holds neither, so nothing more draws under it. The panes' threads serve it.
+pub const PLAN_PHASES: &str = "plan-phases";
+
+fn plan_phases() -> Result<Vec<SessionRecord>, String> {
+    const QUESTIONS: &str = r#"[
+        {"id":"q1","text":"Does the chip turn amber once the branch is one commit behind?","proved_when":"a branch one commit behind main draws the amber chip",
+         "answer":{"verdict":"yes","evidence":["4f9c2e1"],"at":"2026-11-09T15:10:00Z"}},
+        {"id":"q2","text":"Does the tooltip read right on a branch with no upstream?","proved_when":"a branch with no upstream shows a tooltip with no count"}
+    ]"#;
+    let mut sessions = jobs_of("job-panes")?;
+    let plan = sessions.iter_mut().find(|one| one.id.as_str() == "mock-01").and_then(|one| one.plan.as_mut()).ok_or("the panes Job has no plan")?;
+    plan.groups.truncate(2);
+    let first = plan.groups.first_mut().ok_or("the panes plan has no groups")?;
+    first.questions = ipc::decode::<Vec<ipc::PlanQuestion>>("plan questions", QUESTIONS.as_bytes()).map_err(|why| why.to_string())?;
+    first.decisions = vec!["Amber is the one colour for a stale branch; there is no red step".to_string()];
+    first.lands_in.pull_request = Some(ipc::PlanLandsInPr { number: 3388, title: "Merge line turns amber when stale".to_string(), state: ipc::PlanLandsInState::Open });
+    Ok(sessions)
+}
 
 /// Air's Job showed a walk of a page, which it owes him, and serves its dev server as the page it is building.
 fn other_mac_pages(job: &mut SessionRecord) -> Result<(), String> {
@@ -1397,7 +1420,7 @@ fn call_rows_named() -> bool {
 
 /// The scenario last named is the panes' own: their reads answer only there.
 fn panes_named() -> bool {
-    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
+    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "plan-phases" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
 /// A pull request's files as `GET /pull_request_patches/:repository/:number` answers them, by
