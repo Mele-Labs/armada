@@ -111,6 +111,22 @@ pub fn commits_naming(worktree: &Path, base: &str) -> Result<Vec<NamingCommit>, 
     Ok(found)
 }
 
+/// The most commits [`commits_since`] lists, the newest.
+const MOST_COMMITS: &str = "--max-count=60";
+
+/// The commits of `worktree` that are not on `base`, oldest first, each its short id and its first line.
+/// **The remote's `base` where the repository has one**: a local one left behind lists other people's work.
+pub fn commits_since(worktree: &Path, base: &str) -> Result<Vec<(String, String)>, NotChecked> {
+    let remote = format!("refs/remotes/origin/{base}");
+    let from = match git(worktree, &["rev-parse", "--verify", "--quiet", &remote]) {
+        Ok(_) => remote.as_str(),
+        Err(_) => base,
+    };
+    let range = format!("{from}..HEAD");
+    let log = git(worktree, &["log", "--reverse", "--no-merges", "--no-color", MOST_COMMITS, "--format=%h%x1f%s", &range])?;
+    Ok(log.lines().filter_map(|line| line.split_once('\u{1f}')).map(|(sha, said)| (sha.to_string(), said.to_string())).collect())
+}
+
 fn git(worktree: &Path, args: &[&str]) -> Result<String, NotChecked> {
     let command = args.iter().find(|arg| !arg.starts_with('-')).unwrap_or(&"");
     let ran = read_in(&worktree.to_string_lossy(), "git", args).map_err(|why| NotChecked(format!("git {command} could not run: {why}")))?;

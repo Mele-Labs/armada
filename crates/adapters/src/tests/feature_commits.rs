@@ -1,7 +1,7 @@
 //! The features a commit names are read from its trailer lines, against real git.
 
 use super::repo::TempRepo;
-use crate::feature_commits::{commits_naming, head, trailer_slugs};
+use crate::feature_commits::{commits_naming, commits_since, head, trailer_slugs};
 
 #[test]
 fn trailer_lines_in_the_last_paragraph_name_one_or_more_features() {
@@ -31,6 +31,19 @@ fn commits_since_the_base_that_name_a_feature_come_back_with_their_files() {
     assert_eq!(found[1].features, ["beta", "alpha"]);
     assert_eq!(found[1].files, ["c/three.rs"]);
     assert_eq!(head(repo.root()).as_deref(), Some(found[1].sha.as_str()));
+}
+
+#[test]
+fn the_commits_not_on_the_base_are_listed_oldest_first_by_their_first_line() {
+    let repo = TempRepo::with_a_commit();
+    repo.git(&["branch", "-f", "base"]);
+    repo.commit_one("a/one.rs", "1\n", "Touch one\n\nWhy it exists.");
+    repo.commit_one("b/two.rs", "2\n", "Touch two");
+    let said = |found: Vec<(String, String)>| found.into_iter().map(|(_, said)| said).collect::<Vec<_>>();
+    assert_eq!(said(commits_since(repo.root(), "base").expect("git answers")), ["Touch one", "Touch two"]);
+    repo.git(&["update-ref", "refs/remotes/origin/base", "HEAD~1"]);
+    assert_eq!(said(commits_since(repo.root(), "base").expect("git answers")), ["Touch two"], "the remote's base is read first");
+    assert!(commits_since(repo.root(), "nowhere").is_err());
 }
 
 #[test]

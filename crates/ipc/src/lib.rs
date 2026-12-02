@@ -509,7 +509,7 @@ pub use editing::{
     ManifestFile, ManifestSaved, SaveManifestFile,
 };
 pub use enums::{
-    Actor, AdvanceGate, CheckOutcome, EdgeGrain, EdgeSource, EvidenceType, LandsIn, LessonState,
+    Actor, AdvanceGate, CheckOutcome, EdgeGrain, EdgeSource, EvidenceType, LandsIn, LessonReader, LessonState,
     ManifestReach, PrMode, ReachesDrones, ScoutSourceKind, StudioAuthor, StudioEdgeKind,
     StudioEdgeStanding, StudioNodeKind, StudioNodeState, StudioRelation, Via, Whose,
 };
@@ -800,9 +800,9 @@ pub use review_walks::{
     WalkSource, WalkTried, SEARCH_RUN_SCOPE,
 };
 pub use retro::{
-    Lesson, Lessons, RecordAct, RecordAsked, RecordRefusal, RecordSaid, RecordSplit, RecordTime, Retro, RetroAnswered,
-    RetroChange, RetroChangeAnswered, RetroItem, RetroRecord, RetroSession, RetroState,
-    RetroWritten,
+    Lesson, Lessons, RecordAct, RecordAsked, RecordLanded, RecordLater, RecordRefusal, RecordSaid, RecordSplit,
+    RecordTime, ReopenedLesson, Retro, RetroAnswered, RetroChange, RetroChangeAnswered, RetroItem, RetroRecord,
+    RetroSession, RetroState, RetroWritten,
 };
 pub use retro_session::LessonSessionStarted;
 pub use retro_review::{

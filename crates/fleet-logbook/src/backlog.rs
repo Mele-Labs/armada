@@ -303,6 +303,8 @@ mod tests {
             evidence: vec!["ran:1".to_string()],
             lands_in: Some(lands_in),
             change: None,
+            reader: None,
+            repeats: None,
         }
     }
 
