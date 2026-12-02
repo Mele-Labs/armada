@@ -3,9 +3,6 @@
 
 use crate::session_plan::{PlanQuestionInput, MOST_DECISIONS_IN_A_GROUP, MOST_QUESTIONS_IN_A_GROUP, MOST_PLAN_QUESTION_CHARS};
 
-/// The id rule `RecordPlan::checked` holds for groups, tasks and questions: one id once across the plan.
-pub(crate) type Taken<'a> = dyn FnMut(String, &Option<String>, &mut Vec<String>) -> Option<String> + 'a;
-
 /// `text` trimmed, with a problem where it is blank, over [`MOST_PLAN_QUESTION_CHARS`] or on more than one line.
 fn line(at: &str, text: &str, problems: &mut Vec<String>) -> String {
     let text = text.trim();
@@ -20,8 +17,8 @@ fn line(at: &str, text: &str, problems: &mut Vec<String>) -> String {
     text.to_string()
 }
 
-/// A group's questions, trimmed, each id held to the plan's id rule.
-pub(crate) fn questions(place: &str, asked: &[PlanQuestionInput], taken: &mut Taken<'_>, problems: &mut Vec<String>) -> Vec<PlanQuestionInput> {
+/// A group's questions, trimmed. Their ids are as sent: `RecordPlan::checked` holds them to the plan's id rule.
+pub(crate) fn questions(place: &str, asked: &[PlanQuestionInput], problems: &mut Vec<String>) -> Vec<PlanQuestionInput> {
     if asked.len() > MOST_QUESTIONS_IN_A_GROUP {
         problems.push(format!("{place} has {} questions and a group holds at most {MOST_QUESTIONS_IN_A_GROUP}", asked.len()));
     }
@@ -33,7 +30,7 @@ pub(crate) fn questions(place: &str, asked: &[PlanQuestionInput], taken: &mut Ta
             PlanQuestionInput {
                 text: line(&format!("{at}.text"), &question.text, problems),
                 proved_when: line(&format!("{at}.proved_when"), &question.proved_when, problems),
-                id: taken(at, &question.id, problems),
+                id: question.id.clone(),
             }
         })
         .collect()

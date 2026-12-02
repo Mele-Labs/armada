@@ -419,7 +419,10 @@ impl RecordPlan {
                 problems.push(format!("{place} `lands_in` is longer than {MOST_LANDS_IN_CHARS} characters"));
             }
             let sketches = sketch_titles(&place, &group.sketches, &mut problems);
-            let questions = crate::plan_questions::questions(&place, &group.questions, &mut taken, &mut problems);
+            let mut questions = crate::plan_questions::questions(&place, &group.questions, &mut problems);
+            for (nth, question) in questions.iter_mut().enumerate() {
+                question.id = taken(format!("{place}.questions[{nth}]"), &question.id, &mut problems);
+            }
             let decisions = crate::plan_questions::decisions(&place, &group.decisions, &mut problems);
             groups.push(PlanGroupInput {
                 id,
