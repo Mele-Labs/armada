@@ -202,6 +202,7 @@ impl Fleet {
     /// first come first served and nobody is moved out of a slot for it.
     pub async fn session_resumed(self: &Arc<Self>, asked: ResumeSession) -> Result<SessionRecord, Refusal> {
         // His Resume outranks a wait on another Job: the Job runs on, waiting on nothing.
+        self.live_wait_let_go(asked.session_id.as_str()).await;
         self.session_resumed_telling(asked, RESUMED).await
     }
 
