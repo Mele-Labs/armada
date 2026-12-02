@@ -416,6 +416,10 @@ Where the Job has a preview to refresh and also a prototype or a walk, the build
 The owner's own example, 25 Nov 2026: the prototype could not be tried until the build was refreshed.
 The words are in one place, `crates/fleet/src/session_host/needs_first.rs`.
 
+**The asks of the Jobs a Job started follow its own** (the owner, 1 Dec 2026).
+`get_needs_you` carries them as `started`, each with the Job that asks it in `from`, placed after the Job's own and with the why *A Job this one started waits on you*.
+They are not in the Job's own `waiting_for`; [A Job that started Jobs](a-job-that-started-jobs.md), *A child's asks in its starter's queue*.
+
 ## To review, across Jobs
 
 **To review replaces Needs you as the place he looks** (the owner, 27 Nov 2026): he kept going in and out of Jobs to find what needed him.
