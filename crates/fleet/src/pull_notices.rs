@@ -53,6 +53,9 @@ const MERGE_IS_NEWS: std::time::Duration = std::time::Duration::from_secs(6 * 60
 /// The key a hung job's single rerun is kept under.
 const RERUN: &str = "rerun";
 
+/// Kept beside a failure whose checks' names are kept with it, which one kept before 2 Dec 2026 is not.
+const NAMED: &str = "checks_failed_named";
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Cause {
     /// A check failed and a deciding one is still running: told once a commit.
@@ -85,9 +88,11 @@ impl Cause {
     /// The rows a notice is kept under. **A failure is kept under each check that failed too**, so
     /// a run again at the same commit that fails the same checks is told nothing, and one that
     /// fails another check is told.
+    /// The second of a failure's is [`NAMED`].
     fn keys(self, failed: &[String]) -> Vec<String> {
         let mut keys = vec![self.key().to_string()];
         if self == Cause::ChecksFailed {
+            keys.push(NAMED.to_string());
             keys.extend(failed.iter().map(|name| format!("{}:{name}", self.key())));
         }
         keys
@@ -682,9 +687,20 @@ impl Fleet {
         let root = served.root().to_string();
         let (keys, recipient) = (cause.keys(about.failed), owner.key());
         let kept = {
-            let store = self.store().lock().await;
-            keys.iter()
-                .all(|key| store.pull_notice_kept(&root, about.number, about.head, key, &recipient).unwrap_or(true))
+            let mut store = self.store().lock().await;
+            let held: Vec<bool> = keys
+                .iter()
+                .map(|key| store.pull_notice_kept(&root, about.number, about.head, key, &recipient).unwrap_or(true))
+                .collect();
+            // A failure kept before its checks' names were: told, and its names kept now.
+            let unnamed = cause == Cause::ChecksFailed && held[0] && !held[1];
+            if unnamed {
+                let now = self.now();
+                for key in &keys[1..] {
+                    let _ = store.keep_pull_notice(&root, about.number, about.head, key, &recipient, &now);
+                }
+            }
+            unnamed || held.iter().all(|it| *it)
         };
         if kept {
             return true;

@@ -108,6 +108,18 @@ async fn a_rerun_that_fails_another_check_at_the_same_commit_is_told() {
 }
 
 #[tokio::test]
+async fn a_failure_kept_before_its_checks_names_were_is_not_told_again() {
+    let rig = a_rig();
+    let session = rig.a_hosted_session_on(7).await;
+    let now = rig.fleet.now();
+    let recipient = format!("session:{session}");
+    rig.fleet.store().lock().await.keep_pull_notice(&rig.root(), 7, ONE, "checks_failed", &recipient, &now).unwrap();
+    rig.fleet.fake_vcs().main_ci.followed_are(Some(vec![failing(7)]));
+    rig.reads().await;
+    assert!(rig.runs_sent_to_the_session().is_empty());
+}
+
+#[tokio::test]
 async fn a_failure_while_the_run_goes_on_is_told_once_then_once_more_when_the_run_ends() {
     let rig = a_rig();
     rig.a_hosted_session_on(7).await;
