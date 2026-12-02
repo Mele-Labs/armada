@@ -9,6 +9,7 @@ use ipc::{EditProject, Projects, ResolvedValues, SaveSettings, SettingValue, Set
 use serde::de::DeserializeOwned;
 
 use super::mock::MockFleet;
+use crate::refusal::Refusal;
 use crate::fleet::FleetConnection;
 
 /// Why a save did not take: Fleet's own sentence, and the key it named where it named one
@@ -19,15 +20,25 @@ pub struct Refused {
     pub said: String,
     /// Fleet's code for it, where Fleet answered with one, such as `fleet.workflow_exists`.
     pub code: Option<String>,
+    /// The call Fleet answered outside 2xx, for the failure toast; none where it never reached Fleet or came from a mock.
+    pub refusal: Option<Refusal>,
 }
 
 impl Refused {
     pub fn said(said: impl Into<String>) -> Refused {
-        Refused { key: None, said: said.into(), code: None }
+        Refused { key: None, said: said.into(), code: None, refusal: None }
     }
 
     pub fn is(&self, code: &str) -> bool {
         self.code.as_deref() == Some(code)
+    }
+
+    /// Raise it: the failure toast under `what` where Fleet refused the call, else Fleet's or the mock's sentence alone.
+    pub fn tell(&self, what: impl Into<String>, cx: &mut App) {
+        match &self.refusal {
+            Some(refusal) => crate::toasts::tell_refused(what, refusal.clone(), cx),
+            None => crate::toasts::tell(self.said.clone(), cx),
+        }
     }
 }
 
@@ -55,6 +66,12 @@ pub(crate) enum Ask {
 pub(crate) fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask, what: &'static str, cx: &App) -> Task<Result<T, Refused>> {
     cx.background_spawn(async move {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| Refused::said(why.to_string()))?;
+        let (method, route, sent) = match &ask {
+            Ask::Get(path) => ("GET", path.clone(), None),
+            Ask::Post(path, body) | Ask::PostWaiting(path, body, _) => ("POST", path.clone(), Some(body.len())),
+            Ask::Put(path, body) => ("PUT", path.clone(), Some(body.len())),
+            Ask::Delete(path) => ("DELETE", path.clone(), None),
+        };
         let (status, bytes) = match ask {
             Ask::Get(path) => runtime.block_on(crate::transport::get(port, &path)),
             Ask::Post(path, body) => runtime.block_on(crate::transport::post(port, &path, body)),
@@ -64,16 +81,20 @@ pub(crate) fn request<T: DeserializeOwned + Send + 'static>(port: u16, ask: Ask,
         }
         .map_err(Refused::said)?;
         if !(200..300).contains(&status) {
-            return Err(match ipc::decode::<ipc::WireError>("WireError", &bytes) {
-                Ok(error) => {
-                    let key = match error.fields.get("key") {
-                        Some(ipc::WireValue::Str(key)) => Some(key.clone()),
-                        _ => None,
-                    };
-                    Refused { key, said: error.message, code: Some(error.code) }
-                }
-                Err(_) => Refused::said(format!("Fleet answered {status}")),
-            });
+            let key = match ipc::decode::<ipc::WireError>("WireError", &bytes) {
+                Ok(error) => match error.fields.get("key") {
+                    Some(ipc::WireValue::Str(key)) => Some(key.clone()),
+                    _ => None,
+                },
+                Err(_) => None,
+            };
+            let refusal = Refusal::read(method, route, status, &bytes);
+            let refusal = match sent {
+                Some(size) => refusal.sent(size),
+                None => refusal,
+            };
+            let said = refusal.said.clone().unwrap_or_else(|| format!("Fleet answered {status}"));
+            return Err(Refused { key, said, code: refusal.code.clone(), refusal: Some(refusal) });
         }
         ipc::decode::<T>(what, &bytes).map_err(|why| Refused::said(why.to_string()))
     })
@@ -1071,5 +1092,41 @@ impl Wire {
         }
         let (editor, path) = (crate::editor::configured(list), list.path.clone());
         cx.background_spawn(async move { crate::editor::open(&editor, &path, 1) })
+    }
+}
+
+#[cfg(test)]
+mod refusal_tests {
+    use gpui::TestAppContext;
+
+    use super::{request, Ask, Refused};
+    use crate::refusal::tests::{refusing, unanswered_port};
+
+    const UNACCEPTABLE: &str = r#"{"code":"fleet.unacceptable_settings","message":"`theme` is not a choice","run_id":"r","fields":{"key":"theme"},"chain":[]}"#;
+
+    fn asked(port: u16, ask: Ask, cx: &mut TestAppContext) -> Refused {
+        let task = cx.update(|cx| request::<ipc::Preferences>(port, ask, "Preferences", cx));
+        cx.foreground_executor().block_test(task).expect_err("Fleet did not take it")
+    }
+
+    #[gpui::test]
+    fn a_status_outside_2xx_keeps_the_refusal_with_its_route_status_and_sentence(cx: &mut TestAppContext) {
+        let (port, _) = refusing(422, UNACCEPTABLE);
+        let refused = asked(port, Ask::Post("/preferences".into(), "{}".into()), cx);
+        assert_eq!((refused.key.as_deref(), refused.said.as_str(), refused.code.as_deref()), (Some("theme"), "`theme` is not a choice", Some("fleet.unacceptable_settings")), "the settings pages read it as before");
+        let refusal = refused.refusal.expect("the call Fleet refused is kept");
+        assert_eq!((refusal.method, refusal.route.as_str(), refusal.status, refusal.sent), ("POST", "/preferences", 422, Some(2)));
+        let (port, _) = refusing(502, "<html>bad gateway</html>");
+        let refused = asked(port, Ask::Get("/settings".into()), cx);
+        assert_eq!(refused.said, "Fleet answered 502");
+        let refusal = refused.refusal.expect("a bare status is kept too");
+        assert_eq!((refusal.method, refusal.route.as_str(), refusal.status, refusal.body.as_deref()), ("GET", "/settings", 502, Some("<html>bad gateway</html>")));
+    }
+
+    #[gpui::test]
+    fn a_call_that_never_reached_fleet_keeps_no_refusal(cx: &mut TestAppContext) {
+        let refused = asked(unanswered_port(), Ask::Get("/settings".into()), cx);
+        assert_eq!(refused.refusal, None);
+        assert!(!refused.said.is_empty());
     }
 }

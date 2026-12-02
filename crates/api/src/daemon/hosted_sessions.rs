@@ -338,6 +338,21 @@ pub trait HostedSessions: Send + Sync + 'static {
         asked: ipc::SnoozeSession,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `wait_on_job`: a live Job waits on another, pausing when its turn ends until the condition holds. A Job's
+    /// agent sets its own, placed by `caller`; Bridge's call names the Job.
+    fn wait_on_job(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        asked: ipc::WaitOnJob,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
+    /// `clear_wait`: drops a live Job's wait, resuming it where the wait paused it.
+    fn clear_wait(
+        self: std::sync::Arc<Self>,
+        caller: Option<crate::Caller>,
+        asked: ipc::ClearWait,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+
     /// `prioritise_session`: makes a Job the one prioritised, or clears it from the Job that holds it.
     fn prioritise_session(
         &self,

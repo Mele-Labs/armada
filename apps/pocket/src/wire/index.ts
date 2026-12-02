@@ -21,6 +21,7 @@ export type * from "./job-mark";
 export type * from "./job-thread";
 export type * from "./judge";
 export type * from "./lifecycles";
+export type * from "./live-waits";
 export type * from "./loadout";
 export type * from "./margin";
 export type * from "./needs-you";

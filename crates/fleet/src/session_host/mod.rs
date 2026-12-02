@@ -110,6 +110,7 @@ mod auto_landing;
 mod project_moving;
 pub(crate) mod queue_guard;
 mod pausing;
+pub(crate) mod live_waits;
 pub(crate) mod to_other_mac;
 mod editing;
 pub(crate) mod quick;

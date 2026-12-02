@@ -17,7 +17,7 @@ Once the Job holds its slot again it carries on (below).
 **It never forces another holder out**: where every slot is held, or Jobs already wait, the Job joins the repository's line and the row reads `hosted.paused.resuming` until the first slot to free is leased to it.
 A pause while it waits calls the wait off.
 
-**Only a person's Resume lifts a pause, and nothing else wakes the Job.** Its process is not started by any message, its lease is not taken by any call, and Fleet's notices answer "not told" so the watch, limit, pull request and batched notices ask again after Resume.
+**Only a person's Resume lifts a pause, or the wait that made it (below), and nothing else wakes the Job.** Its process is not started by any message, its lease is not taken by any call, and Fleet's notices answer "not told" so the watch, limit, pull request and batched notices ask again after Resume.
 A person's message and another Job's word are written to the thread at once and kept, in the order they came, in the table the start card keeps its own turns in (`held_later_turns`).
 A message may land while the Resume waits for a slot; it is kept the same way.
 **When the Job holds its slot again, at the Resume or when the line grants one,** the kept turns go as its next turns.
@@ -40,3 +40,23 @@ A watch's give-up time still runs while it waits.
 
 **What it does not do.** Only the slot the ledger records for the Job is parked; one a subagent of the Job leased stays held.
 The marker is kept in `hosted_sessions` (`paused_at`, `paused_resuming`), so it survives a Fleet restart; a restart forgets the line, and the Job's next message joins it again.
+
+## A wait on another Job
+
+**A live Job can wait on another Job** (`wait_on_job`, `POST /sessions/wait_on`): until it ends, pushes a pull request, lands one, or finishes a group or task of its plan.
+The conditions are a start-after wait's (*A Job that waits on another*), read by the same watcher against what Fleet observes, so nothing trusts the agent.
+The person sets one from the Job's row, and a Job sets one on itself.
+The record carries it as `live_wait`, with Fleet's sentence for it in `said`.
+`clear_wait` drops it.
+
+**The pause waits for the turn to end.** A Job between turns is paused at once; one mid-turn is paused where its turn ends with nothing it started still running, as a move to another Mac waits.
+The pause is the one above, and the wait keeps its marker as a snooze does (`live_waits.paused_at`).
+**When the condition holds, the wait is dropped and Fleet resumes the Job, but only while its pause is still the wait's**, and tells it why.
+A Job the person paused, before or during the wait, stays paused for his Resume.
+**His Resume drops the wait**, since his act outranks it, and Clear resumes a Job the wait paused.
+A Job snoozed while the wait held it hands the pause to the snooze, which resumes it when it wakes.
+Where the Job waited on ends with the condition unmet, the wait is dropped, the Job stays as it is, and its thread says so.
+
+**Refused with nothing changed:** a wait that closes a loop, where the Job waited on already waits on this one through any chain of live or start-after waits (409 `fleet.wait_loop`); one set while a walk of the Job is open (409 `fleet.wait_walked`); one whose condition holds already or whose Job has ended (409 `fleet.wait_over`); and a Job waiting on itself (422 `fleet.wait_on_itself`).
+**A walk opened after the wait was set holds the pause**: a turn that ends with the walk open leaves the Job running (`standing` `held_for_walk`), and the first turn to end after the walk ends pauses it.
+A hand on moves a live wait as it moves a start-after one, both the waits on the Job and the Job's own.

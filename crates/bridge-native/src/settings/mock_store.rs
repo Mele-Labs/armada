@@ -100,10 +100,10 @@ impl MockStores {
             return Ok(held.clone());
         };
         if !join.address.starts_with("https://") {
-            return Err(Refused { key: None, said: "The address must start with https:// and name a host.".into(), code: Some("fleet.store_malformed".into()) });
+            return Err(Refused { refusal: None, key: None, said: "The address must start with https:// and name a host.".into(), code: Some("fleet.store_malformed".into()) });
         }
         if join.team.as_deref() == Some(NOT_A_MEMBER) {
-            return Err(Refused { key: None, said: NOT_A_MEMBER_SAID.into(), code: Some("fleet.store_not_a_member".into()) });
+            return Err(Refused { refusal: None, key: None, said: NOT_A_MEMBER_SAID.into(), code: Some("fleet.store_not_a_member".into()) });
         }
         // An absent login keeps the one the project picked.
         let account_id = join.account_id.or(held.store.as_ref().and_then(|store| store.account_id));
@@ -121,7 +121,7 @@ impl MockStores {
         let refusal = self.deploy_refusal.clone();
         let held = self.states.get_mut(project).ok_or_else(|| no_such(project))?;
         if let Some(said) = refusal {
-            return Err(Refused { key: None, said, code: Some("fleet.store_cloudflare_refused".into()) });
+            return Err(Refused { refusal: None, key: None, said, code: Some("fleet.store_cloudflare_refused".into()) });
         }
         // A paste with a space in it is a command or a sentence, not a token: Cloudflare cannot read it, and the ask comes back.
         if deploy.cloudflare_token.as_deref().is_some_and(|token| token.contains(char::is_whitespace)) {
@@ -141,5 +141,5 @@ impl MockStores {
 }
 
 fn no_such(project: &str) -> Refused {
-    Refused { key: None, said: format!("There is no project {project}."), code: Some("fleet.no_such_project".into()) }
+    Refused { refusal: None, key: None, said: format!("There is no project {project}."), code: Some("fleet.no_such_project".into()) }
 }

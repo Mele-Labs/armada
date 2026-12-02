@@ -332,6 +332,14 @@ impl HostedSessions for FakeDaemon {
         Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
     }
 
+    async fn wait_on_job(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::WaitOnJob) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
+    async fn clear_wait(self: std::sync::Arc<Self>, _caller: Option<crate::Caller>, _asked: ipc::ClearWait) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
+    }
+
     async fn prioritise_session(&self, _asked: ipc::PrioritiseSession) -> Result<SessionRecord, Refusal> {
         Err(Refusal::Fault(ipc::WireError::raised("fake.unused", "unused", ipc::RunId::carried("fake"))))
     }

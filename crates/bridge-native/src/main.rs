@@ -68,6 +68,7 @@ mod lanes_canvas;
 mod lanes_editor;
 mod link;
 mod listen;
+mod live_wait;
 mod log;
 // A screen reads only some of what `look` offers so far.
 #[allow(dead_code)]
@@ -78,6 +79,7 @@ mod option_pictures;
 mod page_note;
 mod mock;
 mod mock_parts;
+mod mock_margin;
 mod move_to_mac;
 mod move_to_project;
 mod new_project;

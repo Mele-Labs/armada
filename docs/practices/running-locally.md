@@ -211,6 +211,7 @@ That one command runs with `CARGO_PROFILE_RELEASE_INCREMENTAL=true`: a one-line 
 The app CI ships is built with plain `--release`, and `crates/bridge-native/Cargo.toml` has no profile for it.
 The stamp sits beside the binary, as `.armada-restart-stamp` in the build's `target/release/`, and holds the protocol the build was made for.
 A build that fails stops the restart before Fleet is stopped.
+Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
 **Each of the two cargo builds drops what it superseded**, through `scripts/prune-build`.
 Cargo keeps every old hash's output and rustc an older session in every incremental cache, so on 19 Nov 2026 the preview's two build folders held 29 GB, 16 of it never read again.

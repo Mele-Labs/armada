@@ -17,6 +17,7 @@ use super::rich_note::{kept_of, Resized, RichNote};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
+use crate::refusal::Failed;
 
 /// The place of a card that is drawn on the review sheet and in no list.
 pub(super) const SHEET: usize = usize::MAX;
@@ -575,14 +576,18 @@ impl JobView {
                 .background_executor()
                 .spawn(async move {
                     let body = body?;
-                    let sent = body.len();
-                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-                    let (status, bytes) = runtime.block_on(crate::transport::post(port, route, body))?;
-                    crate::refusal::answered("POST", route, Some(sent), status, bytes).map(|_| ()).map_err(|refusal| refusal.to_string())
+                    crate::refusal::post(port, route, body).map(|_| ())
                 })
                 .await;
             if let Err(why) = answer {
-                let _ = this.update(cx, |this, cx| failed(this, why.into(), cx));
+                let _ = this.update(cx, |this, cx| {
+                    let said = why.to_string();
+                    if let Failed::Refused(refusal) = why {
+                        this.refused = Some(refusal);
+                    }
+                    failed(this, said.into(), cx);
+                    this.refused = None;
+                });
             }
         })
         .detach();

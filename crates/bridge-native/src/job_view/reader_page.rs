@@ -20,10 +20,11 @@ use crate::look::{token, Look};
 use crate::web::reader as ask;
 
 impl JobView {
-    /// The page a reader shows.
+    /// The page a reader shows: its tab's, else the review sheet's where the sheet shows the page.
     pub(super) fn reader_page(&self, id: &str, name: &str) -> Option<Entity<PageTab>> {
         let held = self.reader_of(id, name)?;
-        self.row_tabs.get(id)?.pages.get(&held.key).map(|(tab, _)| tab.clone())
+        let tab = self.row_tabs.get(id).and_then(|tabs| tabs.pages.get(&held.key)).map(|(tab, _)| tab.clone());
+        tab.or_else(|| (held.kind == RowKind::Document).then(|| self.sheet_page(id, &held.key)).flatten())
     }
 
     /// The headings of what the reader shows, as `(place, level, words)`: a draft's by its blocks, a page's by what the page
@@ -43,6 +44,11 @@ impl JobView {
         let page = self.reader_page(id, name);
         let view = div().id(SharedString::from(format!("reader-page:{name}"))).flex_1().min_w_0().min_h_0().relative().children(page);
         let pins: Vec<AnyElement> = held.notes.iter().enumerate().map(|(place, note)| self.reader_pin(id, name, place, note, held.on == Some(place), look, cx)).collect();
+        // A page takes the whole width, the talk about it over it in a panel; notes left on it before it had talk stand at its
+        // foot.
+        if held.kind == RowKind::Document {
+            return self.margin_page(id, name, held, view, pins, look, cx);
+        }
         let add = (!subject.closed).then(|| self.reader_add_button(id, name, look, cx));
         // Notes off: no margin and nothing under the page, so the page takes the width.
         if !held.notes_on {
@@ -117,13 +123,17 @@ impl JobView {
         let asked = tab.read(cx).ask(&ask::selection(), cx);
         let (job, reader) = (id.clone(), name.to_string());
         cx.spawn_in(window, async move |this, cx| {
-            let picked = ask::picked_of(asked.recv().await.ok().flatten().as_deref()).unwrap_or(ask::Picked { quote: String::new(), block: String::new() });
+            let picked = ask::picked_of(asked.recv().await.ok().flatten().as_deref()).unwrap_or_default();
             let _ = this.update_in(cx, |this, window, cx| {
-                // With nothing selected, N is the switch of the margin; the margin's own button always makes a note.
-                if toggle && picked.quote.trim().is_empty() {
+                // With nothing selected, N is the switch of a notes margin, and on a document it says what to select.
+                let document = this.reader_of(&job, &reader).is_some_and(|held| held.kind == RowKind::Document);
+                if !picked.quote.trim().is_empty() {
+                    this.margin_begin(&job, &reader, picked, window, cx);
+                } else if toggle && !document {
                     this.reader_toggle_notes(&job, &reader, cx);
-                } else {
-                    this.reader_add_note(&job, &reader, picked.quote, picked.block, window, cx);
+                } else if let Some(held) = this.reader_mut(&job, &reader) {
+                    held.margin.said = Some("Select words in the page, then press N".into());
+                    cx.notify();
                 }
             });
         })

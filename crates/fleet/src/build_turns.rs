@@ -22,11 +22,17 @@
 //! the rule the machine's Check slots keep: memory at the kernel's pressure level, or a load
 //! over its limit where one is set. Short memory stays so for a [`TURN`] after the pressure eases.
 //!
-//! **A Job is told both ways** ([`Turns::jobs_held`]), so its agent waits on a quiet build
-//! rather than starting it again: the owner's choice of 20 Nov 2026.
+//! **A Job is told both ways** ([`Turns::jobs_told`]), so its agent waits on a quiet build
+//! rather than starting it again: the owner's choice of 20 Nov 2026. **Not for a build Fleet
+//! started for it**, such as its walk's, which carries [`FLEETS_OWN_ENV`]: its agent started
+//! nothing, and told so it said its builds were not running (1 Dec 2026).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
+
+/// What a build Fleet starts for a Job carries, beside the Job's `ARMADA_SESSION`: held in its
+/// turn like the Job's own, and never told to the Job.
+pub const FLEETS_OWN_ENV: &str = "ARMADA_FLEETS_BUILD";
 
 /// How long a Job's builds run before the next building Job's do, while none is prioritised.
 pub const TURN: Duration = Duration::from_secs(5 * 60);
@@ -121,6 +127,12 @@ impl Turns {
     /// The Jobs whose builds are held now: told when they join this, and again when they leave it.
     pub fn jobs_held(&self) -> BTreeSet<String> {
         self.held.values().cloned().collect()
+    }
+
+    /// The Jobs to tell their builds are held: each with a held compiler that is not
+    /// `fleets_own`, a build Fleet started for the Job, which the Job has nothing to wait on.
+    pub fn jobs_told(&self, fleets_own: impl Fn(u32) -> bool) -> BTreeSet<String> {
+        self.held.iter().filter(|(pid, _)| !fleets_own(**pid)).map(|(_, job)| job.clone()).collect()
     }
 
     /// What each Job's compilers in `listing` should be sent, the load `loaded` or not.

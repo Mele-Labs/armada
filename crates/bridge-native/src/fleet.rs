@@ -19,6 +19,7 @@ use ipc::{
 use crate::graph::feeds::{FeedBook, Graphs, Taken};
 use crate::link::{self, LinkState, Signal};
 use crate::log::Note;
+use crate::refusal::Failed;
 
 /// A Job's thread as Fleet last served it, kept current by `job_thread.tail`. Plain data: the folding
 /// is Fleet's, and this only replaces what the tail says changed.
@@ -1131,7 +1132,7 @@ impl FleetConnection {
                     }
                 })
                 .await;
-            let outcome = crate::revert::outcome_of(read);
+            let outcome = crate::revert::outcome_of(route, read);
             let _ = this.update(cx, |this, cx| {
                 let took = outcome == crate::revert::Outcome::Started;
                 let marks = matches!(act, BuildAct::Change(_) | BuildAct::Macs(_) | BuildAct::Revert | BuildAct::Swap);
@@ -1146,8 +1147,11 @@ impl FleetConnection {
                         }
                     }
                     // Both Macs are asked from places with no failed line, so Fleet's words go to a toast.
-                    (false, _) if matches!(act, BuildAct::Macs(_)) => crate::toasts::tell(crate::revert::why_not(&outcome).to_string(), cx),
-                    (false, Some(build)) if marks => build.failed = Some(crate::revert::why_not(&outcome).to_string()),
+                    (false, _) if matches!(act, BuildAct::Macs(_)) => match &outcome {
+                        crate::revert::Outcome::Refused(refusal) => crate::toasts::tell_refused("The Macs were not updated", refusal.clone(), cx),
+                        _ => crate::toasts::tell(crate::revert::why_not(&outcome), cx),
+                    },
+                    (false, Some(build)) if marks => build.failed = Some(crate::revert::why_not(&outcome)),
                     (false, _) => Note::warn("Fleet refused a build act").field("route", route).field("why", crate::revert::why_not(&outcome)).emit(),
                     _ => {}
                 }
@@ -1183,7 +1187,7 @@ impl FleetConnection {
                     runtime.block_on(crate::transport::post(port, SKIP_OFFERS, skip_body(&sent)?))
                 })
                 .await;
-            let outcome = crate::revert::outcome_of(read);
+            let outcome = crate::revert::outcome_of(SKIP_OFFERS, read);
             let _ = this.update(cx, |this, cx| {
                 if outcome == crate::revert::Outcome::Started {
                     if let Some(offers) = this.held.offers.as_mut() {
@@ -1192,10 +1196,13 @@ impl FleetConnection {
                         }
                     }
                 } else {
-                    let why = crate::revert::why_not(&outcome).to_string();
+                    let why = crate::revert::why_not(&outcome);
                     Note::warn("Fleet refused the skip").field("route", SKIP_OFFERS).field("why", why.as_str()).emit();
                     cx.defer(move |cx| {
-                        crate::toasts::tell(why, cx);
+                        match outcome {
+                            crate::revert::Outcome::Refused(refusal) => crate::toasts::tell_refused("The refresh was not skipped", refusal, cx),
+                            _ => crate::toasts::tell(why, cx),
+                        }
                         crate::titlebar::offers_refused(cx);
                     });
                 }
@@ -1311,26 +1318,28 @@ impl FleetConnection {
             let answer = cx
                 .background_executor()
                 .spawn(async move {
-                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+                    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| Failed::from(why.to_string()))?;
                     let (status, bytes) = runtime.block_on(crate::transport::get(port, &path))?;
-                    if !(200..300).contains(&status) {
-                        return Err(ipc::decode::<ipc::WireError>("WireError", &bytes).map_or_else(|_| format!("Fleet answered {status}"), |error| error.message));
-                    }
-                    ipc::decode::<JobThread>("JobThread", &bytes).map_err(|why| why.to_string())
+                    let bytes = crate::refusal::answered("GET", &path, None, status, bytes)?;
+                    ipc::decode::<JobThread>("JobThread", &bytes).map_err(|why| Failed::from(why.to_string()))
                 })
                 .await;
             let _ = this.update(cx, |this, cx| {
                 this.reading.remove(&id);
                 match answer {
                     Ok(read) => this.held.thread_read(read),
-                    Err(why) => {
+                    Err(failed) => {
                         this.failed.insert(id.clone());
+                        let why = failed.to_string();
                         Note::warn("a Job's thread could not be read").field("job", id.as_str()).field("why", why.as_str()).emit();
                         // A Mac that cannot be reached is no fault to tell him of: the Job's panel says so quietly.
                         if this.held.unreachable(&id, crate::pairing::macs(cx)) {
                             this.asleep_failed.insert(id.clone());
                         } else {
-                            cx.defer(move |cx| crate::toasts::tell(why, cx));
+                            cx.defer(move |cx| match failed {
+                                Failed::Refused(refusal) => crate::toasts::tell_refused("The Job's thread was not read", refusal, cx),
+                                Failed::Unanswered(why) => crate::toasts::tell(why, cx),
+                            });
                         }
                     }
                 }

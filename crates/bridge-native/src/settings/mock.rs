@@ -218,11 +218,11 @@ impl MockFleet {
         }
         for (key, value) in changes {
             let Some(one) = self.list.settings.iter().find(|one| &one.key == key) else {
-                return Err(Refused { key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
+                return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("settings.json names `{key}`, which is not a setting Armada has"), code: None });
             };
             if let Some(value) = value {
                 if let Some(why) = fault(&one.kind, value) {
-                    return Err(Refused { key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
+                    return Err(Refused { refusal: None, key: Some(key.clone()), said: format!("`{key}` {why}"), code: None });
                 }
             }
         }
@@ -271,7 +271,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let unacceptable = |text: &str| Refused { key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
+        let unacceptable = |text: &str| Refused { refusal: None, key: None, said: format!("`{text}` is not a choice of `{name}`"), code: Some("fleet.unacceptable_choice".into()) };
         if self.refuses.contains(&text) {
             return Err(unacceptable(&text));
         }
@@ -368,6 +368,7 @@ impl MockFleet {
         let served = self.repositories.iter().filter_map(|one| one.manifest.as_ref()).any(|manifest| manifest.id.as_str() == scope);
         if scope != "default" && !served {
             return Err(Refused {
+                refusal: None,
                 key: None,
                 said: format!("`{scope}` is not a level of this repository's lanes: the default's, a Workspace that holds it, or a repository read with it"),
                 code: Some("fleet.no_such_lanes_level".into()),
@@ -673,7 +674,7 @@ impl MockFleet {
         let replaces = self.judge_types.iter().find(|one| one.id == id && one.source == ipc::ReviewToolSource::Armada).map(|_| ipc::ReviewToolSource::Armada);
         let held = self.judge_types.iter().position(|one| one.id == id && one.source == source && one.project == project);
         match held {
-            Some(_) if !save.overwrite => return Err(Refused { key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
+            Some(_) if !save.overwrite => return Err(Refused { refusal: None, key: None, said: format!("{} is already kept there", save.name.trim()), code: Some("fleet.judge_type_exists".into()) }),
             Some(at) => {
                 self.judge_types[at].name = save.name.trim().to_string();
                 self.judge_types[at].prompt = save.prompt;
@@ -809,7 +810,7 @@ impl MockFleet {
     /// `merge_projects`: the gone project's tasks, repositories and values come into the kept one, a held task open, and
     /// the gone project goes. Refused as Fleet refuses it.
     pub fn merge_projects(&mut self, merge: ipc::MergeProjects) -> Result<Projects, Refused> {
-        let refused = |code: &str, said: &str| Refused { key: None, said: said.into(), code: Some(code.into()) };
+        let refused = |code: &str, said: &str| Refused { refusal: None, key: None, said: said.into(), code: Some(code.into()) };
         let find = |id: &str| self.projects.projects.iter().position(|one| one.id == id).ok_or_else(|| refused("fleet.no_such_project", &format!("There is no project {id}")));
         let (kept_at, gone_at) = (find(&merge.kept)?, find(&merge.gone)?);
         let (kept, gone) = (&self.projects.projects[kept_at], &self.projects.projects[gone_at]);
