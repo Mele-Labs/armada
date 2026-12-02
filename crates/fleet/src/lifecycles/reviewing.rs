@@ -11,17 +11,8 @@ use core_model::rule::ReviewToolPick;
 use ipc::{ManifestId, ReviewRunKind, StartReviewRun};
 use store::KeptRuleAct;
 
-use super::keeping::PULL_REQUEST;
+use super::pulling::{number_of, pulls_held};
 use crate::daemon::Fleet;
-
-/// The pull request a rule's act is for: the one it is done to, else the one whose entering set it off, else
-/// the pull request the Job holds, the latest if it holds several.
-fn number_of(row: &KeptRuleAct, held: &[String]) -> Option<u64> {
-    let named = row.on.iter().chain(row.entered.iter()).find(|(lifecycle, _)| lifecycle == PULL_REQUEST).map(|(_, key)| key.as_str());
-    named
-        .and_then(|key| key.trim_start_matches('#').parse::<u64>().ok())
-        .or_else(|| held.iter().rev().find_map(|target| target.parse::<u64>().ok()))
-}
 
 impl Fleet {
     /// Start the runs and keep the set. `Ok` says what was started, `Err` why nothing was.
@@ -31,28 +22,17 @@ impl Fleet {
             let store = self.store().lock().await;
             let manifest = store.session(job).map_err(|why| why.to_string())?.and_then(|one| one.manifest_id).ok_or("the Job is in no repository")?;
             let workflow = store.hosting(job).map_err(|why| why.to_string())?.and_then(|one| one.workflow);
-            let held: Vec<String> = store
-                .attachments_of(&store::Holder::session(job))
-                .map_err(|why| why.to_string())?
-                .into_iter()
-                .filter(|one| one.kind == crate::pull_requesting::PR && one.state != store::AttachmentState::GivenBack)
-                .map(|one| one.target)
-                .collect();
+            let held = pulls_held(&store, job).map_err(|why| why.to_string())?;
             (manifest, workflow, held)
         };
         let number = number_of(row, &held).ok_or("the Job has no pull request to run review tools on")?;
-        let served = self.repositories().serving(&manifest).ok_or("the Job is in no repository this Fleet serves")?;
-        let root = served.root().to_string();
-        let diff = self
-            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &number.to_string()))
-            .await
-            .ok_or_else(|| format!("the forge would not give the files of pull request {number}"))?;
+        let files = self.pull_request_files(&manifest, number).await?;
         // What a narrowing by feature reads is the library's, and only read where one asks.
         let features = match picks.iter().any(|pick| !pick.only.features.is_empty()) {
-            true => self.feature_library().feature_slugs_of_paths(job, &manifest, &diff.files, &self.projects_held()).await,
+            true => self.feature_library().feature_slugs_of_paths(job, &manifest, &files, &self.projects_held()).await,
             false => Vec::new(),
         };
-        let paths: Vec<&str> = diff.files.iter().map(String::as_str).collect();
+        let paths: Vec<&str> = files.iter().map(String::as_str).collect();
         let slugs: Vec<&str> = features.iter().map(String::as_str).collect();
         let mut admitted: Vec<&str> = Vec::new();
         for pick in picks {
