@@ -151,6 +151,13 @@ impl PageTab {
         }
     }
 
+    /// The page's own button is gone from under the pointer, so the window's cursor is no longer the hand there.
+    pub fn unpoint(&mut self, cx: &mut Context<Self>) {
+        if let Held::Ready(page) = &self.held {
+            page.update(cx, |page, cx| page.set_pointing(false, cx));
+        }
+    }
+
     /// The page, where it has loaded.
     fn up(&self, cx: &gpui::App) -> Option<Entity<WebPage>> {
         match &self.held {
@@ -345,10 +352,11 @@ impl PageTab {
                 } else if let Some(thread) = reader::pressed_of(text) {
                     cx.emit(PageTabEvent::Mark(thread));
                 } else if let Some(posted) = reader::posted_of(text) {
-                    cx.emit(match posted {
-                        reader::Posted::Selected(selected) => PageTabEvent::Selected(selected),
-                        reader::Posted::Comment => PageTabEvent::Comment,
-                    });
+                    match posted {
+                        reader::Posted::Selected(selected) => cx.emit(PageTabEvent::Selected(selected)),
+                        reader::Posted::Comment => cx.emit(PageTabEvent::Comment),
+                        reader::Posted::Over(on) => page.update(cx, |page, cx| page.set_pointing(on, cx)),
+                    }
                 }
             }
             // A page drawn as a picture (under a layer, or with no window of its own) is pictured once it has loaded.

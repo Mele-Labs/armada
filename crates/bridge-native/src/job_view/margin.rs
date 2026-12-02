@@ -633,7 +633,10 @@ impl JobView {
         }
         let at = selected.as_ref().map(|one| one.at);
         held.margin.picked = selected;
-        tab.update(cx, |tab, cx| tab.run(ask::toolbar(at.as_ref()), cx));
+        tab.update(cx, |tab, cx| {
+            tab.unpoint(cx);
+            tab.run(ask::toolbar(at.as_ref()), cx);
+        });
         cx.notify();
     }
 
@@ -657,7 +660,10 @@ impl JobView {
             return false;
         }
         if let Some(tab) = self.reader_page(id, name) {
-            tab.update(cx, |tab, cx| tab.run(ask::toolbar(None), cx));
+            tab.update(cx, |tab, cx| {
+                tab.unpoint(cx);
+                tab.run(ask::toolbar(None), cx);
+            });
         }
         cx.notify();
         true

@@ -51,6 +51,22 @@ const PRESSES: &str = r#"(function () {
     told = false;
     post({ selected: null });
   }, { capture: true, passive: true });
+  // The button lit while the pointer is over it, and Bridge told, so the window's cursor is the hand there.
+  let over = null;
+  const point = (button) => {
+    if (button === over) return;
+    if (over) over.style.setProperty("background", "var(--bg-overlay)");
+    if (button) button.style.setProperty("background", "var(--bg-hover)");
+    over = button;
+    post({ over: !!button });
+  };
+  document.addEventListener("mouseover", (event) => {
+    const target = event.target instanceof Element ? event.target : event.target && event.target.parentElement;
+    point((target && target.closest("[data-armada-comment]")) || null);
+  }, true);
+  document.addEventListener("mouseout", (event) => {
+    if (!event.relatedTarget) point(null);
+  }, true);
   let hostPressing = false;
   const host = globalThis.armadaHostPress;
   if (typeof host === "function") {
@@ -149,6 +165,8 @@ pub enum Posted {
     Selected(Option<Selected>),
     /// He pressed the Comment button.
     Comment,
+    /// The pointer came over the Comment button, or left it.
+    Over(bool),
 }
 
 #[derive(Deserialize)]
@@ -224,6 +242,9 @@ pub fn posted_of(posted: &str) -> Option<Posted> {
     let said = said.as_object()?;
     if said.get("comment") == Some(&serde_json::Value::Bool(true)) {
         return Some(Posted::Comment);
+    }
+    if let Some(over) = said.get("over").and_then(serde_json::Value::as_bool) {
+        return Some(Posted::Over(over));
     }
     let selected = said.get("selected")?;
     let Ok(Some(one)) = serde_json::from_value::<Option<Selected>>(selected.clone()) else { return Some(Posted::Selected(None)) };
@@ -353,6 +374,8 @@ mod tests {
         assert_eq!(posted_of(r#"{"selected":null}"#), Some(Posted::Selected(None)));
         assert_eq!(posted_of(r#"{"selected":{"at":{"left":1,"top":2,"bottom":3},"picked":{"quote":"  "}}}"#), Some(Posted::Selected(None)), "no words is no selection");
         assert_eq!(posted_of(r#"{"comment":true}"#), Some(Posted::Comment));
+        assert_eq!(posted_of(r#"{"over":true}"#), Some(Posted::Over(true)), "the pointer came over the button");
+        assert_eq!(posted_of(r#"{"over":false}"#), Some(Posted::Over(false)));
         assert_eq!(posted_of(r#"{"margin":"m3"}"#), None, "a press on a mark is not his selection");
         assert_eq!(posted_of("not json"), None);
     }
@@ -367,6 +390,7 @@ mod tests {
         let heard = presses();
         assert!(heard.starts_with(SOURCE) && heard.contains("ArmadaReader.selected()"), "the kit's world reads the selection with the reader's own code");
         assert!(PRESSES.contains("post({ comment: true })") && PRESSES.contains("post({ selected: null })"), "{PRESSES}");
+        assert!(PRESSES.contains(r#""var(--bg-hover)""#) && PRESSES.contains("post({ over: !!button })"), "the button lights under the pointer, and Bridge shows the hand");
     }
 
     #[test]
