@@ -74,7 +74,7 @@ impl Key {
     }
 
     /// Its words and how each reads, in the order the menu offers them. `models` is what a review may run on.
-    pub fn options(self, models: &[String], layouts: &[(String, String)]) -> Vec<(String, String)> {
+    pub fn options(self, models: &[String], layouts: &[(String, String)], trackers: &[String]) -> Vec<(String, String)> {
         let fixed = |pairs: &[(&str, &str)]| pairs.iter().map(|(word, label)| (word.to_string(), label.to_string())).collect();
         match self {
             Key::Delivery => std::iter::once((ASK.to_string(), "Ask".to_string()))
@@ -86,7 +86,13 @@ impl Key {
             Key::Plans | Key::PullRequests => fixed(&[("off", "Off"), ("review", "Review"), ("review_and_approve", "Review and approve")]),
             Key::Walks => fixed(&[("off", "Off"), ("review", "Review")]),
             Key::ReviewModel => models.iter().map(|model| (model.clone(), model.clone())).collect(),
-            Key::Tracker => fixed(&[("", "None"), ("github", "GitHub Issues"), ("linear", "Linear"), ("beads", "Beads"), (CUSTOM, "Custom")]),
+            Key::Tracker => {
+                let mut all: Vec<(String, String)> = fixed(&[("", "None"), ("github", "GitHub Issues"), ("linear", "Linear"), ("beads", "Beads")]);
+                let offered: Vec<(String, String)> = trackers.iter().filter(|name| !all.iter().any(|(word, _)| word == *name)).map(|name| (name.clone(), titled(name))).collect();
+                all.extend(offered);
+                all.push((CUSTOM.to_string(), "Custom".to_string()));
+                all
+            }
             Key::Theme => std::iter::once((String::new(), "Armada".to_string()))
                 .chain(crate::look::catalogue().iter().map(|one| (one.id.clone(), one.title.clone())))
                 .collect(),
@@ -96,10 +102,16 @@ impl Key {
     }
 
     /// How `word` reads: the option's label, else the word itself.
-    pub fn said(self, word: &str, models: &[String], layouts: &[(String, String)]) -> String {
+    pub fn said(self, word: &str, models: &[String], layouts: &[(String, String)], trackers: &[String]) -> String {
         let unlisted = if self == Key::Layout { CUSTOM_LAYOUT.to_string() } else { word.to_string() };
-        self.options(models, layouts).into_iter().find(|(one, _)| one == word).map_or(unlisted, |(_, label)| label)
+        self.options(models, layouts, trackers).into_iter().find(|(one, _)| one == word).map_or(unlisted, |(_, label)| label)
     }
+}
+
+/// A tracker mod's name as a menu reads it: `shortcut` is Shortcut.
+fn titled(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map_or_else(String::new, |first| first.to_uppercase().chain(chars).collect())
 }
 
 /// The tracker word that means "a tracker Armada is asked to build": never sent as a provider.
@@ -233,7 +245,7 @@ mod tests {
 
     #[test]
     fn delivery_reads_as_the_question_names_it() {
-        let options = Key::Delivery.options(&[], &[]);
+        let options = Key::Delivery.options(&[], &[], &[]);
         assert_eq!(options.iter().map(|(_, label)| label.as_str()).collect::<Vec<_>>(), ["Ask", "Auto land", "Open PR only", "Keep local"]);
         assert_eq!(delivery_said("auto_land"), Some("Auto land"));
         assert_eq!(every_project().get(&Key::Delivery).map(String::as_str), Some(ASK), "no layer sets it: the project asks");
@@ -256,24 +268,32 @@ mod tests {
 
     #[test]
     fn tracker_offers_none_and_custom_and_custom_is_never_a_provider() {
-        let labels: Vec<String> = Key::Tracker.options(&[], &[]).into_iter().map(|(_, label)| label).collect();
+        let labels: Vec<String> = Key::Tracker.options(&[], &[], &[]).into_iter().map(|(_, label)| label).collect();
         assert_eq!(labels, ["None", "GitHub Issues", "Linear", "Beads", "Custom"]);
         let inherited = every_project();
         let picked: HashMap<Key, String> = [(Key::Tracker, CUSTOM.to_string())].into_iter().collect();
         assert_eq!(values_of(&picked, &inherited), None, "Custom names no provider until its mod exists");
         let none: HashMap<Key, String> = [(Key::Tracker, String::new())].into_iter().collect();
         assert_eq!(values_of(&none, &inherited), None, "None states no tracker block");
-        assert_eq!(Key::Tracker.said("", &[], &[]), "None");
+        assert_eq!(Key::Tracker.said("", &[], &[], &[]), "None");
+    }
+
+    #[test]
+    fn tracker_offers_each_tracker_mod_before_custom_and_reads_it_by_title() {
+        let mods = vec!["shortcut".to_string(), "beads".to_string()];
+        let labels: Vec<String> = Key::Tracker.options(&[], &[], &mods).into_iter().map(|(_, label)| label).collect();
+        assert_eq!(labels, ["None", "GitHub Issues", "Linear", "Beads", "Shortcut", "Custom"]);
+        assert_eq!(Key::Tracker.said("shortcut", &[], &[], &mods), "Shortcut");
     }
 
     #[test]
     fn layout_lists_named_layouts_and_reads_an_unlisted_one_as_custom() {
         let named = vec![(r#"{"version":1}"#.to_string(), "quiet".to_string())];
-        let labels: Vec<String> = Key::Layout.options(&[], &named).into_iter().map(|(_, label)| label).collect();
+        let labels: Vec<String> = Key::Layout.options(&[], &named, &[]).into_iter().map(|(_, label)| label).collect();
         assert_eq!(labels, ["Default", "quiet"]);
-        assert_eq!(Key::Layout.said(r#"{"version":1}"#, &[], &named), "quiet");
+        assert_eq!(Key::Layout.said(r#"{"version":1}"#, &[], &named, &[]), "quiet");
         let raw = r#"{"rail":{"hidden":["studios"]},"version":1}"#;
-        assert_eq!(Key::Layout.said(raw, &[], &named), "Custom layout", "never raw JSON");
+        assert_eq!(Key::Layout.said(raw, &[], &named, &[]), "Custom layout", "never raw JSON");
         let picked: HashMap<Key, String> = [(Key::Layout, raw.to_string())].into_iter().collect();
         let kept = values_of(&picked, &every_project()).and_then(|set| set.look).and_then(|look| look.layout);
         assert_eq!(kept.as_deref(), Some(raw), "kept as it was");
