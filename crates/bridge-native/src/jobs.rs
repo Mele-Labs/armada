@@ -6187,9 +6187,10 @@ mod tests {
         let (_, cx) = cx.add_window_view(|window, cx| {
             let list = cx.new(|cx| JobsList::mock(&all, cx));
             list.update(cx, |list, cx| [Stand::Held, Stand::Idle].iter().for_each(|stand| list.set_group_fold(&stand.key(), false, cx)));
-            let page = cx.new(|cx| crate::operator::page::OperatorPageView::mock(window, cx));
+            let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+            let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
             let mut screen = JobsScreen::new(list, None, window, cx);
-            screen.set_home(page, cx);
+            screen.set_home(home, cx);
             screen
         });
         redraw(cx);
