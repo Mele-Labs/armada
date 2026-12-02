@@ -28,7 +28,7 @@ const NOTE_UNKNOWN: &str = "fleet.build_note_unknown";
 const WORDS_EMPTY: &str = "fleet.build_note_words_empty";
 const NO_REPOSITORY: &str = "fleet.build_note_no_repository";
 const CARD_UNKNOWN: &str = "fleet.ready_to_try_unknown";
-const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
+pub(crate) const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
 const REMIND_PAST: &str = "fleet.ready_to_try_remind_past";
 const NOT_IN_BUILD: &str = "fleet.ready_not_in_build";
 
@@ -85,7 +85,7 @@ fn card_state(note: &KeptBuildNote, newest: bool, now: &str) -> ReadyState {
 /// `Ready to try`, since the oldest open card, opening the Job. It goes once no card is open. A card he dismissed
 /// the row for (`dismissed` holds its id) does not raise it, so a card offered later does.
 pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
-    let since = cards_of(notes, &|_, _| false, now)
+    let since = cards_of(notes, &|_, _| false, now, &Slot::Preview)
         .into_iter()
         .filter(|card| card.state == ReadyState::Open && !dismissed.contains(&card.id))
         .map(|card| card.at)
@@ -114,8 +114,20 @@ pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismisse
     })
 }
 
-/// The Job's notes as its cards. `in_build` says whether the running build holds a branch at a tip.
-fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, now: &str) -> Vec<ThreadReadyToTry> {
+/// How a Job's cards are tried: in the preview build, or in the Job's own slot, where each step stands.
+enum Slot<'a> {
+    Preview,
+    Own(&'a dyn Fn(&str, &str, usize) -> Vec<ipc::TryStepState>),
+}
+
+/// A step as the wire spells it.
+fn step_wire(step: store::KeptStep) -> PreviewStep {
+    PreviewStep { say: step.say, act: step.act, run: step.run, open: step.open, server: step.server, request: step.request }
+}
+
+/// The Job's notes as its cards. `in_build` says whether the running build holds a branch at a tip, and `slot`
+/// where the Job tries them.
+fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, now: &str, slot: &Slot<'_>) -> Vec<ThreadReadyToTry> {
     let mut newest: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for note in &notes {
         let at = (note.offered_at.as_str(), note.tip.as_str());
@@ -133,13 +145,19 @@ fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, no
                 id: card_id(&note.branch, &note.tip),
                 at: Instant::carried(note.back_at.as_deref().unwrap_or(&note.offered_at)),
                 offered_at: Instant::carried(&note.offered_at),
-                in_build: in_build(&note.branch, &note.tip),
+                // A try in the slot has no preview build to hold it: it is ready as it stands.
+                in_build: matches!(slot, Slot::Preview) && in_build(&note.branch, &note.tip),
+                in_slot: matches!(slot, Slot::Own(_)),
+                step_states: match slot {
+                    Slot::Preview => Vec::new(),
+                    Slot::Own(states) => states(&note.branch, &note.tip, note.steps.len()),
+                },
                 verdict: verdict_read(note.verdict.as_deref()),
                 skipped: note.verdict.as_deref() == Some(SKIPPED_KEPT),
                 later_until: note.later_until.as_deref().filter(|_| state == ReadyState::Later).map(Instant::carried),
                 state,
                 look: note.look,
-                steps: note.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act }).collect(),
+                steps: note.steps.into_iter().map(step_wire).collect(),
                 approved: note.card.approved.map(|one| ReadyApproved {
                     artifact: one.artifact,
                     title: one.title,
@@ -229,7 +247,7 @@ impl Fleet {
                     tip: one.tip,
                     about: one.about,
                     look: one.look,
-                    steps: one.steps.into_iter().map(|step| PreviewStep { say: step.say, act: step.act }).collect(),
+                    steps: one.steps.into_iter().map(step_wire).collect(),
                 }
             })
             .collect();
@@ -269,8 +287,14 @@ impl Fleet {
         if notes.is_empty() {
             return Vec::new();
         }
+        let manifest = self.store().lock().await.session(session).ok().flatten().and_then(|row| row.manifest_id);
         let build = self.preview_build();
-        cards_of(notes, &|branch, tip| self.build_holds(build.as_ref(), branch, tip), self.now().as_str())
+        let in_build = |branch: &str, tip: &str| self.build_holds(build.as_ref(), branch, tip);
+        if self.runs_in_slot(manifest.as_deref()) {
+            let states = |branch: &str, tip: &str, count: usize| self.previewing().tries.states_of(session, branch, tip, count);
+            return cards_of(notes, &in_build, self.now().as_str(), &Slot::Own(&states));
+        }
+        cards_of(notes, &in_build, self.now().as_str(), &Slot::Preview)
     }
 
     /// Each Ready to try card in `items` of a Job held from another Mac, read against the build he runs here: that
@@ -284,19 +308,62 @@ impl Fleet {
             return;
         }
         let build = self.preview_build();
-        for card in cards {
+        for card in cards.filter(|card| !card.in_slot) {
             card.in_build = self.build_holds(build.as_ref(), &card.branch, &card.tip);
         }
     }
 
     /// His answer on a card of a Job held from another Mac goes there only where the build he runs here holds the
-    /// card's branch at its tip.
-    pub fn ready_in_build_here(&self, asked: &AnswerReadyToTry) -> Result<(), Refusal> {
+    /// card's branch at its tip. **A card tried in the Job's slot has no build to hold**, so its answer goes: the
+    /// holder says which it is, on the card it sends, since that Mac's preview and not this one's decides it.
+    /// **`Ok(true)` is a thread this Mac could not read from the holder, with no build here holding the branch, for a Job
+    /// of a repository this Mac can tell has no preview** (`has_no_preview_here`): the answer goes for the holder to
+    /// gate, as it goes to a Mac that sleeps, queued. **Where this Mac is not sure, it refuses as it always did.**
+    pub async fn ready_in_build_here(&self, mac: &str, asked: &AnswerReadyToTry) -> Result<bool, Refusal> {
+        let in_slot = self.card_tried_in_slot(mac, asked).await;
+        if in_slot == Some(true) {
+            return Ok(false);
+        }
         let build = self.preview_build();
         if self.build_holds(build.as_ref(), &asked.branch, &asked.tip) {
-            return Ok(());
+            return Ok(false);
+        }
+        if in_slot.is_none() && self.has_no_preview_here(asked.session_id.as_str()).await {
+            return Ok(true);
         }
         let said = "Your build does not hold this branch yet. Refresh preview first.";
+        Err(Refusal::IllegalMove(WireError::raised(NOT_IN_BUILD, said, self.run_id())))
+    }
+
+    /// Whether Job `job`, held from another Mac, is of a repository this Mac serves and that has no `scripts/preview`:
+    /// **the one thing that tells this Mac its cards are tried in the slot**, since a preview is a repository's. A
+    /// repository this Mac does not serve, or a row it cannot read, is not that.
+    async fn has_no_preview_here(&self, job: &str) -> bool {
+        let Ok(held) = self.sessions_from_macs().await else {
+            return false;
+        };
+        let Some(manifest) = held.into_iter().find(|one| one.id.as_str() == job).and_then(|one| one.manifest_id) else {
+            return false;
+        };
+        self.served_named(Some(&manifest)).is_ok_and(|served| !std::path::Path::new(served.root()).join("scripts/preview").is_file())
+    }
+
+    /// Whether `asked` names a card, in the thread Mac `mac` sends of the Job, that is tried in the Job's slot: `None`
+    /// where that thread could not be read.
+    async fn card_tried_in_slot(&self, mac: &str, asked: &AnswerReadyToTry) -> Option<bool> {
+        let read = ipc::JobThreadRead { session_id: asked.session_id.clone(), before: None, limit: Some(ipc::THREAD_ITEMS_MOST), upto: None };
+        let thread = self.thread_from_other_mac(mac, &read).await.ok()?;
+        Some(thread.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.in_slot && card.branch == asked.branch && card.tip == asked.tip)))
+    }
+
+    /// The holder's half of a `ReadyAnswerUnread`: **the card is tried in the Job's slot**, so there is no build for the
+    /// sender's to have held. Refused 409 `fleet.ready_not_in_build` where it is a preview's card.
+    pub(crate) async fn ready_tried_in_slot_here(&self, asked: &AnswerReadyToTry) -> Result<(), Refusal> {
+        let card = self.ready_card(asked.session_id.as_str(), &asked.branch, &asked.tip).await?;
+        if card.in_slot {
+            return Ok(());
+        }
+        let said = "Your build did not hold this branch when you answered. Refresh preview first.";
         Err(Refusal::IllegalMove(WireError::raised(NOT_IN_BUILD, said, self.run_id())))
     }
 
@@ -378,7 +445,7 @@ impl Fleet {
         self.ready_card(session, &asked.branch, &asked.tip).await
     }
 
-    async fn ready_card(&self, session: &str, branch: &str, tip: &str) -> Result<ThreadReadyToTry, Refusal> {
+    pub(crate) async fn ready_card(&self, session: &str, branch: &str, tip: &str) -> Result<ThreadReadyToTry, Refusal> {
         let cards = self.ready_cards_of(session).await;
         cards.into_iter().find(|card| card.branch == branch && card.tip == tip).ok_or_else(|| self.card_unknown(branch, tip))
     }

@@ -459,6 +459,7 @@ mod screen {
             crate::look::init(cx);
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
             crate::titlebar::bind(cx);
+            crate::hand_in_screens(cx);
         });
     }
 

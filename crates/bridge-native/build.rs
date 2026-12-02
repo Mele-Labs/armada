@@ -14,8 +14,9 @@ fn main() {
     let tokens = manifest.join("..").join("..").join("packages").join("tokens");
     let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets the output directory"));
 
+    // Relative to the package, so a build cloned from another checkout stays warm here.
     for watched in ["tokens.json", "src/light.css", "themes/index.json", "themes/css", "fonts"] {
-        println!("cargo:rerun-if-changed={}", tokens.join(watched).display());
+        println!("cargo:rerun-if-changed=../../packages/tokens/{watched}");
     }
     println!("cargo:rerun-if-changed=build.rs");
 
@@ -26,15 +27,18 @@ fn main() {
         ("LIGHT_CSS", "src/light.css"),
         ("CATALOGUE_INDEX", "themes/index.json"),
     ] {
+        // Resolved where the crate compiles, so a build cloned from another checkout reads this one's files.
         table.push_str(&format!(
-            "pub const {name}: &str = include_str!({:?});\n",
-            absolute(&tokens.join(relative))
+            "pub const {name}: &str = include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/tokens/{relative}\"));\n"
         ));
     }
 
     table.push_str("\n/// One generated block per catalogue theme, in file-name order.\npub const CATALOGUE_CSS: &[&str] = &[\n");
     for file in sorted(&tokens.join("themes").join("css"), "css") {
-        table.push_str(&format!("    include_str!({:?}),\n", absolute(&file)));
+        let name = file.file_name().and_then(|name| name.to_str()).expect("a theme file has a name");
+        table.push_str(&format!(
+            "    include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), \"/../../packages/tokens/themes/css/{name}\")),\n"
+        ));
     }
     table.push_str("];\n");
 
@@ -66,15 +70,11 @@ fn main() {
         let unpacked = wuff::decompress_woff2(&packed).unwrap_or_else(|why| panic!("{stem} did not unpack: {why:?}"));
         let target = fonts.join(format!("{stem}.ttf"));
         fs::write(&target, unpacked).expect("the font is written");
-        table.push_str(&format!("    ({stem:?}, include_bytes!({:?})),\n", absolute(&target)));
+        table.push_str(&format!("    ({stem:?}, include_bytes!(concat!(env!(\"OUT_DIR\"), \"/fonts/{stem}.ttf\"))),\n"));
     }
     table.push_str("];\n");
 
     fs::write(out.join("look_sources.rs"), table).expect("the source table is written");
-}
-
-fn absolute(path: &Path) -> String {
-    path.canonicalize().unwrap_or_else(|why| panic!("{} is missing: {why}", path.display())).display().to_string()
 }
 
 /// The files of one extension in a directory, by name, so the table does not depend on read order.

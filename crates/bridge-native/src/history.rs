@@ -226,6 +226,7 @@ mod tests {
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
             crate::titlebar::bind(cx);
             bind(cx);
+            crate::hand_in_screens(cx);
         });
         let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
         let jobs = records.iter().take(2).map(|record| SharedString::from(record.id.as_str().to_string())).collect();

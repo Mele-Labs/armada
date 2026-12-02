@@ -9,7 +9,7 @@ use super::inbox::verdict_hue;
 use super::model::{self, Page, PullState, Verdict};
 use super::panes::{grey, place_line};
 use super::{panel, ReviewsScreen};
-use crate::job_view::pulls::state_chip;
+use crate::job_parts::pulls::state_chip;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::titlebar::parts::{icon_button, mono, tip, Btn, Weight};

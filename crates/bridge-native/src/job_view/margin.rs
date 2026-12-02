@@ -128,12 +128,7 @@ fn turning_ring(look: &crate::look::Look) -> gpui::AnyElement {
         .into_any_element()
 }
 
-/// A page's file name under `.armada/documents/`, as Fleet cuts it (`page_name`). A round of margin talk names its page
-/// so (`ThreadMargin::page`), where the page itself is named by Fleet's copy of it, a path.
-pub(crate) fn page_file(page: &str) -> &str {
-    const DOCUMENTS: &str = "/.armada/documents/";
-    page.rsplit_once(DOCUMENTS).map(|(_, under)| under).or_else(|| page.strip_prefix(DOCUMENTS.trim_start_matches('/'))).unwrap_or(page)
-}
+pub(crate) use crate::job_parts::words::page_file;
 
 /// The rounds of talk on page `page` the Job's thread holds: what changes when Fleet says its threads moved.
 pub(super) fn stamp_of(items: &[ThreadItem], page: &str) -> String {

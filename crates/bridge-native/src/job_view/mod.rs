@@ -29,8 +29,6 @@ mod choose;
 mod claim_waits;
 mod moving;
 mod slot_wait;
-pub(crate) use moving::{moving_said, name_of};
-pub(crate) use margin::page_file;
 mod cards;
 pub(crate) mod composer;
 mod deck;
@@ -115,6 +113,7 @@ mod lanes_copy;
 mod ledger;
 mod mods_made;
 mod mod_panel;
+mod doors;
 #[cfg(test)]
 mod test_stage;
 mod report;
@@ -128,7 +127,7 @@ mod zoomer;
 mod panes;
 mod panel_tab;
 mod pane_store;
-pub(crate) mod pane_tree;
+pub(crate) use crate::pane_tree;
 mod panes_place;
 mod place_drag;
 mod place_draw;
@@ -159,22 +158,21 @@ mod spoken;
 mod start_card;
 mod workflow;
 mod tabs;
+mod terminal_tabs;
 mod view_tabs;
-// The Job browser's files sit beside the Job view's, as a child of it, so they read its panes and send its messages.
-#[path = "../job_browser/mod.rs"]
+// The Job browser is a child of the Job view, so it reads its panes and sends its messages.
 mod job_browser;
 mod loadout_tab;
 mod feature_tab;
 mod tokens_tab;
 mod graph_card;
+pub(crate) mod api_client;
 mod api_client_tab;
 pub use listening::scene as listen_scene;
 pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffers, ViewPane, ViewTab};
 pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
 pub use review::{open_over, walk_scene};
-pub use mod_panel::{ModPanel, ModPanelAsked, OpenJobFrom};
-pub use teach::notice_name;
 pub(crate) use column_bands::{band_hidden, show_band};
 pub(crate) use quick::quick_on_in_all_jobs;
 mod runs;
@@ -183,6 +181,7 @@ mod tool_icons;
 mod tune;
 pub(crate) mod wire;
 mod waits_for;
+mod walk_card;
 mod walks_tab;
 mod workflow_card;
 
@@ -226,6 +225,18 @@ pub fn bind(cx: &mut App) {
     web_walk::bind(cx);
     story::init(cx);
     job_browser::bind(cx);
+    terminal_tabs::init(cx);
+    hand_in(cx);
+}
+
+/// The Job view's doors, for the screens below it (`crate::screens`).
+pub(crate) fn hand_in(cx: &mut App) {
+    doors::hand_in(cx);
+}
+
+/// A Job's terminals follow Fleet's news of its shells: one opened gets its tab, one brought forward comes to the front.
+pub fn follow_shells(fleet: &Entity<FleetConnection>, cx: &mut App) {
+    terminal_tabs::follow(fleet, cx);
 }
 
 /// What a page draws after the thread's items: what stands over the whole thread, the person's
@@ -263,6 +274,8 @@ pub(crate) enum Extra {
     Spoken(u64, bool),
     /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
     Ready,
+    /// The viewer card of a native walk waiting on him, by its address, and what it draws so a change measures it again (`walk_card`).
+    Walk(String, String),
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
@@ -340,7 +353,7 @@ struct Page {
     /// The whole Job's Judge pane, while it is open.
     judge: Option<judge_tab::JudgePane>,
     /// What Fleet last said of each build to try, and where its item stands, so the thread measures again where one changed.
-    ready: Vec<(usize, String, ipc::ReadyState)>,
+    ready: Vec<ready_compact::Signed>,
     /// His bubble open for new words.
     editing: Option<edit::Editing>,
     /// New words saved on his messages, by row id, drawn until Fleet's row reads them.
@@ -426,22 +439,12 @@ fn echoed(items: &[ThreadItem], text: &str) -> usize {
     items.iter().filter(|item| matches!(item, ThreadItem::Row { row: SessionRow::Message { from: SessionVoice::You, text: said, .. } } if said.trim() == text)).count()
 }
 
-/// The Job kept open at the last run, for the list to open once Fleet lists it.
-pub(crate) fn place_kept_open() -> Option<String> {
-    place::Kept::read().open
-}
-
 /// What a walk's reopen builds the next screen from: where the Job view stands now.
 pub(crate) fn hand_over_place(cx: &mut App) {
     if let Some(view) = JobView::live(cx) {
         let kept = view.update(cx, |view, cx| view.place_now(cx));
         cx.set_global(place::Reopened(kept));
     }
-}
-
-/// The Job a walk's reopen left open, for the screen it builds to open again.
-pub(crate) fn reopened_job(cx: &App) -> Option<String> {
-    place::reopened(cx).and_then(|kept| kept.open)
 }
 
 /// Tell Fleet a Job's view is on screen or off it (`view_session`).
@@ -1161,6 +1164,8 @@ impl JobView {
         if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
             cards.push(Extra::Ready);
         }
+        // A native walk that waits on him is one viewer card after the builds, and its row in Needs you stands for it.
+        cards.extend(walk_card::cards(&held.items));
         // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
         let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
         cards.splice(reading..reading, self.judging_words(id, cx));
@@ -1653,8 +1658,3 @@ mod tests {
         assert!(!edit_read(&items, "c", "first try"), "a row not in the thread reads nothing");
     }
 }
-
-/// The thread's age of a time.
-pub(crate) use rows::age;
-pub(crate) use page_tab::page_in_front;
-pub(crate) use bar::plain_of;

@@ -204,6 +204,19 @@ notes = """
 **The value lives in settings.json under `timeouts.buildSweepSeconds`** (live since 28 Nov 2026), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.warm-build-interval-minutes]
+name = "Warm build interval"
+scope = "Machine"
+default = "30 minutes"
+lifetime = "Live"
+merge_strategy = "n/a — single layer"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+**Enforced**, as `timeouts.warmBuildMinutes` in settings.json, read at each reading of main. Fleet keeps one warm build of the base per repository that declares `setup.seed`, in a detached checkout at `.armada/warm`, and every lease clones the slot's seed paths from it — `docs/concepts/manifest.md`, *Seeding a worktree's build*. When main moves, Fleet moves that checkout and runs each `setup.seed.warm` command there, one warm-up at a time on the machine, behind every Check, each command given as long as `timeouts.walkBuildMinutes`. This is the least time between the starts of two warm-ups of one repository: moves inside it fold into one run at the tip then current. Measured on nothing; a warm-up is a whole build, and a slot cloned from the last one rebuilds only what differs.
+"""
+
 [settings.fleet-health-check-resource-poll-interval]
 name = "Fleet health-check / resource-poll interval"
 scope = "Machine"

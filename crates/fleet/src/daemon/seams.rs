@@ -600,6 +600,9 @@ impl Fleet {
     pub fn base_moves(&self) -> &crate::base_moves::BaseMoves {
         &self.base_moves
     }
+    pub fn warm_builds(&self) -> &crate::warm_builds::WarmBuilds {
+        &self.warm_builds
+    }
     pub fn gate_runs(&self) -> &crate::gate_checks::GateRuns {
         &self.gate_runs
     }

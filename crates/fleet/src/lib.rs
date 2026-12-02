@@ -115,10 +115,14 @@ mod preview_carried;
 mod preview_macs;
 /// The notes of the build the owner runs: read, marked looked at, and answered.
 mod build_noting;
+/// Try it: the steps of a Ready to try card that runs in the Job's own slot.
+mod try_running;
 /// The hours, builds and Jobs the Usage page reads time from.
 mod time_reading;
 /// What a repository runs in its checkout when the base moves there.
 mod base_moves;
+/// The one warm build of the base per repository that every lease clones its build folders from.
+mod warm_builds;
 mod gate_checks;
 mod gate_holding;
 mod gate_merges;

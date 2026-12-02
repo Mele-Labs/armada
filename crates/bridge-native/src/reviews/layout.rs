@@ -6,7 +6,7 @@ use gpui::{div, prelude::*, Context, DismissEvent, Entity, FontWeight, Role, Sha
 
 use super::ReviewsScreen;
 use crate::dropdown::{Dropdown, Entry, Picked};
-use crate::job_view::pane_tree::Arrangement;
+use crate::pane_tree::Arrangement;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 use crate::titlebar::parts::{glyph, no_drag, tip};

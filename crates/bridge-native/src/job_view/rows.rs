@@ -24,6 +24,8 @@ use super::{Extra, JobView, Page};
 use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
+pub(crate) use crate::job_parts::glyphs::{glyph, mono, tip, Size};
+pub(crate) use crate::job_parts::words::age;
 
 /// The widest the words go, in units of the largest space token (960 px at the default spacing).
 
@@ -31,18 +33,6 @@ use crate::look::{token, ActiveLook, Look, Token};
 pub(super) fn clock(at: &str, now: DateTime<Local>) -> Option<String> {
     let then = DateTime::parse_from_rfc3339(at).ok()?.with_timezone(&Local);
     Some(crate::settings::time::stamp_of(then, crate::settings::time::held(), now))
-}
-
-/// A time as how long ago it was: `<1m ago`, `5m ago`, `3h ago`, `2d ago`.
-pub(crate) fn age(at: &str, now: DateTime<Local>) -> Option<String> {
-    let then = DateTime::parse_from_rfc3339(at).ok()?;
-    let minutes = (now.with_timezone(&chrono::Utc) - then.with_timezone(&chrono::Utc)).num_minutes();
-    Some(match minutes {
-        ..=0 => "<1m ago".to_string(),
-        1..=59 => format!("{minutes}m ago"),
-        60..=1439 => format!("{}h ago", minutes / 60),
-        _ => format!("{}d ago", minutes / 1440),
-    })
 }
 
 /// How long a thing ran: `7s`, `1m 05s`, `1h 02m`.
@@ -205,43 +195,9 @@ fn query<'a>(address: &'a str, key: &str) -> Option<&'a str> {
     query.split(['&', '#']).find_map(|pair| pair.strip_prefix(key)?.strip_prefix('=')).filter(|value| !value.is_empty())
 }
 
-pub(crate) fn mono(look: &Look) -> SharedString {
-    look.font_stack(token::FONT_MONO).into_iter().next().unwrap_or_default()
-}
-
-/// The glyph sizes the thread draws at.
-#[derive(Clone, Copy)]
-pub(crate) enum Size {
-    /// 12 px.
-    Small,
-    /// 14 px.
-    Large,
-    /// 16 px.
-    Mark,
-}
-
-impl Size {
-    fn of(self, look: &Look) -> gpui::Pixels {
-        match self {
-            Size::Small => look.length(token::SPACE_3),
-            Size::Large => look.length(token::SPACE_4) - look.length(token::BORDER_WIDTH) * 2.,
-            Size::Mark => look.length(token::SPACE_4),
-        }
-    }
-}
-
-pub(crate) fn glyph(look: &Look, name: &'static str, size: Size, ink: Hsla) -> gpui::Svg {
-    svg().path(icon_path(name)).flex_none().size(size.of(look)).text_color(ink)
-}
-
 /// The mark at the head of a fold: right while shut, down while open, as the reasoning row draws it.
 pub(super) fn chevron(look: &Look, open: bool) -> AnyElement {
     glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)).into_any_element()
-}
-
-pub(crate) fn tip(said: impl Into<SharedString>) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
-    let said: SharedString = said.into();
-    move |window, cx| gpui_component::tooltip::Tooltip::new(said.clone()).build(window, cx)
 }
 
 pub(super) fn eyebrow(look: &Look, said: &str) -> gpui::Div {
@@ -868,6 +824,7 @@ impl JobView {
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
             Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),
+            Extra::Walk(url, _) => return self.walk_card(url, page, look, now, cx),
             Extra::WaitsFor => return self.waits_for_card(&self.shown.clone()?, look, cx),
             Extra::ClaimWaits => return self.claim_waits_card(&self.shown.clone()?, look, cx),
             Extra::Moving => return self.moving_card(&self.shown.clone()?, look, cx),

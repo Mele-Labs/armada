@@ -153,7 +153,7 @@ fn off_groups() -> Vec<Group> {
         .collect();
     let notices = crate::switches::notices_off()
         .into_iter()
-        .map(|word| Line { label: crate::job_view::notice_name(&word), off: Off::Notice(word), state: State::NoticeOff, icon: "message-square-text" })
+        .map(|word| Line { label: crate::job_parts::words::notice_name(&word), off: Off::Notice(word), state: State::NoticeOff, icon: "message-square-text" })
         .collect();
     [Group { caption: "Features", lines: features }, Group { caption: "Fleet notices", lines: notices }].into_iter().filter(|group| !group.lines.is_empty()).collect()
 }
@@ -295,7 +295,7 @@ mod tests {
         let hidden: Vec<(&str, Vec<String>)> = cx.update(|cx| hidden_groups(false, cx)).into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
         assert_eq!(hidden, [("Job tabs", vec!["Story".to_string()]), ("Places", vec!["Kit".to_string()])], "the Cockpit cannot be hidden, so it is no row");
         let off: Vec<(&str, Vec<String>)> = off_groups().into_iter().map(|group| (group.caption, group.lines.into_iter().map(|line| line.label).collect())).collect();
-        assert_eq!(off, [("Features", vec!["Quizzes".to_string()]), ("Fleet notices", vec![crate::job_view::notice_name("pr_merged")])]);
+        assert_eq!(off, [("Features", vec!["Quizzes".to_string()]), ("Fleet notices", vec![crate::job_parts::words::notice_name("pr_merged")])]);
         super::super::layout::hold("");
         crate::switches::hold_feature(crate::switches::QUIZZES, true);
         crate::switches::hold_notices(Vec::new());
@@ -363,7 +363,7 @@ mod tests {
         crate::switches::hold_notices(vec!["pr_merged".into()]);
         draw(cx);
         draw(cx);
-        let notice = crate::job_view::notice_name("pr_merged");
+        let notice = crate::job_parts::words::notice_name("pr_merged");
         assert!(drawn(cx, Role::Button, "Show Kit"));
         assert!(drawn(cx, Role::Image, "Hidden"));
         assert!(drawn(cx, Role::Button, "Switch on Quizzes"));

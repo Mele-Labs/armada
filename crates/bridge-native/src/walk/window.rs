@@ -194,7 +194,7 @@ impl WalkWindow {
                     let rebuilt = this.update_in(cx, |this, window, cx| match {
                         crate::toasts::at_rest(cx);
                         if step.verb == Verb::Reopen {
-                            crate::job_view::hand_over_place(cx);
+                            crate::screens::hand_over_place(cx);
                         }
                         Stage::new(&part, window, cx)
                     } {
@@ -220,13 +220,13 @@ impl WalkWindow {
                 }
                 if let Verb::InPage(aim) | Verb::InPageSelect(aim) = step.verb {
                     // The page answers on its own time, so the step waits here for the element to be found and pressed.
-                    let asked = cx.update(|_, cx| crate::job_view::page_in_front(cx).map(|page| page.update(cx, |page, cx| page.aim(aim.target(), aim.press, cx))));
+                    let asked = cx.update(|_, cx| crate::screens::aim_page(aim.target(), aim.press, cx));
                     let mut found = match asked {
                         Ok(Some(answer)) => answer.recv().await.unwrap_or(false),
                         _ => false,
                     };
                     if found && matches!(step.verb, Verb::InPageSelect(_)) {
-                        let selecting = cx.update(|_, cx| crate::job_view::page_in_front(cx).map(|page| page.update(cx, |page, cx| page.select(cx))));
+                        let selecting = cx.update(|_, cx| crate::screens::select_page(cx));
                         found = match selecting {
                             Ok(Some(answer)) => answer.recv().await.unwrap_or(false),
                             _ => false,

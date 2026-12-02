@@ -35,11 +35,11 @@ use git2::{BranchType, ErrorCode, Repository, WorktreeAddOptions};
 
 use crate::error::{CommitWorkError, CreateWorktreeError};
 use crate::gh_forge::GhForge;
-use crate::leasing::LeaseRefused;
+use crate::leasing::{LeaseRefused, SeedFn};
 
 /// Version control against a real repository on this machine.
 ///
-/// Holds nothing but the forge it asks. Every operation is scoped by the [`WorktreeSpec`] it is
+/// Holds nothing but the forge it asks and how a lease clones a build. Every operation is scoped by the [`WorktreeSpec`] it is
 /// handed, which is what names the repository — so one of these can serve every
 /// Job on the machine and cannot be pointed at the wrong repository by having
 /// been constructed against one earlier.
@@ -48,6 +48,8 @@ use crate::leasing::LeaseRefused;
 #[derive(Debug, Default, Clone, Copy)]
 pub struct GitVcs<F = GhForge> {
     pub(crate) forge: F,
+    /// What a leased slot's build folders are cloned with; a slot builds cold without one.
+    seed: Option<SeedFn>,
 }
 
 /// What [`Vcs::changes`] counts. **Process-wide, not per value**: `GitVcs`
@@ -65,14 +67,20 @@ fn noted<T>(done: T) -> T {
 
 impl GitVcs {
     pub fn new() -> GitVcs {
-        GitVcs { forge: GhForge }
+        GitVcs { forge: GhForge, seed: None }
     }
 }
 
 impl<F> GitVcs<F> {
     /// The same version control, asking `forge` where [`new`](GitVcs::new) asks `gh`.
     pub fn with_forge(forge: F) -> GitVcs<F> {
-        GitVcs { forge }
+        GitVcs { forge, seed: None }
+    }
+
+    /// The same version control, cloning each leased slot's build folders from the warm build of
+    /// the base with `seed`: a system call this crate does not make.
+    pub fn seeding(self, seed: SeedFn) -> GitVcs<F> {
+        GitVcs { seed: Some(seed), ..self }
     }
 }
 
@@ -160,7 +168,7 @@ impl<F> GitVcs<F> {
         spec: &WorktreeSpec,
         job_id: &str,
     ) -> Result<SlotLeased, CreateWorktreeError> {
-        noted(crate::leasing::hosted::lease(pool, spec, job_id)).map_err(|refused| {
+        noted(crate::leasing::hosted::lease(pool, spec, job_id, self.seed)).map_err(|refused| {
             CreateWorktreeError::SlotNotLeased {
                 repo: pool.repo_root().to_string(),
                 why: match refused {
@@ -179,7 +187,7 @@ impl<F> GitVcs<F> {
         branch: &str,
         job_id: &str,
     ) -> Result<SlotLeased, CreateWorktreeError> {
-        noted(crate::leasing::hosted::lease_existing(pool, branch, job_id)).map_err(|refused| {
+        noted(crate::leasing::hosted::lease_existing(pool, branch, job_id, self.seed)).map_err(|refused| {
             CreateWorktreeError::SlotNotLeased {
                 repo: pool.repo_root().to_string(),
                 why: refused.said(),

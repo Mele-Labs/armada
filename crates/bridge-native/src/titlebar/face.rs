@@ -826,7 +826,7 @@ pub fn copies_of(served: &[RepositorySummary], read: &Projects) -> Vec<ProjectCo
 /// What the line under a copy says of the Mac that holds it, as the move picker says it: `from` and the Mac's name, or
 /// another Mac where the list does not know it.
 pub fn from_said(macs: &[Mac], id: &str) -> String {
-    format!("from {}", crate::job_view::name_of(macs, id, false))
+    format!("from {}", crate::move_to_mac::name_of(macs, id, false))
 }
 
 fn project_of(served: &[RepositorySummary], one: &ipc::Project) -> Project {

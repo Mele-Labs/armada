@@ -11,6 +11,7 @@ use ipc::{Instant, Notice, NoticeScope, SetNoticeMute};
 use super::keys::Spot;
 use super::{JobView, Page};
 use crate::dropdown::{under, Entry};
+pub(super) use crate::job_parts::words::disable_label;
 
 /// What a menu runs when an entry is chosen.
 pub(super) type Pick = Rc<dyn Fn(&mut JobView, &'static str, &mut Window, &mut Context<JobView>)>;
@@ -35,63 +36,6 @@ fn opens_menu(event: &KeyDownEvent) -> bool {
 /// The mute choices and the id each carries. For every job switches the notice off in Settings, where Hidden and off
 /// brings it back.
 const MUTES: [(&str, &str); 4] = [("job", "For job"), ("repo", "For repo"), ("hour", "For 1 hour"), ("every", "For every job")];
-
-/// What each notice is called in the menu's heading, which reads "Disable <name>" (`NOTICE_NAMES`).
-pub(super) fn disable_label(word: &str) -> Option<&'static str> {
-    Some(match word {
-        "behind_base" => "Disable slot behind notice",
-        "pr_checks_failed" => "Disable checks failed",
-        "pr_conflicts" => "Disable conflicts",
-        "pr_dropped" => "Disable left the queue",
-        "pr_unmergeable" => "Disable unmergeable",
-        "pr_merged" => "Disable merged",
-        "pr_auto_merge" => "Disable auto-merge on",
-        "pr_ready_to_merge" => "Disable ready to merge",
-        "pr_queued" => "Disable in the queue",
-        "pr_handed" => "Disable pull request handed over",
-        "pr_comments" => "Disable review comments",
-        "slot_free" => "Disable slot free",
-        "slot_kept" => "Disable slot kept",
-        "build_moved" => "Disable build moved",
-        "write_clash" => "Disable write clash",
-        "slot_stranded" => "Disable slot stranded",
-        "main_red" => "Disable main red",
-        "rail_nudge" => "Disable rail nudge",
-        "rail_step" => "Disable step instructions",
-        "stop_nudge" => "Disable stop nudge",
-        "usage_trip" => "Disable usage notice",
-        "limit_wake" => "Disable limit wake",
-        "sign_in_wake" => "Disable sign-in wake",
-        "plan_approved" => "Disable plan approved",
-        "auto_land_refused" => "Disable auto land refused",
-        "retro_note" => "Disable retro note",
-        "reply_claim" => "Disable reply claim",
-        "context_handoff" => "Disable context handoff",
-        "walk_failed" => "Disable walk failed",
-        "workflow_changed" => "Disable workflow changed",
-        "delivery_asked" => "Disable delivery question",
-        "delivery_chosen" => "Disable delivery chosen",
-        "watch_saw" => "Disable watch",
-        "taught" => "Disable taught",
-        "issue_lost" => "Disable issue lost",
-        "document_sketch" => "Disable document sketch",
-        "task_marked" => "Disable task mark",
-        "lifecycle_rule" => "Disable rule",
-        "lifecycles_clear" => "Disable nothing holds it open",
-        "operator" => "Disable operator",
-        "started_job_ended" => "Disable ended by its starter",
-        "gate_closed" => "Disable a gate closed",
-        "gate_hold" => "Disable a gate holds",
-        "claims" => "Disable claims",
-        "wire_changed" => "Disable wire change",
-        "red_streak" => "Disable red streak",
-        "review_checks" => "Disable review tool findings",
-        "secret_commands" => "Disable secret commands",
-        "uat_asks" => "Disable UAT asks",
-        "account_sign_in" => "Disable account sign-in",
-        _ => return None,
-    })
-}
 
 /// The entries a Fleet notice's menu holds: Teach first, then a heading and the mutes when
 /// the notice names a kind that can be turned off.

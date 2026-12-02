@@ -6,8 +6,8 @@
 pub fn asked_by(text: &str, repositories: &[ipc::RepositorySummary]) -> Option<ipc::ReviewAsked> {
     let address = up_to_number(text.trim())?;
     let address = address.as_str();
-    let (repository, number) = crate::job_view::pulls::pull_address(address)?;
-    let manifest = crate::job_view::pulls::manifest_named(repositories, repository)?;
+    let (repository, number) = crate::job_parts::pulls::pull_address(address)?;
+    let manifest = crate::job_parts::pulls::manifest_named(repositories, repository)?;
     Some(ipc::ReviewAsked {
         manifest_id: ipc::ManifestId::carried(&manifest),
         repository: repository.to_string(),

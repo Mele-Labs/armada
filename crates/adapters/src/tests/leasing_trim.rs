@@ -100,6 +100,25 @@ fn a_release_removes_a_target_that_is_still_over_the_ceiling() {
     assert!(!slot.join("target").exists());
 }
 
+/// armada-1grm: a release trimmed `target/` alone, and a slot's native build folder reached 162 GB.
+#[test]
+fn a_release_trims_the_native_apps_build_folder_too() {
+    let repo = a_repository();
+    let pool = Pool::at(repo.root(), 1, "main", Vec::new()).trimming(trim());
+    let slot = lease(&pool);
+    let native = slot.join("crates/bridge-native/target");
+    built(&native.join("debug/deps/old-1.rlib"), 10, 30);
+    built(&native.join("debug/deps/fresh-1.rlib"), 10, 1);
+    let over = slot.join("crates/other/target");
+    built(&over.join("debug/deps/fresh-1.rlib"), 2_000_000, 1);
+
+    pool.release(&slot).expect("a clean slot is released");
+
+    assert!(!native.join("debug/deps/old-1.rlib").exists());
+    assert!(native.join("debug/deps/fresh-1.rlib").exists());
+    assert!(!over.exists(), "over the ceiling goes whole");
+}
+
 #[test]
 fn a_target_over_the_ceiling_loses_its_incremental_caches_and_keeps_its_builds() {
     use crate::leasing::{trim_target, Trimmed};

@@ -228,6 +228,15 @@ pub trait Commands: Send + Sync + 'static {
         asked: ipc::AnswerReadyToTry,
     ) -> impl Future<Output = Result<ipc::ThreadReadyToTry, Refusal>> + Send;
 
+    /// `try_ready_to_try` — his press of Try it on a card that runs in the Job's slot: its steps begin, in a task of
+    /// Fleet's, and the answer is that they have. **Not `&self`**: the task holds the `Arc`.
+    /// [`Refusal::NotFound`] where the thread holds no such card; [`Refusal::IllegalMove`] where it is not an open
+    /// in-slot card, or its steps are running.
+    fn try_ready_to_try(
+        self: Arc<Self>,
+        asked: ipc::TryReadyToTry,
+    ) -> impl Future<Output = Result<ipc::ReadyTryStarted, Refusal>> + Send;
+
     /// `swap_fleet_build` — start `builds/current/armada build swap` detached, so that it outlives
     /// the Fleet it stops and can swap back from one that does not answer, and answer that it has
     /// begun.

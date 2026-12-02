@@ -8,113 +8,19 @@
 //! is passed over, and the screen opens as it does with nothing kept.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap, HashSet};
-use std::path::PathBuf;
+use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
 use gpui::{App, Context, ListOffset, SharedString};
 use ipc::ThreadItem;
 
-use crate::log::Note;
+use crate::job_parts::place::write;
+pub(crate) use crate::job_parts::place::{Kept, Reopened, Spot};
 use super::side::Zone;
 use super::JobView;
 
-/// The file's name, beside `native-deck`.
-const FILE: &str = "native-place";
-
 /// How long after the last change the file is written, so a scroll is one write.
 const SETTLE: Duration = Duration::from_millis(300);
-
-/// Where one Job was left.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Spot {
-    /// The tab in front of the top pane, by the zone's id.
-    pub top: Option<String>,
-    /// The tab in front of the thread's pane where it is not the thread: its kind and key.
-    pub row: Option<(String, String)>,
-    /// The thread's top item by id and how far into it, where it was scrolled up.
-    pub scroll: Option<(String, i32)>,
-}
-
-/// What is kept: the Job open, and each Job's spot.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Kept {
-    pub open: Option<String>,
-    pub jobs: BTreeMap<String, Spot>,
-}
-
-/// A word that fits on a line of the file.
-fn plain(word: &str) -> bool {
-    !word.is_empty() && !word.contains(['\t', '\n', '\r'])
-}
-
-impl Kept {
-    pub(crate) fn text(&self) -> String {
-        let mut lines = Vec::new();
-        if let Some(open) = self.open.as_ref().filter(|open| plain(open)) {
-            lines.push(format!("open\t{open}"));
-        }
-        for (job, spot) in self.jobs.iter().filter(|(job, _)| plain(job)) {
-            if let Some(top) = spot.top.as_ref().filter(|top| plain(top)) {
-                lines.push(format!("top\t{job}\t{top}"));
-            }
-            if let Some((kind, key)) = spot.row.as_ref().filter(|(kind, key)| plain(kind) && plain(key)) {
-                lines.push(format!("row\t{job}\t{kind}\t{key}"));
-            }
-            if let Some((item, offset)) = spot.scroll.as_ref().filter(|(item, _)| plain(item)) {
-                lines.push(format!("scroll\t{job}\t{item}\t{offset}"));
-            }
-        }
-        lines.join("\n")
-    }
-
-    /// What `text` holds; a line it cannot read is passed over.
-    pub(crate) fn from_text(text: &str) -> Kept {
-        let mut kept = Kept::default();
-        for line in text.lines() {
-            let parts: Vec<&str> = line.split('\t').collect();
-            match parts.as_slice() {
-                ["open", job] if plain(job) => kept.open = Some(job.to_string()),
-                ["top", job, zone] if plain(job) && plain(zone) => kept.jobs.entry(job.to_string()).or_default().top = Some(zone.to_string()),
-                ["row", job, kind, key] if plain(job) && plain(kind) && plain(key) => kept.jobs.entry(job.to_string()).or_default().row = Some((kind.to_string(), key.to_string())),
-                ["scroll", job, item, offset] if plain(job) && plain(item) => {
-                    if let Ok(offset) = offset.parse::<i32>() {
-                        kept.jobs.entry(job.to_string()).or_default().scroll = Some((item.to_string(), offset));
-                    }
-                }
-                _ => {}
-            }
-        }
-        kept
-    }
-
-    /// What the file holds; nothing where it holds none or cannot be read.
-    pub(crate) fn read() -> Kept {
-        file().and_then(|path| std::fs::read_to_string(path).ok()).map(|text| Kept::from_text(&text)).unwrap_or_default()
-    }
-}
-
-fn file() -> Option<PathBuf> {
-    crate::jobs::deck_file().map(|deck| deck.with_file_name(FILE))
-}
-
-fn write(text: &str) {
-    let Some(path) = file() else { return };
-    if let Err(why) = path.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| std::fs::write(&path, text)) {
-        Note::warn("where he left off was not kept").field("why", why.to_string()).emit();
-    }
-}
-
-/// The place a walk's reopen hands to the screen it builds, as the file hands it to a restart.
-#[derive(Clone)]
-pub(crate) struct Reopened(pub Kept);
-
-impl gpui::Global for Reopened {}
-
-/// The place a walk holds for the screen it builds next, left in place for the Jobs list to read.
-pub(crate) fn reopened(cx: &App) -> Option<Kept> {
-    cx.try_global::<Reopened>().map(|held| held.0.clone())
-}
 
 /// The thread's top as a row and how far into it, where it was scrolled up. `item_ix` and `offset` are the
 /// list's top, `skip` the elements above the Job's own first item, and `id_at` the id of the Job's item at a place.
@@ -264,6 +170,7 @@ impl JobView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     fn kept() -> Kept {
         let mut kept = Kept { open: Some("job-b".into()), ..Default::default() };

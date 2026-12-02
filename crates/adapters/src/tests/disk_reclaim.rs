@@ -439,3 +439,28 @@ fn dropping_leaves_a_folder_a_build_holds() {
     assert!(drop_first(std::slice::from_ref(&busy), SystemTime::now(), &Policy::default(), 3).is_empty());
     assert!(busy.path.join("debug/incremental").exists());
 }
+
+/// Every lease clones from the warm build of the base, so a short disk drops only its incremental
+/// caches, as it does main's and the preview's, even though its HEAD is always landed.
+#[test]
+fn the_warm_build_is_never_dropped_whole_however_landed() {
+    let repo = a_repository();
+    let root = repo.root();
+    let warm = crate::leasing::warm::moved_to(root, &repo.head_str()).expect("the warm checkout");
+    built(&warm.join("target"), 50);
+
+    let mut folders = inventory(root, "main", &[]);
+    for folder in &mut folders {
+        folder.landed = true;
+    }
+    let target = canonical(&warm.join("target"));
+    let found = folders.iter().find(|folder| folder.path == target).expect("found");
+    assert_eq!(found.role, Role::Warm);
+
+    let acts: Vec<How> = pressure_plan(&folders, SystemTime::now(), &Policy::default())
+        .into_iter()
+        .filter(|act| act.folder == target)
+        .map(|act| act.how)
+        .collect();
+    assert_eq!(acts, vec![How::Incremental]);
+}

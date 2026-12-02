@@ -57,6 +57,21 @@ pub fn moving_to(job: &SessionRecord) -> Option<&str> {
     job.hosted.as_ref().and_then(|hosted| hosted.moving_to_mac.as_deref())
 }
 
+/// What a move says: the Mac it goes to, in the words a row and the card share.
+pub(crate) fn moving_said(mac: &str) -> String {
+    format!("Moving to {mac}")
+}
+
+/// The name of the Mac with this id, where the list holds it. A Job held from another Mac that is moving here names the
+/// Mac it goes to by the id that Mac knows this one by, so a name the list lacks is this Mac's.
+pub(crate) fn name_of(macs: &[ipc::Mac], id: &str, held_away: bool) -> String {
+    match macs.iter().find(|one| one.id == id) {
+        Some(one) => one.name.clone(),
+        None if held_away => macs.iter().find(|one| one.this_mac).map_or_else(|| "this Mac".to_string(), |one| one.name.clone()),
+        None => "another Mac".to_string(),
+    }
+}
+
 /// The act for `job`, or none where it cannot move: no other Mac is paired, the Job is not one Fleet hosts, has
 /// ended, is paused or is moving already. A Job this Mac holds is left off, with why, while the Mac it would go to
 /// sleeps or runs another build. A Job the other Mac holds is asked of that Mac through Fleet's queue, so it stays on.
