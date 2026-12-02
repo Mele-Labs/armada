@@ -69,10 +69,11 @@ struct Here(WeakEntity<CockpitScreen>, AnyWindowHandle);
 
 impl Global for Here {}
 
-/// A place's row in the layout's `rail`: Jobs is kept under `sessions` and Project under `features`, the ids saved
-/// layouts have always used.
+/// A place's row in the layout's `rail`: the Cockpit is kept under `overview`, Jobs under `sessions` and Project under
+/// `features`, the ids saved layouts have always used. Every place the bar draws has a row, so each Hide is kept by Fleet.
 fn rail_id(place: &'static str) -> &'static str {
     match place {
+        "cockpit" => "overview",
         "jobs" => "sessions",
         "project" => "features",
         other => other,
@@ -105,9 +106,9 @@ fn with_places(mut face: Face, here: Front, cockpit: bool, reviews: bool, kit: b
     if kit && !face.places.iter().any(|place| place.id == "kit") {
         face.places.push(Place { id: "kit", label: "Kit", glyph: "briefcase", shown: true, hideable: true });
     }
-    // Settings > Layout's choice for a place that has a row there, read each time the places are drawn, so a Hide kept
-    // by Fleet holds after a restart.
-    for place in face.places.iter_mut().filter(|place| matches!(place.id, "kit" | "project" | "reviews" | "jobs")) {
+    // Settings > Layout's choice for each place, read each time the places are drawn, so a Hide kept by Fleet holds after a
+    // restart. One the rail may not hide, such as the Cockpit, reads as shown.
+    for place in face.places.iter_mut() {
         place.shown = !crate::settings::layout::hidden("rail", rail_id(place.id));
     }
     face.here = Some(here.id());
@@ -223,8 +224,8 @@ impl CockpitScreen {
         let behind = cx.try_global::<AskedSink>().cloned();
         let drawn = reviews.as_ref().map(|reviews| reviews.downgrade());
         cx.set_global(AskedSink(Rc::new(move |asked: &Asked, cx: &mut App| {
-            // Hide on a place, or its View row: his own choice for the rail, kept by Fleet. A place the rail has no row
-            // for stays the bar's own.
+            // Hide on a place, or its View row: his own choice for the rail, kept by Fleet. Every place has a row
+            // (`rail_id`); the check keeps an id the registry lacks out of the saved text.
             if let Asked::PlaceShown { id, shown } = asked {
                 let (id, shown) = (rail_id(*id), *shown);
                 if crate::settings::layout::row_of("rail", id).is_some() {
