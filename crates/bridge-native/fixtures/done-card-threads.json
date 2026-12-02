@@ -1,0 +1,116 @@
+{
+ "threads": [
+  {
+   "session_id": "mock-41",
+   "head": {
+    "trail": {
+     "started": "2026-12-01T13:35:00Z",
+     "bays": [
+      {
+       "slot": 4,
+       "from": "2026-12-01T13:40:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-mock-41",
+      "at": "2026-12-01T15:00:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "The weekly percent is inside each ring. The pull request is in the merge queue."
+     }
+    }
+   ]
+  },
+  {
+   "session_id": "mock-42",
+   "head": {
+    "trail": {
+     "started": "2026-12-01T13:35:00Z",
+     "bays": [
+      {
+       "slot": 4,
+       "from": "2026-12-01T13:40:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-mock-42",
+      "at": "2026-12-01T15:00:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "Snooze until a pull request lands is built. The pull request is in the merge queue."
+     }
+    }
+   ]
+  },
+  {
+   "session_id": "mock-43",
+   "head": {
+    "trail": {
+     "started": "2026-12-01T13:35:00Z",
+     "bays": [
+      {
+       "slot": 4,
+       "from": "2026-12-01T13:40:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-mock-43",
+      "at": "2026-12-01T15:00:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "The tab reads Bays."
+     }
+    }
+   ]
+  },
+  {
+   "session_id": "mock-44",
+   "head": {
+    "trail": {
+     "started": "2026-12-01T13:35:00Z",
+     "bays": [
+      {
+       "slot": 4,
+       "from": "2026-12-01T13:40:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-mock-44",
+      "at": "2026-12-01T15:00:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "The stranded write names its slot in the notice."
+     }
+    }
+   ]
+  }
+ ]
+}
